@@ -2,7 +2,8 @@
 
 import { useId, useState } from "react";
 
-import { useForm } from "@tanstack/react-form";
+import { Temporal } from "@js-temporal/polyfill";
+import { useForm, useStore } from "@tanstack/react-form";
 
 export interface InterviewSchedulerInterviewer {
   id: string;
@@ -15,9 +16,9 @@ export interface InterviewSchedulerScheduleInput {
   startsAt: string;
   endsAt: string;
   /**
-   * IANA timezone the start/end times should be interpreted in. The headless
-   * layer defaults to the rendering browser's timezone (i.e., the admin's
-   * timezone). Callers that know the applicant's preferred timezone should
+   * IANA timezone used to resolve the entered wall time. Start/end values are
+   * absolute ISO instants. The headless layer defaults to the browser's timezone
+   * (typically the admin's). Callers that know the applicant's timezone should
    * pass it explicitly via the `defaultTimezone` prop.
    */
   timezone: string;
@@ -58,7 +59,7 @@ export interface InterviewSchedulerProps {
   /** Default interview length, in minutes. Defaults to 60. */
   defaultDurationMinutes?: number;
   /**
-   * IANA timezone passed through to `onSchedule`. Defaults to the rendering
+   * IANA timezone used to interpret the entered date and time. Defaults to the rendering
    * browser's timezone (admin's TZ in the typical admin-schedule flow). Pass
    * the applicant's timezone if known.
    */
@@ -138,6 +139,7 @@ export function InterviewScheduler({
   const dateInputId = `${baseId}-date`;
   const timeInputId = `${baseId}-time`;
   const durationInputId = `${baseId}-duration`;
+  const timezoneHintId = `${baseId}-timezone`;
 
   const form = useForm({
     defaultValues: {
@@ -152,13 +154,17 @@ export function InterviewScheduler({
         setSubmitError("All fields are required");
         return;
       }
-      const startsAt = new Date(`${value.date}T${value.time}`);
-      if (Number.isNaN(startsAt.getTime())) {
-        setSubmitError("Invalid date/time");
+      const tz = defaultTimezone ?? resolveBrowserTimezone();
+      let startsAt: Date;
+      try {
+        const local = Temporal.PlainDateTime.from(`${value.date}T${value.time}`, { overflow: "reject" });
+        const zoned = local.toZonedDateTime(tz, { disambiguation: "reject" });
+        startsAt = new Date(zoned.epochMilliseconds);
+      } catch {
+        setSubmitError(`Choose a valid, unambiguous time in ${tz}. Check the date and timezone settings.`);
         return;
       }
       const endsAt = new Date(startsAt.getTime() + value.durationMinutes * 60_000);
-      const tz = defaultTimezone ?? resolveBrowserTimezone();
       const result = await onSchedule({
         interviewerId: value.interviewerId,
         startsAt: startsAt.toISOString(),
@@ -166,24 +172,26 @@ export function InterviewScheduler({
         timezone: tz,
       });
       if (!result.success) {
-        setSubmitError(result.error ?? "Failed to schedule");
+        setSubmitError(result.error?.trim() || "Failed to schedule");
       } else {
         form.reset();
       }
     },
   });
+  const isSubmitting = useStore(form.store, (state) => state.isSubmitting);
 
   const isRescheduling = !!existingBooking;
   const activeInterviewers = interviewers.filter((i) => i.isActive);
 
   return (
-    <fieldset className={classNames.fieldset} disabled={disabled || form.state.isSubmitting}>
+    <fieldset className={classNames.fieldset} disabled={disabled || isSubmitting} aria-busy={isSubmitting}>
       <legend className={classNames.legend}>{isRescheduling ? "Reschedule Interview" : "Schedule Interview"}</legend>
       <form
         className={classNames.root}
         onSubmit={(e) => {
           e.preventDefault();
-          form.handleSubmit();
+          if (disabled || form.state.isSubmitting) return;
+          void form.handleSubmit().catch(() => setSubmitError("Failed to schedule. Please try again."));
         }}
       >
         {isRescheduling && existingBooking && (
@@ -193,6 +201,10 @@ export function InterviewScheduler({
             cancels that booking and creates a new one.
           </p>
         )}
+
+        <p id={timezoneHintId} className={classNames.helper}>
+          {defaultTimezone ? `Times are in ${defaultTimezone}.` : "Times are in your browser's timezone."}
+        </p>
 
         <form.Field name="interviewerId">
           {(field) => (
@@ -228,6 +240,7 @@ export function InterviewScheduler({
               <input
                 id={dateInputId}
                 type="date"
+                aria-describedby={timezoneHintId}
                 className={classNames.input}
                 name={field.name}
                 value={field.state.value}
@@ -247,6 +260,7 @@ export function InterviewScheduler({
               <input
                 id={timeInputId}
                 type="time"
+                aria-describedby={timezoneHintId}
                 className={classNames.input}
                 name={field.name}
                 value={field.state.value}
@@ -288,7 +302,7 @@ export function InterviewScheduler({
         )}
 
         <div className={classNames.actions}>
-          <button type="submit" className={classNames.submitButton} disabled={form.state.isSubmitting}>
+          <button type="submit" className={classNames.submitButton} disabled={isSubmitting}>
             {isRescheduling ? "Reschedule" : "Schedule"}
           </button>
           {onCancel && (

@@ -25,6 +25,11 @@ details is the only approach that scales.
 
 ## Acceptance Criteria
 
+- Manual interviews use the selected timezone even when an organizer's device
+  uses another zone. Clock-change times that do not exist or occur twice require
+  correction. Failed scheduling keeps the draft and supports retry without
+  overlapping submissions.
+
 - Uncollected application consent and personal details remain unknown; matching submission retries recover the original accepted result without overwriting answers or notifying twice.
 
 - [x] Applicants can reply to manual interview invitations and organizers can read those replies in the application conversation.
@@ -72,6 +77,8 @@ details is the only approach that scales.
 
 ## Related
 
+- [Decision: Manual interview times](../decisions/060-manual-interview-time-resolution.md)
+- [Anti-pattern: Browser-zone parsing](../knowledge/anti-patterns/browser-zone-as-configured-zone.md)
 - [Decision: Public application receipts](../decisions/059-public-application-receipts.md)
 - [BRC public applications](../../apps/brc-pickleball-club/context/intent/feature-public-applications.md)
 - [BRC application review](../../apps/brc-pickleball-club/context/intent/feature-admin-applications.md)

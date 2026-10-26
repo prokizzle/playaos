@@ -2,7 +2,7 @@
 
 import "@testing-library/jest-dom/vitest";
 
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Fake timers prevent ToastProvider's auto-dismiss setTimeouts from leaking
@@ -28,6 +28,7 @@ vi.mock("../actions", () => ({
   markInterviewComplete: vi.fn().mockResolvedValue({ success: true }),
   addInterviewNote: vi.fn().mockResolvedValue({ success: true }),
   addRedFlag: vi.fn().mockResolvedValue({ success: true }),
+  scheduleInterviewManually: vi.fn().mockResolvedValue({ success: true }),
 }));
 
 import { ApplicationActions } from "./application-actions";
@@ -214,5 +215,99 @@ describe("ApplicationActions — toast feedback", () => {
 
     expect(waitlistApplication).toHaveBeenCalledWith("app-1");
     expect(await screen.findByText(/added to waitlist/i)).toBeInTheDocument();
+  });
+});
+
+describe("ApplicationActions — manual scheduling coordinates host pending state", () => {
+  afterEach(cleanup);
+  const interviewer = { id: "interviewer-row", userId: "profile", name: "Interviewer", isActive: true };
+  function openScheduler() {
+    renderActions({ status: "invite_sent", assigned_interviewer_id: "profile" }, true, [interviewer]);
+    fireEvent.click(screen.getByRole("button", { name: /schedule manually/i }));
+  }
+  it("disables the scheduler while another host action is pending", async () => {
+    const { assignInterviewer } = await import("../actions");
+    let resolve: (value: { success: true }) => void = () => {
+      throw new Error("Request has not started");
+    };
+    vi.mocked(assignInterviewer).mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          resolve = done;
+        }),
+    );
+    openScheduler();
+    fireEvent.change(screen.getByLabelText("Assign Interviewer"), { target: { value: "admin-1" } });
+    await waitFor(() => expect(assignInterviewer).toHaveBeenCalled());
+    expect(screen.getByLabelText("Date")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Schedule" })).toBeDisabled();
+    await act(async () => {
+      resolve({ success: true });
+    });
+    expect(screen.getByLabelText("Date")).not.toBeDisabled();
+  });
+  it.each([true, false])(
+    "locks sibling actions during scheduling and releases them after success=%s",
+    async (success) => {
+      const { scheduleInterviewManually } = await import("../actions");
+      let resolve: (value: { success: true } | { error: string }) => void = () => {
+        throw new Error("Request has not started");
+      };
+      vi.mocked(scheduleInterviewManually)
+        .mockReset()
+        .mockImplementationOnce(
+          () =>
+            new Promise((done) => {
+              resolve = done;
+            }),
+        );
+      openScheduler();
+      fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2031-08-20" } });
+      fireEvent.change(screen.getByLabelText("Time"), { target: { value: "10:00" } });
+      const form = screen.getByLabelText("Date").closest("form");
+      if (!form) throw new Error("Scheduler form missing");
+      fireEvent.submit(form);
+      await waitFor(() => expect(scheduleInterviewManually).toHaveBeenCalledTimes(1));
+      expect(screen.getByLabelText("Assign Interviewer")).toBeDisabled();
+      await act(async () => {
+        resolve(success ? { success: true } : { error: "Schedule unavailable" });
+      });
+      expect(screen.getByLabelText("Assign Interviewer")).not.toBeDisabled();
+      if (success) {
+        expect(screen.queryByLabelText("Date")).not.toBeInTheDocument();
+        expect(screen.getByRole("button", { name: /schedule manually/i })).toBeEnabled();
+      } else {
+        expect(screen.getByLabelText("Date")).toHaveValue("2031-08-20");
+        expect(screen.getByRole("button", { name: "Schedule" })).toBeEnabled();
+        expect(screen.getAllByText("Schedule unavailable").length).toBeGreaterThan(0);
+      }
+    },
+  );
+  it("releases sibling controls when the manual scheduling callback rejects", async () => {
+    const { scheduleInterviewManually } = await import("../actions");
+    let reject: (error: Error) => void = () => {
+      throw new Error("Request has not started");
+    };
+    vi.mocked(scheduleInterviewManually)
+      .mockReset()
+      .mockImplementationOnce(
+        () =>
+          new Promise((_resolve, fail) => {
+            reject = fail;
+          }),
+      );
+    openScheduler();
+    fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2031-08-20" } });
+    fireEvent.change(screen.getByLabelText("Time"), { target: { value: "10:00" } });
+    const form = screen.getByLabelText("Date").closest("form");
+    if (!form) throw new Error("Scheduler form missing");
+    fireEvent.submit(form);
+    await waitFor(() => expect(scheduleInterviewManually).toHaveBeenCalledTimes(1));
+    expect(screen.getByLabelText("Assign Interviewer")).toBeDisabled();
+    await act(async () => {
+      reject(new Error("Network unavailable"));
+    });
+    await waitFor(() => expect(screen.getByLabelText("Assign Interviewer")).not.toBeDisabled());
+    expect(screen.getByLabelText("Date")).toHaveValue("2031-08-20");
   });
 });
