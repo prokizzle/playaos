@@ -25,6 +25,8 @@ details is the only approach that scales.
 
 ## Acceptance Criteria
 
+- Members can retrieve their own original photo for recropping without administrator access. Missing originals remain visible failures, and recropping the avatar preserves the original photograph.
+
 - Manual interviews use the selected timezone even when an organizer's device
   uses another zone. Clock-change times that do not exist or occur twice require
   correction. Failed scheduling keeps the draft and supports retry without
@@ -77,6 +79,8 @@ details is the only approach that scales.
 
 ## Related
 
+- [Pattern: Three-tier UI](../knowledge/patterns/ui-kit-three-tier.md)
+- [Decision: Member-self original photo recropping](../decisions/061-member-self-original-photo-recropping.md)
 - [Decision: Manual interview times](../decisions/060-manual-interview-time-resolution.md)
 - [Anti-pattern: Browser-zone parsing](../knowledge/anti-patterns/browser-zone-as-configured-zone.md)
 - [Decision: Public application receipts](../decisions/059-public-application-receipts.md)

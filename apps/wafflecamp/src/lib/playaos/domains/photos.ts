@@ -1,4 +1,4 @@
-import type { PlayaOSClient } from "@playaos/api-client";
+import { ApiClientError, type PlayaOSClient } from "@playaos/api-client";
 
 import { ActionError } from "@/lib/errors/errors";
 import { logError } from "@/lib/errors/logger";
@@ -7,6 +7,7 @@ import { type PlayaosBackend, resolveBackend } from "../flag";
 import { buildPhotoExportOperations, type PhotoExportOperations } from "./photo-exports";
 
 export interface PhotosDomain extends PhotoExportOperations {
+  selfOriginal(): Promise<{ url: string; fileName: string }>;
   uploadMobile(
     file: File,
     original: File | null,
@@ -38,6 +39,17 @@ export function buildPhotosDomain(
 ): PhotosDomain {
   return {
     ...buildPhotoExportOperations(getClient, backend),
+    async selfOriginal() {
+      if (backend === "legacy")
+        throw new ActionError("Original photo editing is unavailable. Please choose a new photo.", "NOT_FOUND");
+      try {
+        return await getClient().members.selfPhotoDownloadUrl();
+      } catch (error) {
+        if (error instanceof ApiClientError && error.status === 404)
+          throw new ActionError("No original photo is available. Please choose a new photo.", "NOT_FOUND");
+        throw error;
+      }
+    },
     async uploadMobile(file, original, memberId) {
       if (backend === "legacy")
         return (await import("./photos-legacy-mobile")).uploadMobilePhoto(file, original, memberId);

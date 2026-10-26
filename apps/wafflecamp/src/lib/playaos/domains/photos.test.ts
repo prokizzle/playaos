@@ -102,3 +102,42 @@ describe("photos — PlayaOS", () => {
     expect(deletePhoto).toHaveBeenCalledWith();
   });
 });
+
+describe("actor-bound original retrieval", () => {
+  it("calls only the token-bound member-self original contract without a selected member", async () => {
+    const selfPhotoDownloadUrl = vi
+      .fn()
+      .mockResolvedValue({ url: "https://storage/original", fileName: "original.png" });
+    const adminPhotoDownloadUrl = vi.fn();
+    const domain = buildPhotosDomain(
+      () => ({ members: { selfPhotoDownloadUrl, adminPhotoDownloadUrl } }) as unknown as PlayaOSClient,
+      "playaos",
+    );
+    expect(await domain.selfOriginal()).toEqual({ url: "https://storage/original", fileName: "original.png" });
+    expect(selfPhotoDownloadUrl).toHaveBeenCalledWith();
+    expect(adminPhotoDownloadUrl).not.toHaveBeenCalled();
+  });
+  it("keeps missing original explicit and never falls back to the avatar or legacy backend", async () => {
+    const { ApiClientError } = await import("@playaos/api-client");
+    const selfPhotoDownloadUrl = vi.fn().mockRejectedValue(new ApiClientError(404, "NOT_FOUND", "Missing"));
+    const adminPhotoDownloadUrl = vi.fn();
+    const domain = buildPhotosDomain(
+      () => ({ members: { selfPhotoDownloadUrl, adminPhotoDownloadUrl } }) as unknown as PlayaOSClient,
+      "playaos",
+    );
+    await expect(domain.selfOriginal()).rejects.toThrow("No original photo is available");
+    expect(adminPhotoDownloadUrl).not.toHaveBeenCalled();
+    const getClient = vi.fn();
+    await expect(buildPhotosDomain(getClient, "legacy").selfOriginal()).rejects.toThrow("unavailable");
+    expect(getClient).not.toHaveBeenCalled();
+  });
+  it("preserves authorization and unavailable errors rather than claiming an absent original", async () => {
+    for (const error of [new Error("Forbidden"), new Error("Storage unavailable")]) {
+      const domain = buildPhotosDomain(
+        () => ({ members: { selfPhotoDownloadUrl: vi.fn().mockRejectedValue(error) } }) as unknown as PlayaOSClient,
+        "playaos",
+      );
+      await expect(domain.selfOriginal()).rejects.toBe(error);
+    }
+  });
+});

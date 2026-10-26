@@ -2,6 +2,7 @@ import { createClient } from "@playaos/api-client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   createMemberPhotoUpload,
+  loadMemberOriginalPhoto,
   loadMemberProfile,
   saveMemberProfile,
   saveMemberPhoto,
@@ -37,6 +38,7 @@ const mocks = vi.hoisted(() => ({
   write: vi.fn(),
   upload: vi.fn(),
   photo: vi.fn(),
+  original: vi.fn(),
   preferences: vi.fn(),
 }));
 vi.mock("@/lib/playaos/session", () => ({ getMemberSession: mocks.session }));
@@ -54,6 +56,7 @@ beforeEach(() => {
         updateSelfProfile: mocks.write,
         createPhotoUploadUrl: mocks.upload,
         setPhoto: mocks.photo,
+        selfPhotoDownloadUrl: mocks.original,
         updatePreferences: mocks.preferences,
       },
     },
@@ -94,3 +97,52 @@ it("allows communication preference false without permitting admin notification 
   expect((await saveMemberPreferences({ adminNotifications: { applications: true } } as never)).ok).toBe(false);
   expect(mocks.preferences).toHaveBeenCalledOnce();
 });
+
+it("loads retained originals through the verified actor-only SDK request with no chosen profile", async () => {
+  const request = vi
+    .fn()
+    .mockResolvedValue(Response.json({ url: "https://storage.test/signed-original", fileName: "original.jpg" }));
+  vi.stubGlobal("fetch", request);
+  mocks.session.mockResolvedValue({
+    claims: { orgId: "camp", profileId: "self" },
+    session: { accessToken: "member-token" },
+    client: createClient({ baseUrl: "https://api.test", apiKey: "camp-key" }).withMember("member-token"),
+  });
+  expect(await loadMemberOriginalPhoto()).toEqual({ ok: true, value: { url: "https://storage.test/signed-original" } });
+  expect(request).toHaveBeenCalledExactlyOnceWith(
+    "https://api.test/api/v1/members/me/photo/download-url",
+    expect.objectContaining({
+      headers: expect.objectContaining({ Authorization: "Bearer camp-key", "X-PlayaOS-Member-Token": "member-token" }),
+    }),
+  );
+});
+it("guards every original read and keeps unavailable or missing originals as errors", async () => {
+  mocks.original.mockRejectedValue(new Error("Original unavailable"));
+  expect((await loadMemberOriginalPhoto()).ok).toBe(false);
+  expect(mocks.original).toHaveBeenCalledWith();
+  mocks.session.mockResolvedValue(null);
+  expect((await loadMemberOriginalPhoto()).ok).toBe(false);
+  expect(mocks.original).toHaveBeenCalledOnce();
+});
+
+it.each([403, 404, 503])(
+  "preserves self-original download failure %s without selecting an avatar fallback",
+  async (status) => {
+    const request = vi
+      .fn()
+      .mockResolvedValue(
+        Response.json(
+          { error: "Original photo unavailable", code: status === 404 ? "NOT_FOUND" : "UNAVAILABLE" },
+          { status },
+        ),
+      );
+    vi.stubGlobal("fetch", request);
+    mocks.session.mockResolvedValue({
+      claims: { orgId: "camp", profileId: "self" },
+      client: createClient({ baseUrl: "https://api.test", apiKey: "camp-key" }).withMember("member-token"),
+    });
+    expect((await loadMemberOriginalPhoto()).ok).toBe(false);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request.mock.calls[0][0]).toBe("https://api.test/api/v1/members/me/photo/download-url");
+  },
+);

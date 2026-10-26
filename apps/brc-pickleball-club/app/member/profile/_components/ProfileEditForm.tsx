@@ -14,6 +14,7 @@ import {
   saveMemberPreferences,
   createMemberPhotoUpload,
   saveMemberPhoto,
+  loadMemberOriginalPhoto,
 } from "../../actions";
 import type { MemberProfileReply } from "@/lib/playaos/member-profile";
 
@@ -114,6 +115,7 @@ export function ProfileEditForm({
             currentPhotoUrl={initialProfile.profile.profilePhotoPath}
             name={initialProfile.profile.name}
             actions={{ uploadPhoto }}
+            loadOriginalPhoto={async () => unwrap(await loadMemberOriginalPhoto()).url}
             renderCropper={(props) => <Cropper {...props} />}
           />
         </div>

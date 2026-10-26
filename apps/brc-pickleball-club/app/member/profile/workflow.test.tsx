@@ -1,13 +1,49 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { setImmediate as nextSchedulerTurn } from "node:timers/promises";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { MemberProfileDetails } from "@playaos/api-client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ProfileEditForm } from "./_components/ProfileEditForm";
-import { loadMemberProfile, saveMemberProfile, saveMemberYearJoined } from "../actions";
+import {
+  loadMemberProfile,
+  saveMemberProfile,
+  saveMemberYearJoined,
+  loadMemberOriginalPhoto,
+  createMemberPhotoUpload,
+  saveMemberPhoto,
+} from "../actions";
 
 const refresh = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
-vi.mock("react-avatar-editor", () => ({ default: () => null }));
+vi.mock("react-avatar-editor", async () => {
+  const { forwardRef, useImperativeHandle } = await import("react");
+  return {
+    default: forwardRef(function CropFixture(
+      { image, onImageReady }: { image: File | string; onImageReady: () => void },
+      ref,
+    ) {
+      useImperativeHandle(
+        ref,
+        () => ({
+          getImageScaledToCanvas: () => {
+            const canvas = document.createElement("canvas");
+            canvas.toBlob = (callback) => callback(new Blob(["avatar"], { type: "image/png" }));
+            return canvas;
+          },
+        }),
+        [],
+      );
+      return (
+        <div>
+          <p>{typeof image === "string" ? image : image.name}</p>
+          <button type="button" onClick={onImageReady}>
+            Prepare crop
+          </button>
+        </div>
+      );
+    }),
+  };
+});
 vi.mock("../actions", () => ({
   loadMemberProfile: vi.fn(),
   saveMemberProfile: vi.fn(),
@@ -15,6 +51,7 @@ vi.mock("../actions", () => ({
   saveMemberPreferences: vi.fn(),
   createMemberPhotoUpload: vi.fn(),
   saveMemberPhoto: vi.fn(),
+  loadMemberOriginalPhoto: vi.fn(),
   saveMemberYearJoined: vi.fn(),
 }));
 const details: MemberProfileDetails = {
@@ -60,11 +97,17 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(saveMemberProfile).mockResolvedValue({ ok: true, value: undefined });
 });
-afterEach(() => cleanup());
-function form() {
+afterEach(async () => {
+  await act(async () => {
+    cleanup();
+    await nextSchedulerTurn();
+  });
+  vi.unstubAllGlobals();
+});
+function form(initialProfile = details) {
   return (
     <ProfileEditForm
-      initialProfile={details}
+      initialProfile={initialProfile}
       year={2031}
       subjectKey="camp:self"
       preferences={{ emailMarketingOptIn: false }}
@@ -118,4 +161,41 @@ it("preserves year-joined clearing and retries canonical reads without repeating
   await waitFor(() => expect(screen.getByText("Year joined saved.")).toBeDefined());
   expect(saveMemberYearJoined).toHaveBeenCalledOnce();
   expect(loadMemberProfile).toHaveBeenCalledTimes(2);
+});
+
+it("loads a fresh retained original, retries reads, and recrops without uploading or replacing the original", async () => {
+  vi.mocked(loadMemberOriginalPhoto)
+    .mockResolvedValueOnce({ ok: false, reason: "Original unavailable" })
+    .mockResolvedValue({ ok: true, value: { url: "https://storage.test/signed-original" } });
+  vi.mocked(createMemberPhotoUpload).mockResolvedValue({
+    ok: true,
+    value: { uploadUrl: "https://storage.test/upload-avatar", key: "self/new-avatar" },
+  });
+  vi.mocked(saveMemberPhoto).mockResolvedValue({ ok: true, value: { url: "https://storage.test/new-avatar" } });
+  const upload = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+  vi.stubGlobal("fetch", upload);
+  render(
+    form({ ...details, profile: { ...details.profile, profilePhotoPath: "https://storage.test/cropped-avatar" } }),
+  );
+  fireEvent.change(screen.getByLabelText("Bio"), { target: { value: "Unsaved biography" } });
+  fireEvent.click(screen.getByRole("button", { name: "Edit photo" }));
+  const retry = await screen.findByRole("button", { name: "Retry loading photo" });
+  expect(screen.queryByText("https://storage.test/cropped-avatar")).toBeNull();
+  expect(createMemberPhotoUpload).not.toHaveBeenCalled();
+  fireEvent.click(retry);
+  await screen.findByText("https://storage.test/signed-original");
+  fireEvent.click(screen.getByRole("button", { name: "Prepare crop" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save Photo" }));
+  await waitFor(() => expect(saveMemberPhoto).toHaveBeenCalledWith({ key: "self/new-avatar" }));
+  expect(createMemberPhotoUpload).toHaveBeenCalledExactlyOnceWith({ contentType: "image/png", kind: "avatar" });
+  expect(upload).toHaveBeenCalledExactlyOnceWith(
+    "https://storage.test/upload-avatar",
+    expect.objectContaining({ method: "PUT" }),
+  );
+  expect(loadMemberOriginalPhoto).toHaveBeenCalledTimes(2);
+  expect((screen.getByLabelText("Bio") as HTMLTextAreaElement).value).toBe("Unsaved biography");
+  expect(saveMemberProfile).not.toHaveBeenCalled();
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: "Edit photo" }));
+  await waitFor(() => expect(loadMemberOriginalPhoto).toHaveBeenCalledTimes(3));
 });

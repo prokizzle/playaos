@@ -67,6 +67,16 @@ export async function getReferrerById(userId: string) {
   return domains.members.getReferrer(userId);
 }
 
+export async function loadOriginalPhoto(): Promise<Result<{ url: string; fileName: string }>> {
+  return withErrorHandling(
+    async () => {
+      const { domains } = await requirePlayaosMember();
+      return domains.photos.selfOriginal();
+    },
+    { action: "loadOriginalPhoto" },
+  );
+}
+
 export async function uploadPhoto(formData: FormData): Promise<Result<{ url: string }>> {
   return withErrorHandling(
     async () => {

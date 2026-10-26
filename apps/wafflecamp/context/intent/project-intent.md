@@ -7,6 +7,7 @@ Web application (Next.js App Router) that runs operations for the **Waffles & Ho
 Running a large camp is operationally heavy. This app centralizes the member lifecycle, payments (Givebutter dues), member communications (Resend / AWS SES), and physical/logistics planning — replacing spreadsheets and manual coordination — while giving members self-serve access on web and mobile.
 
 ## Acceptance Criteria
+- Members can recrop their retained original photo through their own authenticated access; missing originals remain unavailable, and avatar-only recrops preserve the original.
 - Members retain the assigned-only web schedule, coworker display and history; today's assignments stay in the current camp-local date group. Shared presentation does not activate a separate signup surface.
 - Members can clear or update their own profile and communication preferences
   without losing drafts on errors or resubmitting saved changes during retries.
@@ -23,6 +24,7 @@ Running a large camp is operationally heavy. This app centralizes the member lif
 - Failed shift information reads are reported rather than showing incomplete signup or eligibility information.
 
 ## Scope
+- [Member-self original photo recropping](../../../../docs/decisions/125-member-self-original-photo-recropping.md)
 - [Shared camp dashboard boundary](../../../../docs/decisions/122-shared-camp-portal-components.md)
 - [Camp communications](feature-camp-communications.md)
 - [Auth & Access](feature-auth-access.md)

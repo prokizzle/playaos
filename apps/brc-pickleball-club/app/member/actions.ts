@@ -95,6 +95,13 @@ export async function createMemberPhotoUpload(input: {
     return { uploadUrl: target.uploadUrl, key: target.key };
   });
 }
+/** A fresh, actor-only URL for the retained original; never falls back to the cropped avatar. */
+export async function loadMemberOriginalPhoto(): Promise<MemberProfileReply<{ url: string }>> {
+  return memberProfileAction(async (ctx) => {
+    const original = await ctx.client.members.selfPhotoDownloadUrl();
+    return { url: original.url };
+  });
+}
 export async function saveMemberPhoto(input: SetPhotoPayload): Promise<MemberProfileReply<{ url: string }>> {
   return memberProfileAction(async (ctx) => {
     const parsed = z

@@ -15,7 +15,7 @@ authenticated staging or release acceptance.
 | --- | --- | --- | --- |
 | Identity, navigation and access | Current OAuth/PKCE; API-resolved member and administrator guards | Session, refresh, role/org/year negative tests and guarded production-build browser fixtures | Signed-out redirects verified; positive OAuth blocked as described below |
 | Dashboard and preparation | Shared dashboard and all five API-selected onboarding gates | Member tests and synthetic API production-browser coverage in #2185 | Controlled-account check pending |
-| Profile, photo, preferences and directory | Shared profile/photo/preferences presentation; member-safe directory projection | Draft, explicit-clear, canonical-read retry, privacy and avatar-origin regressions | Controlled-account check pending; original-source recrop remains `playa-3714n` |
+| Profile, photo, preferences and directory | Shared profile/photo/preferences presentation; member-safe directory projection | Draft, explicit-clear, canonical-read retry, privacy and avatar-origin regressions | Controlled-account check pending; strict self-original recrop implemented in `playa-3714n` |
 | Documents and waivers | Shared member document hub and signing receipts | Published-resource, retained-receipt and unavailable-state regressions | Read-only member/resource check pending; real signature creation is excluded |
 | Shifts | W assigned/coworker presentation and BRC signup/waitlist presentation through shared controls | Configured-year, eligibility, canonical refresh and error regressions | Read-only schedule check pending; no real signup/cancel |
 | Dues | Shared balance/history and configured payment launch presentation; API-owned ledger | Unknown balance, provider-disabled and accepted-write/read-retry regressions | Read-only balance check pending; no checkout or real payment entry |
@@ -291,10 +291,12 @@ provision OAuth/session secrets, retire SheetDB, or deploy production. BRC admin
 adoption is recorded below; parity acceptance and release remain playa-3nz.8 and
 playa-j7g.6. See [BRC member intent](../../apps/brc-pickleball-club/context/intent/feature-member-portal.md).
 
-Original photo bytes are retained, but existing-photo editing currently recrops
-the displayed avatar through the public shared control. A member-self original
-retrieval contract and original-source recropping are separately tracked in
-`playa-3714n`; the administrator-only download route is not used as a bypass.
+Original-source recropping uses the strict member-self download contract and an
+injected shared editor loader (`playa-3714n`, [ADR-125](../decisions/125-member-self-original-photo-recropping.md)).
+Missing originals do not silently select avatars; failed reads support retry.
+Recropping uploads only avatar bytes, preserving the stored original. The
+administrator-only download route is not used as a bypass. Controlled-account
+release acceptance remains pending.
 
 ## BRC administrator adoption candidate (playa-j7g.4)
 

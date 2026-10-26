@@ -1,6 +1,12 @@
 import { redirect } from "next/navigation";
 
-import { getMember, getReferrerById, updateProfile, uploadPhoto } from "@/app/(portal)/member/profile/actions";
+import {
+  getMember,
+  getReferrerById,
+  loadOriginalPhoto,
+  updateProfile,
+  uploadPhoto,
+} from "@/app/(portal)/member/profile/actions";
 import { getGravatarUrl } from "@/lib/gravatar";
 import { fromApiSelfProfile } from "@/lib/playaos/domains/self-profile";
 import { resolveBackend } from "@/lib/playaos/flag";
@@ -51,7 +57,7 @@ export default async function ProfilePage() {
               currentPhotoUrl={member.profile_photo_path}
               gravatarUrl={gravatarUrl}
               name={member.name}
-              actions={{ uploadPhoto }}
+              actions={{ uploadPhoto, loadOriginalPhoto }}
             />
           </div>
         </div>

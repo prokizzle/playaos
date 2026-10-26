@@ -57,3 +57,12 @@ completed preparation or paid dues.
 ## Status
 - **Created**: 2026-10-24
 - **Status**: Build; authenticated acceptance and release remain separately gated.
+
+## Retained original photo (playa-3714n)
+
+Editing an existing profile photo requests a fresh actor-only signed original
+URL through the public API. Missing originals and failed reads remain visible
+and retryable; configured reads never silently substitute the cropped avatar.
+Recropping uploads only the new avatar, preserving the retained original and
+unsaved profile edits. No chosen profile ID, admin download or direct storage
+credential is used. See [ADR-125](../../../../docs/decisions/125-member-self-original-photo-recropping.md).

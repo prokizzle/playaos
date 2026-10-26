@@ -243,6 +243,8 @@ export async function getProfilePhotoDownloadUrl(input: {
   orgId: string;
   profileId: string;
   original?: boolean;
+  /** Preserve admin fallback by default; self recropping requires the original. */
+  fallbackToAvatar?: boolean;
 }) {
   const profile = await input.db.query.profiles.findFirst({
     where: and(eq(profiles.id, input.profileId), eq(profiles.orgId, input.orgId)),
@@ -251,7 +253,7 @@ export async function getProfilePhotoDownloadUrl(input: {
   const path =
     input.original === false
       ? profile?.profilePhotoPath
-      : profile?.profilePhotoOriginalPath || profile?.profilePhotoPath;
+      : profile?.profilePhotoOriginalPath || (input.fallbackToAvatar === false ? null : profile?.profilePhotoPath);
   const key = path ? (extractStorageKey(path, BUCKET) ?? path) : null;
   if (!profile || !key || !ownsPhotoKey(input.profileId, key))
     return { ok: false as const, code: "not_found" as const, error: "Photo not found" };
