@@ -209,7 +209,7 @@ it("serializes saves and blocks Escape/backdrop dismissal while saving", async (
   expect(onClose).toHaveBeenCalledOnce();
 });
 
-it("labels the dialog, traps Tab, closes with Escape and restores the original trigger", () => {
+it("labels the dialog, traps Tab, closes with Escape and restores the original trigger", async () => {
   const trigger = document.createElement("button");
   trigger.textContent = "Edit avatar";
   document.body.append(trigger);
@@ -224,7 +224,9 @@ it("labels the dialog, traps Tab, closes with Escape and restores the original t
   const { rerender } = render(<MemberAvatarEditor {...props} open />);
   expect(screen.getByRole("dialog", { name: "Edit Photo" })).toBeDefined();
   const slider = screen.getByRole("slider", { name: "Zoom" });
-  expect(slider).toHaveFocus();
+  expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+  await waitFor(() => expect(slider).toBeEnabled());
+  slider.focus();
   fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
   expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
   fireEvent.keyDown(document, { key: "Tab" });
@@ -263,4 +265,156 @@ it("does not replace the displayed photo until upload succeeds and falls back af
   fireEvent.error(fallback);
   expect(screen.queryByRole("img")).toBeNull();
   expect(screen.getByText("SM")).toBeDefined();
+});
+
+it("loads the original before cropping, retries reads without fallback, and omits original upload bytes", async () => {
+  const loadOriginalPhoto = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("private storage details"))
+    .mockResolvedValue("/signed-original.jpg");
+  const uploadPhoto = vi.fn().mockResolvedValue({ url: "/saved-avatar.jpg" });
+  const cropper = vi.fn(renderCropper());
+  render(
+    <MemberPhotoUpload
+      currentPhotoUrl="/avatar.jpg"
+      name="Member"
+      actions={{ uploadPhoto }}
+      loadOriginalPhoto={loadOriginalPhoto}
+      renderCropper={cropper}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Edit photo" }));
+  expect(screen.getByRole("status")).toHaveTextContent("Loading original photo");
+  expect(cropper).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Save Photo" })).toBeDisabled();
+  await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Could not load the original photo"));
+  expect(screen.queryByText("private storage details")).toBeNull();
+  expect(cropper).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Retry loading photo" }));
+  await waitFor(() => expect(screen.getByLabelText("Photo crop preview")).toBeDefined());
+  expect(cropper.mock.calls.at(-1)?.[0].image).toBe("/signed-original.jpg");
+  fireEvent.click(screen.getByRole("button", { name: "Save Photo" }));
+  await waitFor(() => expect(uploadPhoto).toHaveBeenCalledOnce());
+  expect(uploadPhoto.mock.calls[0]?.[1]).toBeUndefined();
+  expect(loadOriginalPhoto).toHaveBeenCalledTimes(2);
+});
+
+it("allows cancel while loading and ignores the late original without reopening", async () => {
+  const pending = deferred<string>();
+  const cropper = vi.fn(renderCropper());
+  render(
+    <MemberPhotoUpload
+      currentPhotoUrl="/avatar.jpg"
+      name="Member"
+      actions={{ uploadPhoto: vi.fn() }}
+      loadOriginalPhoto={() => pending.promise}
+      renderCropper={cropper}
+    />,
+  );
+  const edit = screen.getByRole("button", { name: "Edit photo" });
+  edit.focus();
+  fireEvent.click(edit);
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await act(async () => pending.resolve("/late.jpg"));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(cropper).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(edit);
+});
+
+it("discards a pending original when the same member receives a new canonical photo", async () => {
+  const pending = deferred<string>();
+  const cropper = vi.fn(renderCropper());
+  const props = {
+    subjectKey: "member",
+    name: "Member",
+    currentPhotoUrl: "/before.jpg",
+    actions: { uploadPhoto: vi.fn() },
+    loadOriginalPhoto: () => pending.promise,
+    renderCropper: cropper,
+  };
+  const { rerender } = render(<MemberPhotoUpload {...props} />);
+  fireEvent.click(screen.getByRole("button", { name: "Edit photo" }));
+  expect(screen.getByRole("status")).toBeDefined();
+  rerender(<MemberPhotoUpload {...props} currentPhotoUrl="/canonical-new.jpg" />);
+  await act(async () => pending.resolve("/stale-original.jpg"));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(cropper).not.toHaveBeenCalled();
+  expect(screen.getByRole("img")).toHaveAttribute("src", "/canonical-new.jpg");
+  expect(props.actions.uploadPhoto).not.toHaveBeenCalled();
+});
+
+it("retries a failed signed image download with a fresh URL before permitting an avatar-only recrop", async () => {
+  const loadImage = vi.fn().mockResolvedValueOnce("/expired-original.jpg").mockResolvedValue("/fresh-original.jpg");
+  const uploadPhoto = vi.fn().mockResolvedValue({ url: "/saved.jpg" });
+  const cropper = vi.fn(renderCropper());
+  render(
+    <MemberAvatarEditor
+      open
+      image="/avatar.jpg"
+      loadImage={loadImage}
+      actions={{ uploadPhoto }}
+      onSave={vi.fn()}
+      onClose={vi.fn()}
+      renderCropper={cropper}
+    />,
+  );
+  await waitFor(() => expect(screen.getByLabelText("Photo crop preview")).toBeDefined());
+  const stale = cropper.mock.calls.at(-1)?.[0];
+  act(() => stale?.onError("private storage failure"));
+  expect(screen.getByRole("button", { name: "Save Photo" })).toBeDisabled();
+  expect(screen.getByRole("slider", { name: "Zoom" })).toBeDisabled();
+  expect(screen.queryByLabelText("Photo crop preview")).toBeNull();
+  expect(screen.getByRole("alert")).toHaveTextContent("Could not load the original photo");
+  fireEvent.click(screen.getByRole("button", { name: "Retry loading photo" }));
+  await waitFor(() => expect(cropper.mock.calls.at(-1)?.[0].image).toBe("/fresh-original.jpg"));
+  act(() =>
+    stale?.onReady(async () => {
+      throw new Error("stale crop must not run");
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Save Photo" }));
+  await waitFor(() => expect(uploadPhoto).toHaveBeenCalledOnce());
+  expect(uploadPhoto.mock.calls[0]?.[1]).toBeUndefined();
+  expect(loadImage).toHaveBeenCalledTimes(2);
+});
+
+it("keeps healthy originals visibly loading until the current cropper supplies decoded pixels", async () => {
+  const loadImage = vi.fn().mockResolvedValue("/slow-original.jpg");
+  const uploadPhoto = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("Upload unavailable"))
+    .mockResolvedValue({ url: "/saved.jpg" });
+  const cropper = vi.fn((props: AvatarCropperProps) => <span>{String(props.image)}</span>);
+  render(
+    <MemberAvatarEditor
+      open
+      image="/avatar.jpg"
+      loadImage={loadImage}
+      actions={{ uploadPhoto }}
+      onSave={vi.fn()}
+      onClose={vi.fn()}
+      renderCropper={cropper}
+    />,
+  );
+  await waitFor(() => expect(screen.getByText("/slow-original.jpg")).toBeDefined());
+  expect(screen.getByRole("status")).toHaveTextContent("Loading original photo");
+  const save = screen.getByRole("button", { name: "Save Photo" });
+  expect(save).toBeDisabled();
+  expect(screen.getByRole("slider", { name: "Zoom" })).toBeDisabled();
+  fireEvent.click(save);
+  expect(uploadPhoto).not.toHaveBeenCalled();
+  expect(screen.queryByRole("alert")).toBeNull();
+  const producer = async () => avatar();
+  act(() => cropper.mock.calls.at(-1)?.[0].onReady(producer));
+  expect(save).toBeEnabled();
+  expect(screen.queryByRole("status")).toBeNull();
+  act(() => cropper.mock.calls.at(-1)?.[0].onReady(null));
+  expect(save).toBeDisabled();
+  act(() => cropper.mock.calls.at(-1)?.[0].onReady(producer));
+  fireEvent.click(save);
+  await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Upload unavailable"));
+  expect(save).toBeEnabled();
+  fireEvent.click(save);
+  await waitFor(() => expect(uploadPhoto).toHaveBeenCalledTimes(2));
+  expect(loadImage).toHaveBeenCalledOnce();
 });

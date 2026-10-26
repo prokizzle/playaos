@@ -269,6 +269,27 @@ const photoUploadUrlRoute = createRoute({
   },
 });
 
+const selfPhotoDownloadRoute = createRoute({
+  method: "get",
+  path: "/members/me/photo/download-url",
+  tags: ["Members"],
+  summary: "Get the acting member's original photo",
+  description:
+    "Returns a short-lived signed original photo URL. Never falls back to the cropped avatar or accepts another member's ID.",
+  security: [{ apiKey: [], memberToken: [] }],
+  responses: {
+    200: {
+      content: { "application/json": { schema: z.object({ url: z.string(), fileName: z.string() }) } },
+      description: "Signed original photo URL",
+    },
+    401: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Forbidden" },
+    404: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Original photo not found" },
+    500: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Storage unavailable" },
+    429: rateLimit429(MembersErrorSchema),
+  },
+});
+
 const setPhotoRoute = createRoute({
   method: "post",
   path: "/members/me/photo",
@@ -525,6 +546,21 @@ membersRouter.openapi(updatePreferencesRoute, async (c) => {
     profileId: member.profileId,
     emailMarketingOptIn: body.emailMarketingOptIn,
     adminNotifications: body.adminNotifications,
+  });
+  if (!result.ok) throwPreferenceError(result.code, result.error);
+  return c.json(result.value, 200);
+});
+
+membersRouter.openapi(selfPhotoDownloadRoute, async (c) => {
+  c.header("Cache-Control", "private, no-store");
+  const { orgId } = requireApiScope(c, "members:read");
+  const member = requireMember(c);
+  const result = await getProfilePhotoDownloadUrl({
+    db: dbAdmin,
+    orgId,
+    profileId: member.profileId,
+    original: true,
+    fallbackToAvatar: false,
   });
   if (!result.ok) throwPreferenceError(result.code, result.error);
   return c.json(result.value, 200);

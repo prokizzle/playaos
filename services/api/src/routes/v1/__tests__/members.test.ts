@@ -564,16 +564,19 @@ describe("GET/POST/DELETE /members/devices (PLA-1261)", () => {
   });
 });
 
-const { createProfilePhotoUploadUrlMock, setProfilePhotoMock, deleteProfilePhotoMock } = vi.hoisted(() => ({
-  createProfilePhotoUploadUrlMock: vi.fn(),
-  setProfilePhotoMock: vi.fn(),
-  deleteProfilePhotoMock: vi.fn(),
-}));
+const { createProfilePhotoUploadUrlMock, setProfilePhotoMock, deleteProfilePhotoMock, getProfilePhotoDownloadUrlMock } =
+  vi.hoisted(() => ({
+    createProfilePhotoUploadUrlMock: vi.fn(),
+    setProfilePhotoMock: vi.fn(),
+    deleteProfilePhotoMock: vi.fn(),
+    getProfilePhotoDownloadUrlMock: vi.fn(),
+  }));
 
 vi.mock("@playa-os/portal-data/members/profile-photo", () => ({
   createProfilePhotoUploadUrl: createProfilePhotoUploadUrlMock,
   setProfilePhoto: setProfilePhotoMock,
   deleteProfilePhoto: deleteProfilePhotoMock,
+  getProfilePhotoDownloadUrl: getProfilePhotoDownloadUrlMock,
 }));
 
 describe("profile photo (PLA-1263)", () => {
@@ -827,4 +830,93 @@ describe("original-only photo writes", () => {
       expect(setProfilePhotoMock).not.toHaveBeenCalled();
     },
   );
+});
+
+describe("self original photo download", () => {
+  beforeEach(() =>
+    getProfilePhotoDownloadUrlMock.mockReset().mockResolvedValue({
+      ok: true,
+      value: { url: "https://storage.example/signed-original", fileName: "Member.jpg" },
+    }),
+  );
+
+  it("pins a normal member to the resolved profile, ignores target queries, and never invokes admin fallback", async () => {
+    const response = await membersRouter.request(
+      `/members/me/photo/download-url?userId=${OTHER_PROFILE_ID}&original=false`,
+      {
+        headers: { ...ORG_KEY_ONLY, ...asMember() },
+      },
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(getProfilePhotoDownloadUrlMock).toHaveBeenCalledWith({
+      db: {},
+      orgId: ORG_ID,
+      profileId: SELF_PROFILE_ID,
+      original: true,
+      fallbackToAvatar: false,
+    });
+    expect(await response.json()).toEqual({ url: "https://storage.example/signed-original", fileName: "Member.jpg" });
+  });
+
+  it("does not give administrators a target override on the self route", async () => {
+    await membersRouter.request(`/members/me/photo/download-url?profileId=${OTHER_PROFILE_ID}`, {
+      headers: { ...ORG_KEY_ONLY, ...asAdmin() },
+    });
+    expect(getProfilePhotoDownloadUrlMock).toHaveBeenCalledWith(
+      expect.objectContaining({ profileId: SELF_PROFILE_ID }),
+    );
+  });
+
+  it("requires a verified member token even when the org key is valid", async () => {
+    const response = await membersRouter.request("/members/me/photo/download-url", { headers: ORG_KEY_ONLY });
+    expect(response.status).toBe(401);
+    expect(getProfilePhotoDownloadUrlMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects invalid tokens and membership in a different org before storage access", async () => {
+    const helpers = await import("./member-token-helpers");
+    const headers = { ...ORG_KEY_ONLY, ...asMember() };
+    helpers.verifySupabaseJwtMock.mockResolvedValueOnce({ ok: false, reason: "invalid" });
+    expect((await membersRouter.request("/members/me/photo/download-url", { headers })).status).toBe(401);
+    helpers.getMemberProfileForSupabaseUserMock.mockResolvedValueOnce(null);
+    expect((await membersRouter.request("/members/me/photo/download-url", { headers })).status).toBe(403);
+    expect(helpers.getMemberProfileForSupabaseUserMock).toHaveBeenCalledWith(helpers.SELF_SUB, ORG_ID);
+    expect(getProfilePhotoDownloadUrlMock).not.toHaveBeenCalled();
+  });
+
+  it("requires members:read scope", async () => {
+    validateApiKeyMock.mockResolvedValue({ orgId: ORG_ID, keyId: "k", scopes: ["members:write"], plan: "free" });
+    const response = await membersRouter.request("/members/me/photo/download-url", {
+      headers: { ...ORG_KEY_ONLY, ...asMember() },
+    });
+    expect(response.status).toBe(403);
+    expect(getProfilePhotoDownloadUrlMock).not.toHaveBeenCalled();
+  });
+
+  it("preserves missing originals as 404 and upstream failures as errors", async () => {
+    getProfilePhotoDownloadUrlMock.mockResolvedValueOnce({ ok: false, code: "not_found", error: "Photo not found" });
+    const headers = { ...ORG_KEY_ONLY, ...asMember() };
+    expect((await membersRouter.request("/members/me/photo/download-url", { headers })).status).toBe(404);
+    getProfilePhotoDownloadUrlMock.mockRejectedValueOnce(new Error("Storage unavailable"));
+    expect((await membersRouter.request("/members/me/photo/download-url", { headers })).status).toBe(500);
+  });
+
+  it("retains the separate admin route and its existing fallback contract", async () => {
+    const memberResponse = await membersRouter.request(`/members/${OTHER_PROFILE_ID}/photo/download-url`, {
+      headers: { ...ORG_KEY_ONLY, ...asMember() },
+    });
+    expect(memberResponse.status).toBe(403);
+    expect(getProfilePhotoDownloadUrlMock).not.toHaveBeenCalled();
+    const adminResponse = await membersRouter.request(`/members/${OTHER_PROFILE_ID}/photo/download-url`, {
+      headers: { ...ORG_KEY_ONLY, ...asAdmin() },
+    });
+    expect(adminResponse.status).toBe(200);
+    expect(getProfilePhotoDownloadUrlMock).toHaveBeenCalledWith({
+      db: {},
+      orgId: ORG_ID,
+      profileId: OTHER_PROFILE_ID,
+      original: true,
+    });
+  });
 });

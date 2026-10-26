@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-10-26 — Member-self original photo recropping
+
+Added a strict actor/org-bound original-photo read and an injected shared editor
+source loader. Wafflecamp and BRC use member-owned reads; URL-source recrops omit
+original replacement bytes. URL lookup and image-download failures both support
+fresh read retry with Save disabled until the current cropper is ready. ADR-125 records those retry rules.
+Authenticated BRC rollout remains separately blocked on access/configuration.
+
 ## 2026-10-25 — Strict manual interview times and submission recovery
 
 - Interpret manual interview input in the chosen timezone, independently of the organizer's browser, and reject nonexistent or repeated clock-change times. Duration remains elapsed time.

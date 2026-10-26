@@ -10,6 +10,8 @@ Camp websites need their own character and continuity. Coordinating shared servi
 
 ## Acceptance Criteria
 
+- Members can retrieve their own original photo for recropping without administrator access. Missing originals remain visible failures, and recropping the avatar preserves the original photograph.
+
 - Club applications confirm success only after saved acceptance; original answers remain available and spreadsheet retirement requires reviewed reconciliation evidence.
 - Wafflecamp retains its assigned-shift and coworker view; club portals can offer their supported signup and waitlist interactions through the same branded presentation. Saved changes are reconciled without repeat submissions, and unavailable reads remain visible failures.
 - Members can edit their own profile, replace their directory photo and change
@@ -36,6 +38,8 @@ authenticated staged rollout remain separately controlled. See [dues intent](fea
 
 ## Related
 
+- [Pattern: Three-tier UI](../knowledge/patterns/ui-kit-three-tier.md)
+- [Decision: Member-self original photo recropping](../decisions/061-member-self-original-photo-recropping.md)
 - [Decision: Public application receipts](../decisions/059-public-application-receipts.md)
 - [BRC public applications](../../apps/brc-pickleball-club/context/intent/feature-public-applications.md)
 - [Decision: Shared portal components](../decisions/058-shared-camp-portal-components.md)

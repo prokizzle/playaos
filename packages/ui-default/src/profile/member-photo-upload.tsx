@@ -13,6 +13,7 @@ export interface MemberPhotoUploadProps {
   name: string | null;
   subjectKey?: string;
   actions: AvatarUploadActions;
+  loadOriginalPhoto?: () => Promise<string>;
   renderCropper: AvatarCropperRenderer;
   renderImage?: (url: string, name: string, onError: () => void) => ReactNode;
   copy?: Partial<{ edit: string; change: string; upload: string; help: ReactNode; file: string }>;
@@ -24,6 +25,7 @@ export function MemberPhotoUpload({
   name,
   subjectKey,
   actions,
+  loadOriginalPhoto,
   renderCropper,
   renderImage,
   copy: overrides,
@@ -48,9 +50,11 @@ export function MemberPhotoUpload({
     setFailedUrls([]);
   }, [currentPhotoUrl]);
   const previousOwner = useRef(subjectKey);
+  const previousPhoto = useRef(currentPhotoUrl);
   useLayoutEffect(() => {
-    if (previousOwner.current === subjectKey) return;
+    if (previousOwner.current === subjectKey && previousPhoto.current === currentPhotoUrl) return;
     previousOwner.current = subjectKey;
+    previousPhoto.current = currentPhotoUrl;
     setPhotoUrl(currentPhotoUrl);
     setEditorImage(null);
     setOpen(false);
@@ -141,6 +145,7 @@ export function MemberPhotoUpload({
         image={editorImage}
         subjectKey={subjectKey}
         actions={actions}
+        loadImage={typeof editorImage === "string" ? loadOriginalPhoto : undefined}
         renderCropper={renderCropper}
         focusFallback={() => trigger.current}
         onSave={(url) => {

@@ -64,6 +64,23 @@ the form without waiting for an obsolete read. Common dietary choices and
 selection behavior are shared with onboarding; gate requiredness stays with the
 API. Original photo bytes and cropped avatar bytes remain separate in transport.
 
+### Original photo sources
+
+Inject an actor-bound `loadOriginalPhoto` URL loader for existing-photo edits.
+Headless editing owns pending, retry and stale-session behavior; the cropper
+renders only after a configured loader succeeds. Track current-session crop
+readiness separately from URL arrival; Save and zoom remain disabled until the
+cropper supplies a usable producer. A cropper download failure
+clears that source and exposes a fresh read retry; stale ready/save callbacks
+cannot enable writes, and an in-flight upload acknowledgment still reconciles.
+Never silently treat a cropped
+avatar as a missing original. Keep retrieved sources as URL strings so saving a
+new crop omits original bytes. A newly selected File remains the replacement
+original. Avoid the [downloaded-file provenance mistake](../anti-patterns/downloaded-original-as-replacement-file.md). See [ADR-125](../../../docs/decisions/125-member-self-original-photo-recropping.md),
+[API intent](../../intent/feature-public-api-and-embeds.md),
+[camp intent](../../intent/feature-camp-websites.md) and
+[membership intent](../../intent/feature-membership-lifecycle.md).
+
 ### Member shift schedules and actions
 
 `MemberShiftSchedule` and `MemberShiftOpportunityCard` remain server-safe display
