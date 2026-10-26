@@ -16,6 +16,7 @@ Members should not have to manage a separate account per camp, and camp leaders 
 delegate administration without handing over everything.
 
 ## Acceptance Criteria
+- Administrator photo uploads require full camp-admin access for both upload authorization and saving. Scoped portal access alone cannot change another member’s photo.
 - The club sign-in screen remains understandable with assistive navigation and does not introduce duplicate primary-content landmarks.
 - Expiring sign-ins renew without unnecessary reauthentication while usable
   renewal credentials remain available.
@@ -54,6 +55,7 @@ uncached, history-verified compatibility check; deletion cannot start without th
 After installation, a missing table or unverifiable history fails closed.
 
 ## Related
+- [Decision: Administrator member photos](../decisions/062-portal-admin-member-photo-uploads.md)
 - [Decision: BRC identity](../decisions/047-brc-api-identity.md)
 
 - [Anti-pattern: Pathname exceptions in persistent layouts](../knowledge/anti-patterns/pathname-gates-in-persistent-layout.md)

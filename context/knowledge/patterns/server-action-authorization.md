@@ -62,6 +62,20 @@ export type Result<T = void> = Success<T> | Failure;
 Notes: each split action file needs its own `"use server"` — it is not inherited from a barrel.
 Fire-and-forget calls need `.catch(pushNoop)` to avoid unhandled rejections.
 
+## Target-bound photo uploads
+
+Bind the resolved profile ID with `.bind(null, profile.id)` when passing photo
+actions from a server page to a client control. Each action still verifies full
+admin identity and scopes the bound target to that authenticated org. Upload
+bytes directly through the existing signed-storage helper; pass only content
+type/key metadata through Server Actions so the default request-size limit does
+not truncate accepted images. A completed PUT can be retried at the save step
+with the same key, without another upload or deletion of a possibly referenced
+object. Preserve the latest attempt’s acknowledgment across revalidation to its
+committed URL, without accepting an obsolete member, source or attempt. See [ADR-126](../../../docs/decisions/126-portal-admin-member-photo-uploads.md),
+[membership intent](../../intent/feature-membership-lifecycle.md) and
+[authentication intent](../../intent/feature-authentication.md).
+
 ## Files Using This Pattern
 
 - `packages/portal-infra/src/errors/handler.ts` — `withErrorHandling`, sanitisation
