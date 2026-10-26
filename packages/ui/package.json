@@ -20,6 +20,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@js-temporal/polyfill": "^0.5.1",
     "simple-icons": "^16.33.0"
   },
   "devDependencies": {
