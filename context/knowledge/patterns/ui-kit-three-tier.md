@@ -20,6 +20,17 @@ Contracts worth knowing: `Field`'s `htmlFor` is required at the type level; `Pag
 After editing kit source, rebuild so consumers see new types:
 `pnpm --filter @playaos/ui --filter @playaos/ui-default --filter @playaos/ui-kit build`.
 
+### Manual interview time and submission state
+
+The scheduler resolves local input in its configured timezone before producing
+absolute ISO instants. Reject daylight-saving gaps and overlaps rather than
+guessing an offset. Use elapsed duration after resolution. Subscribe to form
+pending state for rendered controls, and read current state at submit entry to
+guard same-tick attempts. Hosts coordinate their sibling actions with the same
+loading state. Preserve drafts and show a safe error for rejected callbacks.
+See [ADR-124](../../../docs/decisions/124-manual-interview-time-resolution.md)
+and [membership lifecycle](../../intent/feature-membership-lifecycle.md).
+
 ### Member dashboard composition
 
 The shared dashboard takes public display data and explicit readiness items,

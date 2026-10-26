@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-10-25 — Strict manual interview times and submission recovery
+
+- Interpret manual interview input in the chosen timezone, independently of the organizer's browser, and reject nonexistent or repeated clock-change times. Duration remains elapsed time.
+- Retain failed scheduling drafts with safe rejection feedback and prevent duplicate or disabled submissions. Pending controls and the portal's sibling actions share visible loading state.
+- Use an imported Temporal implementation without patching browser globals; preserve public callback types and the existing form peer range. [ADR-124](../../docs/decisions/124-manual-interview-time-resolution.md) records the choice. No provider, calendar or rollout configuration is activated.
+
 ## 2026-10-25 — BRC rollout verification in progress
 
 - Recorded the shared-workflow acceptance matrix and current deployment/rollback baseline. Public production pages and signed-out redirects are verified at mobile and desktop widths.

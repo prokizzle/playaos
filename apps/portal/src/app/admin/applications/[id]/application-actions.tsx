@@ -217,20 +217,26 @@ export function ApplicationActions({
               </Button>
             ) : (
               <InterviewScheduler
+                disabled={isLoading}
                 interviewers={interviewers}
                 defaultInterviewerId={
                   interviewers.find((i) => i.userId === application.assigned_interviewer_id)?.id ?? null
                 }
                 existingBooking={existingBooking}
                 onSchedule={async (input) => {
-                  const result = await scheduleInterviewManually(application.id, input);
-                  if ("error" in result) {
-                    toast(result.error, "error");
-                    return { success: false, error: result.error };
+                  setIsLoading(true);
+                  try {
+                    const result = await scheduleInterviewManually(application.id, input);
+                    if ("error" in result) {
+                      toast(result.error, "error");
+                      return { success: false, error: result.error };
+                    }
+                    toast("Vibe check scheduled", "success");
+                    setIsSchedulerOpen(false);
+                    return { success: true };
+                  } finally {
+                    setIsLoading(false);
                   }
-                  toast("Vibe check scheduled", "success");
-                  setIsSchedulerOpen(false);
-                  return { success: true };
                 }}
                 onCancel={() => setIsSchedulerOpen(false)}
               />
