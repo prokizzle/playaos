@@ -1,7 +1,9 @@
-import type { PlayaOSClient } from "@playaos/api-client";
+import { ApiClientError, type PlayaOSClient } from "@playaos/api-client";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/errors/logger", () => ({ logError: vi.fn() }));
+
+import { logError } from "@/lib/errors/logger";
 
 import { buildMemberBikesDomain } from "./member-bikes";
 
@@ -19,6 +21,31 @@ function setup() {
   return { domain, methods };
 }
 describe("member bike facade", () => {
+  it("treats the camp's disabled integration as unavailable without logging three errors", async () => {
+    vi.mocked(logError).mockClear();
+    const { domain, methods } = setup();
+    const disabled = new ApiClientError(403, "FORBIDDEN", "DustJunkie bike rentals are not enabled for this camp");
+    methods.catalog.mockRejectedValue(disabled);
+    methods.reservations.mockRejectedValue(disabled);
+    methods.waiver.mockRejectedValue(disabled);
+    const result = await domain.getVendorPage("acting-profile");
+    expect(result.disabled).toBe(true);
+    expect(result.catalog).toEqual([]);
+    expect(logError).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    new ApiClientError(403, "FORBIDDEN", "Insufficient scope"),
+    new ApiClientError(502, "UNKNOWN", "DustJunkie is unavailable"),
+  ])("preserves failures that do not mean the integration is disabled: %s", async (error) => {
+    vi.mocked(logError).mockClear();
+    const { domain, methods } = setup();
+    methods.catalog.mockRejectedValue(error);
+    const result = await domain.getVendorPage("acting-profile");
+    expect(result.disabled).toBe(false);
+    expect(result.catalogError).toBe(true);
+    expect(logError).toHaveBeenCalledWith(error, { action: "member-bikes.vendor-page" });
+  });
   it("pins vendor reservations to acting profile, including camp admins", async () => {
     const { domain, methods } = setup();
     await domain.getVendorPage("acting-profile");

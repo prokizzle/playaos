@@ -59,6 +59,8 @@ export function buildRlsToken(ctx: { supabaseUserId: string; orgId: string }): R
 
 ## Related
 
+- [Anti-pattern: Unhandled driver type discovery](../anti-patterns/unhandled-driver-type-discovery.md)
+
 - [Decision: Multi-Tenancy Model](../../decisions/003-multi-tenancy-model.md)
 - [Decision: Marketplace Scope and Visibility](../../decisions/009-marketplace-scope.md)
 - [Pattern: Org-Scoped Query](org-scoped-query.md)

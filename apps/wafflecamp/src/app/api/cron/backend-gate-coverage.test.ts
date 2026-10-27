@@ -74,6 +74,13 @@ describe("cron PlayaOS backend gate coverage", () => {
     }
   });
 
+  it("does not register retired legacy jobs with Vercel", () => {
+    const vercel = JSON.parse(readFileSync(join(process.cwd(), "vercel.json"), "utf8")) as {
+      crons?: { path: string }[];
+    };
+    expect(vercel.crons ?? []).toEqual([]);
+  });
+
   it.each(cronRoutes)("%s calls skipCronForPlayaosBackend after auth in every handler", (name) => {
     const path = join(CRON_DIR, name, "route.ts");
     const source = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true);

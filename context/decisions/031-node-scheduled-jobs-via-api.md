@@ -86,7 +86,17 @@ See [ADR-089](../../docs/decisions/089-node-scheduled-jobs-invoked-by-pg-cron.md
   `cron-token-expiry` removed. Parity scope `admin_google_tokens` only. Does not block
   Waffles cutover — arm when first calendar admin connects or Phase 3 imports rows.
 
+## Outcomes — Wafflecamp scheduler retirement (2026-10-27)
+
+The maintained Wafflecamp app registers no Vercel schedules. Retained legacy handlers
+still authenticate before checking the backend; canonical PlayaOS scheduling and
+job arming are unchanged. The obsolete `waffles-playaos-web` project and live
+`waffles-admin` project had inherited schedules disabled after verifying the
+live backend is `playaos`. No legacy worker credentials were added.
+
 ## Related
+
+- [Feature: Camp websites](../intent/feature-camp-websites.md)
 
 - [Anti-pattern: Shared secrets implicitly arm scheduled jobs](../knowledge/anti-patterns/shared-secrets-implicitly-arm-jobs.md)
 

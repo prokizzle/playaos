@@ -14,6 +14,7 @@ Running a large camp is operationally heavy. This app centralizes the member lif
 - The member dashboard retains camp appearance and preparation actions while
   sharing its profile, readiness and upcoming-commitment presentation with other camps.
 - Applicants can apply and be vetted; members can pay dues, RSVP, and manage shelter/shifts/travel.
+- Members see when vendor bike rentals are disabled for the camp, without booking controls or a misleading outage message. Permission and vendor failures stay visible.
 - Admins can vet/manage members and export bookkeeping data to Google Sheets (SheetDB).
 - Authentication works across web, mobile (Bearer token), and Camp List OAuth, scoped by RLS.
 - Transactional and bulk email deliver reliably (Resend + AWS SES pipeline).

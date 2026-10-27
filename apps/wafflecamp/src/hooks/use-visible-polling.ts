@@ -14,8 +14,12 @@ export function useVisiblePolling(refresh: () => unknown, enabled: boolean) {
     let stopped = false;
     let refreshing = false;
     let pending = false;
+    const reportError = (error: unknown) => {
+      if (stopped || (error instanceof DOMException && error.name === "AbortError")) return;
+      logError(error, { action: "visiblePolling" });
+    };
     const run = () => {
-      if (stopped || document.visibilityState !== "visible") return;
+      if (stopped || document.visibilityState !== "visible" || !navigator.onLine) return;
       if (refreshing) {
         pending = true;
         return;
@@ -24,19 +28,17 @@ export function useVisiblePolling(refresh: () => unknown, enabled: boolean) {
       try {
         const result = refreshRef.current();
         if (result instanceof Promise) {
-          void result
-            .catch((error) => logError(error, { action: "visiblePolling" }))
-            .finally(() => {
-              refreshing = false;
-              if (pending) {
-                pending = false;
-                run();
-              }
-            });
+          void result.catch(reportError).finally(() => {
+            refreshing = false;
+            if (pending) {
+              pending = false;
+              run();
+            }
+          });
         } else refreshing = false;
       } catch (error) {
         refreshing = false;
-        logError(error, { action: "visiblePolling" });
+        reportError(error);
       }
     };
     const visibility = () => {

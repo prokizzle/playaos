@@ -35,6 +35,7 @@ const stackLooksLikeAppCode = (stack: string): boolean =>
   stack.includes("webpack-internal:///(app") ||
   stack.includes("webpack-internal:///(pages") ||
   stack.includes("app-pages-browser") ||
+  /^src\//m.test(stack) ||
   stack.includes("/src/") ||
   stack.includes("\\src\\");
 
@@ -67,6 +68,13 @@ export function filterClientSentryEvent(event: ErrorEvent, hint?: EventHint): Er
 
   const combined = parts.join(" | ");
   if (combined.includes("Hydration Error")) return null;
+
+  // WAFFLES-ADMIN-A0 comes from Vercel's injected feedback toolbar, not the
+  // payment page. Preserve mixed stacks so app storage failures stay visible.
+  if (combined.includes("Cannot read properties of null") && combined.includes("getItem")) {
+    const stackText = collectErrorStackText(event, hint);
+    if (stackText.includes("/_next-live/feedback/") && !stackLooksLikeAppCode(stackText)) return null;
+  }
 
   if (
     combined.includes("OneSignalSDK.sw.js") ||

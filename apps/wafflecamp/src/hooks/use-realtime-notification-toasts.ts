@@ -27,6 +27,7 @@ export function useRealtimeNotificationToasts({ role, onNotification }: UseRealt
   const request = useRef<AbortController | null>(null);
   const seen = useRef<Set<string> | null>(null);
   const refresh = useCallback(async () => {
+    if (!navigator.onLine) return;
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;

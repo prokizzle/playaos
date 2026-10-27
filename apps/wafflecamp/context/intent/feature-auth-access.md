@@ -27,6 +27,8 @@ A single managed identity layer for every surface (web, Expo mobile via Bearer t
   normal access can be restored after the maintenance window.
 - PlayaOS sign-out works for members still behind the attendance confirmation gate.
 - Signed-in members can report bugs on desktop; crash-report actions appear only for production errors accepted by browser filters. Feedback follows viewport changes.
+- Background refresh, including initial notification loads, pauses while offline, resumes on reconnect, and treats cancelled requests as normal lifecycle events. Genuine refresh failures remain reportable.
+- Failures confined to the injected deployment toolbar do not trigger member-facing crash reports; application storage failures remain reportable.
 - All sign-in methods resolve to the correct destination (portal / apply / not-registered).
 - Middleware blocks protected routes for unauthenticated/under-privileged users.
 - RLS scopes member data to the owning user; admins use the service client only where justified.

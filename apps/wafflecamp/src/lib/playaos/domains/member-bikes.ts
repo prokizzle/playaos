@@ -1,4 +1,4 @@
-import type { BikeRentalRequestInput, PlayaOSClient } from "@playaos/api-client";
+import { ApiClientError, type BikeRentalRequestInput, type PlayaOSClient } from "@playaos/api-client";
 
 import { logError } from "@/lib/errors/logger";
 
@@ -25,10 +25,29 @@ export function buildMemberBikesDomain(getClient: () => PlayaOSClient) {
         client.bikeRentals.reservations({ memberId: profileId }),
         client.bikeRentals.waiver(),
       ]);
+      const disabled = [catalog, reservations, waiver].every(
+        (result) =>
+          result.status === "rejected" &&
+          result.reason instanceof ApiClientError &&
+          result.reason.status === 403 &&
+          result.reason.code === "FORBIDDEN" &&
+          result.reason.message === "DustJunkie bike rentals are not enabled for this camp",
+      );
+      if (disabled) {
+        return {
+          disabled: true,
+          catalog: [],
+          reservations: [],
+          waiver: { text: "", checkboxes: [] },
+          catalogError: false,
+          reservationsError: false,
+        };
+      }
       for (const result of [catalog, reservations, waiver])
         if (result.status === "rejected") logError(result.reason, { action: "member-bikes.vendor-page" });
       const catalogError = catalog.status === "rejected" || waiver.status === "rejected";
       return {
+        disabled: false,
         catalog:
           catalog.status === "fulfilled" && !catalogError
             ? catalog.value.items.map((item) => ({

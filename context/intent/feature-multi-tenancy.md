@@ -59,6 +59,8 @@ pending cleanup rejects stale sessions and remains retryable outside the camp po
 
 ## Related
 
+- [Anti-pattern: Unhandled driver type discovery](../knowledge/anti-patterns/unhandled-driver-type-discovery.md)
+
 - [Anti-pattern: PUBLIC-only function revocation](../knowledge/anti-patterns/public-only-function-revocation.md)
 - [Decision: Privileged function browser grants](../decisions/048-security-definer-browser-grants.md)
 

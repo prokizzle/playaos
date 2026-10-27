@@ -35,7 +35,7 @@ A camp can offer bike rentals in two ways, and may use both:
     short window is not sent to the vendor twice (PLA-1205).
   - Administrators see the camp's vendor reservations, plus the members who want a bike this camp
     year but have not reserved one.
-  - Vendor rentals are off for a camp until someone switches them on for that camp.
+  - Vendor rentals are off for a camp until someone switches them on for that camp. Wafflecamp shows disabled rentals as unavailable instead of displaying booking controls or an outage message.
 
 ## Why
 

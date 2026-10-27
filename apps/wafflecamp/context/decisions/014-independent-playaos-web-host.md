@@ -45,6 +45,14 @@ activation remain subject to the existing acceptance gates. Production native
 builds finished, but the merge's OTA publication was skipped. Neither EAS
 configuration nor completed builds prove installed-device acceptance.
 
+## Outcomes — scheduler audit (2026-10-27)
+
+The staging project still had twelve inherited schedules enabled and was reporting
+missing cron credentials. Disabled its Vercel scheduler without adding legacy
+credentials or changing its hosts. The live PlayaOS-backed Waffles project also
+has its redundant Vercel scheduler disabled; maintained source registers no
+legacy schedules. Canonical job ownership remains with PlayaOS.
+
 ## Related
 
 - [Feature: Auth and access](../intent/feature-auth-access.md)

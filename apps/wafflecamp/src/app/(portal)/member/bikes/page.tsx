@@ -17,7 +17,9 @@ async function loadBikePage() {
     const { domains, member } = await requirePlayaosMember();
     const [firstName, ...last] = (member.name ?? "").trim().split(/\s+/).filter(Boolean);
     const data = await domains.memberBikes.getVendorPage(member.id);
+    if (data.disabled) return { disabled: true as const };
     return {
+      disabled: false as const,
       memberName: { firstName: firstName || null, lastName: last.join(" ") || null },
       myReservations: data.reservations,
       reservationsResult: { error: data.reservationsError },
@@ -68,6 +70,7 @@ async function loadBikePage() {
   const myReservations = findMemberReservations(reservationsResult.reservations, memberEmail);
 
   return {
+    disabled: false as const,
     memberName,
     myReservations,
     reservationsResult,
@@ -80,6 +83,14 @@ async function loadBikePage() {
 export default async function MemberBikesPage() {
   const data = await loadBikePage();
   if (!data) return <div>Please log in to access bike rentals.</div>;
+  if (data.disabled) {
+    return (
+      <div className="space-y-6">
+        <h1 className="font-bold text-2xl">Bike Rentals</h1>
+        <p>Bike rentals aren’t enabled for this camp.</p>
+      </div>
+    );
+  }
   const { memberName, myReservations, reservationsResult, catalogResult, waiverText, waiverCheckboxes } = data;
   return (
     <div className="space-y-6">

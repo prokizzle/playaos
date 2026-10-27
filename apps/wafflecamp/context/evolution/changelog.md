@@ -380,3 +380,16 @@ member APIs enforce published schedules, and cancellation promotes only after
 an occupied slot is released under the shared shift lock. SDK lifecycle fields
 are additive. Validation evidence lives in Beads; authenticated staged parity
 acceptance remains separately tracked.
+
+
+## 2026-10-27 — Sentry reliability fixes (playa-1zhnc)
+
+- Retired the inherited Vercel schedule definitions so new deployments do not register legacy jobs. Scheduler disablement for staging and live projects is recorded in the [host decision](../decisions/014-independent-playaos-web-host.md); [canonical ownership](../../../../context/decisions/031-node-scheduled-jobs-via-api.md) remains unchanged.
+- Paused background refresh while offline; reconnect still refreshes, cancelled requests do not generate errors, and genuine failures remain visible.
+- Filtered the confirmed injected Vercel-toolbar storage failure without filtering application storage errors or mixed stacks. [Auth/access intent](../intent/feature-auth-access.md) records the behavior; existing facade and authorization decisions are unchanged.
+- Waffles recognizes the API’s explicit disabled DustJunkie integration response and shows a disabled-rentals state without logging three expected errors. Other 403 responses and vendor outages remain failures (WAFFLES-ADMIN-A5).
+
+## 2026-10-27 — Offline notification startup
+
+- Initial and remounted notification listeners skip inbox requests while offline and load on reconnect. Online API failures remain reportable.
+- Regression reproduces the initial-fetch bypass identified in PR #2193; the online guard now lives inside the inbox refresh callback so every caller shares it.

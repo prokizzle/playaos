@@ -3602,3 +3602,20 @@ and [manual payment compatibility](../knowledge/anti-patterns/manual-payment-via
 - BRC preserves typed original answers, omits fabricated identity/consent values, saves before optional mail/mirroring and never replays side effects on receipt recovery. Failure telemetry contains bounded metadata only.
 - Added a guarded duplicate-preserving historical comparison report. Unknown years and ambiguous matches remain visible; SheetDB is retained and no historical import or notification replay is activated.
 - [ADR-123](../../docs/decisions/123-brc-application-receipts-and-reconciliation.md), [decision index](../decisions/059-public-application-receipts.md), [public application intent](../../apps/brc-pickleball-club/context/intent/feature-public-applications.md) and [fabricated-answer anti-pattern](../knowledge/anti-patterns/fabricated-application-answers.md) record the boundary. Authenticated staged delivery/release acceptance remains separate.
+
+
+## 2026-10-27 — Sentry audit and Waffles reliability (playa-1zhnc)
+
+- Removed inherited Wafflecamp Vercel schedules; disabled scheduling on the obsolete staging and live PlayaOS-backed Waffles projects. Existing backend/auth guards and canonical job arming remain unchanged. See [scheduled job ownership](../decisions/031-node-scheduled-jobs-via-api.md) and [camp website intent](../intent/feature-camp-websites.md).
+- Background polling pauses offline, resumes on reconnect, and ignores expected cancellation or late unmounted failures. Actual refresh failures stay reportable.
+- The browser error filter identifies the WAFFLES-ADMIN-A0 injected Vercel-toolbar storage exception while preserving application and mixed-stack errors. See [Wafflecamp auth/access intent](../../apps/wafflecamp/context/intent/feature-auth-access.md).
+- Dues, shifts and authentication product contracts are unchanged: the portal timeout lacks a failing query in its event, and the mobile callback identifies an upstream OAuth server error rather than a token-parsing defect. No speculative query, provider or session changes were made.
+- Waffles recognizes the API’s explicit disabled DustJunkie integration response and shows a disabled-rentals state without logging three expected errors. Other 403 responses and vendor outages remain failures (WAFFLES-ADMIN-A5).
+
+
+## 2026-10-27 — Contain driver startup timeouts (playa-4bp9x)
+
+- Backported postgres.js PR 1265 into the package's ESM, CommonJS and worker distributions through the existing pnpm patch mechanism. Failed array-type discovery rejects waiting callers, closes the unusable connection and reloads parsers on reconnect instead of leaking a process-level rejection.
+- Added isolated wire-protocol regression tests for both Node module formats: query/reservation errors, queued work, reconnect, array decoding and successful startup. The six failure cases reproduce against the published driver. No real databases, migrations or RLS fixtures are involved.
+- The portal event has the same unhandled `57014` signature, but lacks a query proving its exact origin. Deployment observation remains necessary; no timeout settings or Sentry error filters were changed.
+- [Multi-tenancy intent](../intent/feature-multi-tenancy.md) is unchanged: this restores availability within existing camp access boundaries. Existing dual-client/RLS decisions stand; this is a dependency bug fix, not a new architectural choice. [The anti-pattern](../knowledge/anti-patterns/unhandled-driver-type-discovery.md) records evidence, the upstream fix and patch retirement criteria.
