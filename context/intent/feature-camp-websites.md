@@ -28,6 +28,7 @@ Camp websites need their own character and continuity. Coordinating shared servi
 - BRC members sign in and return to their club portal; ordinary members cannot enter administrator areas. Renewed sign-in remains available across protected interactions.
 - Existing public pages, member paths and branding are preserved during consolidation.
 - Each camp retains its own domain, configuration and independently deployable experience.
+- Wafflecamp deployments do not activate retired background jobs alongside the canonical camp scheduler.
 - Assistants can find scoped camp context alongside shared capability context.
 - Camp-specific changes can be checked independently from a clean checkout; shared changes verify their consumers.
 - A shared repository does not widen members' access to camp data.
@@ -37,6 +38,8 @@ keeps unavailable balances distinct from paid or zero. Payment activation and
 authenticated staged rollout remain separately controlled. See [dues intent](feature-dues-and-payments.md).
 
 ## Related
+
+- [Decision: Canonical scheduled job ownership](../decisions/031-node-scheduled-jobs-via-api.md)
 
 - [Pattern: Three-tier UI](../knowledge/patterns/ui-kit-three-tier.md)
 - [Decision: Member-self original photo recropping](../decisions/061-member-self-original-photo-recropping.md)
