@@ -1,0 +1,70 @@
+default_platform(:android)
+
+ANDROID_PACKAGE = "com.feelingmindful.wafflecamp"
+
+# ────────────────────────────────────────────────────────────
+# Android Play Store
+# ────────────────────────────────────────────────────────────
+
+platform :android do
+
+  desc "Upload Play Store screenshots only via Python (bypasses supply changelog bug)"
+  lane :upload_screenshots do
+    sh("python3 ../scripts/upload_play_store_screenshots.py")
+  end
+
+  desc "[DEPRECATED] supply-based screenshot upload (has changelog version-code bug)"
+  lane :upload_screenshots_supply do
+    upload_to_play_store(
+      package_name:              ANDROID_PACKAGE,
+      json_key:                  ENV["SUPPLY_JSON_KEY_PATH"] || "fastlane/google-play-key.json",
+      metadata_path:             "fastlane/metadata/android",
+      skip_upload_apk:           true,
+      skip_upload_aab:           true,
+      skip_upload_metadata:      true,
+      skip_upload_changelogs:    true,
+      skip_upload_images:        true,
+      skip_upload_screenshots:   false,
+      # Don't specify track — supply infers from current edit, avoids version code lookup
+      changes_not_sent_for_review: true,
+    )
+  end
+
+  desc "Upload metadata + screenshots (no binary)"
+  lane :upload_metadata do
+    upload_to_play_store(
+      package_name:            ANDROID_PACKAGE,
+      track:                   "production",
+      json_key:                ENV["SUPPLY_JSON_KEY_PATH"] || "fastlane/google-play-key.json",
+      metadata_path:           "fastlane/metadata/android",
+      skip_upload_apk:         true,
+      skip_upload_aab:         true,
+      skip_upload_metadata:    false,
+      skip_upload_changelogs:  false,
+      skip_upload_images:      false,
+      skip_upload_screenshots: false,
+    )
+  end
+
+end
+
+# ────────────────────────────────────────────────────────────
+# iOS App Store Connect (existing pipeline — keep aligned)
+# ────────────────────────────────────────────────────────────
+
+platform :ios do
+
+  desc "Upload iOS metadata + screenshots via deliver"
+  lane :upload_metadata do
+    deliver(
+      app_identifier:       "com.feelingmindful.wafflecamp",
+      metadata_path:        "fastlane/metadata",
+      screenshots_path:     "fastlane/screenshots",
+      skip_binary_upload:   true,
+      skip_metadata:        false,
+      skip_screenshots:     false,
+      force:                true,
+    )
+  end
+
+end

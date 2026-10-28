@@ -43,3 +43,51 @@ it("rejects members before an admin operation", async () => {
   );
   expect((result as Response).status).toBe(403);
 });
+
+it.each([
+  "applicant",
+  "unknown",
+  null,
+])("rejects non-member role %s before canonical member API access", async (role) => {
+  mocks.bearer.mockResolvedValue({ domains: {}, member: { id: "a1", role } });
+  const result = await authenticatePlayaosApi(
+    new Request("https://camp.test/api/member/shelter/join", {
+      method: "POST",
+      headers: { authorization: "Bearer applicant" },
+    }),
+  );
+  expect(result).toBeInstanceOf(Response);
+  expect((result as Response).status).toBe(403);
+});
+it.each(["member", "admin", "super_admin"])("allows verified %s on canonical member APIs", async (role) => {
+  const auth = { domains: {}, member: { id: "m1", role } };
+  mocks.bearer.mockResolvedValue(auth);
+  expect(
+    await authenticatePlayaosApi(
+      new Request("https://camp.test/api/member/shelter/join", { headers: { authorization: "Bearer member" } }),
+    ),
+  ).toEqual(auth);
+});
+it("keeps applicant access explicit for their account/application APIs", async () => {
+  const auth = { domains: {}, member: { id: "a1", role: "applicant" } };
+  mocks.bearer.mockResolvedValue(auth);
+  expect(
+    await authenticatePlayaosApi(
+      new Request("https://camp.test/api/member/application", { headers: { authorization: "Bearer applicant" } }),
+      false,
+      false,
+      "account",
+    ),
+  ).toEqual(auth);
+});
+
+it("account access never bypasses admin authorization", async () => {
+  mocks.bearer.mockResolvedValue({ domains: {}, member: { id: "a1", role: "applicant" } });
+  const result = await authenticatePlayaosApi(
+    new Request("https://camp.test/api/admin/members", { headers: { authorization: "Bearer applicant" } }),
+    true,
+    false,
+    "account",
+  );
+  expect((result as Response).status).toBe(403);
+});

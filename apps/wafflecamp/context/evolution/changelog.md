@@ -393,3 +393,7 @@ acceptance remains separately tracked.
 
 - Initial and remounted notification listeners skip inbox requests while offline and load on reconnect. Online API failures remain reportable.
 - Regression reproduces the initial-fetch bypass identified in PR #2193; the online guard now lives inside the inbox refresh callback so every caller shares it.
+
+## 2026-10-28 — Reviewer seeder credential input
+
+PR2194 exact-secret scanning found a hardcoded reviewer password in the retained legacy seeder. Require `APPLE_REVIEWER_PASSWORD` from a private environment and stop printing it. This does not authorize running the seeder against the retired backend or changing its production write freeze.

@@ -1,0 +1,79 @@
+# E2E: Member Documents screen — navigate, verify tabs, view resources.
+# Requires test user: member@test.wafflecamp.com with password (see maestro/README.md).
+# Note: React Native Paper renders text as accessibilityLabels, so use label: selectors.
+appId: com.feelingmindful.wafflecamp
+---
+- launchApp
+- runFlow:
+    when:
+      visible: "Continue"
+    commands:
+      - tapOn: "Continue"
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Already have an account?"
+    commands:
+      - tapOn: "Sign in"
+# Sign in with password if we're on sign-in screen
+- runFlow:
+    when:
+      visible: "Send Verification Code"
+    commands:
+      - tapOn:
+          id: "sign-in-email"
+      - inputText: "member@test.wafflecamp.com"
+      - tapOn: "I have a password"
+      - tapOn:
+          id: "sign-in-password"
+      - inputText: "TestPassword123!"
+      - tapOn: "Sign In"
+      - extendedWaitUntil:
+          visible:
+            label: "Hey.*"
+          timeout: 20000
+# Wait for home screen
+- extendedWaitUntil:
+    visible:
+      label: "Hey.*"
+    timeout: 20000
+# Navigate to Camp tab
+- tapOn:
+    label: ".*Camp, Camp"
+- waitForAnimationToEnd
+# Tap Documents in Services section
+- extendedWaitUntil:
+    visible:
+      label: "Documents"
+    timeout: 5000
+- tapOn:
+    label: "Documents"
+- extendedWaitUntil:
+    visible:
+      label: "Resources"
+    timeout: 10000
+# Verify tab switcher is visible
+- assertVisible:
+    label: "Resources"
+- assertVisible:
+    label: "To Sign.*"
+- assertVisible:
+    label: "Signed"
+# Resources tab should be default — check for empty or content
+- assertVisible:
+    label: "No camp docs yet"
+    optional: true
+# Switch to To Sign tab
+- tapOn:
+    label: "To Sign.*"
+- waitForAnimationToEnd
+- assertVisible:
+    label: "All caught up!"
+    optional: true
+# Switch to Signed tab
+- tapOn:
+    label: "Signed"
+- waitForAnimationToEnd
+- assertVisible:
+    label: "No signed documents yet"
+    optional: true

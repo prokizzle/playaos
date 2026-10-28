@@ -1,0 +1,136 @@
+# Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
+
+# dependencies
+node_modules/
+
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Native
+.kotlin/
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Metro
+.metro-health-check*
+
+# debug
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# macOS
+.DS_Store
+*.pem
+
+# local env files
+.env
+.env.*
+!.env.example
+credentials.json
+play-store-service-account.json
+
+# typescript
+*.tsbuildinfo
+
+# uniwind (auto-generated)
+uniwind-types.d.ts
+
+app-example
+
+# generated native folders
+/ios
+/android
+
+# dev logs (keep script, ignore log files)
+devLogs/*.log
+devLogs/*.gz
+
+# AI tool configs
+.adal/
+.agent/
+.agents/
+.aider/
+.amazonq/
+.amp/
+.antigravity/
+.augment/
+.bolt/
+.claude/
+.clawdbot/
+.cline/
+.codebuddy/
+.codegpt/
+.codex/
+.cody/
+.commandcode/
+.continue/
+.cortex/
+.crush/
+.cursor/
+.cursorrules
+.devin/
+.factory/
+.firecrawl/
+.gemini/
+.goose/
+.iflow/
+.junie/
+.kilocode/
+.kiro/
+.kode/
+.lovable/
+.mcpjam/
+.mux/
+.neovate/
+.opencode/
+.openhands/
+.pi/
+.playcode/
+.pochi/
+.premium/
+.qoder/
+.qwen/
+.replit/
+.roo/
+.superpowers/
+.tabby/
+.tabnine/
+.trae/
+.vercel/
+.vibe/
+.vscode/
+.windsurf/
+.zencoder/
+.mcp.json
+.github/instructions/codacy.instructions.md
+
+# misc
+coverage/
+dev_logs.txt
+logs/
+--clear
+.claude-flow/
+.superpowers/
+fastlane/api_key.json
+
+.worktrees/
+
+# Fastlane — Google Play service account key (never commit)
+fastlane/google-play-key.json
+Gemfile.lock
+
+# Workspace-local release output
+.asc/
+firebase-debug.log
+.expo-shared/
+
+# Reviewer credentials belong only in private App Store Connect fields.
+fastlane/metadata/review_information/

@@ -1,0 +1,9 @@
+Camp Directory glow-up: tap anyone for a full-screen profile, tap a photo to see it full size, and edit your years attended from your own profile.
+
+Also fixed:
+- Documents in Resources open properly
+- Days-to-Burn points at the right date
+- Steadier sign-in after the app's been in the background
+- Squashed a crash during over-the-air updates
+
+Plus a move to the latest app framework for a quicker, more stable feel.

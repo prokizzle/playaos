@@ -1,0 +1,9 @@
+app_identifier("com.feelingmindful.wafflecamp")
+
+# iOS App Store Connect
+apple_id(ENV["FASTLANE_APPLE_ID"])
+itc_team_id(ENV["ITC_TEAM_ID"])
+team_id(ENV["FASTLANE_TEAM_ID"])
+
+# Android — json_key set per lane or via SUPPLY_JSON_KEY_PATH env var
+# json_key("fastlane/google-play-key.json")

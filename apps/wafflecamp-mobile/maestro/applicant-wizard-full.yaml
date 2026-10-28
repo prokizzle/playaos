@@ -1,0 +1,84 @@
+# E2E: Applicant wizard all 5 steps and Submit. Signs in as applicant test user if needed.
+# WARNING: Submits a real application. Requires applicant@test.wafflecamp.com (see maestro/README.md).
+appId: com.feelingmindful.wafflecamp
+---
+- launchApp
+- runFlow:
+    when:
+      visible: "Continue"
+    commands:
+      - tapOn: "Continue"
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Already have an account?"
+    commands:
+      - tapOn: "Sign in"
+- runFlow:
+    when:
+      visible: "Send Verification Code"
+    commands:
+      - tapOn:
+          id: "sign-in-email"
+      - inputText: "applicant@test.wafflecamp.com"
+      - tapOn: "I have a password"
+      - tapOn:
+          id: "sign-in-password"
+      - inputText: "TestPassword123!"
+      - tapOn: "Sign In"
+      - extendedWaitUntil:
+          visible: "Start Your Application"
+          timeout: 15000
+- extendedWaitUntil:
+    visible: "Start Your Application"
+    timeout: 15000
+- tapOn: "Continue Application"
+# Step 0: Info
+- extendedWaitUntil:
+    visible: "Confirm your information"
+    timeout: 5000
+- tapOn: "Save & Continue"
+# Step 1: Background
+- extendedWaitUntil:
+    visible: "Tell us about yourself"
+    timeout: 5000
+- tapOn: "Friend or camp member"
+- tapOn: "Yes"
+- tapOn: "Save & Continue"
+# Step 2: Camp details
+- extendedWaitUntil:
+    visible: "Camp details"
+    timeout: 5000
+- tapOn: "Shiftpod / tent"
+- tapOn: "I have a ticket"
+- tapOn: "Save & Continue"
+# Step 3: How will you participate? (build: No, strike: No)
+- extendedWaitUntil:
+    visible: "How will you participate?"
+    timeout: 5000
+- tapOn: "No"
+- scrollUntilVisible:
+    element: "Available for strike?"
+    direction: DOWN
+- tapOn: "No"
+- scrollUntilVisible:
+    element: "Save & Continue"
+    direction: DOWN
+- tapOn: "Save & Continue"
+# Step 4: Review – fill essay (50+ chars) and agree to principles
+- extendedWaitUntil:
+    visible: "Almost done!"
+    timeout: 5000
+- inputText: "I want to join Waffles & House to contribute to the playa and share waffles and good vibes with the community."
+- scrollUntilVisible:
+    element: "I agree to the 10 Principles"
+    direction: DOWN
+- tapOn: "I agree to the 10 Principles"
+- tapOn: "Submit Application"
+# After submit, redirect to status
+- extendedWaitUntil:
+    visible: "Application Under Review"
+    timeout: 15000
+- assertVisible:
+    text: "Application Under Review"
+    optional: true

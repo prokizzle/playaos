@@ -1,0 +1,47 @@
+# E2E: Land on apply-info (or sign out to get there), open sign-in, use email OTP path, stop at OTP screen.
+# Requires app to be running (e.g. npm run ios) and no session or sign out first.
+appId: com.feelingmindful.wafflecamp
+---
+- launchApp
+# Dismiss Expo dev menu if it appears
+- runFlow:
+    when:
+      visible: "Continue"
+    commands:
+      - tapOn: "Continue"
+- waitForAnimationToEnd
+# If already signed in, sign out via Profile tab to reach apply-info landing
+- runFlow:
+    when:
+      visible: "Profile"
+    commands:
+      - tapOn: "Profile"
+      - scrollUntilVisible:
+          element: "Sign Out"
+          direction: DOWN
+      - tapOn: "Sign Out"
+      - extendedWaitUntil:
+          visible: "Apply Now"
+          timeout: 10000
+# Reach sign-in: either we're on apply-info (after sign-out) or already on sign-in (cold start)
+- runFlow:
+    when:
+      visible: "Apply Now"
+    commands:
+      - assertVisible: "Already have an account?"
+      - tapOn: "Sign in"
+# Wait for sign-in screen (cold start lands on sign-in via index redirect)
+- extendedWaitUntil:
+    visible: "Send Verification Code"
+    timeout: 15000
+- waitForAnimationToEnd
+# Sign-in screen: email OTP path
+- inputText: "test@wafflecamp.com"
+- tapOn: "Send Verification Code"
+# OTP screen appears after Supabase sends the email (optional: skip if no real email in test env)
+- assertVisible:
+    text: "Check Your Email"
+    optional: true
+- assertVisible:
+    text: "Verification Code"
+    optional: true

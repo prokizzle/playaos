@@ -18,7 +18,8 @@ const MAX_ORIGINAL_SIZE = 15 * 1024 * 1024; // 15MB — original is uncropped
  * Returns { avatarUrl } — the public URL of the uploaded photo.
  */
 export async function POST(request: NextRequest) {
-  const playaosAuth = globalBackend() === "playaos" ? await authenticatePlayaosApi(request, false, false) : null;
+  const playaosAuth =
+    globalBackend() === "playaos" ? await authenticatePlayaosApi(request, false, false, "account") : null;
   if (playaosAuth instanceof Response) return playaosAuth;
   const { user, error } = playaosAuth ? { user: playaosAuth.member, error: null } : await getAuthenticatedUser(request);
 
@@ -71,7 +72,8 @@ export async function POST(request: NextRequest) {
  * Removes the authenticated member's profile photo.
  */
 export async function DELETE(request: NextRequest) {
-  const playaosAuth = globalBackend() === "playaos" ? await authenticatePlayaosApi(request, false, false) : null;
+  const playaosAuth =
+    globalBackend() === "playaos" ? await authenticatePlayaosApi(request, false, false, "account") : null;
   if (playaosAuth instanceof Response) return playaosAuth;
   const { user, error } = playaosAuth ? { user: playaosAuth.member, error: null } : await getAuthenticatedUser(request);
 

@@ -1,0 +1,126 @@
+{
+  "expo": {
+    "name": "Waffles",
+    "slug": "wafflecamp-",
+    "version": "1.0.11",
+    "orientation": "portrait",
+    "icon": "./assets/images/app-icon.png",
+    "scheme": "wafflecamp",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.feelingmindful.wafflecamp",
+      "associatedDomains": [
+        "applinks:wafflecamp.com"
+      ],
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        }
+      },
+      "appleTeamId": "W4MZM2YEAU"
+    },
+    "android": {
+      "allowBackup": false,
+      "package": "com.feelingmindful.wafflecamp",
+      "googleServicesFile": "./google-services.json",
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "backgroundImage": "./assets/images/android-icon-background.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "wafflecamp.com",
+              "pathPrefix": "/member"
+            },
+            {
+              "scheme": "https",
+              "host": "wafflecamp.com",
+              "pathPrefix": "/auth/callback"
+            },
+            {
+              "scheme": "https",
+              "host": "wafflecamp.com",
+              "path": "/join"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
+      ],
+      "permissions": [
+        "android.permission.READ_CALENDAR",
+        "android.permission.WRITE_CALENDAR"
+      ]
+    },
+    "web": {
+      "output": "single",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      "expo-apple-authentication",
+      "expo-dev-client",
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/camp/disco-ball.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#ffffff",
+          "dark": {
+            "backgroundColor": "#000000"
+          }
+        }
+      ],
+      "expo-secure-store",
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "Waffles & House adds your assigned camp shifts to your calendar when shift reminders are enabled."
+        }
+      ],
+      [
+        "@sentry/react-native/expo",
+        {
+          "organization": "feeling-mindful",
+          "project": "wafflecamp-mobile"
+        }
+      ],
+      "@react-native-community/datetimepicker",
+      "@config-plugins/detox",
+      "expo-image",
+      "expo-web-browser",
+      "expo-font",
+      "expo-status-bar"
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "bdd376c3-58cf-46df-8260-d74f5292b925"
+      }
+    },
+    "owner": "inner-loop-studios",
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/bdd376c3-58cf-46df-8260-d74f5292b925"
+    }
+  }
+}

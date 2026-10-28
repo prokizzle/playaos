@@ -71,3 +71,7 @@ offline reconciliation, remaining member API contracts, and preview device verif
 - [Decision: Independent PlayaOS web host](../decisions/014-independent-playaos-web-host.md)
 
 - [Decision: Off-season cutover bridge and local dashboard](../decisions/015-off-season-cutover-bridge.md)
+
+## Canonical member API role boundary — 2026-10-28
+
+`authenticatePlayaosApi` requires a verified member/admin/super_admin role by default, before a member operation reaches domain services. Application, identity/profile, preferences, notification settings, inbox and device endpoints explicitly request account access so applicants can complete their own flows. Admin checks remain mandatory independently of account access. A real shelter-join route regression rejects applicant/unknown bearer identities before domain or service-client effects and preserves member/admin behavior. Legacy authentication and the production freeze are unchanged.

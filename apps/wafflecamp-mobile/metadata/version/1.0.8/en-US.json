@@ -1,0 +1,8 @@
+{
+  "description": "Waffles & House is the official app for our Burning Man theme camp. Manage your camp membership, sign documents, pay dues, browse shift schedules, and stay connected with your campmates — all in one place.\n\nFeatures:\n- Member portal with personalized dashboard\n- Document signing with embedded signature pad\n- Camp dues payments via secure checkout\n- Shift scheduling and assignments\n- Member directory with playa names\n- Push notifications for camp announcements\n- Bike rental management\n- Camp readiness checklist\n- Offline Burning Man event and art guide\n\nBuilt for our camp community. See you on the playa!",
+  "keywords": "burning man,theme camp,camp management,playa,burner,waffles,shifts,dues,community",
+  "marketingUrl": "https://wafflecamp.com",
+  "supportUrl": "https://wafflecamp.com/support",
+  "whatsNew": "Registering your shelter actually works now:\n\n• Car, truck, and van shelters can finally be registered — the size fields never appeared for those types, so every attempt bounced back.\n• Tents, shiftpods, and hexayurts now ask for length, width, and height up front, and RVs pick 30 or 50 amp from a tap — so nothing gets rejected after you hit Create.\n• Much clearer messages when something does go wrong, instead of confusing technical text.\n\nPlus the usual round of speed and stability updates before the Burn.",
+  "promotionalText": "Everything camp in one place — dues, docs, shifts, the directory, and the full 2026 Burn guide offline."
+}

@@ -1,0 +1,29 @@
+# OTA updates for the main branch.
+# Uses EAS Environment Variables from the "preview" environment so the update
+# bundle is built with staging/preview API URLs (never localhost).
+#
+# Required: In Expo dashboard → Project → Environment variables, create a
+# "preview" environment and set at least:
+#   EXPO_PUBLIC_SUPABASE_URL, EXPO_PUBLIC_SUPABASE_ANON_KEY,
+#   EXPO_PUBLIC_API_BASE_URL, EXPO_PUBLIC_ADMIN_BASE_URL
+# (and optionally other EXPO_PUBLIC_* from .env.example) to your preview/staging
+# values. See docs/eas-ota-updates.md.
+
+name: Publish Main (Preview) Update (Manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      message:
+        description: Update message (defaults to commit message)
+        type: string
+
+jobs:
+  update:
+    type: update
+    environment: preview
+    params:
+      channel: preview
+      platform: all
+      message: ${{ inputs.message }}
+      upload_sentry_sourcemaps: true

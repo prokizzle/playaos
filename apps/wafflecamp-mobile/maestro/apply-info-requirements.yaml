@@ -1,0 +1,49 @@
+# E2E: apply-info → Apply Now → apply-requirements → Continue to Application → sign-in.
+# Passes from apply-info (e.g. after sign-out) or from sign-in (cold start: just assert sign-in).
+appId: com.feelingmindful.wafflecamp
+---
+- launchApp
+- runFlow:
+    when:
+      visible: "Continue"
+    commands:
+      - tapOn: "Continue"
+- waitForAnimationToEnd
+# If signed in, sign out to reach apply-info
+- runFlow:
+    when:
+      visible: "Profile"
+    commands:
+      - tapOn: "Profile"
+      - scrollUntilVisible:
+          element: "Sign Out"
+          direction: DOWN
+      - tapOn: "Sign Out"
+      - extendedWaitUntil:
+          visible: "Apply Now"
+          timeout: 10000
+# Branch: if Apply Now visible, do full flow; else we're on sign-in (cold start) — just assert sign-in
+- runFlow:
+    when:
+      visible: "Apply Now"
+    commands:
+      - tapOn: "Apply Now"
+      - extendedWaitUntil:
+          visible: "Before You Apply"
+          timeout: 10000
+      - assertVisible: "Continue to Application"
+      - scrollUntilVisible:
+          element: "Continue to Application"
+          direction: DOWN
+      - tapOn: "Continue to Application"
+      - extendedWaitUntil:
+          visible: "Send Verification Code"
+          timeout: 10000
+      - assertVisible: "Send Verification Code"
+# If we didn't run the branch (cold start = sign-in), assert sign-in screen
+- extendedWaitUntil:
+    visible: "Send Verification Code"
+    timeout: 5000
+- assertVisible:
+    text: "Send Verification Code"
+    optional: true

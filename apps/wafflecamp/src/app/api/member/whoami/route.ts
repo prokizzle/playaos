@@ -12,7 +12,8 @@ import { globalBackend, resolveBackend } from "@/lib/playaos/flag";
  * Used by mobile app to determine which UI flow to show.
  */
 export async function GET(request: NextRequest) {
-  const playaosAuth = globalBackend() === "playaos" ? await authenticatePlayaosApi(request, false) : null;
+  const playaosAuth =
+    globalBackend() === "playaos" ? await authenticatePlayaosApi(request, false, false, "account") : null;
   if (playaosAuth instanceof Response) return playaosAuth;
   const { user, supabase, error } = playaosAuth
     ? { user: playaosAuth.member, supabase: null, error: null }

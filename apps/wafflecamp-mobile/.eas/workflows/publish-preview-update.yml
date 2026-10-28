@@ -1,0 +1,18 @@
+name: Publish Preview Update
+
+on:
+  workflow_dispatch:
+    inputs:
+      message:
+        description: Update message (defaults to commit message)
+        type: string
+
+jobs:
+  update:
+    type: update
+    environment: preview
+    params:
+      channel: preview
+      platform: all
+      message: ${{ inputs.message }}
+      upload_sentry_sourcemaps: true

@@ -1,0 +1,14 @@
+Waffles & House is the official app for our Burning Man theme camp. Manage your camp membership, sign documents, pay dues, browse shift schedules, and stay connected with your campmates — all in one place.
+
+Features:
+- Member portal with personalized dashboard
+- Document signing with embedded signature pad
+- Camp dues payments via secure checkout
+- Shift scheduling and assignments
+- Member directory with playa names
+- Push notifications for camp announcements
+- Bike rental management
+- Camp readiness checklist
+- Offline Burning Man event and art guide
+
+Built for our camp community. See you on the playa!

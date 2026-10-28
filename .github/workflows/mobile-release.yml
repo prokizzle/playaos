@@ -1,0 +1,64 @@
+name: Mobile release (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Build a binary or publish an OTA update
+        required: true
+        type: choice
+        options: [build, ota]
+      profile:
+        description: Existing EAS profile and channel
+        required: true
+        default: preview
+        type: choice
+        options: [preview, production, development]
+      message:
+        description: OTA update message
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-release-${{ inputs.profile }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: self-hosted
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/wafflecamp-mobile
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6.1.0
+        with:
+          version: 10.28.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+        working-directory: .
+      - uses: expo/expo-github-action@v9
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+          packager: pnpm
+      - name: Trigger native build (no automatic store submission)
+        if: inputs.operation == 'build'
+        env:
+          EAS_PROFILE: ${{ inputs.profile }}
+        run: eas build --platform all --profile "$EAS_PROFILE" --non-interactive --no-wait
+      - name: Publish OTA to the selected existing channel
+        if: inputs.operation == 'ota'
+        env:
+          EAS_PROFILE: ${{ inputs.profile }}
+          OTA_MESSAGE: ${{ inputs.message }}
+        run: |
+          MESSAGE="${OTA_MESSAGE:-OTA from ${GITHUB_SHA::7}}"
+          eas update --channel "$EAS_PROFILE" --environment "$EAS_PROFILE" --non-interactive --message "$MESSAGE"

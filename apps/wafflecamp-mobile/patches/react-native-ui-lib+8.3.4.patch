@@ -1,0 +1,13 @@
+diff --git a/node_modules/react-native-ui-lib/src/components/progressBar/index.js b/node_modules/react-native-ui-lib/src/components/progressBar/index.js
+index d712d03..e5455f5 100644
+--- a/node_modules/react-native-ui-lib/src/components/progressBar/index.js
++++ b/node_modules/react-native-ui-lib/src/components/progressBar/index.js
+@@ -61,7 +61,7 @@ class ProgressBar extends PureComponent {
+       return {
+         accessible: true,
+         accessibilityLabel: `progress bar. ${Math.round(progress)}%`,
+-        ...extractAccessibilityProps()
++        ...extractAccessibilityProps(this.props)
+       };
+     }
+   }

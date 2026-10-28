@@ -1,0 +1,120 @@
+# E2E: Document signing flow — open modal, fill fields, draw signature, submit.
+# Requires: member@test.wafflecamp.com with at least 1 pending document to sign.
+# Seed test data via admin app or Supabase SQL before running.
+# Note: React Native Paper renders text as accessibilityLabels, so use label: selectors.
+appId: com.feelingmindful.wafflecamp
+---
+- launchApp
+- runFlow:
+    when:
+      visible: "Continue"
+    commands:
+      - tapOn: "Continue"
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Already have an account?"
+    commands:
+      - tapOn: "Sign in"
+# Sign in with password if we're on sign-in screen
+- runFlow:
+    when:
+      visible: "Send Verification Code"
+    commands:
+      - tapOn:
+          id: "sign-in-email"
+      - inputText: "member@test.wafflecamp.com"
+      - tapOn: "I have a password"
+      - tapOn:
+          id: "sign-in-password"
+      - inputText: "TestPassword123!"
+      - tapOn: "Sign In"
+      - extendedWaitUntil:
+          visible:
+            label: "Hey.*"
+          timeout: 20000
+# Wait for home screen
+- extendedWaitUntil:
+    visible:
+      label: "Hey.*"
+    timeout: 20000
+# Navigate to Camp tab → Documents
+- tapOn:
+    label: ".*Camp, Camp"
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      label: "Documents"
+    timeout: 5000
+- tapOn:
+    label: "Documents"
+- extendedWaitUntil:
+    visible:
+      label: "Resources"
+    timeout: 10000
+# Switch to To Sign tab
+- tapOn:
+    label: "To Sign.*"
+- extendedWaitUntil:
+    visible:
+      label: "Sign"
+    timeout: 5000
+# Tap first document's Sign button to open modal
+- tapOn:
+    label: "Sign"
+# Step 1: Review document
+- extendedWaitUntil:
+    visible:
+      label: "Review document"
+    timeout: 5000
+- assertVisible:
+    label: "Proceed to sign"
+# Tap "Proceed to sign" to go to Step 2
+- tapOn:
+    label: "Proceed to sign"
+# Step 2: Sign document
+- extendedWaitUntil:
+    visible:
+      label: "Sign document"
+    timeout: 5000
+- assertVisible:
+    label: "Legal Name"
+- assertVisible:
+    label: "Date"
+- assertVisible:
+    label: "Signature"
+- assertVisible:
+    label: "Draw your signature above"
+# Draw signature — swipe gesture on the signature canvas area
+- swipe:
+    start: "50%, 60%"
+    end: "80%, 55%"
+    duration: 500
+- swipe:
+    start: "80%, 55%"
+    end: "60%, 65%"
+    duration: 300
+# Check the agreement checkbox
+- tapOn:
+    label: "I have read and agree.*"
+# Tap Sign document button
+- tapOn:
+    label: "Sign document"
+    index: 1
+# Wait for success state
+- extendedWaitUntil:
+    visible:
+      label: "Document Signed!"
+    timeout: 15000
+- assertVisible:
+    label: "Document Signed!"
+# Verify success screen
+- assertVisible:
+    label: "View Signed PDF"
+    optional: true
+- assertVisible:
+    label: "Done"
+# Dismiss modal
+- tapOn:
+    label: "Done"
+- waitForAnimationToEnd

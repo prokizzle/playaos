@@ -33,7 +33,8 @@ const updatePrefsSchema = z.object({
  * Returns the authenticated member's push notification topic subscriptions.
  */
 export async function GET(request: NextRequest) {
-  const playaosAuth = globalBackend() === "playaos" ? await authenticatePlayaosApi(request, false, false) : null;
+  const playaosAuth =
+    globalBackend() === "playaos" ? await authenticatePlayaosApi(request, false, false, "account") : null;
   if (playaosAuth instanceof Response) return playaosAuth;
   const { user, error } = playaosAuth ? { user: playaosAuth.member, error: null } : await getAuthenticatedUser(request);
   if (error || !user) return apiError(error || "Unauthorized", 401);
@@ -64,7 +65,8 @@ export async function GET(request: NextRequest) {
  * Body: partial map of topic keys to booleans, e.g. { "shift_reminders": false }
  */
 export async function PATCH(request: NextRequest) {
-  const playaosAuth = globalBackend() === "playaos" ? await authenticatePlayaosApi(request, false, false) : null;
+  const playaosAuth =
+    globalBackend() === "playaos" ? await authenticatePlayaosApi(request, false, false, "account") : null;
   if (playaosAuth instanceof Response) return playaosAuth;
   const { user, error } = playaosAuth ? { user: playaosAuth.member, error: null } : await getAuthenticatedUser(request);
   if (error || !user) return apiError(error || "Unauthorized", 401);

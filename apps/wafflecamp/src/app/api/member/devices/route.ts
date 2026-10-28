@@ -24,7 +24,8 @@ const deleteTokenSchema = z.object({
  * Returns the authenticated member's registered device tokens.
  */
 export async function GET(request: NextRequest) {
-  const playaosAuth = globalBackend() === "playaos" ? await authenticatePlayaosApi(request, false, false) : null;
+  const playaosAuth =
+    globalBackend() === "playaos" ? await authenticatePlayaosApi(request, false, false, "account") : null;
   if (playaosAuth instanceof Response) return playaosAuth;
   const { user, error } = playaosAuth ? { user: playaosAuth.member, error: null } : await getAuthenticatedUser(request);
   if (error || !user) return apiError(error || "Unauthorized", 401);
@@ -48,7 +49,8 @@ export async function GET(request: NextRequest) {
  * Upserts on (user_id, token) to handle app restarts gracefully.
  */
 export async function POST(request: NextRequest) {
-  const playaosAuth = globalBackend() === "playaos" ? await authenticatePlayaosApi(request, false, false) : null;
+  const playaosAuth =
+    globalBackend() === "playaos" ? await authenticatePlayaosApi(request, false, false, "account") : null;
   if (playaosAuth instanceof Response) return playaosAuth;
   const { user, error } = playaosAuth ? { user: playaosAuth.member, error: null } : await getAuthenticatedUser(request);
   if (error || !user) return apiError(error || "Unauthorized", 401);
@@ -77,7 +79,8 @@ export async function POST(request: NextRequest) {
  * Body: { token: string }
  */
 export async function DELETE(request: NextRequest) {
-  const playaosAuth = globalBackend() === "playaos" ? await authenticatePlayaosApi(request, false, false) : null;
+  const playaosAuth =
+    globalBackend() === "playaos" ? await authenticatePlayaosApi(request, false, false, "account") : null;
   if (playaosAuth instanceof Response) return playaosAuth;
   const { user, error } = playaosAuth ? { user: playaosAuth.member, error: null } : await getAuthenticatedUser(request);
   if (error || !user) return apiError(error || "Unauthorized", 401);

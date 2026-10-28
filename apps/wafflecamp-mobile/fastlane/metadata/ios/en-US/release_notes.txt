@@ -1,0 +1,9 @@
+The Camp Directory got a real glow-up. Tap anyone to open their full-screen profile, and tap a photo to see it full size. You can also edit the years you've attended right from your own profile now.
+
+A bunch of fixes came along too:
+- Documents in the Resources tab open properly
+- The Days-to-Burn countdown points at the right date
+- Signing in is steadier — no more random network or session hiccups after the app's been sitting in the background
+- Squashed a crash that could hit during an over-the-air update
+
+We also moved everything onto the latest app framework under the hood, so things should feel a little quicker and more stable across the board.

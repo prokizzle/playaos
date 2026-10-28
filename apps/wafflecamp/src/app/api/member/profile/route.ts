@@ -160,7 +160,8 @@ const updateProfileSchema = z.object({
  * Returns the full profile for the authenticated member.
  */
 export async function GET(request: NextRequest) {
-  const playaosAuth = globalBackend() === "playaos" ? await authenticatePlayaosApi(request, false) : null;
+  const playaosAuth =
+    globalBackend() === "playaos" ? await authenticatePlayaosApi(request, false, false, "account") : null;
   if (playaosAuth instanceof Response) return playaosAuth;
   const { user, supabase, error } = playaosAuth
     ? { user: playaosAuth.member, supabase: null, error: null }
@@ -297,7 +298,8 @@ export async function GET(request: NextRequest) {
  * Updates the profile for the authenticated member.
  */
 export async function PATCH(request: NextRequest) {
-  const playaosAuth = globalBackend() === "playaos" ? await authenticatePlayaosApi(request, false) : null;
+  const playaosAuth =
+    globalBackend() === "playaos" ? await authenticatePlayaosApi(request, false, false, "account") : null;
   if (playaosAuth instanceof Response) return playaosAuth;
   const { user, supabase, error } = playaosAuth
     ? { user: playaosAuth.member, supabase: null, error: null }

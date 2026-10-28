@@ -37,7 +37,11 @@ if (!key) {
 
 const supabase = createClient(url, key);
 
-const REVIEWER_PASSWORD = "CHANGE_ME_REVIEWER_PASSWORD";
+const REVIEWER_PASSWORD = process.env.APPLE_REVIEWER_PASSWORD;
+if (!REVIEWER_PASSWORD) {
+  console.error("Missing APPLE_REVIEWER_PASSWORD; provide it through a private environment.");
+  process.exit(1);
+}
 
 const ACCOUNTS = [
   {
@@ -123,7 +127,7 @@ async function main() {
 
   console.log("\n--- App Store Connect Demo Credentials ---");
   console.log(`Email:    ${ACCOUNTS[0].email}`);
-  console.log(`Password: ${REVIEWER_PASSWORD}`);
+  console.log("Password: supplied privately through APPLE_REVIEWER_PASSWORD (not logged)");
   console.log("Role:     Member (shows full app experience)");
   console.log("\nAdd these to: App Store Connect → App Review Information → Demo Account");
 }

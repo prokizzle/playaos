@@ -1,0 +1,10 @@
+Welcome to Waffles & House! This is our first release.
+
+- Member dashboard with personalized feed
+- Document signing with signature pad
+- Camp dues payments
+- Shift scheduling
+- Member directory
+- Push notifications
+- Notification inbox
+- Bike rental management

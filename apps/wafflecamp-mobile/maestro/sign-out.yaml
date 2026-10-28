@@ -1,0 +1,35 @@
+# E2E: Sign out from Camp Settings, or verify welcome when already signed out.
+appId: com.feelingmindful.wafflecamp
+---
+- launchApp
+- runFlow:
+    when:
+      visible: "Continue"
+    commands:
+      - tapOn: "Continue"
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible:
+        id: "member-shell-root"
+    commands:
+      - tapOn:
+          id: "member-shell-tab-camp"
+      - scrollUntilVisible:
+          element: "Settings"
+          direction: DOWN
+      - tapOn: "Settings"
+      - scrollUntilVisible:
+          element: "Sign Out"
+          direction: DOWN
+      - tapOn: "Sign Out"
+      - extendedWaitUntil:
+          visible: 'Are you sure you want to sign out\?'
+          timeout: 3000
+      - tapOn:
+          text: "Sign Out"
+          index: 1
+      - extendedWaitUntil:
+          visible: "Apply to Camp"
+          timeout: 10000
+- assertVisible: "Apply to Camp"

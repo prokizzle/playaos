@@ -99,7 +99,7 @@ const CURRENT_YEAR = new Date().getFullYear();
  */
 export async function GET(request: NextRequest) {
   if (globalBackend() === "playaos") {
-    const auth = await authenticatePlayaosApi(request, false);
+    const auth = await authenticatePlayaosApi(request, false, false, "account");
     if (auth instanceof Response) return auth;
     return legacyMobileHostRequired();
   }
@@ -251,7 +251,7 @@ async function completeApplicationSubmission(userId: string, priorStatus: string
  */
 export async function POST(request: NextRequest) {
   if (globalBackend() === "playaos") {
-    const auth = await authenticatePlayaosApi(request, false);
+    const auth = await authenticatePlayaosApi(request, false, false, "account");
     if (auth instanceof Response) return auth;
     return legacyMobileHostRequired();
   }
@@ -373,7 +373,7 @@ export async function POST(request: NextRequest) {
  */
 export async function PATCH(request: NextRequest) {
   if (globalBackend() === "playaos") {
-    const auth = await authenticatePlayaosApi(request, false);
+    const auth = await authenticatePlayaosApi(request, false, false, "account");
     if (auth instanceof Response) return auth;
     return legacyMobileHostRequired();
   }
@@ -537,7 +537,7 @@ export async function PATCH(request: NextRequest) {
  */
 export async function PUT(request: NextRequest) {
   if (globalBackend() === "playaos") {
-    const auth = await authenticatePlayaosApi(request, false);
+    const auth = await authenticatePlayaosApi(request, false, false, "account");
     if (auth instanceof Response) return auth;
     return legacyMobileHostRequired();
   }

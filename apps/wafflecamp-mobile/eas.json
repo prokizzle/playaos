@@ -1,0 +1,99 @@
+{
+  "cli": {
+    "version": ">= 18.0.1",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "production": {
+      "autoIncrement": true,
+      "environment": "production",
+      "env": {
+        "SENTRY_AUTH_TOKEN": "$SENTRY_AUTH_TOKEN",
+        "SENTRY_USE_SPM": "1"
+      },
+      "ios": {
+        "resourceClass": "m-medium"
+      },
+      "channel": "production"
+    },
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "environment": "development",
+      "env": {
+        "SENTRY_USE_SPM": "1"
+      },
+      "channel": "development"
+    },
+    "development:store": {
+      "developmentClient": true,
+      "distribution": "store",
+      "autoIncrement": true,
+      "environment": "development",
+      "env": {
+        "SENTRY_USE_SPM": "1"
+      },
+      "ios": {
+        "resourceClass": "m-medium"
+      },
+      "channel": "development"
+    },
+    "development:simulator": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "environment": "development",
+      "env": {
+        "SENTRY_USE_SPM": "1"
+      },
+      "ios": {
+        "simulator": true
+      },
+      "channel": "development-simulator"
+    },
+    "preview": {
+      "autoIncrement": true,
+      "distribution": "store",
+      "environment": "preview",
+      "env": {
+        "SENTRY_USE_SPM": "1"
+      },
+      "channel": "preview"
+    },
+    "store-maintenance": {
+      "extends": "production",
+      "env": {
+        "EXPO_PUBLIC_MOBILE_MAINTENANCE_MODE": "true"
+      }
+    }
+  },
+  "submit": {
+    "development": {
+      "ios": {
+        "ascAppId": "6758324453"
+      }
+    },
+    "development:store": {
+      "ios": {
+        "ascAppId": "6758324453"
+      }
+    },
+    "preview": {
+      "android": {
+        "track": "internal",
+        "releaseStatus": "completed"
+      },
+      "ios": {
+        "ascAppId": "6758324453"
+      }
+    },
+    "production": {
+      "android": {
+        "track": "production",
+        "releaseStatus": "draft"
+      },
+      "ios": {
+        "ascAppId": "6758324453"
+      }
+    }
+  }
+}

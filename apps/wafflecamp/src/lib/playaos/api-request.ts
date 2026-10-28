@@ -4,7 +4,12 @@ import { apiError } from "@/lib/api/auth";
 import { AuthError } from "@/lib/errors/errors";
 
 /** Cookie access is deliberately limited to explicitly opted-in browser adapters. */
-export async function authenticatePlayaosApi(request: Request, admin = false, browserSession = false) {
+export async function authenticatePlayaosApi(
+  request: Request,
+  admin = false,
+  browserSession = false,
+  access: "member" | "account" = "member",
+) {
   try {
     const identity = await import("./request");
     const hasAuthorization = request.headers.has("authorization");
@@ -18,6 +23,14 @@ export async function authenticatePlayaosApi(request: Request, admin = false, br
     if (!auth) return apiError("Unauthorized", 401);
     if (admin && auth.member.role !== "admin" && auth.member.role !== "super_admin") {
       return apiError("Admin access required", 403);
+    }
+    if (
+      access === "member" &&
+      auth.member.role !== "member" &&
+      auth.member.role !== "admin" &&
+      auth.member.role !== "super_admin"
+    ) {
+      return apiError("Member access required", 403);
     }
     return auth;
   } catch (error) {

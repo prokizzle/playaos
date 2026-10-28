@@ -39,7 +39,7 @@ const legacyRows = z.array(
 
 export async function GET(request: NextRequest) {
   const canonical = globalBackend() === "playaos";
-  const auth = canonical ? await authenticatePlayaosApi(request, false, false) : null;
+  const auth = canonical ? await authenticatePlayaosApi(request, false, false, "account") : null;
   if (auth instanceof Response) return auth;
   const legacy = auth ? null : await getAuthenticatedUser(request);
   if (!auth && (!legacy?.user || legacy.error)) return apiError(legacy?.error ?? "Unauthorized", 401);
@@ -85,7 +85,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function PUT(request: NextRequest) {
-  const auth = globalBackend() === "playaos" ? await authenticatePlayaosApi(request, false, false) : null;
+  const auth = globalBackend() === "playaos" ? await authenticatePlayaosApi(request, false, false, "account") : null;
   if (auth instanceof Response) return auth;
   const legacy = auth ? null : await getAuthenticatedUser(request);
   if (!auth && (!legacy?.user || legacy.error)) return apiError(legacy?.error ?? "Unauthorized", 401);
