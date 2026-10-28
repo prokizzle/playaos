@@ -186,8 +186,6 @@
   },
   "pnpm": {
     "overrides": {
-      "react": "19.3.0",
-      "react-dom": "19.3.0",
       "minimatch": ">=10.2.1",
       "esbuild": ">=0.28.1",
       "markdown-it": ">=14.1.1",
@@ -232,7 +230,8 @@
     },
     "patchedDependencies": {
       "front-matter@4.0.2": "patches/front-matter@4.0.2.patch",
-      "postgres@3.4.9": "patches/postgres@3.4.9.patch"
+      "postgres@3.4.9": "patches/postgres@3.4.9.patch",
+      "react-native-calendars@1.1314.0": "patches/react-native-calendars@1.1314.0.patch"
     }
   }
 }

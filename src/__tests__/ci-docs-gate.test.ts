@@ -33,11 +33,11 @@ async function detect(pages: unknown[], failAfterPages = false) {
     require: createRequire(resolve(process.cwd(), "package.json")),
   });
   expect(iterator).toHaveBeenCalledWith(listFiles, { owner: "owner", repo: "repo", pull_number: 42, per_page: 100 });
-  expect(setOutput).toHaveBeenCalledTimes(4);
+  expect(setOutput).toHaveBeenCalledTimes(5);
   const outputs = Object.fromEntries(setOutput.mock.calls);
   return {
     docsOnly: outputs.docs_only,
-    scope: { core: outputs.core, wafflecamp: outputs.wafflecamp, brc: outputs.brc },
+    scope: { core: outputs.core, wafflecamp: outputs.wafflecamp, brc: outputs.brc, mobile: outputs.mobile },
     warning,
   };
 }
@@ -57,17 +57,31 @@ describe("docs-only CI gate", () => {
   it("selects camp-only checks from the actual workflow across API pages", async () => {
     const result = await detect([[file("apps/wafflecamp/src/page.tsx")], [file("context/evolution/changelog.md")]]);
     expect(result.docsOnly).toBe(false);
-    expect(result.scope).toEqual({ core: false, wafflecamp: true, brc: false });
+    expect(result.scope).toEqual({ core: false, wafflecamp: true, brc: false, mobile: false });
+  });
+
+  it("selects native checks across pages and retains them when native code is renamed into docs", async () => {
+    const mobile = await detect([
+      [file("apps/wafflecamp-mobile/app/index.tsx")],
+      [file("context/evolution/changelog.md")],
+    ]);
+    expect(mobile.docsOnly).toBe(false);
+    expect(mobile.scope).toEqual({ core: false, wafflecamp: false, brc: false, mobile: true });
+    const renamed = await detect([
+      [{ filename: "docs/example.md", previous_filename: "apps/wafflecamp-mobile/app/index.tsx" }],
+    ]);
+    expect(renamed.docsOnly).toBe(false);
+    expect(renamed.scope).toEqual(mobile.scope);
   });
 
   it("includes renamed shared contracts and falls back to every consumer on detection failure", async () => {
     const renamed = await detect([
       [{ filename: "apps/wafflecamp/src/page.tsx", previous_filename: "packages/ui/src/page.tsx" }],
     ]);
-    expect(renamed.scope).toEqual({ core: true, wafflecamp: true, brc: true });
+    expect(renamed.scope).toEqual({ core: true, wafflecamp: true, brc: true, mobile: true });
     const failed = await detect([[file("apps/wafflecamp/src/page.tsx")]], true);
     expect(failed.docsOnly).toBe(false);
-    expect(failed.scope).toEqual({ core: true, wafflecamp: true, brc: true });
+    expect(failed.scope).toEqual({ core: true, wafflecamp: true, brc: true, mobile: true });
   });
 
   it("accepts docs and Markdown across API pages", async () => {
