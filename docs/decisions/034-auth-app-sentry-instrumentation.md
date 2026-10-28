@@ -59,3 +59,9 @@ bodies, cookies, and IPs are never attached.
   sourcemap upload.
 - CLAUDE.md updated: the "apps/auth specifically: no Sentry" guidance is
   replaced by the Sentry-now-wired note.
+
+## PLA-1069 evidence — 2026-10-28
+
+Live PLAYAOS-AUTH-E/5 records were informational verifier checks with a present cookie, rather than PKCE failures. Record successful checks as breadcrumbs to avoid new issue groups and unnecessary pre-navigation flushes. Missing verifier cookies remain warning messages with only cookie-count/presence diagnostics, flushed before navigation. Existing OAuth and SSO exception reporting is unchanged; actual verifier/exchange failures are not globally suppressed. See [authentication intent](../../context/intent/feature-authentication.md).
+
+See [raw browser stack filtering](../../context/knowledge/anti-patterns/filtering-source-mapped-browser-stacks.md) for the related widget triage boundary.

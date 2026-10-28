@@ -17,9 +17,16 @@ Givebutter covers PCI + nonprofit donor management; webhook-driven recording kee
 [To be updated in Step 3: Learn]
 
 ## Related
+
+- [Anti-pattern: Filtering mapped browser stacks](../../../../context/knowledge/anti-patterns/filtering-source-mapped-browser-stacks.md)
 - [Project Intent](../intent/project-intent.md)
 - [Feature: Dues & Payments](../intent/feature-dues-payments.md)
 - [Decision: Tech Stack](001-tech-stack.md)
+
+
+## Diagnostic outcome — 2026-10-28 (PLA-1069)
+
+Preserve the browser filter's first-party stack guard. The raw Givebutter fetch event contains an app-bundle frame that maps server-side to Sentry's fetch instrumentation; the browser cannot safely distinguish it from actual application code. Regression fixtures retain that ambiguous raw stack and mixed/unknown faults. All six mapped events across WAFFLES-ADMIN-8T and WAFFLES-ADMIN-9P were vendor-only network failures, so those exact issue groups are archived with automatic reopening on escalation instead of adding a blanket client filter. Portal matches were genuine database faults and remain reportable.
 
 ## Status
 - **Created**: 2026-06-26 (Phase: Intent)

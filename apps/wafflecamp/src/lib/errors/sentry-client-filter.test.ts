@@ -41,3 +41,46 @@ describe("Vercel toolbar errors", () => {
     expect(filterClientSentryEvent(event)).toBe(event);
   });
 });
+
+// Source mapping identifies the SDK wrapper only after ingestion; the browser sees an app frame.
+describe("Givebutter raw-stack provenance", () => {
+  function widgetEvent(): ErrorEvent {
+    return {
+      exception: {
+        values: [
+          {
+            type: "TypeError",
+            value: "Failed to fetch (widgets.givebutter.com)",
+            stacktrace: {
+              frames: [
+                { filename: "app:///latest.umd.cjs" },
+                { filename: "app:///_next/static/chunks/app-runtime.js" },
+              ],
+            },
+          },
+        ],
+      },
+    };
+  }
+  it("retains a raw widget failure with an ambiguous app-runtime frame", () => {
+    const event = widgetEvent();
+    expect(filterClientSentryEvent(event)).toBe(event);
+  });
+  it("retains a mixed application/widget stack", () => {
+    const event = widgetEvent();
+    event.exception?.values?.[0]?.stacktrace?.frames?.push({ filename: "src/components/checkout.tsx" });
+    expect(filterClientSentryEvent(event)).toBe(event);
+  });
+  it("retains an unknown bundle failure without widget attribution", () => {
+    const event = widgetEvent();
+    const value = event.exception?.values?.[0];
+    if (value) value.value = "Failed to fetch";
+    expect(filterClientSentryEvent(event)).toBe(event);
+  });
+  it("retains a non-network widget error", () => {
+    const event = widgetEvent();
+    const value = event.exception?.values?.[0];
+    if (value) value.value = "Widget payment configuration rejected";
+    expect(filterClientSentryEvent(event)).toBe(event);
+  });
+});
