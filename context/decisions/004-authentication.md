@@ -60,6 +60,11 @@ The independent settings route retains the shared missing-profile redirect to `/
 - [Feature: AI Agent Access](../intent/feature-ai-agent-access.md)
 - [Anti-Pattern: Trusting Client-Supplied Identity](../knowledge/anti-patterns/trusting-client-supplied-identity.md)
 
+
+### Diagnostic outcome — 2026-10-28 (PLA-1069)
+
+Successful OAuth verifier-write checks are breadcrumbs, not standalone Sentry messages. Missing verifier cookies remain warning events flushed before provider navigation. Genuine provider/session/exchange exceptions remain reportable; no blanket PKCE filter was added. See [auth instrumentation ADR](../../docs/decisions/034-auth-app-sentry-instrumentation.md).
+
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
 - **Status**: Accepted
