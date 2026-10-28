@@ -32,6 +32,7 @@ jobs:
       core: ${{ steps.docs_only.outputs.core != 'false' }}
       wafflecamp: ${{ steps.docs_only.outputs.wafflecamp != 'false' }}
       brc: ${{ steps.docs_only.outputs.brc != 'false' }}
+      mobile: ${{ steps.docs_only.outputs.mobile != 'false' }}
       docs_only: ${{ github.event_name == 'pull_request' && steps.docs_only.outputs.docs_only == 'true' && 'true' || 'false' }}
     steps:
       - name: Checkout selector
@@ -90,6 +91,7 @@ jobs:
       CORE: ${{ needs.ci_gate.outputs.core }}
       WAFFLECAMP: ${{ needs.ci_gate.outputs.wafflecamp }}
       BRC: ${{ needs.ci_gate.outputs.brc }}
+      MOBILE: ${{ needs.ci_gate.outputs.mobile }}
     steps:
       - name: Docs-only short-circuit
         if: env.DOCS_ONLY == 'true'
@@ -139,13 +141,15 @@ jobs:
           # does not support self-hosted runners — "Trusted publishing currently supports only
           # cloud-hosted runners" (https://docs.npmjs.com/trusted-publishers). Moving them makes
           # every publish fail with ENEEDAUTH. They are low volume and mostly exit early on an
-          # unchanged version. Everything else must be self-hosted.
+          # unchanged version. The manual-only mobile Detox workflow also needs macOS/Xcode;
+          # its trigger and runner are guarded below. Everything else must be self-hosted.
           HOSTED=$(git grep -nE '^[[:space:]]*runs-on:' -- '.github/workflows/*.yml' \
               ':!.github/workflows/publish-*.yml' \
+              ':!.github/workflows/mobile-detox-ios.yml' \
               | grep -viE 'runs-on:[[:space:]]*self-hosted' \
               || true)
           if [ -n "$HOSTED" ]; then
-            echo "::error::GitHub-hosted runners found — every job outside publish-*.yml must use 'runs-on: self-hosted':"
+            echo "::error::Unexpected GitHub-hosted runners outside publishing and manual iOS smoke:"
             echo "$HOSTED"
             exit 1
           fi
@@ -162,7 +166,8 @@ jobs:
             exit 1
           fi
 
-          echo "Runners OK: publish-*.yml GitHub-hosted (OIDC), everything else self-hosted."
+          node --test scripts/ci/camp-boundaries.test.mjs
+          echo "Runners OK: publishing and manual iOS smoke hosted, everything else self-hosted."
 
       - name: Guard _unsafe_skip_audience_check usage
         if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
@@ -236,6 +241,10 @@ jobs:
         if: env.DOCS_ONLY != 'true' && env.BRC == 'true'
         run: pnpm --fail-if-no-match --filter @playa-os/brc-pickleball-club run lint
 
+      - name: Lint wafflecamp-mobile
+        if: env.DOCS_ONLY != 'true' && env.MOBILE == 'true'
+        run: pnpm --fail-if-no-match --filter @playa-os/wafflecamp-mobile run lint
+
   typecheck:
     name: Type Check
     needs: ci_gate
@@ -246,6 +255,7 @@ jobs:
       CORE: ${{ needs.ci_gate.outputs.core }}
       WAFFLECAMP: ${{ needs.ci_gate.outputs.wafflecamp }}
       BRC: ${{ needs.ci_gate.outputs.brc }}
+      MOBILE: ${{ needs.ci_gate.outputs.mobile }}
     steps:
       - name: Docs-only short-circuit
         if: env.DOCS_ONLY == 'true'
@@ -299,7 +309,7 @@ jobs:
       #     "Namespace gotcha".
       - name: Type check workspace packages
         if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
-        run: pnpm --filter '!@playa-os/wafflecamp' --filter '!@playa-os/brc-pickleball-club' -r typecheck
+        run: pnpm --filter '!@playa-os/wafflecamp' --filter '!@playa-os/brc-pickleball-club' --filter '!@playa-os/wafflecamp-mobile' -r typecheck
 
       # Root src/ is playa-os (playaos.app apex) — marketing + camp-admin. It is
       # not a workspace package, so `-r` does not reach it.
@@ -323,6 +333,10 @@ jobs:
         if: env.DOCS_ONLY != 'true' && env.BRC == 'true'
         run: pnpm --fail-if-no-match --filter @playa-os/brc-pickleball-club run typecheck
 
+      - name: Typecheck wafflecamp-mobile
+        if: env.DOCS_ONLY != 'true' && env.MOBILE == 'true'
+        run: pnpm --fail-if-no-match --filter @playa-os/wafflecamp-mobile run typecheck
+
   test:
     name: Unit Tests
     needs: ci_gate
@@ -335,6 +349,7 @@ jobs:
       CORE: ${{ needs.ci_gate.outputs.core }}
       WAFFLECAMP: ${{ needs.ci_gate.outputs.wafflecamp }}
       BRC: ${{ needs.ci_gate.outputs.brc }}
+      MOBILE: ${{ needs.ci_gate.outputs.mobile }}
     steps:
       - name: Docs-only short-circuit
         if: env.DOCS_ONLY == 'true'
@@ -381,11 +396,11 @@ jobs:
       # vitest.config.ts. Thresholds fail the job when gated packages regress.
       - name: Run unit tests with coverage
         if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
-        run: pnpm test:coverage -- --pool=forks
+        run: pnpm test:coverage --pool=forks --maxWorkers=2
 
       - name: Enforce application action coverage
         if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
-        run: pnpm test:application-actions -- --pool=forks
+        run: pnpm test:application-actions --pool=forks --maxWorkers=2
 
       - name: Build wafflecamp dependencies
         if: env.DOCS_ONLY != 'true' && env.WAFFLECAMP == 'true' && env.CORE != 'true'
@@ -403,6 +418,10 @@ jobs:
         if: env.DOCS_ONLY != 'true' && env.BRC == 'true'
         run: pnpm --fail-if-no-match --filter @playa-os/brc-pickleball-club run test
 
+      - name: Test wafflecamp-mobile
+        if: env.DOCS_ONLY != 'true' && env.MOBILE == 'true'
+        run: pnpm --fail-if-no-match --filter @playa-os/wafflecamp-mobile run test --coverage --maxWorkers=2
+
   build:
     name: Build
     needs: ci_gate
@@ -413,6 +432,7 @@ jobs:
       CORE: ${{ needs.ci_gate.outputs.core }}
       WAFFLECAMP: ${{ needs.ci_gate.outputs.wafflecamp }}
       BRC: ${{ needs.ci_gate.outputs.brc }}
+      MOBILE: ${{ needs.ci_gate.outputs.mobile }}
     steps:
       - name: Docs-only short-circuit
         if: env.DOCS_ONLY == 'true'
@@ -509,3 +529,11 @@ jobs:
       - name: Build brc-pickleball-club
         if: env.DOCS_ONLY != 'true' && env.BRC == 'true'
         run: pnpm --fail-if-no-match --filter @playa-os/brc-pickleball-club run build
+
+      - name: Verify mobile Expo dependency versions
+        if: env.DOCS_ONLY != 'true' && env.MOBILE == 'true'
+        run: pnpm --fail-if-no-match --filter @playa-os/wafflecamp-mobile run check:expo
+
+      - name: Bundle wafflecamp-mobile (no release publication)
+        if: env.DOCS_ONLY != 'true' && env.MOBILE == 'true'
+        run: pnpm --fail-if-no-match --filter @playa-os/wafflecamp-mobile run build

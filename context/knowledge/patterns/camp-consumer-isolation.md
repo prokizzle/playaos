@@ -13,6 +13,10 @@ Shared UI packages declare the table implementation used for local compilation a
 
 Repository-wide sweeps for privileged helpers must respect this ownership boundary: a frozen camp adapter named `sendPush` is not PlayaOS’s multi-tenant helper. Keep the canonical org-scoping guard on core sources and enforce the camp internal-import guard separately.
 
+## Native companion
+
+The native app owns its React/Expo SDK version, Metro resolution, aliases and native mocks. Root tests/lint exclude it and CI invokes its own scripts. React versions may differ between web and native consumers; verify each app resolves a single compatible renderer rather than forcing the web version globally. Native release commands run from the app directory; EAS upload ignores belong at the Git root. See [ADR-127](../../../docs/decisions/127-wafflecamp-mobile-workspace.md) and [mobile intent](../../../apps/wafflecamp-mobile/context/intent/project-intent.md).
+
 ## Identity at the API boundary
 
 Bound BRC's identity lookup with an abort signal. A transient lookup or token
@@ -182,3 +186,5 @@ and [fabricated answers](../anti-patterns/fabricated-application-answers.md).
 ## Status
 - **Created**: 2026-10-22
 - **Status**: Active
+
+- [Anti-pattern: Stale source checkout imports](../anti-patterns/stale-source-checkout-import.md)

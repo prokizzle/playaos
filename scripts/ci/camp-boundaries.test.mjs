@@ -16,6 +16,7 @@ function sourceFiles(directory) {
 for (const [app, directories] of [
   ["wafflecamp", ["src"]],
   ["brc-pickleball-club", ["app", "lib"]],
+  ["wafflecamp-mobile", ["app", "lib", "hooks", "stores", "components", "types", "constants"]],
 ]) {
   test(`${app} stays behind the public contract boundary`, () => {
     const directory = resolve(root, "apps", app);
@@ -49,6 +50,7 @@ function activeUnitSteps(scope, docsOnly = false) {
     CORE: String(scope.core),
     WAFFLECAMP: String(scope.wafflecamp),
     BRC: String(scope.brc),
+    MOBILE: String(scope.mobile),
   };
   return workflow.jobs.test.steps.filter(
     (step) =>
@@ -97,4 +99,52 @@ test("core unit jobs supply compiled packages while docs-only jobs skip builds a
   }
   const docsSteps = activeUnitSteps(scope, true);
   assert.ok(!docsSteps.some((step) => step.run?.includes("pnpm")), "docs-only jobs must not build or test packages");
+});
+
+test("mobile-only checks use the native runner and shared changes include it", () => {
+  for (const scope of [
+    selectScope(["apps/wafflecamp-mobile/app/index.tsx"]),
+    selectScope(["packages/api-client/src/index.ts"]),
+  ]) {
+    const steps = activeUnitSteps(scope);
+    assert.ok(steps.some((step) => step.run?.includes("--filter @playa-os/wafflecamp-mobile run test")));
+  }
+});
+
+test("core Vitest scripts receive bounded worker flags without an argument terminator", () => {
+  const steps = activeUnitSteps(selectScope(["packages/ui/src/index.ts"])).filter((step) =>
+    step.run?.startsWith("pnpm test:"),
+  );
+  assert.equal(steps.length, 2);
+  for (const { run } of steps) {
+    const args = run.split(/\s+/);
+    assert.ok(!args.includes("--"), "pnpm forwards the terminator literally, hiding Vitest flags");
+    assert.ok(args.includes("--pool=forks"));
+    assert.ok(args.includes("--maxWorkers=2"));
+  }
+});
+
+test("mobile release and native smoke remain explicit manual operations", () => {
+  for (const name of ["mobile-release.yml", "mobile-detox-ios.yml"]) {
+    const workflow = parse(readFileSync(resolve(root, ".github/workflows", name), "utf8"));
+    assert.deepEqual(Object.keys(workflow.on), ["workflow_dispatch"]);
+    assert.equal(workflow.permissions.contents, "read");
+    if (name === "mobile-detox-ios.yml") {
+      assert.equal(Object.keys(workflow.jobs).length, 1);
+      assert.equal(workflow.jobs["detox-ios-smoke"]["runs-on"], "macos-15");
+      const steps = workflow.jobs["detox-ios-smoke"].steps;
+      const installIndex = steps.findIndex((step) => step.run === "pnpm install --frozen-lockfile");
+      const prepareIndex = steps.findIndex((step) => step.run === "pnpm exec detox build-framework-cache");
+      const simulatorIndex = steps.findIndex((step) => step.run?.includes("brew install applesimutils"));
+      const testIndex = steps.findIndex((step) => step.run?.includes("detox:test:ios"));
+      assert.ok(installIndex >= 0 && prepareIndex > installIndex && testIndex > prepareIndex);
+      assert.ok(simulatorIndex >= 0 && simulatorIndex < testIndex);
+    }
+    for (const job of Object.values(workflow.jobs)) {
+      assert.equal(job.defaults.run["working-directory"], "apps/wafflecamp-mobile");
+      const install = job.steps.find((step) => step.run?.includes("pnpm install"));
+      assert.equal(install["working-directory"], ".");
+      assert.match(install.run, /--frozen-lockfile/);
+    }
+  }
 });

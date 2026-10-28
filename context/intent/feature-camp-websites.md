@@ -37,6 +37,12 @@ Member dues presentation preserves each camp’s configured collection route and
 keeps unavailable balances distinct from paid or zero. Payment activation and
 authenticated staged rollout remain separately controlled. See [dues intent](feature-dues-and-payments.md).
 
+## Native companion preservation
+
+Waffles members retain the native companion's existing identity, offline information, sign-in behavior and release channels during repository consolidation. Importing its source does not publish an update or switch account/data services. Native backend migration and real-device release acceptance remain separate.
+
+See [mobile intent](../../apps/wafflecamp-mobile/context/intent/project-intent.md) and [workspace decision](../decisions/064-wafflecamp-mobile-workspace.md).
+
 ## Related
 
 - [Decision: Canonical scheduled job ownership](../decisions/031-node-scheduled-jobs-via-api.md)
@@ -73,3 +79,7 @@ confirmed without replay, and unconfigured integrations remain inactive. See
 ## Status
 - **Created**: 2026-10-22 (Phase: Build)
 - **Status**: Active — workspace rollout complete; BRC integration tracked in `playa-j7g`
+
+- [Anti-pattern: Stale source checkout imports](../knowledge/anti-patterns/stale-source-checkout-import.md)
+
+Wafflecamp canonical member APIs verify camp membership independently of native navigation. Applicants retain explicit access to their own application and account endpoints, while member-only operations reject applicant identities before domain writes. See [Wafflecamp auth decision](../../apps/wafflecamp/context/decisions/002-auth-access.md).

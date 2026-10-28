@@ -116,6 +116,7 @@ export default defineConfig({
       ".worktrees/**",
       ".claude/worktrees/**",
       "apps/wafflecamp/**",
+      "apps/wafflecamp-mobile/**",
       "scripts/ci/*.test.mjs",
       "apps/brc-pickleball-club/**",
     ],

@@ -15,7 +15,7 @@ pnpm workspace with three package groups:
 
 | Directory | Packages | Purpose |
 |-----------|----------|---------|
-| `apps/` | `auth`, `docs`, `platform`, `portal`, `status`, `wafflecamp`, `brc-pickleball-club` | Deployable Next.js apps — `apps/portal` is the live camp portal |
+| `apps/` | `auth`, `docs`, `platform`, `portal`, `status`, `wafflecamp`, `brc-pickleball-club`, `wafflecamp-mobile` | Deployable web apps and the independently released Expo companion — `apps/portal` is the live camp portal |
 | `packages/` | `api-client`, `auth`, `casl`, `db`, `embed-sdk`, `mcp`, `portal-auth`, `portal-data`, `portal-infra`, `portal-ui`, `queue`, `react`, `sdk`, `shared`, `ui`, `ui-default`, `ui-kit` | Shared libraries |
 | `services/` | `ai`, `api` | Backend services |
 
@@ -148,7 +148,7 @@ For agent workflows, pair `--output json` with a Python one-liner to extract the
 ## Git
 
 - **No Co-Authored-By lines** in commit messages. Do not add Claude attribution to commits.
-- **Before pushing**, use `sequential-thinking` MCP to verify ALL of these pass: `npx biome check src/` (0 errors), `pnpm run build` (TypeScript + Next.js), `pnpm test -- --run --pool=forks` (all tests). Fix any failures before pushing. No whack-a-mole — fix all issues across the entire codebase at once, not one file at a time.
+- **Before pushing**, use `sequential-thinking` MCP to verify ALL of these pass: `npx biome check src/` (0 errors), `pnpm run build` (TypeScript + Next.js), `pnpm test --run --pool=forks --maxWorkers=2` (all tests). Fix any failures before pushing. No whack-a-mole — fix all issues across the entire codebase at once, not one file at a time.
 - **Runtime RLS tests are enforced by a pre-push hook, not CI.** `.husky/pre-push` runs `pnpm test:rls` when the commits being pushed touch `supabase/migrations/`, `packages/db/`, or `supabase/config.toml`. They are the only tests that *evaluate* an RLS policy rather than inspecting its definition — the static audit reads `supabase/rls-snapshot.json` (generated from the database, ADR-082) and so knows the real policy set, but it still cannot tell a working policy from one keyed on a JWT claim browser sessions never send, which is how three deny-all policies shipped (PLA-977/978, ADR-061). `pnpm test:rls` also fails when that snapshot has drifted from the migrations — regenerate with `pnpm rls:snapshot`. They stay off PR CI for Actions-minute cost (a GitHub-hosted trial measured ~4,810 minutes/month against a 3,000-minute allowance); self-hosted runners now have Docker, but RLS is still not a merge gate.
  - Escape hatch when Docker is down or you're pushing a WIP branch: `SKIP_RLS_TESTS=1 git push`. Use it knowingly — nothing downstream re-checks these.
  - The hook fails loudly rather than skipping when Docker is unavailable. A guard that quietly no-ops reads as coverage and is worse than none.
@@ -422,7 +422,7 @@ The update script runs `pnpm install --frozen-lockfile` and `pnpm build:packages
 | Task | Command |
 |------|---------|
 | Lint | `npx biome check src/` |
-| Tests | `pnpm test -- --run --pool=forks` |
+| Tests | `pnpm test --run --pool=forks --maxWorkers=2` |
 | Build | `pnpm run build` (runs `pnpm build:packages` as prebuild) |
 | Dev | `pnpm dev` |
 
