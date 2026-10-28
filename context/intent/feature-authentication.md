@@ -55,6 +55,8 @@ uncached, history-verified compatibility check; deletion cannot start without th
 After installation, a missing table or unverifiable history fails closed.
 
 ## Related
+
+- [Anti-pattern: Filtering mapped browser stacks](../knowledge/anti-patterns/filtering-source-mapped-browser-stacks.md)
 - [Decision: Administrator member photos](../decisions/062-portal-admin-member-photo-uploads.md)
 - [Decision: BRC identity](../decisions/047-brc-api-identity.md)
 
@@ -76,6 +78,9 @@ After installation, a missing table or unverifiable history fails closed.
 - [Pattern: Server Action Authorization](../knowledge/patterns/server-action-authorization.md)
 - [Anti-Pattern: Trusting Client-Supplied Identity](../knowledge/anti-patterns/trusting-client-supplied-identity.md)
 - [Anti-Pattern: RLS Keyed on Missing Claim](../knowledge/anti-patterns/rls-keyed-on-missing-claim.md)
+
+
+Successful sign-in diagnostics do not create error-tracker issues. Missing sign-in prerequisites and genuine authentication failures remain visible to operators; diagnostics never contain verifier cookie values.
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)

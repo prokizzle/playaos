@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 
-import { captureException, captureMessage } from "@sentry/nextjs";
+import { addBreadcrumb, captureException, captureMessage, flush } from "@sentry/nextjs";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -167,6 +167,8 @@ describe("SupabaseAuthForm OAuth verifier diagnostic", () => {
   beforeEach(() => {
     signInWithOAuth.mockReset();
     vi.mocked(captureMessage).mockReset();
+    vi.mocked(addBreadcrumb).mockClear();
+    vi.mocked(flush).mockClear();
     vi.mocked(captureException).mockReset();
     assign.mockReset();
     Object.defineProperty(window, "location", {
@@ -184,7 +186,7 @@ describe("SupabaseAuthForm OAuth verifier diagnostic", () => {
     Object.defineProperty(window, "location", { configurable: true, value: realLocation });
   });
 
-  it("uses skipBrowserRedirect, reports verifier-cookie presence, then redirects manually", async () => {
+  it("records a successful verifier check as a breadcrumb without creating an issue", async () => {
     // biome-ignore lint/suspicious/noDocumentCookie: test-only verifier cookie
     document.cookie = "sb-proj-auth-token-code-verifier=secret";
     signInWithOAuth.mockResolvedValue({ data: { url: "https://provider.example/authorize" }, error: null });
@@ -201,12 +203,27 @@ describe("SupabaseAuthForm OAuth verifier diagnostic", () => {
       ),
     );
     await waitFor(() =>
-      expect(captureMessage).toHaveBeenCalledWith(
-        "oauth sign-in: pkce verifier write check",
-        expect.objectContaining({ extra: expect.objectContaining({ hasVerifierCookie: true }) }),
+      expect(addBreadcrumb).toHaveBeenCalledWith(
+        expect.objectContaining({ category: "auth", data: expect.objectContaining({ hasVerifierCookie: true }) }),
       ),
     );
+    expect(captureMessage).not.toHaveBeenCalled();
+    expect(flush).not.toHaveBeenCalled();
+    expect(JSON.stringify(vi.mocked(addBreadcrumb).mock.calls)).not.toContain("secret");
     expect(assign).toHaveBeenCalledWith("https://provider.example/authorize");
+  });
+
+  it("keeps a missing-verifier warning visible and flushes it before redirecting", async () => {
+    signInWithOAuth.mockResolvedValue({ data: { url: "https://provider.example/authorize" }, error: null });
+    render(<SupabaseAuthForm {...baseProps} googleEnabled />);
+    fireEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
+    await waitFor(() => expect(assign).toHaveBeenCalled());
+    expect(captureMessage).toHaveBeenCalledWith(
+      "oauth sign-in: pkce verifier write check",
+      expect.objectContaining({ level: "warning", extra: { authCookieCount: 0, hasVerifierCookie: false } }),
+    );
+    expect(flush).toHaveBeenCalledWith(2000);
+    expect(vi.mocked(flush).mock.invocationCallOrder[0]).toBeLessThan(assign.mock.invocationCallOrder[0]);
   });
 
   it("reports and surfaces an error when signInWithOAuth returns no redirect URL", async () => {
@@ -229,6 +246,8 @@ describe("SupabaseAuthForm password sign-in", () => {
     push.mockReset();
     vi.mocked(captureException).mockReset();
     vi.mocked(captureMessage).mockReset();
+    vi.mocked(addBreadcrumb).mockClear();
+    vi.mocked(flush).mockClear();
     delete process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
   });
 
@@ -361,6 +380,8 @@ describe("SupabaseAuthForm sign-up", () => {
     signUp.mockReset();
     vi.mocked(captureException).mockReset();
     vi.mocked(captureMessage).mockReset();
+    vi.mocked(addBreadcrumb).mockClear();
+    vi.mocked(flush).mockClear();
     delete process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
   });
 

@@ -237,17 +237,25 @@ export function SupabaseAuthForm({
       .split(";")
       .map((entry) => entry.split("=")[0]?.trim() ?? "")
       .filter((name) => name.startsWith("sb-"));
-    Sentry.captureMessage("oauth sign-in: pkce verifier write check", {
+    const verifierDiagnostic = {
+      authCookieCount: oauthCookieNames.length,
+      hasVerifierCookie: oauthCookieNames.some((name) => name.includes("code-verifier")),
+    };
+    Sentry.addBreadcrumb({
+      category: "auth",
       level: "info",
-      tags: { area: "auth", flow: "oauth-sign-in", provider },
-      extra: {
-        authCookieCount: oauthCookieNames.length,
-        hasVerifierCookie: oauthCookieNames.some((name) => name.includes("code-verifier")),
-      },
+      message: "oauth sign-in: pkce verifier write check",
+      data: verifierDiagnostic,
     });
-    // Flush before navigating — the immediate redirect would otherwise abort the
-    // in-flight Sentry request and drop the diagnostic event.
-    await Sentry.flush(2000);
+    if (!verifierDiagnostic.hasVerifierCookie) {
+      Sentry.captureMessage("oauth sign-in: pkce verifier write check", {
+        level: "warning",
+        tags: { area: "auth", flow: "oauth-sign-in", provider },
+        extra: verifierDiagnostic,
+      });
+      // Preserve failed-write diagnostics across the immediate provider navigation.
+      await Sentry.flush(2000);
+    }
     window.location.assign(data.url);
   }
 

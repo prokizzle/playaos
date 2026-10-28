@@ -47,6 +47,8 @@ support quiet, dignified variation in what different members owe.
 Members can review their own dues and payment history from a connected camp website without leaving its member portal. Unavailable balances, missing camp-year configuration and unknown payment statuses remain distinct from zero owed or paid. Opening or closing checkout does not confirm payment. Tier availability and assistance remain camp-controlled; shared presentation does not activate payment collection.
 
 ## Related
+
+- [Anti-pattern: Filtering mapped browser stacks](../knowledge/anti-patterns/filtering-source-mapped-browser-stacks.md)
 - [BRC administration](../../apps/brc-pickleball-club/context/intent/feature-admin-portal.md)
 - [Canonical manual payment](../knowledge/anti-patterns/manual-payment-via-pending-record.md)
 - [BRC member dues](../../apps/brc-pickleball-club/context/intent/feature-member-dues.md)
@@ -71,6 +73,9 @@ BRC members can review their configured-year obligations together with actual
 payment history. Failed balance or history reads remain unavailable, and payment
 launch uses the acting member's configured destination without activation. See
 [BRC member intent](../../apps/brc-pickleball-club/context/intent/feature-member-portal.md).
+
+
+Application, payment configuration, webhook and database failures remain visible to operators. Third-party issue triage preserves escalation detection and does not weaken application error reporting.
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
