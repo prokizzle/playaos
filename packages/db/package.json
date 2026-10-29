@@ -76,6 +76,10 @@
       "types": "./src/schema/checklists.ts",
       "default": "./dist/schema/checklists.js"
     },
+    "./schema/events": {
+      "types": "./src/schema/events.ts",
+      "default": "./dist/schema/events.js"
+    },
     "./schema/camp-years": {
       "types": "./src/schema/camp-years.ts",
       "default": "./dist/schema/camp-years.js"

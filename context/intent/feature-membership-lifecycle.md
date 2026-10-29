@@ -81,6 +81,8 @@ details is the only approach that scales.
 
 ## Related
 
+- [Planned event operations](feature-event-operations.md) — approved target; existing annual behavior remains until migration and cutover
+
 - [Pattern: Server Action authorization](../knowledge/patterns/server-action-authorization.md)
 - [Decision: Administrator member photos](../decisions/062-portal-admin-member-photo-uploads.md)
 - [Pattern: Three-tier UI](../knowledge/patterns/ui-kit-three-tier.md)

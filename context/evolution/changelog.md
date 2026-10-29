@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-10-28 — Canonical event schema expansion
+
+- Implemented the first [ADR-128](../../docs/decisions/128-canonical-organization-events-and-participation.md) expansion: org-owned events, explicit phases, same-org references, lifecycle/configuration contracts, admin metadata read policies and revoked browser writes. Existing annual workflows remain intact; participation/backfill/consumer UI are pending.
+- Added real PostgreSQL constraint/session-policy tests, RLS snapshot entries and test-runner registration. Added a client-safe CASL registry subpath for shared validation and a specific root-runner alias so the package-root alias does not intercept it.
+- Full database validation exposed stale SES array fixture binding and a rate-limit test expecting the retired finite-plan policy; corrected the tests without changing production policy (`playa-0i3qp.14`).
+
+
+## 2026-10-28 — Canonical event domain and migration design
+
+- Recorded [ADR-128](../../docs/decisions/128-canonical-organization-events-and-participation.md), the [event intent](../intent/feature-event-operations.md) and [decision index](../decisions/065-canonical-event-operations.md): an enduring camp can operate at Burning Man and regionals through separate org-owned events, using the same model as nonprofit events.
+- Added a source-pinned [migration inventory](../../docs/plans/canonical-event-migration-inventory.md) covering 162 table declarations, 38 views, conservative consumer candidates and historical SQL references, plus a deterministic [sales-demo specification](../../docs/plans/canonical-event-demo-spec.md).
+- Defined canonical field ownership, historical mapping/ambiguity handling, tenant/event authorization, phased writer cutover, public-client/job compatibility and recovery. Existing feature behavior is unchanged; this is accepted design with implementation pending. Beads `playa-0i3qp.1`.
+
+
 ## 2026-10-26 — Portal administrator member photos
 
 Added a directory-photo replacement control to the live administrator member

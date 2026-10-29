@@ -23,6 +23,7 @@ export default defineConfig({
     "src/schema/bikes.ts",
     "src/schema/bm-sync.ts",
     "src/schema/camp-years.ts",
+    "src/schema/events.ts",
     "src/schema/checklists.ts",
     "src/schema/commitments.ts",
     "src/schema/email.ts",

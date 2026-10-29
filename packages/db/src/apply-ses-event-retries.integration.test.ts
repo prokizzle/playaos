@@ -7,7 +7,7 @@
  *   - soft bounce  → existing retry rescheduled (pending, transient, future next_retry_at)
  *   - correlation by recipient+org (case-insensitive) when the row carries no email_log_id
  *
- * Requires DATABASE_URL pointing at a local Supabase instance
+ * Requires REQUIRE_RLS_TESTS and DATABASE_URL pointing at an isolated local Supabase instance
  * (`supabase start && supabase db reset --local`). Skips cleanly when DATABASE_URL is
  * absent so the regular CI unit-test job is unaffected.
  */
@@ -17,7 +17,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { dbAdmin } from "./client";
 
-const hasDb = !!process.env.DATABASE_URL;
+const hasDb = !!process.env.DATABASE_URL && !!process.env.REQUIRE_RLS_TESTS;
 
 const TEST_ORG_SLUG = "org-integration-test-ses-retries-pla936";
 
@@ -76,7 +76,10 @@ describe.skipIf(!hasDb)("apply_ses_event → email_retries registry (integration
         ${opts.complainedAt ?? null}::timestamptz,
         ${opts.bounceType ?? null}::text,
         ${opts.suppress}::boolean,
-        ${opts.recipients}::text[]
+        ARRAY[${sql.join(
+          opts.recipients.map((recipient) => sql`${recipient}`),
+          sql`, `,
+        )}]::text[]
       ) AS matched
     `);
     return rows[0]?.matched === true;

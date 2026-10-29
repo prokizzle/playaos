@@ -107,6 +107,8 @@ Live source reconciliation and application-path storage checks remain cutover ga
 
 ## Related
 
+- [Planned event operations](feature-event-operations.md) — approved target; existing annual behavior remains until migration and cutover
+
 - [Project Intent](project-intent.md)
 - [Feature: Reporting and Audit](feature-reporting-and-audit.md)
 - [Feature: Member Groups](feature-member-groups.md)
