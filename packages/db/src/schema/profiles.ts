@@ -132,6 +132,7 @@ END`),
       name: "profiles_referred_by_user_id_fkey",
     }).onDelete("set null"),
     unique("profiles_referral_code_key").on(table.referralCode),
+    unique("profiles_org_id_id_key").on(table.orgId, table.id),
     pgPolicy("profiles_delete", {
       as: "permissive",
       for: "delete",

@@ -80,6 +80,10 @@
       "types": "./src/schema/events.ts",
       "default": "./dist/schema/events.js"
     },
+    "./schema/event-participation": {
+      "types": "./src/schema/event-participation.ts",
+      "default": "./dist/schema/event-participation.js"
+    },
     "./schema/camp-years": {
       "types": "./src/schema/camp-years.ts",
       "default": "./dist/schema/camp-years.js"
