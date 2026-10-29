@@ -59,6 +59,8 @@ pending cleanup rejects stale sessions and remains retryable outside the camp po
 
 ## Related
 
+- [Planned event operations](feature-event-operations.md) — approved target; existing annual behavior remains until migration and cutover
+
 - [Anti-pattern: Unhandled driver type discovery](../knowledge/anti-patterns/unhandled-driver-type-discovery.md)
 
 - [Anti-pattern: PUBLIC-only function revocation](../knowledge/anti-patterns/public-only-function-revocation.md)

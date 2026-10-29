@@ -43,6 +43,8 @@ legible and reduces the resentment that builds when the same few people carry th
 
 ## Related
 
+- [Planned event operations](feature-event-operations.md) — approved target; existing annual behavior remains until migration and cutover
+
 - [Pattern: Shared UI kit](../knowledge/patterns/ui-kit-three-tier.md)
 - [Pattern: Camp consumer isolation](../knowledge/patterns/camp-consumer-isolation.md)
 

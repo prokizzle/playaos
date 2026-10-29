@@ -9,6 +9,10 @@
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
+    },
+    "./abilities": {
+      "types": "./src/abilities.ts",
+      "default": "./src/abilities.ts"
     }
   },
   "scripts": {

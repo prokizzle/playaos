@@ -32,6 +32,10 @@ if (!campYear) throw new ValidationError("No active camp year — arrival/depart
 - Admin reporting and dashboard aggregates
 - `apps/portal/src/app/admin/tasks/{page,actions}.ts` — list filter + createTask (PLA-1150)
 
+## Event migration boundary
+
+[ADR-128](../../../docs/decisions/128-canonical-organization-events-and-participation.md) replaces annual operational identity for migrated paths. This pattern still describes existing annual consumers until cutover. New event-domain operations require explicit event context; do not derive an event ID from a date/year or an org default. See the [decision index](../../decisions/065-canonical-event-operations.md).
+
 ## Related
 
 - [Feature: Reporting and Audit](../../intent/feature-reporting-and-audit.md)

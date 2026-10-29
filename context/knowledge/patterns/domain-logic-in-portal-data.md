@@ -44,6 +44,8 @@ if (result.value.created) await enqueueInviteEmail(dbAdmin, { /* … */ });
 
 ## Related
 
+- [Canonical event decision](../../decisions/065-canonical-event-operations.md) — event adapters will share these domain boundaries
+
 - [Anti-pattern: Global client inside a transaction](../anti-patterns/global-client-inside-transaction.md)
 
 - [Feature: Shifts and Labor](../../intent/feature-shifts-and-labor.md)

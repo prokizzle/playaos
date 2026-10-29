@@ -55,6 +55,10 @@ REST API, background queues, the UI kit, and assistant access to official Burnin
 - [Public API and Embeds](feature-public-api-and-embeds.md) — external and on-site integration
 - [AI Agent Access](feature-ai-agent-access.md) — MCP tools over camp data
 
+## Planned expansion
+
+[Event operations](feature-event-operations.md) is the approved schema-first direction for enduring camps at multiple festivals and general nonprofit events. It is not deployed yet; current annual workflows remain until their backfill and consumer cutover.
+
 ## Related
 
 - [Framework](../.context-mesh-framework.md)
