@@ -17,6 +17,7 @@ import {
   bikeTypes,
   bookingLinks,
   budgetItems,
+  campParticipationDetails,
   campSettings,
   campYears,
   checkinLog,
@@ -34,6 +35,8 @@ import {
   emailBroadcasts,
   emailLogs,
   emailTemplates,
+  eventParticipationRoles,
+  eventParticipations,
   eventPhases,
   events,
   exchangeCodes,
@@ -134,6 +137,7 @@ export const organizationsRelations = relations(organizations, ({ many }) => ({
   campSettings: many(campSettings),
   campYears: many(campYears),
   memberCampYears: many(memberCampYears),
+  eventParticipations: many(eventParticipations),
   tasks: many(tasks),
   checkinLogs: many(checkinLog),
   checklistCategories: many(checklistCategories),
@@ -226,6 +230,7 @@ export const exchangeCodesRelations = relations(exchangeCodes, ({ one }) => ({
 }));
 
 export const profilesRelations = relations(profiles, ({ one, many }) => ({
+  eventParticipations: many(eventParticipations),
   exchangeCodes: many(exchangeCodes),
   securityEvents: many(securityEvents),
   refreshTokens: many(refreshTokens),
@@ -1521,6 +1526,7 @@ export const rateLimitsRelations = relations(rateLimits, ({ one }) => ({
 export const eventsRelations = relations(events, ({ one, many }) => ({
   organization: one(organizations, { fields: [events.orgId], references: [organizations.id] }),
   phases: many(eventPhases),
+  participations: many(eventParticipations),
   sourceEvent: one(events, {
     fields: [events.orgId, events.sourceEventId],
     references: [events.orgId, events.id],
@@ -1533,5 +1539,37 @@ export const eventPhasesRelations = relations(eventPhases, ({ one }) => ({
   event: one(events, {
     fields: [eventPhases.orgId, eventPhases.eventId],
     references: [events.orgId, events.id],
+  }),
+}));
+
+export const eventParticipationsRelations = relations(eventParticipations, ({ one, many }) => ({
+  organization: one(organizations, { fields: [eventParticipations.orgId], references: [organizations.id] }),
+  event: one(events, {
+    fields: [eventParticipations.orgId, eventParticipations.eventId],
+    references: [events.orgId, events.id],
+  }),
+  profile: one(profiles, {
+    fields: [eventParticipations.orgId, eventParticipations.profileId],
+    references: [profiles.orgId, profiles.id],
+  }),
+  campDetails: one(campParticipationDetails),
+  roles: many(eventParticipationRoles),
+}));
+
+export const campParticipationDetailsRelations = relations(campParticipationDetails, ({ one }) => ({
+  participation: one(eventParticipations, {
+    fields: [
+      campParticipationDetails.orgId,
+      campParticipationDetails.eventId,
+      campParticipationDetails.participationId,
+    ],
+    references: [eventParticipations.orgId, eventParticipations.eventId, eventParticipations.id],
+  }),
+}));
+
+export const eventParticipationRolesRelations = relations(eventParticipationRoles, ({ one }) => ({
+  participation: one(eventParticipations, {
+    fields: [eventParticipationRoles.orgId, eventParticipationRoles.eventId, eventParticipationRoles.participationId],
+    references: [eventParticipations.orgId, eventParticipations.eventId, eventParticipations.id],
   }),
 }));

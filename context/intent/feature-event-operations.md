@@ -24,7 +24,7 @@ A calendar year does not identify an activity. Making organizers create another 
 
 ## Implementation boundary
 
-The source now includes event/phase records and configuration validation. Event management UI, participation, historical backfill and consumer cutover remain pending; existing camp workflows are unchanged. This is not a deployed multi-event product yet.
+The source now includes event/phase records, configuration validation, canonical event participation and optional typed camp logistics. Event management UI, registration writes, historical backfill and consumer cutover remain pending; existing camp workflows are unchanged. This is not a deployed multi-event product yet.
 
 ## Related
 

@@ -2713,7 +2713,7 @@ export type Database = {
           strike_help: string | null;
           submitted_at: string | null;
           tags: string[];
-          ticket_status: string | null;
+          ticket_status: Database["public"]["Enums"]["ticket_status"] | null;
           updated_at: string | null;
           user_id: string;
           why_join: string | null;
@@ -2758,7 +2758,7 @@ export type Database = {
           strike_help?: string | null;
           submitted_at?: string | null;
           tags?: string[];
-          ticket_status?: string | null;
+          ticket_status?: Database["public"]["Enums"]["ticket_status"] | null;
           updated_at?: string | null;
           user_id: string;
           why_join?: string | null;
@@ -2802,7 +2802,7 @@ export type Database = {
           strike_help?: string | null;
           submitted_at?: string | null;
           tags?: string[];
-          ticket_status?: string | null;
+          ticket_status?: Database["public"]["Enums"]["ticket_status"] | null;
           updated_at?: string | null;
           user_id?: string;
           why_join?: string | null;
@@ -4567,6 +4567,72 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "organizations";
             referencedColumns: ["id"];
+          },
+        ];
+      };
+      camp_participation_details: {
+        Row: {
+          container_item_count: number | null;
+          container_service: string | null;
+          container_shipping_notes: string | null;
+          created_at: string;
+          event_id: string;
+          is_build_crew: boolean | null;
+          is_strike_crew: boolean | null;
+          org_id: string;
+          participation_id: string;
+          ticket_confirmation_number: string | null;
+          ticket_status: Database["public"]["Enums"]["ticket_status"] | null;
+          transport_mode: Database["public"]["Enums"]["transport_mode"] | null;
+          updated_at: string;
+          vehicle_pass_confirmation: string | null;
+          vehicle_pass_status: Database["public"]["Enums"]["vehicle_pass_status"] | null;
+          wants_bike_rental: boolean | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          container_item_count?: number | null;
+          container_service?: string | null;
+          container_shipping_notes?: string | null;
+          created_at?: string;
+          event_id: string;
+          is_build_crew?: boolean | null;
+          is_strike_crew?: boolean | null;
+          org_id: string;
+          participation_id: string;
+          ticket_confirmation_number?: string | null;
+          ticket_status?: Database["public"]["Enums"]["ticket_status"] | null;
+          transport_mode?: Database["public"]["Enums"]["transport_mode"] | null;
+          updated_at?: string;
+          vehicle_pass_confirmation?: string | null;
+          vehicle_pass_status?: Database["public"]["Enums"]["vehicle_pass_status"] | null;
+          wants_bike_rental?: boolean | null;
+        };
+        Update: {
+          container_item_count?: number | null;
+          container_service?: string | null;
+          container_shipping_notes?: string | null;
+          created_at?: string;
+          event_id?: string;
+          is_build_crew?: boolean | null;
+          is_strike_crew?: boolean | null;
+          org_id?: string;
+          participation_id?: string;
+          ticket_confirmation_number?: string | null;
+          ticket_status?: Database["public"]["Enums"]["ticket_status"] | null;
+          transport_mode?: Database["public"]["Enums"]["transport_mode"] | null;
+          updated_at?: string;
+          vehicle_pass_confirmation?: string | null;
+          vehicle_pass_status?: Database["public"]["Enums"]["vehicle_pass_status"] | null;
+          wants_bike_rental?: boolean | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "camp_participation_details_participation_same_event_fkey";
+            columns: ["org_id", "event_id", "participation_id"];
+            isOneToOne: true;
+            referencedRelation: "event_participations";
+            referencedColumns: ["org_id", "event_id", "id"];
           },
         ];
       };
@@ -6862,6 +6928,107 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "user_shift_eligibility";
             referencedColumns: ["user_id"];
+          },
+        ];
+      };
+      event_participation_roles: {
+        Row: {
+          created_at: string;
+          event_id: string;
+          org_id: string;
+          participation_id: string;
+          role: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          event_id: string;
+          org_id: string;
+          participation_id: string;
+          role: string;
+        };
+        Update: {
+          created_at?: string;
+          event_id?: string;
+          org_id?: string;
+          participation_id?: string;
+          role?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "event_participation_roles_participation_same_event_fkey";
+            columns: ["org_id", "event_id", "participation_id"];
+            isOneToOne: false;
+            referencedRelation: "event_participations";
+            referencedColumns: ["org_id", "event_id", "id"];
+          },
+        ];
+      };
+      event_participations: {
+        Row: {
+          arrival_date: string | null;
+          attendance_response: string | null;
+          created_at: string;
+          decided_at: string | null;
+          departure_date: string | null;
+          dietary_restrictions: string[] | null;
+          event_id: string;
+          id: string;
+          org_id: string;
+          profile_id: string;
+          status: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          arrival_date?: string | null;
+          attendance_response?: string | null;
+          created_at?: string;
+          decided_at?: string | null;
+          departure_date?: string | null;
+          dietary_restrictions?: string[] | null;
+          event_id: string;
+          id?: string;
+          org_id: string;
+          profile_id: string;
+          status?: string;
+          updated_at?: string;
+        };
+        Update: {
+          arrival_date?: string | null;
+          attendance_response?: string | null;
+          created_at?: string;
+          decided_at?: string | null;
+          departure_date?: string | null;
+          dietary_restrictions?: string[] | null;
+          event_id?: string;
+          id?: string;
+          org_id?: string;
+          profile_id?: string;
+          status?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "event_participations_event_same_org_fkey";
+            columns: ["org_id", "event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
+            foreignKeyName: "event_participations_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "event_participations_profile_same_org_fkey";
+            columns: ["org_id", "profile_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["org_id", "id"];
           },
         ];
       };

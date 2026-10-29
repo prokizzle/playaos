@@ -4,7 +4,7 @@
 
 [ADR-128](../../docs/decisions/128-canonical-organization-events-and-participation.md) defines the approved target: an enduring tenant owns multiple events and tenant-local people; participation connects a person to an event. Existing shared workflows migrate to canonical event identity. A public festival edition is optional reference context and never an authorization parent. Camps at regionals and nonprofit events use the same model.
 
-The initial source expansion adds org-owned event and phase tables, configuration/lifecycle contracts, admin metadata SELECT policies and revoked browser writes. The remaining decision requires historical backfill, explicit ambiguous-contract handling and coordinated consumer cutover. It does not claim those migrations or user-facing behavior have shipped.
+The source expansion adds org-owned event/phase tables and per-event participation, validated lifecycle/configuration contracts, optional typed camp logistics, participant/admin SELECT policies keyed to the session `sub`, and revoked browser writes. Registration actions/UI, historical backfill, explicit ambiguous-contract handling and coordinated consumer cutover remain. These schema changes do not claim deployed user-facing behavior.
 
 ## Related
 

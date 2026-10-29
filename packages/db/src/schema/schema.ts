@@ -41,6 +41,7 @@ export {
   suppressedAddresses,
 } from "./email";
 export * from "./enums";
+export { campParticipationDetails, eventParticipationRoles, eventParticipations } from "./event-participation";
 export { eventPhases, events } from "./events";
 export {
   availabilityOverrides,
