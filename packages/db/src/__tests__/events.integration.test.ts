@@ -3,6 +3,7 @@ import { getTableConfig } from "drizzle-orm/pg-core";
 import postgres from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
 
+import { campParticipationDetails, eventParticipationRoles, eventParticipations } from "../schema/event-participation";
 import { eventPhases, events } from "../schema/events";
 import { randomUUID } from "node:crypto";
 
@@ -21,6 +22,7 @@ const ids = {
   draft: randomUUID(),
   main: randomUUID(),
   regional: randomUUID(),
+  third: randomUUID(),
   foreign: randomUUID(),
 };
 
@@ -45,6 +47,7 @@ async function fixture(run: (tx: postgres.TransactionSql) => Promise<void>) {
       await tx`INSERT INTO events (id, org_id, slug, name, status, start_date, end_date, timezone) VALUES
         (${ids.main}, ${ids.orgA}, 'main', 'New Year event', 'published', '2027-12-31', '2028-01-02', 'America/New_York'),
         (${ids.regional}, ${ids.orgA}, 'regional', 'Regional event', 'published', '2027-03-01', '2027-03-02', 'UTC'),
+        (${ids.third}, ${ids.orgA}, 'third', 'Community fundraiser', 'published', '2027-06-01', '2027-06-01', 'America/Chicago'),
         (${ids.foreign}, ${ids.orgB}, 'main', 'Another org event', 'published', '2027-12-31', '2028-01-02', 'UTC')`;
       await tx`INSERT INTO event_phases (org_id, event_id, key, label, start_date, end_date)
         VALUES (${ids.orgA}, ${ids.main}, 'setup', 'Setup', '2027-12-28', '2027-12-30')`;
@@ -68,7 +71,13 @@ afterAll(async () => {
 describe.skipIf(!required)("canonical events in PostgreSQL", () => {
   it("keeps Drizzle composite FK column order aligned with the actual database", async () => {
     await fixture(async (tx) => {
-      for (const table of [events, eventPhases]) {
+      for (const table of [
+        events,
+        eventPhases,
+        eventParticipations,
+        campParticipationDetails,
+        eventParticipationRoles,
+      ]) {
         for (const foreignKey of getTableConfig(table).foreignKeys) {
           const reference = foreignKey.reference();
           const columns = await tx`SELECT local_column.attname AS local_name, target_column.attname AS target_name
@@ -94,7 +103,7 @@ describe.skipIf(!required)("canonical events in PostgreSQL", () => {
     await fixture(async (tx) => {
       const events = await tx`SELECT id, start_date::text, end_date::text FROM events
         WHERE org_id = ${ids.orgA} AND status = 'published'`;
-      expect(events).toHaveLength(2);
+      expect(events).toHaveLength(3);
       expect(events.find((row) => row.id === ids.main)).toMatchObject({
         start_date: "2027-12-31",
         end_date: "2028-01-02",
@@ -186,7 +195,7 @@ describe.skipIf(!required)("canonical events in PostgreSQL", () => {
     await fixture(async (tx) => {
       await session(tx, ids.adminA);
       const events = await tx`SELECT id FROM events`;
-      expect(events.map((row) => row.id).sort()).toEqual([ids.draft, ids.main, ids.regional].sort());
+      expect(events.map((row) => row.id).sort()).toEqual([ids.draft, ids.main, ids.regional, ids.third].sort());
       expect(await tx`SELECT event_id FROM event_phases`).toMatchObject([{ event_id: ids.main }]);
     });
   });
@@ -212,6 +221,111 @@ describe.skipIf(!required)("canonical events in PostgreSQL", () => {
     await fixture(async (tx) => {
       await tx`SET LOCAL ROLE anon`;
       await expect(tx`SELECT id FROM events`).rejects.toMatchObject({ code: "42501" });
+    });
+  });
+
+  it("scopes participation, roles and camp details to the participant or org admin", async () => {
+    await fixture(async (tx) => {
+      const participationId = randomUUID();
+      await tx`INSERT INTO event_participations (id, org_id, event_id, profile_id, status, attendance_response)
+        VALUES (${participationId}, ${ids.orgA}, ${ids.main}, ${ids.memberA}, 'confirmed', 'attending')`;
+      await tx`INSERT INTO event_participation_roles (org_id, event_id, participation_id, role)
+        VALUES (${ids.orgA}, ${ids.main}, ${participationId}, 'volunteer')`;
+      await tx`INSERT INTO camp_participation_details (org_id, event_id, participation_id, is_build_crew, ticket_status)
+        VALUES (${ids.orgA}, ${ids.main}, ${participationId}, true, 'have_ticket')`;
+
+      await session(tx, ids.memberA);
+      expect(await tx`SELECT id FROM event_participations`).toMatchObject([{ id: participationId }]);
+      expect(await tx`SELECT role FROM event_participation_roles`).toMatchObject([{ role: "volunteer" }]);
+      expect(await tx`SELECT ticket_status FROM camp_participation_details`).toMatchObject([
+        { ticket_status: "have_ticket" },
+      ]);
+      expect(
+        await tx`SELECT has_table_privilege(current_user, 'public.event_participations', 'INSERT') AS can_insert`,
+      ).toMatchObject([{ can_insert: false }]);
+
+      await session(tx, ids.adminA);
+      expect(await tx`SELECT id FROM event_participations`).toHaveLength(1);
+    });
+  });
+
+  it("keeps one profile's participation independent across multiple events", async () => {
+    await fixture(async (tx) => {
+      await tx`INSERT INTO event_participations (org_id, event_id, profile_id, status)
+        VALUES
+          (${ids.orgA}, ${ids.main}, ${ids.memberA}, 'pending'),
+          (${ids.orgA}, ${ids.regional}, ${ids.memberA}, 'confirmed'),
+          (${ids.orgA}, ${ids.third}, ${ids.memberA}, 'pending')`;
+      await tx`UPDATE event_participations SET status = 'declined'
+        WHERE org_id = ${ids.orgA} AND event_id = ${ids.main} AND profile_id = ${ids.memberA}`;
+
+      expect(
+        await tx`SELECT event_id, status FROM event_participations WHERE org_id = ${ids.orgA} AND profile_id = ${ids.memberA} ORDER BY event_id`,
+      ).toHaveLength(3);
+      expect(await tx`SELECT status FROM event_participations WHERE event_id = ${ids.regional}`).toMatchObject([
+        { status: "confirmed" },
+      ]);
+      expect(await tx`SELECT status FROM event_participations WHERE event_id = ${ids.third}`).toMatchObject([
+        { status: "pending" },
+      ]);
+      expect(await tx`SELECT role FROM profiles WHERE id = ${ids.memberA}`).toMatchObject([{ role: "member" }]);
+      expect(await tx`SELECT count(*)::int AS count FROM camp_participation_details`).toMatchObject([{ count: 0 }]);
+    });
+  });
+
+  it("rejects participation and camp details that cross organization or event boundaries", async () => {
+    await fixture(async (tx) => {
+      await expect(tx`INSERT INTO event_participations (org_id, event_id, profile_id)
+        VALUES (${ids.orgA}, ${ids.foreign}, ${ids.memberA})`).rejects.toMatchObject({ code: "23503" });
+    });
+  });
+
+  it("rejects a profile reference from another organization", async () => {
+    await fixture(async (tx) => {
+      await expect(tx`INSERT INTO event_participations (org_id, event_id, profile_id)
+        VALUES (${ids.orgB}, ${ids.foreign}, ${ids.memberA})`).rejects.toMatchObject({ code: "23503" });
+    });
+  });
+
+  it("rejects camp details attached to a different event than their participation", async () => {
+    await fixture(async (tx) => {
+      const participationId = randomUUID();
+      await tx`INSERT INTO event_participations (id, org_id, event_id, profile_id)
+        VALUES (${participationId}, ${ids.orgA}, ${ids.main}, ${ids.memberA})`;
+      await expect(tx`INSERT INTO camp_participation_details (org_id, event_id, participation_id)
+        VALUES (${ids.orgA}, ${ids.regional}, ${participationId})`).rejects.toMatchObject({ code: "23503" });
+    });
+  });
+
+  it("enforces the typed camp logistics enums in Postgres", async () => {
+    await fixture(async (tx) => {
+      const participationId = randomUUID();
+      await tx`INSERT INTO event_participations (id, org_id, event_id, profile_id)
+        VALUES (${participationId}, ${ids.orgA}, ${ids.main}, ${ids.memberA})`;
+      await expect(tx`INSERT INTO camp_participation_details (org_id, event_id, participation_id, transport_mode)
+        VALUES (${ids.orgA}, ${ids.main}, ${participationId}, 'teleporter')`).rejects.toMatchObject({ code: "22P02" });
+    });
+  });
+
+  it("removes event participation and its details when a camp profile is deleted", async () => {
+    await fixture(async (tx) => {
+      const participationId = randomUUID();
+      await tx`INSERT INTO event_participations (id, org_id, event_id, profile_id)
+        VALUES (${participationId}, ${ids.orgA}, ${ids.main}, ${ids.memberA})`;
+      await tx`INSERT INTO event_participation_roles (org_id, event_id, participation_id, role)
+        VALUES (${ids.orgA}, ${ids.main}, ${participationId}, 'volunteer')`;
+      await tx`INSERT INTO camp_participation_details (org_id, event_id, participation_id)
+        VALUES (${ids.orgA}, ${ids.main}, ${participationId})`;
+
+      await tx`DELETE FROM profiles WHERE org_id = ${ids.orgA} AND id = ${ids.memberA}`;
+
+      expect(await tx`SELECT id FROM event_participations WHERE id = ${participationId}`).toHaveLength(0);
+      expect(
+        await tx`SELECT role FROM event_participation_roles WHERE participation_id = ${participationId}`,
+      ).toHaveLength(0);
+      expect(
+        await tx`SELECT participation_id FROM camp_participation_details WHERE participation_id = ${participationId}`,
+      ).toHaveLength(0);
     });
   });
 });

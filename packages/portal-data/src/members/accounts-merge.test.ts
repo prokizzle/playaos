@@ -63,6 +63,18 @@ it("refuses loss of dependent camp history rather than cascading it", async () =
   expect(fake.remove).not.toHaveBeenCalled();
 });
 
+it("blocks profile merges that would cascade-delete event participation", async () => {
+  fake.profiles = [
+    { id: "primary", role: "member" },
+    { id: "duplicate", role: "member" },
+  ];
+  fake.execute
+    .mockResolvedValueOnce([{ table_name: "event_participations", column_name: "profile_id", has_org: true }])
+    .mockResolvedValueOnce([{ count: 1, foreign_count: 0 }]);
+  await expect(mergeCampProfiles("org", "actor", "primary", "duplicate")).rejects.toThrow("event_participations");
+  expect(fake.remove).not.toHaveBeenCalled();
+});
+
 it("rejects cross-camp dependent references even when the profile itself belongs to the camp", async () => {
   fake.profiles = [
     { id: "primary", role: "member" },

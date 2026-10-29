@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-10-29 — Canonical event participation schema
+
+- Added per-event participation with independent registration and attendance intent, tenant/event/profile composite constraints, self/admin reads keyed to the browser session `sub`, and revoked direct browser writes. A profile may participate in several events without changing org membership or role.
+- Added optional typed camp logistics for build/strike, tickets, transport, vehicle passes and container services. General nonprofit event participation does not require these details.
+- Added contract, runtime RLS and multi-event isolation coverage. Historical backfill, registration actions/UI and consumer cutover remain follow-up work.
+
 ## 2026-10-28 — Canonical event schema expansion
 
 - Implemented the first [ADR-128](../../docs/decisions/128-canonical-organization-events-and-participation.md) expansion: org-owned events, explicit phases, same-org references, lifecycle/configuration contracts, admin metadata read policies and revoked browser writes. Existing annual workflows remain intact; participation/backfill/consumer UI are pending.

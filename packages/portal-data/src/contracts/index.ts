@@ -77,6 +77,7 @@ export * from "./custom-fields";
 export * from "./dues";
 export * from "./dues-perks";
 export * from "./emails";
+export * from "./event-participation";
 export * from "./events";
 export * from "./givebutter-widgets";
 export * from "./important-dates";
