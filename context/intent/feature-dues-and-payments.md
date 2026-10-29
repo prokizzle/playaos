@@ -48,6 +48,8 @@ Members can review their own dues and payment history from a connected camp webs
 
 ## Related
 
+- [Planned event operations](feature-event-operations.md) — approved target; existing annual behavior remains until migration and cutover
+
 - [Anti-pattern: Filtering mapped browser stacks](../knowledge/anti-patterns/filtering-source-mapped-browser-stacks.md)
 - [BRC administration](../../apps/brc-pickleball-club/context/intent/feature-admin-portal.md)
 - [Canonical manual payment](../knowledge/anti-patterns/manual-payment-via-pending-record.md)

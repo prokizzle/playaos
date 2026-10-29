@@ -7,6 +7,20 @@
 
 ---
 
+## Planned event operations vocabulary
+
+The following terms describe the approved target in [ADR-128](decisions/128-canonical-organization-events-and-participation.md); existing camp-year behavior remains until migration/cutover.
+
+| Term | Definition |
+|------|------------|
+| **Organization** | Enduring tenant with its own people, assets and authority. A camp persists when it attends different festivals. Formal nonprofit legal status is independent of this software boundary. |
+| **Operational Event** | One organization's dated operation, such as its camp at Burning Man, Love Burn or Burning Flipside, or a nonprofit's volunteer day. Has its own participation, preparation, dues, shifts and logistics. In event operations UI, simply “event.” |
+| **Festival Edition** | Public contextual gathering at which an organization operates. It is not a shared private roster, parent tenant or access grant. |
+| **Participation** | A person's event-specific registration/approval and attendance intent, distinct from their organization profile or admin role. |
+| **Participant** | General event-domain term. Camp UI continues to say member; nonprofit UI may say volunteer/attendee according to context. |
+| **Event Phase** | Explicit dated stage such as setup, main activity or teardown; avoids fixed festival dates. |
+| **Event Requirement** | A preparation obligation for one event, with its own content/version and completion evidence. An acknowledgment is not automatically a legal signature. |
+
 ## The Camp
 
 | Term | Definition |
@@ -25,7 +39,7 @@
 | Term | Definition |
 |------|-----------|
 | **Applicant** | A person who has submitted an application but has not yet been approved. Not yet a member. |
-| **Member** | An approved camp participant. The canonical term for anyone in the camp — never "user" or "participant" in UI copy. |
+| **Member** | An approved camp participant. The canonical term in camp UI; general event UI uses its appropriate volunteer/attendee label. |
 | **Admin** | A camp administrator who manages members, payments, schedules, and operations. |
 | **Super Admin** | Highest privilege level, typically camp leadership. Can do everything an admin can, plus manage other admins. |
 | **Interviewer** | An admin assigned to conduct a vibe check with an applicant. |
@@ -166,4 +180,4 @@ When multiple words could describe the same thing, use the canonical term:
 
 ---
 
-*Last updated: 2026-08-31. Update this file when new domain concepts are introduced or terminology decisions are made.*
+*Last updated: 2026-10-28. Update this file when new domain concepts are introduced or terminology decisions are made.*

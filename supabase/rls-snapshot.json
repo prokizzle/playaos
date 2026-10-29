@@ -1028,6 +1028,40 @@
       ]
     },
     {
+      "table": "event_phases",
+      "rls_enabled": true,
+      "realtime_published": false,
+      "policies": [
+        {
+          "name": "event_phases_select_admin",
+          "cmd": "SELECT",
+          "permissive": "PERMISSIVE",
+          "roles": [
+            "authenticated"
+          ],
+          "using": "current_is_org_admin(org_id)",
+          "with_check": null
+        }
+      ]
+    },
+    {
+      "table": "events",
+      "rls_enabled": true,
+      "realtime_published": false,
+      "policies": [
+        {
+          "name": "events_select_admin",
+          "cmd": "SELECT",
+          "permissive": "PERMISSIVE",
+          "roles": [
+            "authenticated"
+          ],
+          "using": "current_is_org_admin(org_id)",
+          "with_check": null
+        }
+      ]
+    },
+    {
       "table": "exchange_codes",
       "rls_enabled": true,
       "realtime_published": false,

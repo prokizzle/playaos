@@ -41,6 +41,7 @@ export {
   suppressedAddresses,
 } from "./email";
 export * from "./enums";
+export { eventPhases, events } from "./events";
 export {
   availabilityOverrides,
   bookingLinks,

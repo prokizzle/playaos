@@ -34,6 +34,8 @@ import {
   emailBroadcasts,
   emailLogs,
   emailTemplates,
+  eventPhases,
+  events,
   exchangeCodes,
   feeAssignments,
   feeTiers,
@@ -110,6 +112,7 @@ export const oauthClientsRelations = relations(oauthClients, ({ one, many }) => 
 }));
 
 export const organizationsRelations = relations(organizations, ({ many }) => ({
+  events: many(events),
   oauthClients: many(oauthClients),
   exchangeCodes: many(exchangeCodes),
   securityEvents: many(securityEvents),
@@ -1512,5 +1515,23 @@ export const rateLimitsRelations = relations(rateLimits, ({ one }) => ({
   organization: one(organizations, {
     fields: [rateLimits.orgId],
     references: [organizations.id],
+  }),
+}));
+
+export const eventsRelations = relations(events, ({ one, many }) => ({
+  organization: one(organizations, { fields: [events.orgId], references: [organizations.id] }),
+  phases: many(eventPhases),
+  sourceEvent: one(events, {
+    fields: [events.orgId, events.sourceEventId],
+    references: [events.orgId, events.id],
+    relationName: "eventSource",
+  }),
+  derivedEvents: many(events, { relationName: "eventSource" }),
+}));
+
+export const eventPhasesRelations = relations(eventPhases, ({ one }) => ({
+  event: one(events, {
+    fields: [eventPhases.orgId, eventPhases.eventId],
+    references: [events.orgId, events.id],
   }),
 }));

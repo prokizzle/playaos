@@ -6865,6 +6865,145 @@ export type Database = {
           },
         ];
       };
+      event_phases: {
+        Row: {
+          created_at: string;
+          end_date: string;
+          event_id: string;
+          id: string;
+          key: string;
+          label: string;
+          org_id: string;
+          start_date: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          end_date: string;
+          event_id: string;
+          id?: string;
+          key: string;
+          label: string;
+          org_id: string;
+          start_date: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          end_date?: string;
+          event_id?: string;
+          id?: string;
+          key?: string;
+          label?: string;
+          org_id?: string;
+          start_date?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "event_phases_event_same_org_fkey";
+            columns: ["org_id", "event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["org_id", "id"];
+          },
+        ];
+      };
+      events: {
+        Row: {
+          archived_at: string | null;
+          capacity: number | null;
+          created_at: string;
+          description: string | null;
+          end_date: string | null;
+          feature_overrides: NonNullable<Json>;
+          id: string;
+          location: string | null;
+          name: string;
+          org_id: string;
+          preset: string | null;
+          published_at: string | null;
+          reference_id: string | null;
+          reference_source: string | null;
+          registration_closes_at: string | null;
+          registration_mode: string;
+          registration_opens_at: string | null;
+          slug: string;
+          source_event_id: string | null;
+          start_date: string | null;
+          status: string;
+          timezone: string | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          archived_at?: string | null;
+          capacity?: number | null;
+          created_at?: string;
+          description?: string | null;
+          end_date?: string | null;
+          feature_overrides?: NonNullable<Json>;
+          id?: string;
+          location?: string | null;
+          name: string;
+          org_id: string;
+          preset?: string | null;
+          published_at?: string | null;
+          reference_id?: string | null;
+          reference_source?: string | null;
+          registration_closes_at?: string | null;
+          registration_mode?: string;
+          registration_opens_at?: string | null;
+          slug: string;
+          source_event_id?: string | null;
+          start_date?: string | null;
+          status?: string;
+          timezone?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          archived_at?: string | null;
+          capacity?: number | null;
+          created_at?: string;
+          description?: string | null;
+          end_date?: string | null;
+          feature_overrides?: NonNullable<Json>;
+          id?: string;
+          location?: string | null;
+          name?: string;
+          org_id?: string;
+          preset?: string | null;
+          published_at?: string | null;
+          reference_id?: string | null;
+          reference_source?: string | null;
+          registration_closes_at?: string | null;
+          registration_mode?: string;
+          registration_opens_at?: string | null;
+          slug?: string;
+          source_event_id?: string | null;
+          start_date?: string | null;
+          status?: string;
+          timezone?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "events_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "events_source_event_same_org_fkey";
+            columns: ["org_id", "source_event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["org_id", "id"];
+          },
+        ];
+      };
       exchange_codes: {
         Row: {
           client_id: string;
@@ -18714,6 +18853,7 @@ export type Database = {
       jsonb_matches_schema: { Args: { instance: Json; schema: Json }; Returns: boolean };
       jsonschema_is_valid: { Args: { schema: Json }; Returns: boolean };
       jsonschema_validation_errors: { Args: { instance: Json; schema: Json }; Returns: string[] };
+      is_valid_event_timezone: { Args: { p_timezone: string }; Returns: boolean };
       org_event_bounds: {
         Args: { p_org_id: string; p_year: number };
         Returns: {
