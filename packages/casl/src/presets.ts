@@ -1,17 +1,20 @@
 import { AbilityBuilder, createMongoAbility } from "@casl/ability";
 
-import type { AppAbility } from "./abilities";
+import { type AppAbility, ORG_FEATURES, type OrgFeature } from "./abilities";
 
-export type OrgPreset =
-  | "theme_camp"
-  | "art_car"
-  | "mutant_vehicle"
-  | "festival_camp"
-  | "regional_camp"
-  | "membership"
-  | "operations"
-  | "lite"
-  | "other";
+export const ORG_PRESETS = [
+  "theme_camp",
+  "art_car",
+  "mutant_vehicle",
+  "festival_camp",
+  "regional_camp",
+  "membership",
+  "operations",
+  "lite",
+  "other",
+] as const;
+
+export type OrgPreset = (typeof ORG_PRESETS)[number];
 
 /**
  * Returns the default org feature abilities for a given preset.
@@ -155,6 +158,15 @@ export function buildPresetFeatures(preset: OrgPreset) {
   }
 
   return build();
+}
+
+/** Plain feature map for persistence and effective event capability checks. */
+export function buildPresetFeatureMap(preset: OrgPreset): Record<OrgFeature, boolean> {
+  const ability = buildPresetFeatures(preset);
+  return Object.fromEntries(ORG_FEATURES.map((feature) => [feature, ability.can("access", feature)])) as Record<
+    OrgFeature,
+    boolean
+  >;
 }
 
 /**

@@ -22,5 +22,5 @@ The source expansion adds org-owned event/phase tables and per-event participati
 ## Status
 
 - **Created**: 2026-10-28 (Phase: Intent)
-- **Status**: Accepted direction; initial schema slices are merged, finance/procurement event identity is in active implementation, and coordinated backfill/cutover/demo remain
+- **Status**: Accepted direction; initial schema and finance/procurement event identity slices are merged. Runtime preset/override resolution, a reusable portal-auth lifecycle/visibility guard and event scholarship capability/lifecycle enforcement are implemented in the current branch; route adoption, coordinated backfill/cutover, event UI and demo remain.
 - **Note**: Owner approved schema-first delivery in Beads `playa-0i3qp`. Existing runtime behavior remains until migration/cutover.

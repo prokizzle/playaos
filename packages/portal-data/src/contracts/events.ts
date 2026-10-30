@@ -1,4 +1,5 @@
 import { ORG_FEATURES } from "@playa-os/casl/abilities";
+import { ORG_PRESETS } from "@playa-os/casl/presets";
 import { z } from "zod";
 
 export const eventStatusSchema = z.enum(["draft", "published", "archived"]);
@@ -40,7 +41,7 @@ export const eventConfigurationSchema = z
     registrationOpensAt: z.iso.datetime({ offset: true }).nullable().default(null),
     registrationClosesAt: z.iso.datetime({ offset: true }).nullable().default(null),
     capacity: z.number().int().positive().nullable().default(null),
-    preset: z.string().nullable().default(null),
+    preset: z.enum(ORG_PRESETS).nullable().default(null),
     featureOverrides: z.partialRecord(z.enum(ORG_FEATURES), z.boolean()).default({}),
     referenceSource: z.string().trim().min(1).nullable().default(null),
     referenceId: z.string().trim().min(1).nullable().default(null),

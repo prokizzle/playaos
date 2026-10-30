@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-10-30 — Event capability defaults and scholarship enforcement
+
+- Added event capability resolution from organization preset defaults, explicit organization feature limits, and event preset/overrides. Organization disables are authoritative; organizations without preset data preserve legacy allow defaults.
+- Added a reusable portal-auth guard for published description visibility, admin management/roster access, participant self access, archived participant read-only behavior and cross-organization rejection.
+- Event-scoped scholarship creation now requires a same-organization published event with DuesPayments enabled before creating any discount records.
+- Added focused capability and event scholarship lifecycle/tenant regression coverage. Broader event lifecycle and participation authorization remains in progress.
+
 ## 2026-10-30 — Event identity for finance and procurement
 
 - Added nullable `event_id` to fees, dues collections/payments, fee assignments, discounts applied, scholarships, pricing windows, budgets, vendor quotes/payments and Givebutter widgets. Legacy annual rows retain their year path; event-native rows can omit it.
