@@ -30,6 +30,7 @@ vi.mock("drizzle-orm", () => ({
   and: (...c: unknown[]) => ({ and: c }),
   asc: (c: unknown) => ({ asc: c }),
   eq: (col: unknown, val: unknown) => ({ eq: [col, val] }),
+  isNull: (col: unknown) => ({ isNull: col }),
 }));
 vi.mock("@playa-os/db/schema", () => ({
   givebutterWidgets: new Proxy({}, { get: (_t, key) => `givebutterWidgets.${String(key)}` }),
@@ -69,7 +70,11 @@ describe("getAdminWidgets", () => {
       widgets: [{ id: "w1", category: "dues", tierKey: "base" }],
     });
     expect(m.selectWhere).toHaveBeenCalledWith({
-      and: [{ eq: ["givebutterWidgets.orgId", "org-1"] }, { eq: ["givebutterWidgets.year", 2030] }],
+      and: [
+        { eq: ["givebutterWidgets.orgId", "org-1"] },
+        { eq: ["givebutterWidgets.year", 2030] },
+        { isNull: "givebutterWidgets.eventId" },
+      ],
     });
   });
 
@@ -88,7 +93,10 @@ describe("updateAdminWidget", () => {
       expect.objectContaining({ orgId: "org-1", year: 2030, category: "dues", tierKey: "base", isActive: true }),
     );
     expect(m.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({ set: expect.objectContaining({ widgetId: "w9", label: "B", isActive: true }) }),
+      expect.objectContaining({
+        targetWhere: { isNull: "givebutterWidgets.eventId" },
+        set: expect.objectContaining({ widgetId: "w9", label: "B", isActive: true }),
+      }),
     );
   });
 

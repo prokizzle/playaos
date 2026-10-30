@@ -16,6 +16,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
+import { events } from "./events";
 import { organizations } from "./organizations";
 import { feeTiers } from "./payments";
 
@@ -232,12 +233,13 @@ export const givebutterWidgets = pgTable(
   "givebutter_widgets",
   {
     id: uuid().defaultRandom().primaryKey().notNull(),
+    eventId: uuid("event_id"),
     category: text().notNull(),
     tierKey: text("tier_key").default("default").notNull(),
     widgetId: text("widget_id").notNull(),
     label: text(),
     isActive: boolean("is_active").default(true).notNull(),
-    year: integer().default(sql`EXTRACT(year FROM CURRENT_DATE)`).notNull(),
+    year: integer(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
     orgId: uuid("org_id").notNull(),
@@ -260,11 +262,20 @@ export const givebutterWidgets = pgTable(
       foreignColumns: [organizations.id],
       name: "givebutter_widgets_org_id_organizations_id_fk",
     }),
-    unique("givebutter_widgets_org_category_tier_year_unique").on(
-      table.orgId,
-      table.category,
-      table.tierKey,
-      table.year,
+    foreignKey({
+      columns: [table.orgId, table.eventId],
+      foreignColumns: [events.orgId, events.id],
+      name: "givebutter_widgets_event_same_org_fkey",
+    }),
+    uniqueIndex("givebutter_widgets_legacy_category_tier_year_key")
+      .on(table.orgId, table.category, table.tierKey, table.year)
+      .where(sql`${table.eventId} IS NULL`),
+    uniqueIndex("givebutter_widgets_event_category_tier_key")
+      .on(table.orgId, table.eventId, table.category, table.tierKey)
+      .where(sql`${table.eventId} IS NOT NULL`),
+    check(
+      "givebutter_widgets_event_or_legacy_year_check",
+      sql`${table.eventId} IS NOT NULL OR ${table.year} IS NOT NULL`,
     ),
     pgPolicy("givebutter_widgets_select_org", {
       as: "permissive",

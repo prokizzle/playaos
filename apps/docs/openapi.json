@@ -811,6 +811,10 @@
           "orgId": {
             "type": "string"
           },
+          "eventId": {
+            "type": "string",
+            "nullable": true
+          },
           "category": {
             "type": "string",
             "enum": [
@@ -845,12 +849,14 @@
             "nullable": true
           },
           "year": {
-            "type": "integer"
+            "type": "integer",
+            "nullable": true
           }
         },
         "required": [
           "id",
           "orgId",
+          "eventId",
           "category",
           "description",
           "estimatedAmount",
@@ -4998,8 +5004,13 @@
           "userId": {
             "type": "string"
           },
+          "eventId": {
+            "type": "string",
+            "nullable": true
+          },
           "year": {
-            "type": "integer"
+            "type": "integer",
+            "nullable": true
           },
           "promoCode": {
             "type": "string"
@@ -5028,6 +5039,7 @@
           "id",
           "orgId",
           "userId",
+          "eventId",
           "year",
           "promoCode",
           "discountAmount",
@@ -5073,6 +5085,10 @@
           },
           "year": {
             "type": "integer"
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
           }
         },
         "required": ["userId", "promoCode", "discountAmount"]
@@ -11199,6 +11215,17 @@
             "required": false,
             "description": "Filter by category",
             "name": "category",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Filter by event"
+            },
+            "required": false,
+            "description": "Filter by event",
+            "name": "eventId",
             "in": "query"
           },
           {
@@ -28123,6 +28150,15 @@
             "required": false,
             "name": "year",
             "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "eventId",
+            "in": "query"
           }
         ],
         "responses": {
@@ -28449,6 +28485,15 @@
             "required": false,
             "name": "year",
             "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "eventId",
+            "in": "query"
           }
         ],
         "responses": {
@@ -28473,6 +28518,10 @@
                           "userId": {
                             "type": "string"
                           },
+                          "eventId": {
+                            "type": "string",
+                            "nullable": true
+                          },
                           "promoCode": {
                             "type": "string"
                           },
@@ -28488,7 +28537,8 @@
                             "enum": ["assigned", "used", "expired"]
                           },
                           "year": {
-                            "type": "number"
+                            "type": "number",
+                            "nullable": true
                           },
                           "usedAt": {
                             "type": "string",
@@ -28520,6 +28570,7 @@
                         "required": [
                           "id",
                           "userId",
+                          "eventId",
                           "promoCode",
                           "discountAmount",
                           "reason",
@@ -28781,6 +28832,17 @@
           {
             "schema": {
               "type": "string",
+              "format": "uuid",
+              "description": "Filter by event"
+            },
+            "required": false,
+            "description": "Filter by event",
+            "name": "eventId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
               "enum": ["assigned", "used", "expired"],
               "description": "Filter by status"
             },
@@ -28870,7 +28932,7 @@
       "post": {
         "tags": ["Scholarships"],
         "summary": "Create a scholarship",
-        "description": "Admin-only. Creates the discount code (pushed to Givebutter) and the scholarship. Requires scholarships:write and a member token (PLA-1266).",
+        "description": "Admin-only. Creates the discount code and scholarship; annual codes sync to Givebutter, event codes stay event-eligible locally. Requires scholarships:write and a member token (PLA-1266).",
         "security": [
           {
             "apiKey": [],
@@ -49165,7 +49227,8 @@
                             "type": "boolean"
                           },
                           "year": {
-                            "type": "number"
+                            "type": "number",
+                            "nullable": true
                           }
                         },
                         "required": ["id", "category", "tierKey", "widgetId", "label", "isActive", "year"]

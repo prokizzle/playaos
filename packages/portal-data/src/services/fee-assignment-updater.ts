@@ -2,7 +2,7 @@ import type { Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { discountsApplied, feeAssignments } from "@playa-os/db/schema";
 import { getDefaultOrgId } from "@playa-os/portal-auth/context";
-import { sql } from "drizzle-orm";
+import { isNull, sql } from "drizzle-orm";
 
 /** Tx-scoped fee assignment write — for callers that need it atomic with other writes in their own transaction. */
 export async function applyUserFeeAssignment(
@@ -26,7 +26,8 @@ export async function applyUserFeeAssignment(
       assignedAt: new Date().toISOString(),
     })
     .onConflictDoUpdate({
-      target: [feeAssignments.userId, feeAssignments.feeType, feeAssignments.year],
+      target: [feeAssignments.orgId, feeAssignments.userId, feeAssignments.year, feeAssignments.feeType],
+      targetWhere: isNull(feeAssignments.eventId),
       set: {
         feeTierId,
         assignedAt: new Date().toISOString(),
@@ -47,7 +48,8 @@ export async function applyUserFeeAssignment(
       appliedAt: new Date().toISOString(),
     })
     .onConflictDoNothing({
-      target: [discountsApplied.userId, discountsApplied.year, discountsApplied.discountCodeId],
+      target: [discountsApplied.orgId, discountsApplied.userId, discountsApplied.year, discountsApplied.discountCodeId],
+      where: isNull(discountsApplied.eventId),
     })
     .returning({ id: discountsApplied.id });
 

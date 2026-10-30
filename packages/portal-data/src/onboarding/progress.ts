@@ -1,7 +1,7 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { documents, feeTiers, givebutterWidgets, organizations, profiles, shiftTypes } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import { getOnboardingItems } from "./progress-items";
 import { buildCompletionMap, selectCompletedOnboardingItems } from "./progress-selectors";
@@ -47,7 +47,9 @@ export async function getOnboardingProgress(
     dbAdmin
       .select({ count: sql<number>`count(*)` })
       .from(givebutterWidgets)
-      .where(and(eq(givebutterWidgets.orgId, orgId), eq(givebutterWidgets.year, year)))
+      .where(
+        and(eq(givebutterWidgets.orgId, orgId), eq(givebutterWidgets.year, year), isNull(givebutterWidgets.eventId)),
+      )
       .then((rows) => Number(rows[0]?.count ?? 0)),
     dbAdmin
       .select({ count: sql<number>`count(*)` })

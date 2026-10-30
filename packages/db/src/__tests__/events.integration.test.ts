@@ -22,11 +22,25 @@ import { eventPhases, events } from "../schema/events";
 import { interviewBookings, interviewBookingTokens } from "../schema/interviews";
 import { inventoryItems } from "../schema/inventory";
 import { meetingDateOptions, meetingRsvps, meetings } from "../schema/meetings";
+import {
+  discountCodeEvents,
+  discountCodes,
+  discountsApplied,
+  duesCollections,
+  duesPayments,
+  feeAssignments,
+  feeTiers,
+  payments,
+  pricingWindows,
+  scholarships,
+} from "../schema/payments";
 import { sapAllocations, sapAssignments, sapDayAllocations } from "../schema/sap";
 import { shelterAssignments, shelterPayerRequests, shelters } from "../schema/shelters";
 import { shiftSignups, shifts, shiftTypes } from "../schema/shifts";
 import { shoppingItems } from "../schema/shopping";
 import { taskComments } from "../schema/tasks";
+import { budgetItems, vendorPayments, vendorQuotes, vendors } from "../schema/vendors";
+import { givebutterWidgets } from "../schema/webhooks-integrations";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -272,6 +286,21 @@ describe.skipIf(!required)("canonical events in PostgreSQL", () => {
         inventoryItems,
         shoppingItems,
         taskComments,
+        feeTiers,
+        payments,
+        duesCollections,
+        duesPayments,
+        feeAssignments,
+        discountCodes,
+        discountCodeEvents,
+        discountsApplied,
+        scholarships,
+        pricingWindows,
+        budgetItems,
+        vendors,
+        vendorQuotes,
+        vendorPayments,
+        givebutterWidgets,
       ]) {
         for (const foreignKey of getTableConfig(table).foreignKeys) {
           const reference = foreignKey.reference();
@@ -1050,6 +1079,161 @@ describe.skipIf(!required)("canonical events in PostgreSQL", () => {
         VALUES (${ids.orgA}, 2027, 10), (${ids.orgB}, 2027, 20)`;
       await expect(tx`INSERT INTO sap_allocations (org_id, year, total_allocated)
         VALUES (${ids.orgA}, 2027, 30)`).rejects.toMatchObject({ code: "23505" });
+    });
+  });
+
+  it("allocates one payment across same-year event dues without changing provider identity", async () => {
+    await fixture(async (tx) => {
+      const mainTierId = randomUUID();
+      const regionalTierId = randomUUID();
+      const paymentId = randomUUID();
+      const givebutterTransactionId = `event-finance-${paymentId}`;
+      const codeId = randomUUID();
+
+      await tx`INSERT INTO event_participations (org_id, event_id, profile_id, status) VALUES
+        (${ids.orgA}, ${ids.main}, ${ids.memberA}, 'confirmed'),
+        (${ids.orgA}, ${ids.regional}, ${ids.memberA}, 'confirmed'),
+        (${ids.orgA}, ${ids.third}, ${ids.memberA}, 'confirmed')`;
+      await tx`INSERT INTO fee_tiers (id, org_id, event_id, name, display_name, amount) VALUES
+        (${mainTierId}, ${ids.orgA}, ${ids.main}, 'base_dues', 'Main dues', 40),
+        (${regionalTierId}, ${ids.orgA}, ${ids.regional}, 'base_dues', 'Regional dues', 60)`;
+      await tx`INSERT INTO fee_assignments (org_id, event_id, user_id, fee_tier_id, fee_type) VALUES
+        (${ids.orgA}, ${ids.main}, ${ids.memberA}, ${mainTierId}, 'base'),
+        (${ids.orgA}, ${ids.regional}, ${ids.memberA}, ${regionalTierId}, 'base')`;
+      await expect(
+        tx.savepoint(
+          (sp) => sp`INSERT INTO fee_assignments (org_id, event_id, user_id, fee_tier_id, fee_type)
+            VALUES (${ids.orgA}, ${ids.main}, ${ids.memberA}, ${mainTierId}, 'base')`,
+        ),
+      ).rejects.toMatchObject({ code: "23505" });
+      await tx`INSERT INTO pricing_windows (org_id, event_id, fee_tier_id, name, starts_at, ends_at, base_amount)
+        VALUES
+          (${ids.orgA}, ${ids.main}, ${mainTierId}, 'Early rate', '2027-01-01T00:00:00Z', '2027-02-01T00:00:00Z', 35),
+          (${ids.orgA}, ${ids.regional}, ${regionalTierId}, 'Early rate', '2027-01-01T00:00:00Z', '2027-02-01T00:00:00Z', 50)`;
+      await expect(
+        tx.savepoint(
+          (sp) => sp`INSERT INTO pricing_windows (org_id, event_id, fee_tier_id, name, starts_at, ends_at, base_amount)
+            VALUES (${ids.orgA}, ${ids.main}, ${regionalTierId}, 'Wrong event rate', '2027-01-01T00:00:00Z', '2027-02-01T00:00:00Z', 50)`,
+        ),
+      ).rejects.toMatchObject({ code: "23503" });
+      await tx`INSERT INTO payments (id, org_id, amount, givebutter_transaction_id, payment_status)
+        VALUES (${paymentId}, ${ids.orgA}, 100, ${givebutterTransactionId}, 'succeeded')`;
+      await tx`INSERT INTO dues_payments (payment_id, org_id, event_id, user_id, fee_tier_id, description, price, total, dues_type)
+        VALUES
+          (${paymentId}, ${ids.orgA}, ${ids.main}, ${ids.memberA}, ${mainTierId}, 'Main event dues', 40, 40, 'base_dues'),
+          (${paymentId}, ${ids.orgA}, ${ids.regional}, ${ids.memberA}, ${regionalTierId}, 'Regional event dues', 60, 60, 'base_dues')`;
+
+      await tx`INSERT INTO discount_codes (id, org_id, code, discount_type, discount_value)
+        VALUES (${codeId}, ${ids.orgA}, 'SHARED10', 'percent', 10)`;
+      await tx`INSERT INTO discount_code_events (org_id, discount_code_id, event_id) VALUES
+        (${ids.orgA}, ${codeId}, ${ids.main}),
+        (${ids.orgA}, ${codeId}, ${ids.regional})`;
+      await tx`INSERT INTO discounts_applied (org_id, event_id, user_id, discount_code_id) VALUES
+        (${ids.orgA}, ${ids.main}, ${ids.memberA}, ${codeId}),
+        (${ids.orgA}, ${ids.regional}, ${ids.memberA}, ${codeId})`;
+      await tx`INSERT INTO scholarships (org_id, event_id, user_id, promo_code, discount_amount, discount_code_id) VALUES
+        (${ids.orgA}, ${ids.main}, ${ids.memberA}, 'MAIN-SCHOLARSHIP', 15, ${codeId}),
+        (${ids.orgA}, ${ids.regional}, ${ids.memberA}, 'REGIONAL-SCHOLARSHIP', 20, ${codeId})`;
+      await tx`INSERT INTO dues_collections (org_id, event_id, title, status) VALUES
+        (${ids.orgA}, ${ids.main}, 'Main event collection', 'active'),
+        (${ids.orgA}, ${ids.regional}, 'Regional event collection', 'active')`;
+      await tx`INSERT INTO givebutter_widgets (org_id, event_id, category, tier_key, widget_id) VALUES
+        (${ids.orgA}, ${ids.main}, 'dues', 'base', 'MAINWIDGET'),
+        (${ids.orgA}, ${ids.regional}, 'dues', 'base', 'REGIONALWIDGET')`;
+      await expect(
+        tx.savepoint(
+          (sp) => sp`INSERT INTO givebutter_widgets (org_id, event_id, category, tier_key, widget_id)
+            VALUES (${ids.orgA}, ${ids.main}, 'dues', 'base', 'DUPLICATEWIDGET')`,
+        ),
+      ).rejects.toMatchObject({ code: "23505" });
+
+      const eventYears = await tx`SELECT DISTINCT year FROM dues_payments WHERE payment_id = ${paymentId}`;
+      expect(eventYears).toEqual([{ year: null }]);
+      const widgetYears =
+        await tx`SELECT DISTINCT year FROM givebutter_widgets WHERE org_id = ${ids.orgA} AND event_id IS NOT NULL`;
+      expect(widgetYears).toEqual([{ year: null }]);
+      const allocations = await tx`SELECT event_id, sum(total)::numeric AS allocated
+        FROM dues_payments WHERE payment_id = ${paymentId} GROUP BY event_id ORDER BY event_id`;
+      expect(
+        Object.fromEntries(allocations.map((allocation) => [allocation.event_id, Number(allocation.allocated)])),
+      ).toEqual({
+        [ids.main]: 40,
+        [ids.regional]: 60,
+      });
+      const [storedPayment] = await tx`SELECT amount::numeric AS amount, givebutter_transaction_id
+        FROM payments WHERE id = ${paymentId}`;
+      expect(Number(storedPayment.amount)).toBe(100);
+      expect(storedPayment.givebutter_transaction_id).toBe(givebutterTransactionId);
+
+      const legacyPaymentId = randomUUID();
+      await tx`INSERT INTO payments (id, org_id, amount, payment_status)
+        VALUES (${legacyPaymentId}, ${ids.orgA}, 12, 'succeeded')`;
+      await tx`INSERT INTO dues_payments (payment_id, org_id, user_id, description, price, total, year)
+        VALUES (${legacyPaymentId}, ${ids.orgA}, ${ids.memberA}, 'Legacy annual dues', 12, 12, 2027)`;
+      const [legacyLine] = await tx`SELECT event_id, year FROM dues_payments WHERE payment_id = ${legacyPaymentId}`;
+      expect(legacyLine).toEqual({ event_id: null, year: 2027 });
+
+      await expect(
+        tx.savepoint(
+          (sp) => sp`INSERT INTO discounts_applied (org_id, event_id, user_id, discount_code_id)
+            VALUES (${ids.orgA}, ${ids.third}, ${ids.memberA}, ${codeId})`,
+        ),
+      ).rejects.toMatchObject({ code: "23503" });
+    });
+  });
+
+  it("scopes event budgets and vendor obligations to their event and organization", async () => {
+    await fixture(async (tx) => {
+      const vendorId = randomUUID();
+      const foreignVendorId = randomUUID();
+      await tx`INSERT INTO vendors (id, org_id, name) VALUES
+        (${vendorId}, ${ids.orgA}, 'Local supplier'),
+        (${foreignVendorId}, ${ids.orgB}, 'Other org supplier')`;
+      await tx`INSERT INTO vendor_quotes (org_id, event_id, vendor_id, quote_amount, prior_year_amount)
+        VALUES
+          (${ids.orgA}, ${ids.main}, ${vendorId}, 500, 450),
+          (${ids.orgA}, ${ids.regional}, ${vendorId}, 200, 450)`;
+      await tx`INSERT INTO budget_items (org_id, event_id, vendor_id, description, estimated_amount)
+        VALUES
+          (${ids.orgA}, ${ids.main}, ${vendorId}, 'Main event supplies', 500),
+          (${ids.orgA}, ${ids.regional}, ${vendorId}, 'Regional supplies', 200)`;
+      await tx`INSERT INTO vendor_payments (org_id, event_id, vendor_id, amount, status)
+        VALUES
+          (${ids.orgA}, ${ids.main}, ${vendorId}, 500, 'paid'),
+          (${ids.orgA}, ${ids.regional}, ${vendorId}, 200, 'paid')`;
+
+      const eventBudgetYears =
+        await tx`SELECT DISTINCT year FROM budget_items WHERE org_id = ${ids.orgA} AND event_id IS NOT NULL`;
+      expect(eventBudgetYears).toEqual([{ year: null }]);
+      await expect(
+        tx.savepoint(
+          (sp) => sp`INSERT INTO budget_items (org_id, event_id, vendor_id, description)
+            VALUES (${ids.orgA}, ${ids.main}, ${foreignVendorId}, 'Cross-org expense')`,
+        ),
+      ).rejects.toMatchObject({ code: "23503" });
+      await expect(
+        tx.savepoint(
+          (sp) => sp`INSERT INTO budget_items (org_id, event_id, description)
+            VALUES (${ids.orgA}, ${ids.foreign}, 'Cross-org event expense')`,
+        ),
+      ).rejects.toMatchObject({ code: "23503" });
+    });
+  });
+
+  it("limits discount event eligibility reads by the authenticated profile org", async () => {
+    await fixture(async (tx) => {
+      const codeA = randomUUID();
+      const codeB = randomUUID();
+      await tx`INSERT INTO discount_codes (id, org_id, code, discount_type, discount_value) VALUES
+        (${codeA}, ${ids.orgA}, 'ORG-A-CODE', 'fixed', 5),
+        (${codeB}, ${ids.orgB}, 'ORG-B-CODE', 'fixed', 5)`;
+      await tx`INSERT INTO discount_code_events (org_id, discount_code_id, event_id) VALUES
+        (${ids.orgA}, ${codeA}, ${ids.main}),
+        (${ids.orgB}, ${codeB}, ${ids.foreign})`;
+
+      await session(tx, ids.memberA);
+      const rows = await tx`SELECT org_id, event_id FROM discount_code_events`;
+      expect(rows).toEqual([{ org_id: ids.orgA, event_id: ids.main }]);
     });
   });
 

@@ -6,12 +6,14 @@ import { and, eq } from "drizzle-orm";
 import { GivebutterClient } from "../givebutter/client";
 import { getGivebutterSecrets } from "../givebutter/credentials";
 import { getActiveCampYear } from "../queries/active-year";
-export async function getScholarshipStats(orgId: string, requestedYear?: number) {
+export async function getScholarshipStats(orgId: string, requestedYear?: number, eventId?: string) {
   const year = requestedYear ?? (await getActiveCampYear(orgId));
   const rows = await dbAdmin
     .select({ status: scholarships.status, amount: scholarships.discountAmount })
     .from(scholarships)
-    .where(and(eq(scholarships.orgId, orgId), eq(scholarships.year, year)));
+    .where(
+      and(eq(scholarships.orgId, orgId), eventId ? eq(scholarships.eventId, eventId) : eq(scholarships.year, year)),
+    );
   return {
     totalAssigned: rows.filter((r) => r.status === "assigned").length,
     totalUsed: rows.filter((r) => r.status === "used").length,

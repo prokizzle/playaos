@@ -1,5 +1,5 @@
 import type { DbSchema } from "@playa-os/db/client";
-import { discountCodes, profiles, scholarships } from "@playa-os/db/schema";
+import { discountCodeEvents, discountCodes, profiles, scholarships } from "@playa-os/db/schema";
 import { isUniqueViolation } from "@playa-os/portal-infra/db/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
@@ -25,6 +25,7 @@ export interface CreateScholarshipInput {
   discountAmount: number;
   reason?: string;
   year?: number;
+  eventId?: string;
 }
 
 type Result<T> = { ok: true; value: T } | { ok: false; code: ScholarshipWriteErrorCode; error: string };
@@ -50,8 +51,11 @@ export async function createScholarship(input: {
   data: CreateScholarshipInput;
 }): Promise<Result<typeof scholarships.$inferSelect>> {
   const { db, orgId, data } = input;
-  const year = data.year ?? (await getActiveYear(orgId))?.year ?? null;
-  if (!year) return { ok: false, code: "conflict", error: "No active camp year" };
+  if (data.eventId && data.year !== undefined)
+    return { ok: false, code: "validation", error: "Choose an event or a legacy year, not both" };
+  const eventId = data.eventId ?? null;
+  const year = eventId ? null : (data.year ?? (await getActiveYear(orgId))?.year ?? null);
+  if (!eventId && !year) return { ok: false, code: "conflict", error: "No active camp year" };
 
   // The caller supplies userId; verify it names a profile in this org so a
   // scholarship can't be attached to another tenant's member.
@@ -88,7 +92,7 @@ export async function createScholarship(input: {
   if (!created) return { ok: false, code: "internal", error: "Failed to create discount code" };
 
   try {
-    await syncScholarshipCodeToGivebutter(created.id, orgId);
+    if (!eventId) await syncScholarshipCodeToGivebutter(created.id, orgId);
   } catch (gbErr) {
     await bestEffortDeleteCode(db, created.id, orgId);
     logError(gbErr, { action: "scholarships/create", extra: { step: "syncToGivebutter", orgId } });
@@ -100,6 +104,9 @@ export async function createScholarship(input: {
   }
 
   try {
+    if (eventId) {
+      await db.insert(discountCodeEvents).values({ orgId, discountCodeId: created.id, eventId });
+    }
     const [row] = await db
       .insert(scholarships)
       .values({
@@ -109,6 +116,7 @@ export async function createScholarship(input: {
         discountCodeId: created.id,
         reason: data.reason || null,
         year,
+        eventId,
         status: "assigned",
         orgId,
       })
@@ -145,6 +153,7 @@ export async function updateScholarshipStatus(input: {
         .select({
           id: scholarships.id,
           userId: scholarships.userId,
+          eventId: scholarships.eventId,
           year: scholarships.year,
           discountCodeId: scholarships.discountCodeId,
           status: scholarships.status,
@@ -154,6 +163,13 @@ export async function updateScholarshipStatus(input: {
         .for("update")
         .limit(1);
       if (!existing) return { ok: false as const, code: "not_found" as const, error: "Scholarship not found" };
+      if (status === "used" && existing.discountCodeId && !existing.eventId && existing.year === null) {
+        return {
+          ok: false as const,
+          code: "conflict" as const,
+          error: "Scholarship has no event or legacy year scope",
+        };
+      }
 
       try {
         assertValidScholarshipTransition(existing.status as ScholarshipStatus, status);
@@ -183,11 +199,18 @@ export async function updateScholarshipStatus(input: {
       // Same transaction as the status write, so a failure rolls both back.
       if (existing.discountCodeId) {
         if (status === "used") {
-          await syncDiscountCodeUsage(existing.discountCodeId, existing.userId, existing.year, orgId, tx);
+          await syncDiscountCodeUsage(
+            existing.discountCodeId,
+            existing.userId,
+            existing.year,
+            orgId,
+            tx,
+            existing.eventId,
+          );
         } else if (status === "expired") {
           await deactivateDiscountCode(existing.discountCodeId, orgId, tx);
         } else if (status === "assigned") {
-          await reactivateDiscountCode(existing.discountCodeId, orgId, tx);
+          await reactivateDiscountCode(existing.discountCodeId, orgId, tx, existing.eventId);
         }
       }
       return { ok: true as const, value: row };

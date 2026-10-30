@@ -11,7 +11,7 @@ import {
 import { RV_SHELTER_TYPES } from "@playa-os/portal-data/contracts/shelters";
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { Card } from "@playaos/ui-kit";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { BatteryCharging, CheckCircle, Droplet, Info, PlugZap, Waves } from "lucide-react";
 
 import { GivebutterWidget } from "@/components/payments/givebutter-widget";
@@ -69,7 +69,12 @@ export default async function PayRvFeesPage() {
     })
     .from(givebutterWidgets)
     .where(
-      and(eq(givebutterWidgets.year, year), eq(givebutterWidgets.isActive, true), eq(givebutterWidgets.orgId, orgId)),
+      and(
+        eq(givebutterWidgets.year, year),
+        eq(givebutterWidgets.isActive, true),
+        eq(givebutterWidgets.orgId, orgId),
+        isNull(givebutterWidgets.eventId),
+      ),
     );
 
   const widgets: WidgetConfig[] = widgetRows.map((w) => ({
@@ -79,7 +84,7 @@ export default async function PayRvFeesPage() {
     widget_id: w.widgetId,
     label: w.label ?? null,
     is_active: w.isActive,
-    year: w.year,
+    year: w.year ?? year,
   }));
 
   // Resolve the RV add-on widget based on shelter amperage

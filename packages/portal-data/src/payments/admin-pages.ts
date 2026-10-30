@@ -1,5 +1,5 @@
 import { dbAdmin } from "@playa-os/db/client";
-import { duesPayments, duesSummary, payments, profiles, scholarships } from "@playa-os/db/schema";
+import { duesPayments, duesSummary, eventParticipations, payments, profiles, scholarships } from "@playa-os/db/schema";
 import { and, asc, desc, eq, gt, inArray, ne } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
@@ -77,7 +77,7 @@ export async function getAdminPaymentsPage(orgId: string, requestedYear?: number
       : [],
   };
 }
-export async function getAdminScholarshipsPage(orgId: string, requestedYear?: number) {
+export async function getAdminScholarshipsPage(orgId: string, requestedYear?: number, eventId?: string) {
   const year = requestedYear ?? (await getActiveCampYear(orgId));
   const profileFields = { id: profiles.id, name: profiles.name, email: profiles.email };
   const [rows, members, discounts, stats] = await Promise.all([
@@ -85,6 +85,7 @@ export async function getAdminScholarshipsPage(orgId: string, requestedYear?: nu
       .select({
         id: scholarships.id,
         userId: scholarships.userId,
+        eventId: scholarships.eventId,
         promoCode: scholarships.promoCode,
         discountAmount: scholarships.discountAmount,
         reason: scholarships.reason,
@@ -96,13 +97,29 @@ export async function getAdminScholarshipsPage(orgId: string, requestedYear?: nu
       })
       .from(scholarships)
       .leftJoin(profiles, and(eq(profiles.id, scholarships.userId), eq(profiles.orgId, orgId)))
-      .where(and(eq(scholarships.orgId, orgId), eq(scholarships.year, year)))
+      .where(
+        and(eq(scholarships.orgId, orgId), eventId ? eq(scholarships.eventId, eventId) : eq(scholarships.year, year)),
+      )
       .orderBy(desc(scholarships.createdAt)),
-    dbAdmin
-      .select(profileFields)
-      .from(profiles)
-      .where(and(eq(profiles.orgId, orgId), eq(profiles.status, "active")))
-      .orderBy(asc(profiles.name)),
+    eventId
+      ? dbAdmin
+          .select(profileFields)
+          .from(profiles)
+          .innerJoin(
+            eventParticipations,
+            and(
+              eq(eventParticipations.orgId, orgId),
+              eq(eventParticipations.eventId, eventId),
+              eq(eventParticipations.profileId, profiles.id),
+            ),
+          )
+          .where(and(eq(profiles.orgId, orgId), eq(profiles.status, "active")))
+          .orderBy(asc(profiles.name))
+      : dbAdmin
+          .select(profileFields)
+          .from(profiles)
+          .where(and(eq(profiles.orgId, orgId), eq(profiles.status, "active")))
+          .orderBy(asc(profiles.name)),
     dbAdmin
       .select({
         id: duesPayments.id,
@@ -113,9 +130,15 @@ export async function getAdminScholarshipsPage(orgId: string, requestedYear?: nu
       })
       .from(duesPayments)
       .leftJoin(profiles, and(eq(profiles.id, duesPayments.userId), eq(profiles.orgId, orgId)))
-      .where(and(eq(duesPayments.orgId, orgId), eq(duesPayments.year, year), gt(duesPayments.discount, "0")))
+      .where(
+        and(
+          eq(duesPayments.orgId, orgId),
+          eventId ? eq(duesPayments.eventId, eventId) : eq(duesPayments.year, year),
+          gt(duesPayments.discount, "0"),
+        ),
+      )
       .orderBy(desc(duesPayments.createdAt)),
-    getScholarshipStats(orgId, year),
+    getScholarshipStats(orgId, year, eventId),
   ]);
   const ids = new Set(rows.map((row) => row.userId));
   const paymentLookup = await tryUsersWithSucceededPayment(

@@ -28,7 +28,7 @@ import { isUniqueViolation } from "@playa-os/portal-infra/db/errors";
 import { ConflictError, ForbiddenError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { logError, logInfo } from "@playa-os/portal-infra/errors/logger";
-import { and, asc, eq, gte, sql } from "drizzle-orm";
+import { and, asc, eq, gte, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
@@ -414,7 +414,8 @@ export async function assignFeeTier(
           orgId,
         })
         .onConflictDoUpdate({
-          target: [feeAssignments.userId, feeAssignments.year, feeAssignments.feeType],
+          target: [feeAssignments.orgId, feeAssignments.userId, feeAssignments.year, feeAssignments.feeType],
+          targetWhere: isNull(feeAssignments.eventId),
           set: {
             feeTierId,
             assignedBy: adminUserId,

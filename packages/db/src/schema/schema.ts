@@ -105,6 +105,7 @@ export {
 } from "./packing";
 export * from "./packing-template";
 export {
+  discountCodeEvents,
   discountCodes,
   discountsApplied,
   duesCollections,

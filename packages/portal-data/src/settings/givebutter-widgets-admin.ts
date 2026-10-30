@@ -1,6 +1,6 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { givebutterWidgets } from "@playa-os/db/schema";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 
 import { VALID_TIER_KEYS } from "../contracts/givebutter-widget-keys";
@@ -37,7 +37,13 @@ export async function getAdminWidgets(orgId: string) {
       year: givebutterWidgets.year,
     })
     .from(givebutterWidgets)
-    .where(and(eq(givebutterWidgets.orgId, orgId), eq(givebutterWidgets.year, active.year)))
+    .where(
+      and(
+        eq(givebutterWidgets.orgId, orgId),
+        eq(givebutterWidgets.year, active.year),
+        isNull(givebutterWidgets.eventId),
+      ),
+    )
     .orderBy(asc(givebutterWidgets.category), asc(givebutterWidgets.tierKey));
   return { year: active.year, widgets };
 }
@@ -57,6 +63,7 @@ export async function updateAdminWidget(orgId: string, operation: z.infer<typeof
           givebutterWidgets.tierKey,
           givebutterWidgets.year,
         ],
+        targetWhere: isNull(givebutterWidgets.eventId),
         set: { widgetId: input.widgetId, label: input.label, isActive: true, updatedAt: values.updatedAt },
       });
   } else {

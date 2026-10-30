@@ -27,7 +27,7 @@ const row = z.object({
       widgetId: z.string(),
       label: z.string().nullable(),
       isActive: z.boolean(),
-      year: z.number(),
+      year: z.number().nullable(),
     }),
   ),
 });
