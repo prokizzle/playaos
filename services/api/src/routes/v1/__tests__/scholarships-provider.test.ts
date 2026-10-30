@@ -165,7 +165,7 @@ describe("scholarships admin routes", () => {
     const statsRes = await scholarshipsAdminRouter.request("/scholarships/stats?year=2030", { headers });
     expect(statsRes.status).toBe(200);
     expect(await statsRes.json()).toEqual(stats);
-    expect(m.stats).toHaveBeenCalledWith(ORG, 2030);
+    expect(m.stats).toHaveBeenCalledWith(ORG, 2030, undefined);
 
     const refreshed = await scholarshipsAdminRouter.request(`/scholarships/${ID}/refresh`, {
       method: "POST",
@@ -185,7 +185,7 @@ describe("scholarships admin routes", () => {
     });
     const page = await scholarshipsAdminRouter.request("/scholarships/admin-page", { headers });
     expect(page.status).toBe(200);
-    expect(m.page).toHaveBeenCalledWith(ORG, undefined);
+    expect(m.page).toHaveBeenCalledWith(ORG, undefined, undefined);
   });
 
   it("returns 403 to members and to admins without the finance role", async () => {

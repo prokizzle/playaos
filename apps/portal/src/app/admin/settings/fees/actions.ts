@@ -9,7 +9,7 @@ import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 
 // The /admin/settings/fees page gates on hasAdminRole("finance"). Server
 // actions are independently callable (Next.js exposes them as POST endpoints),
@@ -191,7 +191,7 @@ export async function updateTierEligibilityRules(
           .where(
             and(
               eq(commitments.orgId, orgId),
-              eq(commitments.year, tier.year),
+              tier.year === null ? isNull(commitments.year) : eq(commitments.year, tier.year),
               inArray(commitments.name, Array.from(commitmentFields)),
             ),
           );
@@ -212,7 +212,7 @@ export async function updateTierEligibilityRules(
           .where(
             and(
               eq(addOns.orgId, orgId),
-              eq(addOns.year, tier.year),
+              tier.year === null ? isNull(addOns.year) : eq(addOns.year, tier.year),
               eq(addOns.countsForTierEligibility, true),
               inArray(addOns.id, Array.from(addOnIdsNeeded)),
             ),

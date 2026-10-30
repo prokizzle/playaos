@@ -84,6 +84,7 @@ embedConfig.get("/", async (c) => {
             eq(givebutterWidgets.category, "dues"),
             eq(givebutterWidgets.isActive, true),
             eq(givebutterWidgets.year, year),
+            isNull(givebutterWidgets.eventId),
           ),
         )
         .orderBy(givebutterWidgets.tierKey)

@@ -2,7 +2,7 @@ import { dbAdmin } from "@playa-os/db/client";
 import { payments } from "@playa-os/db/schema/payments";
 import { memberDuesStatus } from "@playa-os/db/schema/views";
 import { givebutterWidgets } from "@playa-os/db/schema/webhooks-integrations";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 
 import { getActiveYear } from "../queries/active-year";
 
@@ -56,6 +56,7 @@ export async function getMemberPaymentsPage({ orgId, profileId }: { orgId: strin
           eq(givebutterWidgets.isActive, true),
           eq(givebutterWidgets.category, "donation"),
           eq(givebutterWidgets.tierKey, "default"),
+          isNull(givebutterWidgets.eventId),
         ),
       )
       .limit(1),

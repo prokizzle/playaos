@@ -38,7 +38,12 @@ const gb = vi.hoisted(() => ({
 }));
 vi.mock("../givebutter/campaigns", () => gb);
 
-import { deactivateDiscountCode, reconcileScholarshipCodes, syncScholarshipCodeToGivebutter } from "./scholarship-sync";
+import {
+  deactivateDiscountCode,
+  reactivateDiscountCode,
+  reconcileScholarshipCodes,
+  syncScholarshipCodeToGivebutter,
+} from "./scholarship-sync";
 
 const CODE_ROW = {
   code: "SCHOLAR1",
@@ -49,6 +54,13 @@ const CODE_ROW = {
 };
 
 beforeEach(() => vi.clearAllMocks());
+
+it("reactivates an event scholarship code locally without Givebutter sync", async () => {
+  await reactivateDiscountCode("dc-1", "org-1", undefined, "event-1");
+  expect(mockUpdateSet).toHaveBeenCalledWith({ isActive: true });
+  expect(gb.resolveDuesCampaignId).not.toHaveBeenCalled();
+  expect(gb.createDiscountCodeForOrg).not.toHaveBeenCalled();
+});
 
 describe("syncScholarshipCodeToGivebutter", () => {
   it("creates a Givebutter code and stores its id + campaign", async () => {
@@ -185,7 +197,7 @@ describe("reconcileScholarshipCodes", () => {
     gb.resolveDuesCampaignId.mockResolvedValue("camp-1");
     gb.listDiscountCodesForOrg.mockResolvedValue({ ok: true, value: [{ id: 42, code: "SCHOLAR1" }] });
     mockSelect
-      .mockResolvedValueOnce([{ discountCodeId: "dc-1" }]) // scholarships
+      .mockResolvedValueOnce([{ discountCodeId: "dc-1", eventId: null }]) // scholarships
       .mockResolvedValueOnce([{ id: "dc-1", code: "SCHOLAR1", gbId: null, isActive: true }]); // local codes
 
     const result = await reconcileScholarshipCodes("org-1");
@@ -204,7 +216,7 @@ describe("reconcileScholarshipCodes", () => {
       ],
     });
     mockSelect
-      .mockResolvedValueOnce([{ discountCodeId: "dc-1" }])
+      .mockResolvedValueOnce([{ discountCodeId: "dc-1", eventId: null }])
       .mockResolvedValueOnce([{ id: "dc-1", code: "SCHOLAR1", gbId: "42", gbCampaignId: "camp-1", isActive: true }]);
 
     const result = await reconcileScholarshipCodes("org-1");
@@ -219,7 +231,10 @@ describe("reconcileScholarshipCodes", () => {
     gb.listDiscountCodesForOrg.mockResolvedValue({ ok: true, value: [{ id: 42, code: "MATCHED" }] });
     gb.createDiscountCodeForOrg.mockResolvedValue({ ok: false, code: "internal", error: "500" }); // re-create fails → sync throws
     mockSelect
-      .mockResolvedValueOnce([{ discountCodeId: "dc-1" }, { discountCodeId: "dc-2" }]) // scholarships
+      .mockResolvedValueOnce([
+        { discountCodeId: "dc-1", eventId: null },
+        { discountCodeId: "dc-2", eventId: null },
+      ]) // scholarships
       .mockResolvedValueOnce([
         { id: "dc-1", code: "MISSING", gbId: null, gbCampaignId: null, isActive: true },
         { id: "dc-2", code: "MATCHED", gbId: "42", gbCampaignId: "camp-1", isActive: true },
@@ -249,10 +264,16 @@ describe("reconcileScholarshipCodes", () => {
         { id: 99, code: "REVOKED" }, // lingers in Givebutter for a revoked scholarship
       ],
     });
-    mockSelect.mockResolvedValueOnce([{ discountCodeId: "dc-1" }, { discountCodeId: "dc-2" }]).mockResolvedValueOnce([
-      { id: "dc-1", code: "ACTIVE", gbId: "42", isActive: true },
-      { id: "dc-2", code: "REVOKED", gbId: null, isActive: false },
-    ]);
+    mockSelect
+      .mockResolvedValueOnce([
+        { discountCodeId: "dc-1", eventId: null },
+        { discountCodeId: "dc-2", eventId: null },
+        { discountCodeId: "dc-3", eventId: "event-1" },
+      ])
+      .mockResolvedValueOnce([
+        { id: "dc-1", code: "ACTIVE", gbId: "42", isActive: true },
+        { id: "dc-2", code: "REVOKED", gbId: null, isActive: false },
+      ]);
 
     const result = await reconcileScholarshipCodes("org-1");
 

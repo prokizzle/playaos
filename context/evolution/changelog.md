@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-10-30 — Event identity for finance and procurement
+
+- Added nullable `event_id` to fees, dues collections/payments, fee assignments, discounts applied, scholarships, pricing windows, budgets, vendor quotes/payments and Givebutter widgets. Legacy annual rows retain their year path; event-native rows can omit it.
+- Added explicit event eligibility for reusable discount codes. Provider transaction and refund identity remains organization-wide, allowing one payment to allocate dues lines across multiple events.
+- Added event-aware budget and scholarship API filters/identifiers, event-native scholarship code eligibility writes, and kept annual scholarship/widget consumers compatible with nullable year values.
+- Verification: isolated Supabase runtime suites passed (323 database + 8 portal-data tests); focused finance/API tests passed (57 tests); full workspace passed (11,896 passed, 360 skipped); workspace typecheck, whole-repo Biome, API, portal and marketing builds passed. Backfill, remaining finance consumer cutover and the hosted demo are still open.
+
 ## 2026-10-30 — Event schema review hardening
 
 - Added organization-only composite foreign keys for nullable event children, database-derived shelter assignment scope, event-aware reusable-document signature uniqueness, and organization-scoped legacy SAP reads/writes.
@@ -3689,3 +3696,10 @@ and [manual payment compatibility](../knowledge/anti-patterns/manual-payment-via
 ## 2026-10-28 — PLA-1069: evidence-based auth/widget diagnostics
 
 Successful OAuth verifier checks now use breadcrumbs; absent-verifier warnings still flush before redirect. Genuine authentication failures remain reportable. Wafflecamp regression fixtures preserve ambiguous raw widget/app stacks; the first-party guard remains unchanged because source mapping identifies the SDK wrapper only after ingestion. Both vendor-only widget groups (six events checked) are archived with automatic spike reopening. Portal database errors remain reportable. Product authentication/payment flows are unchanged; their intents record diagnostic visibility guarantees.
+
+
+## 2026-10-30 — Event finance review hardening (PLA-2198 / PR #2202)
+
+- Annual fee, discount, vendor quote and Givebutter widget upserts now target the event-null partial indexes with organization identity. Annual widget readers explicitly exclude event-owned rows.
+- Event-native dues lines, budgets and Givebutter widgets no longer inherit the server calendar year; legacy writers already provide their annual year. Event scholarship codes remain locally event-eligible and are excluded from default Givebutter campaign synchronization/reconciliation.
+- Budget and scholarship API/OpenAPI contracts expose nullable years and event identity; scholarship SDK types and the payments-to-collection Drizzle composite FK now match the database.

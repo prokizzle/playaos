@@ -12,10 +12,12 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
 import { budgetCategory, paymentStatus, vendorServiceType } from "./enums";
+import { events } from "./events";
 import { organizations } from "./organizations";
 
 /**
@@ -51,6 +53,7 @@ export const vendors = pgTable(
       foreignColumns: [organizations.id],
       name: "vendors_org_id_organizations_id_fk",
     }),
+    unique("vendors_org_id_id_key").on(table.orgId, table.id),
     pgPolicy("vendors_select_org", {
       as: "permissive",
       for: "select",
@@ -65,8 +68,9 @@ export const vendorQuotes = pgTable(
   "vendor_quotes",
   {
     id: uuid().defaultRandom().primaryKey().notNull(),
+    eventId: uuid("event_id"),
     vendorId: uuid("vendor_id").notNull(),
-    year: integer().notNull(),
+    year: integer(),
     quoteAmount: numeric("quote_amount"),
     priorYearAmount: numeric("prior_year_amount"),
     deadline: date(),
@@ -86,11 +90,27 @@ export const vendorQuotes = pgTable(
       name: "vendor_quotes_org_id_organizations_id_fk",
     }),
     foreignKey({
+      columns: [table.orgId, table.eventId],
+      foreignColumns: [events.orgId, events.id],
+      name: "vendor_quotes_event_same_org_fkey",
+    }),
+    foreignKey({
+      columns: [table.orgId, table.vendorId],
+      foreignColumns: [vendors.orgId, vendors.id],
+      name: "vendor_quotes_vendor_same_org_fkey",
+    }),
+    foreignKey({
       columns: [table.vendorId],
       foreignColumns: [vendors.id],
       name: "vendor_quotes_vendor_id_fkey",
     }).onDelete("cascade"),
-    unique("vendor_quotes_vendor_id_year_key").on(table.vendorId, table.year),
+    uniqueIndex("vendor_quotes_legacy_vendor_year_key")
+      .on(table.orgId, table.vendorId, table.year)
+      .where(sql`${table.eventId} IS NULL`),
+    uniqueIndex("vendor_quotes_event_vendor_key")
+      .on(table.orgId, table.eventId, table.vendorId)
+      .where(sql`${table.eventId} IS NOT NULL`),
+    check("vendor_quotes_event_or_legacy_year_check", sql`${table.eventId} IS NOT NULL OR ${table.year} IS NOT NULL`),
     pgPolicy("vendor_quotes_select_org", {
       as: "permissive",
       for: "select",
@@ -104,6 +124,7 @@ export const vendorPayments = pgTable(
   "vendor_payments",
   {
     id: uuid().defaultRandom().primaryKey().notNull(),
+    eventId: uuid("event_id"),
     vendorId: uuid("vendor_id").notNull(),
     amount: numeric({ precision: 10, scale: 2 }).notNull(),
     description: text(),
@@ -127,6 +148,16 @@ export const vendorPayments = pgTable(
       name: "vendor_payments_org_id_organizations_id_fk",
     }),
     foreignKey({
+      columns: [table.orgId, table.eventId],
+      foreignColumns: [events.orgId, events.id],
+      name: "vendor_payments_event_same_org_fkey",
+    }),
+    foreignKey({
+      columns: [table.orgId, table.vendorId],
+      foreignColumns: [vendors.orgId, vendors.id],
+      name: "vendor_payments_vendor_same_org_fkey",
+    }),
+    foreignKey({
       columns: [table.vendorId],
       foreignColumns: [vendors.id],
       name: "vendor_payments_vendor_id_fkey",
@@ -144,13 +175,14 @@ export const budgetItems = pgTable(
   "budget_items",
   {
     id: uuid().defaultRandom().primaryKey().notNull(),
+    eventId: uuid("event_id"),
     category: budgetCategory().default("other").notNull(),
     description: text().notNull(),
     estimatedAmount: numeric("estimated_amount", { precision: 10, scale: 2 }).default("0").notNull(),
     actualAmount: numeric("actual_amount", { precision: 10, scale: 2 }),
     vendorId: uuid("vendor_id"),
     notes: text(),
-    year: integer().default(sql`EXTRACT(year FROM CURRENT_DATE)`).notNull(),
+    year: integer(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow(),
     orgId: uuid("org_id").notNull(),
@@ -165,6 +197,17 @@ export const budgetItems = pgTable(
       foreignColumns: [organizations.id],
       name: "budget_items_org_id_organizations_id_fk",
     }),
+    foreignKey({
+      columns: [table.orgId, table.eventId],
+      foreignColumns: [events.orgId, events.id],
+      name: "budget_items_event_same_org_fkey",
+    }),
+    foreignKey({
+      columns: [table.orgId, table.vendorId],
+      foreignColumns: [vendors.orgId, vendors.id],
+      name: "budget_items_vendor_same_org_fkey",
+    }),
+    check("budget_items_event_or_legacy_year_check", sql`${table.eventId} IS NOT NULL OR ${table.year} IS NOT NULL`),
     foreignKey({
       columns: [table.vendorId],
       foreignColumns: [vendors.id],

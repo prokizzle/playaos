@@ -58,6 +58,7 @@ const h = vi.hoisted(() => {
 vi.mock("drizzle-orm", () => ({
   and: (...conditions: Condition[]): Condition => ({ type: "and", conditions }),
   eq: (left: unknown, right: unknown): Condition => ({ type: "eq", left, right }),
+  isNull: (left: unknown): Condition => ({ type: "isNull", left }),
 }));
 
 const schema = vi.hoisted(
@@ -151,6 +152,7 @@ describe("upsertWidget", () => {
           "givebutterWidgets.tierKey",
           "givebutterWidgets.year",
         ],
+        targetWhere: { type: "isNull", left: "givebutterWidgets.eventId" },
       }),
     );
     expect(h.mockSettingsGivebutterWidgets).toHaveBeenCalledOnce();

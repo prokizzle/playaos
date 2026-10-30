@@ -17,7 +17,7 @@ import {
 } from "@playa-os/db/schema";
 import { DUES_PERKS_CONTENT_KEY, DUES_SECTIONS_CONTENT_KEY } from "@playa-os/portal-data/contracts/dues-perks";
 import { RV_SHELTER_TYPES } from "@playa-os/portal-data/contracts/shelters";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import { getMemberCommitmentValues } from "@/app/member/commitments/actions";
 import { getOrgContent } from "@/lib/content/get-org-content";
@@ -96,7 +96,12 @@ export async function loadPayDuesRows({ orgId, userId, year }: { orgId: string; 
       })
       .from(givebutterWidgets)
       .where(
-        and(eq(givebutterWidgets.year, year), eq(givebutterWidgets.isActive, true), eq(givebutterWidgets.orgId, orgId)),
+        and(
+          eq(givebutterWidgets.year, year),
+          eq(givebutterWidgets.isActive, true),
+          eq(givebutterWidgets.orgId, orgId),
+          isNull(givebutterWidgets.eventId),
+        ),
       ),
 
     dbAdmin.query.memberCampYears.findFirst({

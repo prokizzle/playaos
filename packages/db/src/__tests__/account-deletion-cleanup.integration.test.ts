@@ -58,8 +58,8 @@ describe.skipIf(!localDb)("actual global deletion cleanup SQL (local integration
           await tx.execute(
             sql`INSERT INTO public.payments (id, org_id, user_id, amount) VALUES (${payment}, ${org}, ${profile}, 20)`,
           );
-          await tx.execute(sql`INSERT INTO public.dues_payments (id, org_id, user_id, payment_id, description, price, total)
-        VALUES (${dues}, ${org}, ${profile}, ${payment}, 'Fixture dues', 20, 20)`);
+          await tx.execute(sql`INSERT INTO public.dues_payments (id, org_id, user_id, payment_id, year, description, price, total)
+        VALUES (${dues}, ${org}, ${profile}, ${payment}, 2026, 'Fixture dues', 20, 20)`);
           await tx.execute(sql`INSERT INTO public.documents (id, org_id, name, document_type, year)
         VALUES (${document}, ${org}, 'Fixture contract', 'culture_contract', 2026)`);
           await tx.execute(

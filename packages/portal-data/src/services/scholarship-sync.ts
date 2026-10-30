@@ -13,7 +13,7 @@ import type { Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { discountCodes, discountsApplied, scholarships } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 
 import {
   createDiscountCodeForOrg,
@@ -118,9 +118,10 @@ export async function syncScholarshipCodeToGivebutter(
 export async function syncDiscountCodeUsage(
   discountCodeId: string,
   userId: string,
-  year: number,
+  year: number | null,
   orgId: string,
   tx?: Tx,
+  eventId?: string | null,
 ) {
   const client = tx ?? dbAdmin;
   // 0. Verify the discount code belongs to the caller's org BEFORE the
@@ -154,12 +155,16 @@ export async function syncDiscountCodeUsage(
     .values({
       userId,
       year,
+      eventId: eventId ?? null,
       discountCodeId,
       appliedAt: new Date().toISOString(),
       orgId,
     })
     .onConflictDoUpdate({
-      target: [discountsApplied.userId, discountsApplied.year, discountsApplied.discountCodeId],
+      target: eventId
+        ? [discountsApplied.orgId, discountsApplied.eventId, discountsApplied.userId, discountsApplied.discountCodeId]
+        : [discountsApplied.orgId, discountsApplied.userId, discountsApplied.year, discountsApplied.discountCodeId],
+      targetWhere: eventId ? isNotNull(discountsApplied.eventId) : isNull(discountsApplied.eventId),
       set: {
         appliedAt: new Date().toISOString(),
       },
@@ -217,17 +222,19 @@ export async function deactivateDiscountCode(discountCodeId: string, orgId: stri
  * deactivate deletes the code — so this re-creates it. Best-effort: local reactivate stays
  * authoritative and the Givebutter re-create is logged (not thrown) on failure.
  */
-export async function reactivateDiscountCode(discountCodeId: string, orgId: string, tx?: Tx) {
+export async function reactivateDiscountCode(discountCodeId: string, orgId: string, tx?: Tx, eventId?: string | null) {
   const client = tx ?? dbAdmin;
   await client
     .update(discountCodes)
     .set({ isActive: true })
     .where(and(eq(discountCodes.id, discountCodeId), eq(discountCodes.orgId, orgId)));
 
-  try {
-    await syncScholarshipCodeToGivebutter(discountCodeId, orgId);
-  } catch (err) {
-    logError(err, { action: "scholarship-sync/reactivate-gb", extra: { orgId, discountCodeId } });
+  if (!eventId) {
+    try {
+      await syncScholarshipCodeToGivebutter(discountCodeId, orgId);
+    } catch (err) {
+      logError(err, { action: "scholarship-sync/reactivate-gb", extra: { orgId, discountCodeId } });
+    }
   }
 }
 
@@ -258,10 +265,17 @@ export async function reconcileScholarshipCodes(orgId: string): Promise<Scholars
   const gbByCode = new Map(gbResult.value.map((c) => [c.code, c]));
 
   const scholarshipRows = await dbAdmin
-    .select({ discountCodeId: scholarships.discountCodeId })
+    .select({ discountCodeId: scholarships.discountCodeId, eventId: scholarships.eventId })
     .from(scholarships)
     .where(eq(scholarships.orgId, orgId));
-  const codeIds = [...new Set(scholarshipRows.map((r) => r.discountCodeId).filter((id): id is string => !!id))];
+  const codeIds = [
+    ...new Set(
+      scholarshipRows
+        .filter((row) => row.eventId === null)
+        .map((row) => row.discountCodeId)
+        .filter((id): id is string => !!id),
+    ),
+  ];
 
   const localCodes = codeIds.length
     ? await dbAdmin

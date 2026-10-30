@@ -26,12 +26,14 @@ import {
   checklistItems,
   commitments,
   deviceTokens,
+  discountCodeEvents,
   discountCodes,
   discountsApplied,
   dismissedDuplicates,
   documentReminders,
   documentSignatures,
   documents,
+  duesCollections,
   duesPayments,
   emailBroadcastRecipients,
   emailBroadcasts,
@@ -645,6 +647,7 @@ export const bookingLinksRelations = relations(bookingLinks, ({ one, many }) => 
 }));
 
 export const budgetItemsRelations = relations(budgetItems, ({ one }) => ({
+  event: one(events, { fields: [budgetItems.orgId, budgetItems.eventId], references: [events.orgId, events.id] }),
   organization: one(organizations, {
     fields: [budgetItems.orgId],
     references: [organizations.id],
@@ -786,10 +789,26 @@ export const discountCodesRelations = relations(discountCodes, ({ one, many }) =
     references: [organizations.id],
   }),
   discountsApplieds: many(discountsApplied),
+  eventEligibility: many(discountCodeEvents),
   scholarships: many(scholarships),
 }));
 
+export const discountCodeEventsRelations = relations(discountCodeEvents, ({ one }) => ({
+  discountCode: one(discountCodes, {
+    fields: [discountCodeEvents.orgId, discountCodeEvents.discountCodeId],
+    references: [discountCodes.orgId, discountCodes.id],
+  }),
+  event: one(events, {
+    fields: [discountCodeEvents.orgId, discountCodeEvents.eventId],
+    references: [events.orgId, events.id],
+  }),
+}));
+
 export const discountsAppliedRelations = relations(discountsApplied, ({ one }) => ({
+  event: one(events, {
+    fields: [discountsApplied.orgId, discountsApplied.eventId],
+    references: [events.orgId, events.id],
+  }),
   profile_appliedBy: one(profiles, {
     fields: [discountsApplied.appliedBy],
     references: [profiles.id],
@@ -830,10 +849,15 @@ export const paymentsRelations = relations(payments, ({ one, many }) => ({
     fields: [payments.userId],
     references: [profiles.id],
   }),
+  duesCollection: one(duesCollections, {
+    fields: [payments.orgId, payments.duesCollectionId],
+    references: [duesCollections.orgId, duesCollections.id],
+  }),
   duesPayments: many(duesPayments),
 }));
 
 export const duesPaymentsRelations = relations(duesPayments, ({ one }) => ({
+  event: one(events, { fields: [duesPayments.orgId, duesPayments.eventId], references: [events.orgId, events.id] }),
   feeTier: one(feeTiers, {
     fields: [duesPayments.feeTierId],
     references: [feeTiers.id],
@@ -859,6 +883,7 @@ export const duesPaymentsRelations = relations(duesPayments, ({ one }) => ({
 }));
 
 export const feeTiersRelations = relations(feeTiers, ({ one, many }) => ({
+  event: one(events, { fields: [feeTiers.orgId, feeTiers.eventId], references: [events.orgId, events.id] }),
   duesPayments: many(duesPayments),
   organization: one(organizations, {
     fields: [feeTiers.orgId],
@@ -866,6 +891,15 @@ export const feeTiersRelations = relations(feeTiers, ({ one, many }) => ({
   }),
   feeAssignments: many(feeAssignments),
   pricingWindows: many(pricingWindows),
+}));
+
+export const duesCollectionsRelations = relations(duesCollections, ({ one, many }) => ({
+  event: one(events, {
+    fields: [duesCollections.orgId, duesCollections.eventId],
+    references: [events.orgId, events.id],
+  }),
+  organization: one(organizations, { fields: [duesCollections.orgId], references: [organizations.id] }),
+  payments: many(payments),
 }));
 
 export const documentRemindersRelations = relations(documentReminders, ({ one }) => ({
@@ -961,6 +995,7 @@ export const emailTemplatesRelations = relations(emailTemplates, ({ one }) => ({
 }));
 
 export const feeAssignmentsRelations = relations(feeAssignments, ({ one }) => ({
+  event: one(events, { fields: [feeAssignments.orgId, feeAssignments.eventId], references: [events.orgId, events.id] }),
   profile_assignedBy: one(profiles, {
     fields: [feeAssignments.assignedBy],
     references: [profiles.id],
@@ -982,6 +1017,10 @@ export const feeAssignmentsRelations = relations(feeAssignments, ({ one }) => ({
 }));
 
 export const givebutterWidgetsRelations = relations(givebutterWidgets, ({ one }) => ({
+  event: one(events, {
+    fields: [givebutterWidgets.orgId, givebutterWidgets.eventId],
+    references: [events.orgId, events.id],
+  }),
   organization: one(organizations, {
     fields: [givebutterWidgets.orgId],
     references: [organizations.id],
@@ -1421,6 +1460,7 @@ export const playaResourcesRelations = relations(playaResources, ({ one }) => ({
 }));
 
 export const pricingWindowsRelations = relations(pricingWindows, ({ one }) => ({
+  event: one(events, { fields: [pricingWindows.orgId, pricingWindows.eventId], references: [events.orgId, events.id] }),
   feeTier: one(feeTiers, {
     fields: [pricingWindows.feeTierId],
     references: [feeTiers.id],
@@ -1505,6 +1545,10 @@ export const sapDayAllocationsRelations = relations(sapDayAllocations, ({ one })
 }));
 
 export const scholarshipsRelations = relations(scholarships, ({ one }) => ({
+  event: one(events, {
+    fields: [scholarships.orgId, scholarships.eventId],
+    references: [events.orgId, events.id],
+  }),
   discountCode: one(discountCodes, {
     fields: [scholarships.discountCodeId],
     references: [discountCodes.id],
@@ -1623,24 +1667,32 @@ export const taskCommentsRelations = relations(taskComments, ({ one }) => ({
 }));
 
 export const vendorPaymentsRelations = relations(vendorPayments, ({ one }) => ({
+  event: one(events, {
+    fields: [vendorPayments.orgId, vendorPayments.eventId],
+    references: [events.orgId, events.id],
+  }),
   organization: one(organizations, {
     fields: [vendorPayments.orgId],
     references: [organizations.id],
   }),
   vendor: one(vendors, {
-    fields: [vendorPayments.vendorId],
-    references: [vendors.id],
+    fields: [vendorPayments.orgId, vendorPayments.vendorId],
+    references: [vendors.orgId, vendors.id],
   }),
 }));
 
 export const vendorQuotesRelations = relations(vendorQuotes, ({ one }) => ({
+  event: one(events, {
+    fields: [vendorQuotes.orgId, vendorQuotes.eventId],
+    references: [events.orgId, events.id],
+  }),
   organization: one(organizations, {
     fields: [vendorQuotes.orgId],
     references: [organizations.id],
   }),
   vendor: one(vendors, {
-    fields: [vendorQuotes.vendorId],
-    references: [vendors.id],
+    fields: [vendorQuotes.orgId, vendorQuotes.vendorId],
+    references: [vendors.orgId, vendors.id],
   }),
 }));
 
@@ -1730,6 +1782,17 @@ export const rateLimitsRelations = relations(rateLimits, ({ one }) => ({
 export const eventsRelations = relations(events, ({ one, many }) => ({
   organization: one(organizations, { fields: [events.orgId], references: [organizations.id] }),
   applications: many(applications),
+  discountCodeEvents: many(discountCodeEvents),
+  duesCollections: many(duesCollections),
+  duesPayments: many(duesPayments),
+  feeAssignments: many(feeAssignments),
+  feeTiers: many(feeTiers),
+  scholarships: many(scholarships),
+  pricingWindows: many(pricingWindows),
+  budgetItems: many(budgetItems),
+  vendorQuotes: many(vendorQuotes),
+  vendorPayments: many(vendorPayments),
+  givebutterWidgets: many(givebutterWidgets),
   adminTeams: many(adminTeams),
   documents: many(documents),
   bikeRentals: many(bikeRentals),

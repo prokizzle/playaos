@@ -107,7 +107,11 @@ export async function loadPayDuesData({
   const storedSelectedTier = storedKey ? feeTierNameFromDuesTierKey(storedKey) : null;
   const effectiveSelectedTier = resolveEffectiveSelectedTier(storedSelectedTier, duesTiers, blockedTiers);
 
-  const widgets: WidgetConfig[] = (widgetRowsList ?? []).map((w) => ({ ...w, category: w.category as WidgetCategory }));
+  const widgets: WidgetConfig[] = (widgetRowsList ?? []).map((w) => ({
+    ...w,
+    category: w.category as WidgetCategory,
+    year: w.year ?? year,
+  }));
   const hasActiveDuesWidget = widgets.some((w) => w.category === "dues");
   const duesConfigured = duesTiers.length > 0 && hasActiveDuesWidget;
   const selectedTier = effectiveSelectedTier ? (duesTiers.find((t) => t.id === effectiveSelectedTier) ?? null) : null;

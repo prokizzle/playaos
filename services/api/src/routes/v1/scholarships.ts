@@ -29,7 +29,8 @@ const ScholarshipSchema = z
     id: z.string(),
     orgId: z.string(),
     userId: z.string(),
-    year: z.number().int(),
+    eventId: z.string().nullable(),
+    year: z.number().int().nullable(),
     promoCode: z.string(),
     discountAmount: z.string(),
     reason: z.string().nullable(),
@@ -53,6 +54,19 @@ const CreateScholarshipBodySchema = z
     discountAmount: z.number().positive(),
     reason: z.string().optional(),
     year: z.number().int().optional(),
+    eventId: z.string().uuid().optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.eventId && value.year !== undefined) {
+      ctx.addIssue({ code: "custom", message: "Choose an event or a legacy year, not both", path: ["eventId"] });
+    }
+    if (value.eventId && value.providerManaged) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Event-scoped scholarships must use an event-eligible discount code",
+        path: ["providerManaged"],
+      });
+    }
   })
   .openapi("CreateScholarshipBody");
 
@@ -78,7 +92,7 @@ const createScholarshipRoute = createRoute({
   tags: ["Scholarships"],
   summary: "Create a scholarship",
   description:
-    "Admin-only. Creates the discount code (pushed to Givebutter) and the scholarship. Requires scholarships:write and a member token (PLA-1266).",
+    "Admin-only. Creates the discount code and scholarship; annual codes sync to Givebutter, event codes stay event-eligible locally. Requires scholarships:write and a member token (PLA-1266).",
   security: [{ apiKey: [], memberToken: [] }],
   request: { body: { content: { "application/json": { schema: CreateScholarshipBodySchema } }, required: true } },
   responses: {
@@ -151,6 +165,7 @@ const listRoute = createRoute({
   request: {
     query: z.object({
       year: z.coerce.number().int().optional().openapi({ description: "Filter by camp year" }),
+      eventId: z.string().uuid().optional().openapi({ description: "Filter by event" }),
       status: z.enum(SCHOLARSHIP_STATUSES).optional().openapi({ description: "Filter by status" }),
       userId: z.string().uuid().optional().openapi({ description: "Filter to a single member" }),
       ...paginationQuery,
@@ -193,6 +208,7 @@ function serializeScholarship(row: NonNullable<Awaited<ReturnType<typeof getScho
     id: row.id,
     orgId: row.orgId,
     userId: row.userId,
+    eventId: row.eventId,
     year: row.year,
     promoCode: row.promoCode,
     discountAmount: row.discountAmount,
@@ -205,11 +221,12 @@ function serializeScholarship(row: NonNullable<Awaited<ReturnType<typeof getScho
 
 scholarshipsRouter.openapi(listRoute, async (c) => {
   const { orgId } = requireApiScope(c, "scholarships:read");
-  const { year, status, userId, limit, cursor } = c.req.valid("query");
+  const { year, eventId, status, userId, limit, cursor } = c.req.valid("query");
   const offset = decodeCursor(cursor);
   // Member-scoped (PLA-1195): non-admins are pinned to their own rows.
   const rows = await listScholarships(orgId, {
     year,
+    eventId,
     status,
     userId: scopeToMember(c, userId),
     limit: limit + 1,

@@ -24,7 +24,12 @@ const stats = createRoute({
   method: "get",
   path: "/scholarships/stats",
   summary: "Scholarship totals for a camp year",
-  request: { query: z.object({ year: z.coerce.number().int().min(2000).max(2100).optional() }) },
+  request: {
+    query: z.object({
+      year: z.coerce.number().int().min(2000).max(2100).optional(),
+      eventId: z.string().uuid().optional(),
+    }),
+  },
   responses: {
     200: {
       description: "Totals",
@@ -65,7 +70,10 @@ scholarshipsAdminRouter.openapi(stats, async (c) => {
   const { orgId } = requireApiScope(c, "scholarships:read");
   const member = requireMember(c);
   await paymentOperation(() => requireFinanceProfile(orgId, member.profileId));
-  return c.json(await paymentOperation(() => getScholarshipStats(orgId, c.req.valid("query").year)), 200);
+  return c.json(
+    await paymentOperation(() => getScholarshipStats(orgId, c.req.valid("query").year, c.req.valid("query").eventId)),
+    200,
+  );
 });
 scholarshipsAdminRouter.openapi(refresh, async (c) => {
   const { orgId } = requireApiScope(c, "scholarships:write");
@@ -80,7 +88,12 @@ const page = createRoute({
   method: "get",
   path: "/scholarships/admin-page",
   summary: "Scholarships, eligible members, and applied discounts",
-  request: { query: z.object({ year: z.coerce.number().int().min(2000).max(2100).optional() }) },
+  request: {
+    query: z.object({
+      year: z.coerce.number().int().min(2000).max(2100).optional(),
+      eventId: z.string().uuid().optional(),
+    }),
+  },
   responses: {
     200: {
       description: "Scholarship dashboard",
@@ -92,11 +105,12 @@ const page = createRoute({
               z.object({
                 id: z.string(),
                 userId: z.string(),
+                eventId: z.string().nullable(),
                 promoCode: z.string(),
                 discountAmount: z.string(),
                 reason: z.string().nullable(),
                 status: z.enum(["assigned", "used", "expired"]),
-                year: z.number(),
+                year: z.number().nullable(),
                 usedAt: z.string().nullable(),
                 createdAt: z.string().nullable(),
                 profile: profile.nullable(),
@@ -132,5 +146,10 @@ scholarshipsAdminRouter.openapi(page, async (c) => {
   const { orgId } = requireApiScope(c, "scholarships:read");
   const member = requireMember(c);
   await paymentOperation(() => requireFinanceProfile(orgId, member.profileId));
-  return c.json(await paymentOperation(() => getAdminScholarshipsPage(orgId, c.req.valid("query").year)), 200);
+  return c.json(
+    await paymentOperation(() =>
+      getAdminScholarshipsPage(orgId, c.req.valid("query").year, c.req.valid("query").eventId),
+    ),
+    200,
+  );
 });

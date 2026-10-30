@@ -276,7 +276,8 @@ export async function applyAdminPaymentOperation(
           assignedBy: actorId,
         })
         .onConflictDoUpdate({
-          target: [feeAssignments.userId, feeAssignments.year, feeAssignments.feeType],
+          target: [feeAssignments.orgId, feeAssignments.userId, feeAssignments.year, feeAssignments.feeType],
+          targetWhere: isNull(feeAssignments.eventId),
           set: { feeTierId: tier.id, assignedBy: actorId },
           setWhere: eq(feeAssignments.orgId, orgId),
         });

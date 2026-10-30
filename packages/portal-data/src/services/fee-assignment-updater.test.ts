@@ -22,15 +22,19 @@ const {
 
 const schemaMock = vi.hoisted(() => ({
   feeAssignments: {
+    orgId: "feeAssignments.orgId",
     userId: "feeAssignments.userId",
     feeType: "feeAssignments.feeType",
     year: "feeAssignments.year",
+    eventId: "feeAssignments.eventId",
   },
   discountsApplied: {
     id: "discountsApplied.id",
+    orgId: "discountsApplied.orgId",
     userId: "discountsApplied.userId",
     year: "discountsApplied.year",
     discountCodeId: "discountsApplied.discountCodeId",
+    eventId: "discountsApplied.eventId",
   },
 }));
 
@@ -117,7 +121,13 @@ describe("applyUserFeeAssignment", () => {
     );
     expect(mockFeeOnConflictDoUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
-        target: [schemaMock.feeAssignments.userId, schemaMock.feeAssignments.feeType, schemaMock.feeAssignments.year],
+        target: [
+          schemaMock.feeAssignments.orgId,
+          schemaMock.feeAssignments.userId,
+          schemaMock.feeAssignments.year,
+          schemaMock.feeAssignments.feeType,
+        ],
+        targetWhere: expect.anything(),
         set: expect.objectContaining({ feeTierId: FEE_TIER_ID }),
       }),
     );
@@ -141,10 +151,12 @@ describe("applyUserFeeAssignment", () => {
     );
     expect(mockDiscountOnConflictDoNothing).toHaveBeenCalledWith({
       target: [
+        schemaMock.discountsApplied.orgId,
         schemaMock.discountsApplied.userId,
         schemaMock.discountsApplied.year,
         schemaMock.discountsApplied.discountCodeId,
       ],
+      where: expect.anything(),
     });
     expect(mockTxExecute).toHaveBeenCalledOnce();
   });
