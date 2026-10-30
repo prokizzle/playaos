@@ -3144,7 +3144,13 @@
             "type": "string"
           },
           "year": {
-            "type": "integer"
+            "type": "integer",
+            "nullable": true
+          },
+          "eventId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
           },
           "status": {
             "type": "string"
@@ -3197,6 +3203,7 @@
           "bikeId",
           "typeId",
           "year",
+          "eventId",
           "status",
           "depositAmount",
           "checkedOutAt",
@@ -3885,8 +3892,14 @@
           "orgId": {
             "type": "string"
           },
+          "eventId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
           "year": {
-            "type": "integer"
+            "type": "integer",
+            "nullable": true
           },
           "date": {
             "type": "string"
@@ -3943,6 +3956,7 @@
         "required": [
           "id",
           "orgId",
+          "eventId",
           "year",
           "date",
           "mealType",
@@ -4148,6 +4162,11 @@
           "orgId": {
             "type": "string"
           },
+          "eventId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
           "title": {
             "type": "string"
           },
@@ -4205,7 +4224,8 @@
             "nullable": true
           },
           "year": {
-            "type": "integer"
+            "type": "integer",
+            "nullable": true
           },
           "minPeopleRequired": {
             "type": "integer",
@@ -4223,6 +4243,7 @@
         "required": [
           "id",
           "orgId",
+          "eventId",
           "title",
           "description",
           "phase",
@@ -5360,15 +5381,21 @@
           "itemId": {
             "type": "string"
           },
+          "eventId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
           "year": {
-            "type": "integer"
+            "type": "integer",
+            "nullable": true
           },
           "completed": {
             "type": "boolean",
             "nullable": true
           }
         },
-        "required": ["id", "orgId", "userId", "itemId", "year", "completed"]
+        "required": ["id", "orgId", "userId", "itemId", "eventId", "year", "completed"]
       },
       "MemberCustomChecklistItemListResponse": {
         "type": "object",
@@ -5409,11 +5436,17 @@
             "type": "boolean",
             "nullable": true
           },
+          "eventId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
           "year": {
-            "type": "integer"
+            "type": "integer",
+            "nullable": true
           }
         },
-        "required": ["id", "orgId", "userId", "categoryId", "name", "completed", "year"]
+        "required": ["id", "orgId", "userId", "categoryId", "name", "completed", "eventId", "year"]
       },
       "SetOnboardingProgressBody": {
         "type": "object",
@@ -5424,7 +5457,12 @@
           },
           "year": {
             "type": "integer",
-            "description": "Camp year; defaults to the current calendar year"
+            "description": "Legacy camp year; defaults to the current calendar year"
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Canonical event ID for event participation progress"
           }
         },
         "required": ["completed"]
@@ -25862,6 +25900,17 @@
           },
           {
             "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Filter by canonical event ID"
+            },
+            "required": false,
+            "description": "Filter by canonical event ID",
+            "name": "eventId",
+            "in": "query"
+          },
+          {
+            "schema": {
               "type": "integer",
               "minimum": 1,
               "maximum": 100,
@@ -26257,6 +26306,17 @@
             "required": false,
             "description": "Filter by year",
             "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Filter by canonical event ID"
+            },
+            "required": false,
+            "description": "Filter by canonical event ID",
+            "name": "eventId",
             "in": "query"
           },
           {
@@ -29822,6 +29882,17 @@
           },
           {
             "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Filter by canonical event ID"
+            },
+            "required": false,
+            "description": "Filter by canonical event ID",
+            "name": "eventId",
+            "in": "query"
+          },
+          {
+            "schema": {
               "type": "integer",
               "minimum": 1,
               "maximum": 100,
@@ -29924,6 +29995,17 @@
           },
           {
             "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Filter by canonical event ID"
+            },
+            "required": false,
+            "description": "Filter by canonical event ID",
+            "name": "eventId",
+            "in": "query"
+          },
+          {
+            "schema": {
               "type": "integer",
               "minimum": 1,
               "maximum": 100,
@@ -30003,23 +30085,47 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "categoryId": {
-                    "type": "string",
-                    "format": "uuid"
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "categoryId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                      },
+                      "year": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["categoryId", "name", "year"],
+                    "additionalProperties": false
                   },
-                  "name": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 500
-                  },
-                  "year": {
-                    "type": "integer"
+                  {
+                    "type": "object",
+                    "properties": {
+                      "categoryId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                      },
+                      "eventId": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "required": ["categoryId", "name", "eventId"],
+                    "additionalProperties": false
                   }
-                },
-                "required": ["categoryId", "name", "year"],
-                "additionalProperties": false
+                ]
               }
             }
           }
@@ -30066,7 +30172,7 @@
             }
           },
           "404": {
-            "description": "Item or category not found",
+            "description": "Item, category, or event participation not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -30162,7 +30268,7 @@
             }
           },
           "404": {
-            "description": "Checklist item not found",
+            "description": "Checklist item or event participation not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -30264,7 +30370,7 @@
             }
           },
           "404": {
-            "description": "Item or category not found",
+            "description": "Item, category, or event participation not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -30354,7 +30460,7 @@
             }
           },
           "404": {
-            "description": "Item or category not found",
+            "description": "Item, category, or event participation not found",
             "content": {
               "application/json": {
                 "schema": {

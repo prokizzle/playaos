@@ -35,6 +35,7 @@ const shelter = {
   id: actor.shelterId,
   ownerUserId: "owner-1",
   orgId: actor.orgId,
+  eventId: null,
   name: "Tent",
   year: 2027,
   maxOccupants: 2,

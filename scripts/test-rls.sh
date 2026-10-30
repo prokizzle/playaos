@@ -94,6 +94,9 @@ cleanup() {
 trap cleanup EXIT
 
 info "Running runtime RLS suites…"
+# These files share auth/profile tables and their database-level triggers; concurrent Vitest
+# files can deadlock each other's fixture inserts. Individual concurrency tests still run
+# concurrent transactions internally.
 pnpm --filter @playa-os/db exec vitest run \
   src/__tests__/rls.integration.test.ts \
   src/__tests__/events.integration.test.ts \
@@ -126,7 +129,7 @@ pnpm --filter @playa-os/db exec vitest run \
   src/__tests__/shelter-payer-requests-rls.integration.test.ts \
   src/__tests__/member-inbox.integration.test.ts \
   src/__tests__/rls-snapshot-current.integration.test.ts \
-  --pool=forks --maxWorkers=4
+  --pool=forks --maxWorkers=1
 
 # PLA-1185: the email retry executor's claim, ranking and window SQL, run through dbAdmin.
 pnpm --filter @playa-os/portal-data exec vitest run \

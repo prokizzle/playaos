@@ -59,14 +59,13 @@ describe("API error classes", () => {
     expect(r.retryAfterSeconds).toBe(42);
   });
 
-  it("detects database conflict errors from known Postgres and constraint messages", () => {
-    expect(isDatabaseConflictError(new Error("23505: duplicate key value violates unique constraint"))).toBe(true);
-    expect(isDatabaseConflictError("duplicate key value violates constraint")).toBe(true);
-    expect(isDatabaseConflictError("violates unique constraint")).toBe(true);
+  it("detects unique violations from the PostgreSQL SQLSTATE only", () => {
+    expect(isDatabaseConflictError(new Error("duplicate unique value in user input"))).toBe(false);
+    expect(isDatabaseConflictError("23505: duplicate key value violates unique constraint")).toBe(false);
     expect(isDatabaseConflictError(new Error("connection reset"))).toBe(false);
     // raw Drizzle/node-postgres error shape: plain object with code property
     expect(isDatabaseConflictError({ code: "23505" })).toBe(true);
-    expect(isDatabaseConflictError({ code: "23503" })).toBe(false);
+    expect(isDatabaseConflictError({ code: "23503", message: "duplicate unique violation" })).toBe(false);
     // non-Error thrown value that isn't a conflict
     expect(isDatabaseConflictError(42)).toBe(false);
   });

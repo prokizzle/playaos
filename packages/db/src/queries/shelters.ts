@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, type SQL } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
 import {
@@ -24,40 +24,47 @@ type ShelterAssignmentFilters = {
   userId?: string;
 };
 
+function requireLegacyYear(year: number | null): number {
+  if (year === null) throw new Error("Legacy shelter record is missing its year");
+  return year;
+}
+
 /**
  * Get a shelter by ID.
  */
 export async function getShelterById(id: string, orgId: string) {
-  return dbAdmin.query.shelters.findFirst({
-    where: and(eq(shelters.id, id), eq(shelters.orgId, orgId)),
+  const shelter = await dbAdmin.query.shelters.findFirst({
+    where: and(isNull(shelters.eventId), eq(shelters.id, id), eq(shelters.orgId, orgId)),
     with: {
       profile_ownerUserId: {
         columns: { id: true, name: true, email: true },
       },
     },
   });
+  return shelter ? { ...shelter, year: requireLegacyYear(shelter.year) } : undefined;
 }
 
 /**
  * Get a shelter by owner user ID.
  */
 export async function getShelterByOwnerId(ownerId: string, orgId: string, year?: number) {
-  const conditions: SQL[] = [eq(shelters.ownerUserId, ownerId), eq(shelters.orgId, orgId)];
+  const conditions: SQL[] = [isNull(shelters.eventId), eq(shelters.ownerUserId, ownerId), eq(shelters.orgId, orgId)];
 
   if (year) {
     conditions.push(eq(shelters.year, year));
   }
 
-  return dbAdmin.query.shelters.findFirst({
+  const shelter = await dbAdmin.query.shelters.findFirst({
     where: and(...conditions),
   });
+  return shelter ? { ...shelter, year: requireLegacyYear(shelter.year) } : undefined;
 }
 
 /**
  * List shelters with optional filters.
  */
 export async function listShelters(orgId: string, filters: ShelterFilters = {}) {
-  const conditions: SQL[] = [eq(shelters.orgId, orgId)];
+  const conditions: SQL[] = [isNull(shelters.eventId), eq(shelters.orgId, orgId)];
 
   if (filters.ownerId) {
     conditions.push(eq(shelters.ownerUserId, filters.ownerId));
@@ -69,7 +76,7 @@ export async function listShelters(orgId: string, filters: ShelterFilters = {}) 
     conditions.push(eq(shelters.year, filters.year));
   }
 
-  return dbAdmin.query.shelters.findMany({
+  const rows = await dbAdmin.query.shelters.findMany({
     where: and(...conditions),
     with: {
       profile_ownerUserId: {
@@ -77,6 +84,7 @@ export async function listShelters(orgId: string, filters: ShelterFilters = {}) 
       },
     },
   });
+  return rows.map((shelter) => ({ ...shelter, year: requireLegacyYear(shelter.year) }));
 }
 
 /** Admin table/map projection. Page shelters before loading their assignments. */
@@ -104,7 +112,7 @@ export async function listAdminShelters(orgId: string, filters: { year: number; 
     })
     .from(shelters)
     .leftJoin(profiles, and(eq(profiles.id, shelters.ownerUserId), eq(profiles.orgId, orgId)))
-    .where(and(eq(shelters.orgId, orgId), eq(shelters.year, filters.year)))
+    .where(and(isNull(shelters.eventId), eq(shelters.orgId, orgId), eq(shelters.year, filters.year)))
     .orderBy(desc(shelters.createdAt), asc(shelters.id))
     .limit(filters.limit ?? 50)
     .offset(filters.offset ?? 0);
@@ -126,6 +134,7 @@ export async function listAdminShelters(orgId: string, filters: { year: number; 
     .where(
       and(
         eq(shelterAssignments.orgId, orgId),
+        isNull(shelterAssignments.eventId),
         inArray(
           shelterAssignments.shelterId,
           shelterRows.map((shelter) => shelter.id),
@@ -143,6 +152,7 @@ export async function listAdminShelters(orgId: string, filters: { year: number; 
 
   return shelterRows.map(({ ownerName, ...shelter }) => ({
     ...shelter,
+    year: requireLegacyYear(shelter.year),
     ownerName,
     members: (assignmentsByShelter.get(shelter.id) ?? []).map(({ memberId, memberName, ...assignment }) => ({
       ...assignment,
@@ -156,7 +166,11 @@ export async function listAdminShelters(orgId: string, filters: { year: number; 
  */
 export async function getShelterAssignment(userId: string, orgId: string) {
   return dbAdmin.query.shelterAssignments.findFirst({
-    where: and(eq(shelterAssignments.userId, userId), eq(shelterAssignments.orgId, orgId)),
+    where: and(
+      isNull(shelterAssignments.eventId),
+      eq(shelterAssignments.userId, userId),
+      eq(shelterAssignments.orgId, orgId),
+    ),
     with: {
       shelter: {
         columns: { id: true, name: true, shelterType: true },
@@ -169,7 +183,7 @@ export async function getShelterAssignment(userId: string, orgId: string) {
  * List shelter assignments with optional filters.
  */
 export async function listShelterAssignments(orgId: string, filters: ShelterAssignmentFilters = {}) {
-  const conditions: SQL[] = [eq(shelterAssignments.orgId, orgId)];
+  const conditions: SQL[] = [isNull(shelterAssignments.eventId), eq(shelterAssignments.orgId, orgId)];
 
   if (filters.shelterId) {
     conditions.push(eq(shelterAssignments.shelterId, filters.shelterId));
@@ -230,7 +244,8 @@ export async function createShelter(
       shelterDescription: data.shelterDescription ?? null,
     })
     .returning();
-  return row;
+  if (!row) throw new Error("Shelter insert returned no row");
+  return { ...row, year: requireLegacyYear(row.year) };
 }
 
 /**
@@ -271,17 +286,18 @@ export async function updateShelterById(
   // No fields to update → an empty `.set()` generates invalid SQL. Return the
   // existing row unchanged instead (route also rejects empty bodies at 400).
   if (Object.keys(updates).length === 0) {
-    return dbAdmin.query.shelters.findFirst({
-      where: and(eq(shelters.id, id), eq(shelters.orgId, orgId)),
+    const shelter = await dbAdmin.query.shelters.findFirst({
+      where: and(isNull(shelters.eventId), eq(shelters.id, id), eq(shelters.orgId, orgId)),
     });
+    return shelter ? { ...shelter, year: requireLegacyYear(shelter.year) } : undefined;
   }
 
   const [row] = await dbAdmin
     .update(shelters)
     .set(updates)
-    .where(and(eq(shelters.id, id), eq(shelters.orgId, orgId)))
+    .where(and(isNull(shelters.eventId), eq(shelters.id, id), eq(shelters.orgId, orgId)))
     .returning();
-  return row;
+  return row ? { ...row, year: requireLegacyYear(row.year) } : undefined;
 }
 
 /**
@@ -296,7 +312,7 @@ export async function updateShelterById(
 export async function assignMemberToShelter(orgId: string, shelterId: string, memberId: string) {
   return dbAdmin.transaction(async (tx) => {
     const shelter = await tx.query.shelters.findFirst({
-      where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
+      where: and(isNull(shelters.eventId), eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
       columns: { id: true },
     });
     if (!shelter) {
@@ -328,6 +344,7 @@ export async function assignMemberToShelter(orgId: string, shelterId: string, me
         eq(shelterAssignments.shelterId, shelterId),
         eq(shelterAssignments.userId, memberId),
         eq(shelterAssignments.orgId, orgId),
+        isNull(shelterAssignments.eventId),
       ),
       columns: { id: true },
     });
@@ -370,6 +387,7 @@ export async function updateMemberShelterStatus(
         eq(shelterAssignments.userId, memberId),
         eq(shelterAssignments.shelterId, shelterId),
         eq(shelterAssignments.orgId, orgId),
+        isNull(shelterAssignments.eventId),
       ),
     )
     .returning();

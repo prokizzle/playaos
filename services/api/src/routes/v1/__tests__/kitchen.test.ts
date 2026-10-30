@@ -21,6 +21,7 @@ const { errorHandler } = await import("../../../middleware/error-handler");
 kitchenRouter.onError(errorHandler);
 
 const ORG = "11111111-1111-4111-8111-111111111111";
+const EVENT_ID = "44444444-4444-4444-8444-444444444444";
 const ITEM_ID = "33333333-3333-4333-8333-333333333333";
 const AUTH_HEADER = { Authorization: "Bearer pk_live_test" };
 
@@ -28,6 +29,7 @@ function menuItemRow(overrides: Record<string, unknown> = {}) {
   return {
     id: ITEM_ID,
     orgId: ORG,
+    eventId: null,
     year: 2026,
     date: "2026-08-25",
     mealType: "dinner",
@@ -74,6 +76,15 @@ describe("GET /kitchen/menu-items", () => {
     const res = await kitchenRouter.request("/kitchen/menu-items", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
     expect(listMenuItemsMock).not.toHaveBeenCalled();
+  });
+
+  it("serializes event menu items without inventing an annual year", async () => {
+    listMenuItemsMock.mockResolvedValueOnce([menuItemRow({ eventId: EVENT_ID, year: null })]);
+    const res = await kitchenRouter.request(`/kitchen/menu-items?eventId=${EVENT_ID}`, { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { data: Array<{ eventId: string | null; year: number | null }> };
+    expect(body.data[0]).toMatchObject({ eventId: EVENT_ID, year: null });
+    expect(listMenuItemsMock).toHaveBeenCalledWith(ORG, expect.objectContaining({ eventId: EVENT_ID }));
   });
 });
 

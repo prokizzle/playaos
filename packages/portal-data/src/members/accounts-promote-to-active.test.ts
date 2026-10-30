@@ -6,6 +6,7 @@ const m = vi.hoisted(() => ({
   year: vi.fn(),
   updated: [] as unknown[],
   insert: vi.fn(),
+  conflictOptions: [] as unknown[],
 }));
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
@@ -16,7 +17,8 @@ vi.mock("@playa-os/db/client", () => ({
           values: (values: unknown) => {
             m.insert(table, values);
             return {
-              onConflictDoUpdate: async () => {
+              onConflictDoUpdate: async (options: unknown) => {
+                m.conflictOptions.push(options);
                 m.order.push("application-approved");
               },
               onConflictDoNothing: async () => {
@@ -40,7 +42,7 @@ vi.mock("@playa-os/db/client", () => ({
 }));
 vi.mock("@playa-os/db/schema", () => ({
   profiles: { id: "id", orgId: "org", status: "status", role: "role" },
-  applications: { userId: "app-user", year: "app-year", orgId: "app-org" },
+  applications: { userId: "app-user", year: "app-year", orgId: "app-org", eventId: "app-event" },
   memberCampYears: { userId: "year-user", year: "year", orgId: "org" },
 }));
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: m.year }));
@@ -49,6 +51,7 @@ vi.mock("drizzle-orm", () => ({
   and: (...a: unknown[]) => a,
   inArray: (...a: unknown[]) => a,
   ne: (...a: unknown[]) => a,
+  isNull: (...a: unknown[]) => a,
   sql: (strings: TemplateStringsArray, ...values: unknown[]) => ({ strings: [...strings], values }),
 }));
 
@@ -59,6 +62,7 @@ beforeEach(() => {
   m.rows = [{ id: "profile", status: "registered" }];
   m.updated = [{ id: "profile" }];
   m.order.length = 0;
+  m.conflictOptions.length = 0;
   m.year.mockResolvedValue({ year: 2030 });
 });
 it("uses active camp year and approves application before profile promotion", async () => {
@@ -68,6 +72,7 @@ it("uses active camp year and approves application before profile promotion", as
   expect(m.insert).toHaveBeenCalledWith(expect.anything(), [
     { userId: "profile", year: 2030, orgId: "org", status: "approved" },
   ]);
+  expect(m.conflictOptions[0]).toMatchObject({ targetWhere: ["app-event"] });
 });
 it("rejects foreign or missing IDs before changing active-year state", async () => {
   await expect(promoteToActive("org", ["profile", "foreign"])).rejects.toThrow("not found");

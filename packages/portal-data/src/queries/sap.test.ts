@@ -169,6 +169,8 @@ import {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockTxSelectWhere.mockReset();
+  mockTxInsertReturning.mockReset();
   mockGetActiveYear.mockResolvedValue({ year: 2026 });
   mockUpdateResult.mockResolvedValue(undefined);
   mockInsertResult.mockResolvedValue(undefined);
@@ -199,11 +201,13 @@ describe("getSapAllocation", () => {
 });
 
 describe("updateSapAllocation", () => {
-  it("fails closed when another org already holds the row for this year", async () => {
-    mockSapAllocationsFindFirst.mockResolvedValueOnce({ orgId: "org-2" });
+  it("creates an independent legacy allocation when another org has one", async () => {
+    mockSapAllocationsFindFirst.mockResolvedValueOnce(undefined);
+    mockSelectWhere.mockResolvedValueOnce([{ assigned: 0 }]);
 
-    await expect(updateSapAllocation("org-1", { totalAllocated: 10 })).rejects.toThrow(ConflictError);
-    expect(mockInsertValues).not.toHaveBeenCalled();
+    await updateSapAllocation("org-1", { totalAllocated: 10 });
+
+    expect(mockInsertValues).toHaveBeenCalledWith("sap_allocations", expect.objectContaining({ orgId: "org-1" }));
   });
 
   it("inserts when no row exists, and returns the summary without re-validating the active year", async () => {
@@ -248,12 +252,16 @@ describe("upsertSapDayAllocation", () => {
     expect(mockTxExecute.mock.invocationCallOrder[0]).toBeLessThan(mockTxSelectWhere.mock.invocationCallOrder[0]);
   });
 
-  it("fails closed when another org already holds the (year, accessDate) row", async () => {
-    mockTxSelectWhere.mockResolvedValueOnce([{ id: "day-1", orgId: "org-2" }]);
+  it("creates an independent day allocation when another org has the same date", async () => {
+    mockTxSelectWhere.mockResolvedValueOnce([]);
+    mockTxInsertReturning.mockResolvedValueOnce([{ id: "day-2" }]);
 
-    await expect(upsertSapDayAllocation("org-1", { accessDate: "2026-08-20", slotsAvailable: 5 })).rejects.toThrow(
-      ConflictError,
-    );
+    await expect(
+      upsertSapDayAllocation("org-1", { accessDate: "2026-08-20", slotsAvailable: 5 }),
+    ).resolves.toMatchObject({
+      id: "day-2",
+      accessDate: "2026-08-20",
+    });
   });
 
   it("rejects reducing slots below the count already assigned for that day", async () => {
@@ -362,14 +370,15 @@ describe("createSapAssignment", () => {
     expect(mockTxInsertReturning).not.toHaveBeenCalled();
   });
 
-  it("fails closed when the day row belongs to another org", async () => {
+  it("does not apply another org's day cap to this organization's assignment", async () => {
     mockProfilesFindFirst.mockResolvedValueOnce({ id: "user-1" });
-    mockTxSelectWhere.mockResolvedValueOnce([{ id: "day-1", orgId: "org-2", slotsAvailable: 5 }]);
+    mockTxSelectWhere.mockResolvedValueOnce([]);
+    mockTxInsertReturning.mockResolvedValueOnce([assignmentRow()]);
 
-    await expect(createSapAssignment("org-1", { userId: "user-1", arrivalDate: "2026-08-20" })).rejects.toThrow(
-      ConflictError,
-    );
-    expect(mockTxInsertReturning).not.toHaveBeenCalled();
+    await expect(createSapAssignment("org-1", { userId: "user-1", arrivalDate: "2026-08-20" })).resolves.toMatchObject({
+      id: "assign-1",
+    });
+    expect(mockTxInsertReturning).toHaveBeenCalledTimes(1);
   });
 
   it("leaves a date with no day-allocation row uncapped", async () => {

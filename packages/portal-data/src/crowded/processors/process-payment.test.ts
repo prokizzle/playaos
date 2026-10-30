@@ -24,6 +24,7 @@ const schemaMock = vi.hoisted(() => ({
     memberId: "memberAddOns.memberId",
     addOnId: "memberAddOns.addOnId",
     year: "memberAddOns.year",
+    eventId: "memberAddOns.eventId",
     orgId: "memberAddOns.orgId",
     status: "memberAddOns.status",
     externalTransactionRef: "memberAddOns.externalTransactionRef",
@@ -34,6 +35,7 @@ const drizzleMock = vi.hoisted(() => ({
   and: vi.fn((...conditions: Condition[]): Condition => ({ type: "and", conditions })),
   eq: vi.fn((left: unknown, right: unknown): Condition => ({ type: "eq", left, right })),
   ne: vi.fn((left: unknown, right: unknown): Condition => ({ type: "ne", left, right })),
+  isNull: vi.fn((left: unknown): Condition => ({ type: "isNull", left })),
 }));
 
 vi.mock("@playa-os/db/schema", () => schemaMock);

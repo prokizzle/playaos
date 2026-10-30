@@ -88,6 +88,7 @@ export const inventoryItems = pgTable(
       table.locationId.asc().nullsLast(),
       table.packingPriority.asc().nullsLast(),
     ),
+    unique("inventory_items_org_id_id_key").on(table.orgId, table.id),
     foreignKey({
       columns: [table.auditedBy],
       foreignColumns: [profiles.id],

@@ -44,6 +44,7 @@ vi.mock("@playa-os/db", async () => {
 vi.mock("@playa-os/auth", async () => ({
   verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
 }));
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveCampYear: vi.fn().mockResolvedValue(2026) }));
 
 const { bikesRouter } = await import("../bikes");
 const { BikeConflictError, BikeNotFoundError, DuplicateBikeIdError } = await import("@playa-os/db");
@@ -327,7 +328,7 @@ describe("POST /bikes/:id/assign", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { rentalId: string };
     expect(body.rentalId).toBe("rental-1");
-    expect(assignBikeMock).toHaveBeenCalledWith({ orgId: ORG, bikeId: BIKE_ID, memberId: MEMBER_ID });
+    expect(assignBikeMock).toHaveBeenCalledWith({ orgId: ORG, bikeId: BIKE_ID, memberId: MEMBER_ID, year: 2026 });
   });
 
   it("returns 409 when the bike is not available", async () => {
@@ -422,6 +423,7 @@ describe("GET /members/bikes/status", () => {
         bikeId: BIKE_ID,
         typeId: TYPE_ID,
         year: 2026,
+        eventId: null,
         status: "checked_out",
         depositAmount: "50.00",
         checkedOutAt: "2026-01-02T00:00:00Z",

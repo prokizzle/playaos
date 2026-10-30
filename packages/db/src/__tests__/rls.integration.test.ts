@@ -173,14 +173,13 @@ describe.skipIf(!hasRls)("RLS — cross-org reads (integration)", () => {
     profileBId = profileBRows[0].id;
 
     // One application per org. `applications` has a unique constraint on
-    // (year, user_id) — `ON CONFLICT (year, user_id)` keeps the existing
-    // row id across reruns where teardown was skipped. RETURNING id is
-    // captured so we use the actual persisted id (matching the pattern
-    // used for `profiles` above).
+    // (year, user_id) for legacy rows where event_id is NULL — the conflict
+    // target must repeat the partial-index predicate. RETURNING id is captured
+    // so reruns preserve the persisted id when teardown was skipped.
     const applicationARows = await dbAdmin.execute<{ id: string }>(sql`
       INSERT INTO applications (id, user_id, org_id, year)
       VALUES (${randomUUID()}, ${profileAId}, ${orgAId}, 2099)
-      ON CONFLICT (year, user_id) DO UPDATE SET org_id = EXCLUDED.org_id
+      ON CONFLICT (year, user_id) WHERE event_id IS NULL DO UPDATE SET org_id = EXCLUDED.org_id
       RETURNING id
     `);
     applicationAId = applicationARows[0].id;
@@ -188,7 +187,7 @@ describe.skipIf(!hasRls)("RLS — cross-org reads (integration)", () => {
     const applicationBRows = await dbAdmin.execute<{ id: string }>(sql`
       INSERT INTO applications (id, user_id, org_id, year)
       VALUES (${randomUUID()}, ${profileBId}, ${orgBId}, 2099)
-      ON CONFLICT (year, user_id) DO UPDATE SET org_id = EXCLUDED.org_id
+      ON CONFLICT (year, user_id) WHERE event_id IS NULL DO UPDATE SET org_id = EXCLUDED.org_id
       RETURNING id
     `);
     applicationBId = applicationBRows[0].id;

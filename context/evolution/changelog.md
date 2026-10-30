@@ -1,5 +1,41 @@
 # Changelog
 
+## 2026-10-30 — Event schema review hardening
+
+- Added organization-only composite foreign keys for nullable event children, database-derived shelter assignment scope, event-aware reusable-document signature uniqueness, and organization-scoped legacy SAP reads/writes.
+- Serialized event-phase changes with bike rental inserts, including empty events, and added PostgreSQL regressions for cross-tenant references, omitted event IDs, reusable signatures and the rental race.
+- Applied the migration to an isolated Supabase database; the 59-case event integration suite, runtime RLS suites (315 DB + 8 portal-data tests), SAP query tests (29), SAP action tests (25), and affected package typechecks passed. PR review and merge remain pending.
+- See [ADR-128](../../docs/decisions/128-canonical-organization-events-and-participation) and [event operations intent](../intent/feature-event-operations.md).
+
+## 2026-10-29 — Event identity for preparation and meals
+
+- Added canonical event scope to member checklist progress/custom items, member commitment/add-on selections, tasks/comments, menu items/ingredients and kitchen daily notes. Reusable checklist and commitment/add-on definitions remain organization-owned; null-year commitment/add-on definitions are reusable templates.
+- Event-owned member records require same-event participation, task/menu children inherit their parent's event scope, and event-specific daily notes use `(org,event,date)` identity. Event records may omit year while legacy annual rows retain it.
+- Added runtime coverage for same-year isolation, exact parent integrity and child event propagation when a parent changes event. See [ADR-128](../../docs/decisions/128-canonical-organization-events-and-participation.md).
+
+## 2026-10-29 — Event identity for camp logistics
+
+- Added nullable canonical event identity to shelter placements and payer requests, SAP allocations/assignments/day allocations, bike rentals and shopping records while keeping reusable shelter, bike and inventory assets organization-scoped.
+- Event-only records can omit calendar year; legacy rows still require it. Event-sensitive unique indexes and same-organization/event/participant references keep multiple same-year operations isolated while retaining legacy evidence.
+- Bike assignments are checked against event and phase operational windows, including date edits; a write-based asset version serializes concurrent reservations. Existing consumers remain on the staged legacy path pending backfill and cutover. See [ADR-128](../../docs/decisions/128-canonical-organization-events-and-participation.md).
+
+## 2026-10-29 — Event-scoped application and signature integrity
+
+- Preserved the legacy active-member application upsert with an explicit null-event conflict predicate after annual uniqueness became a partial index.
+- Added database event inheritance for document signatures when existing writers omit `event_id`; conflicting canonical parent events now reject the signature. Parent-row locks serialize event changes with signature writes, and a `SECURITY DEFINER` guard preserves this check under authenticated RLS. Org-only composite references still protect legacy null-event rows; existing null-event signatures remain legacy until explicit provenance backfill.
+- Added a write-based signature serialization point so two parent event changes also conflict under `REPEATABLE READ`, with a two-transaction regression test.
+- Added regression coverage for partial-index upserts and event inheritance/mismatch, and documented the migration's bounded transactional index constraint exception for Squawk.
+
+## 2026-10-29 — Event scope for shifts and meetings
+
+- Added nullable canonical event identity to shared shifts and meetings. Signups, meeting options and RSVPs inherit scope through their parent, with same-org/event foreign keys and event-participation checks; legacy year-only rows remain valid.
+- Kept existing consumers and annual behavior unchanged for the staged backfill and consumer cutover. See [canonical event operations](../intent/feature-event-operations.md) and [ADR-128](../../docs/decisions/128-canonical-organization-events-and-participation.md).
+
+## 2026-10-29 — Event identity for applications and documents
+
+- Added canonical event links to applications, public submission receipts, documents, signatures, admin teams, important dates and event-specific broadcasts. Parent-child composite constraints preserve tenant/event ownership; application uniqueness now distinguishes canonical events while preserving legacy year-only rows.
+- Kept legacy year values as provenance and left existing consumers, backfill and runtime cutover for follow-up slices. See [canonical event operations](../intent/feature-event-operations.md) and [ADR-128](../../docs/decisions/128-canonical-organization-events-and-participation.md).
+
 ## 2026-10-29 — Canonical event participation schema
 
 - Added per-event participation with independent registration and attendance intent, tenant/event/profile composite constraints, self/admin reads keyed to the browser session `sub`, and revoked direct browser writes. A profile may participate in several events without changing org membership or role.

@@ -25,17 +25,19 @@ const edges: ForeignKeyEdge[] = Object.values(schema)
     const config = getTableConfig(table);
     return config.foreignKeys.flatMap((fk) => {
       const ref = fk.reference();
-      if (ref.columns.length !== 1) return [];
-      const [column] = ref.columns;
-      return [
-        {
-          table: config.name,
-          column: column.name,
-          target: getTableConfig(ref.foreignTable).name,
-          onDelete: fk.onDelete ?? "no action",
-          notNull: column.notNull,
-        },
-      ];
+      const target = getTableConfig(ref.foreignTable).name;
+      return ref.columns.flatMap((column, index) => {
+        if (ref.columns.length > 1 && (target !== "profiles" || ref.foreignColumns[index]?.name !== "id")) return [];
+        return [
+          {
+            table: config.name,
+            column: column.name,
+            target,
+            onDelete: fk.onDelete ?? "no action",
+            notNull: column.notNull,
+          },
+        ];
+      });
     });
   });
 

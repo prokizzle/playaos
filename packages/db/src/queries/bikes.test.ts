@@ -96,7 +96,7 @@ vi.mock("../client", () => ({
   },
 }));
 
-import { and, eq, inArray, notInArray } from "drizzle-orm";
+import { and, eq, inArray, isNull, notInArray } from "drizzle-orm";
 
 import { bikeInventory, bikeRentals, bikeTypes, profiles } from "../schema/schema";
 import {
@@ -206,6 +206,7 @@ describe("admin bike reads", () => {
     expect(opts.where).toEqual(
       and(
         eq(bikeRentals.orgId, ORG_ID),
+        isNull(bikeRentals.eventId),
         eq(bikeRentals.year, 2026),
         notInArray(bikeRentals.status, ["returned", "cancelled"]),
       ),
@@ -220,12 +221,22 @@ describe("assignBike", () => {
   it("rejects a renter that is not a member of the org before renting inventory", async () => {
     mockTxProfilesFindFirst.mockResolvedValueOnce(undefined);
 
-    await expect(assignBike({ orgId: ORG_ID, bikeId: BIKE_ID, memberId: MEMBER_ID })).rejects.toBeInstanceOf(
-      BikeNotFoundError,
-    );
+    await expect(
+      assignBike({ orgId: ORG_ID, bikeId: BIKE_ID, memberId: MEMBER_ID, year: 2026 }),
+    ).rejects.toBeInstanceOf(BikeNotFoundError);
 
     expect(mockTxUpdateReturning).not.toHaveBeenCalled();
     expect(mockTxInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("records the legacy camp year for a checked-out rental", async () => {
+    await expect(assignBike({ orgId: ORG_ID, bikeId: BIKE_ID, memberId: MEMBER_ID, year: 2026 })).resolves.toEqual({
+      rentalId: RENTAL_ID,
+    });
+
+    expect(mockTxInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({ orgId: ORG_ID, memberId: MEMBER_ID, year: 2026 }),
+    );
   });
 
   it("conflicts when a reserved rental was cancelled before checkout commits", async () => {
@@ -234,9 +245,9 @@ describe("assignBike", () => {
     // inventory update succeeds, then rental update matches zero rows
     mockTxUpdateReturning.mockResolvedValueOnce([{ id: BIKE_ID }]).mockResolvedValueOnce([]);
 
-    await expect(assignBike({ orgId: ORG_ID, bikeId: BIKE_ID, memberId: MEMBER_ID })).rejects.toBeInstanceOf(
-      BikeConflictError,
-    );
+    await expect(
+      assignBike({ orgId: ORG_ID, bikeId: BIKE_ID, memberId: MEMBER_ID, year: 2026 }),
+    ).rejects.toBeInstanceOf(BikeConflictError);
 
     expect(mockTxUpdateWhereArgs).toHaveLength(2);
     expect(mockTxUpdateWhereArgs[1]).toEqual(

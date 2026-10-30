@@ -3,7 +3,7 @@ import { campYears } from "@playa-os/db/schema/camp-years";
 import { profiles } from "@playa-os/db/schema/profiles";
 import { shelterAssignments, shelterPayerRequests, shelters } from "@playa-os/db/schema/shelters";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import { sendEmail } from "../email/client";
 import { ShelterPayerRequestEmail } from "../email/templates/shelter-payer-request";
@@ -41,6 +41,7 @@ export async function requestPayerShelter(input: Actor & { payerUserId: string; 
     const shelter = await tx.query.shelters.findFirst({
       columns: { id: true },
       where: and(
+        isNull(shelters.eventId),
         eq(shelters.orgId, input.orgId),
         eq(shelters.ownerUserId, input.payerUserId),
         eq(shelters.year, year.year),
@@ -100,6 +101,7 @@ export async function listPendingPayerRequests(input: Actor & { year?: number })
     .innerJoin(profiles, and(eq(profiles.id, shelterPayerRequests.requesterId), eq(profiles.orgId, input.orgId)))
     .where(
       and(
+        isNull(shelterPayerRequests.eventId),
         eq(shelterPayerRequests.orgId, input.orgId),
         eq(shelterPayerRequests.payerId, input.userId),
         eq(shelterPayerRequests.year, year.year),
@@ -122,11 +124,14 @@ export async function resolvePayerRequests(
     if (!shelter) return failure("not_found", "Shelter not found");
     if (shelter.ownerUserId !== input.userId)
       return failure("forbidden", "Only the shelter owner can resolve payer requests");
+    if (shelter.eventId !== null || shelter.year === null)
+      return failure("validation", "Event-scoped shelters require event-specific payer requests");
     const requests = await tx
       .select()
       .from(shelterPayerRequests)
       .where(
         and(
+          isNull(shelterPayerRequests.eventId),
           eq(shelterPayerRequests.orgId, input.orgId),
           eq(shelterPayerRequests.payerId, input.userId),
           eq(shelterPayerRequests.year, shelter.year),
@@ -160,6 +165,7 @@ export async function resolvePayerRequests(
           })
           .onConflictDoUpdate({
             target: [shelterAssignments.shelterId, shelterAssignments.userId],
+            targetWhere: isNull(shelterAssignments.eventId),
             set: { status: "confirmed" },
           });
       }

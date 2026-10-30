@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   foreignKey,
   index,
   integer,
@@ -9,9 +10,12 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
+import { eventParticipations } from "./event-participation";
+import { events } from "./events";
 import { organizations } from "./organizations";
 import { profiles } from "./profiles";
 
@@ -31,6 +35,7 @@ export const checklistCategories = pgTable(
   },
   (table) => [
     index("idx_checklist_categories_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    unique("checklist_categories_org_id_id_key").on(table.orgId, table.id),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -62,10 +67,11 @@ export const checklistItems = pgTable(
   (table) => [
     index("idx_checklist_items_category").using("btree", table.categoryId.asc().nullsLast().op("uuid_ops")),
     index("idx_checklist_items_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    unique("checklist_items_org_id_id_key").on(table.orgId, table.id),
     foreignKey({
-      columns: [table.categoryId],
-      foreignColumns: [checklistCategories.id],
-      name: "checklist_items_category_id_fkey",
+      columns: [table.orgId, table.categoryId],
+      foreignColumns: [checklistCategories.orgId, checklistCategories.id],
+      name: "checklist_items_category_same_org_fkey",
     }).onDelete("cascade"),
     foreignKey({
       columns: [table.orgId],
@@ -87,14 +93,16 @@ export const memberChecklistProgress = pgTable(
     id: uuid().defaultRandom().primaryKey().notNull(),
     userId: uuid("user_id").notNull(),
     itemId: uuid("item_id").notNull(),
+    eventId: uuid("event_id"),
     completed: boolean().default(false),
-    year: integer().notNull(),
+    year: integer(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
     index("idx_member_checklist_progress_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("member_checklist_progress_org_event_user_idx").on(table.orgId, table.eventId, table.userId),
     index("idx_member_checklist_progress_user_year").using(
       "btree",
       // No opclasses: prod is `btree (user_id, year)` with defaults, matching
@@ -105,21 +113,37 @@ export const memberChecklistProgress = pgTable(
       table.year.asc().nullsLast(),
     ),
     foreignKey({
-      columns: [table.itemId],
-      foreignColumns: [checklistItems.id],
-      name: "member_checklist_progress_item_id_fkey",
-    }).onDelete("cascade"),
+      columns: [table.orgId, table.eventId],
+      foreignColumns: [events.orgId, events.id],
+      name: "member_checklist_progress_event_same_org_fkey",
+    }),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
       name: "member_checklist_progress_org_id_organizations_id_fk",
     }),
     foreignKey({
-      columns: [table.userId],
-      foreignColumns: [profiles.id],
-      name: "member_checklist_progress_user_id_fkey",
+      columns: [table.orgId, table.itemId],
+      foreignColumns: [checklistItems.orgId, checklistItems.id],
+      name: "member_checklist_progress_item_same_org_fkey",
     }).onDelete("cascade"),
-    unique("member_checklist_progress_user_id_item_id_year_key").on(table.userId, table.itemId, table.year),
+    foreignKey({
+      columns: [table.orgId, table.userId],
+      foreignColumns: [profiles.orgId, profiles.id],
+      name: "member_checklist_progress_user_same_org_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.orgId, table.eventId, table.userId],
+      foreignColumns: [eventParticipations.orgId, eventParticipations.eventId, eventParticipations.profileId],
+      name: "member_checklist_progress_participant_same_event_fkey",
+    }).onDelete("cascade"),
+    uniqueIndex("member_checklist_progress_legacy_key")
+      .on(table.orgId, table.userId, table.itemId, table.year)
+      .where(sql`event_id IS NULL`),
+    uniqueIndex("member_checklist_progress_event_key")
+      .on(table.orgId, table.eventId, table.userId, table.itemId)
+      .where(sql`event_id IS NOT NULL`),
+    check("member_checklist_progress_legacy_year_required", sql`event_id IS NOT NULL OR year IS NOT NULL`),
     pgPolicy("member_checklist_progress_select_org", {
       as: "permissive",
       for: "select",
@@ -135,9 +159,10 @@ export const memberCustomChecklistItems = pgTable(
     id: uuid().defaultRandom().primaryKey().notNull(),
     userId: uuid("user_id").notNull(),
     categoryId: uuid("category_id").notNull(),
+    eventId: uuid("event_id"),
     name: text().notNull(),
     completed: boolean().default(false),
-    year: integer().notNull(),
+    year: integer(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
     orgId: uuid("org_id").notNull(),
@@ -148,26 +173,41 @@ export const memberCustomChecklistItems = pgTable(
       table.categoryId.asc().nullsLast().op("uuid_ops"),
     ),
     index("idx_member_custom_checklist_items_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("member_custom_checklist_items_org_event_user_idx").on(table.orgId, table.eventId, table.userId),
     index("idx_member_custom_checklist_items_user_year").using(
       "btree",
       table.userId.asc().nullsLast(),
       table.year.asc().nullsLast(),
     ),
     foreignKey({
-      columns: [table.categoryId],
-      foreignColumns: [checklistCategories.id],
-      name: "member_custom_checklist_items_category_id_fkey",
+      columns: [table.orgId, table.categoryId],
+      foreignColumns: [checklistCategories.orgId, checklistCategories.id],
+      name: "member_custom_checklist_items_category_same_org_fkey",
     }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.orgId, table.eventId],
+      foreignColumns: [events.orgId, events.id],
+      name: "member_custom_checklist_items_event_same_org_fkey",
+    }),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
       name: "member_custom_checklist_items_org_id_organizations_id_fk",
     }),
     foreignKey({
-      columns: [table.userId],
-      foreignColumns: [profiles.id],
-      name: "member_custom_checklist_items_user_id_fkey",
+      columns: [table.orgId, table.userId],
+      foreignColumns: [profiles.orgId, profiles.id],
+      name: "member_custom_checklist_items_user_same_org_fkey",
     }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.orgId, table.eventId, table.userId],
+      foreignColumns: [eventParticipations.orgId, eventParticipations.eventId, eventParticipations.profileId],
+      name: "member_custom_checklist_items_participant_same_event_fkey",
+    }).onDelete("cascade"),
+    uniqueIndex("member_custom_checklist_items_event_key")
+      .on(table.orgId, table.eventId, table.userId, table.categoryId, table.name)
+      .where(sql`event_id IS NOT NULL`),
+    check("member_custom_checklist_items_legacy_year_required", sql`event_id IS NOT NULL OR year IS NOT NULL`),
     pgPolicy("member_custom_checklist_items_select_org", {
       as: "permissive",
       for: "select",

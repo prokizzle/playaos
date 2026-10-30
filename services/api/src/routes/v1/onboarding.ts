@@ -8,9 +8,12 @@ import {
   updateMemberCustomChecklistItem,
   upsertOnboardingProgress,
 } from "@playa-os/db";
+import { dbAdmin } from "@playa-os/db/client";
+import { eventParticipations } from "@playa-os/db/schema";
+import { and, eq } from "drizzle-orm";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
-import { NotFoundError } from "../../lib/errors";
+import { ConflictError, isDatabaseConflictError, NotFoundError } from "../../lib/errors";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireMember, scopeToMember } from "../../middleware/member-auth";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
@@ -46,7 +49,8 @@ const MemberCustomChecklistItemSchema = z
     categoryId: z.string(),
     name: z.string(),
     completed: z.boolean().nullable(),
-    year: z.number().int(),
+    eventId: z.string().uuid().nullable(),
+    year: z.number().int().nullable(),
   })
   .openapi("MemberCustomChecklistItem");
 
@@ -56,7 +60,8 @@ const OnboardingProgressSchema = z
     orgId: z.string(),
     userId: z.string(),
     itemId: z.string(),
-    year: z.number().int(),
+    eventId: z.string().uuid().nullable(),
+    year: z.number().int().nullable(),
     completed: z.boolean().nullable(),
   })
   .openapi("OnboardingProgress");
@@ -72,6 +77,18 @@ const MemberCustomChecklistListResponseSchema = paginatedResponse(
 );
 
 const ErrorSchema = z.object({ error: z.string(), code: z.string() }).openapi("OnboardingError");
+
+async function requireEventParticipation(orgId: string, eventId: string, profileId: string) {
+  const participation = await dbAdmin.query.eventParticipations.findFirst({
+    columns: { id: true },
+    where: and(
+      eq(eventParticipations.orgId, orgId),
+      eq(eventParticipations.eventId, eventId),
+      eq(eventParticipations.profileId, profileId),
+    ),
+  });
+  if (!participation) throw new NotFoundError("Event participation");
+}
 
 const checklistRoute = createRoute({
   method: "get",
@@ -104,6 +121,7 @@ const progressRoute = createRoute({
     query: z.object({
       userId: z.string().uuid().optional().openapi({ description: "Filter to a single member" }),
       year: z.coerce.number().int().optional().openapi({ description: "Filter by camp year" }),
+      eventId: z.string().uuid().optional().openapi({ description: "Filter by canonical event ID" }),
       ...paginationQuery,
     }),
   },
@@ -130,6 +148,7 @@ const customItemsRoute = createRoute({
     query: z.object({
       userId: z.string().uuid().optional().openapi({ description: "Filter to a single member (admins only)" }),
       year: z.coerce.number().int().optional().openapi({ description: "Filter by camp year" }),
+      eventId: z.string().uuid().optional().openapi({ description: "Filter by canonical event ID" }),
       ...paginationQuery,
     }),
   },
@@ -147,7 +166,19 @@ const customItemsRoute = createRoute({
 const SetProgressBodySchema = z
   .object({
     completed: z.boolean().openapi({ description: "Whether the item is complete" }),
-    year: z.number().int().optional().openapi({ description: "Camp year; defaults to the current calendar year" }),
+    year: z
+      .number()
+      .int()
+      .optional()
+      .openapi({ description: "Legacy camp year; defaults to the current calendar year" }),
+    eventId: z
+      .string()
+      .uuid()
+      .optional()
+      .openapi({ description: "Canonical event ID for event participation progress" }),
+  })
+  .refine((body) => !(body.year !== undefined && body.eventId !== undefined), {
+    message: "Specify either a camp year or an event ID, not both",
   })
   .openapi("SetOnboardingProgressBody");
 
@@ -178,7 +209,10 @@ const setProgressRoute = createRoute({
     400: { content: { "application/json": { schema: ErrorSchema } }, description: "Validation error" },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
-    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Checklist item not found" },
+    404: {
+      content: { "application/json": { schema: ErrorSchema } },
+      description: "Checklist item or event participation not found",
+    },
     429: rateLimit429(ErrorSchema),
   },
 });
@@ -214,12 +248,13 @@ onboardingRouter.openapi(checklistRoute, async (c) => {
 
 onboardingRouter.openapi(progressRoute, async (c) => {
   const { orgId } = requireApiScope(c, "onboarding:read");
-  const { userId, year, limit, cursor } = c.req.valid("query");
+  const { userId, year, eventId, limit, cursor } = c.req.valid("query");
   const offset = decodeCursor(cursor);
   // Member-scoped (PLA-1195): non-admins are pinned to their own progress rows.
   const rows = await listOnboardingProgress(orgId, {
     userId: scopeToMember(c, userId),
     year,
+    eventId,
     limit: limit + 1,
     offset,
   });
@@ -231,6 +266,7 @@ onboardingRouter.openapi(progressRoute, async (c) => {
         orgId: row.orgId,
         userId: row.userId,
         itemId: row.itemId,
+        eventId: row.eventId,
         year: row.year,
         completed: row.completed,
       })),
@@ -242,12 +278,13 @@ onboardingRouter.openapi(progressRoute, async (c) => {
 
 onboardingRouter.openapi(customItemsRoute, async (c) => {
   const { orgId } = requireApiScope(c, "onboarding:read");
-  const { userId, year, limit, cursor } = c.req.valid("query");
+  const { userId, year, eventId, limit, cursor } = c.req.valid("query");
   const offset = decodeCursor(cursor);
   // Member-scoped (PLA-1195): non-admins are pinned to their own rows.
   const rows = await listMemberCustomChecklistItems(orgId, {
     userId: scopeToMember(c, userId),
     year,
+    eventId,
     limit: limit + 1,
     offset,
   });
@@ -261,6 +298,7 @@ onboardingRouter.openapi(customItemsRoute, async (c) => {
         categoryId: row.categoryId,
         name: row.name,
         completed: row.completed,
+        eventId: row.eventId,
         year: row.year,
       })),
       nextCursor: page.nextCursor,
@@ -273,14 +311,16 @@ onboardingRouter.openapi(setProgressRoute, async (c) => {
   const { orgId } = requireApiScope(c, "onboarding:write");
   const member = requireMember(c);
   const { itemId } = c.req.valid("param");
-  const { completed, year } = c.req.valid("json");
-  const result = await upsertOnboardingProgress({
+  const { completed, year, eventId } = c.req.valid("json");
+  if (eventId) await requireEventParticipation(orgId, eventId, member.profileId);
+  const progressInput = {
     orgId,
     userId: member.profileId,
     itemId,
     completed,
-    year: year ?? new Date().getFullYear(),
-  });
+    ...(eventId ? { eventId } : { year: year ?? new Date().getFullYear() }),
+  };
+  const result = await upsertOnboardingProgress(progressInput);
   if (!result.ok) throw new NotFoundError("Checklist item");
   return c.json(
     {
@@ -288,6 +328,7 @@ onboardingRouter.openapi(setProgressRoute, async (c) => {
       orgId: result.value.orgId,
       userId: result.value.userId,
       itemId: result.value.itemId,
+      eventId: result.value.eventId,
       year: result.value.year,
       completed: result.value.completed,
     },
@@ -300,7 +341,10 @@ const customWriteErrors = {
   400: { content: { "application/json": { schema: ErrorSchema } }, description: "Validation error" },
   401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
   403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
-  404: { content: { "application/json": { schema: ErrorSchema } }, description: "Item or category not found" },
+  404: {
+    content: { "application/json": { schema: ErrorSchema } },
+    description: "Item, category, or event participation not found",
+  },
   429: rateLimit429(ErrorSchema),
 };
 
@@ -315,13 +359,22 @@ const createCustomItemRoute = createRoute({
       required: true,
       content: {
         "application/json": {
-          schema: z
-            .object({
-              categoryId: z.string().uuid(),
-              name: z.string().trim().min(1).max(500),
-              year: z.number().int(),
-            })
-            .strict(),
+          schema: z.union([
+            z
+              .object({
+                categoryId: z.string().uuid(),
+                name: z.string().trim().min(1).max(500),
+                year: z.number().int(),
+              })
+              .strict(),
+            z
+              .object({
+                categoryId: z.string().uuid(),
+                name: z.string().trim().min(1).max(500),
+                eventId: z.string().uuid(),
+              })
+              .strict(),
+          ]),
         },
       },
     },
@@ -375,6 +428,7 @@ function customItemResponse(row: NonNullable<Awaited<ReturnType<typeof createMem
     categoryId: row.categoryId,
     name: row.name,
     completed: row.completed,
+    eventId: row.eventId,
     year: row.year,
   };
 }
@@ -382,7 +436,17 @@ function customItemResponse(row: NonNullable<Awaited<ReturnType<typeof createMem
 onboardingRouter.openapi(createCustomItemRoute, async (c) => {
   const { orgId } = requireApiScope(c, "onboarding:write");
   const member = requireMember(c);
-  const row = await createMemberCustomChecklistItem({ ...c.req.valid("json"), orgId, userId: member.profileId });
+  const input = c.req.valid("json");
+  if ("eventId" in input) await requireEventParticipation(orgId, input.eventId, member.profileId);
+  let row: Awaited<ReturnType<typeof createMemberCustomChecklistItem>>;
+  try {
+    row = await createMemberCustomChecklistItem({ ...input, orgId, userId: member.profileId });
+  } catch (error) {
+    if (isDatabaseConflictError(error) || (error instanceof Error && isDatabaseConflictError(error.cause))) {
+      throw new ConflictError("A custom checklist item with this name already exists");
+    }
+    throw error;
+  }
   if (!row) throw new NotFoundError("Checklist category");
   return c.json(customItemResponse(row), 201);
 });
