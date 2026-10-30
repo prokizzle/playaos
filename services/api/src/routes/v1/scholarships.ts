@@ -15,7 +15,7 @@ import {
 } from "@playa-os/portal-data/scholarships/write";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
-import { ApiError, ConflictError, NotFoundError, ValidationError } from "../../lib/errors";
+import { ApiError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { canAccessMemberRow, requireMember, scopeToMember } from "../../middleware/member-auth";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
@@ -82,6 +82,7 @@ function throwScholarshipWriteError(code: string, error: string): never {
   if (code === "not_found") throw new NotFoundError("Scholarship");
   if (code === "conflict") throw new ConflictError(error);
   if (code === "validation") throw new ValidationError(error);
+  if (code === "forbidden") throw new ForbiddenError(error);
   if (code === "upstream") throw new ApiError(error, "UNKNOWN", 502);
   throw new ApiError(error, "UNKNOWN", 500);
 }

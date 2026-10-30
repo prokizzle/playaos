@@ -13,6 +13,14 @@
     "./abilities": {
       "types": "./src/abilities.ts",
       "default": "./src/abilities.ts"
+    },
+    "./features": {
+      "types": "./src/features.ts",
+      "default": "./src/features.ts"
+    },
+    "./presets": {
+      "types": "./src/presets.ts",
+      "default": "./src/presets.ts"
     }
   },
   "scripts": {

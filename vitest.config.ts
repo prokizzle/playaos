@@ -179,6 +179,8 @@ export default defineConfig({
       // Workspace packages that still resolve to `dist/` are handled by resolveWorkspaceSrc()
       // above, which derives the mapping from each package's own `exports` field (PLA-1047).
       // Route @playa-os/casl through its source so vi.mock() intercepts work.
+      "@playa-os/casl/features": path.resolve(__dirname, "./packages/casl/src/features.ts"),
+      "@playa-os/casl/presets": path.resolve(__dirname, "./packages/casl/src/presets.ts"),
       "@playa-os/casl/abilities": path.resolve(__dirname, "./packages/casl/src/abilities.ts"),
       "@playa-os/casl": path.resolve(__dirname, "./packages/casl/src/index.ts"),
       // New extracted packages — route sub-path imports to their src/ directories.

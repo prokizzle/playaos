@@ -1,6 +1,7 @@
 import { ForbiddenError } from "@playa-os/shared";
 
-import type { OrgFeature } from "./abilities";
+import { ORG_FEATURES, type OrgFeature } from "./abilities";
+import { buildPresetFeatureMap, ORG_PRESETS, type OrgPreset } from "./presets";
 
 /**
  * Narrow a jsonb-typed value (Drizzle types unparameterised `jsonb()` as
@@ -57,3 +58,46 @@ export function requireFeatureFromOrg(features: Record<string, unknown> | null |
     throw new ForbiddenError(`Feature "${flag}" is disabled for this org`);
   }
 }
+
+/** Resolve one event capability from organization defaults, explicit org policy, and event policy.
+ * Organization disables are an upper bound: an event override cannot re-enable them.
+ * Legacy organizations without a preset or explicit flag retain the historical allow default.
+ */
+export function isEventFeatureEnabled(input: {
+  orgFeatures: Record<string, unknown> | null | undefined;
+  orgPreset?: string | null;
+  eventPreset?: string | null;
+  eventOverrides?: Record<string, boolean> | null;
+  feature: OrgFeature;
+}): boolean {
+  const { orgFeatures, orgPreset, eventPreset, eventOverrides, feature } = input;
+  if ((orgPreset != null && !isOrgPreset(orgPreset)) || (eventPreset != null && !isOrgPreset(eventPreset)))
+    return false;
+  const knownOrgPreset = isOrgPreset(orgPreset) ? orgPreset : null;
+  const knownEventPreset = isOrgPreset(eventPreset) ? eventPreset : null;
+  const orgDefaults = knownOrgPreset ? buildPresetFeatureMap(knownOrgPreset) : null;
+  const eventDefaults = knownEventPreset ? buildPresetFeatureMap(knownEventPreset) : null;
+  const legacyDefault = !knownOrgPreset;
+  const orgDefault = orgDefaults?.[feature] ?? legacyDefault;
+  const orgExplicit = readExplicitFeature(orgFeatures, feature);
+  const orgEnabled = orgExplicit ?? orgDefault;
+  const eventDefault = eventDefaults?.[feature] ?? orgEnabled;
+  const requested = eventOverrides?.[feature] ?? eventDefault;
+  return orgEnabled && requested;
+}
+
+function isOrgPreset(value: string | null | undefined): value is OrgPreset {
+  return value !== null && value !== undefined && (ORG_PRESETS as readonly string[]).includes(value);
+}
+
+function readExplicitFeature(
+  features: Record<string, unknown> | null | undefined,
+  feature: OrgFeature,
+): boolean | null {
+  if (!features || !Object.hasOwn(features, feature)) return null;
+  const value = features[feature];
+  return typeof value === "boolean" ? value : null;
+}
+
+/** Runtime tuple exported for callers validating complete capability maps. */
+export const EVENT_FEATURES = ORG_FEATURES;
