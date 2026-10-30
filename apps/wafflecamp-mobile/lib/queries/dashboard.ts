@@ -47,7 +47,7 @@ export async function fetchDashboardData(supabase: SupabaseClient<Database>, use
     supabase
       .from('shift_signups')
       .select(
-        'id, shift:shifts(id, shift_date, start_time, end_time, shift_type:shift_types(name))',
+        'id, shift:shifts!shift_signups_shift_id_fkey(id, shift_date, start_time, end_time, shift_type:shift_types(name))',
       )
       .eq('user_id', userId)
       .gte('shift.shift_date', today)

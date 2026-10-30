@@ -2,7 +2,7 @@ import { dbAdmin } from "@playa-os/db/client";
 import { applications, memberCampYears, profiles } from "@playa-os/db/schema";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { ValidationError } from "@playa-os/portal-infra/errors";
-import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 
 /**
  * Promotes one or more stuck profiles to active membership:
@@ -45,6 +45,7 @@ export async function promoteToActive(orgId: string, profileIds: string[]): Prom
       .values(uniqueIds.map((userId) => ({ userId, year: activeYear.year, orgId, status: "approved" })))
       .onConflictDoUpdate({
         target: [applications.userId, applications.year],
+        targetWhere: isNull(applications.eventId),
         set: { status: "approved" },
         setWhere: eq(applications.orgId, orgId),
       });

@@ -208,6 +208,11 @@ export const interviewBookingTokens = pgTable(
       name: "interview_booking_tokens_application_id_fkey",
     }).onDelete("cascade"),
     foreignKey({
+      columns: [table.orgId, table.applicationId],
+      foreignColumns: [applications.orgId, applications.id],
+      name: "interview_booking_tokens_application_same_org_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
       columns: [table.bookingLinkId],
       foreignColumns: [bookingLinks.id],
       name: "interview_booking_tokens_booking_link_id_fkey",
@@ -263,6 +268,11 @@ export const interviewBookings = pgTable(
       columns: [table.applicationId],
       foreignColumns: [applications.id],
       name: "interview_bookings_application_id_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.orgId, table.applicationId],
+      foreignColumns: [applications.orgId, applications.id],
+      name: "interview_bookings_application_same_org_fkey",
     }).onDelete("cascade"),
     foreignKey({
       columns: [table.bookingLinkId],

@@ -80,7 +80,7 @@ export async function GET(request: NextRequest) {
           `
           id,
           status,
-          shift:shifts(
+          shift:shifts!shift_signups_shift_id_fkey(
             id,
             shift_date,
             start_time,
@@ -135,7 +135,7 @@ export async function GET(request: NextRequest) {
         end_time,
         max_slots,
         shift_type:shift_types(id, name, description),
-        shift_signups(count)
+        shift_signups!shift_signups_shift_id_fkey(count)
       `,
       )
       .gte("shift_date", dateFilter)
@@ -273,7 +273,7 @@ export async function POST(request: NextRequest) {
         id,
         shift_date,
         max_slots,
-        shift_signups(count)
+        shift_signups!shift_signups_shift_id_fkey(count)
       `,
       )
       .eq("id", shiftId)

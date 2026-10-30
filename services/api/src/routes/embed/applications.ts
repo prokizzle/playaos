@@ -269,7 +269,7 @@ embedApplications.post("/", async (c) => {
       try {
         await tx.insert(applications).values({ id: newAppId, ...applicationData, userId });
       } catch (insertErr) {
-        // A concurrent submit can win the applications_user_id_year_key unique index — surface a
+        // A concurrent submit can win the legacy applications_user_year_legacy_key index — surface a
         // recoverable 409 rather than a generic 500.
         if (isUniqueViolation(insertErr)) throw new EmbedApplicationConflict();
         throw insertErr;

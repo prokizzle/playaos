@@ -5,7 +5,7 @@ import { profiles } from "@playa-os/db/schema/profiles";
 import { shelterAssignments, shelters } from "@playa-os/db/schema/shelters";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { orgOrigin } from "@playa-os/shared";
-import { and, eq, ilike, inArray, ne, notInArray } from "drizzle-orm";
+import { and, eq, ilike, inArray, isNull, ne, notInArray } from "drizzle-orm";
 
 import { sendEmail } from "../email/client";
 import { ShelterJoinRequestEmail } from "../email/templates/shelter-join-request";
@@ -23,9 +23,10 @@ export class ShelterSocialError extends Error {
 
 export async function listShelterInviteCandidates(input: { orgId: string; userId: string; shelterId: string }) {
   const shelter = await dbAdmin.query.shelters.findFirst({
-    where: and(eq(shelters.id, input.shelterId), eq(shelters.orgId, input.orgId)),
+    where: and(isNull(shelters.eventId), eq(shelters.id, input.shelterId), eq(shelters.orgId, input.orgId)),
   });
   if (!shelter) throw new ShelterSocialError("not_found", "Shelter not found");
+  if (shelter.year === null) throw new ShelterSocialError("validation", "Legacy shelter is missing its year");
   if (shelter.ownerUserId !== input.userId)
     throw new ShelterSocialError("forbidden", "Only the owner can invite members");
   const assigned = await dbAdmin
@@ -72,9 +73,11 @@ export async function requestShelterJoin(input: { orgId: string; userId: string;
     const [shelter] = await tx
       .select()
       .from(shelters)
-      .where(and(eq(shelters.id, input.shelterId), eq(shelters.orgId, input.orgId)))
+      .where(and(isNull(shelters.eventId), eq(shelters.id, input.shelterId), eq(shelters.orgId, input.orgId)))
       .for("update");
     if (!shelter?.ownerUserId) throw new ShelterSocialError("not_found", "Shelter owner not found");
+    if (shelter.eventId !== null || shelter.year === null)
+      throw new ShelterSocialError("validation", "Event-scoped shelters require event-specific join requests");
     if (shelter.ownerUserId === input.userId)
       throw new ShelterSocialError("validation", "Cannot join your own shelter");
     const assigned = await tx
@@ -109,6 +112,8 @@ export async function requestShelterJoin(input: { orgId: string; userId: string;
   });
   const { assignmentId, url, shelter, owner, requester } = reserved;
   if (!owner.email) throw new ShelterSocialError("not_found", "Member or camp not found");
+  const shelterYear = shelter.year;
+  if (shelterYear === null) throw new ShelterSocialError("validation", "Legacy shelter is missing its year");
   const sent = await sendEmail({
     to: owner.email,
     subject: `${requester.name ?? "A member"} wants to join your shelter`,
@@ -138,7 +143,7 @@ export async function requestShelterJoin(input: { orgId: string; userId: string;
   // The request is committed and the owner already has the link, so a failure to mark the wizard
   // done must not fail the request (a retry would hit "Already assigned") or undo the reservation.
   await dbAdmin
-    .transaction((tx) => upsertCampYear(input.userId, shelter.year, input.orgId, { shelterWizardDone: true }, tx))
+    .transaction((tx) => upsertCampYear(input.userId, shelterYear, input.orgId, { shelterWizardDone: true }, tx))
     .catch((error: unknown) =>
       logError(error, { action: "requestShelterJoin.wizardDone", extra: { orgId: input.orgId, assignmentId } }),
     );
@@ -157,6 +162,7 @@ export async function previewShelterJoin(input: { orgId: string; token: string }
         eq(shelters.id, shelterAssignments.shelterId),
         eq(shelters.orgId, input.orgId),
         eq(shelters.ownerUserId, payload.ownerUserId),
+        isNull(shelters.eventId),
       ),
     )
     .innerJoin(profiles, and(eq(profiles.id, shelterAssignments.userId), eq(profiles.orgId, input.orgId)))
@@ -178,7 +184,7 @@ export async function decideShelterJoin(input: { orgId: string; token: string; a
     const [shelter] = await tx
       .select()
       .from(shelters)
-      .where(and(eq(shelters.id, payload.shelterId), eq(shelters.orgId, input.orgId)))
+      .where(and(isNull(shelters.eventId), eq(shelters.id, payload.shelterId), eq(shelters.orgId, input.orgId)))
       .for("update");
     if (!shelter || shelter.ownerUserId !== payload.ownerUserId)
       throw new ShelterSocialError("not_found", "Shelter request not found");

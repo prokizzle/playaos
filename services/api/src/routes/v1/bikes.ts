@@ -16,6 +16,7 @@ import {
   registerBikeInterest,
   updateBike,
 } from "@playa-os/db";
+import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireMember, resolveMemberTarget } from "../../middleware/member-auth";
@@ -60,7 +61,8 @@ const MemberRentalSchema = z
     memberId: z.string(),
     bikeId: z.string().nullable(),
     typeId: z.string(),
-    year: z.number().int(),
+    year: z.number().int().nullable(),
+    eventId: z.string().uuid().nullable(),
     status: z.string(),
     depositAmount: z.string().nullable(),
     checkedOutAt: z.string().nullable(),
@@ -494,7 +496,7 @@ bikesRouter.openapi(assignRoute, async (c) => {
   const member = await getProfileById(memberId, orgId);
   if (!member) return c.json({ error: "Member not found", code: "NOT_FOUND" }, 404);
   try {
-    const { rentalId } = await assignBike({ orgId, bikeId: id, memberId });
+    const { rentalId } = await assignBike({ orgId, bikeId: id, memberId, year: await getActiveCampYear(orgId) });
     const bike = await getBikeById(id, orgId);
     if (!bike) return c.json({ error: "Bike not found", code: "NOT_FOUND" }, 404);
     return c.json({ rentalId, bike: serializeBike(bike) }, 200);
@@ -519,8 +521,8 @@ bikesRouter.openapi(interestRoute, async (c) => {
       orgId,
       memberId,
       typeId,
-      // Local year matches the portal member reserve path (getFullYear).
-      year: year ?? new Date().getFullYear(),
+      // Use the same org-scoped year as assignment and member workflows.
+      year: year ?? (await getActiveCampYear(orgId)),
     });
     return c.json({ rentalId }, 201);
   } catch (err) {
@@ -546,6 +548,7 @@ bikesRouter.openapi(statusRoute, async (c) => {
       bikeId: r.bikeId,
       typeId: r.typeId,
       year: r.year,
+      eventId: r.eventId,
       status: r.status,
       depositAmount: r.depositAmount,
       checkedOutAt: r.checkedOutAt,

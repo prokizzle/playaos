@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
 import { bikeInventory, bikeRentals, bikeTypes, documentSignatures, documents } from "@playa-os/db/schema";
+import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, notInArray } from "drizzle-orm";
@@ -23,8 +24,8 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const year = new Date().getFullYear();
     const orgId = user.orgId;
+    const year = await getActiveCampYear(orgId);
 
     // Fetch bike types and waiver doc in parallel, rental with explicit join
     const [types, waiverDoc] = await Promise.all([
@@ -119,8 +120,8 @@ export async function POST(request: NextRequest) {
     }
 
     const { bikeTypeId } = validated.data;
-    const year = new Date().getFullYear();
     const orgId = user.orgId;
+    const year = await getActiveCampYear(orgId);
 
     // Get bike type for deposit amount
     const bikeType = await dbAdmin.query.bikeTypes.findFirst({

@@ -28,14 +28,14 @@ export async function getLegacyMemberShiftView() {
     .select(`
       id,
       status,
-      shift:shifts!inner(
+      shift:shifts!shift_signups_shift_id_fkey!inner(
         id,
         shift_date,
         start_time,
         end_time,
         is_published,
         shift_type:shift_types(name),
-        shift_signups(
+        shift_signups!shift_signups_shift_id_fkey(
           user_id,
           profile:profiles!shift_signups_user_id_fkey(name)
         )

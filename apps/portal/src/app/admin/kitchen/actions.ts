@@ -7,7 +7,7 @@ import { EVENTS, track } from "@playa-os/portal-data/analytics";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -172,6 +172,7 @@ export async function updateDailyNotes(date: string, formData: FormData) {
           eq(kitchenDailyNotes.orgId, orgId),
           eq(kitchenDailyNotes.year, year),
           eq(kitchenDailyNotes.date, date),
+          isNull(kitchenDailyNotes.eventId),
         ),
         columns: { id: true },
       });
@@ -191,7 +192,12 @@ export async function updateDailyNotes(date: string, formData: FormData) {
           .update(kitchenDailyNotes)
           .set(values)
           .where(
-            and(eq(kitchenDailyNotes.year, year), eq(kitchenDailyNotes.date, date), eq(kitchenDailyNotes.orgId, orgId)),
+            and(
+              eq(kitchenDailyNotes.year, year),
+              eq(kitchenDailyNotes.date, date),
+              eq(kitchenDailyNotes.orgId, orgId),
+              isNull(kitchenDailyNotes.eventId),
+            ),
           );
       } else {
         await dbAdmin.insert(kitchenDailyNotes).values({

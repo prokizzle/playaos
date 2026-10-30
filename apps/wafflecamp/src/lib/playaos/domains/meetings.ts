@@ -156,12 +156,12 @@ function legacyMeetings(): MeetingsDomain {
         .select(
           `
           *,
-          date_options:meeting_date_options(
+          date_options:meeting_date_options!meeting_date_options_meeting_id_fkey(
             id,
             starts_at,
             ends_at,
             location,
-            rsvps:meeting_rsvps(
+            rsvps:meeting_rsvps!meeting_rsvps_date_option_id_fkey(
               id,
               user:profiles(id, name)
             )

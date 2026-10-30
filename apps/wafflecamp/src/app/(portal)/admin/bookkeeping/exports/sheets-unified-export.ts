@@ -137,7 +137,7 @@ export async function buildUnifiedExportTabs(
         `
         user_id,
         status,
-        shift:shifts!inner(
+        shift:shifts!shift_signups_shift_id_fkey!inner(
           year,
           shift_date,
           shift_type:shift_types!shifts_shift_type_id_fkey(name)
@@ -186,7 +186,7 @@ export async function buildUnifiedExportTabs(
         `
         status,
         profile:profiles!shift_signups_user_id_fkey(name, email),
-        shift:shifts!inner(
+        shift:shifts!shift_signups_shift_id_fkey!inner(
           year,
           shift_date,
           shift_type:shift_types!shifts_shift_type_id_fkey(name)

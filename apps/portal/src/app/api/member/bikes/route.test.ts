@@ -23,6 +23,8 @@ vi.mock("@sentry/nextjs", () => ({
   addBreadcrumb: vi.fn(),
 }));
 
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveCampYear: vi.fn().mockResolvedValue(2026) }));
+
 const mockFindManyBikeTypes = vi.fn();
 const mockFindFirstDocument = vi.fn();
 const mockFindFirstDocumentSignature = vi.fn();

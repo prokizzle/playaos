@@ -87,6 +87,7 @@ vi.mock("@playa-os/db/schema", () => ({
     id: { name: "id" },
     orgId: { name: "orgId" },
     memberId: { name: "memberId" },
+    eventId: { name: "eventId" },
     commitmentId: { name: "commitmentId" },
     value: { name: "value" },
     year: { name: "year" },
@@ -99,6 +100,7 @@ vi.mock("drizzle-orm", () => ({
   and: (...conds: unknown[]) => ({ __and: conds }),
   eq: (col: unknown, val: unknown) => ({ __eq: [col, val] }),
   inArray: (col: unknown, vals: unknown[]) => ({ __inArray: [col, vals] }),
+  isNull: (col: unknown) => ({ __isNull: col }),
 }));
 
 import { invalidate } from "@playa-os/portal-infra/cache";
@@ -159,6 +161,8 @@ describe("saveMemberCommitments", () => {
     expect(mockOnConflictDoUpdate).toHaveBeenNthCalledWith(
       1,
       expect.objectContaining({
+        target: [{ name: "orgId" }, { name: "memberId" }, { name: "commitmentId" }, { name: "year" }],
+        targetWhere: { __isNull: { name: "eventId" } },
         set: expect.objectContaining({ value: 5 }),
       }),
     );

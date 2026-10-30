@@ -6,7 +6,7 @@ export function getAvailableShifts(supabase: SupabaseClient, dateFrom?: string) 
   return supabase
     .from('shifts')
     .select(
-      'id, shift_date, start_time, end_time, max_slots, shift_type:shift_types(id, name, description), shift_signups(count)',
+      'id, shift_date, start_time, end_time, max_slots, shift_type:shift_types(id, name, description), shift_signups!shift_signups_shift_id_fkey(count)',
     )
     .gte('shift_date', today)
     .order('shift_date', { ascending: true })
@@ -18,7 +18,7 @@ export function getMyShiftSignups(supabase: SupabaseClient, userId: string, date
   return supabase
     .from('shift_signups')
     .select(
-      'id, status, shift:shifts(id, shift_date, start_time, end_time, max_slots, shift_type:shift_types(id, name, description))',
+      'id, status, shift:shifts!shift_signups_shift_id_fkey(id, shift_date, start_time, end_time, max_slots, shift_type:shift_types(id, name, description))',
     )
     .eq('user_id', userId)
     .gte('shift.shift_date', today)

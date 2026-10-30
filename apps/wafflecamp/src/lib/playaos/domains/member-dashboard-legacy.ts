@@ -66,7 +66,7 @@ export async function loadLegacyMemberDashboard() {
     supabase
       .from("shift_signups")
       .select(`
-        shift:shifts!inner(
+        shift:shifts!shift_signups_shift_id_fkey!inner(
           shift_date,
           start_time,
           end_time,
@@ -97,7 +97,7 @@ export async function loadLegacyMemberDashboard() {
         title,
         is_mandatory,
         target_group,
-        date_options:meeting_date_options(starts_at)
+        date_options:meeting_date_options!meeting_date_options_meeting_id_fkey(starts_at)
       `)
       .eq("year", year)
       .eq("is_active", true)

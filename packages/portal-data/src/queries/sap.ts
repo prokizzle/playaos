@@ -3,7 +3,7 @@ import { dbAdmin } from "@playa-os/db/client";
 import { memberCampYears, profiles, sapAllocations, sapAssignments, sapDayAllocations } from "@playa-os/db/schema";
 import { isUniqueViolation } from "@playa-os/portal-infra/db/errors";
 import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 
 import { getActiveYear } from "./active-year";
 
@@ -11,9 +11,8 @@ import { getActiveYear } from "./active-year";
  * SAP (Special Access Pass) domain queries for `/api/v1` (PLA-1202, gap G14).
  *
  * Mirrors the business rules in `apps/portal/src/app/admin/sap/actions.ts`
- * (V3: server derives year from the org's active camp year; the day-allocation
- * table has a global UNIQUE(year, access_date) with no org_id, so writes must
- * fail-closed across the org boundary) so the v1 route stays a thin adapter
+ * (V3: server derives year from the org's active camp year; legacy allocation
+ * rows remain unique within the organization) so the v1 route stays a thin adapter
  * over org-scoped Drizzle (ADR-054, PLA-903).
  */
 
@@ -21,6 +20,11 @@ export async function requireActiveSapYear(orgId: string): Promise<number> {
   const active = await getActiveYear(orgId);
   if (!active) throw new ConflictError("No active camp year — set one in Bookkeeping first");
   return active.year;
+}
+
+function requireLegacyYear(year: number | null): number {
+  if (year === null) throw new Error("Legacy SAP record is missing its year");
+  return year;
 }
 
 /**
@@ -34,8 +38,8 @@ export async function requireActiveSapYear(orgId: string): Promise<number> {
  * can contend on before either writes. The advisory lock is held until the
  * transaction ends.
  */
-async function lockSapDayKey(tx: Tx, year: number, accessDate: string): Promise<void> {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`sap_day:${year}:${accessDate}`}))`);
+async function lockSapDayKey(tx: Tx, orgId: string, year: number, accessDate: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`sap_day:${orgId}:${year}:${accessDate}`}))`);
 }
 
 /**
@@ -53,33 +57,39 @@ async function lockSapDayKey(tx: Tx, year: number, accessDate: string): Promise<
  * empty result takes no lock at READ COMMITTED, and there are no slots to
  * undercut.
  *
- * The locking read is by `(year, accessDate)` — not org-scoped — because
- * `sap_day_allocations` has a global UNIQUE(year, access_date): a row for the
- * date held by another org still reserves it, so this fails closed exactly like
- * `upsertSapDayAllocation` rather than treating the date as uncapped. Select the
- * row's `orgId` to tell the two apart.
+ * Different organizations can allocate the same date independently, so the
+ * row read and advisory lock both include the organization.
  */
 async function assertSapDayCapacity(tx: Tx, orgId: string, year: number, accessDate: string): Promise<void> {
-  await lockSapDayKey(tx, year, accessDate);
+  await lockSapDayKey(tx, orgId, year, accessDate);
 
   const [day] = await tx
     .select({
       id: sapDayAllocations.id,
-      orgId: sapDayAllocations.orgId,
       slotsAvailable: sapDayAllocations.slotsAvailable,
     })
     .from(sapDayAllocations)
-    .where(and(eq(sapDayAllocations.year, year), eq(sapDayAllocations.accessDate, accessDate)))
+    .where(
+      and(
+        isNull(sapDayAllocations.eventId),
+        eq(sapDayAllocations.orgId, orgId),
+        eq(sapDayAllocations.year, year),
+        eq(sapDayAllocations.accessDate, accessDate),
+      ),
+    )
     .for("update")
     .limit(1);
   if (!day) return;
-  if (day.orgId !== orgId) throw new ConflictError("Day allocation for this date is held by another org");
-
   const [{ assigned }] = await tx
     .select({ assigned: sql<number>`count(*)::int` })
     .from(sapAssignments)
     .where(
-      and(eq(sapAssignments.orgId, orgId), eq(sapAssignments.year, year), eq(sapAssignments.arrivalDate, accessDate)),
+      and(
+        isNull(sapAssignments.eventId),
+        eq(sapAssignments.orgId, orgId),
+        eq(sapAssignments.year, year),
+        eq(sapAssignments.arrivalDate, accessDate),
+      ),
     );
   if ((assigned ?? 0) >= day.slotsAvailable) {
     throw new ConflictError(`No SAP slots remaining for ${accessDate}`);
@@ -98,14 +108,14 @@ export async function getSapAllocation(orgId: string, selectedYear?: number): Pr
   const year = selectedYear ?? (await requireActiveSapYear(orgId));
 
   const allocation = await dbAdmin.query.sapAllocations.findFirst({
-    where: and(eq(sapAllocations.year, year), eq(sapAllocations.orgId, orgId)),
+    where: and(isNull(sapAllocations.eventId), eq(sapAllocations.year, year), eq(sapAllocations.orgId, orgId)),
     columns: { totalAllocated: true, notes: true },
   });
 
   const [{ assigned }] = await dbAdmin
     .select({ assigned: sql<number>`count(*)::int` })
     .from(sapAssignments)
-    .where(and(eq(sapAssignments.orgId, orgId), eq(sapAssignments.year, year)));
+    .where(and(isNull(sapAssignments.eventId), eq(sapAssignments.orgId, orgId), eq(sapAssignments.year, year)));
 
   return {
     year,
@@ -135,24 +145,17 @@ export async function updateSapAllocation(
 ): Promise<SapAllocationSummary> {
   const year = input.year ?? (await requireActiveSapYear(orgId));
 
-  // sap_allocations.year is the only unique column (no composite (org_id, year)) —
-  // pre-check by year and abort if a row exists for a different org (see actions.ts).
-  // The check is still TOCTOU against a concurrent insert for the same year by
-  // another org, so the insert below also catches the unique violation directly.
   const existing = await dbAdmin.query.sapAllocations.findFirst({
-    where: eq(sapAllocations.year, year),
-    columns: { orgId: true },
+    where: and(isNull(sapAllocations.eventId), eq(sapAllocations.orgId, orgId), eq(sapAllocations.year, year)),
+    columns: { totalAllocated: true, notes: true },
   });
-  if (existing && existing.orgId !== orgId) {
-    throw new ConflictError("Allocation for this year is held by another org");
-  }
 
   try {
     if (existing) {
       await dbAdmin
         .update(sapAllocations)
         .set({ totalAllocated: input.totalAllocated, notes: input.notes || null })
-        .where(and(eq(sapAllocations.year, year), eq(sapAllocations.orgId, orgId)));
+        .where(and(isNull(sapAllocations.eventId), eq(sapAllocations.year, year), eq(sapAllocations.orgId, orgId)));
     } else {
       await dbAdmin.insert(sapAllocations).values({
         year,
@@ -162,14 +165,14 @@ export async function updateSapAllocation(
       });
     }
   } catch (err) {
-    if (isUniqueViolation(err)) throw new ConflictError("Allocation for this year is held by another org");
+    if (isUniqueViolation(err)) throw new ConflictError("Allocation for this year already exists");
     throw err;
   }
 
   const [{ assigned }] = await dbAdmin
     .select({ assigned: sql<number>`count(*)::int` })
     .from(sapAssignments)
-    .where(and(eq(sapAssignments.orgId, orgId), eq(sapAssignments.year, year)));
+    .where(and(isNull(sapAssignments.eventId), eq(sapAssignments.orgId, orgId), eq(sapAssignments.year, year)));
 
   return {
     year,
@@ -194,12 +197,12 @@ export interface SapDayAllocationRow {
 export async function listSapDayAllocations(orgId: string, selectedYear?: number): Promise<SapDayAllocationRow[]> {
   const year = selectedYear ?? (await requireActiveSapYear(orgId));
   const rows = await dbAdmin.query.sapDayAllocations.findMany({
-    where: and(eq(sapDayAllocations.orgId, orgId), eq(sapDayAllocations.year, year)),
+    where: and(isNull(sapDayAllocations.eventId), eq(sapDayAllocations.orgId, orgId), eq(sapDayAllocations.year, year)),
     orderBy: (table, { asc }) => [asc(table.accessDate)],
   });
   return rows.map((row) => ({
     id: row.id,
-    year: row.year,
+    year: requireLegacyYear(row.year),
     accessDate: row.accessDate,
     slotsAvailable: row.slotsAvailable,
     notes: row.notes ?? null,
@@ -216,10 +219,9 @@ export interface UpsertSapDayAllocationInput {
 /**
  * Add or update the day allocation for `accessDate` in the org's active year.
  *
- * Mirrors `addDayAllocation` / `updateDayAllocation` (actions.ts): a new date
- * fails closed if another org already holds a row for (year, accessDate) — the
- * global UNIQUE constraint has no org_id — and an update cannot drop slots
- * below the count already assigned for that day.
+ * Mirrors `addDayAllocation` / `updateDayAllocation` (actions.ts): legacy
+ * rows are scoped to the organization, and an update cannot drop slots below
+ * the count already assigned for that day.
  */
 export async function upsertSapDayAllocation(
   orgId: string,
@@ -233,29 +235,32 @@ export async function upsertSapDayAllocation(
     // the row through the count + update below so a concurrent assignment insert
     // cannot slip in between them (PLA-1233) — `createSapAssignment` takes the
     // same advisory key and row lock before it inserts.
-    await lockSapDayKey(tx, year, input.accessDate);
+    await lockSapDayKey(tx, orgId, year, input.accessDate);
     const [existing] = await tx
-      .select({ id: sapDayAllocations.id, orgId: sapDayAllocations.orgId })
+      .select({ id: sapDayAllocations.id })
       .from(sapDayAllocations)
-      .where(and(eq(sapDayAllocations.year, year), eq(sapDayAllocations.accessDate, input.accessDate)))
+      .where(
+        and(
+          isNull(sapDayAllocations.eventId),
+          eq(sapDayAllocations.orgId, orgId),
+          eq(sapDayAllocations.year, year),
+          eq(sapDayAllocations.accessDate, input.accessDate),
+        ),
+      )
       .for("update")
       .limit(1);
 
     if (expectedId && existing?.id !== expectedId) throw new NotFoundError("Day allocation", expectedId);
-    if (existing && existing.orgId !== orgId) {
-      throw new ConflictError("Day allocation for this date is held by another org");
-    }
-
     // An uncapped date can already carry assignments (the assign form allows a
     // free date with no allocation). Adding or lowering the cap below that count
     // would leave `slotsAvailable` under the assigned count, so check on both the
-    // insert and the update. Placed after the org check so a cross-org row still
-    // fails closed first.
+    // insert and the update.
     const [{ assigned }] = await tx
       .select({ assigned: sql<number>`count(*)::int` })
       .from(sapAssignments)
       .where(
         and(
+          isNull(sapAssignments.eventId),
           eq(sapAssignments.orgId, orgId),
           eq(sapAssignments.year, year),
           eq(sapAssignments.arrivalDate, input.accessDate),
@@ -269,7 +274,13 @@ export async function upsertSapDayAllocation(
       await tx
         .update(sapDayAllocations)
         .set({ slotsAvailable: input.slotsAvailable, notes: input.notes || null })
-        .where(and(eq(sapDayAllocations.id, existing.id), eq(sapDayAllocations.orgId, orgId)));
+        .where(
+          and(
+            isNull(sapDayAllocations.eventId),
+            eq(sapDayAllocations.id, existing.id),
+            eq(sapDayAllocations.orgId, orgId),
+          ),
+        );
 
       return {
         id: existing.id,
@@ -280,9 +291,7 @@ export async function upsertSapDayAllocation(
       };
     }
 
-    // `existing` above is a read outside any row lock, so it is TOCTOU against a
-    // concurrent insert for the same (year, accessDate) by another org — catch the
-    // unique violation directly rather than relying on the pre-check alone.
+    // Catch a concurrent same-org insert rather than relying on the pre-check.
     let row: { id: string } | undefined;
     try {
       [row] = await tx
@@ -296,7 +305,7 @@ export async function upsertSapDayAllocation(
         })
         .returning({ id: sapDayAllocations.id });
     } catch (err) {
-      if (isUniqueViolation(err)) throw new ConflictError("Day allocation for this date is held by another org");
+      if (isUniqueViolation(err)) throw new ConflictError("Day allocation for this date already exists");
       throw err;
     }
     if (!row) throw new Error("upsertSapDayAllocation: insert returned no row");
@@ -325,7 +334,7 @@ export interface SapAssignmentRow {
 function toAssignmentRow(row: {
   id: string;
   userId: string;
-  year: number;
+  year: number | null;
   sapNumber: string | null;
   vehicleDescription: string | null;
   licensePlate: string | null;
@@ -335,7 +344,7 @@ function toAssignmentRow(row: {
   return {
     id: row.id,
     userId: row.userId,
-    year: row.year,
+    year: requireLegacyYear(row.year),
     sapNumber: row.sapNumber ?? null,
     vehicleDescription: row.vehicleDescription ?? null,
     licensePlate: row.licensePlate ?? null,
@@ -348,7 +357,7 @@ function toAssignmentRow(row: {
 export async function listSapAssignments(orgId: string, selectedYear?: number): Promise<SapAssignmentRow[]> {
   const year = selectedYear ?? (await requireActiveSapYear(orgId));
   const rows = await dbAdmin.query.sapAssignments.findMany({
-    where: and(eq(sapAssignments.orgId, orgId), eq(sapAssignments.year, year)),
+    where: and(isNull(sapAssignments.eventId), eq(sapAssignments.orgId, orgId), eq(sapAssignments.year, year)),
   });
   return rows.map(toAssignmentRow);
 }
@@ -382,7 +391,7 @@ export async function createSapAssignment(orgId: string, input: CreateSapAssignm
       await assertSapDayCapacity(tx, orgId, year, input.arrivalDate);
     }
 
-    let row: SapAssignmentRow | undefined;
+    let row: typeof sapAssignments.$inferSelect | undefined;
     try {
       [row] = await tx
         .insert(sapAssignments)
@@ -443,22 +452,24 @@ export async function updateSapAssignment(
     const [current] = await tx
       .select({ id: sapAssignments.id, year: sapAssignments.year, arrivalDate: sapAssignments.arrivalDate })
       .from(sapAssignments)
-      .where(and(eq(sapAssignments.id, assignmentId), eq(sapAssignments.orgId, orgId)))
+      .where(and(isNull(sapAssignments.eventId), eq(sapAssignments.id, assignmentId), eq(sapAssignments.orgId, orgId)))
       .for("update")
       .limit(1);
     if (!current) throw new NotFoundError("Assignment", assignmentId);
 
     const nextArrival = updates.arrivalDate;
     if (nextArrival && nextArrival !== current.arrivalDate) {
-      await assertSapDayCapacity(tx, orgId, current.year, nextArrival);
+      await assertSapDayCapacity(tx, orgId, requireLegacyYear(current.year), nextArrival);
     }
 
-    let row: SapAssignmentRow | undefined;
+    let row: typeof sapAssignments.$inferSelect | undefined;
     try {
       [row] = await tx
         .update(sapAssignments)
         .set(updates)
-        .where(and(eq(sapAssignments.id, assignmentId), eq(sapAssignments.orgId, orgId)))
+        .where(
+          and(isNull(sapAssignments.eventId), eq(sapAssignments.id, assignmentId), eq(sapAssignments.orgId, orgId)),
+        )
         .returning();
     } catch (err) {
       if (isUniqueViolation(err)) throw new ConflictError("SAP number is already in use");
@@ -473,7 +484,7 @@ export async function updateSapAssignment(
 export async function deleteSapAssignment(orgId: string, assignmentId: string): Promise<void> {
   const deleted = await dbAdmin
     .delete(sapAssignments)
-    .where(and(eq(sapAssignments.id, assignmentId), eq(sapAssignments.orgId, orgId)))
+    .where(and(isNull(sapAssignments.eventId), eq(sapAssignments.id, assignmentId), eq(sapAssignments.orgId, orgId)))
     .returning({ id: sapAssignments.id });
 
   if (deleted.length === 0) throw new NotFoundError("Assignment", assignmentId);
@@ -486,24 +497,24 @@ export async function updateSapDayAllocation(
   input: { slotsAvailable: number; notes?: string | null },
 ): Promise<SapDayAllocationRow> {
   const row = await dbAdmin.query.sapDayAllocations.findFirst({
-    where: and(eq(sapDayAllocations.id, id), eq(sapDayAllocations.orgId, orgId)),
+    where: and(isNull(sapDayAllocations.eventId), eq(sapDayAllocations.id, id), eq(sapDayAllocations.orgId, orgId)),
     columns: { year: true, accessDate: true },
   });
   if (!row) throw new NotFoundError("Day allocation", id);
-  return upsertSapDayAllocation(orgId, { ...input, year: row.year, accessDate: row.accessDate }, id);
+  return upsertSapDayAllocation(orgId, { ...input, year: requireLegacyYear(row.year), accessDate: row.accessDate }, id);
 }
 
 export async function deleteSapDayAllocation(orgId: string, id: string): Promise<void> {
   await dbAdmin.transaction(async (tx) => {
     const row = await tx.query.sapDayAllocations.findFirst({
-      where: and(eq(sapDayAllocations.id, id), eq(sapDayAllocations.orgId, orgId)),
+      where: and(isNull(sapDayAllocations.eventId), eq(sapDayAllocations.id, id), eq(sapDayAllocations.orgId, orgId)),
       columns: { year: true, accessDate: true },
     });
     if (!row) throw new NotFoundError("Day allocation", id);
-    await lockSapDayKey(tx, row.year, row.accessDate);
+    await lockSapDayKey(tx, orgId, requireLegacyYear(row.year), row.accessDate);
     const deleted = await tx
       .delete(sapDayAllocations)
-      .where(and(eq(sapDayAllocations.id, id), eq(sapDayAllocations.orgId, orgId)))
+      .where(and(isNull(sapDayAllocations.eventId), eq(sapDayAllocations.id, id), eq(sapDayAllocations.orgId, orgId)))
       .returning({ id: sapDayAllocations.id });
     if (!deleted.length) throw new NotFoundError("Day allocation", id);
   });

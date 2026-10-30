@@ -73,7 +73,9 @@ export async function GET(request: NextRequest) {
         .maybeSingle(),
       supabase
         .from("shift_signups")
-        .select("id,shift:shifts!inner(id,shift_date,start_time,end_time,shift_type:shift_types(name))")
+        .select(
+          "id,shift:shifts!shift_signups_shift_id_fkey!inner(id,shift_date,start_time,end_time,shift_type:shift_types(name))",
+        )
         .eq("user_id", user.id)
         .gte("shift.shift_date", today)
         .order("shift(shift_date)", { ascending: true })

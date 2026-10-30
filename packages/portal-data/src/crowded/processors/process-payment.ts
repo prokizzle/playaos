@@ -17,7 +17,7 @@
 import type { dbAdmin as DbType } from "@playa-os/db/client";
 import { addOns, memberAddOns, payments, profiles } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, isNull, ne } from "drizzle-orm";
 
 import type { CrowdedPaymentEventData, CrowdedWebhookEventEnvelope } from "../types";
 
@@ -137,7 +137,8 @@ export async function processCrowdedPayment(
             year: currentYear,
           })
           .onConflictDoUpdate({
-            target: [memberAddOns.memberId, memberAddOns.addOnId, memberAddOns.year],
+            target: [memberAddOns.orgId, memberAddOns.memberId, memberAddOns.addOnId, memberAddOns.year],
+            targetWhere: isNull(memberAddOns.eventId),
             set: {
               status: "purchased",
               purchasedAt: event.timestamp,

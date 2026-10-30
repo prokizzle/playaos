@@ -247,7 +247,7 @@ function legacyShifts(importantDates: ImportantDatesDomain): ShiftsDomain {
         supabase
           .from("shifts")
           .select(`id, shift_date, start_time, end_time, max_slots, notes, is_published,
-            shift_type:shift_types(name), shift_signups(id, user_id, status, role, force_assigned,
+            shift_type:shift_types(name), shift_signups!shift_signups_shift_id_fkey(id, user_id, status, role, force_assigned,
               profile:profiles!shift_signups_user_id_fkey(name, dietary_restrictions))`)
           .eq("year", year)
           .order("shift_date", { ascending: true }),

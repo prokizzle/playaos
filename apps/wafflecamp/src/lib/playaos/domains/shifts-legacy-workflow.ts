@@ -304,7 +304,7 @@ export async function publishShiftAssignments(): Promise<
           start_time,
           end_time,
           shift_type:shift_types(name),
-          shift_signups(
+          shift_signups!shift_signups_shift_id_fkey(
             user_id,
             status,
             role,

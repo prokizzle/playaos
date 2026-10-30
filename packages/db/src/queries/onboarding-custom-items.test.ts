@@ -33,7 +33,13 @@ describe("personal checklist writes", () => {
     await createMemberCustomChecklistItem(input);
     const sql = dialect.sqlToQuery(mocks.category.mock.calls[0][0].where as SQL);
     expect(sql.params).toEqual([input.categoryId, input.orgId]);
-    expect(mocks.values).toHaveBeenCalledWith({ ...input, completed: false });
+    expect(mocks.values).toHaveBeenCalledWith({ ...input, eventId: null, completed: false });
+  });
+  it("persists an event-scoped item without an annual year", async () => {
+    const eventId = "event-1";
+    const eventInput = { orgId: input.orgId, userId: input.userId, categoryId: input.categoryId, name: input.name };
+    await createMemberCustomChecklistItem({ ...eventInput, eventId });
+    expect(mocks.values).toHaveBeenCalledWith({ ...eventInput, eventId, year: null, completed: false });
   });
   it("does not insert when category belongs to another tenant", async () => {
     mocks.category.mockResolvedValue(undefined);

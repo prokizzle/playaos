@@ -17,6 +17,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { applications } from "./applications";
+import { events } from "./events";
 import { organizations } from "./organizations";
 import { profiles } from "./profiles";
 
@@ -29,6 +30,7 @@ export const documents = pgTable(
   "documents",
   {
     id: uuid().defaultRandom().primaryKey().notNull(),
+    eventId: uuid("event_id"),
     name: text().notNull(),
     description: text(),
     filePath: text("file_path"),
@@ -56,6 +58,13 @@ export const documents = pgTable(
       foreignColumns: [organizations.id],
       name: "documents_org_id_organizations_id_fk",
     }),
+    foreignKey({
+      columns: [table.orgId, table.eventId],
+      foreignColumns: [events.orgId, events.id],
+      name: "documents_event_same_org_fkey",
+    }),
+    unique("documents_org_id_id_key").on(table.orgId, table.id),
+    unique("documents_org_event_id_key").on(table.orgId, table.eventId, table.id),
     pgPolicy("documents_select_org", {
       as: "permissive",
       for: "select",
@@ -90,6 +99,11 @@ export const documentReminders = pgTable(
       columns: [table.documentId],
       foreignColumns: [documents.id],
       name: "document_reminders_document_id_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.orgId, table.documentId],
+      foreignColumns: [documents.orgId, documents.id],
+      name: "document_reminders_document_same_org_fkey",
     }).onDelete("cascade"),
     foreignKey({
       columns: [table.orgId],
@@ -157,6 +171,7 @@ export const documentSignatures = pgTable(
     signedPdfPath: text("signed_pdf_path"),
     documensoDocumentId: text("documenso_document_id"),
     orgId: uuid("org_id").notNull(),
+    eventId: uuid("event_id"),
     signatureImagePath: text("signature_image_path"),
     signatureType: text("signature_type").default("checkbox").notNull(),
     signerName: text("signer_name"),
@@ -170,9 +185,18 @@ export const documentSignatures = pgTable(
         table.applicationId.asc().nullsLast().op("uuid_ops"),
       )
       .where(sql`(application_id IS NOT NULL)`),
-    uniqueIndex("document_signatures_doc_user_uq")
+    uniqueIndex("document_signatures_legacy_doc_user_uq")
       .using("btree", table.documentId.asc().nullsLast().op("uuid_ops"), table.userId.asc().nullsLast().op("uuid_ops"))
-      .where(sql`(user_id IS NOT NULL)`),
+      .where(sql`(user_id IS NOT NULL AND event_id IS NULL)`),
+    uniqueIndex("document_signatures_event_doc_user_uq")
+      .using(
+        "btree",
+        table.orgId.asc().nullsLast(),
+        table.eventId.asc().nullsLast(),
+        table.documentId.asc().nullsLast(),
+        table.userId.asc().nullsLast(),
+      )
+      .where(sql`(user_id IS NOT NULL AND event_id IS NOT NULL)`),
     index("idx_document_signatures_application")
       .using("btree", table.applicationId.asc().nullsLast().op("uuid_ops"))
       .where(sql`(application_id IS NOT NULL)`),
@@ -194,6 +218,16 @@ export const documentSignatures = pgTable(
       foreignColumns: [organizations.id],
       name: "document_signatures_org_id_organizations_id_fk",
     }),
+    foreignKey({
+      columns: [table.orgId, table.documentId],
+      foreignColumns: [documents.orgId, documents.id],
+      name: "document_signatures_document_same_org_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.orgId, table.applicationId],
+      foreignColumns: [applications.orgId, applications.id],
+      name: "document_signatures_application_same_org_fkey",
+    }).onDelete("cascade"),
     foreignKey({
       columns: [table.userId],
       foreignColumns: [profiles.id],

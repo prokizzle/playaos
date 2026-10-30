@@ -5,7 +5,7 @@ import { kitchenDailyNotes } from "./schema/kitchen";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
-const MIGRATION_RELATIVE = "supabase/migrations/20260805033100_kitchen_daily_notes_org_scoped_unique.sql";
+const MIGRATION_RELATIVE = "supabase/migrations/20261030040000_scope_preparation_records_to_events.sql";
 
 function resolveMigrationPath(): string {
   let dir = process.cwd();
@@ -22,21 +22,30 @@ function resolveMigrationPath(): string {
 const migrationSql = readFileSync(resolveMigrationPath(), "utf8");
 
 // Asserts both halves so drift in either direction fails: `pnpm db:pull` writes straight back into
-// packages/db/src/schema (see packages/db/drizzle.config.ts `out`), so a pull run against a database
-// that predates this migration would silently revert the declaration below (PLA-1024).
-describe("PLA-1024 kitchen_daily_notes org-scoped uniqueness", () => {
-  it("declares the unique constraint scoped to the org", () => {
-    const { uniqueConstraints } = getTableConfig(kitchenDailyNotes);
+// packages/db/src/schema, so a pull run against a database predating event-scoped uniqueness must not
+// silently revert the two legacy/event identities below.
+describe("kitchen_daily_notes event-aware uniqueness", () => {
+  it("declares separate legacy and event unique indexes", () => {
+    const { indexes } = getTableConfig(kitchenDailyNotes);
+    const uniqueIndexes = indexes.filter(({ config }) => config.unique);
 
-    expect(uniqueConstraints).toHaveLength(1);
-    expect(uniqueConstraints[0].name).toBe("kitchen_daily_notes_org_id_year_date_key");
-    expect(uniqueConstraints[0].columns.map((column) => column.name)).toEqual(["org_id", "year", "date"]);
+    expect(uniqueIndexes.map(({ config }) => config.name)).toEqual([
+      "kitchen_daily_notes_legacy_org_year_date_key",
+      "kitchen_daily_notes_event_date_key",
+    ]);
+    expect(uniqueIndexes.map(({ config }) => config.columns.map((column) => column.name))).toEqual([
+      ["org_id", "year", "date"],
+      ["org_id", "event_id", "date"],
+    ]);
   });
 
-  it("migrates the constraint from the global (year, date) shape", () => {
-    expect(migrationSql).toMatch(/drop constraint if exists kitchen_daily_notes_year_date_key/i);
+  it("replaces annual uniqueness with event-sensitive predicates", () => {
+    expect(migrationSql).toMatch(/drop constraint kitchen_daily_notes_org_id_year_date_key/i);
     expect(migrationSql).toMatch(
-      /add constraint kitchen_daily_notes_org_id_year_date_key\s+unique \(org_id, year, date\)/i,
+      /create unique index kitchen_daily_notes_legacy_org_year_date_key\s+on public\.kitchen_daily_notes \(org_id, year, date\) where event_id is null/i,
+    );
+    expect(migrationSql).toMatch(
+      /create unique index kitchen_daily_notes_event_date_key\s+on public\.kitchen_daily_notes \(org_id, event_id, date\) where event_id is not null/i,
     );
   });
 });

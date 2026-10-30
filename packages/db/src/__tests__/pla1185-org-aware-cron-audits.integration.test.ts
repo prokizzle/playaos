@@ -33,10 +33,11 @@ const ROLLBACK = "__pla1185_rollback__";
 const CAMP_A = "11851185-0000-4000-8000-00000000000a";
 const CAMP_B = "11851185-0000-4000-8000-00000000000b";
 
-// Camp A: one application with a confirmed future booking (healthy), one with
-// none, and one whose only booking is recorded under Camp B — which must not
-// count. Camp B: one application with none, one whose confirmed booking has
-// already ended, and one whose future booking is cancelled — all three count.
+// Camp A: one application with a confirmed future booking (healthy) and two
+// with none. Cross-camp bookings are rejected by the operational schema and
+// covered by the event integration suite. Camp B: one application with none,
+// one whose confirmed booking has already ended, and one whose future booking
+// is cancelled — all three count.
 // Failed webhooks for two providers across both camps, one outside the 6h
 // window, and one not failed.
 const SEED_SQL = `
@@ -73,8 +74,6 @@ const SEED_SQL = `
   VALUES
     ('11851185-0004-4000-8000-000000000001', '11851185-0003-4000-8000-000000000001', '11851185-0002-4000-8000-000000000001',
      'a1@pla1185.test', 'A One', 'UTC', now() + interval '1 day', now() + interval '1 day 30 minutes', 'confirmed', '${CAMP_A}'),
-    ('11851185-0004-4000-8000-000000000003', '11851185-0003-4000-8000-000000000001', '11851185-0002-4000-8000-000000000001',
-     'a3@pla1185.test', 'A Three', 'UTC', now() + interval '1 day', now() + interval '1 day 30 minutes', 'confirmed', '${CAMP_B}'),
     ('11851185-0004-4000-8000-000000000005', '11851185-0003-4000-8000-000000000002', '11851185-0002-4000-8000-000000000002',
      'b2@pla1185.test', 'B Two', 'UTC', now() - interval '2 days', now() - interval '2 days' + interval '30 minutes', 'confirmed', '${CAMP_B}'),
     ('11851185-0004-4000-8000-000000000006', '11851185-0003-4000-8000-000000000002', '11851185-0002-4000-8000-000000000002',

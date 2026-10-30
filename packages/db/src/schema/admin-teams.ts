@@ -12,6 +12,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
+import { events } from "./events";
 import { organizations } from "./organizations";
 import { profiles } from "./profiles";
 
@@ -24,6 +25,7 @@ export const adminTeams = pgTable(
   "admin_teams",
   {
     id: uuid().defaultRandom().primaryKey().notNull(),
+    eventId: uuid("event_id"),
     name: text().notNull(),
     year: integer().notNull(),
     description: text(),
@@ -39,6 +41,13 @@ export const adminTeams = pgTable(
       foreignColumns: [organizations.id],
       name: "admin_teams_org_id_organizations_id_fk",
     }),
+    foreignKey({
+      columns: [table.orgId, table.eventId],
+      foreignColumns: [events.orgId, events.id],
+      name: "admin_teams_event_same_org_fkey",
+    }),
+    unique("admin_teams_org_id_id_key").on(table.orgId, table.id),
+    unique("admin_teams_org_event_id_key").on(table.orgId, table.eventId, table.id),
     pgPolicy("admin_teams_select_org", {
       as: "permissive",
       for: "select",
@@ -71,6 +80,11 @@ export const adminTeamMembers = pgTable(
       columns: [table.teamId],
       foreignColumns: [adminTeams.id],
       name: "admin_team_members_team_id_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.orgId, table.teamId],
+      foreignColumns: [adminTeams.orgId, adminTeams.id],
+      name: "admin_team_members_team_same_org_fkey",
     }).onDelete("cascade"),
     foreignKey({
       columns: [table.userId],

@@ -5,7 +5,7 @@ import { commitments, memberCommitments } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 
 type CommitmentValue = number | boolean;
 type CommitmentDataType = "integer" | "boolean";
@@ -118,7 +118,13 @@ export async function saveMemberCommitments(
             year,
           })
           .onConflictDoUpdate({
-            target: [memberCommitments.memberId, memberCommitments.commitmentId, memberCommitments.year],
+            target: [
+              memberCommitments.orgId,
+              memberCommitments.memberId,
+              memberCommitments.commitmentId,
+              memberCommitments.year,
+            ],
+            targetWhere: isNull(memberCommitments.eventId),
             set: { value, updatedAt: new Date().toISOString() },
           });
       }

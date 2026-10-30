@@ -298,7 +298,8 @@ export interface OnboardingProgress {
   orgId: string;
   userId: string;
   itemId: string;
-  year: number;
+  eventId: string | null;
+  year: number | null;
   completed: boolean | null;
 }
 
@@ -456,7 +457,8 @@ export interface MemberCustomChecklistItem {
   categoryId: string;
   name: string;
   completed: boolean | null;
-  year: number;
+  eventId: string | null;
+  year: number | null;
 }
 
 export interface DuesStatus {

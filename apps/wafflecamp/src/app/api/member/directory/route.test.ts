@@ -373,7 +373,9 @@ describe("GET /api/member/directory", () => {
       { count: "exact" },
     );
     expect(profile.select).toHaveBeenCalledWith(
-      expect.stringContaining("shift_signups!shift_signups_user_id_fkey!inner(shifts!inner(shift_type_id, year))"),
+      expect.stringContaining(
+        "shift_signups!shift_signups_user_id_fkey!inner(shifts!shift_signups_shift_id_fkey!inner(shift_type_id, year))",
+      ),
       { count: "exact" },
     );
     expect(profile.eq).toHaveBeenCalledWith("shelter_assignments.shelter_id", id);

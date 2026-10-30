@@ -76,6 +76,7 @@ export const PROFILE_DELETE_NULLED_COLUMNS = [
   ["dues_payments", "paid_by_user_id"],
   ["dues_payments", "user_id"],
   ["payments", "user_id"],
+  ["shift_signups", "signed_up_by_user_id"],
   ["inventory_audit_logs", "audited_by"],
   ["inventory_items", "audited_by"],
   ["inventory_transactions", "performed_by"],

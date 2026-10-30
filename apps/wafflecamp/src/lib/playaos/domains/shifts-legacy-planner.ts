@@ -221,7 +221,7 @@ export async function getUnassignedMembers() {
     .from("shift_signups")
     .select(`
       user_id,
-      shift:shifts!inner(year)
+      shift:shifts!shift_signups_shift_id_fkey!inner(year)
     `)
     .eq("status", "confirmed")
     .eq("shift.year", year);
@@ -341,7 +341,7 @@ export async function fetchRosterWithQuotas(): Promise<{ roster?: RosterShelter[
       ),
       shift_signups!shift_signups_user_id_fkey(
         status,
-        shift:shifts!inner(
+        shift:shifts!shift_signups_shift_id_fkey!inner(
           year,
           shift_type:shift_types(name)
         )

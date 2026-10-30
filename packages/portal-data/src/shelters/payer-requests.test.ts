@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   insert: vi.fn(),
   remove: vi.fn(),
   upsert: vi.fn(),
+  conflictOptions: vi.fn(),
   email: vi.fn(),
 }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: { transaction: mocks.transaction } }));
@@ -57,7 +58,10 @@ beforeEach(() => {
       insertValues.push(values);
       return {
         onConflictDoNothing: () => ({ returning: () => Promise.resolve([{ id: "new" }]) }),
-        onConflictDoUpdate: () => Promise.resolve(),
+        onConflictDoUpdate: (options: unknown) => {
+          mocks.conflictOptions(options);
+          return Promise.resolve();
+        },
       };
     },
   }));
@@ -116,7 +120,7 @@ describe("pre-shelter payer requests", () => {
     expect(mocks.insert).not.toHaveBeenCalled();
   });
   it("validates every request is addressed to actor in same tenant/year", async () => {
-    selections = [[{ id: "shelter", ownerUserId: actor.userId, year: 2027 }], []];
+    selections = [[{ id: "shelter", ownerUserId: actor.userId, eventId: null, year: 2027 }], []];
     expect(
       await resolvePayerRequests({
         ...actor,
@@ -130,7 +134,7 @@ describe("pre-shelter payer requests", () => {
   });
   it("rejects capacity overflow before any decisions mutate", async () => {
     selections = [
-      [{ id: "shelter", ownerUserId: actor.userId, year: 2027, maxOccupants: 1 }],
+      [{ id: "shelter", ownerUserId: actor.userId, eventId: null, year: 2027, maxOccupants: 1 }],
       [{ id: "request", requesterId: "joiner" }],
       [{ userId: actor.userId }],
     ];
@@ -146,7 +150,7 @@ describe("pre-shelter payer requests", () => {
   });
   it("confirms approved requests and consumes rejected ones atomically", async () => {
     selections = [
-      [{ id: "shelter", ownerUserId: actor.userId, year: 2027, maxOccupants: 2 }],
+      [{ id: "shelter", ownerUserId: actor.userId, eventId: null, year: 2027, maxOccupants: 2 }],
       [
         { id: "yes", requesterId: "joiner" },
         { id: "no", requesterId: "declined" },
@@ -166,6 +170,7 @@ describe("pre-shelter payer requests", () => {
     expect(insertValues).toEqual([
       { orgId: actor.orgId, shelterId: "shelter", userId: "joiner", isOwner: false, status: "confirmed" },
     ]);
+    expect(mocks.conflictOptions).toHaveBeenCalledWith(expect.objectContaining({ targetWhere: expect.anything() }));
     expect(mocks.remove).toHaveBeenCalledTimes(2);
   });
 });

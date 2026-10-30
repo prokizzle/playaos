@@ -1,6 +1,6 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { feeAssignments, profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import {
   assertValidAssignmentTransition,
@@ -42,7 +42,7 @@ function invalid(message: string): never {
 }
 async function scopedShelter(orgId: string, id: string) {
   const shelter = await dbAdmin.query.shelters.findFirst({
-    where: and(eq(shelters.orgId, orgId), eq(shelters.id, id)),
+    where: and(isNull(shelters.eventId), eq(shelters.orgId, orgId), eq(shelters.id, id)),
   });
   if (!shelter) throw new OwnerShelterError("not_found", "Shelter not found");
   return shelter;
@@ -105,9 +105,15 @@ export async function applyAdminShelterOperation(
     const shelterId = "shelterId" in input ? input.shelterId : initial?.shelterId;
     if (!shelterId) throw new OwnerShelterError("not_found", "Shelter not found");
     // All admin moves lock the tenant's shelters in a stable order, preventing reciprocal move races.
-    const locked = await tx.select().from(shelters).where(eq(shelters.orgId, orgId)).orderBy(shelters.id).for("update");
+    const locked = await tx
+      .select()
+      .from(shelters)
+      .where(and(isNull(shelters.eventId), eq(shelters.orgId, orgId)))
+      .orderBy(shelters.id)
+      .for("update");
     const shelter = locked.find((row) => row.id === shelterId);
     if (!shelter) throw new OwnerShelterError("not_found", "Shelter not found");
+    if (shelter.year === null) invalid("Event-scoped shelters require event-specific operations");
     if (input.action === "placement") {
       if ((input.mapX === null) !== (input.mapY === null)) invalid("Both map coordinates must be supplied or cleared");
       if (input.mapX !== null && input.mapY !== null) {

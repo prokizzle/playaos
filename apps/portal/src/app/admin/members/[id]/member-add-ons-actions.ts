@@ -7,7 +7,7 @@ import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 
 // Member add-on attestation is a finance-scoped operation: it changes whether a
 // member counts as having purchased a tier-eligibility-gating add-on. Server
@@ -75,7 +75,8 @@ export async function setMemberAddOnAttestation(
           refundedAt: newStatus === "refunded" ? sql`NOW()` : null,
         })
         .onConflictDoUpdate({
-          target: [memberAddOns.memberId, memberAddOns.addOnId, memberAddOns.year],
+          target: [memberAddOns.orgId, memberAddOns.memberId, memberAddOns.addOnId, memberAddOns.year],
+          targetWhere: isNull(memberAddOns.eventId),
           set: {
             status: newStatus,
             source: "admin_attestation",

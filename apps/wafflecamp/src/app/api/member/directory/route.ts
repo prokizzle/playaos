@@ -140,7 +140,8 @@ export async function GET(request: NextRequest) {
 
     if (shelterId) selectFields += ", shelter_assignments!shelter_assignments_user_id_fkey!inner(shelter_id)";
     if (shiftTypeId)
-      selectFields += ", shift_signups!shift_signups_user_id_fkey!inner(shifts!inner(shift_type_id, year))";
+      selectFields +=
+        ", shift_signups!shift_signups_user_id_fkey!inner(shifts!shift_signups_shift_id_fkey!inner(shift_type_id, year))";
 
     let query = supabase
       .from("profiles")

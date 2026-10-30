@@ -5,6 +5,7 @@ import { dbAdmin } from "@playa-os/db/client";
 import { bikeRentals, bikeTypes, documentSignatures, documents } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
+import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, NotFoundError } from "@playa-os/portal-infra/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
@@ -14,6 +15,7 @@ export async function reserveBike(bikeTypeId: string) {
   return withErrorHandling(
     async () => {
       const { orgId, userId } = await requireOrgContext();
+      const year = await getActiveCampYear(orgId);
 
       // Get bike type details for deposit amount
       const bikeType = await dbAdmin.query.bikeTypes.findFirst({
@@ -29,7 +31,7 @@ export async function reserveBike(bikeTypeId: string) {
       const existingRental = await dbAdmin.query.bikeRentals.findFirst({
         where: and(
           eq(bikeRentals.memberId, userId),
-          eq(bikeRentals.year, new Date().getFullYear()),
+          eq(bikeRentals.year, year),
           notInArray(bikeRentals.status, ["returned", "cancelled"]),
           eq(bikeRentals.orgId, orgId),
         ),
@@ -71,7 +73,7 @@ export async function reserveBike(bikeTypeId: string) {
       await dbAdmin.insert(bikeRentals).values({
         memberId: userId,
         typeId: bikeTypeId,
-        year: new Date().getFullYear(),
+        year,
         status: waiverSigned ? "pending_payment" : "pending_waiver",
         depositAmount: bikeType.depositAmount,
         waiverSignedAt: waiverSigned ? new Date().toISOString() : null,

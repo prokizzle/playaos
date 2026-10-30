@@ -21,6 +21,7 @@ const { errorHandler } = await import("../../../middleware/error-handler");
 tasksRouter.onError(errorHandler);
 
 const ORG = "11111111-1111-4111-8111-111111111111";
+const EVENT_ID = "44444444-4444-4444-8444-444444444444";
 const TASK_ID = "33333333-3333-4333-8333-333333333333";
 const AUTH_HEADER = { Authorization: "Bearer pk_live_test" };
 
@@ -28,6 +29,7 @@ function taskRow(overrides: Record<string, unknown> = {}) {
   return {
     id: TASK_ID,
     orgId: ORG,
+    eventId: null,
     title: "Build shade structure",
     description: null,
     phase: "build_week",
@@ -75,6 +77,15 @@ describe("GET /tasks", () => {
     const res = await tasksRouter.request("/tasks", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
     expect(listTasksMock).not.toHaveBeenCalled();
+  });
+
+  it("serializes event tasks without inventing an annual year", async () => {
+    listTasksMock.mockResolvedValueOnce([taskRow({ eventId: EVENT_ID, year: null })]);
+    const res = await tasksRouter.request(`/tasks?eventId=${EVENT_ID}`, { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { data: Array<{ eventId: string | null; year: number | null }> };
+    expect(body.data[0]).toMatchObject({ eventId: EVENT_ID, year: null });
+    expect(listTasksMock).toHaveBeenCalledWith(ORG, expect.objectContaining({ eventId: EVENT_ID }));
   });
 });
 

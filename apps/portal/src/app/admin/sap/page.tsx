@@ -3,7 +3,7 @@ import { memberCampYears, profiles, sapAllocations, sapAssignments, sapDayAlloca
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { Button, Card } from "@playaos/ui-kit";
-import { and, asc, eq, inArray, isNotNull, or } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import {
@@ -19,6 +19,12 @@ import { SapArrivalGrid, type SapGridMember } from "./sap-arrival-grid";
 import { SapAssignmentForm } from "./sap-assignment-form";
 import { SapAssignmentsTable } from "./sap-assignments-table";
 import { SapDayAllocations } from "./sap-day-allocations";
+
+function requireLegacyYear(year: number | null): number {
+  if (year === null) throw new Error("Legacy SAP record is missing its year");
+  return year;
+}
+
 export default async function AdminSapPage() {
   // V2: admin entry-gate (was requireOrgContext).
   const { orgId } = await requireAdminContext();
@@ -38,7 +44,7 @@ export default async function AdminSapPage() {
   const currentYear = activeYear.year;
 
   const allocation = await dbAdmin.query.sapAllocations.findFirst({
-    where: and(eq(sapAllocations.year, currentYear), eq(sapAllocations.orgId, orgId)),
+    where: and(isNull(sapAllocations.eventId), eq(sapAllocations.year, currentYear), eq(sapAllocations.orgId, orgId)),
   });
 
   const rawDayAllocations = await dbAdmin
@@ -50,12 +56,18 @@ export default async function AdminSapPage() {
       notes: sapDayAllocations.notes,
     })
     .from(sapDayAllocations)
-    .where(and(eq(sapDayAllocations.year, currentYear), eq(sapDayAllocations.orgId, orgId)))
+    .where(
+      and(
+        isNull(sapDayAllocations.eventId),
+        eq(sapDayAllocations.year, currentYear),
+        eq(sapDayAllocations.orgId, orgId),
+      ),
+    )
     .orderBy(asc(sapDayAllocations.accessDate));
 
   const dayAllocations = rawDayAllocations.map((da) => ({
     id: da.id,
-    year: da.year,
+    year: requireLegacyYear(da.year),
     access_date: da.accessDate,
     slots_available: da.slotsAvailable,
     notes: da.notes,
@@ -80,13 +92,13 @@ export default async function AdminSapPage() {
     })
     .from(sapAssignments)
     .leftJoin(sapProfileAlias, and(eq(sapAssignments.userId, sapProfileAlias.id), eq(sapProfileAlias.orgId, orgId)))
-    .where(and(eq(sapAssignments.year, currentYear), eq(sapAssignments.orgId, orgId)))
+    .where(and(isNull(sapAssignments.eventId), eq(sapAssignments.year, currentYear), eq(sapAssignments.orgId, orgId)))
     .orderBy(asc(sapAssignments.createdAt));
 
   const rawAssignmentsCast = rawAssignments.map((a) => ({
     id: a.id,
     user_id: a.userId,
-    year: a.year,
+    year: requireLegacyYear(a.year),
     vehicle_description: a.vehicleDescription,
     license_plate: a.licensePlate,
     arrival_date: a.arrivalDate,

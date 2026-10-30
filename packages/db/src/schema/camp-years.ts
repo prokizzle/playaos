@@ -18,6 +18,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { ticketStatus, transportMode, vehiclePassStatus } from "./enums";
+import { events } from "./events";
 import { organizations } from "./organizations";
 import { profiles } from "./profiles";
 
@@ -175,6 +176,7 @@ export const importantDates = pgTable(
   "important_dates",
   {
     id: uuid().defaultRandom().primaryKey().notNull(),
+    eventId: uuid("event_id"),
     title: text().notNull(),
     slug: text(),
     isSystem: boolean("is_system").default(false),
@@ -193,10 +195,16 @@ export const importantDates = pgTable(
     index("idx_important_dates_date").using("btree", table.date.asc().nullsLast().op("date_ops")),
     index("idx_important_dates_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
     index("idx_important_dates_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
+    index("important_dates_org_event_idx").on(table.orgId, table.eventId).where(sql`${table.eventId} IS NOT NULL`),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
       name: "important_dates_org_id_organizations_id_fk",
+    }),
+    foreignKey({
+      columns: [table.orgId, table.eventId],
+      foreignColumns: [events.orgId, events.id],
+      name: "important_dates_event_same_org_fkey",
     }),
     pgPolicy("important_dates_select_org", {
       as: "permissive",

@@ -21,7 +21,7 @@ import {
 } from "@playa-os/portal-data/contracts";
 import { checkPlanLimit, PlanLimitError, type Tx } from "@playa-os/portal-data/gates/plan-limits";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import { getOrgName } from "../config/org-branding";
 import { getOrgBrandingExtras } from "../config/org-branding-extras";
@@ -416,7 +416,13 @@ async function seedMemberCommitmentsFromApplication(
         year: input.year,
       })
       .onConflictDoUpdate({
-        target: [memberCommitments.memberId, memberCommitments.commitmentId, memberCommitments.year],
+        target: [
+          memberCommitments.orgId,
+          memberCommitments.memberId,
+          memberCommitments.commitmentId,
+          memberCommitments.year,
+        ],
+        targetWhere: isNull(memberCommitments.eventId),
         set: { value, updatedAt: new Date().toISOString() },
       });
   }
