@@ -27,7 +27,14 @@ export {
   migrationIdMap,
 } from "./bm-sync";
 export { campSettings, campYears, importantDates, memberCampYears } from "./camp-years";
-export { checklistCategories, checklistItems, memberChecklistProgress, memberCustomChecklistItems } from "./checklists";
+export {
+  checklistCategories,
+  checklistItems,
+  eventRequirementCompletions,
+  eventRequirements,
+  memberChecklistProgress,
+  memberCustomChecklistItems,
+} from "./checklists";
 export { addOns, commitments, memberAddOns, memberCommitments } from "./commitments";
 export { communities } from "./communities";
 export { documentReminders, documentSignatures, documents, waiverTemplates } from "./documents";

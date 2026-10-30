@@ -75,6 +75,7 @@ export const PROFILE_DELETE_NULLED_COLUMNS = [
   ["bike_rentals", "returned_to"],
   ["dues_payments", "paid_by_user_id"],
   ["dues_payments", "user_id"],
+  ["event_requirement_completions", "completed_by_profile_id"],
   ["payments", "user_id"],
   ["shift_signups", "signed_up_by_user_id"],
   ["inventory_audit_logs", "audited_by"],

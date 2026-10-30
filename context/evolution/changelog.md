@@ -4,6 +4,14 @@
 
 - Event mappings can retain a tenant-scoped candidate event while lifecycle evidence remains unresolved, allowing corrected legacy rows to reconcile canonical fields without clearing the cutover blocker. Excluded rows still carry no target reference. Regression coverage exercises corrected work-weekend attributes and active-to-finalized camp-year lifecycle updates.
 
+## 2026-10-30 — Event-specific preparation requirements
+
+- Added canonical event requirement snapshots sourced from reusable organization checklist items. Snapshot content and template version belong to the event; completion evidence belongs to the exact event participation and records actor/time/version.
+- Added composite tenant/event/participant constraints and participant/admin read-only RLS; browser writes remain revoked for authorized server-domain operations.
+- Added an isolated runtime regression for same-year event separation, cross-event completion rejection, participant visibility, admin visibility and direct-write denial. The isolated runtime suites passed (324 DB + 8 portal-data tests).
+- The event registration/requirement editor and demo fixture seeder remain follow-up consumers.
+- See [ADR-128](../../docs/decisions/128-canonical-organization-events-and-participation.md), [event intent](../intent/feature-event-operations.md), and [decision index](../decisions/065-canonical-event-operations.md).
+
 ## 2026-10-30 — Event capability defaults and scholarship enforcement
 
 - Added event capability resolution from organization preset defaults, explicit organization feature limits, and event preset/overrides. Organization disables are authoritative; organizations without preset data preserve legacy allow defaults.
@@ -3721,3 +3729,9 @@ Successful OAuth verifier checks now use breadcrumbs; absent-verifier warnings s
 - The runner is transaction-scoped, rollback-only by default, rejects source drift, links rollover events after event creation, and keeps same-year work weekends distinct from camp events.
 - A synthetic isolated Supabase rehearsal verifies rollover provenance, source details and payment evidence, dry-run rollback, idempotent reruns and source-drift conflicts. Unresolved source rows can be corrected and re-evaluated while mapped-row drift stays protected. Deleted-account RSVP details are scrubbed while payment evidence remains, tombstoned participation is explicitly excluded, and self-rollovers become blockers. Production preflight, blocker resolution, consumer cutover and demo remain.
 - Review follow-up scopes application decisions to annual/matching-event records, preserves vehicle-pass facts, compares dates chronologically, avoids invalid generated slugs, and ensures profile deletion scrubs canonical participation logistics and typed personal details. The populated fixture is explicitly opted into only for isolated local databases.
+
+## 2026-10-30 — Event requirement lifecycle and deletion review follow-up
+
+- Participant requirement reads now require a published or archived event; draft snapshots remain admin-only through a narrow RLS-safe lifecycle predicate.
+- Profile deletion clears only the completion actor while retaining completion evidence, including deletion paths outside the account-cleanup helper. The completion contract accepts a null actor.
+- Regression coverage verifies draft participant visibility, actor deletion, admin RLS execution and stable UUID ordering. Drizzle event relations now name the completion-event join explicitly.

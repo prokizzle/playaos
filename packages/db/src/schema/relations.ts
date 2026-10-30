@@ -42,6 +42,8 @@ import {
   eventParticipationRoles,
   eventParticipations,
   eventPhases,
+  eventRequirementCompletions,
+  eventRequirements,
   events,
   exchangeCodes,
   feeAssignments,
@@ -238,6 +240,9 @@ export const exchangeCodesRelations = relations(exchangeCodes, ({ one }) => ({
 
 export const profilesRelations = relations(profiles, ({ one, many }) => ({
   eventParticipations: many(eventParticipations),
+  eventRequirementCompletionsCompletedBy: many(eventRequirementCompletions, {
+    relationName: "event_requirement_completions_completed_by",
+  }),
   exchangeCodes: many(exchangeCodes),
   securityEvents: many(securityEvents),
   refreshTokens: many(refreshTokens),
@@ -774,6 +779,48 @@ export const checklistItemsRelations = relations(checklistItems, ({ one, many })
     references: [organizations.id],
   }),
   memberChecklistProgresses: many(memberChecklistProgress),
+  eventRequirements: many(eventRequirements),
+}));
+
+export const eventRequirementsRelations = relations(eventRequirements, ({ one, many }) => ({
+  event: one(events, {
+    fields: [eventRequirements.orgId, eventRequirements.eventId],
+    references: [events.orgId, events.id],
+  }),
+  templateItem: one(checklistItems, {
+    fields: [eventRequirements.orgId, eventRequirements.templateItemId],
+    references: [checklistItems.orgId, checklistItems.id],
+  }),
+  completions: many(eventRequirementCompletions),
+}));
+
+export const eventRequirementCompletionsRelations = relations(eventRequirementCompletions, ({ one }) => ({
+  event: one(events, {
+    fields: [eventRequirementCompletions.orgId, eventRequirementCompletions.eventId],
+    references: [events.orgId, events.id],
+    relationName: "event_requirement_completions_event",
+  }),
+  requirement: one(eventRequirements, {
+    fields: [
+      eventRequirementCompletions.orgId,
+      eventRequirementCompletions.eventId,
+      eventRequirementCompletions.requirementId,
+    ],
+    references: [eventRequirements.orgId, eventRequirements.eventId, eventRequirements.id],
+  }),
+  participation: one(eventParticipations, {
+    fields: [
+      eventRequirementCompletions.orgId,
+      eventRequirementCompletions.eventId,
+      eventRequirementCompletions.profileId,
+    ],
+    references: [eventParticipations.orgId, eventParticipations.eventId, eventParticipations.profileId],
+  }),
+  completedBy: one(profiles, {
+    fields: [eventRequirementCompletions.orgId, eventRequirementCompletions.completedByProfileId],
+    references: [profiles.orgId, profiles.id],
+    relationName: "event_requirement_completions_completed_by",
+  }),
 }));
 
 export const deviceTokensRelations = relations(deviceTokens, ({ one }) => ({
@@ -1782,6 +1829,10 @@ export const rateLimitsRelations = relations(rateLimits, ({ one }) => ({
 export const eventsRelations = relations(events, ({ one, many }) => ({
   organization: one(organizations, { fields: [events.orgId], references: [organizations.id] }),
   applications: many(applications),
+  eventRequirements: many(eventRequirements),
+  eventRequirementCompletions: many(eventRequirementCompletions, {
+    relationName: "event_requirement_completions_event",
+  }),
   discountCodeEvents: many(discountCodeEvents),
   duesCollections: many(duesCollections),
   duesPayments: many(duesPayments),
