@@ -142,8 +142,8 @@ const REALTIME_TABLES: RealtimeTable[] = [
     visibility: "admin-or-owner",
     seed: (orgId, owner, ctx) =>
       one(sql`
-        INSERT INTO dues_payments (org_id, payment_id, user_id, description, price, total)
-        VALUES (${orgId}, ${ctx.paymentId}, ${owner}, 'Camp dues', 100, 100)
+        INSERT INTO dues_payments (org_id, payment_id, user_id, year, description, price, total)
+        VALUES (${orgId}, ${ctx.paymentId}, ${owner}, 2026, 'Camp dues', 100, 100)
         RETURNING id
       `),
   },

@@ -12,12 +12,13 @@ function query(rows: unknown[]) {
   const c = {
     from: vi.fn(),
     leftJoin: vi.fn(),
+    innerJoin: vi.fn(),
     where: vi.fn(),
     orderBy: vi.fn(),
     // biome-ignore lint/suspicious/noThenProperty: Drizzle query is thenable
     then: (resolve: (rows: unknown[]) => void) => resolve(rows),
   };
-  for (const fn of [c.from, c.leftJoin, c.where, c.orderBy]) fn.mockReturnValue(c);
+  for (const fn of [c.from, c.leftJoin, c.innerJoin, c.where, c.orderBy]) fn.mockReturnValue(c);
   return c;
 }
 beforeEach(() => {
@@ -64,4 +65,20 @@ it("excludes scholarship holders by source user ID and preserves degraded paymen
   expect(result.availableMembers).toEqual([{ id: "other" }]);
   expect(result.paymentLookupErrorMessage).toBe("Payments unavailable");
   expect(m.paid).toHaveBeenCalledWith(expect.anything(), ["member"], "org");
+});
+
+it("filters event scholarships and applied event discounts by event identity", async () => {
+  const scholarshipRows = query([{ id: "event-scholarship", userId: "member", status: "assigned", profile: null }]);
+  const members = query([{ id: "member" }]);
+  const discounts = query([]);
+  m.select.mockReturnValueOnce(scholarshipRows).mockReturnValueOnce(members).mockReturnValueOnce(discounts);
+  const result = await getAdminScholarshipsPage("org", undefined, "event-1");
+  const dialect = new PgDialect();
+  expect(result.scholarships).toHaveLength(1);
+  expect(dialect.sqlToQuery(scholarshipRows.where.mock.calls[0][0]).params).toContain("event-1");
+  expect(dialect.sqlToQuery(discounts.where.mock.calls[0][0]).params).toContain("event-1");
+  expect(members.innerJoin).toHaveBeenCalled();
+  expect(dialect.sqlToQuery(members.innerJoin.mock.calls[0][1]).params).toEqual(
+    expect.arrayContaining(["org", "event-1"]),
+  );
 });

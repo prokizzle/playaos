@@ -2,7 +2,7 @@ import "server-only";
 
 import { dbAdmin } from "@playa-os/db/client";
 import { givebutterWidgets } from "@playa-os/db/schema";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 
 import { getDuesTiers } from "@/lib/dues-tiers";
 
@@ -18,7 +18,9 @@ export async function loadWidgetSettings(orgId: string, year: number): Promise<W
     dbAdmin
       .select()
       .from(givebutterWidgets)
-      .where(and(eq(givebutterWidgets.year, year), eq(givebutterWidgets.orgId, orgId)))
+      .where(
+        and(eq(givebutterWidgets.year, year), eq(givebutterWidgets.orgId, orgId), isNull(givebutterWidgets.eventId)),
+      )
       .orderBy(asc(givebutterWidgets.category), asc(givebutterWidgets.tierKey)),
     getDuesTiers(year, orgId),
   ]);
@@ -30,7 +32,7 @@ export async function loadWidgetSettings(orgId: string, year: number): Promise<W
     widget_id: w.widgetId,
     label: w.label,
     is_active: w.isActive,
-    year: w.year,
+    year: w.year ?? year,
   }));
 
   return buildWidgetSections(widgets, buildDuesTierOptions(duesTiers));

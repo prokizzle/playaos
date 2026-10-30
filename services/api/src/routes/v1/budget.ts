@@ -24,13 +24,14 @@ const BudgetItemSchema = z
   .object({
     id: z.string(),
     orgId: z.string(),
+    eventId: z.string().nullable(),
     category: z.enum(BUDGET_CATEGORIES),
     description: z.string(),
     estimatedAmount: z.string(),
     actualAmount: z.string().nullable(),
     vendorId: z.string().nullable(),
     notes: z.string().nullable(),
-    year: z.number().int(),
+    year: z.number().int().nullable(),
   })
   .openapi("BudgetItem");
 
@@ -50,6 +51,7 @@ const listRoute = createRoute({
   request: {
     query: z.object({
       category: z.enum(BUDGET_CATEGORIES).optional().openapi({ description: "Filter by category" }),
+      eventId: z.string().uuid().optional().openapi({ description: "Filter by event" }),
       year: z.coerce.number().int().optional().openapi({ description: "Filter by year" }),
       ...paginationQuery,
     }),
@@ -91,6 +93,7 @@ function serializeBudgetItem(row: NonNullable<Awaited<ReturnType<typeof getBudge
   return {
     id: row.id,
     orgId: row.orgId,
+    eventId: row.eventId,
     category: row.category,
     description: row.description,
     estimatedAmount: row.estimatedAmount,
@@ -103,9 +106,9 @@ function serializeBudgetItem(row: NonNullable<Awaited<ReturnType<typeof getBudge
 
 budgetRouter.openapi(listRoute, async (c) => {
   const { orgId } = requireApiScope(c, "budget:read");
-  const { category, year, limit, cursor } = c.req.valid("query");
+  const { category, year, eventId, limit, cursor } = c.req.valid("query");
   const offset = decodeCursor(cursor);
-  const rows = await listBudgetItems(orgId, { category, year, limit: limit + 1, offset });
+  const rows = await listBudgetItems(orgId, { category, year, eventId, limit: limit + 1, offset });
   const page = paginate(rows, limit, offset);
   return c.json({ data: page.data.map(serializeBudgetItem), nextCursor: page.nextCursor }, 200);
 });

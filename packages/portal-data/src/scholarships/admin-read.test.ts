@@ -1,3 +1,4 @@
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const m = vi.hoisted(() => ({
@@ -83,6 +84,13 @@ describe("getScholarshipStats", () => {
       usedAmount: 35.5,
     });
     expect(m.activeYear).toHaveBeenCalledWith("org-1");
+  });
+
+  it("filters event scholarships by event id", async () => {
+    const c = chain([]);
+    m.select.mockReturnValue(c);
+    await getScholarshipStats("org-1", undefined, "event-1");
+    expect(new PgDialect().sqlToQuery(c.where.mock.calls[0][0]).params).toContain("event-1");
   });
 
   it("uses an explicit year without consulting the active year", async () => {

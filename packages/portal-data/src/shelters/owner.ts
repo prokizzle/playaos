@@ -114,7 +114,8 @@ export async function assignShelterAddon(tx: Tx, actor: Actor, type: ShelterType
     .insert(feeAssignments)
     .values({ orgId: actor.orgId, userId: actor.userId, year, feeTierId: tier.id, feeType: "addon" })
     .onConflictDoUpdate({
-      target: [feeAssignments.userId, feeAssignments.year, feeAssignments.feeType],
+      target: [feeAssignments.orgId, feeAssignments.userId, feeAssignments.year, feeAssignments.feeType],
+      targetWhere: isNull(feeAssignments.eventId),
       set: { feeTierId: tier.id, assignedAt: new Date().toISOString() },
       setWhere: eq(feeAssignments.orgId, actor.orgId),
     });

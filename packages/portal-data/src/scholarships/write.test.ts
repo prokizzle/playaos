@@ -20,7 +20,7 @@ vi.mock("../services/scholarship-sync", () => ({
   syncDiscountCodeUsage: mockSyncUsage,
 }));
 
-import { discountCodes } from "@playa-os/db/schema";
+import { discountCodeEvents, discountCodes, scholarships } from "@playa-os/db/schema";
 
 import { hasSucceededPayment } from "../payments/succeeded-payments";
 import { createScholarship, deleteScholarship, updateScholarshipStatus } from "./write";
@@ -40,11 +40,20 @@ const SCHOLARSHIP_ROW = {
 };
 
 const mockDeleteWhere = vi.fn();
+const mockInsertValues = vi.fn();
 
 function makeDb(
-  existing: { id: string; userId: string; year: number; discountCodeId: string | null; status: string } | null = {
+  existing: {
+    id: string;
+    userId: string;
+    eventId?: string | null;
+    year: number | null;
+    discountCodeId: string | null;
+    status: string;
+  } | null = {
     id: "s1",
     userId: "u1",
+    eventId: null,
     year: 2026,
     discountCodeId: "dc1",
     status: "assigned",
@@ -59,9 +68,10 @@ function makeDb(
       from: () => ({ where: () => ({ for: () => ({ limit: () => Promise.resolve(existing ? [existing] : []) }) }) }),
     }),
     insert: (table: unknown) => ({
-      values: () => ({
-        returning: () => Promise.resolve(table === discountCodes ? [{ id: "dc1" }] : [SCHOLARSHIP_ROW]),
-      }),
+      values: (values: unknown) => {
+        mockInsertValues(table, values);
+        return { returning: () => Promise.resolve(table === discountCodes ? [{ id: "dc1" }] : [SCHOLARSHIP_ROW]) };
+      },
     }),
     update: () => ({ set: () => ({ where: () => ({ returning: () => Promise.resolve([SCHOLARSHIP_ROW]) }) }) }),
     delete: () => ({ where: mockDeleteWhere }),
@@ -90,6 +100,27 @@ describe("createScholarship", () => {
     expect(res.ok).toBe(true);
     if (res.ok) expect(res.value.promoCode).toBe("CAMP50");
     expect(mockSyncGivebutter).toHaveBeenCalledWith("dc1", ORG);
+  });
+
+  it("creates an event scholarship without a year and explicitly enables its code for that event", async () => {
+    const res = await createScholarship({
+      db: makeDb(),
+      orgId: ORG,
+      data: { userId: "u1", promoCode: "event50", discountAmount: 50, eventId: "event-1" },
+    });
+    expect(res.ok).toBe(true);
+    expect(mockGetActiveYear).not.toHaveBeenCalled();
+    expect(mockInsertValues).toHaveBeenCalledWith(discountCodes, expect.objectContaining({ year: null }));
+    expect(mockInsertValues).toHaveBeenCalledWith(discountCodeEvents, {
+      orgId: ORG,
+      discountCodeId: "dc1",
+      eventId: "event-1",
+    });
+    expect(mockInsertValues).toHaveBeenCalledWith(
+      scholarships,
+      expect.objectContaining({ year: null, eventId: "event-1" }),
+    );
+    expect(mockSyncGivebutter).not.toHaveBeenCalled();
   });
 
   it("conflicts on a duplicate promo code", async () => {
@@ -144,7 +175,37 @@ describe("updateScholarshipStatus", () => {
   it("moves to used and syncs usage", async () => {
     const res = await updateScholarshipStatus({ db: makeDb(), orgId: ORG, scholarshipId: "s1", status: "used" });
     expect(res.ok).toBe(true);
-    expect(mockSyncUsage).toHaveBeenCalledWith("dc1", "u1", 2026, ORG, expect.anything());
+    expect(mockSyncUsage).toHaveBeenCalledWith("dc1", "u1", 2026, ORG, expect.anything(), null);
+  });
+
+  it("reactivates an expired event scholarship locally without provider sync", async () => {
+    const res = await updateScholarshipStatus({
+      db: makeDb({
+        id: "s1",
+        userId: "u1",
+        eventId: "event-1",
+        year: null,
+        discountCodeId: "dc1",
+        status: "expired",
+      }),
+      orgId: ORG,
+      scholarshipId: "s1",
+      status: "assigned",
+    });
+    expect(res.ok).toBe(true);
+    expect(mockReactivate).toHaveBeenCalledWith("dc1", ORG, expect.anything(), "event-1");
+    expect(mockSyncGivebutter).not.toHaveBeenCalled();
+  });
+
+  it("records event scholarship use without inventing a year", async () => {
+    const res = await updateScholarshipStatus({
+      db: makeDb({ id: "s1", userId: "u1", eventId: "event-1", year: null, discountCodeId: "dc1", status: "assigned" }),
+      orgId: ORG,
+      scholarshipId: "s1",
+      status: "used",
+    });
+    expect(res.ok).toBe(true);
+    expect(mockSyncUsage).toHaveBeenCalledWith("dc1", "u1", null, ORG, expect.anything(), "event-1");
   });
 
   it("rejects an invalid transition", async () => {
@@ -206,7 +267,7 @@ describe("updateScholarshipStatus", () => {
       status: "assigned",
     });
     expect(res.ok).toBe(true);
-    expect(mockReactivate).toHaveBeenCalledWith("dc1", ORG, expect.anything());
+    expect(mockReactivate).toHaveBeenCalledWith("dc1", ORG, expect.anything(), undefined);
   });
 
   it("returns internal when a side effect throws so the status write rolls back (PLA-1280)", async () => {

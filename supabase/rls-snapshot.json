@@ -744,6 +744,23 @@
       ]
     },
     {
+      "table": "discount_code_events",
+      "rls_enabled": true,
+      "realtime_published": false,
+      "policies": [
+        {
+          "name": "discount_code_events_select_org",
+          "cmd": "SELECT",
+          "permissive": "PERMISSIVE",
+          "roles": [
+            "authenticated"
+          ],
+          "using": "(cardinality(current_profile_ids_in_org(org_id)) > 0)",
+          "with_check": null
+        }
+      ]
+    },
+    {
       "table": "discount_codes",
       "rls_enabled": true,
       "realtime_published": false,

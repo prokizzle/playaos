@@ -81,4 +81,5 @@ jobs:
             --exclude-path supabase/migrations/20260813223000_pla679_crowded_chapter_id_unique.sql \
             --exclude-path supabase/migrations/20260814142200_pla1060_email_logs_provider_message_id.sql \
             --exclude-path supabase/migrations/20261029201851_canonical_event_participation_and_camp_details.sql \
+            --exclude-path supabase/migrations/20261030150000_scope_financial_records_to_events.sql \
             "${files[@]}"

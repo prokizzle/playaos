@@ -6,6 +6,8 @@ import { scholarships } from "../schema/payments";
 type ScholarshipFilters = {
   /** Filter by camp year. */
   year?: number;
+  /** Filter by event. */
+  eventId?: string;
   /** Filter by scholarship status. */
   status?: (typeof scholarships.$inferSelect)["status"];
   /** Filter to a single member. */
@@ -21,6 +23,7 @@ export async function listScholarships(orgId: string, filters: ScholarshipFilter
   const conditions: SQL[] = [eq(scholarships.orgId, orgId)];
 
   if (filters.year !== undefined) conditions.push(eq(scholarships.year, filters.year));
+  if (filters.eventId !== undefined) conditions.push(eq(scholarships.eventId, filters.eventId));
   if (filters.status !== undefined) conditions.push(eq(scholarships.status, filters.status));
   if (filters.userId !== undefined) conditions.push(eq(scholarships.userId, filters.userId));
 

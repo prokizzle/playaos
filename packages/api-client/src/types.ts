@@ -1566,7 +1566,8 @@ export interface Scholarship {
   id: string;
   orgId: string;
   userId: string;
-  year: number;
+  eventId: string | null;
+  year: number | null;
   promoCode: string;
   discountAmount: string;
   reason: string | null;
@@ -1582,6 +1583,7 @@ export interface CreateScholarshipInput {
   discountAmount: number;
   reason?: string;
   year?: number;
+  eventId?: string;
 }
 
 export type TicketStatus = "have_ticket" | "need_ticket" | "step_enrolled" | "low_income_approved";
@@ -2327,11 +2329,12 @@ export interface AdminScholarshipsPage {
   scholarships: {
     id: string;
     userId: string;
+    eventId: string | null;
     promoCode: string;
     discountAmount: string;
     reason: string | null;
     status: ScholarshipStatus;
-    year: number;
+    year: number | null;
     usedAt: string | null;
     createdAt: string | null;
     profile: { id: string; name: string | null; email: string | null } | null;

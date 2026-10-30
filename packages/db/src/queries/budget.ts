@@ -8,6 +8,8 @@ type BudgetItemFilters = {
   category?: (typeof budgetItems.$inferSelect)["category"];
   /** Filter to a specific year. */
   year?: number;
+  /** Filter to a specific event. */
+  eventId?: string;
   /** Max rows to return (pagination). */
   limit?: number;
   /** Rows to skip (pagination). */
@@ -20,6 +22,7 @@ export async function listBudgetItems(orgId: string, filters: BudgetItemFilters 
 
   if (filters.category !== undefined) conditions.push(eq(budgetItems.category, filters.category));
   if (filters.year !== undefined) conditions.push(eq(budgetItems.year, filters.year));
+  if (filters.eventId !== undefined) conditions.push(eq(budgetItems.eventId, filters.eventId));
 
   return dbAdmin.query.budgetItems.findMany({
     where: and(...conditions),

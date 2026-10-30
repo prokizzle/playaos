@@ -12,7 +12,7 @@ import {
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 
 import type { ServiceType } from "./types";
 
@@ -285,7 +285,8 @@ export async function upsertVendorQuote(formData: FormData) {
           orgId,
         })
         .onConflictDoUpdate({
-          target: [vendorQuotes.vendorId, vendorQuotes.year],
+          target: [vendorQuotes.orgId, vendorQuotes.vendorId, vendorQuotes.year],
+          targetWhere: isNull(vendorQuotes.eventId),
           set: {
             quoteAmount: parseOptionalAmount(quoteAmount),
             priorYearAmount: parseOptionalAmount(priorYearAmount),

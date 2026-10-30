@@ -11,7 +11,7 @@ import {
 } from "@playa-os/portal-data/contracts";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 
 export async function upsertWidget(formData: FormData) {
   return withErrorHandling(
@@ -48,6 +48,7 @@ export async function upsertWidget(formData: FormData) {
             givebutterWidgets.tierKey,
             givebutterWidgets.year,
           ],
+          targetWhere: isNull(givebutterWidgets.eventId),
           set: {
             widgetId,
             label,
