@@ -1062,6 +1062,24 @@
       ]
     },
     {
+      "table": "event_migration_mappings",
+      "rls_enabled": true,
+      "realtime_published": false,
+      "policies": [
+        {
+          "name": "event_migration_mappings_deny_browser",
+          "cmd": "ALL",
+          "permissive": "PERMISSIVE",
+          "roles": [
+            "anon",
+            "authenticated"
+          ],
+          "using": "((current_org_id() IS NOT NULL) AND false)",
+          "with_check": "((current_org_id() IS NOT NULL) AND false)"
+        }
+      ]
+    },
+    {
       "table": "event_participation_roles",
       "rls_enabled": true,
       "realtime_published": false,
@@ -1480,6 +1498,23 @@
             "authenticated"
           ],
           "using": "(org_id = current_org_id())",
+          "with_check": null
+        }
+      ]
+    },
+    {
+      "table": "legacy_camp_year_details",
+      "rls_enabled": true,
+      "realtime_published": false,
+      "policies": [
+        {
+          "name": "legacy_camp_year_details_admin_select",
+          "cmd": "SELECT",
+          "permissive": "PERMISSIVE",
+          "roles": [
+            "authenticated"
+          ],
+          "using": "current_is_org_admin(org_id)",
           "with_check": null
         }
       ]
@@ -3118,6 +3153,40 @@
             "authenticated"
           ],
           "using": "(org_id = current_org_id())",
+          "with_check": null
+        }
+      ]
+    },
+    {
+      "table": "work_weekend_event_details",
+      "rls_enabled": true,
+      "realtime_published": false,
+      "policies": [
+        {
+          "name": "work_weekend_event_details_select_org_admin",
+          "cmd": "SELECT",
+          "permissive": "PERMISSIVE",
+          "roles": [
+            "authenticated"
+          ],
+          "using": "current_is_org_admin(org_id)",
+          "with_check": null
+        }
+      ]
+    },
+    {
+      "table": "work_weekend_participation_details",
+      "rls_enabled": true,
+      "realtime_published": false,
+      "policies": [
+        {
+          "name": "work_weekend_participation_details_select_self_or_admin",
+          "cmd": "SELECT",
+          "permissive": "PERMISSIVE",
+          "roles": [
+            "authenticated"
+          ],
+          "using": "((EXISTS ( SELECT 1\n   FROM event_participations p\n  WHERE ((p.org_id = work_weekend_participation_details.org_id) AND (p.event_id = work_weekend_participation_details.event_id) AND (p.id = work_weekend_participation_details.participation_id) AND (p.profile_id = ANY (current_profile_ids_in_org(p.org_id)))))) OR current_is_org_admin(org_id))",
           "with_check": null
         }
       ]

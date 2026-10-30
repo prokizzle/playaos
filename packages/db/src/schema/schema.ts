@@ -41,7 +41,14 @@ export {
   suppressedAddresses,
 } from "./email";
 export * from "./enums";
-export { campParticipationDetails, eventParticipationRoles, eventParticipations } from "./event-participation";
+export { eventMigrationMappings, legacyCampYearDetails } from "./event-migration";
+export {
+  campParticipationDetails,
+  eventParticipationRoles,
+  eventParticipations,
+  workWeekendEventDetails,
+  workWeekendParticipationDetails,
+} from "./event-participation";
 export { eventPhases, events } from "./events";
 export {
   availabilityOverrides,

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-10-30 — Event backfill reconciliation
+
+- Event mappings can retain a tenant-scoped candidate event while lifecycle evidence remains unresolved, allowing corrected legacy rows to reconcile canonical fields without clearing the cutover blocker. Excluded rows still carry no target reference. Regression coverage exercises corrected work-weekend attributes and active-to-finalized camp-year lifecycle updates.
+
 ## 2026-10-30 — Event capability defaults and scholarship enforcement
 
 - Added event capability resolution from organization preset defaults, explicit organization feature limits, and event preset/overrides. Organization disables are authoritative; organizations without preset data preserve legacy allow defaults.
@@ -3710,3 +3714,10 @@ Successful OAuth verifier checks now use breadcrumbs; absent-verifier warnings s
 - Annual fee, discount, vendor quote and Givebutter widget upserts now target the event-null partial indexes with organization identity. Annual widget readers explicitly exclude event-owned rows.
 - Event-native dues lines, budgets and Givebutter widgets no longer inherit the server calendar year; legacy writers already provide their annual year. Event scholarship codes remain locally event-eligible and are excluded from default Givebutter campaign synchronization/reconciliation.
 - Budget and scholarship API/OpenAPI contracts expose nullable years and event identity; scholarship SDK types and the payments-to-collection Drizzle composite FK now match the database.
+
+## 2026-10-30 — Canonical event backfill rehearsal (playa-0i3qp.10.1)
+
+- Added a source-to-target mapping ledger with deterministic camp-year event IDs, preserved work-weekend and participation IDs, typed camp/work-weekend historical details, and explicit unresolved blockers.
+- The runner is transaction-scoped, rollback-only by default, rejects source drift, links rollover events after event creation, and keeps same-year work weekends distinct from camp events.
+- A synthetic isolated Supabase rehearsal verifies rollover provenance, source details and payment evidence, dry-run rollback, idempotent reruns and source-drift conflicts. Unresolved source rows can be corrected and re-evaluated while mapped-row drift stays protected. Deleted-account RSVP details are scrubbed while payment evidence remains, tombstoned participation is explicitly excluded, and self-rollovers become blockers. Production preflight, blocker resolution, consumer cutover and demo remain.
+- Review follow-up scopes application decisions to annual/matching-event records, preserves vehicle-pass facts, compares dates chronologically, avoids invalid generated slugs, and ensures profile deletion scrubs canonical participation logistics and typed personal details. The populated fixture is explicitly opted into only for isolated local databases.
