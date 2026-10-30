@@ -1,6 +1,7 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { bikeInventory, bikeRentals, bikeTypes, documentSignatures, documents } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
+import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { Button, Card } from "@playaos/ui-kit";
 import { and, eq, isNotNull, notInArray } from "drizzle-orm";
 import { AlertTriangle, Bike, CheckCircle, Clock } from "lucide-react";
@@ -9,7 +10,7 @@ import { BikeTypeCard } from "./bike-type-card";
 
 export default async function MemberBikesPage() {
   const { profileId, orgId } = await requireOrgContext();
-  const year = new Date().getFullYear();
+  const year = await getActiveCampYear(orgId);
 
   // Get bike types
   const bikeTypesData = await dbAdmin.query.bikeTypes.findMany({

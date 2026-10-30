@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, notInArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, notInArray } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
 import { bikeInventory, bikeRentals, bikeTypes, profiles } from "../schema/schema";
@@ -59,9 +59,10 @@ export async function listActiveBikeTypes(orgId: string) {
 
 /** List a camp year's open rentals for the admin bike page. */
 export async function listAdminBikeRentals(orgId: string, year: number) {
-  return dbAdmin.query.bikeRentals.findMany({
+  const rows = await dbAdmin.query.bikeRentals.findMany({
     where: and(
       eq(bikeRentals.orgId, orgId),
+      isNull(bikeRentals.eventId),
       eq(bikeRentals.year, year),
       notInArray(bikeRentals.status, ["returned", "cancelled"]),
     ),
@@ -71,6 +72,10 @@ export async function listAdminBikeRentals(orgId: string, year: number) {
       bikeType: { columns: { name: true }, where: eq(bikeTypes.orgId, orgId) },
       bikeInventory: { columns: { bikeId: true }, where: eq(bikeInventory.orgId, orgId) },
     },
+  });
+  return rows.map((rental) => {
+    if (rental.year === null) throw new Error("Legacy bike rental is missing its year");
+    return { ...rental, year: rental.year };
   });
 }
 
@@ -208,6 +213,7 @@ export async function assignBike(input: {
   orgId: string;
   bikeId: string;
   memberId: string;
+  year: number;
   assignedByProfileId?: string;
 }): Promise<{ rentalId: string }> {
   return dbAdmin.transaction(async (tx) => {
@@ -249,6 +255,8 @@ export async function assignBike(input: {
     const reserved = await tx.query.bikeRentals.findFirst({
       where: and(
         eq(bikeRentals.memberId, input.memberId),
+        isNull(bikeRentals.eventId),
+        eq(bikeRentals.year, input.year),
         eq(bikeRentals.typeId, bike.typeId),
         eq(bikeRentals.status, "reserved"),
         eq(bikeRentals.orgId, input.orgId),
@@ -289,6 +297,8 @@ export async function assignBike(input: {
       where: and(
         eq(bikeRentals.memberId, input.memberId),
         eq(bikeRentals.orgId, input.orgId),
+        isNull(bikeRentals.eventId),
+        eq(bikeRentals.year, input.year),
         notInArray(bikeRentals.status, ["returned", "cancelled"]),
       ),
       columns: { id: true },
@@ -306,6 +316,7 @@ export async function assignBike(input: {
         status: "checked_out",
         checkedOutAt: new Date().toISOString(),
         checkedOutBy: input.assignedByProfileId ?? null,
+        year: input.year,
         orgId: input.orgId,
       })
       .returning({ id: bikeRentals.id });
@@ -346,6 +357,7 @@ export async function registerBikeInterest(input: {
     const existing = await tx.query.bikeRentals.findFirst({
       where: and(
         eq(bikeRentals.memberId, input.memberId),
+        isNull(bikeRentals.eventId),
         eq(bikeRentals.year, input.year),
         notInArray(bikeRentals.status, ["returned", "cancelled"]),
         eq(bikeRentals.orgId, input.orgId),

@@ -26,6 +26,7 @@ const TaskSchema = z
   .object({
     id: z.string(),
     orgId: z.string(),
+    eventId: z.string().uuid().nullable(),
     title: z.string(),
     description: z.string().nullable(),
     phase: z.enum(TASK_PHASES),
@@ -37,7 +38,7 @@ const TaskSchema = z
     completedAt: z.string().nullable(),
     dependencies: z.array(z.string()).nullable(),
     notes: z.string().nullable(),
-    year: z.number().int(),
+    year: z.number().int().nullable(),
     minPeopleRequired: z.number().int().nullable(),
     isSafetyCritical: z.boolean().nullable(),
     parentTaskId: z.string().nullable(),
@@ -63,6 +64,7 @@ const listRoute = createRoute({
       status: z.enum(TASK_STATUSES).optional().openapi({ description: "Filter by status" }),
       team: z.enum(TASK_TEAMS).optional().openapi({ description: "Filter by team" }),
       year: z.coerce.number().int().optional().openapi({ description: "Filter by year" }),
+      eventId: z.string().uuid().optional().openapi({ description: "Filter by canonical event ID" }),
       ...paginationQuery,
     }),
   },
@@ -101,6 +103,7 @@ function serializeTask(row: NonNullable<Awaited<ReturnType<typeof getTaskById>>>
   return {
     id: row.id,
     orgId: row.orgId,
+    eventId: row.eventId,
     title: row.title,
     description: row.description,
     phase: row.phase,
@@ -121,9 +124,9 @@ function serializeTask(row: NonNullable<Awaited<ReturnType<typeof getTaskById>>>
 
 tasksRouter.openapi(listRoute, async (c) => {
   const { orgId } = requireApiScope(c, "tasks:read");
-  const { phase, status, team, year, limit, cursor } = c.req.valid("query");
+  const { phase, status, team, year, eventId, limit, cursor } = c.req.valid("query");
   const offset = decodeCursor(cursor);
-  const rows = await listTasks(orgId, { phase, status, team, year, limit: limit + 1, offset });
+  const rows = await listTasks(orgId, { phase, status, team, year, eventId, limit: limit + 1, offset });
   const page = paginate(rows, limit, offset);
   return c.json({ data: page.data.map(serializeTask), nextCursor: page.nextCursor }, 200);
 });

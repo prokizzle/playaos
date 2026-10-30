@@ -291,6 +291,68 @@ export type Database = {
         };
         Relationships: [];
       };
+      a_playaos_broadcast_preparation_dlq: {
+        Row: {
+          archived_at: string;
+          enqueued_at: string;
+          headers: Json | null;
+          message: Json | null;
+          msg_id: number;
+          read_ct: number;
+          vt: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          archived_at?: string;
+          enqueued_at?: string;
+          headers?: Json | null;
+          message?: Json | null;
+          msg_id: number;
+          read_ct?: number;
+          vt: string;
+        };
+        Update: {
+          archived_at?: string;
+          enqueued_at?: string;
+          headers?: Json | null;
+          message?: Json | null;
+          msg_id?: number;
+          read_ct?: number;
+          vt?: string;
+        };
+        Relationships: [];
+      };
+      a_playaos_broadcast_preparation_queue: {
+        Row: {
+          archived_at: string;
+          enqueued_at: string;
+          headers: Json | null;
+          message: Json | null;
+          msg_id: number;
+          read_ct: number;
+          vt: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          archived_at?: string;
+          enqueued_at?: string;
+          headers?: Json | null;
+          message?: Json | null;
+          msg_id: number;
+          read_ct?: number;
+          vt: string;
+        };
+        Update: {
+          archived_at?: string;
+          enqueued_at?: string;
+          headers?: Json | null;
+          message?: Json | null;
+          msg_id?: number;
+          read_ct?: number;
+          vt?: string;
+        };
+        Relationships: [];
+      };
       a_playaos_email_dlq: {
         Row: {
           archived_at: string;
@@ -1068,6 +1130,62 @@ export type Database = {
         Relationships: [];
       };
       q_playaos_bm_sync_queue: {
+        Row: {
+          enqueued_at: string;
+          headers: Json | null;
+          message: Json | null;
+          msg_id: number;
+          read_ct: number;
+          vt: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          enqueued_at?: string;
+          headers?: Json | null;
+          message?: Json | null;
+          msg_id?: never;
+          read_ct?: number;
+          vt: string;
+        };
+        Update: {
+          enqueued_at?: string;
+          headers?: Json | null;
+          message?: Json | null;
+          msg_id?: never;
+          read_ct?: number;
+          vt?: string;
+        };
+        Relationships: [];
+      };
+      q_playaos_broadcast_preparation_dlq: {
+        Row: {
+          enqueued_at: string;
+          headers: Json | null;
+          message: Json | null;
+          msg_id: number;
+          read_ct: number;
+          vt: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          enqueued_at?: string;
+          headers?: Json | null;
+          message?: Json | null;
+          msg_id?: never;
+          read_ct?: number;
+          vt: string;
+        };
+        Update: {
+          enqueued_at?: string;
+          headers?: Json | null;
+          message?: Json | null;
+          msg_id?: never;
+          read_ct?: number;
+          vt?: string;
+        };
+        Relationships: [];
+      };
+      q_playaos_broadcast_preparation_queue: {
         Row: {
           enqueued_at: string;
           headers: Json | null;
@@ -2011,7 +2129,7 @@ export type Database = {
           org_id: string;
           purchase_method: string;
           updated_at: string;
-          year: number;
+          year: number | null;
         };
         ComputedFields: never;
         Insert: {
@@ -2027,7 +2145,7 @@ export type Database = {
           org_id: string;
           purchase_method: string;
           updated_at?: string;
-          year: number;
+          year?: number | null;
         };
         Update: {
           amount?: number | null;
@@ -2042,7 +2160,7 @@ export type Database = {
           org_id?: string;
           purchase_method?: string;
           updated_at?: string;
-          year?: number;
+          year?: number | null;
         };
         Relationships: [
           {
@@ -2144,6 +2262,13 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "admin_team_members_team_same_org_fkey";
+            columns: ["org_id", "team_id"];
+            isOneToOne: false;
+            referencedRelation: "admin_teams";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
             foreignKeyName: "admin_team_members_user_id_fkey";
             columns: ["user_id"];
             isOneToOne: false;
@@ -2233,6 +2358,7 @@ export type Database = {
         Row: {
           created_at: string | null;
           description: string | null;
+          event_id: string | null;
           id: string;
           name: string;
           org_id: string;
@@ -2243,6 +2369,7 @@ export type Database = {
         Insert: {
           created_at?: string | null;
           description?: string | null;
+          event_id?: string | null;
           id?: string;
           name: string;
           org_id: string;
@@ -2252,6 +2379,7 @@ export type Database = {
         Update: {
           created_at?: string | null;
           description?: string | null;
+          event_id?: string | null;
           id?: string;
           name?: string;
           org_id?: string;
@@ -2259,6 +2387,13 @@ export type Database = {
           year?: number;
         };
         Relationships: [
+          {
+            foreignKeyName: "admin_teams_event_same_org_fkey";
+            columns: ["org_id", "event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["org_id", "id"];
+          },
           {
             foreignKeyName: "admin_teams_org_id_organizations_id_fk";
             columns: ["org_id"];
@@ -2471,6 +2606,13 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "application_audit_logs_application_same_org_fkey";
+            columns: ["org_id", "application_id"];
+            isOneToOne: false;
+            referencedRelation: "applications";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
             foreignKeyName: "application_audit_logs_org_id_organizations_id_fk";
             columns: ["org_id"];
             isOneToOne: false;
@@ -2532,6 +2674,13 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "application_messages_application_same_org_fkey";
+            columns: ["org_id", "application_id"];
+            isOneToOne: false;
+            referencedRelation: "applications";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
             foreignKeyName: "application_messages_org_id_organizations_id_fk";
             columns: ["org_id"];
             isOneToOne: false;
@@ -2576,6 +2725,13 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "applications";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "application_notes_application_same_org_fkey";
+            columns: ["org_id", "application_id"];
+            isOneToOne: false;
+            referencedRelation: "applications";
+            referencedColumns: ["org_id", "id"];
           },
           {
             foreignKeyName: "application_notes_org_id_fkey";
@@ -2624,6 +2780,13 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "application_scores_application_same_org_fkey";
+            columns: ["org_id", "application_id"];
+            isOneToOne: false;
+            referencedRelation: "applications";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
             foreignKeyName: "application_scores_org_id_fkey";
             columns: ["org_id"];
             isOneToOne: false;
@@ -2666,6 +2829,13 @@ export type Database = {
         };
         Relationships: [
           {
+            foreignKeyName: "application_workflow_deliveries_application_same_org_fkey";
+            columns: ["org_id", "application_id"];
+            isOneToOne: false;
+            referencedRelation: "applications";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
             foreignKeyName: "application_workflow_deliveries_org_id_fkey";
             columns: ["org_id"];
             isOneToOne: false;
@@ -2692,6 +2862,7 @@ export type Database = {
           decision_made_at: string | null;
           decision_made_by_user_id: string | null;
           draft_step: number | null;
+          event_id: string | null;
           how_heard: string | null;
           id: string;
           interview_red_flags: Json | null;
@@ -2713,7 +2884,7 @@ export type Database = {
           strike_help: string | null;
           submitted_at: string | null;
           tags: string[];
-          ticket_status: Database["public"]["Enums"]["ticket_status"] | null;
+          ticket_status: string | null;
           updated_at: string | null;
           user_id: string;
           why_join: string | null;
@@ -2737,6 +2908,7 @@ export type Database = {
           decision_made_at?: string | null;
           decision_made_by_user_id?: string | null;
           draft_step?: number | null;
+          event_id?: string | null;
           how_heard?: string | null;
           id?: string;
           interview_red_flags?: Json | null;
@@ -2758,7 +2930,7 @@ export type Database = {
           strike_help?: string | null;
           submitted_at?: string | null;
           tags?: string[];
-          ticket_status?: Database["public"]["Enums"]["ticket_status"] | null;
+          ticket_status?: string | null;
           updated_at?: string | null;
           user_id: string;
           why_join?: string | null;
@@ -2781,6 +2953,7 @@ export type Database = {
           decision_made_at?: string | null;
           decision_made_by_user_id?: string | null;
           draft_step?: number | null;
+          event_id?: string | null;
           how_heard?: string | null;
           id?: string;
           interview_red_flags?: Json | null;
@@ -2802,7 +2975,7 @@ export type Database = {
           strike_help?: string | null;
           submitted_at?: string | null;
           tags?: string[];
-          ticket_status?: Database["public"]["Enums"]["ticket_status"] | null;
+          ticket_status?: string | null;
           updated_at?: string | null;
           user_id?: string;
           why_join?: string | null;
@@ -2976,6 +3149,13 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "user_shift_eligibility";
             referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "applications_event_same_org_fkey";
+            columns: ["org_id", "event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["org_id", "id"];
           },
           {
             foreignKeyName: "applications_org_id_organizations_id_fk";
@@ -3300,6 +3480,7 @@ export type Database = {
           org_id: string;
           owner_id: string | null;
           ownership_type: Database["public"]["Enums"]["bike_ownership"] | null;
+          reservation_version: number;
           status: string;
           type_id: string;
           updated_at: string | null;
@@ -3314,6 +3495,7 @@ export type Database = {
           org_id: string;
           owner_id?: string | null;
           ownership_type?: Database["public"]["Enums"]["bike_ownership"] | null;
+          reservation_version?: number;
           status?: string;
           type_id: string;
           updated_at?: string | null;
@@ -3327,94 +3509,46 @@ export type Database = {
           org_id?: string;
           owner_id?: string | null;
           ownership_type?: Database["public"]["Enums"]["bike_ownership"] | null;
+          reservation_version?: number;
           status?: string;
           type_id?: string;
           updated_at?: string | null;
         };
         Relationships: [
           {
-            foreignKeyName: "bike_inventory_current_renter_id_fkey";
-            columns: ["current_renter_id"];
+            foreignKeyName: "bike_inventory_current_renter_same_org_fkey";
+            columns: ["org_id", "current_renter_id"];
             isOneToOne: false;
             referencedRelation: "interviewer_workload";
-            referencedColumns: ["interviewer_id"];
+            referencedColumns: ["org_id", "interviewer_id"];
           },
           {
-            foreignKeyName: "bike_inventory_current_renter_id_fkey";
-            columns: ["current_renter_id"];
-            isOneToOne: false;
-            referencedRelation: "liability_alerts";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "bike_inventory_current_renter_id_fkey";
-            columns: ["current_renter_id"];
-            isOneToOne: false;
-            referencedRelation: "member_current_year";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "bike_inventory_current_renter_id_fkey";
-            columns: ["current_renter_id"];
+            foreignKeyName: "bike_inventory_current_renter_same_org_fkey";
+            columns: ["org_id", "current_renter_id"];
             isOneToOne: false;
             referencedRelation: "member_dues_status";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
-            foreignKeyName: "bike_inventory_current_renter_id_fkey";
-            columns: ["current_renter_id"];
+            foreignKeyName: "bike_inventory_current_renter_same_org_fkey";
+            columns: ["org_id", "current_renter_id"];
             isOneToOne: false;
             referencedRelation: "profiles";
-            referencedColumns: ["id"];
+            referencedColumns: ["org_id", "id"];
           },
           {
-            foreignKeyName: "bike_inventory_current_renter_id_fkey";
-            columns: ["current_renter_id"];
-            isOneToOne: false;
-            referencedRelation: "shelter_occupancy";
-            referencedColumns: ["owner_id"];
-          },
-          {
-            foreignKeyName: "bike_inventory_current_renter_id_fkey";
-            columns: ["current_renter_id"];
-            isOneToOne: false;
-            referencedRelation: "shift_eligibility_pool";
-            referencedColumns: ["profile_id"];
-          },
-          {
-            foreignKeyName: "bike_inventory_current_renter_id_fkey";
-            columns: ["current_renter_id"];
-            isOneToOne: false;
-            referencedRelation: "shift_gap_members";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "bike_inventory_current_renter_id_fkey";
-            columns: ["current_renter_id"];
-            isOneToOne: false;
-            referencedRelation: "ticket_gaps";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "bike_inventory_current_renter_id_fkey";
-            columns: ["current_renter_id"];
+            foreignKeyName: "bike_inventory_current_renter_same_org_fkey";
+            columns: ["org_id", "current_renter_id"];
             isOneToOne: false;
             referencedRelation: "user_payment_breakdown";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
-            foreignKeyName: "bike_inventory_current_renter_id_fkey";
-            columns: ["current_renter_id"];
+            foreignKeyName: "bike_inventory_current_renter_same_org_fkey";
+            columns: ["org_id", "current_renter_id"];
             isOneToOne: false;
             referencedRelation: "user_payment_status";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "bike_inventory_current_renter_id_fkey";
-            columns: ["current_renter_id"];
-            isOneToOne: false;
-            referencedRelation: "user_shift_eligibility";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
             foreignKeyName: "bike_inventory_org_id_organizations_id_fk";
@@ -3424,102 +3558,53 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
-            foreignKeyName: "bike_inventory_owner_id_fkey";
-            columns: ["owner_id"];
+            foreignKeyName: "bike_inventory_owner_same_org_fkey";
+            columns: ["org_id", "owner_id"];
             isOneToOne: false;
             referencedRelation: "interviewer_workload";
-            referencedColumns: ["interviewer_id"];
+            referencedColumns: ["org_id", "interviewer_id"];
           },
           {
-            foreignKeyName: "bike_inventory_owner_id_fkey";
-            columns: ["owner_id"];
-            isOneToOne: false;
-            referencedRelation: "liability_alerts";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "bike_inventory_owner_id_fkey";
-            columns: ["owner_id"];
-            isOneToOne: false;
-            referencedRelation: "member_current_year";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "bike_inventory_owner_id_fkey";
-            columns: ["owner_id"];
+            foreignKeyName: "bike_inventory_owner_same_org_fkey";
+            columns: ["org_id", "owner_id"];
             isOneToOne: false;
             referencedRelation: "member_dues_status";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
-            foreignKeyName: "bike_inventory_owner_id_fkey";
-            columns: ["owner_id"];
+            foreignKeyName: "bike_inventory_owner_same_org_fkey";
+            columns: ["org_id", "owner_id"];
             isOneToOne: false;
             referencedRelation: "profiles";
-            referencedColumns: ["id"];
+            referencedColumns: ["org_id", "id"];
           },
           {
-            foreignKeyName: "bike_inventory_owner_id_fkey";
-            columns: ["owner_id"];
-            isOneToOne: false;
-            referencedRelation: "shelter_occupancy";
-            referencedColumns: ["owner_id"];
-          },
-          {
-            foreignKeyName: "bike_inventory_owner_id_fkey";
-            columns: ["owner_id"];
-            isOneToOne: false;
-            referencedRelation: "shift_eligibility_pool";
-            referencedColumns: ["profile_id"];
-          },
-          {
-            foreignKeyName: "bike_inventory_owner_id_fkey";
-            columns: ["owner_id"];
-            isOneToOne: false;
-            referencedRelation: "shift_gap_members";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "bike_inventory_owner_id_fkey";
-            columns: ["owner_id"];
-            isOneToOne: false;
-            referencedRelation: "ticket_gaps";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "bike_inventory_owner_id_fkey";
-            columns: ["owner_id"];
+            foreignKeyName: "bike_inventory_owner_same_org_fkey";
+            columns: ["org_id", "owner_id"];
             isOneToOne: false;
             referencedRelation: "user_payment_breakdown";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
-            foreignKeyName: "bike_inventory_owner_id_fkey";
-            columns: ["owner_id"];
+            foreignKeyName: "bike_inventory_owner_same_org_fkey";
+            columns: ["org_id", "owner_id"];
             isOneToOne: false;
             referencedRelation: "user_payment_status";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
-            foreignKeyName: "bike_inventory_owner_id_fkey";
-            columns: ["owner_id"];
-            isOneToOne: false;
-            referencedRelation: "user_shift_eligibility";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "bike_inventory_type_id_fkey";
-            columns: ["type_id"];
+            foreignKeyName: "bike_inventory_type_same_org_fkey";
+            columns: ["org_id", "type_id"];
             isOneToOne: false;
             referencedRelation: "bike_fleet_availability";
-            referencedColumns: ["type_id"];
+            referencedColumns: ["org_id", "type_id"];
           },
           {
-            foreignKeyName: "bike_inventory_type_id_fkey";
-            columns: ["type_id"];
+            foreignKeyName: "bike_inventory_type_same_org_fkey";
+            columns: ["org_id", "type_id"];
             isOneToOne: false;
             referencedRelation: "bike_types";
-            referencedColumns: ["id"];
+            referencedColumns: ["org_id", "id"];
           },
         ];
       };
@@ -3665,6 +3750,7 @@ export type Database = {
           deposit_amount: number | null;
           deposit_paid: boolean | null;
           deposit_status: string | null;
+          event_id: string | null;
           id: string;
           member_id: string;
           org_id: string;
@@ -3676,7 +3762,7 @@ export type Database = {
           updated_at: string | null;
           waiver_document_id: string | null;
           waiver_signed_at: string | null;
-          year: number;
+          year: number | null;
         };
         ComputedFields: never;
         Insert: {
@@ -3688,6 +3774,7 @@ export type Database = {
           deposit_amount?: number | null;
           deposit_paid?: boolean | null;
           deposit_status?: string | null;
+          event_id?: string | null;
           id?: string;
           member_id: string;
           org_id: string;
@@ -3699,7 +3786,7 @@ export type Database = {
           updated_at?: string | null;
           waiver_document_id?: string | null;
           waiver_signed_at?: string | null;
-          year?: number;
+          year?: number | null;
         };
         Update: {
           bike_id?: string | null;
@@ -3710,6 +3797,7 @@ export type Database = {
           deposit_amount?: number | null;
           deposit_paid?: boolean | null;
           deposit_status?: string | null;
+          event_id?: string | null;
           id?: string;
           member_id?: string;
           org_id?: string;
@@ -3721,22 +3809,15 @@ export type Database = {
           updated_at?: string | null;
           waiver_document_id?: string | null;
           waiver_signed_at?: string | null;
-          year?: number;
+          year?: number | null;
         };
         Relationships: [
           {
-            foreignKeyName: "bike_rentals_bike_id_fkey";
-            columns: ["bike_id"];
+            foreignKeyName: "bike_rentals_bike_same_org_fkey";
+            columns: ["org_id", "bike_id"];
             isOneToOne: false;
             referencedRelation: "bike_inventory";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "bike_rentals_bike_id_fkey";
-            columns: ["bike_id"];
-            isOneToOne: false;
-            referencedRelation: "member_stored_bikes";
-            referencedColumns: ["id"];
+            referencedColumns: ["org_id", "id"];
           },
           {
             foreignKeyName: "bike_rentals_checked_out_by_fkey";
@@ -3823,88 +3904,46 @@ export type Database = {
             referencedColumns: ["user_id"];
           },
           {
-            foreignKeyName: "bike_rentals_member_id_fkey";
-            columns: ["member_id"];
+            foreignKeyName: "bike_rentals_event_same_org_fkey";
+            columns: ["org_id", "event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
+            foreignKeyName: "bike_rentals_member_same_org_fkey";
+            columns: ["org_id", "member_id"];
             isOneToOne: false;
             referencedRelation: "interviewer_workload";
-            referencedColumns: ["interviewer_id"];
+            referencedColumns: ["org_id", "interviewer_id"];
           },
           {
-            foreignKeyName: "bike_rentals_member_id_fkey";
-            columns: ["member_id"];
-            isOneToOne: false;
-            referencedRelation: "liability_alerts";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "bike_rentals_member_id_fkey";
-            columns: ["member_id"];
-            isOneToOne: false;
-            referencedRelation: "member_current_year";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "bike_rentals_member_id_fkey";
-            columns: ["member_id"];
+            foreignKeyName: "bike_rentals_member_same_org_fkey";
+            columns: ["org_id", "member_id"];
             isOneToOne: false;
             referencedRelation: "member_dues_status";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
-            foreignKeyName: "bike_rentals_member_id_fkey";
-            columns: ["member_id"];
+            foreignKeyName: "bike_rentals_member_same_org_fkey";
+            columns: ["org_id", "member_id"];
             isOneToOne: false;
             referencedRelation: "profiles";
-            referencedColumns: ["id"];
+            referencedColumns: ["org_id", "id"];
           },
           {
-            foreignKeyName: "bike_rentals_member_id_fkey";
-            columns: ["member_id"];
-            isOneToOne: false;
-            referencedRelation: "shelter_occupancy";
-            referencedColumns: ["owner_id"];
-          },
-          {
-            foreignKeyName: "bike_rentals_member_id_fkey";
-            columns: ["member_id"];
-            isOneToOne: false;
-            referencedRelation: "shift_eligibility_pool";
-            referencedColumns: ["profile_id"];
-          },
-          {
-            foreignKeyName: "bike_rentals_member_id_fkey";
-            columns: ["member_id"];
-            isOneToOne: false;
-            referencedRelation: "shift_gap_members";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "bike_rentals_member_id_fkey";
-            columns: ["member_id"];
-            isOneToOne: false;
-            referencedRelation: "ticket_gaps";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "bike_rentals_member_id_fkey";
-            columns: ["member_id"];
+            foreignKeyName: "bike_rentals_member_same_org_fkey";
+            columns: ["org_id", "member_id"];
             isOneToOne: false;
             referencedRelation: "user_payment_breakdown";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
-            foreignKeyName: "bike_rentals_member_id_fkey";
-            columns: ["member_id"];
+            foreignKeyName: "bike_rentals_member_same_org_fkey";
+            columns: ["org_id", "member_id"];
             isOneToOne: false;
             referencedRelation: "user_payment_status";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "bike_rentals_member_id_fkey";
-            columns: ["member_id"];
-            isOneToOne: false;
-            referencedRelation: "user_shift_eligibility";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
             foreignKeyName: "bike_rentals_org_id_organizations_id_fk";
@@ -3914,6 +3953,13 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "bike_rentals_participant_same_event_fkey";
+            columns: ["org_id", "event_id", "member_id"];
+            isOneToOne: false;
+            referencedRelation: "event_participations";
+            referencedColumns: ["org_id", "event_id", "profile_id"];
+          },
+          {
             foreignKeyName: "bike_rentals_returned_to_fkey";
             columns: ["returned_to"];
             isOneToOne: false;
@@ -3998,18 +4044,18 @@ export type Database = {
             referencedColumns: ["user_id"];
           },
           {
-            foreignKeyName: "bike_rentals_type_id_fkey";
-            columns: ["type_id"];
+            foreignKeyName: "bike_rentals_type_same_org_fkey";
+            columns: ["org_id", "type_id"];
             isOneToOne: false;
             referencedRelation: "bike_fleet_availability";
-            referencedColumns: ["type_id"];
+            referencedColumns: ["org_id", "type_id"];
           },
           {
-            foreignKeyName: "bike_rentals_type_id_fkey";
-            columns: ["type_id"];
+            foreignKeyName: "bike_rentals_type_same_org_fkey";
+            columns: ["org_id", "type_id"];
             isOneToOne: false;
             referencedRelation: "bike_types";
-            referencedColumns: ["id"];
+            referencedColumns: ["org_id", "id"];
           },
           {
             foreignKeyName: "bike_rentals_waiver_document_id_fkey";
@@ -4974,11 +5020,11 @@ export type Database = {
         };
         Relationships: [
           {
-            foreignKeyName: "checklist_items_category_id_fkey";
-            columns: ["category_id"];
+            foreignKeyName: "checklist_items_category_same_org_fkey";
+            columns: ["org_id", "category_id"];
             isOneToOne: false;
             referencedRelation: "checklist_categories";
-            referencedColumns: ["id"];
+            referencedColumns: ["org_id", "id"];
           },
           {
             foreignKeyName: "checklist_items_org_id_organizations_id_fk";
@@ -5037,7 +5083,7 @@ export type Database = {
           name: string;
           org_id: string;
           updated_at: string;
-          year: number;
+          year: number | null;
         };
         ComputedFields: never;
         Insert: {
@@ -5053,7 +5099,7 @@ export type Database = {
           name: string;
           org_id: string;
           updated_at?: string;
-          year: number;
+          year?: number | null;
         };
         Update: {
           created_at?: string;
@@ -5068,7 +5114,7 @@ export type Database = {
           name?: string;
           org_id?: string;
           updated_at?: string;
-          year?: number;
+          year?: number | null;
         };
         Relationships: [
           {
@@ -5633,6 +5679,13 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "document_reminders_document_same_org_fkey";
+            columns: ["org_id", "document_id"];
+            isOneToOne: false;
+            referencedRelation: "documents";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
             foreignKeyName: "document_reminders_org_id_organizations_id_fk";
             columns: ["org_id"];
             isOneToOne: false;
@@ -5730,6 +5783,7 @@ export type Database = {
           application_id: string | null;
           documenso_document_id: string | null;
           document_id: string;
+          event_id: string | null;
           id: string;
           ip_address: string | null;
           org_id: string;
@@ -5747,6 +5801,7 @@ export type Database = {
           application_id?: string | null;
           documenso_document_id?: string | null;
           document_id: string;
+          event_id?: string | null;
           id?: string;
           ip_address?: string | null;
           org_id: string;
@@ -5763,6 +5818,7 @@ export type Database = {
           application_id?: string | null;
           documenso_document_id?: string | null;
           document_id?: string;
+          event_id?: string | null;
           id?: string;
           ip_address?: string | null;
           org_id?: string;
@@ -5784,11 +5840,25 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "document_signatures_application_same_org_fkey";
+            columns: ["org_id", "application_id"];
+            isOneToOne: false;
+            referencedRelation: "applications";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
             foreignKeyName: "document_signatures_document_id_fkey";
             columns: ["document_id"];
             isOneToOne: false;
             referencedRelation: "documents";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "document_signatures_document_same_org_fkey";
+            columns: ["org_id", "document_id"];
+            isOneToOne: false;
+            referencedRelation: "documents";
+            referencedColumns: ["org_id", "id"];
           },
           {
             foreignKeyName: "document_signatures_org_id_organizations_id_fk";
@@ -5891,6 +5961,7 @@ export type Database = {
           description: string | null;
           documenso_template_id: string | null;
           document_type: string;
+          event_id: string | null;
           external_url: string | null;
           file_path: string | null;
           id: string;
@@ -5912,6 +5983,7 @@ export type Database = {
           description?: string | null;
           documenso_template_id?: string | null;
           document_type: string;
+          event_id?: string | null;
           external_url?: string | null;
           file_path?: string | null;
           id?: string;
@@ -5932,6 +6004,7 @@ export type Database = {
           description?: string | null;
           documenso_template_id?: string | null;
           document_type?: string;
+          event_id?: string | null;
           external_url?: string | null;
           file_path?: string | null;
           id?: string;
@@ -5946,6 +6019,13 @@ export type Database = {
           year?: number;
         };
         Relationships: [
+          {
+            foreignKeyName: "documents_event_same_org_fkey";
+            columns: ["org_id", "event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["org_id", "id"];
+          },
           {
             foreignKeyName: "documents_org_id_organizations_id_fk";
             columns: ["org_id"];
@@ -6405,6 +6485,7 @@ export type Database = {
           body: string;
           body_html: string | null;
           created_at: string | null;
+          event_id: string | null;
           filter_criteria: Json | null;
           filters: Json | null;
           id: string;
@@ -6423,6 +6504,7 @@ export type Database = {
           body: string;
           body_html?: string | null;
           created_at?: string | null;
+          event_id?: string | null;
           filter_criteria?: Json | null;
           filters?: Json | null;
           id?: string;
@@ -6440,6 +6522,7 @@ export type Database = {
           body?: string;
           body_html?: string | null;
           created_at?: string | null;
+          event_id?: string | null;
           filter_criteria?: Json | null;
           filters?: Json | null;
           id?: string;
@@ -6454,6 +6537,13 @@ export type Database = {
           year?: number;
         };
         Relationships: [
+          {
+            foreignKeyName: "email_broadcasts_event_same_org_fkey";
+            columns: ["org_id", "event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["org_id", "id"];
+          },
           {
             foreignKeyName: "email_broadcasts_org_id_organizations_id_fk";
             columns: ["org_id"];
@@ -6743,6 +6833,7 @@ export type Database = {
           next_retry_at: string | null;
           org_id: string;
           recipient_address: string;
+          reply_to: string | null;
           retry_count: number;
           status: Database["public"]["Enums"]["email_retry_status"];
           subject: string | null;
@@ -6762,6 +6853,7 @@ export type Database = {
           next_retry_at?: string | null;
           org_id: string;
           recipient_address: string;
+          reply_to?: string | null;
           retry_count?: number;
           status?: Database["public"]["Enums"]["email_retry_status"];
           subject?: string | null;
@@ -6780,6 +6872,7 @@ export type Database = {
           next_retry_at?: string | null;
           org_id?: string;
           recipient_address?: string;
+          reply_to?: string | null;
           retry_count?: number;
           status?: Database["public"]["Enums"]["email_retry_status"];
           subject?: string | null;
@@ -7027,8 +7120,36 @@ export type Database = {
             foreignKeyName: "event_participations_profile_same_org_fkey";
             columns: ["org_id", "profile_id"];
             isOneToOne: false;
+            referencedRelation: "interviewer_workload";
+            referencedColumns: ["org_id", "interviewer_id"];
+          },
+          {
+            foreignKeyName: "event_participations_profile_same_org_fkey";
+            columns: ["org_id", "profile_id"];
+            isOneToOne: false;
+            referencedRelation: "member_dues_status";
+            referencedColumns: ["org_id", "user_id"];
+          },
+          {
+            foreignKeyName: "event_participations_profile_same_org_fkey";
+            columns: ["org_id", "profile_id"];
+            isOneToOne: false;
             referencedRelation: "profiles";
             referencedColumns: ["org_id", "id"];
+          },
+          {
+            foreignKeyName: "event_participations_profile_same_org_fkey";
+            columns: ["org_id", "profile_id"];
+            isOneToOne: false;
+            referencedRelation: "user_payment_breakdown";
+            referencedColumns: ["org_id", "user_id"];
+          },
+          {
+            foreignKeyName: "event_participations_profile_same_org_fkey";
+            columns: ["org_id", "profile_id"];
+            isOneToOne: false;
+            referencedRelation: "user_payment_status";
+            referencedColumns: ["org_id", "user_id"];
           },
         ];
       };
@@ -7833,6 +7954,7 @@ export type Database = {
           date: string;
           description: string | null;
           end_date: string | null;
+          event_id: string | null;
           id: string;
           is_system: boolean | null;
           is_visible: boolean | null;
@@ -7850,6 +7972,7 @@ export type Database = {
           date: string;
           description?: string | null;
           end_date?: string | null;
+          event_id?: string | null;
           id?: string;
           is_system?: boolean | null;
           is_visible?: boolean | null;
@@ -7866,6 +7989,7 @@ export type Database = {
           date?: string;
           description?: string | null;
           end_date?: string | null;
+          event_id?: string | null;
           id?: string;
           is_system?: boolean | null;
           is_visible?: boolean | null;
@@ -7877,6 +8001,13 @@ export type Database = {
           year?: number;
         };
         Relationships: [
+          {
+            foreignKeyName: "important_dates_event_same_org_fkey";
+            columns: ["org_id", "event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["org_id", "id"];
+          },
           {
             foreignKeyName: "important_dates_org_id_organizations_id_fk";
             columns: ["org_id"];
@@ -7922,6 +8053,13 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "applications";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "interview_booking_tokens_application_same_org_fkey";
+            columns: ["org_id", "application_id"];
+            isOneToOne: false;
+            referencedRelation: "applications";
+            referencedColumns: ["org_id", "id"];
           },
           {
             foreignKeyName: "interview_booking_tokens_booking_link_id_fkey";
@@ -8005,6 +8143,13 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "applications";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "interview_bookings_application_same_org_fkey";
+            columns: ["org_id", "application_id"];
+            isOneToOne: false;
+            referencedRelation: "applications";
+            referencedColumns: ["org_id", "id"];
           },
           {
             foreignKeyName: "interview_bookings_booking_link_id_fkey";
@@ -8790,6 +8935,7 @@ export type Database = {
           created_at: string | null;
           created_by: string | null;
           date: string;
+          event_id: string | null;
           gluten_free_count: number | null;
           headcount_estimate: number | null;
           id: string;
@@ -8798,13 +8944,14 @@ export type Database = {
           updated_at: string | null;
           vegan_count: number | null;
           vegetarian_count: number | null;
-          year: number;
+          year: number | null;
         };
         ComputedFields: never;
         Insert: {
           created_at?: string | null;
           created_by?: string | null;
           date: string;
+          event_id?: string | null;
           gluten_free_count?: number | null;
           headcount_estimate?: number | null;
           id?: string;
@@ -8813,12 +8960,13 @@ export type Database = {
           updated_at?: string | null;
           vegan_count?: number | null;
           vegetarian_count?: number | null;
-          year?: number;
+          year?: number | null;
         };
         Update: {
           created_at?: string | null;
           created_by?: string | null;
           date?: string;
+          event_id?: string | null;
           gluten_free_count?: number | null;
           headcount_estimate?: number | null;
           id?: string;
@@ -8827,7 +8975,7 @@ export type Database = {
           updated_at?: string | null;
           vegan_count?: number | null;
           vegetarian_count?: number | null;
-          year?: number;
+          year?: number | null;
         };
         Relationships: [
           {
@@ -8913,6 +9061,13 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "user_shift_eligibility";
             referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "kitchen_daily_notes_event_same_org_fkey";
+            columns: ["org_id", "event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["org_id", "id"];
           },
           {
             foreignKeyName: "kitchen_daily_notes_org_id_organizations_id_fk";
@@ -9107,6 +9262,7 @@ export type Database = {
         Row: {
           created_at: string;
           ends_at: string | null;
+          event_id: string | null;
           id: string;
           location: string | null;
           meeting_id: string;
@@ -9117,6 +9273,7 @@ export type Database = {
         Insert: {
           created_at?: string;
           ends_at?: string | null;
+          event_id?: string | null;
           id?: string;
           location?: string | null;
           meeting_id: string;
@@ -9126,6 +9283,7 @@ export type Database = {
         Update: {
           created_at?: string;
           ends_at?: string | null;
+          event_id?: string | null;
           id?: string;
           location?: string | null;
           meeting_id?: string;
@@ -9134,11 +9292,11 @@ export type Database = {
         };
         Relationships: [
           {
-            foreignKeyName: "meeting_date_options_meeting_id_fkey";
-            columns: ["meeting_id"];
+            foreignKeyName: "meeting_date_options_meeting_same_event_fkey";
+            columns: ["org_id", "event_id", "meeting_id"];
             isOneToOne: false;
             referencedRelation: "meetings";
-            referencedColumns: ["id"];
+            referencedColumns: ["org_id", "event_id", "id"];
           },
           {
             foreignKeyName: "meeting_date_options_org_id_organizations_id_fk";
@@ -9147,12 +9305,20 @@ export type Database = {
             referencedRelation: "organizations";
             referencedColumns: ["id"];
           },
+          {
+            foreignKeyName: "meeting_date_options_meeting_same_org_fkey";
+            columns: ["org_id", "meeting_id"];
+            isOneToOne: false;
+            referencedRelation: "meetings";
+            referencedColumns: ["org_id", "id"];
+          },
         ];
       };
       meeting_rsvps: {
         Row: {
           created_at: string;
           date_option_id: string;
+          event_id: string | null;
           id: string;
           meeting_id: string;
           org_id: string;
@@ -9162,6 +9328,7 @@ export type Database = {
         Insert: {
           created_at?: string;
           date_option_id: string;
+          event_id?: string | null;
           id?: string;
           meeting_id: string;
           org_id: string;
@@ -9170,6 +9337,7 @@ export type Database = {
         Update: {
           created_at?: string;
           date_option_id?: string;
+          event_id?: string | null;
           id?: string;
           meeting_id?: string;
           org_id?: string;
@@ -9177,18 +9345,18 @@ export type Database = {
         };
         Relationships: [
           {
-            foreignKeyName: "meeting_rsvps_date_option_id_fkey";
-            columns: ["date_option_id"];
+            foreignKeyName: "meeting_rsvps_date_option_same_event_fkey";
+            columns: ["org_id", "event_id", "date_option_id"];
             isOneToOne: false;
             referencedRelation: "meeting_date_options";
-            referencedColumns: ["id"];
+            referencedColumns: ["org_id", "event_id", "id"];
           },
           {
-            foreignKeyName: "meeting_rsvps_meeting_id_fkey";
-            columns: ["meeting_id"];
+            foreignKeyName: "meeting_rsvps_meeting_same_event_fkey";
+            columns: ["org_id", "event_id", "meeting_id"];
             isOneToOne: false;
             referencedRelation: "meetings";
-            referencedColumns: ["id"];
+            referencedColumns: ["org_id", "event_id", "id"];
           },
           {
             foreignKeyName: "meeting_rsvps_org_id_organizations_id_fk";
@@ -9198,88 +9366,32 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
-            foreignKeyName: "meeting_rsvps_user_id_fkey";
-            columns: ["user_id"];
+            foreignKeyName: "meeting_rsvps_participation_same_event_fkey";
+            columns: ["org_id", "event_id", "user_id"];
             isOneToOne: false;
-            referencedRelation: "interviewer_workload";
-            referencedColumns: ["interviewer_id"];
+            referencedRelation: "event_participations";
+            referencedColumns: ["org_id", "event_id", "profile_id"];
           },
           {
-            foreignKeyName: "meeting_rsvps_user_id_fkey";
-            columns: ["user_id"];
+            foreignKeyName: "meeting_rsvps_meeting_same_org_fkey";
+            columns: ["org_id", "meeting_id"];
             isOneToOne: false;
-            referencedRelation: "liability_alerts";
-            referencedColumns: ["user_id"];
+            referencedRelation: "meetings";
+            referencedColumns: ["org_id", "id"];
           },
           {
-            foreignKeyName: "meeting_rsvps_user_id_fkey";
-            columns: ["user_id"];
+            foreignKeyName: "meeting_rsvps_date_option_same_org_fkey";
+            columns: ["org_id", "date_option_id"];
             isOneToOne: false;
-            referencedRelation: "member_current_year";
-            referencedColumns: ["id"];
+            referencedRelation: "meeting_date_options";
+            referencedColumns: ["org_id", "id"];
           },
           {
-            foreignKeyName: "meeting_rsvps_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "member_dues_status";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "meeting_rsvps_user_id_fkey";
-            columns: ["user_id"];
+            foreignKeyName: "meeting_rsvps_user_same_org_fkey";
+            columns: ["org_id", "user_id"];
             isOneToOne: false;
             referencedRelation: "profiles";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "meeting_rsvps_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "shelter_occupancy";
-            referencedColumns: ["owner_id"];
-          },
-          {
-            foreignKeyName: "meeting_rsvps_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "shift_eligibility_pool";
-            referencedColumns: ["profile_id"];
-          },
-          {
-            foreignKeyName: "meeting_rsvps_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "shift_gap_members";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "meeting_rsvps_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "ticket_gaps";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "meeting_rsvps_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "user_payment_breakdown";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "meeting_rsvps_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "user_payment_status";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "meeting_rsvps_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "user_shift_eligibility";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "id"];
           },
         ];
       };
@@ -9288,6 +9400,7 @@ export type Database = {
           created_at: string;
           created_by: string | null;
           description: string | null;
+          event_id: string | null;
           id: string;
           is_active: boolean;
           is_mandatory: boolean;
@@ -9302,6 +9415,7 @@ export type Database = {
           created_at?: string;
           created_by?: string | null;
           description?: string | null;
+          event_id?: string | null;
           id?: string;
           is_active?: boolean;
           is_mandatory?: boolean;
@@ -9315,6 +9429,7 @@ export type Database = {
           created_at?: string;
           created_by?: string | null;
           description?: string | null;
+          event_id?: string | null;
           id?: string;
           is_active?: boolean;
           is_mandatory?: boolean;
@@ -9326,88 +9441,11 @@ export type Database = {
         };
         Relationships: [
           {
-            foreignKeyName: "meetings_created_by_fkey";
-            columns: ["created_by"];
+            foreignKeyName: "meetings_event_same_org_fkey";
+            columns: ["org_id", "event_id"];
             isOneToOne: false;
-            referencedRelation: "interviewer_workload";
-            referencedColumns: ["interviewer_id"];
-          },
-          {
-            foreignKeyName: "meetings_created_by_fkey";
-            columns: ["created_by"];
-            isOneToOne: false;
-            referencedRelation: "liability_alerts";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "meetings_created_by_fkey";
-            columns: ["created_by"];
-            isOneToOne: false;
-            referencedRelation: "member_current_year";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "meetings_created_by_fkey";
-            columns: ["created_by"];
-            isOneToOne: false;
-            referencedRelation: "member_dues_status";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "meetings_created_by_fkey";
-            columns: ["created_by"];
-            isOneToOne: false;
-            referencedRelation: "profiles";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "meetings_created_by_fkey";
-            columns: ["created_by"];
-            isOneToOne: false;
-            referencedRelation: "shelter_occupancy";
-            referencedColumns: ["owner_id"];
-          },
-          {
-            foreignKeyName: "meetings_created_by_fkey";
-            columns: ["created_by"];
-            isOneToOne: false;
-            referencedRelation: "shift_eligibility_pool";
-            referencedColumns: ["profile_id"];
-          },
-          {
-            foreignKeyName: "meetings_created_by_fkey";
-            columns: ["created_by"];
-            isOneToOne: false;
-            referencedRelation: "shift_gap_members";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "meetings_created_by_fkey";
-            columns: ["created_by"];
-            isOneToOne: false;
-            referencedRelation: "ticket_gaps";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "meetings_created_by_fkey";
-            columns: ["created_by"];
-            isOneToOne: false;
-            referencedRelation: "user_payment_breakdown";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "meetings_created_by_fkey";
-            columns: ["created_by"];
-            isOneToOne: false;
-            referencedRelation: "user_payment_status";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "meetings_created_by_fkey";
-            columns: ["created_by"];
-            isOneToOne: false;
-            referencedRelation: "user_shift_eligibility";
-            referencedColumns: ["user_id"];
+            referencedRelation: "events";
+            referencedColumns: ["org_id", "id"];
           },
           {
             foreignKeyName: "meetings_org_id_organizations_id_fk";
@@ -9416,6 +9454,13 @@ export type Database = {
             referencedRelation: "organizations";
             referencedColumns: ["id"];
           },
+          {
+            foreignKeyName: "meetings_creator_same_org_fkey";
+            columns: ["org_id", "created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["org_id", "id"];
+          },
         ];
       };
       member_add_ons: {
@@ -9423,6 +9468,7 @@ export type Database = {
           add_on_id: string;
           attested_by: string | null;
           created_at: string;
+          event_id: string | null;
           external_transaction_ref: string | null;
           id: string;
           member_id: string;
@@ -9432,13 +9478,14 @@ export type Database = {
           source: string;
           status: string;
           updated_at: string;
-          year: number;
+          year: number | null;
         };
         ComputedFields: never;
         Insert: {
           add_on_id: string;
           attested_by?: string | null;
           created_at?: string;
+          event_id?: string | null;
           external_transaction_ref?: string | null;
           id?: string;
           member_id: string;
@@ -9448,12 +9495,13 @@ export type Database = {
           source: string;
           status: string;
           updated_at?: string;
-          year: number;
+          year?: number | null;
         };
         Update: {
           add_on_id?: string;
           attested_by?: string | null;
           created_at?: string;
+          event_id?: string | null;
           external_transaction_ref?: string | null;
           id?: string;
           member_id?: string;
@@ -9463,7 +9511,7 @@ export type Database = {
           source?: string;
           status?: string;
           updated_at?: string;
-          year?: number;
+          year?: number | null;
         };
         Relationships: [
           {
@@ -9558,88 +9606,46 @@ export type Database = {
             referencedColumns: ["user_id"];
           },
           {
-            foreignKeyName: "member_add_ons_member_id_fkey";
-            columns: ["member_id"];
+            foreignKeyName: "member_add_ons_event_same_org_fkey";
+            columns: ["org_id", "event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
+            foreignKeyName: "member_add_ons_member_same_org_fkey";
+            columns: ["org_id", "member_id"];
             isOneToOne: false;
             referencedRelation: "interviewer_workload";
-            referencedColumns: ["interviewer_id"];
+            referencedColumns: ["org_id", "interviewer_id"];
           },
           {
-            foreignKeyName: "member_add_ons_member_id_fkey";
-            columns: ["member_id"];
-            isOneToOne: false;
-            referencedRelation: "liability_alerts";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "member_add_ons_member_id_fkey";
-            columns: ["member_id"];
-            isOneToOne: false;
-            referencedRelation: "member_current_year";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "member_add_ons_member_id_fkey";
-            columns: ["member_id"];
+            foreignKeyName: "member_add_ons_member_same_org_fkey";
+            columns: ["org_id", "member_id"];
             isOneToOne: false;
             referencedRelation: "member_dues_status";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
-            foreignKeyName: "member_add_ons_member_id_fkey";
-            columns: ["member_id"];
+            foreignKeyName: "member_add_ons_member_same_org_fkey";
+            columns: ["org_id", "member_id"];
             isOneToOne: false;
             referencedRelation: "profiles";
-            referencedColumns: ["id"];
+            referencedColumns: ["org_id", "id"];
           },
           {
-            foreignKeyName: "member_add_ons_member_id_fkey";
-            columns: ["member_id"];
-            isOneToOne: false;
-            referencedRelation: "shelter_occupancy";
-            referencedColumns: ["owner_id"];
-          },
-          {
-            foreignKeyName: "member_add_ons_member_id_fkey";
-            columns: ["member_id"];
-            isOneToOne: false;
-            referencedRelation: "shift_eligibility_pool";
-            referencedColumns: ["profile_id"];
-          },
-          {
-            foreignKeyName: "member_add_ons_member_id_fkey";
-            columns: ["member_id"];
-            isOneToOne: false;
-            referencedRelation: "shift_gap_members";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "member_add_ons_member_id_fkey";
-            columns: ["member_id"];
-            isOneToOne: false;
-            referencedRelation: "ticket_gaps";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "member_add_ons_member_id_fkey";
-            columns: ["member_id"];
+            foreignKeyName: "member_add_ons_member_same_org_fkey";
+            columns: ["org_id", "member_id"];
             isOneToOne: false;
             referencedRelation: "user_payment_breakdown";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
-            foreignKeyName: "member_add_ons_member_id_fkey";
-            columns: ["member_id"];
+            foreignKeyName: "member_add_ons_member_same_org_fkey";
+            columns: ["org_id", "member_id"];
             isOneToOne: false;
             referencedRelation: "user_payment_status";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "member_add_ons_member_id_fkey";
-            columns: ["member_id"];
-            isOneToOne: false;
-            referencedRelation: "user_shift_eligibility";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
             foreignKeyName: "member_add_ons_org_id_fkey";
@@ -9647,6 +9653,13 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "organizations";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "member_add_ons_participant_same_event_fkey";
+            columns: ["org_id", "event_id", "member_id"];
+            isOneToOne: false;
+            referencedRelation: "event_participations";
+            referencedColumns: ["org_id", "event_id", "profile_id"];
           },
         ];
       };
@@ -9879,41 +9892,51 @@ export type Database = {
         Row: {
           completed: boolean | null;
           created_at: string | null;
+          event_id: string | null;
           id: string;
           item_id: string;
           org_id: string;
           updated_at: string | null;
           user_id: string;
-          year: number;
+          year: number | null;
         };
         ComputedFields: never;
         Insert: {
           completed?: boolean | null;
           created_at?: string | null;
+          event_id?: string | null;
           id?: string;
           item_id: string;
           org_id: string;
           updated_at?: string | null;
           user_id: string;
-          year: number;
+          year?: number | null;
         };
         Update: {
           completed?: boolean | null;
           created_at?: string | null;
+          event_id?: string | null;
           id?: string;
           item_id?: string;
           org_id?: string;
           updated_at?: string | null;
           user_id?: string;
-          year?: number;
+          year?: number | null;
         };
         Relationships: [
           {
-            foreignKeyName: "member_checklist_progress_item_id_fkey";
-            columns: ["item_id"];
+            foreignKeyName: "member_checklist_progress_event_same_org_fkey";
+            columns: ["org_id", "event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
+            foreignKeyName: "member_checklist_progress_item_same_org_fkey";
+            columns: ["org_id", "item_id"];
             isOneToOne: false;
             referencedRelation: "checklist_items";
-            referencedColumns: ["id"];
+            referencedColumns: ["org_id", "id"];
           },
           {
             foreignKeyName: "member_checklist_progress_org_id_organizations_id_fk";
@@ -9923,88 +9946,46 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
-            foreignKeyName: "member_checklist_progress_user_id_fkey";
-            columns: ["user_id"];
+            foreignKeyName: "member_checklist_progress_participant_same_event_fkey";
+            columns: ["org_id", "event_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "event_participations";
+            referencedColumns: ["org_id", "event_id", "profile_id"];
+          },
+          {
+            foreignKeyName: "member_checklist_progress_user_same_org_fkey";
+            columns: ["org_id", "user_id"];
             isOneToOne: false;
             referencedRelation: "interviewer_workload";
-            referencedColumns: ["interviewer_id"];
+            referencedColumns: ["org_id", "interviewer_id"];
           },
           {
-            foreignKeyName: "member_checklist_progress_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "liability_alerts";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "member_checklist_progress_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "member_current_year";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "member_checklist_progress_user_id_fkey";
-            columns: ["user_id"];
+            foreignKeyName: "member_checklist_progress_user_same_org_fkey";
+            columns: ["org_id", "user_id"];
             isOneToOne: false;
             referencedRelation: "member_dues_status";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
-            foreignKeyName: "member_checklist_progress_user_id_fkey";
-            columns: ["user_id"];
+            foreignKeyName: "member_checklist_progress_user_same_org_fkey";
+            columns: ["org_id", "user_id"];
             isOneToOne: false;
             referencedRelation: "profiles";
-            referencedColumns: ["id"];
+            referencedColumns: ["org_id", "id"];
           },
           {
-            foreignKeyName: "member_checklist_progress_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "shelter_occupancy";
-            referencedColumns: ["owner_id"];
-          },
-          {
-            foreignKeyName: "member_checklist_progress_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "shift_eligibility_pool";
-            referencedColumns: ["profile_id"];
-          },
-          {
-            foreignKeyName: "member_checklist_progress_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "shift_gap_members";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "member_checklist_progress_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "ticket_gaps";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "member_checklist_progress_user_id_fkey";
-            columns: ["user_id"];
+            foreignKeyName: "member_checklist_progress_user_same_org_fkey";
+            columns: ["org_id", "user_id"];
             isOneToOne: false;
             referencedRelation: "user_payment_breakdown";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
-            foreignKeyName: "member_checklist_progress_user_id_fkey";
-            columns: ["user_id"];
+            foreignKeyName: "member_checklist_progress_user_same_org_fkey";
+            columns: ["org_id", "user_id"];
             isOneToOne: false;
             referencedRelation: "user_payment_status";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "member_checklist_progress_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "user_shift_eligibility";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
         ];
       };
@@ -10012,33 +9993,36 @@ export type Database = {
         Row: {
           commitment_id: string;
           created_at: string;
+          event_id: string | null;
           id: string;
           member_id: string;
           org_id: string;
           updated_at: string;
           value: NonNullable<Json>;
-          year: number;
+          year: number | null;
         };
         ComputedFields: never;
         Insert: {
           commitment_id: string;
           created_at?: string;
+          event_id?: string | null;
           id?: string;
           member_id: string;
           org_id: string;
           updated_at?: string;
           value: NonNullable<Json>;
-          year: number;
+          year?: number | null;
         };
         Update: {
           commitment_id?: string;
           created_at?: string;
+          event_id?: string | null;
           id?: string;
           member_id?: string;
           org_id?: string;
           updated_at?: string;
           value?: NonNullable<Json>;
-          year?: number;
+          year?: number | null;
         };
         Relationships: [
           {
@@ -10049,88 +10033,46 @@ export type Database = {
             referencedColumns: ["id", "org_id"];
           },
           {
-            foreignKeyName: "member_commitments_member_id_fkey";
-            columns: ["member_id"];
+            foreignKeyName: "member_commitments_event_same_org_fkey";
+            columns: ["org_id", "event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
+            foreignKeyName: "member_commitments_member_same_org_fkey";
+            columns: ["org_id", "member_id"];
             isOneToOne: false;
             referencedRelation: "interviewer_workload";
-            referencedColumns: ["interviewer_id"];
+            referencedColumns: ["org_id", "interviewer_id"];
           },
           {
-            foreignKeyName: "member_commitments_member_id_fkey";
-            columns: ["member_id"];
-            isOneToOne: false;
-            referencedRelation: "liability_alerts";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "member_commitments_member_id_fkey";
-            columns: ["member_id"];
-            isOneToOne: false;
-            referencedRelation: "member_current_year";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "member_commitments_member_id_fkey";
-            columns: ["member_id"];
+            foreignKeyName: "member_commitments_member_same_org_fkey";
+            columns: ["org_id", "member_id"];
             isOneToOne: false;
             referencedRelation: "member_dues_status";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
-            foreignKeyName: "member_commitments_member_id_fkey";
-            columns: ["member_id"];
+            foreignKeyName: "member_commitments_member_same_org_fkey";
+            columns: ["org_id", "member_id"];
             isOneToOne: false;
             referencedRelation: "profiles";
-            referencedColumns: ["id"];
+            referencedColumns: ["org_id", "id"];
           },
           {
-            foreignKeyName: "member_commitments_member_id_fkey";
-            columns: ["member_id"];
-            isOneToOne: false;
-            referencedRelation: "shelter_occupancy";
-            referencedColumns: ["owner_id"];
-          },
-          {
-            foreignKeyName: "member_commitments_member_id_fkey";
-            columns: ["member_id"];
-            isOneToOne: false;
-            referencedRelation: "shift_eligibility_pool";
-            referencedColumns: ["profile_id"];
-          },
-          {
-            foreignKeyName: "member_commitments_member_id_fkey";
-            columns: ["member_id"];
-            isOneToOne: false;
-            referencedRelation: "shift_gap_members";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "member_commitments_member_id_fkey";
-            columns: ["member_id"];
-            isOneToOne: false;
-            referencedRelation: "ticket_gaps";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "member_commitments_member_id_fkey";
-            columns: ["member_id"];
+            foreignKeyName: "member_commitments_member_same_org_fkey";
+            columns: ["org_id", "member_id"];
             isOneToOne: false;
             referencedRelation: "user_payment_breakdown";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
-            foreignKeyName: "member_commitments_member_id_fkey";
-            columns: ["member_id"];
+            foreignKeyName: "member_commitments_member_same_org_fkey";
+            columns: ["org_id", "member_id"];
             isOneToOne: false;
             referencedRelation: "user_payment_status";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "member_commitments_member_id_fkey";
-            columns: ["member_id"];
-            isOneToOne: false;
-            referencedRelation: "user_shift_eligibility";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
             foreignKeyName: "member_commitments_org_id_fkey";
@@ -10139,6 +10081,13 @@ export type Database = {
             referencedRelation: "organizations";
             referencedColumns: ["id"];
           },
+          {
+            foreignKeyName: "member_commitments_participant_same_event_fkey";
+            columns: ["org_id", "event_id", "member_id"];
+            isOneToOne: false;
+            referencedRelation: "event_participations";
+            referencedColumns: ["org_id", "event_id", "profile_id"];
+          },
         ];
       };
       member_custom_checklist_items: {
@@ -10146,43 +10095,53 @@ export type Database = {
           category_id: string;
           completed: boolean | null;
           created_at: string | null;
+          event_id: string | null;
           id: string;
           name: string;
           org_id: string;
           updated_at: string | null;
           user_id: string;
-          year: number;
+          year: number | null;
         };
         ComputedFields: never;
         Insert: {
           category_id: string;
           completed?: boolean | null;
           created_at?: string | null;
+          event_id?: string | null;
           id?: string;
           name: string;
           org_id: string;
           updated_at?: string | null;
           user_id: string;
-          year: number;
+          year?: number | null;
         };
         Update: {
           category_id?: string;
           completed?: boolean | null;
           created_at?: string | null;
+          event_id?: string | null;
           id?: string;
           name?: string;
           org_id?: string;
           updated_at?: string | null;
           user_id?: string;
-          year?: number;
+          year?: number | null;
         };
         Relationships: [
           {
-            foreignKeyName: "member_custom_checklist_items_category_id_fkey";
-            columns: ["category_id"];
+            foreignKeyName: "member_custom_checklist_items_category_same_org_fkey";
+            columns: ["org_id", "category_id"];
             isOneToOne: false;
             referencedRelation: "checklist_categories";
-            referencedColumns: ["id"];
+            referencedColumns: ["org_id", "id"];
+          },
+          {
+            foreignKeyName: "member_custom_checklist_items_event_same_org_fkey";
+            columns: ["org_id", "event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["org_id", "id"];
           },
           {
             foreignKeyName: "member_custom_checklist_items_org_id_organizations_id_fk";
@@ -10192,88 +10151,46 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
-            foreignKeyName: "member_custom_checklist_items_user_id_fkey";
-            columns: ["user_id"];
+            foreignKeyName: "member_custom_checklist_items_participant_same_event_fkey";
+            columns: ["org_id", "event_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "event_participations";
+            referencedColumns: ["org_id", "event_id", "profile_id"];
+          },
+          {
+            foreignKeyName: "member_custom_checklist_items_user_same_org_fkey";
+            columns: ["org_id", "user_id"];
             isOneToOne: false;
             referencedRelation: "interviewer_workload";
-            referencedColumns: ["interviewer_id"];
+            referencedColumns: ["org_id", "interviewer_id"];
           },
           {
-            foreignKeyName: "member_custom_checklist_items_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "liability_alerts";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "member_custom_checklist_items_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "member_current_year";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "member_custom_checklist_items_user_id_fkey";
-            columns: ["user_id"];
+            foreignKeyName: "member_custom_checklist_items_user_same_org_fkey";
+            columns: ["org_id", "user_id"];
             isOneToOne: false;
             referencedRelation: "member_dues_status";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
-            foreignKeyName: "member_custom_checklist_items_user_id_fkey";
-            columns: ["user_id"];
+            foreignKeyName: "member_custom_checklist_items_user_same_org_fkey";
+            columns: ["org_id", "user_id"];
             isOneToOne: false;
             referencedRelation: "profiles";
-            referencedColumns: ["id"];
+            referencedColumns: ["org_id", "id"];
           },
           {
-            foreignKeyName: "member_custom_checklist_items_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "shelter_occupancy";
-            referencedColumns: ["owner_id"];
-          },
-          {
-            foreignKeyName: "member_custom_checklist_items_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "shift_eligibility_pool";
-            referencedColumns: ["profile_id"];
-          },
-          {
-            foreignKeyName: "member_custom_checklist_items_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "shift_gap_members";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "member_custom_checklist_items_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "ticket_gaps";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "member_custom_checklist_items_user_id_fkey";
-            columns: ["user_id"];
+            foreignKeyName: "member_custom_checklist_items_user_same_org_fkey";
+            columns: ["org_id", "user_id"];
             isOneToOne: false;
             referencedRelation: "user_payment_breakdown";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
-            foreignKeyName: "member_custom_checklist_items_user_id_fkey";
-            columns: ["user_id"];
+            foreignKeyName: "member_custom_checklist_items_user_same_org_fkey";
+            columns: ["org_id", "user_id"];
             isOneToOne: false;
             referencedRelation: "user_payment_status";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "member_custom_checklist_items_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "user_shift_eligibility";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
         ];
       };
@@ -11298,6 +11215,7 @@ export type Database = {
       menu_ingredients: {
         Row: {
           created_at: string | null;
+          event_id: string | null;
           id: string;
           ingredient: string;
           menu_item_id: string;
@@ -11309,6 +11227,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           created_at?: string | null;
+          event_id?: string | null;
           id?: string;
           ingredient: string;
           menu_item_id: string;
@@ -11319,6 +11238,7 @@ export type Database = {
         };
         Update: {
           created_at?: string | null;
+          event_id?: string | null;
           id?: string;
           ingredient?: string;
           menu_item_id?: string;
@@ -11329,11 +11249,25 @@ export type Database = {
         };
         Relationships: [
           {
-            foreignKeyName: "menu_ingredients_menu_item_id_fkey";
-            columns: ["menu_item_id"];
+            foreignKeyName: "menu_ingredients_event_same_org_fkey";
+            columns: ["org_id", "event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
+            foreignKeyName: "menu_ingredients_menu_item_same_event_fkey";
+            columns: ["org_id", "event_id", "menu_item_id"];
             isOneToOne: false;
             referencedRelation: "menu_items";
-            referencedColumns: ["id"];
+            referencedColumns: ["org_id", "event_id", "id"];
+          },
+          {
+            foreignKeyName: "menu_ingredients_menu_item_same_org_fkey";
+            columns: ["org_id", "menu_item_id"];
+            isOneToOne: false;
+            referencedRelation: "menu_items";
+            referencedColumns: ["org_id", "id"];
           },
           {
             foreignKeyName: "menu_ingredients_org_id_organizations_id_fk";
@@ -11350,6 +11284,7 @@ export type Database = {
           created_by: string | null;
           date: string;
           description: string | null;
+          event_id: string | null;
           id: string;
           is_active: boolean | null;
           is_gluten_free: boolean | null;
@@ -11363,7 +11298,7 @@ export type Database = {
           prep_notes: string | null;
           station_assignment: string | null;
           updated_at: string | null;
-          year: number;
+          year: number | null;
         };
         ComputedFields: never;
         Insert: {
@@ -11371,6 +11306,7 @@ export type Database = {
           created_by?: string | null;
           date: string;
           description?: string | null;
+          event_id?: string | null;
           id?: string;
           is_active?: boolean | null;
           is_gluten_free?: boolean | null;
@@ -11384,13 +11320,14 @@ export type Database = {
           prep_notes?: string | null;
           station_assignment?: string | null;
           updated_at?: string | null;
-          year?: number;
+          year?: number | null;
         };
         Update: {
           created_at?: string | null;
           created_by?: string | null;
           date?: string;
           description?: string | null;
+          event_id?: string | null;
           id?: string;
           is_active?: boolean | null;
           is_gluten_free?: boolean | null;
@@ -11404,92 +11341,50 @@ export type Database = {
           prep_notes?: string | null;
           station_assignment?: string | null;
           updated_at?: string | null;
-          year?: number;
+          year?: number | null;
         };
         Relationships: [
           {
-            foreignKeyName: "menu_items_created_by_fkey";
-            columns: ["created_by"];
+            foreignKeyName: "menu_items_created_by_same_org_fkey";
+            columns: ["org_id", "created_by"];
             isOneToOne: false;
             referencedRelation: "interviewer_workload";
-            referencedColumns: ["interviewer_id"];
+            referencedColumns: ["org_id", "interviewer_id"];
           },
           {
-            foreignKeyName: "menu_items_created_by_fkey";
-            columns: ["created_by"];
-            isOneToOne: false;
-            referencedRelation: "liability_alerts";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "menu_items_created_by_fkey";
-            columns: ["created_by"];
-            isOneToOne: false;
-            referencedRelation: "member_current_year";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "menu_items_created_by_fkey";
-            columns: ["created_by"];
+            foreignKeyName: "menu_items_created_by_same_org_fkey";
+            columns: ["org_id", "created_by"];
             isOneToOne: false;
             referencedRelation: "member_dues_status";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
-            foreignKeyName: "menu_items_created_by_fkey";
-            columns: ["created_by"];
+            foreignKeyName: "menu_items_created_by_same_org_fkey";
+            columns: ["org_id", "created_by"];
             isOneToOne: false;
             referencedRelation: "profiles";
-            referencedColumns: ["id"];
+            referencedColumns: ["org_id", "id"];
           },
           {
-            foreignKeyName: "menu_items_created_by_fkey";
-            columns: ["created_by"];
-            isOneToOne: false;
-            referencedRelation: "shelter_occupancy";
-            referencedColumns: ["owner_id"];
-          },
-          {
-            foreignKeyName: "menu_items_created_by_fkey";
-            columns: ["created_by"];
-            isOneToOne: false;
-            referencedRelation: "shift_eligibility_pool";
-            referencedColumns: ["profile_id"];
-          },
-          {
-            foreignKeyName: "menu_items_created_by_fkey";
-            columns: ["created_by"];
-            isOneToOne: false;
-            referencedRelation: "shift_gap_members";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "menu_items_created_by_fkey";
-            columns: ["created_by"];
-            isOneToOne: false;
-            referencedRelation: "ticket_gaps";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "menu_items_created_by_fkey";
-            columns: ["created_by"];
+            foreignKeyName: "menu_items_created_by_same_org_fkey";
+            columns: ["org_id", "created_by"];
             isOneToOne: false;
             referencedRelation: "user_payment_breakdown";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
-            foreignKeyName: "menu_items_created_by_fkey";
-            columns: ["created_by"];
+            foreignKeyName: "menu_items_created_by_same_org_fkey";
+            columns: ["org_id", "created_by"];
             isOneToOne: false;
             referencedRelation: "user_payment_status";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
-            foreignKeyName: "menu_items_created_by_fkey";
-            columns: ["created_by"];
+            foreignKeyName: "menu_items_event_same_org_fkey";
+            columns: ["org_id", "event_id"];
             isOneToOne: false;
-            referencedRelation: "user_shift_eligibility";
-            referencedColumns: ["user_id"];
+            referencedRelation: "events";
+            referencedColumns: ["org_id", "id"];
           },
           {
             foreignKeyName: "menu_items_org_id_organizations_id_fk";
@@ -13890,6 +13785,70 @@ export type Database = {
           },
         ];
       };
+      public_application_submission_receipts: {
+        Row: {
+          accepted_year: number;
+          application_id: string;
+          event_id: string | null;
+          org_id: string;
+          payload_hash: string;
+          submission_key: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          accepted_year: number;
+          application_id: string;
+          event_id?: string | null;
+          org_id: string;
+          payload_hash: string;
+          submission_key: string;
+        };
+        Update: {
+          accepted_year?: number;
+          application_id?: string;
+          event_id?: string | null;
+          org_id?: string;
+          payload_hash?: string;
+          submission_key?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "public_app_submission_application_org_fkey";
+            columns: ["org_id", "application_id"];
+            isOneToOne: false;
+            referencedRelation: "applications";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
+            foreignKeyName: "public_application_submission_receipts_application_event_fkey";
+            columns: ["org_id", "event_id", "application_id"];
+            isOneToOne: false;
+            referencedRelation: "applications";
+            referencedColumns: ["org_id", "event_id", "id"];
+          },
+          {
+            foreignKeyName: "public_application_submission_receipts_application_id_fkey";
+            columns: ["application_id"];
+            isOneToOne: true;
+            referencedRelation: "applications";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "public_application_submission_receipts_event_same_org_fkey";
+            columns: ["org_id", "event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
+            foreignKeyName: "public_application_submission_receipts_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       push_logs: {
         Row: {
           apns_id: string | null;
@@ -14661,33 +14620,43 @@ export type Database = {
       sap_allocations: {
         Row: {
           created_at: string | null;
+          event_id: string | null;
           id: string;
           notes: string | null;
           org_id: string;
           total_allocated: number;
           updated_at: string | null;
-          year: number;
+          year: number | null;
         };
         ComputedFields: never;
         Insert: {
           created_at?: string | null;
+          event_id?: string | null;
           id?: string;
           notes?: string | null;
           org_id: string;
           total_allocated?: number;
           updated_at?: string | null;
-          year?: number;
+          year?: number | null;
         };
         Update: {
           created_at?: string | null;
+          event_id?: string | null;
           id?: string;
           notes?: string | null;
           org_id?: string;
           total_allocated?: number;
           updated_at?: string | null;
-          year?: number;
+          year?: number | null;
         };
         Relationships: [
+          {
+            foreignKeyName: "sap_allocations_event_same_org_fkey";
+            columns: ["org_id", "event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["org_id", "id"];
+          },
           {
             foreignKeyName: "sap_allocations_org_id_organizations_id_fk";
             columns: ["org_id"];
@@ -14701,6 +14670,7 @@ export type Database = {
         Row: {
           arrival_date: string | null;
           created_at: string | null;
+          event_id: string | null;
           id: string;
           license_plate: string | null;
           notes: string | null;
@@ -14709,12 +14679,13 @@ export type Database = {
           updated_at: string | null;
           user_id: string;
           vehicle_description: string | null;
-          year: number;
+          year: number | null;
         };
         ComputedFields: never;
         Insert: {
           arrival_date?: string | null;
           created_at?: string | null;
+          event_id?: string | null;
           id?: string;
           license_plate?: string | null;
           notes?: string | null;
@@ -14723,11 +14694,12 @@ export type Database = {
           updated_at?: string | null;
           user_id: string;
           vehicle_description?: string | null;
-          year?: number;
+          year?: number | null;
         };
         Update: {
           arrival_date?: string | null;
           created_at?: string | null;
+          event_id?: string | null;
           id?: string;
           license_plate?: string | null;
           notes?: string | null;
@@ -14736,9 +14708,16 @@ export type Database = {
           updated_at?: string | null;
           user_id?: string;
           vehicle_description?: string | null;
-          year?: number;
+          year?: number | null;
         };
         Relationships: [
+          {
+            foreignKeyName: "sap_assignments_event_same_org_fkey";
+            columns: ["org_id", "event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["org_id", "id"];
+          },
           {
             foreignKeyName: "sap_assignments_org_id_organizations_id_fk";
             columns: ["org_id"];
@@ -14747,88 +14726,46 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
-            foreignKeyName: "sap_assignments_user_id_fkey";
-            columns: ["user_id"];
+            foreignKeyName: "sap_assignments_participant_same_event_fkey";
+            columns: ["org_id", "event_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "event_participations";
+            referencedColumns: ["org_id", "event_id", "profile_id"];
+          },
+          {
+            foreignKeyName: "sap_assignments_user_same_org_fkey";
+            columns: ["org_id", "user_id"];
             isOneToOne: false;
             referencedRelation: "interviewer_workload";
-            referencedColumns: ["interviewer_id"];
+            referencedColumns: ["org_id", "interviewer_id"];
           },
           {
-            foreignKeyName: "sap_assignments_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "liability_alerts";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "sap_assignments_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "member_current_year";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "sap_assignments_user_id_fkey";
-            columns: ["user_id"];
+            foreignKeyName: "sap_assignments_user_same_org_fkey";
+            columns: ["org_id", "user_id"];
             isOneToOne: false;
             referencedRelation: "member_dues_status";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
-            foreignKeyName: "sap_assignments_user_id_fkey";
-            columns: ["user_id"];
+            foreignKeyName: "sap_assignments_user_same_org_fkey";
+            columns: ["org_id", "user_id"];
             isOneToOne: false;
             referencedRelation: "profiles";
-            referencedColumns: ["id"];
+            referencedColumns: ["org_id", "id"];
           },
           {
-            foreignKeyName: "sap_assignments_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "shelter_occupancy";
-            referencedColumns: ["owner_id"];
-          },
-          {
-            foreignKeyName: "sap_assignments_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "shift_eligibility_pool";
-            referencedColumns: ["profile_id"];
-          },
-          {
-            foreignKeyName: "sap_assignments_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "shift_gap_members";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "sap_assignments_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "ticket_gaps";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "sap_assignments_user_id_fkey";
-            columns: ["user_id"];
+            foreignKeyName: "sap_assignments_user_same_org_fkey";
+            columns: ["org_id", "user_id"];
             isOneToOne: false;
             referencedRelation: "user_payment_breakdown";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
-            foreignKeyName: "sap_assignments_user_id_fkey";
-            columns: ["user_id"];
+            foreignKeyName: "sap_assignments_user_same_org_fkey";
+            columns: ["org_id", "user_id"];
             isOneToOne: false;
             referencedRelation: "user_payment_status";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "sap_assignments_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "user_shift_eligibility";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
         ];
       };
@@ -14836,35 +14773,45 @@ export type Database = {
         Row: {
           access_date: string;
           created_at: string | null;
+          event_id: string | null;
           id: string;
           notes: string | null;
           org_id: string;
           slots_available: number;
           updated_at: string | null;
-          year: number;
+          year: number | null;
         };
         ComputedFields: never;
         Insert: {
           access_date: string;
           created_at?: string | null;
+          event_id?: string | null;
           id?: string;
           notes?: string | null;
           org_id: string;
           slots_available?: number;
           updated_at?: string | null;
-          year?: number;
+          year?: number | null;
         };
         Update: {
           access_date?: string;
           created_at?: string | null;
+          event_id?: string | null;
           id?: string;
           notes?: string | null;
           org_id?: string;
           slots_available?: number;
           updated_at?: string | null;
-          year?: number;
+          year?: number | null;
         };
         Relationships: [
+          {
+            foreignKeyName: "sap_day_allocations_event_same_org_fkey";
+            columns: ["org_id", "event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["org_id", "id"];
+          },
           {
             foreignKeyName: "sap_day_allocations_org_id_organizations_id_fk";
             columns: ["org_id"];
@@ -15189,6 +15136,7 @@ export type Database = {
       shelter_assignments: {
         Row: {
           created_at: string | null;
+          event_id: string | null;
           id: string;
           invited_by: string | null;
           is_owner: boolean | null;
@@ -15201,6 +15149,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           created_at?: string | null;
+          event_id?: string | null;
           id?: string;
           invited_by?: string | null;
           is_owner?: boolean | null;
@@ -15212,6 +15161,7 @@ export type Database = {
         };
         Update: {
           created_at?: string | null;
+          event_id?: string | null;
           id?: string;
           invited_by?: string | null;
           is_owner?: boolean | null;
@@ -15230,138 +15180,106 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
-            foreignKeyName: "shelter_assignments_shelter_id_fkey";
-            columns: ["shelter_id"];
+            foreignKeyName: "shelter_assignments_participant_same_event_fkey";
+            columns: ["org_id", "event_id", "user_id"];
             isOneToOne: false;
-            referencedRelation: "shelter_occupancy";
-            referencedColumns: ["shelter_id"];
+            referencedRelation: "event_participations";
+            referencedColumns: ["org_id", "event_id", "profile_id"];
           },
           {
-            foreignKeyName: "shelter_assignments_shelter_id_fkey";
-            columns: ["shelter_id"];
+            foreignKeyName: "shelter_assignments_shelter_same_event_fkey";
+            columns: ["org_id", "event_id", "shelter_id"];
             isOneToOne: false;
             referencedRelation: "shelters";
-            referencedColumns: ["id"];
+            referencedColumns: ["org_id", "event_id", "id"];
           },
           {
-            foreignKeyName: "shelter_assignments_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "interviewer_workload";
-            referencedColumns: ["interviewer_id"];
-          },
-          {
-            foreignKeyName: "shelter_assignments_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "liability_alerts";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "shelter_assignments_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "member_current_year";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "shelter_assignments_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "member_dues_status";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "shelter_assignments_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "profiles";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "shelter_assignments_user_id_fkey";
-            columns: ["user_id"];
+            foreignKeyName: "shelter_assignments_shelter_same_org_fkey";
+            columns: ["org_id", "shelter_id"];
             isOneToOne: false;
             referencedRelation: "shelter_occupancy";
-            referencedColumns: ["owner_id"];
+            referencedColumns: ["org_id", "shelter_id"];
           },
           {
-            foreignKeyName: "shelter_assignments_user_id_fkey";
-            columns: ["user_id"];
+            foreignKeyName: "shelter_assignments_shelter_same_org_fkey";
+            columns: ["org_id", "shelter_id"];
             isOneToOne: false;
-            referencedRelation: "shift_eligibility_pool";
-            referencedColumns: ["profile_id"];
+            referencedRelation: "shelters";
+            referencedColumns: ["org_id", "id"];
           },
           {
-            foreignKeyName: "shelter_assignments_user_id_fkey";
-            columns: ["user_id"];
+            foreignKeyName: "shelter_assignments_user_same_org_fkey";
+            columns: ["org_id", "user_id"];
             isOneToOne: false;
-            referencedRelation: "shift_gap_members";
-            referencedColumns: ["user_id"];
+            referencedRelation: "interviewer_workload";
+            referencedColumns: ["org_id", "interviewer_id"];
           },
           {
-            foreignKeyName: "shelter_assignments_user_id_fkey";
-            columns: ["user_id"];
+            foreignKeyName: "shelter_assignments_user_same_org_fkey";
+            columns: ["org_id", "user_id"];
             isOneToOne: false;
-            referencedRelation: "ticket_gaps";
-            referencedColumns: ["user_id"];
+            referencedRelation: "member_dues_status";
+            referencedColumns: ["org_id", "user_id"];
           },
           {
-            foreignKeyName: "shelter_assignments_user_id_fkey";
-            columns: ["user_id"];
+            foreignKeyName: "shelter_assignments_user_same_org_fkey";
+            columns: ["org_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
+            foreignKeyName: "shelter_assignments_user_same_org_fkey";
+            columns: ["org_id", "user_id"];
             isOneToOne: false;
             referencedRelation: "user_payment_breakdown";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
-            foreignKeyName: "shelter_assignments_user_id_fkey";
-            columns: ["user_id"];
+            foreignKeyName: "shelter_assignments_user_same_org_fkey";
+            columns: ["org_id", "user_id"];
             isOneToOne: false;
             referencedRelation: "user_payment_status";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "shelter_assignments_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "user_shift_eligibility";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
         ];
       };
       shelter_payer_requests: {
         Row: {
           created_at: string;
+          event_id: string | null;
           id: string;
           org_id: string;
           payer_id: string;
           requester_id: string;
-          year: number;
+          year: number | null;
         };
         ComputedFields: never;
         Insert: {
           created_at?: string;
+          event_id?: string | null;
           id?: string;
           org_id: string;
           payer_id: string;
           requester_id: string;
-          year: number;
+          year?: number | null;
         };
         Update: {
           created_at?: string;
+          event_id?: string | null;
           id?: string;
           org_id?: string;
           payer_id?: string;
           requester_id?: string;
-          year?: number;
+          year?: number | null;
         };
         Relationships: [
           {
-            foreignKeyName: "shelter_payer_requests_camp_year_fk";
-            columns: ["year", "org_id"];
+            foreignKeyName: "shelter_payer_requests_event_same_org_fkey";
+            columns: ["org_id", "event_id"];
             isOneToOne: false;
-            referencedRelation: "camp_years";
-            referencedColumns: ["year", "org_id"];
+            referencedRelation: "events";
+            referencedColumns: ["org_id", "id"];
           },
           {
             foreignKeyName: "shelter_payer_requests_org_id_fkey";
@@ -15543,6 +15461,7 @@ export type Database = {
       shelters: {
         Row: {
           created_at: string | null;
+          event_id: string | null;
           id: string;
           map_x: number | null;
           map_y: number | null;
@@ -15561,11 +15480,12 @@ export type Database = {
           shelter_type: string;
           shelter_width_ft: number | null;
           updated_at: string | null;
-          year: number;
+          year: number | null;
         };
         ComputedFields: never;
         Insert: {
           created_at?: string | null;
+          event_id?: string | null;
           id?: string;
           map_x?: number | null;
           map_y?: number | null;
@@ -15584,10 +15504,11 @@ export type Database = {
           shelter_type: string;
           shelter_width_ft?: number | null;
           updated_at?: string | null;
-          year: number;
+          year?: number | null;
         };
         Update: {
           created_at?: string | null;
+          event_id?: string | null;
           id?: string;
           map_x?: number | null;
           map_y?: number | null;
@@ -15606,15 +15527,29 @@ export type Database = {
           shelter_type?: string;
           shelter_width_ft?: number | null;
           updated_at?: string | null;
-          year?: number;
+          year?: number | null;
         };
         Relationships: [
+          {
+            foreignKeyName: "shelters_event_same_org_fkey";
+            columns: ["org_id", "event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["org_id", "id"];
+          },
           {
             foreignKeyName: "shelters_org_id_organizations_id_fk";
             columns: ["org_id"];
             isOneToOne: false;
             referencedRelation: "organizations";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "shelters_owner_participant_same_event_fkey";
+            columns: ["org_id", "event_id", "owner_user_id"];
+            isOneToOne: false;
+            referencedRelation: "event_participations";
+            referencedColumns: ["org_id", "event_id", "profile_id"];
           },
           {
             foreignKeyName: "shelters_owner_user_id_fkey";
@@ -15790,6 +15725,7 @@ export type Database = {
         Row: {
           canceled_at: string | null;
           created_at: string | null;
+          event_id: string | null;
           force_assigned: boolean | null;
           id: string;
           org_id: string;
@@ -15805,6 +15741,7 @@ export type Database = {
         Insert: {
           canceled_at?: string | null;
           created_at?: string | null;
+          event_id?: string | null;
           force_assigned?: boolean | null;
           id?: string;
           org_id: string;
@@ -15819,6 +15756,7 @@ export type Database = {
         Update: {
           canceled_at?: string | null;
           created_at?: string | null;
+          event_id?: string | null;
           force_assigned?: boolean | null;
           id?: string;
           org_id?: string;
@@ -15839,32 +15777,18 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
-            foreignKeyName: "shift_signups_shift_id_fkey";
-            columns: ["shift_id"];
+            foreignKeyName: "shift_signups_participation_same_event_fkey";
+            columns: ["org_id", "event_id", "user_id"];
             isOneToOne: false;
-            referencedRelation: "shift_details";
-            referencedColumns: ["id"];
+            referencedRelation: "event_participations";
+            referencedColumns: ["org_id", "event_id", "profile_id"];
           },
           {
-            foreignKeyName: "shift_signups_shift_id_fkey";
-            columns: ["shift_id"];
-            isOneToOne: false;
-            referencedRelation: "shift_eligibility_pool";
-            referencedColumns: ["shift_id"];
-          },
-          {
-            foreignKeyName: "shift_signups_shift_id_fkey";
-            columns: ["shift_id"];
+            foreignKeyName: "shift_signups_shift_same_event_fkey";
+            columns: ["org_id", "event_id", "shift_id"];
             isOneToOne: false;
             referencedRelation: "shifts";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "shift_signups_shift_id_fkey";
-            columns: ["shift_id"];
-            isOneToOne: false;
-            referencedRelation: "user_shift_eligibility";
-            referencedColumns: ["shift_id"];
+            referencedColumns: ["org_id", "event_id", "id"];
           },
           {
             foreignKeyName: "shift_signups_signed_up_by_user_id_fkey";
@@ -15951,88 +15875,25 @@ export type Database = {
             referencedColumns: ["user_id"];
           },
           {
-            foreignKeyName: "shift_signups_user_id_fkey";
-            columns: ["user_id"];
+            foreignKeyName: "shift_signups_shift_same_org_fkey";
+            columns: ["org_id", "shift_id"];
             isOneToOne: false;
-            referencedRelation: "interviewer_workload";
-            referencedColumns: ["interviewer_id"];
+            referencedRelation: "shifts";
+            referencedColumns: ["org_id", "id"];
           },
           {
-            foreignKeyName: "shift_signups_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "liability_alerts";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "shift_signups_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "member_current_year";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "shift_signups_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "member_dues_status";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "shift_signups_user_id_fkey";
-            columns: ["user_id"];
+            foreignKeyName: "shift_signups_actor_same_org_fkey";
+            columns: ["org_id", "signed_up_by_user_id"];
             isOneToOne: false;
             referencedRelation: "profiles";
-            referencedColumns: ["id"];
+            referencedColumns: ["org_id", "id"];
           },
           {
-            foreignKeyName: "shift_signups_user_id_fkey";
-            columns: ["user_id"];
+            foreignKeyName: "shift_signups_user_same_org_fkey";
+            columns: ["org_id", "user_id"];
             isOneToOne: false;
-            referencedRelation: "shelter_occupancy";
-            referencedColumns: ["owner_id"];
-          },
-          {
-            foreignKeyName: "shift_signups_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "shift_eligibility_pool";
-            referencedColumns: ["profile_id"];
-          },
-          {
-            foreignKeyName: "shift_signups_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "shift_gap_members";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "shift_signups_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "ticket_gaps";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "shift_signups_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "user_payment_breakdown";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "shift_signups_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "user_payment_status";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "shift_signups_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "user_shift_eligibility";
-            referencedColumns: ["user_id"];
+            referencedRelation: "profiles";
+            referencedColumns: ["org_id", "id"];
           },
         ];
       };
@@ -16086,6 +15947,7 @@ export type Database = {
         Row: {
           created_at: string | null;
           end_time: string | null;
+          event_id: string | null;
           id: string;
           is_published: boolean | null;
           max_slots: number | null;
@@ -16103,6 +15965,7 @@ export type Database = {
         Insert: {
           created_at?: string | null;
           end_time?: string | null;
+          event_id?: string | null;
           id?: string;
           is_published?: boolean | null;
           max_slots?: number | null;
@@ -16119,6 +15982,7 @@ export type Database = {
         Update: {
           created_at?: string | null;
           end_time?: string | null;
+          event_id?: string | null;
           id?: string;
           is_published?: boolean | null;
           max_slots?: number | null;
@@ -16134,6 +15998,13 @@ export type Database = {
         };
         Relationships: [
           {
+            foreignKeyName: "shifts_event_same_org_fkey";
+            columns: ["org_id", "event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
             foreignKeyName: "shifts_org_id_organizations_id_fk";
             columns: ["org_id"];
             isOneToOne: false;
@@ -16141,18 +16012,11 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
-            foreignKeyName: "shifts_shift_type_id_fkey";
-            columns: ["shift_type_id"];
-            isOneToOne: false;
-            referencedRelation: "shift_details";
-            referencedColumns: ["shift_type_id"];
-          },
-          {
-            foreignKeyName: "shifts_shift_type_id_fkey";
-            columns: ["shift_type_id"];
+            foreignKeyName: "shifts_type_same_org_fkey";
+            columns: ["org_id", "shift_type_id"];
             isOneToOne: false;
             referencedRelation: "shift_types";
-            referencedColumns: ["id"];
+            referencedColumns: ["org_id", "id"];
           },
         ];
       };
@@ -16162,6 +16026,7 @@ export type Database = {
           completed_at: string | null;
           created_at: string;
           due_date: string | null;
+          event_id: string | null;
           id: string;
           inventory_item_id: string | null;
           notes: string | null;
@@ -16173,7 +16038,7 @@ export type Database = {
           title: string;
           unit_cost: number | null;
           updated_at: string;
-          year: number;
+          year: number | null;
         };
         ComputedFields: never;
         Insert: {
@@ -16181,6 +16046,7 @@ export type Database = {
           completed_at?: string | null;
           created_at?: string;
           due_date?: string | null;
+          event_id?: string | null;
           id?: string;
           inventory_item_id?: string | null;
           notes?: string | null;
@@ -16192,13 +16058,14 @@ export type Database = {
           title: string;
           unit_cost?: number | null;
           updated_at?: string;
-          year?: number;
+          year?: number | null;
         };
         Update: {
           assignee_id?: string | null;
           completed_at?: string | null;
           created_at?: string;
           due_date?: string | null;
+          event_id?: string | null;
           id?: string;
           inventory_item_id?: string | null;
           notes?: string | null;
@@ -16210,113 +16077,78 @@ export type Database = {
           title?: string;
           unit_cost?: number | null;
           updated_at?: string;
-          year?: number;
+          year?: number | null;
         };
         Relationships: [
           {
-            foreignKeyName: "shopping_items_assignee_id_fkey";
-            columns: ["assignee_id"];
+            foreignKeyName: "shopping_items_assignee_participant_same_event_fkey";
+            columns: ["org_id", "event_id", "assignee_id"];
+            isOneToOne: false;
+            referencedRelation: "event_participations";
+            referencedColumns: ["org_id", "event_id", "profile_id"];
+          },
+          {
+            foreignKeyName: "shopping_items_assignee_same_org_fkey";
+            columns: ["org_id", "assignee_id"];
             isOneToOne: false;
             referencedRelation: "interviewer_workload";
-            referencedColumns: ["interviewer_id"];
+            referencedColumns: ["org_id", "interviewer_id"];
           },
           {
-            foreignKeyName: "shopping_items_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "liability_alerts";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "shopping_items_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "member_current_year";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "shopping_items_assignee_id_fkey";
-            columns: ["assignee_id"];
+            foreignKeyName: "shopping_items_assignee_same_org_fkey";
+            columns: ["org_id", "assignee_id"];
             isOneToOne: false;
             referencedRelation: "member_dues_status";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
-            foreignKeyName: "shopping_items_assignee_id_fkey";
-            columns: ["assignee_id"];
+            foreignKeyName: "shopping_items_assignee_same_org_fkey";
+            columns: ["org_id", "assignee_id"];
             isOneToOne: false;
             referencedRelation: "profiles";
-            referencedColumns: ["id"];
+            referencedColumns: ["org_id", "id"];
           },
           {
-            foreignKeyName: "shopping_items_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "shelter_occupancy";
-            referencedColumns: ["owner_id"];
-          },
-          {
-            foreignKeyName: "shopping_items_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "shift_eligibility_pool";
-            referencedColumns: ["profile_id"];
-          },
-          {
-            foreignKeyName: "shopping_items_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "shift_gap_members";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "shopping_items_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "ticket_gaps";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "shopping_items_assignee_id_fkey";
-            columns: ["assignee_id"];
+            foreignKeyName: "shopping_items_assignee_same_org_fkey";
+            columns: ["org_id", "assignee_id"];
             isOneToOne: false;
             referencedRelation: "user_payment_breakdown";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
-            foreignKeyName: "shopping_items_assignee_id_fkey";
-            columns: ["assignee_id"];
+            foreignKeyName: "shopping_items_assignee_same_org_fkey";
+            columns: ["org_id", "assignee_id"];
             isOneToOne: false;
             referencedRelation: "user_payment_status";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
-            foreignKeyName: "shopping_items_assignee_id_fkey";
-            columns: ["assignee_id"];
+            foreignKeyName: "shopping_items_event_same_org_fkey";
+            columns: ["org_id", "event_id"];
             isOneToOne: false;
-            referencedRelation: "user_shift_eligibility";
-            referencedColumns: ["user_id"];
+            referencedRelation: "events";
+            referencedColumns: ["org_id", "id"];
           },
           {
-            foreignKeyName: "shopping_items_inventory_item_id_fkey";
-            columns: ["inventory_item_id"];
+            foreignKeyName: "shopping_items_inventory_same_org_fkey";
+            columns: ["org_id", "inventory_item_id"];
             isOneToOne: false;
             referencedRelation: "container_manifest";
-            referencedColumns: ["id"];
+            referencedColumns: ["org_id", "id"];
           },
           {
-            foreignKeyName: "shopping_items_inventory_item_id_fkey";
-            columns: ["inventory_item_id"];
+            foreignKeyName: "shopping_items_inventory_same_org_fkey";
+            columns: ["org_id", "inventory_item_id"];
             isOneToOne: false;
             referencedRelation: "inventory_items";
-            referencedColumns: ["id"];
+            referencedColumns: ["org_id", "id"];
           },
           {
-            foreignKeyName: "shopping_items_inventory_item_id_fkey";
-            columns: ["inventory_item_id"];
+            foreignKeyName: "shopping_items_inventory_same_org_fkey";
+            columns: ["org_id", "inventory_item_id"];
             isOneToOne: false;
             referencedRelation: "inventory_shopping_list";
-            referencedColumns: ["id"];
+            referencedColumns: ["org_id", "id"];
           },
           {
             foreignKeyName: "shopping_items_org_id_organizations_id_fk";
@@ -16615,6 +16447,7 @@ export type Database = {
         Row: {
           content: string;
           created_at: string | null;
+          event_id: string | null;
           id: string;
           org_id: string;
           task_id: string;
@@ -16624,6 +16457,7 @@ export type Database = {
         Insert: {
           content: string;
           created_at?: string | null;
+          event_id?: string | null;
           id?: string;
           org_id: string;
           task_id: string;
@@ -16632,12 +16466,20 @@ export type Database = {
         Update: {
           content?: string;
           created_at?: string | null;
+          event_id?: string | null;
           id?: string;
           org_id?: string;
           task_id?: string;
           user_id?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: "task_comments_event_same_org_fkey";
+            columns: ["org_id", "event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["org_id", "id"];
+          },
           {
             foreignKeyName: "task_comments_org_id_organizations_id_fk";
             columns: ["org_id"];
@@ -16646,116 +16488,67 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
-            foreignKeyName: "task_comments_task_id_fkey";
-            columns: ["task_id"];
+            foreignKeyName: "task_comments_participant_same_event_fkey";
+            columns: ["org_id", "event_id", "user_id"];
             isOneToOne: false;
-            referencedRelation: "build_week_tasks_by_day";
-            referencedColumns: ["id"];
+            referencedRelation: "event_participations";
+            referencedColumns: ["org_id", "event_id", "profile_id"];
           },
           {
-            foreignKeyName: "task_comments_task_id_fkey";
-            columns: ["task_id"];
-            isOneToOne: false;
-            referencedRelation: "mob_required_tasks";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "task_comments_task_id_fkey";
-            columns: ["task_id"];
-            isOneToOne: false;
-            referencedRelation: "overdue_tasks";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "task_comments_task_id_fkey";
-            columns: ["task_id"];
+            foreignKeyName: "task_comments_task_same_event_fkey";
+            columns: ["org_id", "event_id", "task_id"];
             isOneToOne: false;
             referencedRelation: "tasks";
-            referencedColumns: ["id"];
+            referencedColumns: ["org_id", "event_id", "id"];
           },
           {
-            foreignKeyName: "task_comments_user_id_fkey";
-            columns: ["user_id"];
+            foreignKeyName: "task_comments_task_same_org_fkey";
+            columns: ["org_id", "task_id"];
+            isOneToOne: false;
+            referencedRelation: "build_week_tasks_by_day";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
+            foreignKeyName: "task_comments_task_same_org_fkey";
+            columns: ["org_id", "task_id"];
+            isOneToOne: false;
+            referencedRelation: "tasks";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
+            foreignKeyName: "task_comments_user_same_org_fkey";
+            columns: ["org_id", "user_id"];
             isOneToOne: false;
             referencedRelation: "interviewer_workload";
-            referencedColumns: ["interviewer_id"];
+            referencedColumns: ["org_id", "interviewer_id"];
           },
           {
-            foreignKeyName: "task_comments_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "liability_alerts";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "task_comments_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "member_current_year";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "task_comments_user_id_fkey";
-            columns: ["user_id"];
+            foreignKeyName: "task_comments_user_same_org_fkey";
+            columns: ["org_id", "user_id"];
             isOneToOne: false;
             referencedRelation: "member_dues_status";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
-            foreignKeyName: "task_comments_user_id_fkey";
-            columns: ["user_id"];
+            foreignKeyName: "task_comments_user_same_org_fkey";
+            columns: ["org_id", "user_id"];
             isOneToOne: false;
             referencedRelation: "profiles";
-            referencedColumns: ["id"];
+            referencedColumns: ["org_id", "id"];
           },
           {
-            foreignKeyName: "task_comments_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "shelter_occupancy";
-            referencedColumns: ["owner_id"];
-          },
-          {
-            foreignKeyName: "task_comments_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "shift_eligibility_pool";
-            referencedColumns: ["profile_id"];
-          },
-          {
-            foreignKeyName: "task_comments_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "shift_gap_members";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "task_comments_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "ticket_gaps";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "task_comments_user_id_fkey";
-            columns: ["user_id"];
+            foreignKeyName: "task_comments_user_same_org_fkey";
+            columns: ["org_id", "user_id"];
             isOneToOne: false;
             referencedRelation: "user_payment_breakdown";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
-            foreignKeyName: "task_comments_user_id_fkey";
-            columns: ["user_id"];
+            foreignKeyName: "task_comments_user_same_org_fkey";
+            columns: ["org_id", "user_id"];
             isOneToOne: false;
             referencedRelation: "user_payment_status";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "task_comments_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "user_shift_eligibility";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
         ];
       };
@@ -16769,6 +16562,7 @@ export type Database = {
           description: string | null;
           due_date: string | null;
           estimated_duration_hours: number | null;
+          event_id: string | null;
           id: string;
           is_safety_critical: boolean | null;
           min_people_required: number | null;
@@ -16786,7 +16580,7 @@ export type Database = {
           team: Database["public"]["Enums"]["task_team"];
           title: string;
           updated_at: string | null;
-          year: number;
+          year: number | null;
         };
         ComputedFields: never;
         Insert: {
@@ -16798,6 +16592,7 @@ export type Database = {
           description?: string | null;
           due_date?: string | null;
           estimated_duration_hours?: number | null;
+          event_id?: string | null;
           id?: string;
           is_safety_critical?: boolean | null;
           min_people_required?: number | null;
@@ -16815,7 +16610,7 @@ export type Database = {
           team?: Database["public"]["Enums"]["task_team"];
           title: string;
           updated_at?: string | null;
-          year?: number;
+          year?: number | null;
         };
         Update: {
           assignee_id?: string | null;
@@ -16826,6 +16621,7 @@ export type Database = {
           description?: string | null;
           due_date?: string | null;
           estimated_duration_hours?: number | null;
+          event_id?: string | null;
           id?: string;
           is_safety_critical?: boolean | null;
           min_people_required?: number | null;
@@ -16843,176 +16639,92 @@ export type Database = {
           team?: Database["public"]["Enums"]["task_team"];
           title?: string;
           updated_at?: string | null;
-          year?: number;
+          year?: number | null;
         };
         Relationships: [
           {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
+            foreignKeyName: "tasks_assignee_participant_same_event_fkey";
+            columns: ["org_id", "event_id", "assignee_id"];
+            isOneToOne: false;
+            referencedRelation: "event_participations";
+            referencedColumns: ["org_id", "event_id", "profile_id"];
+          },
+          {
+            foreignKeyName: "tasks_assignee_same_org_fkey";
+            columns: ["org_id", "assignee_id"];
             isOneToOne: false;
             referencedRelation: "interviewer_workload";
-            referencedColumns: ["interviewer_id"];
+            referencedColumns: ["org_id", "interviewer_id"];
           },
           {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "liability_alerts";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "member_current_year";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
+            foreignKeyName: "tasks_assignee_same_org_fkey";
+            columns: ["org_id", "assignee_id"];
             isOneToOne: false;
             referencedRelation: "member_dues_status";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
+            foreignKeyName: "tasks_assignee_same_org_fkey";
+            columns: ["org_id", "assignee_id"];
             isOneToOne: false;
             referencedRelation: "profiles";
-            referencedColumns: ["id"];
+            referencedColumns: ["org_id", "id"];
           },
           {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "shelter_occupancy";
-            referencedColumns: ["owner_id"];
-          },
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "shift_eligibility_pool";
-            referencedColumns: ["profile_id"];
-          },
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "shift_gap_members";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "ticket_gaps";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
+            foreignKeyName: "tasks_assignee_same_org_fkey";
+            columns: ["org_id", "assignee_id"];
             isOneToOne: false;
             referencedRelation: "user_payment_breakdown";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
+            foreignKeyName: "tasks_assignee_same_org_fkey";
+            columns: ["org_id", "assignee_id"];
             isOneToOne: false;
             referencedRelation: "user_payment_status";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "user_shift_eligibility";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
+            foreignKeyName: "tasks_completed_by_same_org_fkey";
+            columns: ["org_id", "completed_by"];
             isOneToOne: false;
             referencedRelation: "interviewer_workload";
-            referencedColumns: ["interviewer_id"];
+            referencedColumns: ["org_id", "interviewer_id"];
           },
           {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
-            isOneToOne: false;
-            referencedRelation: "liability_alerts";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
-            isOneToOne: false;
-            referencedRelation: "member_current_year";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
+            foreignKeyName: "tasks_completed_by_same_org_fkey";
+            columns: ["org_id", "completed_by"];
             isOneToOne: false;
             referencedRelation: "member_dues_status";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
+            foreignKeyName: "tasks_completed_by_same_org_fkey";
+            columns: ["org_id", "completed_by"];
             isOneToOne: false;
             referencedRelation: "profiles";
-            referencedColumns: ["id"];
+            referencedColumns: ["org_id", "id"];
           },
           {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
-            isOneToOne: false;
-            referencedRelation: "shelter_occupancy";
-            referencedColumns: ["owner_id"];
-          },
-          {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
-            isOneToOne: false;
-            referencedRelation: "shift_eligibility_pool";
-            referencedColumns: ["profile_id"];
-          },
-          {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
-            isOneToOne: false;
-            referencedRelation: "shift_gap_members";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
-            isOneToOne: false;
-            referencedRelation: "ticket_gaps";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
+            foreignKeyName: "tasks_completed_by_same_org_fkey";
+            columns: ["org_id", "completed_by"];
             isOneToOne: false;
             referencedRelation: "user_payment_breakdown";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
+            foreignKeyName: "tasks_completed_by_same_org_fkey";
+            columns: ["org_id", "completed_by"];
             isOneToOne: false;
             referencedRelation: "user_payment_status";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
+            foreignKeyName: "tasks_event_same_org_fkey";
+            columns: ["org_id", "event_id"];
             isOneToOne: false;
-            referencedRelation: "user_shift_eligibility";
-            referencedColumns: ["user_id"];
+            referencedRelation: "events";
+            referencedColumns: ["org_id", "id"];
           },
           {
             foreignKeyName: "tasks_org_id_organizations_id_fk";
@@ -17029,32 +16741,25 @@ export type Database = {
             referencedColumns: ["org_id", "id"];
           },
           {
-            foreignKeyName: "tasks_parent_task_id_fkey";
-            columns: ["parent_task_id"];
-            isOneToOne: false;
-            referencedRelation: "build_week_tasks_by_day";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "tasks_parent_task_id_fkey";
-            columns: ["parent_task_id"];
-            isOneToOne: false;
-            referencedRelation: "mob_required_tasks";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "tasks_parent_task_id_fkey";
-            columns: ["parent_task_id"];
-            isOneToOne: false;
-            referencedRelation: "overdue_tasks";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "tasks_parent_task_id_fkey";
-            columns: ["parent_task_id"];
+            foreignKeyName: "tasks_parent_same_event_fkey";
+            columns: ["org_id", "event_id", "parent_task_id"];
             isOneToOne: false;
             referencedRelation: "tasks";
-            referencedColumns: ["id"];
+            referencedColumns: ["org_id", "event_id", "id"];
+          },
+          {
+            foreignKeyName: "tasks_parent_same_org_fkey";
+            columns: ["org_id", "parent_task_id"];
+            isOneToOne: false;
+            referencedRelation: "build_week_tasks_by_day";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
+            foreignKeyName: "tasks_parent_same_org_fkey";
+            columns: ["org_id", "parent_task_id"];
+            isOneToOne: false;
+            referencedRelation: "tasks";
+            referencedColumns: ["org_id", "id"];
           },
         ];
       };
@@ -17391,13 +17096,13 @@ export type Database = {
       bike_fleet_availability: {
         Row: {
           available_count: number | null;
-          daily_rate: number | null;
-          deposit_amount: number | null;
+          daily_rate: number;
+          deposit_amount: number;
           fleet_count: number | null;
           member_stored_count: number | null;
-          org_id: string | null;
-          type_id: string | null;
-          type_name: string | null;
+          org_id: string;
+          type_id: string;
+          type_name: string;
         };
         ComputedFields: never;
         Relationships: [
@@ -17412,12 +17117,12 @@ export type Database = {
       };
       budget_summary: {
         Row: {
-          category: Database["public"]["Enums"]["budget_category"] | null;
-          org_id: string | null;
+          category: Database["public"]["Enums"]["budget_category"];
+          org_id: string;
           total_actual: number | null;
           total_estimated: number | null;
           variance: number | null;
-          year: number | null;
+          year: number;
         };
         ComputedFields: never;
         Relationships: [
@@ -17432,11 +17137,11 @@ export type Database = {
       };
       budget_totals: {
         Row: {
-          org_id: string | null;
+          org_id: string;
           remaining: number | null;
           total_budget: number | null;
           total_spent: number | null;
-          year: number | null;
+          year: number;
         };
         ComputedFields: never;
         Relationships: [
@@ -17453,7 +17158,7 @@ export type Database = {
         Row: {
           confirmed_build_week: number | null;
           has_build_arrival: number | null;
-          org_id: string | null;
+          org_id: string;
           sap_count: number | null;
         };
         ComputedFields: never;
@@ -17475,103 +17180,54 @@ export type Database = {
           day_name: string | null;
           description: string | null;
           due_date: string | null;
-          id: string | null;
+          id: string;
           is_safety_critical: boolean | null;
           min_people_required: number | null;
-          needs_followup: boolean | null;
+          needs_followup: boolean;
           notes: string | null;
-          org_id: string | null;
-          priority: Database["public"]["Enums"]["task_priority"] | null;
+          org_id: string;
+          priority: Database["public"]["Enums"]["task_priority"];
           sort_order: number | null;
-          status: Database["public"]["Enums"]["task_status"] | null;
-          team: Database["public"]["Enums"]["task_team"] | null;
-          title: string | null;
+          status: Database["public"]["Enums"]["task_status"];
+          team: Database["public"]["Enums"]["task_team"];
+          title: string;
         };
         ComputedFields: never;
         Relationships: [
           {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
+            foreignKeyName: "tasks_assignee_same_org_fkey";
+            columns: ["org_id", "assignee_id"];
             isOneToOne: false;
             referencedRelation: "interviewer_workload";
-            referencedColumns: ["interviewer_id"];
+            referencedColumns: ["org_id", "interviewer_id"];
           },
           {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "liability_alerts";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "member_current_year";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
+            foreignKeyName: "tasks_assignee_same_org_fkey";
+            columns: ["org_id", "assignee_id"];
             isOneToOne: false;
             referencedRelation: "member_dues_status";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
+            foreignKeyName: "tasks_assignee_same_org_fkey";
+            columns: ["org_id", "assignee_id"];
             isOneToOne: false;
             referencedRelation: "profiles";
-            referencedColumns: ["id"];
+            referencedColumns: ["org_id", "id"];
           },
           {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "shelter_occupancy";
-            referencedColumns: ["owner_id"];
-          },
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "shift_eligibility_pool";
-            referencedColumns: ["profile_id"];
-          },
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "shift_gap_members";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "ticket_gaps";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
+            foreignKeyName: "tasks_assignee_same_org_fkey";
+            columns: ["org_id", "assignee_id"];
             isOneToOne: false;
             referencedRelation: "user_payment_breakdown";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
+            foreignKeyName: "tasks_assignee_same_org_fkey";
+            columns: ["org_id", "assignee_id"];
             isOneToOne: false;
             referencedRelation: "user_payment_status";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "user_shift_eligibility";
-            referencedColumns: ["user_id"];
+            referencedColumns: ["org_id", "user_id"];
           },
           {
             foreignKeyName: "tasks_org_id_organizations_id_fk";
@@ -17585,14 +17241,14 @@ export type Database = {
       container_manifest: {
         Row: {
           condition_status: Database["public"]["Enums"]["inventory_condition"] | null;
-          id: string | null;
+          id: string;
           load_instruction: string | null;
           load_last: boolean | null;
-          location: string | null;
-          name: string | null;
-          org_id: string | null;
+          location: string;
+          name: string;
+          org_id: string;
           packing_priority: number | null;
-          quantity_on_hand: number | null;
+          quantity_on_hand: number;
           usage_category: Database["public"]["Enums"]["inventory_usage_category"] | null;
         };
         ComputedFields: never;
@@ -17612,7 +17268,7 @@ export type Database = {
           date_value: string | null;
           gluten_free: number | null;
           nut_allergies: number | null;
-          org_id: string | null;
+          org_id: string;
           other_restrictions: number | null;
           projected_present: number | null;
           total_present: number | null;
@@ -17651,12 +17307,12 @@ export type Database = {
           click_rate: number | null;
           clicked: number | null;
           delivered: number | null;
-          id: string | null;
+          id: string;
           open_rate: number | null;
           opened: number | null;
           recipient_count: number | null;
           sent_at: string | null;
-          subject: string | null;
+          subject: string;
           total_sent: number | null;
         };
         ComputedFields: never;
@@ -17688,10 +17344,10 @@ export type Database = {
       interviewer_workload: {
         Row: {
           completed_interviews: number | null;
-          interviewer_id: string | null;
+          interviewer_id: string;
           interviewer_name: string | null;
           last_assigned_at: string | null;
-          org_id: string | null;
+          org_id: string;
           pending_interviews: number | null;
           total_assigned: number | null;
         };
@@ -17708,10 +17364,10 @@ export type Database = {
       };
       inventory_by_category: {
         Row: {
-          category: Database["public"]["Enums"]["inventory_category"] | null;
+          category: Database["public"]["Enums"]["inventory_category"];
           item_count: number | null;
           items_to_purchase: number | null;
-          org_id: string | null;
+          org_id: string;
           total_items: number | null;
         };
         ComputedFields: never;
@@ -17728,8 +17384,8 @@ export type Database = {
       inventory_by_location: {
         Row: {
           item_count: number | null;
-          location: string | null;
-          org_id: string | null;
+          location: string;
+          org_id: string;
           total_items: number | null;
           total_value: number | null;
         };
@@ -17746,18 +17402,18 @@ export type Database = {
       };
       inventory_shopping_list: {
         Row: {
-          category: Database["public"]["Enums"]["inventory_category"] | null;
+          category: Database["public"]["Enums"]["inventory_category"];
           estimated_cost: number | null;
-          id: string | null;
+          id: string;
           last_audited_at: string | null;
           last_audited_by: string | null;
-          location: string | null;
-          name: string | null;
+          location: string;
+          name: string;
           notes: string | null;
-          org_id: string | null;
+          org_id: string;
           purchase_url: string | null;
           quantity_needed: number | null;
-          quantity_on_hand: number | null;
+          quantity_on_hand: number;
           quantity_to_buy: number | null;
           unit_cost: number | null;
         };
@@ -17861,7 +17517,7 @@ export type Database = {
           date: string | null;
           dietary_restrictions: string[] | null;
           epipen_count: number | null;
-          org_id: string | null;
+          org_id: string;
           total_with_restrictions: number | null;
           year: number | null;
         };
@@ -17878,12 +17534,12 @@ export type Database = {
       };
       kitchen_ingredient_needs: {
         Row: {
-          date: string | null;
+          date: string;
           description: string | null;
           headcount: number | null;
-          meal_type: string | null;
-          menu_item: string | null;
-          org_id: string | null;
+          meal_type: string;
+          menu_item: string;
+          org_id: string;
           per_capita_quantity: number | null;
           quantity_needed: number | null;
         };
@@ -17907,7 +17563,7 @@ export type Database = {
           phone: string | null;
           unsigned_documents: string[] | null;
           urgency: string | null;
-          user_id: string | null;
+          user_id: string;
         };
         ComputedFields: never;
         Relationships: [];
@@ -17943,25 +17599,25 @@ export type Database = {
           departure_time: string | null;
           departure_transport_mode: Database["public"]["Enums"]["transport_mode"] | null;
           dietary_restrictions: string[] | null;
-          directory_name_display: string | null;
+          directory_name_display: string;
           email: string | null;
           email_marketing_opt_in: boolean | null;
           emergency_contact: string | null;
           emergency_contact_name: string | null;
           emergency_contact_phone: string | null;
           emergency_contact_relationship: string | null;
-          first_name: string | null;
+          first_name: string;
           has_epipen: boolean | null;
           has_will_call_ticket: boolean | null;
           home_city: string | null;
-          id: string | null;
+          id: string;
           invited_at: string | null;
           is_747_alumni: boolean | null;
           is_attending_this_year: boolean | null;
           is_build_week: boolean | null;
           is_developer: boolean | null;
           is_strike: boolean | null;
-          last_name: string | null;
+          last_name: string;
           marketing_opt_in_at: string | null;
           marketing_opt_out_at: string | null;
           meownual_acknowledged_at: string | null;
@@ -17975,7 +17631,7 @@ export type Database = {
           private_plane_departure_time: string | null;
           profile_photo_path: string | null;
           push_notification_prefs: Json | null;
-          referral_code: string | null;
+          referral_code: string;
           referred_by_user_id: string | null;
           role: string | null;
           selected_dues_tier: string | null;
@@ -18093,13 +17749,13 @@ export type Database = {
           has_paid_rv_dues: boolean | null;
           member_status: string | null;
           name: string | null;
-          org_id: string | null;
+          org_id: string;
           owns_rv_shelter: boolean | null;
           rv_amperage: number | null;
           rv_type: string | null;
           total_donations: number | null;
           total_paid: number | null;
-          user_id: string | null;
+          user_id: string;
           year: number | null;
         };
         ComputedFields: never;
@@ -18115,9 +17771,9 @@ export type Database = {
       };
       member_stored_bikes: {
         Row: {
-          bike_id: string | null;
-          bike_type: string | null;
-          id: string | null;
+          bike_id: string;
+          bike_type: string;
+          id: string;
           notes: string | null;
           owner_name: string | null;
         };
@@ -18136,189 +17792,20 @@ export type Database = {
           description: string | null;
           due_date: string | null;
           estimated_duration_hours: number | null;
-          id: string | null;
+          id: string;
           is_safety_critical: boolean | null;
           min_people_required: number | null;
           notes: string | null;
-          phase: Database["public"]["Enums"]["task_phase"] | null;
-          priority: Database["public"]["Enums"]["task_priority"] | null;
-          status: Database["public"]["Enums"]["task_status"] | null;
-          team: Database["public"]["Enums"]["task_team"] | null;
-          title: string | null;
+          phase: Database["public"]["Enums"]["task_phase"];
+          priority: Database["public"]["Enums"]["task_priority"];
+          status: Database["public"]["Enums"]["task_status"];
+          team: Database["public"]["Enums"]["task_team"];
+          title: string;
           updated_at: string | null;
           year: number | null;
         };
         ComputedFields: never;
-        Relationships: [
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "interviewer_workload";
-            referencedColumns: ["interviewer_id"];
-          },
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "liability_alerts";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "member_current_year";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "member_dues_status";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "profiles";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "shelter_occupancy";
-            referencedColumns: ["owner_id"];
-          },
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "shift_eligibility_pool";
-            referencedColumns: ["profile_id"];
-          },
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "shift_gap_members";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "ticket_gaps";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "user_payment_breakdown";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "user_payment_status";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "user_shift_eligibility";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
-            isOneToOne: false;
-            referencedRelation: "interviewer_workload";
-            referencedColumns: ["interviewer_id"];
-          },
-          {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
-            isOneToOne: false;
-            referencedRelation: "liability_alerts";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
-            isOneToOne: false;
-            referencedRelation: "member_current_year";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
-            isOneToOne: false;
-            referencedRelation: "member_dues_status";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
-            isOneToOne: false;
-            referencedRelation: "profiles";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
-            isOneToOne: false;
-            referencedRelation: "shelter_occupancy";
-            referencedColumns: ["owner_id"];
-          },
-          {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
-            isOneToOne: false;
-            referencedRelation: "shift_eligibility_pool";
-            referencedColumns: ["profile_id"];
-          },
-          {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
-            isOneToOne: false;
-            referencedRelation: "shift_gap_members";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
-            isOneToOne: false;
-            referencedRelation: "ticket_gaps";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
-            isOneToOne: false;
-            referencedRelation: "user_payment_breakdown";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
-            isOneToOne: false;
-            referencedRelation: "user_payment_status";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
-            isOneToOne: false;
-            referencedRelation: "user_shift_eligibility";
-            referencedColumns: ["user_id"];
-          },
-        ];
+        Relationships: [];
       };
       overdue_tasks: {
         Row: {
@@ -18331,189 +17818,20 @@ export type Database = {
           description: string | null;
           due_date: string | null;
           estimated_duration_hours: number | null;
-          id: string | null;
+          id: string;
           is_safety_critical: boolean | null;
           min_people_required: number | null;
           notes: string | null;
-          phase: Database["public"]["Enums"]["task_phase"] | null;
-          priority: Database["public"]["Enums"]["task_priority"] | null;
-          status: Database["public"]["Enums"]["task_status"] | null;
-          team: Database["public"]["Enums"]["task_team"] | null;
-          title: string | null;
+          phase: Database["public"]["Enums"]["task_phase"];
+          priority: Database["public"]["Enums"]["task_priority"];
+          status: Database["public"]["Enums"]["task_status"];
+          team: Database["public"]["Enums"]["task_team"];
+          title: string;
           updated_at: string | null;
           year: number | null;
         };
         ComputedFields: never;
-        Relationships: [
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "interviewer_workload";
-            referencedColumns: ["interviewer_id"];
-          },
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "liability_alerts";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "member_current_year";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "member_dues_status";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "profiles";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "shelter_occupancy";
-            referencedColumns: ["owner_id"];
-          },
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "shift_eligibility_pool";
-            referencedColumns: ["profile_id"];
-          },
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "shift_gap_members";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "ticket_gaps";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "user_payment_breakdown";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "user_payment_status";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_assignee_id_fkey";
-            columns: ["assignee_id"];
-            isOneToOne: false;
-            referencedRelation: "user_shift_eligibility";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
-            isOneToOne: false;
-            referencedRelation: "interviewer_workload";
-            referencedColumns: ["interviewer_id"];
-          },
-          {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
-            isOneToOne: false;
-            referencedRelation: "liability_alerts";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
-            isOneToOne: false;
-            referencedRelation: "member_current_year";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
-            isOneToOne: false;
-            referencedRelation: "member_dues_status";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
-            isOneToOne: false;
-            referencedRelation: "profiles";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
-            isOneToOne: false;
-            referencedRelation: "shelter_occupancy";
-            referencedColumns: ["owner_id"];
-          },
-          {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
-            isOneToOne: false;
-            referencedRelation: "shift_eligibility_pool";
-            referencedColumns: ["profile_id"];
-          },
-          {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
-            isOneToOne: false;
-            referencedRelation: "shift_gap_members";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
-            isOneToOne: false;
-            referencedRelation: "ticket_gaps";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
-            isOneToOne: false;
-            referencedRelation: "user_payment_breakdown";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
-            isOneToOne: false;
-            referencedRelation: "user_payment_status";
-            referencedColumns: ["user_id"];
-          },
-          {
-            foreignKeyName: "tasks_completed_by_fkey";
-            columns: ["completed_by"];
-            isOneToOne: false;
-            referencedRelation: "user_shift_eligibility";
-            referencedColumns: ["user_id"];
-          },
-        ];
+        Relationships: [];
       };
       pg_stat_statements: {
         Row: {
@@ -18581,7 +17899,7 @@ export type Database = {
       rv_amperage_totals: {
         Row: {
           amperage: string | null;
-          org_id: string | null;
+          org_id: string;
           rv_count: number | null;
           total_length_ft: number | null;
         };
@@ -18601,7 +17919,7 @@ export type Database = {
           assigned_count: number | null;
           assignments: Json[] | null;
           remaining: number | null;
-          total_allocated: number | null;
+          total_allocated: number;
           year: number | null;
         };
         ComputedFields: never;
@@ -18612,13 +17930,13 @@ export type Database = {
           max_occupants: number | null;
           members: string[] | null;
           occupant_count: number | null;
-          org_id: string | null;
+          org_id: string;
           owner_id: string | null;
           owner_name: string | null;
           rv_amperage: number | null;
-          shelter_id: string | null;
+          shelter_id: string;
           shelter_name: string | null;
-          shelter_type: string | null;
+          shelter_type: string;
         };
         ComputedFields: never;
         Relationships: [
@@ -18634,9 +17952,9 @@ export type Database = {
       shelter_type_distribution: {
         Row: {
           current_occupants: number | null;
-          org_id: string | null;
+          org_id: string;
           shelter_count: number | null;
-          shelter_type: string | null;
+          shelter_type: string;
           total_capacity: number | null;
         };
         ComputedFields: never;
@@ -18656,15 +17974,15 @@ export type Database = {
           current_signups: number | null;
           duration_hours: number | null;
           end_time: string | null;
-          id: string | null;
+          id: string;
           max_slots: number | null;
           notes: string | null;
-          shift_date: string | null;
+          shift_date: string;
           shift_type_description: string | null;
-          shift_type_id: string | null;
-          shift_type_name: string | null;
+          shift_type_id: string;
+          shift_type_name: string;
           start_time: string | null;
-          year: number | null;
+          year: number;
         };
         ComputedFields: never;
         Relationships: [];
@@ -18673,10 +17991,10 @@ export type Database = {
         Row: {
           is_eligible: boolean | null;
           member_name: string | null;
-          profile_id: string | null;
-          shift_date: string | null;
-          shift_id: string | null;
-          shift_type: string | null;
+          profile_id: string;
+          shift_date: string;
+          shift_id: string;
+          shift_type: string;
         };
         ComputedFields: never;
         Relationships: [];
@@ -18690,14 +18008,14 @@ export type Database = {
           name: string | null;
           phone: string | null;
           shift_count: number | null;
-          user_id: string | null;
+          user_id: string;
         };
         ComputedFields: never;
         Relationships: [];
       };
       strike_crew_headcount: {
         Row: {
-          org_id: string | null;
+          org_id: string;
           strike_crew_count: number | null;
         };
         ComputedFields: never;
@@ -18737,9 +18055,9 @@ export type Database = {
         Row: {
           completed_count: number | null;
           completed_hours: number | null;
-          org_id: string | null;
-          phase: Database["public"]["Enums"]["task_phase"] | null;
-          status: Database["public"]["Enums"]["task_status"] | null;
+          org_id: string;
+          phase: Database["public"]["Enums"]["task_phase"];
+          status: Database["public"]["Enums"]["task_status"];
           task_count: number | null;
           total_hours: number | null;
         };
@@ -18759,8 +18077,8 @@ export type Database = {
           cancelled: number | null;
           completed: number | null;
           open: number | null;
-          org_id: string | null;
-          team: Database["public"]["Enums"]["task_team"] | null;
+          org_id: string;
+          team: Database["public"]["Enums"]["task_team"];
           total_hours: number | null;
           total_tasks: number | null;
         };
@@ -18782,7 +18100,7 @@ export type Database = {
           member_status: string | null;
           name: string | null;
           ticket_status: Database["public"]["Enums"]["ticket_status"] | null;
-          user_id: string | null;
+          user_id: string;
         };
         ComputedFields: never;
         Relationships: [];
@@ -18790,7 +18108,7 @@ export type Database = {
       tshirt_size_totals: {
         Row: {
           count: number | null;
-          org_id: string | null;
+          org_id: string;
           size: string | null;
         };
         ComputedFields: never;
@@ -18812,9 +18130,9 @@ export type Database = {
           donations_paid: number | null;
           email: string | null;
           name: string | null;
-          org_id: string | null;
+          org_id: string;
           rv_dues_paid: number | null;
-          user_id: string | null;
+          user_id: string;
           year: number | null;
         };
         ComputedFields: never;
@@ -18835,9 +18153,9 @@ export type Database = {
           balance: number | null;
           email: string | null;
           name: string | null;
-          org_id: string | null;
+          org_id: string;
           payment_status: string | null;
-          user_id: string | null;
+          user_id: string;
           year: number | null;
         };
         ComputedFields: never;
@@ -18855,9 +18173,9 @@ export type Database = {
         Row: {
           is_build_week_shift: boolean | null;
           is_eligible: boolean | null;
-          shift_date: string | null;
-          shift_id: string | null;
-          user_id: string | null;
+          shift_date: string;
+          shift_id: string;
+          user_id: string;
         };
         ComputedFields: never;
         Relationships: [];
@@ -18869,23 +18187,19 @@ export type Database = {
           paid_amount: number | null;
           paid_count: number | null;
           pending_count: number | null;
-          service_type: Database["public"]["Enums"]["vendor_service_type"] | null;
+          service_type: Database["public"]["Enums"]["vendor_service_type"];
           total_amount: number | null;
           total_payments: number | null;
-          vendor_id: string | null;
-          vendor_name: string | null;
+          vendor_id: string;
+          vendor_name: string;
           vendor_type: string | null;
-          year: number | null;
+          year: number;
         };
         ComputedFields: never;
         Relationships: [];
       };
     };
     Functions: {
-      is_broadcast_preparation_enabled: { Args: Record<PropertyKey, never>; Returns: boolean };
-
-      get_broadcast_job_dispatch_config: { Args: Record<PropertyKey, never>; Returns: Json };
-
       _bm_safe_timestamptz: { Args: { p: string }; Returns: string };
       _invoke_queue_worker: { Args: { queue_name: string }; Returns: undefined };
       _invoke_scheduled_job: { Args: { p_job: string }; Returns: undefined };
@@ -18904,6 +18218,10 @@ export type Database = {
           p_suppress: boolean;
         };
         Returns: boolean;
+      };
+      assert_bike_rental_window_available: {
+        Args: { p_bike_id: string; p_event_id: string; p_org_id: string; p_rental_id: string };
+        Returns: undefined;
       };
       bm_embedding_candidates: {
         Args: { p_embedding_model: string; p_limit?: number; p_resource: string; p_year: number };
@@ -18958,6 +18276,7 @@ export type Database = {
       dmetaphone_alt: { Args: { "": string }; Returns: string };
       enqueue_bm_embedding_job: { Args: { p_resource: string; p_year: number }; Returns: undefined };
       enqueue_bm_sync_jobs: { Args: { p_year?: number }; Returns: undefined };
+      event_operational_window: { Args: { p_event_id: string; p_org_id: string }; Returns: unknown };
       find_potential_member_duplicates: {
         Args: { p_org_id: string };
         Returns: {
@@ -18979,6 +18298,7 @@ export type Database = {
           user_id: string;
         }[];
       };
+      get_broadcast_job_dispatch_config: { Args: Record<PropertyKey, never>; Returns: Json };
       get_givebutter_api_key: { Args: { p_org_id: string }; Returns: string };
       get_givebutter_webhook_secret: { Args: { p_org_id: string }; Returns: string };
       get_next_interviewer: { Args: Record<PropertyKey, never>; Returns: string };
@@ -19015,12 +18335,13 @@ export type Database = {
           total_cost_before: Json;
         }[];
       };
+      is_broadcast_preparation_enabled: { Args: Record<PropertyKey, never>; Returns: boolean };
       is_camp_headcount_profile_role: { Args: { role: string }; Returns: boolean };
+      is_valid_event_timezone: { Args: { p_timezone: string }; Returns: boolean };
       json_matches_schema: { Args: { instance: Json; schema: Json }; Returns: boolean };
       jsonb_matches_schema: { Args: { instance: Json; schema: Json }; Returns: boolean };
       jsonschema_is_valid: { Args: { schema: Json }; Returns: boolean };
       jsonschema_validation_errors: { Args: { instance: Json; schema: Json }; Returns: string[] };
-      is_valid_event_timezone: { Args: { p_timezone: string }; Returns: boolean };
       org_event_bounds: {
         Args: { p_org_id: string; p_year: number };
         Returns: {
@@ -19072,6 +18393,8 @@ export type Database = {
       playaos_id_encode: { Args: { p_id: number }; Returns: string };
       process_analytics_queue: { Args: Record<PropertyKey, never>; Returns: undefined };
       rebuild_bm_occurrences: { Args: { p_year: number }; Returns: number };
+      revalidate_event_bike_rentals: { Args: { p_event_id: string; p_org_id: string }; Returns: undefined };
+      revoke_apple_user_sessions: { Args: { p_supabase_user_id: string }; Returns: undefined };
       rollover_year: { Args: { p_from_year: number; p_org_id: string; p_to_year: number }; Returns: undefined };
       search_bm_hybrid: {
         Args: {

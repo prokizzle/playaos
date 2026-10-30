@@ -99,7 +99,7 @@ describe("shelter owner writes", () => {
   it("requires ownership for an update even if the shelter is in the same org", async () => {
     mocks.select
       .mockReturnValueOnce(query([{ id: "self" }]))
-      .mockReturnValueOnce(query([{ id: "shelter", ownerUserId: "other" }]));
+      .mockReturnValueOnce(query([{ id: "shelter", ownerUserId: "other", eventId: null }]));
     await expect(updateOwnedShelter(actor, "shelter", { name: "Changed" })).rejects.toMatchObject({
       code: "forbidden",
     });
@@ -108,7 +108,9 @@ describe("shelter owner writes", () => {
   it("deletes RV addons using the shelter year and organization", async () => {
     mocks.select
       .mockReturnValueOnce(query([{ id: "self" }]))
-      .mockReturnValueOnce(query([{ id: "shelter", ownerUserId: "self", shelterType: "rv", year: 2024 }]));
+      .mockReturnValueOnce(
+        query([{ id: "shelter", ownerUserId: "self", shelterType: "rv", year: 2024, eventId: null }]),
+      );
     await expect(deleteOwnedShelter(actor, "shelter")).resolves.toEqual({ shelterType: "rv" });
     const condition = mocks.remove.mock.results[0].value.where.mock.calls[0][0];
     expect(new PgDialect().sqlToQuery(condition).params).toEqual(
@@ -141,6 +143,7 @@ it("removes the explicit payer's year-scoped addon when RV amperage is cleared",
         shelterType: "rv",
         rvAmperage: 30,
         year: 2024,
+        eventId: null,
       },
     ]),
   );
@@ -164,6 +167,7 @@ it("recalculates the explicit payer's addon when amperage changes", async () => 
         shelterType: "rv",
         rvAmperage: 30,
         year: 2024,
+        eventId: null,
       },
     ]),
   );

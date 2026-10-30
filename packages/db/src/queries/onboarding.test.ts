@@ -1,18 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockItemFindFirst, mockReturning } = vi.hoisted(() => ({
+const { mockItemFindFirst, mockValues, mockConflict, mockReturning } = vi.hoisted(() => ({
   mockItemFindFirst: vi.fn(),
+  mockValues: vi.fn(),
+  mockConflict: vi.fn(),
   mockReturning: vi.fn(),
 }));
 
 vi.mock("../client", () => ({
   dbAdmin: {
     query: { checklistItems: { findFirst: mockItemFindFirst } },
-    insert: () => ({
-      values: () => ({
-        onConflictDoUpdate: () => ({ returning: mockReturning }),
-      }),
-    }),
+    insert: () => ({ values: mockValues }),
   },
 }));
 
@@ -24,6 +22,8 @@ const ITEM = "99999999-9999-4999-8999-999999999999";
 beforeEach(() => {
   vi.clearAllMocks();
   mockItemFindFirst.mockResolvedValue({ id: ITEM });
+  mockValues.mockReturnValue({ onConflictDoUpdate: mockConflict });
+  mockConflict.mockReturnValue({ returning: mockReturning });
   mockReturning.mockResolvedValue([{ id: "p1", orgId: ORG, userId: "u1", itemId: ITEM, year: 2026, completed: true }]);
 });
 
@@ -44,5 +44,23 @@ describe("upsertOnboardingProgress", () => {
     const res = await upsertOnboardingProgress({ orgId: ORG, userId: "u1", itemId: ITEM, completed: true, year: 2026 });
     expect(res.ok).toBe(true);
     if (res.ok) expect(res.value.completed).toBe(true);
+  });
+
+  it("targets the legacy partial index for annual progress", async () => {
+    await upsertOnboardingProgress({ orgId: ORG, userId: "u1", itemId: ITEM, completed: true, year: 2026 });
+    expect(mockValues).toHaveBeenCalledWith(expect.objectContaining({ orgId: ORG, eventId: null, year: 2026 }));
+    const conflict = mockConflict.mock.calls[0][0];
+    expect(conflict.targetWhere.queryChunks).toBeDefined();
+    expect(conflict.target).toHaveLength(4);
+  });
+
+  it("targets the event partial index without assigning an annual year", async () => {
+    const eventId = "88888888-8888-4888-8888-888888888888";
+    mockReturning.mockResolvedValueOnce([{ id: "p2", orgId: ORG, userId: "u1", itemId: ITEM, eventId, year: null }]);
+    await upsertOnboardingProgress({ orgId: ORG, userId: "u1", itemId: ITEM, completed: true, eventId });
+    expect(mockValues).toHaveBeenCalledWith(expect.objectContaining({ orgId: ORG, eventId, year: null }));
+    const conflict = mockConflict.mock.calls[0][0];
+    expect(conflict.targetWhere.queryChunks).toBeDefined();
+    expect(conflict.target).toHaveLength(4);
   });
 });

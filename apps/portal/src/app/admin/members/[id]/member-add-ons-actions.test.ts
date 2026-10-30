@@ -66,8 +66,10 @@ vi.mock("@playa-os/db/client", () => ({
 vi.mock("@playa-os/db/schema", () => ({
   addOns: { id: "addOns.id", orgId: "addOns.orgId", year: "addOns.year" },
   memberAddOns: {
+    orgId: "memberAddOns.orgId",
     memberId: "memberAddOns.memberId",
     addOnId: "memberAddOns.addOnId",
+    eventId: "memberAddOns.eventId",
     year: "memberAddOns.year",
     purchasedAt: "memberAddOns.purchasedAt",
   },
@@ -181,9 +183,16 @@ describe("setMemberAddOnAttestation", () => {
 
     const conflictArg = mockOnConflictDoUpdate.mock.calls[0]?.[0] as {
       target: unknown[];
+      targetWhere: unknown;
       set: Record<string, unknown>;
     };
-    expect(conflictArg.target).toEqual(["memberAddOns.memberId", "memberAddOns.addOnId", "memberAddOns.year"]);
+    expect(conflictArg.target).toEqual([
+      "memberAddOns.orgId",
+      "memberAddOns.memberId",
+      "memberAddOns.addOnId",
+      "memberAddOns.year",
+    ]);
+    expect(conflictArg.targetWhere).toBeDefined();
     expect(conflictArg.set).toMatchObject({
       status: "purchased",
       source: "admin_attestation",

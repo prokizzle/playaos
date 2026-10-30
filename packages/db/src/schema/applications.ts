@@ -13,9 +13,11 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
+import { events } from "./events";
 import { organizations } from "./organizations";
 import { profiles } from "./profiles";
 
@@ -32,6 +34,7 @@ export const applications = pgTable(
   "applications",
   {
     id: uuid().defaultRandom().primaryKey().notNull(),
+    eventId: uuid("event_id"),
     year: integer().notNull(),
     whyJoin: text("why_join"),
     burningManExperience: text("burning_man_experience"),
@@ -116,6 +119,11 @@ export const applications = pgTable(
       name: "applications_org_id_organizations_id_fk",
     }),
     foreignKey({
+      columns: [table.orgId, table.eventId],
+      foreignColumns: [events.orgId, events.id],
+      name: "applications_event_same_org_fkey",
+    }),
+    foreignKey({
       columns: [table.referredByUserId],
       foreignColumns: [profiles.id],
       name: "applications_referred_by_user_id_fkey",
@@ -130,7 +138,12 @@ export const applications = pgTable(
       foreignColumns: [profiles.id],
       name: "applications_user_id_fkey",
     }).onDelete("cascade"),
-    unique("applications_user_id_year_key").on(table.year, table.userId),
+    uniqueIndex("applications_user_year_legacy_key").on(table.year, table.userId).where(sql`${table.eventId} IS NULL`),
+    uniqueIndex("applications_org_event_user_key")
+      .on(table.orgId, table.eventId, table.userId)
+      .where(sql`${table.eventId} IS NOT NULL`),
+    unique("applications_org_id_id_key").on(table.orgId, table.id),
+    unique("applications_org_event_id_key").on(table.orgId, table.eventId, table.id),
     pgPolicy("applications_delete", {
       as: "permissive",
       for: "delete",
@@ -157,19 +170,41 @@ export const applications = pgTable(
 export const publicApplicationSubmissionReceipts = pgTable(
   "public_application_submission_receipts",
   {
-    orgId: uuid("org_id")
-      .notNull()
-      .references(() => organizations.id),
+    orgId: uuid("org_id").notNull(),
+    eventId: uuid("event_id"),
     submissionKey: uuid("submission_key").notNull(),
-    applicationId: uuid("application_id")
-      .notNull()
-      .references(() => applications.id, { onDelete: "cascade" }),
+    applicationId: uuid("application_id").notNull(),
     acceptedYear: integer("accepted_year").notNull(),
     payloadHash: text("payload_hash").notNull(),
   },
   (table) => [
     primaryKey({ columns: [table.orgId, table.submissionKey] }),
     unique("public_application_submission_receipts_application_id_key").on(table.applicationId),
+    foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "public_application_submission_receipts_org_id_fkey",
+    }),
+    foreignKey({
+      columns: [table.applicationId],
+      foreignColumns: [applications.id],
+      name: "public_application_submission_receipts_application_id_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.orgId, table.eventId],
+      foreignColumns: [events.orgId, events.id],
+      name: "public_application_submission_receipts_event_same_org_fkey",
+    }),
+    foreignKey({
+      columns: [table.orgId, table.eventId, table.applicationId],
+      foreignColumns: [applications.orgId, applications.eventId, applications.id],
+      name: "public_application_submission_receipts_application_event_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.orgId, table.applicationId],
+      foreignColumns: [applications.orgId, applications.id],
+      name: "public_app_submission_application_org_fkey",
+    }).onDelete("cascade"),
   ],
 ).enableRLS();
 
@@ -196,6 +231,11 @@ export const applicationAuditLogs = pgTable(
       columns: [table.applicationId],
       foreignColumns: [applications.id],
       name: "application_audit_logs_application_id_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.orgId, table.applicationId],
+      foreignColumns: [applications.orgId, applications.id],
+      name: "application_audit_logs_application_same_org_fkey",
     }).onDelete("cascade"),
     foreignKey({
       columns: [table.orgId],
@@ -238,6 +278,11 @@ export const applicationNotes = pgTable(
       name: "application_notes_application_id_fkey",
     }).onDelete("cascade"),
     foreignKey({
+      columns: [table.orgId, table.applicationId],
+      foreignColumns: [applications.orgId, applications.id],
+      name: "application_notes_application_same_org_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
       name: "application_notes_org_id_fkey",
@@ -273,6 +318,11 @@ export const applicationScores = pgTable(
       columns: [table.applicationId],
       foreignColumns: [applications.id],
       name: "application_scores_application_id_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.orgId, table.applicationId],
+      foreignColumns: [applications.orgId, applications.id],
+      name: "application_scores_application_same_org_fkey",
     }).onDelete("cascade"),
     foreignKey({
       columns: [table.orgId],
@@ -316,6 +366,11 @@ export const applicationMessages = pgTable(
       name: "application_messages_application_id_fkey",
     }).onDelete("cascade"),
     foreignKey({
+      columns: [table.orgId, table.applicationId],
+      foreignColumns: [applications.orgId, applications.id],
+      name: "application_messages_application_same_org_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
       name: "application_messages_org_id_organizations_id_fk",
@@ -349,6 +404,11 @@ export const applicationWorkflowDeliveries = pgTable(
       columns: [table.orgId],
       foreignColumns: [organizations.id],
       name: "application_workflow_deliveries_org_id_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.orgId, table.applicationId],
+      foreignColumns: [applications.orgId, applications.id],
+      name: "application_workflow_deliveries_application_same_org_fkey",
     }).onDelete("cascade"),
     check("application_workflow_deliveries_status_check", sql`${table.status} IN ('pending', 'accepted', 'uncertain')`),
   ],

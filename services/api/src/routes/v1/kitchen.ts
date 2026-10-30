@@ -23,7 +23,8 @@ const MenuItemSchema = z
   .object({
     id: z.string(),
     orgId: z.string(),
-    year: z.number().int(),
+    eventId: z.string().uuid().nullable(),
+    year: z.number().int().nullable(),
     date: z.string(),
     mealType: z.string(),
     name: z.string(),
@@ -58,6 +59,7 @@ const listRoute = createRoute({
       date: z.string().optional().openapi({ description: "Filter by date (YYYY-MM-DD)" }),
       mealType: z.enum(MEAL_TYPES).optional().openapi({ description: "Filter by meal type" }),
       year: z.coerce.number().int().optional().openapi({ description: "Filter by year" }),
+      eventId: z.string().uuid().optional().openapi({ description: "Filter by canonical event ID" }),
       ...paginationQuery,
     }),
   },
@@ -98,6 +100,7 @@ function serializeMenuItem(row: NonNullable<Awaited<ReturnType<typeof getMenuIte
   return {
     id: row.id,
     orgId: row.orgId,
+    eventId: row.eventId,
     year: row.year,
     date: row.date,
     mealType: row.mealType,
@@ -123,9 +126,9 @@ function serializeMenuItem(row: NonNullable<Awaited<ReturnType<typeof getMenuIte
 
 kitchenRouter.openapi(listRoute, async (c) => {
   const { orgId } = requireApiScope(c, "kitchen:read");
-  const { date, mealType, year, limit, cursor } = c.req.valid("query");
+  const { date, mealType, year, eventId, limit, cursor } = c.req.valid("query");
   const offset = decodeCursor(cursor);
-  const rows = await listMenuItems(orgId, { date, mealType, year, limit: limit + 1, offset });
+  const rows = await listMenuItems(orgId, { date, mealType, year, eventId, limit: limit + 1, offset });
   const page = paginate(rows, limit, offset);
   return c.json({ data: page.data.map(serializeMenuItem), nextCursor: page.nextCursor }, 200);
 });

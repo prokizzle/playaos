@@ -257,7 +257,6 @@ describe("validateMappingPlan — WAFW default", () => {
     const { errors } = validateMappingPlan(WAFW_DEFAULT_PLAN, SOURCES);
     expect(errors).toEqual([
       expect.objectContaining({ table: "shelter_payer_requests", column: "year" }),
-      expect.objectContaining({ table: "shelter_payer_requests", column: "year" }),
       {
         table: "givebutter_tier_mappings",
         message: "Select the source camp year the base dues Givebutter selection belongs to",

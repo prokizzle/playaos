@@ -53,6 +53,7 @@ interface NoteRow {
   orgId: string;
   year: number;
   date: string;
+  eventId?: string | null;
 }
 
 /**
@@ -66,9 +67,14 @@ function seedNotes(rows: NoteRow[]) {
     if (!sql.includes("org_id")) {
       throw new Error("kitchen_daily_notes existence check is not org-scoped — cross-tenant read");
     }
+    if (!sql.toLowerCase().includes('"kitchen_daily_notes"."event_id" is null')) {
+      throw new Error("kitchen_daily_notes existence check includes event-scoped notes");
+    }
     // Match on value membership rather than position, so reordering the and() args
     // cannot silently mis-map the lookup.
-    const row = rows.find((r) => params.includes(r.orgId) && params.includes(r.year) && params.includes(r.date));
+    const row = rows.find(
+      (r) => r.eventId == null && params.includes(r.orgId) && params.includes(r.year) && params.includes(r.date),
+    );
     return Promise.resolve(row ? { id: row.id } : undefined);
   });
 }
@@ -152,6 +158,17 @@ describe("updateDailyNotes", () => {
     const { sql, params } = renderWhere(updateWhere);
     expect(sql).toContain('"kitchen_daily_notes"."org_id"');
     expect(params).toEqual(expect.arrayContaining(["org-1", 2026, "2026-08-20"]));
+  });
+
+  it("does not update an event note when saving annual notes for the same date", async () => {
+    seedNotes([{ id: "event-note", orgId: "org-1", year: 2026, date: "2026-08-20", eventId: "event-1" }]);
+
+    await updateDailyNotes("2026-08-20", notesForm());
+
+    expect(mockInsert).toHaveBeenCalledTimes(1);
+    expect(mockUpdate).not.toHaveBeenCalled();
+    const [{ where }] = mockFindFirst.mock.calls[0];
+    expect(renderWhere(where).sql.toLowerCase()).toContain('"kitchen_daily_notes"."event_id" is null');
   });
 
   // CLAUDE.md: derive year from the data, not the server clock. Saving a note dated in the next

@@ -66,7 +66,7 @@ it("finishes an annotation action without optimistic updates outside its action 
     fireEvent.change(screen.getByLabelText("Add Note"), { target: { value: "Note" } });
     fireEvent.click(screen.getByRole("button", { name: "Add Note" }));
     await waitFor(() => expect(screen.getByLabelText("Add Note")).toHaveValue(""));
-    expect(screen.getByRole("tab", { name: "Tags" })).toBeEnabled();
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Tags" })).toBeEnabled());
     expect(errors.mock.calls.flat().map(String).join(" ")).not.toMatch(
       /optimistic state update.*outside|outside.*transition or action/i,
     );

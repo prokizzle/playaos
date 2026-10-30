@@ -18,6 +18,8 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
+import { eventParticipations } from "./event-participation";
+import { events } from "./events";
 import { campServices } from "./org-content";
 import { organizations } from "./organizations";
 import { profiles } from "./profiles";
@@ -45,6 +47,7 @@ export const shiftTypes = pgTable(
       foreignColumns: [organizations.id],
       name: "shift_types_org_id_organizations_id_fk",
     }),
+    unique("shift_types_org_id_id_key").on(table.orgId, table.id),
     foreignKey({
       columns: [table.orgId, table.serviceId],
       foreignColumns: [campServices.orgId, campServices.id],
@@ -75,6 +78,7 @@ export const shifts = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow(),
     isPublished: boolean("is_published").default(true),
     orgId: uuid("org_id").notNull(),
+    eventId: uuid("event_id"),
     requiredWorkers: integer("required_workers").default(1).notNull(),
     /** PLA-346: sequence-backed integer for short hashid share links. */
     publicCode: bigint("public_code", { mode: "bigint" }),
@@ -96,15 +100,22 @@ export const shifts = pgTable(
       table.shiftDate.asc().nullsLast(),
       table.startTime.asc().nullsLast(),
     ),
+    unique("shifts_org_event_id_key").on(table.orgId, table.eventId, table.id),
+    unique("shifts_org_id_id_key").on(table.orgId, table.id),
+    foreignKey({
+      columns: [table.orgId, table.eventId],
+      foreignColumns: [events.orgId, events.id],
+      name: "shifts_event_same_org_fkey",
+    }).onUpdate("cascade"),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
       name: "shifts_org_id_organizations_id_fk",
     }),
     foreignKey({
-      columns: [table.shiftTypeId],
-      foreignColumns: [shiftTypes.id],
-      name: "shifts_shift_type_id_fkey",
+      columns: [table.orgId, table.shiftTypeId],
+      foreignColumns: [shiftTypes.orgId, shiftTypes.id],
+      name: "shifts_type_same_org_fkey",
     }).onDelete("cascade"),
     pgPolicy("shifts_select_org", {
       as: "permissive",
@@ -130,6 +141,7 @@ export const shiftSignups = pgTable(
     role: text().default("volunteer"),
     forceAssigned: boolean("force_assigned").default(false),
     orgId: uuid("org_id").notNull(),
+    eventId: uuid("event_id"),
   },
   (table) => [
     index("idx_shift_signups_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
@@ -146,9 +158,9 @@ export const shiftSignups = pgTable(
       name: "shift_signups_org_id_organizations_id_fk",
     }),
     foreignKey({
-      columns: [table.shiftId],
-      foreignColumns: [shifts.id],
-      name: "shift_signups_shift_id_fkey",
+      columns: [table.orgId, table.shiftId],
+      foreignColumns: [shifts.orgId, shifts.id],
+      name: "shift_signups_shift_same_org_fkey",
     }).onDelete("cascade"),
     foreignKey({
       columns: [table.signedUpByUserId],
@@ -156,11 +168,30 @@ export const shiftSignups = pgTable(
       name: "shift_signups_signed_up_by_user_id_fkey",
     }).onDelete("set null"),
     foreignKey({
-      columns: [table.userId],
-      foreignColumns: [profiles.id],
-      name: "shift_signups_user_id_fkey",
+      columns: [table.orgId, table.signedUpByUserId],
+      foreignColumns: [profiles.orgId, profiles.id],
+      name: "shift_signups_actor_same_org_fkey",
+    }),
+    foreignKey({
+      columns: [table.orgId, table.userId],
+      foreignColumns: [profiles.orgId, profiles.id],
+      name: "shift_signups_user_same_org_fkey",
     }).onDelete("cascade"),
     unique("shift_signups_shift_id_user_id_key").on(table.shiftId, table.userId),
+    foreignKey({
+      columns: [table.orgId, table.eventId, table.shiftId],
+      foreignColumns: [shifts.orgId, shifts.eventId, shifts.id],
+      name: "shift_signups_shift_same_event_fkey",
+    })
+      .onDelete("cascade")
+      .onUpdate("cascade"),
+    foreignKey({
+      columns: [table.orgId, table.eventId, table.userId],
+      foreignColumns: [eventParticipations.orgId, eventParticipations.eventId, eventParticipations.profileId],
+      name: "shift_signups_participation_same_event_fkey",
+    })
+      .onDelete("cascade")
+      .onUpdate("cascade"),
     pgPolicy("shift_signups_select_org", {
       as: "permissive",
       for: "select",

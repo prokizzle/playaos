@@ -70,9 +70,5 @@ export class TooManyRequestsError extends ApiError {
 }
 
 export function isDatabaseConflictError(err: unknown): boolean {
-  if (err !== null && typeof err === "object" && "code" in err && (err as { code: unknown }).code === "23505") {
-    return true;
-  }
-  const message = err instanceof Error ? err.message : String(err);
-  return message.includes("23505") || message.includes("duplicate") || message.includes("unique");
+  return err !== null && typeof err === "object" && "code" in err && (err as { code: unknown }).code === "23505";
 }

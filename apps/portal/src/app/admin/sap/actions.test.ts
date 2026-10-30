@@ -122,6 +122,7 @@ function assignForm(overrides?: Record<string, string>) {
 describe("SAP actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockSelectWhere.mockReset();
     mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "admin-1" });
     mockGetActiveYear.mockResolvedValue({ year: 2026, label: "2026" });
 
@@ -311,13 +312,13 @@ describe("SAP actions", () => {
     expect(mockInsert).not.toHaveBeenCalled();
   });
 
-  it("createAssignment: fails closed when the day row belongs to another org", async () => {
-    mockSelectWhere.mockReturnValueOnce(selectChain([{ id: "day-1", orgId: "org-2", slotsAvailable: 5 }]));
+  it("createAssignment: another org's allocation does not cap this org's date", async () => {
+    mockSelectWhere.mockReturnValueOnce(selectChain([]));
 
     const result = await createAssignment(assignForm());
 
-    expect(result).toMatchObject({ success: false, code: "CONFLICT" });
-    expect(mockInsert).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ success: true });
+    expect(mockInsert).toHaveBeenCalledTimes(1);
   });
 
   // -- updateAssignment --

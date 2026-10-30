@@ -1,4 +1,4 @@
-import { and, eq, type SQL } from "drizzle-orm";
+import { and, eq, type SQL, sql } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
 import {
@@ -20,6 +20,8 @@ type OnboardingProgressFilters = {
   userId?: string;
   /** Filter by camp year. */
   year?: number;
+  /** Filter to one canonical event. When omitted, returns annual and event progress. */
+  eventId?: string;
   /** Max rows to return (pagination). */
   limit?: number;
   /** Rows to skip (pagination). */
@@ -47,6 +49,7 @@ export async function listOnboardingProgress(orgId: string, filters: OnboardingP
 
   if (filters.userId !== undefined) conditions.push(eq(memberChecklistProgress.userId, filters.userId));
   if (filters.year !== undefined) conditions.push(eq(memberChecklistProgress.year, filters.year));
+  if (filters.eventId !== undefined) conditions.push(eq(memberChecklistProgress.eventId, filters.eventId));
 
   return dbAdmin.query.memberChecklistProgress.findMany({
     where: and(...conditions),
@@ -59,11 +62,12 @@ export async function listOnboardingProgress(orgId: string, filters: OnboardingP
 /** List a member's custom checklist items for a year, scoped to org (PLA-1340). */
 export async function listMemberCustomChecklistItems(
   orgId: string,
-  filters: { userId?: string; year?: number; limit?: number; offset?: number } = {},
+  filters: { userId?: string; year?: number; eventId?: string; limit?: number; offset?: number } = {},
 ) {
   const conditions: SQL[] = [eq(memberCustomChecklistItems.orgId, orgId)];
   if (filters.userId !== undefined) conditions.push(eq(memberCustomChecklistItems.userId, filters.userId));
   if (filters.year !== undefined) conditions.push(eq(memberCustomChecklistItems.year, filters.year));
+  if (filters.eventId !== undefined) conditions.push(eq(memberCustomChecklistItems.eventId, filters.eventId));
 
   return dbAdmin.query.memberCustomChecklistItems.findMany({
     where: and(...conditions),
@@ -78,12 +82,12 @@ export type UpsertOnboardingProgressInput = {
   userId: string;
   itemId: string;
   completed: boolean;
-  year: number;
-};
+} & ({ eventId: string; year?: never } | { eventId?: null; year: number });
 
 /**
  * Mark a checklist item complete/incomplete for a member (upsert on the
- * `(userId, itemId, year)` key). The item id is client-supplied, so it is
+ * annual `(orgId, userId, itemId, year)` or event `(orgId, eventId, userId, itemId)` key.
+ * The item id is client-supplied, so it is
  * checked against the caller's org before writing (PLA-1259).
  */
 export async function upsertOnboardingProgress(input: UpsertOnboardingProgressInput) {
@@ -100,12 +104,26 @@ export async function upsertOnboardingProgress(input: UpsertOnboardingProgressIn
       userId: input.userId,
       itemId: input.itemId,
       completed: input.completed,
-      year: input.year,
+      eventId: input.eventId ?? null,
+      year: input.eventId ? null : input.year,
       orgId: input.orgId,
       updatedAt,
     })
     .onConflictDoUpdate({
-      target: [memberChecklistProgress.userId, memberChecklistProgress.itemId, memberChecklistProgress.year],
+      target: input.eventId
+        ? [
+            memberChecklistProgress.orgId,
+            memberChecklistProgress.eventId,
+            memberChecklistProgress.userId,
+            memberChecklistProgress.itemId,
+          ]
+        : [
+            memberChecklistProgress.orgId,
+            memberChecklistProgress.userId,
+            memberChecklistProgress.itemId,
+            memberChecklistProgress.year,
+          ],
+      targetWhere: input.eventId ? sql`event_id IS NOT NULL` : sql`event_id IS NULL`,
       set: { completed: input.completed, updatedAt },
     })
     .returning();
@@ -114,13 +132,14 @@ export async function upsertOnboardingProgress(input: UpsertOnboardingProgressIn
 }
 
 /** Create a personal checklist item only in a category belonging to this camp. */
-export async function createMemberCustomChecklistItem(input: {
-  orgId: string;
-  userId: string;
-  categoryId: string;
-  name: string;
-  year: number;
-}) {
+export async function createMemberCustomChecklistItem(
+  input: {
+    orgId: string;
+    userId: string;
+    categoryId: string;
+    name: string;
+  } & ({ eventId: string; year?: never } | { eventId?: null; year: number }),
+) {
   const category = await dbAdmin.query.checklistCategories.findFirst({
     columns: { id: true },
     where: and(eq(checklistCategories.id, input.categoryId), eq(checklistCategories.orgId, input.orgId)),
@@ -128,7 +147,7 @@ export async function createMemberCustomChecklistItem(input: {
   if (!category) return null;
   const [row] = await dbAdmin
     .insert(memberCustomChecklistItems)
-    .values({ ...input, completed: false })
+    .values({ ...input, eventId: input.eventId ?? null, year: input.eventId ? null : input.year, completed: false })
     .returning();
   return row ?? null;
 }

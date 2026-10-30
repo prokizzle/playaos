@@ -8,6 +8,7 @@ const upsertOnboardingProgressMock = vi.fn();
 const createCustomMock = vi.fn();
 const updateCustomMock = vi.fn();
 const deleteCustomMock = vi.fn();
+const eventParticipationFindFirstMock = vi.fn().mockResolvedValue({ id: "participation-1" });
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
@@ -31,6 +32,12 @@ vi.mock("@playa-os/db", async () => {
 // shared helpers so `asMember()` / `asAdmin()` can prime them per test.
 vi.mock("@playa-os/auth", async () => ({
   verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
+}));
+
+vi.mock("@playa-os/db/client", () => ({
+  dbAdmin: {
+    query: { eventParticipations: { findFirst: (...args: unknown[]) => eventParticipationFindFirstMock(...args) } },
+  },
 }));
 
 const { onboardingRouter } = await import("../onboarding");
@@ -89,7 +96,7 @@ describe("GET /onboarding/progress", () => {
   it("lists progress filtered by user and year", async () => {
     const userId = "44444444-4444-4444-8444-444444444444";
     listOnboardingProgressMock.mockResolvedValueOnce([
-      { id: "p1", orgId: ORG, userId, itemId: "item-1", year: 2026, completed: true },
+      { id: "p1", orgId: ORG, userId, itemId: "item-1", eventId: null, year: 2026, completed: true },
     ]);
     const res = await onboardingRouter.request(`/onboarding/progress?userId=${userId}&year=2026`, {
       headers: AUTH_HEADER,
@@ -142,7 +149,15 @@ describe("PUT /onboarding/progress/{itemId} (PLA-1259)", () => {
   it("upserts progress for the acting member", async () => {
     upsertOnboardingProgressMock.mockResolvedValue({
       ok: true,
-      value: { id: "p1", orgId: ORG, userId: SELF_PROFILE_ID, itemId: ITEM, year: 2026, completed: true },
+      value: {
+        id: "p1",
+        orgId: ORG,
+        userId: SELF_PROFILE_ID,
+        itemId: ITEM,
+        eventId: null,
+        year: 2026,
+        completed: true,
+      },
     });
     const res = await onboardingRouter.request(`/onboarding/progress/${ITEM}`, {
       method: "PUT",
@@ -158,7 +173,15 @@ describe("PUT /onboarding/progress/{itemId} (PLA-1259)", () => {
   it("defaults the year to the current calendar year", async () => {
     upsertOnboardingProgressMock.mockResolvedValue({
       ok: true,
-      value: { id: "p1", orgId: ORG, userId: SELF_PROFILE_ID, itemId: ITEM, year: 2026, completed: false },
+      value: {
+        id: "p1",
+        orgId: ORG,
+        userId: SELF_PROFILE_ID,
+        itemId: ITEM,
+        eventId: null,
+        year: 2026,
+        completed: false,
+      },
     });
     await onboardingRouter.request(`/onboarding/progress/${ITEM}`, {
       method: "PUT",
@@ -168,6 +191,44 @@ describe("PUT /onboarding/progress/{itemId} (PLA-1259)", () => {
     expect(upsertOnboardingProgressMock).toHaveBeenCalledWith(
       expect.objectContaining({ year: new Date().getFullYear() }),
     );
+  });
+
+  it("writes progress to an event without assigning an annual year", async () => {
+    const eventId = "88888888-8888-4888-8888-888888888888";
+    upsertOnboardingProgressMock.mockResolvedValue({
+      ok: true,
+      value: {
+        id: "p-event",
+        orgId: ORG,
+        userId: SELF_PROFILE_ID,
+        itemId: ITEM,
+        eventId,
+        year: null,
+        completed: true,
+      },
+    });
+    const res = await onboardingRouter.request(`/onboarding/progress/${ITEM}`, {
+      method: "PUT",
+      headers: { ...AUTH_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify({ completed: true, eventId }),
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ eventId, year: null });
+    expect(upsertOnboardingProgressMock).toHaveBeenCalledWith(
+      expect.objectContaining({ eventId, userId: SELF_PROFILE_ID, itemId: ITEM }),
+    );
+  });
+
+  it("returns 404 without writing when the acting member does not participate in the event", async () => {
+    eventParticipationFindFirstMock.mockResolvedValueOnce(undefined);
+    const eventId = "88888888-8888-4888-8888-888888888888";
+    const res = await onboardingRouter.request(`/onboarding/progress/${ITEM}`, {
+      method: "PUT",
+      headers: { ...AUTH_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify({ completed: true, eventId }),
+    });
+    expect(res.status).toBe(404);
+    expect(upsertOnboardingProgressMock).not.toHaveBeenCalled();
   });
 
   it("returns 404 when the item is not in the key's org", async () => {
@@ -220,6 +281,7 @@ describe("GET /onboarding/custom-items (PLA-1340)", () => {
         categoryId: "cat-1",
         name: "Bring extra socks",
         completed: false,
+        eventId: null,
         year: 2026,
       },
     ]);
@@ -253,7 +315,16 @@ describe("GET /onboarding/custom-items (PLA-1340)", () => {
 
 describe("custom checklist writes", () => {
   const id = "99999999-9999-4999-8999-999999999999";
-  const item = { id, orgId: ORG, userId: SELF_PROFILE_ID, categoryId: id, name: "Socks", completed: false, year: 2027 };
+  const item = {
+    id,
+    orgId: ORG,
+    userId: SELF_PROFILE_ID,
+    categoryId: id,
+    name: "Socks",
+    completed: false,
+    eventId: null,
+    year: 2027,
+  };
   const headers = { ...AUTH_HEADER, "Content-Type": "application/json" };
   it("creates for acting member and explicit camp year", async () => {
     createCustomMock.mockResolvedValue(item);
@@ -270,6 +341,46 @@ describe("custom checklist writes", () => {
       name: "Socks",
       year: 2027,
     });
+  });
+  it("creates an event-scoped item without an annual year", async () => {
+    const eventId = "88888888-8888-4888-8888-888888888888";
+    createCustomMock.mockResolvedValue({ ...item, eventId, year: null });
+    const response = await onboardingRouter.request("/onboarding/custom-items", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ categoryId: id, name: " Socks ", eventId }),
+    });
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ eventId, year: null });
+    expect(createCustomMock).toHaveBeenCalledWith({
+      orgId: ORG,
+      userId: SELF_PROFILE_ID,
+      categoryId: id,
+      name: "Socks",
+      eventId,
+    });
+  });
+  it("returns 409 when a duplicate event custom item conflicts with the unique index", async () => {
+    createCustomMock.mockRejectedValueOnce({ code: "23505" });
+    const eventId = "88888888-8888-4888-8888-888888888888";
+    const response = await onboardingRouter.request("/onboarding/custom-items", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ categoryId: id, name: "Socks", eventId }),
+    });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: "CONFLICT" });
+  });
+  it("returns 404 without creating when the acting member does not participate in the event", async () => {
+    eventParticipationFindFirstMock.mockResolvedValueOnce(undefined);
+    const eventId = "88888888-8888-4888-8888-888888888888";
+    const response = await onboardingRouter.request("/onboarding/custom-items", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ categoryId: id, name: "Socks", eventId }),
+    });
+    expect(response.status).toBe(404);
+    expect(createCustomMock).not.toHaveBeenCalled();
   });
   it("requires a year and rejects client identity", async () => {
     for (const body of [

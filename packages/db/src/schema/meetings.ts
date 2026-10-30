@@ -12,6 +12,8 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
+import { eventParticipations } from "./event-participation";
+import { events } from "./events";
 import { organizations } from "./organizations";
 import { profiles } from "./profiles";
 
@@ -34,21 +36,29 @@ export const meetings = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
     orgId: uuid("org_id").notNull(),
+    eventId: uuid("event_id"),
   },
   (table) => [
     index("idx_meetings_created_by").using("btree", table.createdBy.asc().nullsLast().op("uuid_ops")),
     index("idx_meetings_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
     index("idx_meetings_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
     foreignKey({
-      columns: [table.createdBy],
-      foreignColumns: [profiles.id],
-      name: "meetings_created_by_fkey",
+      columns: [table.orgId, table.createdBy],
+      foreignColumns: [profiles.orgId, profiles.id],
+      name: "meetings_creator_same_org_fkey",
     }),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
       name: "meetings_org_id_organizations_id_fk",
     }),
+    unique("meetings_org_event_id_key").on(table.orgId, table.eventId, table.id),
+    unique("meetings_org_id_id_key").on(table.orgId, table.id),
+    foreignKey({
+      columns: [table.orgId, table.eventId],
+      foreignColumns: [events.orgId, events.id],
+      name: "meetings_event_same_org_fkey",
+    }).onUpdate("cascade"),
     pgPolicy("meetings_select_org", {
       as: "permissive",
       for: "select",
@@ -68,20 +78,30 @@ export const meetingDateOptions = pgTable(
     location: text(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
     orgId: uuid("org_id").notNull(),
+    eventId: uuid("event_id"),
   },
   (table) => [
     index("idx_meeting_date_options_meeting").using("btree", table.meetingId.asc().nullsLast().op("uuid_ops")),
     index("idx_meeting_date_options_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
     foreignKey({
-      columns: [table.meetingId],
-      foreignColumns: [meetings.id],
-      name: "meeting_date_options_meeting_id_fkey",
-    }).onDelete("cascade"),
-    foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
       name: "meeting_date_options_org_id_organizations_id_fk",
     }),
+    unique("meeting_date_options_org_event_id_key").on(table.orgId, table.eventId, table.id),
+    unique("meeting_date_options_org_id_id_key").on(table.orgId, table.id),
+    foreignKey({
+      columns: [table.orgId, table.meetingId],
+      foreignColumns: [meetings.orgId, meetings.id],
+      name: "meeting_date_options_meeting_same_org_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.orgId, table.eventId, table.meetingId],
+      foreignColumns: [meetings.orgId, meetings.eventId, meetings.id],
+      name: "meeting_date_options_meeting_same_event_fkey",
+    })
+      .onDelete("cascade")
+      .onUpdate("cascade"),
     pgPolicy("meeting_date_options_select_org", {
       as: "permissive",
       for: "select",
@@ -100,6 +120,7 @@ export const meetingRsvps = pgTable(
     userId: uuid("user_id").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
     orgId: uuid("org_id").notNull(),
+    eventId: uuid("event_id"),
   },
   (table) => [
     index("idx_meeting_rsvps_date_option").using("btree", table.dateOptionId.asc().nullsLast().op("uuid_ops")),
@@ -107,26 +128,47 @@ export const meetingRsvps = pgTable(
     index("idx_meeting_rsvps_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
     index("idx_meeting_rsvps_user").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
     foreignKey({
-      columns: [table.dateOptionId],
-      foreignColumns: [meetingDateOptions.id],
-      name: "meeting_rsvps_date_option_id_fkey",
-    }).onDelete("cascade"),
-    foreignKey({
-      columns: [table.meetingId],
-      foreignColumns: [meetings.id],
-      name: "meeting_rsvps_meeting_id_fkey",
-    }).onDelete("cascade"),
-    foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
       name: "meeting_rsvps_org_id_organizations_id_fk",
     }),
-    foreignKey({
-      columns: [table.userId],
-      foreignColumns: [profiles.id],
-      name: "meeting_rsvps_user_id_fkey",
-    }).onDelete("cascade"),
     unique("meeting_rsvps_meeting_id_user_id_key").on(table.meetingId, table.userId),
+    foreignKey({
+      columns: [table.orgId, table.meetingId],
+      foreignColumns: [meetings.orgId, meetings.id],
+      name: "meeting_rsvps_meeting_same_org_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.orgId, table.dateOptionId],
+      foreignColumns: [meetingDateOptions.orgId, meetingDateOptions.id],
+      name: "meeting_rsvps_date_option_same_org_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.orgId, table.userId],
+      foreignColumns: [profiles.orgId, profiles.id],
+      name: "meeting_rsvps_user_same_org_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.orgId, table.eventId, table.meetingId],
+      foreignColumns: [meetings.orgId, meetings.eventId, meetings.id],
+      name: "meeting_rsvps_meeting_same_event_fkey",
+    })
+      .onDelete("cascade")
+      .onUpdate("cascade"),
+    foreignKey({
+      columns: [table.orgId, table.eventId, table.dateOptionId],
+      foreignColumns: [meetingDateOptions.orgId, meetingDateOptions.eventId, meetingDateOptions.id],
+      name: "meeting_rsvps_date_option_same_event_fkey",
+    })
+      .onDelete("cascade")
+      .onUpdate("cascade"),
+    foreignKey({
+      columns: [table.orgId, table.eventId, table.userId],
+      foreignColumns: [eventParticipations.orgId, eventParticipations.eventId, eventParticipations.profileId],
+      name: "meeting_rsvps_participation_same_event_fkey",
+    })
+      .onDelete("cascade")
+      .onUpdate("cascade"),
     pgPolicy("meeting_rsvps_select_org", {
       as: "permissive",
       for: "select",

@@ -16,6 +16,7 @@ import {
 
 import { citext } from "./citext";
 import { emailFailureClass, emailRetryStatus } from "./enums";
+import { events } from "./events";
 import { organizations } from "./organizations";
 import { profiles } from "./profiles";
 
@@ -39,6 +40,7 @@ export const emailBroadcasts = pgTable(
   "email_broadcasts",
   {
     id: uuid().defaultRandom().primaryKey().notNull(),
+    eventId: uuid("event_id"),
     subject: text().notNull(),
     body: text().notNull(),
     filterCriteria: jsonb("filter_criteria"),
@@ -72,6 +74,12 @@ export const emailBroadcasts = pgTable(
       foreignColumns: [organizations.id],
       name: "email_broadcasts_org_id_organizations_id_fk",
     }),
+    foreignKey({
+      columns: [table.orgId, table.eventId],
+      foreignColumns: [events.orgId, events.id],
+      name: "email_broadcasts_event_same_org_fkey",
+    }),
+    index("email_broadcasts_org_event_idx").on(table.orgId, table.eventId).where(sql`${table.eventId} IS NOT NULL`),
     foreignKey({
       columns: [table.sentBy],
       foreignColumns: [profiles.id],

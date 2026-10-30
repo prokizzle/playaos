@@ -12,6 +12,8 @@ type TaskFilters = {
   team?: (typeof tasks.$inferSelect)["team"];
   /** Filter to a specific year. */
   year?: number;
+  /** Filter to a canonical event. */
+  eventId?: string;
   /** Max rows to return (pagination). */
   limit?: number;
   /** Rows to skip (pagination). */
@@ -26,6 +28,7 @@ export async function listTasks(orgId: string, filters: TaskFilters = {}) {
   if (filters.status !== undefined) conditions.push(eq(tasks.status, filters.status));
   if (filters.team !== undefined) conditions.push(eq(tasks.team, filters.team));
   if (filters.year !== undefined) conditions.push(eq(tasks.year, filters.year));
+  if (filters.eventId !== undefined) conditions.push(eq(tasks.eventId, filters.eventId));
 
   return dbAdmin.query.tasks.findMany({
     where: and(...conditions),

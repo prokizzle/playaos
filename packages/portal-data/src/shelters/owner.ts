@@ -1,7 +1,7 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { feeAssignments, feeTiers, memberCampYears, profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import {
   assertRvFieldsIfRequired,
@@ -91,6 +91,8 @@ async function ownShelter(tx: Tx, actor: Actor, id: string) {
     .for("update")
     .limit(1);
   if (!shelter) throw new OwnerShelterError("not_found", "Shelter not found");
+  if (shelter.eventId !== null || shelter.year === null)
+    throw new OwnerShelterError("validation", "Event-scoped shelters require event-specific operations");
   if (shelter.ownerUserId !== actor.userId)
     throw new OwnerShelterError("forbidden", "You can only change your own shelter");
   return shelter;
@@ -136,7 +138,12 @@ export async function createOwnedShelter(actor: Actor, data: OwnerShelterCreate)
   const result = await dbAdmin.transaction(async (tx) => {
     const owner = await lockOwner(tx, actor);
     const existing = await tx.query.shelters.findFirst({
-      where: and(eq(shelters.orgId, actor.orgId), eq(shelters.ownerUserId, actor.userId), eq(shelters.year, year)),
+      where: and(
+        isNull(shelters.eventId),
+        eq(shelters.orgId, actor.orgId),
+        eq(shelters.ownerUserId, actor.userId),
+        eq(shelters.year, year),
+      ),
       columns: { id: true },
     });
     if (existing) throw new OwnerShelterError("conflict", "You already have a shelter registered for this year");
@@ -231,6 +238,8 @@ export async function updateOwnedShelter(actor: Actor, id: string, data: OwnerSh
   const result = await dbAdmin.transaction(async (tx) => {
     const owner = await lockOwner(tx, actor);
     const shelter = await ownShelter(tx, actor, id);
+    if (shelter.year === null)
+      throw new OwnerShelterError("validation", "Event-scoped shelters require event-specific operations");
     const type = shelter.shelterType as ShelterType;
     const validated = validationData(data);
     if (isDimensionedType(type)) {
@@ -327,6 +336,8 @@ export async function deleteOwnedShelter(actor: Actor, id: string) {
   const result = await dbAdmin.transaction(async (tx) => {
     const owner = await lockOwner(tx, actor);
     const shelter = await ownShelter(tx, actor, id);
+    if (shelter.year === null)
+      throw new OwnerShelterError("validation", "Event-scoped shelters require event-specific operations");
     if (isRvType(shelter.shelterType as ShelterType))
       await tx
         .delete(feeAssignments)

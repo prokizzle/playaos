@@ -1,7 +1,7 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { dailyHeadcount, importantDates, kitchenDailyNotes, menuIngredients, menuItems } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 
 import { MenuPlanningClient } from "./menu-planning-client";
 
@@ -41,7 +41,14 @@ export default async function MenuPlanningPage() {
   const menuItemRows = await dbAdmin
     .select()
     .from(menuItems)
-    .where(and(eq(menuItems.year, year), eq(menuItems.orgId, orgId), eq(menuItems.isActive, true)))
+    .where(
+      and(
+        isNull(menuItems.eventId),
+        eq(menuItems.year, year),
+        eq(menuItems.orgId, orgId),
+        eq(menuItems.isActive, true),
+      ),
+    )
     .orderBy(asc(menuItems.date), asc(menuItems.mealType));
 
   // Fetch ingredients for all menu items
@@ -69,7 +76,7 @@ export default async function MenuPlanningPage() {
   const dailyNoteRows = await dbAdmin
     .select()
     .from(kitchenDailyNotes)
-    .where(and(eq(kitchenDailyNotes.year, year), eq(kitchenDailyNotes.orgId, orgId)))
+    .where(and(isNull(kitchenDailyNotes.eventId), eq(kitchenDailyNotes.year, year), eq(kitchenDailyNotes.orgId, orgId)))
     .orderBy(asc(kitchenDailyNotes.date));
 
   // Fetch event dates for reference
@@ -98,7 +105,7 @@ export default async function MenuPlanningPage() {
     prep_notes: item.prepNotes ?? null,
     station_assignment: item.stationAssignment ?? null,
     lead_assignment: item.leadAssignment ?? null,
-    year: item.year,
+    year,
     ingredients: (ingredientsByItem[item.id] || []).map((ing) => ({
       id: ing.id,
       ingredient: ing.ingredient,

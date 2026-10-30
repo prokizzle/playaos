@@ -12,9 +12,11 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
+import { events } from "./events";
 import { organizations } from "./organizations";
 import { profiles } from "./profiles";
 
@@ -27,7 +29,7 @@ export const menuItems = pgTable(
   "menu_items",
   {
     id: uuid().defaultRandom().primaryKey().notNull(),
-    year: integer().default(sql`EXTRACT(year FROM now())`).notNull(),
+    year: integer(),
     date: date().notNull(),
     mealType: text("meal_type").notNull(),
     name: text().notNull(),
@@ -44,16 +46,26 @@ export const menuItems = pgTable(
     leadAssignment: text("lead_assignment"),
     prepNotes: text("prep_notes"),
     orgId: uuid("org_id").notNull(),
+    eventId: uuid("event_id"),
   },
   (table) => [
     index("idx_menu_items_created_by").using("btree", table.createdBy.asc().nullsLast().op("uuid_ops")),
     index("idx_menu_items_meal").using("btree", table.mealType.asc().nullsLast().op("text_ops")),
     index("idx_menu_items_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("menu_items_org_event_date_idx").on(table.orgId, table.eventId, table.date),
     index("idx_menu_items_year_date").using("btree", table.year.asc().nullsLast(), table.date.asc().nullsLast()),
+    check("menu_items_legacy_year_required", sql`event_id IS NOT NULL OR year IS NOT NULL`),
     foreignKey({
-      columns: [table.createdBy],
-      foreignColumns: [profiles.id],
-      name: "menu_items_created_by_fkey",
+      columns: [table.orgId, table.eventId],
+      foreignColumns: [events.orgId, events.id],
+      name: "menu_items_event_same_org_fkey",
+    }),
+    unique("menu_items_org_id_id_key").on(table.orgId, table.id),
+    unique("menu_items_org_event_id_key").on(table.orgId, table.eventId, table.id),
+    foreignKey({
+      columns: [table.orgId, table.createdBy],
+      foreignColumns: [profiles.orgId, profiles.id],
+      name: "menu_items_created_by_same_org_fkey",
     }),
     foreignKey({
       columns: [table.orgId],
@@ -84,15 +96,28 @@ export const menuIngredients = pgTable(
     notes: text(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
     orgId: uuid("org_id").notNull(),
+    eventId: uuid("event_id"),
   },
   (table) => [
     index("idx_menu_ingredients_item").using("btree", table.menuItemId.asc().nullsLast().op("uuid_ops")),
     index("idx_menu_ingredients_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
     foreignKey({
-      columns: [table.menuItemId],
-      foreignColumns: [menuItems.id],
-      name: "menu_ingredients_menu_item_id_fkey",
+      columns: [table.orgId, table.eventId],
+      foreignColumns: [events.orgId, events.id],
+      name: "menu_ingredients_event_same_org_fkey",
+    }),
+    foreignKey({
+      columns: [table.orgId, table.menuItemId],
+      foreignColumns: [menuItems.orgId, menuItems.id],
+      name: "menu_ingredients_menu_item_same_org_fkey",
     }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.orgId, table.eventId, table.menuItemId],
+      foreignColumns: [menuItems.orgId, menuItems.eventId, menuItems.id],
+      name: "menu_ingredients_menu_item_same_event_fkey",
+    })
+      .onUpdate("cascade")
+      .onDelete("cascade"),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -111,7 +136,8 @@ export const kitchenDailyNotes = pgTable(
   "kitchen_daily_notes",
   {
     id: uuid().defaultRandom().primaryKey().notNull(),
-    year: integer().default(sql`EXTRACT(year FROM now())`).notNull(),
+    year: integer(),
+    eventId: uuid("event_id"),
     date: date().notNull(),
     headcountEstimate: integer("headcount_estimate"),
     veganCount: integer("vegan_count"),
@@ -127,6 +153,12 @@ export const kitchenDailyNotes = pgTable(
     index("idx_kitchen_daily_notes_created_by").using("btree", table.createdBy.asc().nullsLast().op("uuid_ops")),
     index("idx_kitchen_daily_notes_date").using("btree", table.year.asc().nullsLast(), table.date.asc().nullsLast()),
     index("idx_kitchen_daily_notes_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("kitchen_daily_notes_org_event_idx").on(table.orgId, table.eventId, table.date),
+    foreignKey({
+      columns: [table.orgId, table.eventId],
+      foreignColumns: [events.orgId, events.id],
+      name: "kitchen_daily_notes_event_same_org_fkey",
+    }),
     foreignKey({
       columns: [table.createdBy],
       foreignColumns: [profiles.id],
@@ -137,7 +169,13 @@ export const kitchenDailyNotes = pgTable(
       foreignColumns: [organizations.id],
       name: "kitchen_daily_notes_org_id_organizations_id_fk",
     }),
-    unique("kitchen_daily_notes_org_id_year_date_key").on(table.orgId, table.year, table.date),
+    uniqueIndex("kitchen_daily_notes_legacy_org_year_date_key")
+      .on(table.orgId, table.year, table.date)
+      .where(sql`event_id IS NULL`),
+    uniqueIndex("kitchen_daily_notes_event_date_key")
+      .on(table.orgId, table.eventId, table.date)
+      .where(sql`event_id IS NOT NULL`),
+    check("kitchen_daily_notes_legacy_year_required", sql`event_id IS NOT NULL OR year IS NOT NULL`),
     pgPolicy("kitchen_daily_notes_select_org", {
       as: "permissive",
       for: "select",

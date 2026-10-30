@@ -249,7 +249,7 @@ jobs:
     name: Type Check
     needs: ci_gate
     runs-on: self-hosted
-    timeout-minutes: 10
+    timeout-minutes: 20
     env:
       DOCS_ONLY: ${{ needs.ci_gate.outputs.docs_only }}
       CORE: ${{ needs.ci_gate.outputs.core }}
