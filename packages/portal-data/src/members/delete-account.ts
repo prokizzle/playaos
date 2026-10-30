@@ -188,6 +188,18 @@ export async function deleteOwnAccount(verifiedSupabaseUserId: string) {
           await tx.execute(sql`DELETE FROM public.${sql.identifier(table)}
             WHERE ${sql.identifier(column)} = ${id} AND org_id = ${orgId}`);
         }
+        // Retain camp payment evidence while removing private work-weekend logistics.
+        await tx.execute(sql`UPDATE public.summer_camp_rsvps SET notes = NULL, dietary_restrictions = NULL,
+          nights_attending = '[]'::jsonb, is_day_trip_only = false
+          WHERE org_id = ${orgId} AND user_id = ${id}`);
+        await tx.execute(sql`UPDATE public.event_participations SET attendance_response = NULL, arrival_date = NULL,
+          departure_date = NULL, dietary_restrictions = NULL WHERE org_id = ${orgId} AND profile_id = ${id}`);
+        await tx.execute(sql`DELETE FROM public.camp_participation_details d USING public.event_participations p
+          WHERE d.org_id = ${orgId} AND p.org_id = d.org_id AND p.event_id = d.event_id
+            AND p.id = d.participation_id AND p.profile_id = ${id}`);
+        await tx.execute(sql`DELETE FROM public.work_weekend_participation_details d USING public.event_participations p
+          WHERE d.org_id = ${orgId} AND p.org_id = d.org_id AND p.event_id = d.event_id
+            AND p.id = d.participation_id AND p.profile_id = ${id}`);
         await tx.execute(sql`DELETE FROM vault.secrets WHERE id IN
           (SELECT credentials_vault_id FROM public.admin_google_tokens WHERE user_id = ${id} AND org_id = ${orgId})
           AND id NOT IN (SELECT credentials_vault_id FROM public.org_google_connections WHERE credentials_vault_id IS NOT NULL)
