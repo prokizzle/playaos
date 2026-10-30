@@ -1,5 +1,6 @@
+import { isEventFeatureEnabled } from "@playa-os/casl/features";
 import type { DbSchema } from "@playa-os/db/client";
-import { discountCodeEvents, discountCodes, profiles, scholarships } from "@playa-os/db/schema";
+import { discountCodeEvents, discountCodes, events, organizations, profiles, scholarships } from "@playa-os/db/schema";
 import { isUniqueViolation } from "@playa-os/portal-infra/db/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
@@ -17,7 +18,7 @@ import {
 
 type Db = PostgresJsDatabase<DbSchema>;
 
-export type ScholarshipWriteErrorCode = "not_found" | "conflict" | "validation" | "upstream" | "internal";
+export type ScholarshipWriteErrorCode = "not_found" | "conflict" | "validation" | "forbidden" | "upstream" | "internal";
 
 export interface CreateScholarshipInput {
   userId: string;
@@ -54,6 +55,30 @@ export async function createScholarship(input: {
   if (data.eventId && data.year !== undefined)
     return { ok: false, code: "validation", error: "Choose an event or a legacy year, not both" };
   const eventId = data.eventId ?? null;
+  if (eventId) {
+    const [event, org] = await Promise.all([
+      db.query.events.findFirst({ where: and(eq(events.orgId, orgId), eq(events.id, eventId)) }),
+      db.query.organizations.findFirst({
+        where: eq(organizations.id, orgId),
+        columns: { preset: true, features: true },
+      }),
+    ]);
+    if (!event) return { ok: false, code: "not_found", error: "Event not found in this organization" };
+    if (event.status !== "published") {
+      return { ok: false, code: "conflict", error: "Scholarships can only be created for published events" };
+    }
+    if (
+      !isEventFeatureEnabled({
+        orgFeatures: org?.features as Record<string, unknown> | null,
+        orgPreset: org?.preset,
+        eventPreset: event.preset,
+        eventOverrides: event.featureOverrides,
+        feature: "DuesPayments",
+      })
+    ) {
+      return { ok: false, code: "forbidden", error: "Dues and payments are disabled for this event" };
+    }
+  }
   const year = eventId ? null : (data.year ?? (await getActiveYear(orgId))?.year ?? null);
   if (!eventId && !year) return { ok: false, code: "conflict", error: "No active camp year" };
 

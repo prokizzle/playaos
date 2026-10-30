@@ -63,6 +63,12 @@ function makeDb(
     query: {
       scholarships: { findFirst: vi.fn(async () => existing) },
       profiles: { findFirst: vi.fn().mockResolvedValue({ id: "u1" }) },
+      events: {
+        findFirst: vi
+          .fn()
+          .mockResolvedValue({ id: "event-1", status: "published", preset: null, featureOverrides: {} }),
+      },
+      organizations: { findFirst: vi.fn().mockResolvedValue({ preset: null, features: {} }) },
     },
     select: () => ({
       from: () => ({ where: () => ({ for: () => ({ limit: () => Promise.resolve(existing ? [existing] : []) }) }) }),
@@ -121,6 +127,53 @@ describe("createScholarship", () => {
       expect.objectContaining({ year: null, eventId: "event-1" }),
     );
     expect(mockSyncGivebutter).not.toHaveBeenCalled();
+  });
+
+  it("rejects a draft event scholarship", async () => {
+    const db = makeDb();
+    (db as { query: { events: { findFirst: ReturnType<typeof vi.fn> } } }).query.events.findFirst = vi
+      .fn()
+      .mockResolvedValue({ id: "event-1", status: "draft", preset: null, featureOverrides: {} });
+    const res = await createScholarship({
+      db,
+      orgId: ORG,
+      data: { userId: "u1", promoCode: "draft", discountAmount: 10, eventId: "event-1" },
+    });
+    expect(res).toMatchObject({ ok: false, code: "conflict" });
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("rejects an event ID outside the organization", async () => {
+    const db = makeDb();
+    (db as { query: { events: { findFirst: ReturnType<typeof vi.fn> } } }).query.events.findFirst = vi
+      .fn()
+      .mockResolvedValue(null);
+    const res = await createScholarship({
+      db,
+      orgId: ORG,
+      data: { userId: "u1", promoCode: "cross-org", discountAmount: 10, eventId: "event-2" },
+    });
+    expect(res).toMatchObject({ ok: false, code: "not_found" });
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("rejects an event when its dues capability is disabled", async () => {
+    const db = makeDb();
+    (db as { query: { events: { findFirst: ReturnType<typeof vi.fn> } } }).query.events.findFirst = vi
+      .fn()
+      .mockResolvedValue({
+        id: "event-1",
+        status: "published",
+        preset: null,
+        featureOverrides: { DuesPayments: false },
+      });
+    const res = await createScholarship({
+      db,
+      orgId: ORG,
+      data: { userId: "u1", promoCode: "disabled", discountAmount: 10, eventId: "event-1" },
+    });
+    expect(res).toMatchObject({ ok: false, code: "forbidden" });
+    expect(mockInsertValues).not.toHaveBeenCalled();
   });
 
   it("conflicts on a duplicate promo code", async () => {
