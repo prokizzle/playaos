@@ -100,6 +100,7 @@ info "Running runtime RLS suites…"
 pnpm --filter @playa-os/db exec vitest run \
   src/__tests__/rls.integration.test.ts \
   src/__tests__/events.integration.test.ts \
+  src/__tests__/event-requirements.integration.test.ts \
   src/apply-ses-event-retries.integration.test.ts \
   src/rate-limits.integration.test.ts \
   src/__tests__/application-submission-receipts.integration.test.ts \

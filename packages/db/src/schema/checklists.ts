@@ -87,6 +87,100 @@ export const checklistItems = pgTable(
   ],
 );
 
+/** Event-owned snapshots of reusable organization checklist templates. */
+export const eventRequirements = pgTable(
+  "event_requirements",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    orgId: uuid("org_id").notNull(),
+    eventId: uuid("event_id").notNull(),
+    templateItemId: uuid("template_item_id"),
+    title: text().notNull(),
+    description: text(),
+    required: boolean().default(true).notNull(),
+    completionMode: text("completion_mode").default("self_attest").notNull(),
+    templateVersion: integer("template_version").default(1).notNull(),
+    sortOrder: integer("sort_order").default(0).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    unique("event_requirements_org_event_id_key").on(table.orgId, table.eventId, table.id),
+    foreignKey({
+      columns: [table.orgId, table.eventId],
+      foreignColumns: [events.orgId, events.id],
+      name: "event_requirements_event_same_org_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.orgId, table.templateItemId],
+      foreignColumns: [checklistItems.orgId, checklistItems.id],
+      name: "event_requirements_template_same_org_fkey",
+    }),
+    index("event_requirements_org_event_sort_idx").on(table.orgId, table.eventId, table.sortOrder),
+    check("event_requirements_title_check", sql`length(btrim(title)) BETWEEN 1 AND 200`),
+    check("event_requirements_completion_mode_check", sql`completion_mode IN ('self_attest', 'admin_confirm')`),
+    check("event_requirements_template_version_check", sql`template_version > 0`),
+    pgPolicy("event_requirements_select_participant_or_admin", {
+      for: "select",
+      to: ["authenticated"],
+      using: sql`(
+        public.current_is_org_admin(org_id)
+        OR public.current_profile_can_read_event_requirements(org_id, event_id)
+      )`,
+    }),
+  ],
+).enableRLS();
+
+/** Current acknowledgment for one requirement version and event participant. */
+export const eventRequirementCompletions = pgTable(
+  "event_requirement_completions",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    orgId: uuid("org_id").notNull(),
+    eventId: uuid("event_id").notNull(),
+    requirementId: uuid("requirement_id").notNull(),
+    profileId: uuid("profile_id").notNull(),
+    completedByProfileId: uuid("completed_by_profile_id"),
+    requirementVersion: integer("requirement_version").notNull(),
+    completedAt: timestamp("completed_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    unique("event_requirement_completions_org_event_requirement_profile_key").on(
+      table.orgId,
+      table.eventId,
+      table.requirementId,
+      table.profileId,
+    ),
+    foreignKey({
+      columns: [table.orgId, table.eventId, table.requirementId],
+      foreignColumns: [eventRequirements.orgId, eventRequirements.eventId, eventRequirements.id],
+      name: "event_requirement_completions_requirement_same_event_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.orgId, table.eventId, table.profileId],
+      foreignColumns: [eventParticipations.orgId, eventParticipations.eventId, eventParticipations.profileId],
+      name: "event_requirement_completions_participant_same_event_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.orgId, table.completedByProfileId],
+      foreignColumns: [profiles.orgId, profiles.id],
+      name: "event_requirement_completions_actor_same_org_fkey",
+      // PostgreSQL column-scoped ON DELETE SET NULL is managed by migration.
+    }),
+    index("event_requirement_completions_org_event_profile_idx").on(table.orgId, table.eventId, table.profileId),
+    check("event_requirement_completions_version_check", sql`requirement_version > 0`),
+    pgPolicy("event_requirement_completions_select_self_or_admin", {
+      for: "select",
+      to: ["authenticated"],
+      using: sql`(
+        profile_id = ANY(public.current_profile_ids_in_org(org_id))
+        OR public.current_is_org_admin(org_id)
+      )`,
+    }),
+  ],
+).enableRLS();
+
 export const memberChecklistProgress = pgTable(
   "member_checklist_progress",
   {

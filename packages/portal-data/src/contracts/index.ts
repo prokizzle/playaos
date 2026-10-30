@@ -78,6 +78,7 @@ export * from "./dues";
 export * from "./dues-perks";
 export * from "./emails";
 export * from "./event-participation";
+export * from "./event-requirements";
 export * from "./events";
 export * from "./givebutter-widgets";
 export * from "./important-dates";

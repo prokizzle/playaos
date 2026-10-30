@@ -1,6 +1,6 @@
 # ADR-128: Canonical organization events and participation
 
-**Status**: Accepted direction; schema implementation in PR review, not deployed. The owner approved the schema-first plan and instructed work to begin. This record defines the target, not deployed behavior.
+**Status**: Accepted direction; event operations schema is implemented in source in review, not deployed. The owner approved the schema-first plan and instructed work to begin. This record defines the target, not deployed behavior.
 **Date**: 2026-10-28
 **Context**: An enduring camp can operate at Burning Man, Love Burn and Burning Flipside in one calendar year. A nonprofit can operate several unrelated events. Organization/year cannot identify those operations.
 
@@ -148,6 +148,8 @@ Cost: this is a coordinated database/consumer migration, not a small demo skin. 
 ## Initial implementation outcome
 
 The first schema expansion (`playa-0i3qp.2.1`) adds events/phases, validated dates/timezone/configuration and lifecycle contracts. The participation schema slice (`playa-0i3qp.2.2`) adds independent profile/event participation, optional typed camp logistics and event-scoped role labels without changing organization authority. PostgreSQL validates timezone identifiers against its catalog; input contracts normalize aliases/casing and reject fixed UTC offsets. Nullable event metadata is limited to draft/imported archived records. Registration actions/UI, historical backfill, consumer cutover and event capability resolution remain dependent work.
+
+Event preparation requirements are event-owned snapshots of reusable organization checklist items. Each snapshot retains its title, description, required flag, completion mode, sort order and template version. A completion row binds the requirement and version to a same-event participant and records the completing profile and timestamp. Template edits do not silently rewrite the event snapshot or its prior completion evidence. Participants may read these snapshots only for published or archived events; draft snapshots remain admin-only. The lifecycle check uses a narrow RLS-safe boolean lookup because participant sessions cannot read the admin-only events table. Browser roles cannot write directly; writes belong to authorized server-domain operations. Deleting an acting profile clears only the nullable actor column through a column-scoped `ON DELETE SET NULL`, preserving organization scope and completion evidence across every profile-deletion path. Existing annual checklist progress remains unchanged until consumer cutover.
 
 The applications/documents schema slice retains year provenance while adding nullable event references and org/event-safe composite keys. Document signatures inherit an event from their application or document when writers omit `event_id`, and reject mismatched canonical parent events. Signature writes lock their parent rows, while parent changes write a serialization version to linked signatures so competing updates also conflict under `REPEATABLE READ`. A definer-owned guard keeps that check effective when authenticated RLS hides signature rows. Existing null-event signatures remain legacy until explicit provenance backfill. The legacy annual application upsert targets only the null-event partial unique index.
 

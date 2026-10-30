@@ -7,6 +7,7 @@ import { dbAdmin } from "../client";
 const BROWSER_PREDICATES = [
   "current_is_org_admin(uuid)",
   "current_profile_ids_in_org(uuid)",
+  "current_profile_can_read_event_requirements(uuid,uuid)",
   "summer_camp_event_in_org(uuid,uuid)",
   "summer_camp_event_open_in_org(uuid,uuid)",
 ];
