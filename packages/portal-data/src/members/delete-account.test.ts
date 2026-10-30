@@ -69,6 +69,11 @@ describe("global self-service account deletion", () => {
     expect(queries.some((text) => text.includes("DELETE FROM public.global_accounts"))).toBe(true);
     expect(queries.some((text) => text.includes("DELETE FROM public.profiles"))).toBe(false);
     expect(queries.some((text) => text.includes("DELETE FROM public.dues_payments"))).toBe(false);
+    expect(queries.some((text) => text.includes("DELETE FROM public.camp_participation_details"))).toBe(true);
+    expect(queries.some((text) => text.includes("DELETE FROM public.work_weekend_participation_details"))).toBe(true);
+    expect(queries.some((text) => text.includes("UPDATE public.event_participations SET attendance_response"))).toBe(
+      true,
+    );
     expect(mocks.transaction.mock.invocationCallOrder[0]).toBeLessThan(mocks.deleteUser.mock.invocationCallOrder[0]);
   });
   it("removes imported service-owned profile photos before erasing their pointers", async () => {
