@@ -538,7 +538,7 @@ describe.skipIf(!hasDb || !requireRlsTests)("PLA-1185 run ledger helpers (integr
     // Imported here, not at the top: the client module needs DATABASE_URL, which a skipped run may lack.
     ledger = await import("../scheduled-job-runs");
     await client`DELETE FROM public.scheduled_job_runs WHERE job = ${JOB}`;
-  });
+  }, 30_000);
 
   afterAll(async () => {
     await client`DELETE FROM public.scheduled_job_runs WHERE job = ${JOB}`;

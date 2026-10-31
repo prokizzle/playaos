@@ -98,6 +98,7 @@ export const eventRequirements = pgTable(
     title: text().notNull(),
     description: text(),
     required: boolean().default(true).notNull(),
+    firstTimerOnly: boolean("first_timer_only").default(false).notNull(),
     completionMode: text("completion_mode").default("self_attest").notNull(),
     templateVersion: integer("template_version").default(1).notNull(),
     sortOrder: integer("sort_order").default(0).notNull(),
