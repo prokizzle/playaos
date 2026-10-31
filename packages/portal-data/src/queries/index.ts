@@ -7,13 +7,17 @@ export {
   // applications
   getApplicationById,
   getApplicationByUserId,
+  getEventById,
   getFeeAssignment,
   // payments
   getPaymentById,
   getUserPaymentStatus,
   listApplications,
+  listEventParticipations,
+  listEvents,
   listFeeAssignments,
   listPayments,
+  resolveLegacyCampYearEvent,
   sumPaymentsForUser,
 } from "@playa-os/db";
 
