@@ -31,6 +31,9 @@ function createServiceClient() {
  * Returns the pgmq message ID on success.
  */
 export async function enqueue(queueName: QueueName, payload: QueuePayload): Promise<{ msgId: number }> {
+  if (queueName === "email" && process.env.PLAYAOS_DEMO_MODE === "1") {
+    throw new Error("Email queueing is disabled in demo mode");
+  }
   // Validate against the target queue's schema BEFORE enqueueing. The `type`
   // discriminant is 1:1 with the queue name, so this also rejects a payload
   // routed to the wrong queue. Failing here surfaces the bug at the call site

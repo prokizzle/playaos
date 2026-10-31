@@ -2,6 +2,7 @@ export * from "./admin-invites";
 export * from "./api-keys";
 export type { DbSchema } from "./client";
 export { dbAdmin, dbRls } from "./client";
+export { assertDemoEnvironment, configuredSupabaseProjectRef } from "./demo-environment";
 export * from "./hashids";
 export * from "./plan-limit-error";
 export * from "./plan-limit-nouns";

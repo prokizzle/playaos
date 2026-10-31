@@ -5,6 +5,7 @@ import { logWarning } from "@playa-os/portal-infra/errors/logger";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 
+import { isDemoMode } from "../../demo-mode";
 import { insertEmailLogWithRetry } from "../insert-email-log";
 import type { SendEmailResult } from "../providers/types";
 import { getConfiguredReplySender } from "./sender";
@@ -40,6 +41,7 @@ async function finish(orgId: string, id: string, delivery: Delivery, status: Del
 
 /** Durable intent before provider I/O. Non-idempotent providers never retry an uncertain send. */
 export async function forwardApplicationReply(orgId: string, id: string, deadlineAt = Number.POSITIVE_INFINITY) {
+  if (isDemoMode()) return { sent: false };
   if (Date.now() >= deadlineAt) return { sent: false };
   const reserved = await dbAdmin.transaction(async (tx) => {
     if (Date.now() >= deadlineAt) return null;

@@ -37,6 +37,7 @@ export {
 } from "./checklists";
 export { addOns, commitments, memberAddOns, memberCommitments } from "./commitments";
 export { communities } from "./communities";
+export { demoEnvironmentMarkers, demoFixtureManifests } from "./demo-fixtures";
 export { documentReminders, documentSignatures, documents, waiverTemplates } from "./documents";
 export {
   circuitBreakerState,

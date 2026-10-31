@@ -5,7 +5,9 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
  * Sends confirmation email + records an in-app notification (PLA-532: OneSignal removed).
  * Each sub-task is independent — partial failure is tolerable.
  */
-export async function processWebhookFxMessage(message: Record<string, unknown>): Promise<void> {
+export async function processWebhookFxMessage(
+  message: Record<string, unknown>,
+): Promise<void> {
   const {
     recipientId,
     recipientEmail,
@@ -32,48 +34,53 @@ export async function processWebhookFxMessage(message: Record<string, unknown>):
   }
 
   const errors: string[] = [];
+  const expectedTaskCount = Deno.env.get("PLAYAOS_DEMO_MODE") === "1" ? 1 : 2;
   const firstName = recipientName?.split(" ")[0] || "there";
 
-  // 1. Send confirmation email via Resend
-  try {
-    const resendApiKey = Deno.env.get("RESEND_API_KEY");
-    if (resendApiKey) {
-      const subject = isDonationOnly
-        ? "Thank you for your donation!"
-        : hasPaidDues
+  // 1. Send confirmation email via Resend unless this isolated project suppresses delivery.
+  if (Deno.env.get("PLAYAOS_DEMO_MODE") !== "1") {
+    try {
+      const resendApiKey = Deno.env.get("RESEND_API_KEY");
+      if (resendApiKey) {
+        const subject = isDonationOnly
+          ? "Thank you for your donation!"
+          : hasPaidDues
           ? "You're on the roster!"
           : "Payment received";
 
-      const html = `<p>Hi ${firstName},</p><p>${
-        isDonationOnly
-          ? `Thank you for your generous donation of $${payerAmount}!`
-          : hasPaidDues
+        const html = `<p>Hi ${firstName},</p><p>${
+          isDonationOnly
+            ? `Thank you for your generous donation of $${payerAmount}!`
+            : hasPaidDues
             ? `Your payment of $${payerAmount} has been received. You're on the roster!`
             : `Your payment of $${payerAmount} has been received.`
-      }</p><p><a href="${portalUrl}">View your portal</a></p>`;
+        }</p><p><a href="${portalUrl}">View your portal</a></p>`;
 
-      const response = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${resendApiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          from: Deno.env.get("EMAIL_FROM") || "PlayaOS <noreply@playaos.app>",
-          to: recipientEmail,
-          subject,
-          html,
-        }),
-      });
+        const response = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${resendApiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            from: Deno.env.get("EMAIL_FROM") || "PlayaOS <noreply@playaos.app>",
+            to: recipientEmail,
+            subject,
+            html,
+          }),
+        });
 
-      if (!response.ok) {
-        errors.push(`Email failed: ${response.status}`);
+        if (!response.ok) {
+          errors.push(`Email failed: ${response.status}`);
+        }
+      } else {
+        errors.push("RESEND_API_KEY not set");
       }
-    } else {
-      errors.push("RESEND_API_KEY not set");
+    } catch (err) {
+      errors.push(
+        `Email error: ${err instanceof Error ? err.message : "unknown"}`,
+      );
     }
-  } catch (err) {
-    errors.push(`Email error: ${err instanceof Error ? err.message : "unknown"}`);
   }
 
   // 2. Record an in-app notification (PLA-532: OneSignal removed). Realtime listeners on
@@ -87,14 +94,20 @@ export async function processWebhookFxMessage(message: Record<string, unknown>):
       errors.push("Notification skipped: missing orgId");
     } else if (supabaseUrl && serviceRoleKey) {
       const supabase = createClient(supabaseUrl, serviceRoleKey);
-      const notifBody = hasPaidDues ? "You're on the roster!" : `Payment of $${payerAmount} received`;
+      const notifBody = hasPaidDues
+        ? "You're on the roster!"
+        : `Payment of $${payerAmount} received`;
 
       const { error } = await supabase.from("notification_log").insert({
         user_ids: [recipientId],
         category: "payment_confirmation",
         title: "Payment Received",
         body: notifBody,
-        data: { type: "payment", amount: String(payerAmount), paymentUrl: portalUrl },
+        data: {
+          type: "payment",
+          amount: String(payerAmount),
+          paymentUrl: portalUrl,
+        },
         status: "sent",
         sent_at: new Date().toISOString(),
         org_id: orgId,
@@ -107,11 +120,13 @@ export async function processWebhookFxMessage(message: Record<string, unknown>):
       errors.push("Supabase env vars not set");
     }
   } catch (err) {
-    errors.push(`Notification error: ${err instanceof Error ? err.message : "unknown"}`);
+    errors.push(
+      `Notification error: ${err instanceof Error ? err.message : "unknown"}`,
+    );
   }
 
   // If ALL sub-tasks failed, throw so the message retries
-  if (errors.length === 2) {
+  if (errors.length === expectedTaskCount) {
     throw new Error(`All side effects failed: ${errors.join("; ")}`);
   }
 }

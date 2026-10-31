@@ -69,6 +69,7 @@ const integration = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  delete process.env.PLAYAOS_DEMO_MODE;
   m.resendKeys = [];
   m.integration.mockResolvedValue(integration);
   m.credentials.mockResolvedValue({ apiKey: "re_camp" });
@@ -180,6 +181,16 @@ describe("setupEmailContacts", () => {
 
 describe("sendCampBroadcast", () => {
   const input = { subject: "Hello", body: "Plain body" };
+
+  it("refuses to create broadcasts in demo mode", async () => {
+    process.env.PLAYAOS_DEMO_MODE = "1";
+
+    await expect(sendCampBroadcast("org-1", "actor", input)).rejects.toMatchObject({ code: "validation" });
+    delete process.env.PLAYAOS_DEMO_MODE;
+    expect(m.integration).not.toHaveBeenCalled();
+    expect(m.transaction).not.toHaveBeenCalled();
+    expect(m.broadcastsCreate).not.toHaveBeenCalled();
+  });
 
   it("refuses a missing or header-injecting from address", async () => {
     for (const fromAddress of [undefined, "a@example.com\r\nBcc: x@example.com"]) {

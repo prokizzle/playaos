@@ -1,6 +1,7 @@
 import { BrevoClient } from "@getbrevo/brevo";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 
+import { isDemoMode } from "../../demo-mode";
 import type { Destination } from "../types";
 import { toBrevoAttributes, toBrevoEventProperties } from "./brevo-payloads";
 
@@ -18,7 +19,7 @@ function getBrevo(): BrevoClient {
  * Fire-and-forget — errors are logged but never thrown.
  */
 export function sendBrevoEvent(email: string, eventName: string, eventProperties?: Record<string, unknown>): void {
-  if (!process.env.BREVO_API_KEY) return;
+  if (isDemoMode() || !process.env.BREVO_API_KEY) return;
 
   getBrevo()
     .event.createEvent({
@@ -35,7 +36,7 @@ export const brevoDestination: Destination = {
   name: "brevo",
 
   async identify(userId: string, traits: Record<string, unknown>) {
-    if (!process.env.BREVO_API_KEY) return;
+    if (isDemoMode() || !process.env.BREVO_API_KEY) return;
     const brevo = getBrevo();
 
     const email = traits.email as string | undefined;

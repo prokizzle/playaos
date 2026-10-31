@@ -3,6 +3,7 @@ import { phoneVerifications, profiles } from "@playa-os/db/schema";
 import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
 import { and, eq, sql } from "drizzle-orm";
 
+import { isDemoMode } from "./demo-mode";
 import { getSmsSender, isSmsConfigured } from "./sms/providers/resolve";
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 
@@ -30,7 +31,10 @@ const E164 = /^\+[1-9]\d{1,14}$/;
 
 export function isPhoneVerificationEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   return (
-    env.PHONE_VERIFICATION_ENABLED === "true" && isSmsConfigured(env) && Boolean(env.PHONE_VERIFICATION_HMAC_SECRET)
+    !isDemoMode(env) &&
+    env.PHONE_VERIFICATION_ENABLED === "true" &&
+    isSmsConfigured(env) &&
+    Boolean(env.PHONE_VERIFICATION_HMAC_SECRET)
   );
 }
 

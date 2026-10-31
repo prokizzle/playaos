@@ -53,6 +53,14 @@ beforeEach(() => {
   mocks.send.mockResolvedValue({ id: "provider-id" });
 });
 describe("configured reply forwarding", () => {
+  it("does not reserve or send application replies in demo mode", async () => {
+    process.env.PLAYAOS_DEMO_MODE = "1";
+    await expect(forwardApplicationReply(orgId, id)).resolves.toEqual({ sent: false });
+    expect(mocks.transaction).not.toHaveBeenCalled();
+    expect(mocks.send).not.toHaveBeenCalled();
+    delete process.env.PLAYAOS_DEMO_MODE;
+  });
+
   it("commits dispatch intent before the real provider call, then records sent", async () => {
     fixture();
     mocks.send.mockImplementation(async () => {
