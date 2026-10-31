@@ -8,6 +8,8 @@ The source expansion adds org-owned event/phase tables and per-event participati
 
 The `playa-0i3qp.10.1` source slice adds deterministic legacy event/participation mapping, typed source provenance, rollover linking, unresolved blockers and an isolated synthetic rehearsal. The hosted demo foundation adds a project allowlist and exact fixture manifest, deterministic synthetic seed/reset CLI, and demo-mode external-send suppression. Production data preflight and blocker resolution, broad consumer cutover, event UI and hosted demo deployment remain outstanding.
 
+The `playa-0i3qp.10.2.2` finance backfill slice adds deterministic event attribution for annual financial obligations, including same-year event resolution through exact fee-tier provenance. Payment and refund roots stay org-wide; unallocated donations remain unallocated, and unresolved obligations block cutover. The runner is dry-run by default and is rehearsal tooling only; production preflight, consumer cutover and demo remain outstanding.
+
 ## Related
 
 - [Composite FK pull ordering](../knowledge/anti-patterns/trusting-pulled-composite-fk-order.md)

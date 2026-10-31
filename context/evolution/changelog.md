@@ -3722,6 +3722,7 @@ Successful OAuth verifier checks now use breadcrumbs; absent-verifier warnings s
 - Annual fee, discount, vendor quote and Givebutter widget upserts now target the event-null partial indexes with organization identity. Annual widget readers explicitly exclude event-owned rows.
 - Event-native dues lines, budgets and Givebutter widgets no longer inherit the server calendar year; legacy writers already provide their annual year. Event scholarship codes remain locally event-eligible and are excluded from default Givebutter campaign synchronization/reconciliation.
 - Budget and scholarship API/OpenAPI contracts expose nullable years and event identity; scholarship SDK types and the payments-to-collection Drizzle composite FK now match the database.
+- Event financial rehearsal now blocks every source obligation involved in a duplicate same-event/profile scholarship or discount claim, even when eligibility already exists. Synthetic correction-and-rerun coverage confirms both rows can be repaired without mapped-source drift; user-facing dues behavior is unchanged.
 
 ## 2026-10-30 — Canonical event backfill rehearsal (playa-0i3qp.10.1)
 
@@ -3742,3 +3743,15 @@ Successful OAuth verifier checks now use breadcrumbs; absent-verifier warnings s
 - Receipt replay keys and payload hashes, document/signature IDs and signed evidence remain unchanged. Reusable resources and dues dates remain organization-scoped; unclassified date categories remain explicit blockers.
 - An isolated Supabase integration fixture verifies same-year Burning Man/regional separation, receipt/signature parent identity, preserved signed PDF/provider evidence, reusable/global scope, dry-run rollback and idempotent retries. Implementation is in progress; financial/logistics backfills, production preflight and demo work remain.
 - Review hardening blocks duplicate event-application targets and mapped-row target drift, preserves mismatched-year receipts, keeps shared/reusable documents organization-scoped, infers a required document's event only when every linked application has complete same-event provenance, leaves in-flight account deletions unresolved, and gives completed deletion tombstones a nonblocking excluded disposition without rewriting signed evidence.
+
+## 2026-10-30 — Event finance backfill rehearsal (playa-0i3qp.10.2.2)
+
+- Added a transaction-scoped, dry-run-by-default backfill for annual financial obligations with ledger-backed year mapping, direct event provenance and parent fee-tier resolution for same-year events.
+- Kept provider payment/refund roots org-wide; event-attributable dues lines gain event links, while donations without explicit allocation remain unallocated. Unresolved obligations block cutover.
+- Isolated synthetic integration coverage checks rollback, per-event totals, stable provider identities and idempotent reruns. No production data was changed; consumer cutover remains separate.
+
+## 2026-10-31 — Financial backfill review follow-up (playa-0i3qp.10.2.2)
+
+- Fee assignments that collide after event mapping are both kept unresolved so a correction can be retried without having persisted a winner.
+- Source collision checks now index each candidate's event once by organization, participant, obligation type and event instead of rescanning and re-resolving the full row set per obligation.
+- The isolated finance rehearsal verifies both colliding fee assignments stay unresolved and then map to distinct events after correction. No production data was used.
