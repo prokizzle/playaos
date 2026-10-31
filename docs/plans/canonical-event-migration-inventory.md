@@ -22,7 +22,7 @@ These are conservative source candidates, not 2,339 proven defects or a promise 
 
 ## Implementation outcomes (2026-10-30)
 
-The schema, mapping ledger and synthetic `.10.1` backfill rehearsal are implemented in source and merged through PR #2204. The `.10.2.1` runner now maps annual applications, receipts, required documents/signatures, admin teams and event-owned date categories through exact `camp_years` ledger targets; explicit event references preserve same-year regional operations. Resource documents and dues dates stay organization-scoped, while ambiguous dates or missing year targets remain blockers. An isolated database integration fixture verifies these outcomes, signed evidence preservation, dry-run rollback and idempotent retries. Remaining financial/logistics backfills, production source preflight, consumer cutover, and hosted sales demo are not complete.
+The schema, mapping ledger and synthetic `.10.1` backfill rehearsal are implemented in source and merged through PR #2204. The shared `.10.2` backfills for applications/documents, finances and logistics are merged through PRs #2206, #2207 and #2208. Each runner preserves source identity, links only from explicit provenance, and leaves ambiguous associations unresolved. A rollback-only `.10.3` preflight now runs all four backfill stages in one transaction and reports unresolved source rows without persisting changes. Its isolated integration rehearsal verifies missing-provenance blocking, rollback, partial-stage recovery and idempotent retries. The production-data preflight and cutover remain separate and have not been run. See the [migration preflight and recovery runbook](../runbooks/canonical-event-migration.md).
 
 Discovery rules: parse tracked `packages/db/src/schema/*.ts` declarations matching `export const NAME = pgTable/pgView("NAME"...)`; collect annual fields named with `year`. Scan tracked `.ts`, `.tsx`, `.sql` in apps, packages, services, root src, scripts, E2E and Supabase, excluding native generated platform trees, node_modules, dist and embedded docs. Classify `/migrations/` separately. Signals are (1) legacy camp/member/work-weekend tables and active-year/rollover/date-bound helpers, (2) exact `year/campYear/camp_year/acceptedYear/accepted_year` words, (3) exported schema symbols from event-affected domains, and (4) exact operational/provider `eventId/event_id/googleEventId/providerEventId` words. Each row records hit lines; no secrets or source contents are copied. Re-run these source rules at the actual implementation revision before closing the consumer inventory.
 
@@ -131,6 +131,7 @@ Inventory closure requires every strong legacy-context candidate to be migrated 
 - [Event operations intent](../../context/intent/feature-event-operations.md)
 - [Decision index](../../context/decisions/065-canonical-event-operations.md)
 - [Demo specification](canonical-event-demo-spec.md)
+- [Migration preflight and recovery runbook](../runbooks/canonical-event-migration.md)
 - [Legacy year/timezone decision](../decisions/050-camp-year-timezone-dashboard-aggregates.md)
 - [Headcount function source](../../supabase/migrations/20260712000000_pla_942_headcount_views_event_dates.sql)
 - [Rollover function source](../../supabase/migrations/20261002000000_pla1295_org_scope_rollover_year.sql)

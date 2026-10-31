@@ -40,9 +40,10 @@ Logistics reconciliation keyset-pages source rows and checklist completions in b
 - [Decision: canonical event operations](../decisions/065-canonical-event-operations.md)
 - [Anti-pattern: participant RLS skips parent lifecycle](../knowledge/anti-patterns/participant-rls-skips-parent-lifecycle.md)
 - [ADR-128: canonical organization events](../../docs/decisions/128-canonical-organization-events-and-participation.md)
+- [Pattern: transaction-aware migration rehearsal](../knowledge/patterns/transaction-aware-migration-rehearsal.md)
 
 ## Status
 
 - **Created**: 2026-10-28 (Phase: Intent)
-- **Status**: Active intent; schema expansion, deterministic backfill rehearsals, and event requirement snapshots are implemented in source, with operations and finance runners under review. Finance and logistics reconciliations keep collisions unresolved until corrected, preserve deterministic source provenance, and process logistics rows in bounded keyset pages with organization-validated actors. Production preflight, consumer cutover, event UI and repeatable hosted demo remain pending.
+- **Status**: Active intent; schema expansion, deterministic backfill runners, event requirement snapshots and a rollback-only local preflight/recovery rehearsal are implemented in source. Finance and logistics reconciliations keep collisions unresolved until corrected, preserve deterministic source provenance, and process logistics rows in bounded keyset pages with organization-validated actors. Production-data preflight, consumer cutover, event UI and repeatable hosted demo remain pending.
 - **Note**: This describes the approved target, not currently deployed capabilities. Beads `playa-0i3qp` tracks delivery.

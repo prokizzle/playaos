@@ -221,6 +221,10 @@ Every cron route validates `Authorization: Bearer <CRON_SECRET>`. If `CRON_SECRE
 - `createServiceClient()` bypasses all RLS — use only for cron jobs, webhooks, and admin system operations
 - If data appears/disappears unexpectedly, check if a service client is being used where a user client should be
 
+### Canonical event migration
+
+Follow the [canonical event migration preflight and recovery runbook](runbooks/canonical-event-migration.md). Its rehearsal command requires a task-isolated local Supabase stack and always rolls back; never point it at a developer's default database or use it as a production apply command.
+
 ## Google Calendar Integration
 
 ### Calendar sync broken
