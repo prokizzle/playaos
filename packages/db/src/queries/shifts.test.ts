@@ -9,6 +9,7 @@ const {
   mockShiftsFindMany,
   mockShiftsFindFirst,
   mockSelect,
+  mockShiftWhere,
   mockTopInsertReturning,
   mockTopInsertValues,
   mockUpdateReturning,
@@ -36,6 +37,7 @@ const {
     mockShiftsFindMany: vi.fn(),
     mockShiftsFindFirst: vi.fn(),
     mockSelect: vi.fn(),
+    mockShiftWhere: vi.fn(),
     mockTopInsertReturning,
     mockTopInsertValues,
     mockUpdateReturning,
@@ -130,6 +132,15 @@ describe("listShifts", () => {
     );
   });
 
+  it("filters by the explicit event and ignores the legacy year when both are provided", async () => {
+    await listShifts("org-1", { eventId: "event-1", year: 2026 });
+
+    const query = new PgDialect().sqlToQuery(mockShiftsFindMany.mock.calls[0][0].where);
+    expect(query.params).toEqual(["org-1", "event-1"]);
+    expect(query.sql).toContain('"shifts"."event_id" =');
+    expect(query.sql).not.toContain('"shifts"."year"');
+  });
+
   it("applies a caller's null-capacity policy and active-only count inside the paginated SQL filter", async () => {
     await listShifts("org-1", { openOnly: true, nullCapacityDefault: 6, limit: 3, offset: 20 });
     const call = mockShiftsFindMany.mock.calls[0][0];
@@ -181,6 +192,7 @@ describe("listAdminShifts", () => {
         orgId: "org-1",
         shiftDate: "2026-08-25",
         year: 2026,
+        eventId: "event-1",
         shiftTypeId: "type-1",
         shiftTypeName: "Kitchen",
         shiftTypeDescription: null,
@@ -191,6 +203,7 @@ describe("listAdminShifts", () => {
         orgId: "org-1",
         shiftDate: "2026-08-26",
         year: 2026,
+        eventId: "event-1",
         shiftTypeId: "type-2",
         shiftTypeName: "Build",
         shiftTypeDescription: null,
@@ -230,7 +243,10 @@ describe("listAdminShifts", () => {
       const builder = {
         from: vi.fn(() => builder),
         leftJoin: vi.fn(() => builder),
-        where: vi.fn(() => builder),
+        where: vi.fn((condition) => {
+          if (current === 0) mockShiftWhere(condition);
+          return builder;
+        }),
         orderBy: vi.fn(() => (current === 0 ? builder : Promise.resolve(signupRows))),
         limit: vi.fn(() => builder),
         offset: vi.fn(() => Promise.resolve(shiftsPage)),
@@ -242,6 +258,7 @@ describe("listAdminShifts", () => {
   it("pages shifts before fetching and grouping org-scoped signup profiles", async () => {
     const rows = await listAdminShifts("org-1", { year: 2026, limit: 2, offset: 4 });
     expect(rows).toHaveLength(2);
+    expect(rows.map((row) => row.eventId)).toEqual(["event-1", "event-1"]);
     expect(rows[0]?.shiftSignups).toEqual([
       expect.objectContaining({
         id: "signup-1",
@@ -254,6 +271,17 @@ describe("listAdminShifts", () => {
     ]);
     expect(rows[1]?.shiftSignups).toEqual([]);
     expect(mockSelect).toHaveBeenCalledTimes(2);
+  });
+
+  it("filters the admin planner by explicit event identity instead of year", async () => {
+    mockShiftWhere.mockReset();
+    await listAdminShifts("org-1", { eventId: "event-1", year: 2026 });
+
+    expect(mockShiftWhere).toHaveBeenCalledOnce();
+    const query = new PgDialect().sqlToQuery(mockShiftWhere.mock.calls[0][0]);
+    expect(query.params).toEqual(["org-1", "event-1"]);
+    expect(query.sql).toContain('"shifts"."event_id" =');
+    expect(query.sql).not.toContain('"shifts"."year"');
   });
 });
 
