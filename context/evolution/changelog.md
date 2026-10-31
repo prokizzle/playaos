@@ -3788,3 +3788,9 @@ Successful OAuth verifier checks now use breadcrumbs; absent-verifier warnings s
 - Made each backfill runner transaction-aware so it can participate in the outer rehearsal transaction while preserving standalone apply and dry-run behavior.
 - Added an isolated recovery fixture for a missing camp-year association, safe rollback, a partially applied canonical stage, corrected provenance and idempotent forward recovery. The five backfill/rehearsal integration files pass together (6 tests).
 - Added the production prerequisite/recovery runbook. No production connection or data was used; production schema drift, data blockers and backup restorability remain unverified.
+
+## 2026-10-31 — Canonical event query foundation (playa-0i3qp.11.1)
+
+- Added organization-scoped canonical event listing/lookup and event-specific participation reads.
+- Added a temporary year adapter that resolves only explicit main-event provenance. Missing and ambiguous mappings are reported without selecting by date, status or server year.
+- Verified same-year events remain distinct and event lookup stays inside the requested organization on an isolated local Supabase project. Annual reports and operational consumer cutover remain in progress; no production data was used.
