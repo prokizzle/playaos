@@ -9,6 +9,7 @@ import {
   type WidgetConfig,
 } from "@playa-os/portal-data/contracts";
 import { RV_SHELTER_TYPES } from "@playa-os/portal-data/contracts/shelters";
+import { isDemoMode } from "@playa-os/portal-data/demo-mode";
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { Card } from "@playaos/ui-kit";
 import { and, eq, inArray, isNull } from "drizzle-orm";
@@ -221,7 +222,7 @@ export default async function PayRvFeesPage() {
           </div>
 
           {/* Complete Payment */}
-          {rvWidgetId && (
+          {rvWidgetId && !isDemoMode() && (
             <Card title="Complete Payment">
               <p className="mb-4 text-base-content/60 text-sm">
                 Your RV placement fee covers electricity, water, and waste services for the event.

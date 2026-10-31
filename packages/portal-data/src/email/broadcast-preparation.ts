@@ -5,6 +5,7 @@ import { profiles as profileTable } from "@playa-os/db/schema/profiles";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 
+import { isDemoMode } from "../demo-mode";
 import { EmailAdminError } from "./admin-delivery";
 import { marketingContext } from "./marketing-context";
 import { enqueueResend } from "./resend-client";
@@ -131,6 +132,21 @@ export async function processBroadcastPreparation(input: {
   deadlineAt: number;
 }): Promise<BroadcastPreparationResult> {
   const { orgId, broadcastId, deadlineAt } = input;
+  if (isDemoMode()) {
+    await withBroadcast(orgId, broadcastId, async (tx, row) => {
+      if (row.preparationStatus !== "sent" && row.preparationStatus !== "failed") {
+        await saveState(
+          tx,
+          orgId,
+          broadcastId,
+          "failed",
+          preparationDataSchema.parse(row.preparationData),
+          "External email is disabled in demo mode",
+        );
+      }
+    });
+    return { done: true, progressed: true, prepared: 0 };
+  }
   if (Date.now() >= deadlineAt) return { done: false, progressed: false, prepared: 0 };
   const existingJob = await dbAdmin.query.emailBroadcasts.findFirst({
     where: and(eq(emailBroadcasts.orgId, orgId), eq(emailBroadcasts.id, broadcastId)),

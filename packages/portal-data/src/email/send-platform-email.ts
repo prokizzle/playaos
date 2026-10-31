@@ -6,6 +6,7 @@ import { logError, logInfo } from "@playa-os/portal-infra/errors/logger";
 import { render } from "react-email";
 
 import { getDefaultEmailFrom, getDefaultEmailFromName } from "../contracts/emails";
+import { isDemoMode } from "../demo-mode";
 import { enqueueResend, getResend } from "./resend-client";
 
 /**
@@ -48,6 +49,8 @@ export async function sendPlatformEmail({
   replyTo,
   context,
 }: PlatformEmailOptions): Promise<{ success: true } | { success: false; error: string }> {
+  if (isDemoMode()) return { success: false, error: "External email is disabled in demo mode" };
+
   try {
     const html = await render(react);
     const from = `${process.env.EMAIL_FROM_NAME || getDefaultEmailFromName()} <${

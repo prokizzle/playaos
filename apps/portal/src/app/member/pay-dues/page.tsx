@@ -1,4 +1,5 @@
 import { requireOrgContext } from "@playa-os/portal-auth/context";
+import { isDemoMode } from "@playa-os/portal-data/demo-mode";
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 
 import { saveMemberCommitments } from "@/app/member/commitments/actions";
@@ -65,7 +66,7 @@ export default async function PayDuesPage({ searchParams: _searchParams }: PageP
       ) : (
         <PayDuesClient
           initialTier={(effectiveSelectedTier as DuesTier | null) ?? null}
-          widgets={widgets}
+          widgets={isDemoMode() ? [] : widgets}
           givebutterAccountId={givebutterAccountId}
           tiers={duesTiers}
           blockedTiers={blockedTiers}

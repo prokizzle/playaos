@@ -114,6 +114,7 @@ function finalWrites(): Record<string, unknown>[] {
 }
 
 beforeEach(() => {
+  delete process.env.PLAYAOS_DEMO_MODE;
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
   for (const fn of [chain.from, chain.where, chain.innerJoin, chain.orderBy]) fn.mockReturnValue(chain);
@@ -128,6 +129,14 @@ beforeEach(() => {
   breaker.isCircuitOpen.mockResolvedValue(false);
   breaker.tryHalfOpen.mockResolvedValue(undefined);
   isSuppressed.mockResolvedValue(false);
+});
+
+it("does not claim or send queued retries in demo mode", async () => {
+  process.env.PLAYAOS_DEMO_MODE = "1";
+  await expect(processDueRetries()).resolves.toEqual({ attempted: 0, moreDue: false });
+  delete process.env.PLAYAOS_DEMO_MODE;
+  expect(chain.from).not.toHaveBeenCalled();
+  expect(getOrgEmailSender).not.toHaveBeenCalled();
 });
 
 afterEach(() => {

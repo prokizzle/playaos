@@ -36,6 +36,7 @@ vi.mock("./providers/resolve", () => ({
 }));
 
 beforeEach(() => {
+  delete process.env.PLAYAOS_DEMO_MODE;
   vi.mocked(getEmailProvider).mockReset().mockResolvedValue({ name: "resend", sendEmail: mockProviderSendEmail });
 });
 
@@ -91,6 +92,22 @@ describe("sendEmail (queue path)", () => {
     mockIsQueueEnabled.mockReturnValue(true);
     mockValues.mockReturnValue(Promise.resolve());
     mockInsert.mockReturnValue({ values: mockValues });
+  });
+
+  it("suppresses email in demo mode before resolving a provider", async () => {
+    process.env.PLAYAOS_DEMO_MODE = "1";
+    const result = await sendEmail({
+      to: "presenter@example.test",
+      subject: "Demo notice",
+      react: mockReactElement,
+      emailType: "application_received",
+      orgId: "org-1",
+    });
+    delete process.env.PLAYAOS_DEMO_MODE;
+
+    expect(result).toEqual({ success: false, error: "External email is disabled in demo mode", notSent: true });
+    expect(getEmailProvider).not.toHaveBeenCalled();
+    expect(mockEnqueue).not.toHaveBeenCalled();
   });
 
   it("sends camp SES mail directly when the shared queue uses different credentials", async () => {

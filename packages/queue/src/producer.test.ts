@@ -58,6 +58,24 @@ describe("enqueue", () => {
     await expect(enqueue("email", payload)).rejects.toThrow("queue not found");
   });
 
+  it("refuses new email queue messages in demo mode", async () => {
+    process.env.PLAYAOS_DEMO_MODE = "1";
+    const payload: EmailQueuePayload = {
+      type: "email",
+      to: "test@example.com",
+      subject: "Test",
+      emailType: "transactional",
+      html: "<p>Hello</p>",
+      from: "noreply@example.com",
+      orgId: "org-1",
+      retryCount: 0,
+    };
+
+    await expect(enqueue("email", payload)).rejects.toThrow("Email queueing is disabled in demo mode");
+    expect(mockRpc).not.toHaveBeenCalled();
+    delete process.env.PLAYAOS_DEMO_MODE;
+  });
+
   it("rejects a payload that fails its schema before hitting the queue", async () => {
     // Missing required `to`/`html`/`from` — must fail fast at enqueue, not silently in the worker.
     const bad = { type: "email", subject: "x", orgId: "org-1", retryCount: 0 } as unknown as EmailQueuePayload;

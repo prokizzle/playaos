@@ -5,13 +5,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const inviteUserByEmail = vi.fn();
 const generateLink = vi.fn();
 const signInWithOtp = vi.fn();
+const createClient = vi.fn(() => ({ auth: { admin: { inviteUserByEmail, generateLink }, signInWithOtp } }));
 
 vi.mock("server-only", () => ({}));
 
 vi.mock("@supabase/supabase-js", () => ({
-  createClient: vi.fn(() => ({
-    auth: { admin: { inviteUserByEmail, generateLink }, signInWithOtp },
-  })),
+  createClient,
 }));
 
 const { inviteSupabaseUser } = await import("./user-admin");
@@ -19,9 +18,20 @@ const { inviteSupabaseUser } = await import("./user-admin");
 describe("inviteSupabaseUser", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    delete process.env.PLAYAOS_DEMO_MODE;
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://proj.supabase.co");
     vi.stubEnv("SUPABASE_SECRET_KEY", "secret-key");
     signInWithOtp.mockResolvedValue({ error: null });
+  });
+
+  it("blocks external Auth invites in demo mode", async () => {
+    process.env.PLAYAOS_DEMO_MODE = "1";
+
+    await expect(inviteSupabaseUser({ email: "member@example.test" })).rejects.toThrow(
+      "External Auth email is disabled in demo mode",
+    );
+    expect(createClient).not.toHaveBeenCalled();
+    delete process.env.PLAYAOS_DEMO_MODE;
   });
 
   it("invites a brand-new user and returns the created userId (existed: false)", async () => {

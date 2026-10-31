@@ -33,6 +33,7 @@ let recipientSelections: unknown[][];
 
 beforeEach(() => {
   vi.resetAllMocks();
+  delete process.env.PLAYAOS_DEMO_MODE;
   m.writes = [];
   row = {
     id: broadcastId,
@@ -93,6 +94,18 @@ beforeEach(() => {
 const run = () => processBroadcastPreparation({ orgId, broadcastId, deadlineAt: Date.now() + 30_000 });
 
 describe("durable broadcast preparation", () => {
+  it("marks queued broadcast work failed without contacting Resend in demo mode", async () => {
+    process.env.PLAYAOS_DEMO_MODE = "1";
+
+    await expect(run()).resolves.toEqual({ done: true, progressed: true, prepared: 0 });
+    delete process.env.PLAYAOS_DEMO_MODE;
+
+    expect(row.preparationStatus).toBe("failed");
+    expect(row.preparationError).toBe("External email is disabled in demo mode");
+    expect(m.context).not.toHaveBeenCalled();
+    expect(m.send).not.toHaveBeenCalled();
+  });
+
   it("creates an unsent draft and commits send intent before provider acceptance", async () => {
     recipientSelections = [[{ id: "r1", email: "ada@example.com", name: "Ada Lovelace" }], []];
     await expect(run()).resolves.toMatchObject({ done: true });
