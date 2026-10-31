@@ -13,6 +13,8 @@ The shared query layer now has org-scoped canonical event and participation read
 
 The `playa-0i3qp.10.2.2` finance backfill slice adds deterministic event attribution for annual financial obligations, including same-year event resolution through exact fee-tier provenance. Payment and refund roots stay org-wide; unallocated donations remain unallocated, and unresolved obligations block cutover. The runner is dry-run by default and is rehearsal tooling only; production preflight, consumer cutover and demo remain outstanding.
 
+The first `.11.1` event-keyed report, `event_participation_summary`, includes zero-count events and separates confirmed, attending, response, waitlist, pending, unknown, build and strike counts. It runs as the invoker so event RLS limits it to administrators. Existing active-year headcount and operational views remain pending consumer cutover.
+
 ## Related
 
 - [Composite FK pull ordering](../knowledge/anti-patterns/trusting-pulled-composite-fk-order.md)

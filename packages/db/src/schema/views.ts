@@ -613,6 +613,40 @@ export const dailyHeadcount = pgView("daily_headcount", {
   sql`WITH org_totals AS ( SELECT p_1.org_id, count(DISTINCT p_1.id) FILTER (WHERE cy_1.arrival_date IS NOT NULL AND cy_1.departure_date IS NOT NULL) AS total_known, count(DISTINCT p_1.id) FILTER (WHERE cy_1.arrival_date IS NULL OR cy_1.departure_date IS NULL) AS unknown_dates FROM profiles p_1 JOIN member_camp_years cy_1 ON cy_1.user_id = p_1.id AND cy_1.org_id = p_1.org_id JOIN camp_years active_cy_1 ON active_cy_1.org_id = p_1.org_id AND active_cy_1.status = 'active'::text AND cy_1.year = active_cy_1.year WHERE is_camp_headcount_profile_role(p_1.role) AND cy_1.attendance_response = 'attending'::text GROUP BY p_1.org_id ) SELECT p.org_id, d.date_value, count(DISTINCT p.id) AS total_present, count(DISTINCT CASE WHEN 'vegan'::text = ANY (p.dietary_restrictions) THEN p.id ELSE NULL::uuid END) AS vegans, count(DISTINCT CASE WHEN 'vegetarian'::text = ANY (p.dietary_restrictions) THEN p.id ELSE NULL::uuid END) AS vegetarians, count(DISTINCT CASE WHEN 'gluten_free'::text = ANY (p.dietary_restrictions) THEN p.id ELSE NULL::uuid END) AS gluten_free, count(DISTINCT CASE WHEN 'dairy_free'::text = ANY (p.dietary_restrictions) THEN p.id ELSE NULL::uuid END) AS dairy_free, count(DISTINCT CASE WHEN 'nut_allergy'::text = ANY (p.dietary_restrictions) THEN p.id ELSE NULL::uuid END) AS nut_allergies, count(DISTINCT CASE WHEN p.other_allergies IS NOT NULL AND btrim(p.other_allergies) <> ''::text THEN p.id ELSE NULL::uuid END) AS other_restrictions, max(ot.unknown_dates) AS unknown_dates, count(DISTINCT p.id) + COALESCE(round(count(DISTINCT p.id)::numeric / NULLIF(max(ot.total_known), 0)::numeric * max(ot.unknown_dates)::numeric), 0::numeric)::bigint AS projected_present FROM profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.org_id = p.org_id JOIN camp_years active_cy ON active_cy.org_id = p.org_id AND active_cy.status = 'active'::text AND cy.year = active_cy.year CROSS JOIN LATERAL org_event_bounds(p.org_id, active_cy.year) eb(event_start, event_end) CROSS JOIN LATERAL ( SELECT generate_series((eb.event_start - 5)::timestamp without time zone, (eb.event_end + 7)::timestamp without time zone, '1 day'::interval)::date AS date_value) d LEFT JOIN org_totals ot ON ot.org_id = p.org_id WHERE is_camp_headcount_profile_role(p.role) AND cy.attendance_response = 'attending'::text AND cy.arrival_date IS NOT NULL AND cy.departure_date IS NOT NULL AND cy.arrival_date <= d.date_value AND cy.departure_date >= d.date_value GROUP BY p.org_id, d.date_value ORDER BY p.org_id, d.date_value`,
 );
 
+/** Event-keyed participation counts; unlike annual legacy views, no active event is inferred. */
+export const eventParticipationSummary = pgView("event_participation_summary", {
+  orgId: uuid("org_id").notNull(),
+  eventId: uuid("event_id").notNull(),
+  confirmedParticipants: bigint("confirmed_participants", { mode: "number" }).notNull(),
+  attendingParticipants: bigint("attending_participants", { mode: "number" }).notNull(),
+  awaitingAttendanceResponse: bigint("awaiting_attendance_response", { mode: "number" }).notNull(),
+  notAttendingParticipants: bigint("not_attending_participants", { mode: "number" }).notNull(),
+  waitlistedParticipants: bigint("waitlisted_participants", { mode: "number" }).notNull(),
+  pendingParticipants: bigint("pending_participants", { mode: "number" }).notNull(),
+  legacyUnknownParticipants: bigint("legacy_unknown_participants", { mode: "number" }).notNull(),
+  confirmedBuildCrew: bigint("confirmed_build_crew", { mode: "number" }).notNull(),
+  confirmedStrikeCrew: bigint("confirmed_strike_crew", { mode: "number" }).notNull(),
+})
+  .with({ securityInvoker: true })
+  .as(
+    sql`SELECT
+      e.org_id,
+      e.id AS event_id,
+      count(p.id) FILTER (WHERE p.status = 'confirmed') AS confirmed_participants,
+      count(p.id) FILTER (WHERE p.status = 'confirmed' AND p.attendance_response = 'attending') AS attending_participants,
+      count(p.id) FILTER (WHERE p.status = 'confirmed' AND (p.attendance_response IS NULL OR p.attendance_response = 'undecided')) AS awaiting_attendance_response,
+      count(p.id) FILTER (WHERE p.status = 'confirmed' AND p.attendance_response = 'not_attending') AS not_attending_participants,
+      count(p.id) FILTER (WHERE p.status = 'waitlisted') AS waitlisted_participants,
+      count(p.id) FILTER (WHERE p.status = 'pending') AS pending_participants,
+      count(p.id) FILTER (WHERE p.status = 'legacy_unknown') AS legacy_unknown_participants,
+      count(p.id) FILTER (WHERE p.status = 'confirmed' AND cp.is_build_crew = true) AS confirmed_build_crew,
+      count(p.id) FILTER (WHERE p.status = 'confirmed' AND cp.is_strike_crew = true) AS confirmed_strike_crew
+    FROM public.events e
+    LEFT JOIN public.event_participations p ON p.org_id = e.org_id AND p.event_id = e.id
+    LEFT JOIN public.camp_participation_details cp ON cp.org_id = p.org_id AND cp.event_id = p.event_id AND cp.participation_id = p.id
+    GROUP BY e.org_id, e.id`,
+  );
+
 export const kitchenIngredientNeeds = pgView("kitchen_ingredient_needs", {
   orgId: uuid("org_id"),
   menuItem: text("menu_item"),

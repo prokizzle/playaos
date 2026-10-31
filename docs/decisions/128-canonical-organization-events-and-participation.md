@@ -180,6 +180,10 @@ The `.10.3` rollback-only local preflight runs the canonical-event, applications
 
 Shared database queries now list events and event participation with organization and event identity in every predicate. The legacy camp-year bridge resolves only the exact `legacy_camp_year_details` main-event mapping and explicitly reports missing or ambiguous provenance. It does not infer from date, status or the server clock. Annual query/view/report consumers still require coordinated cutover; this foundation does not claim that legacy operational authority has been retired.
 
+## Event participation report projection outcome (2026-10-31)
+
+The first `.11.1` report projection is `event_participation_summary`, keyed by `(org_id, event_id)`. It returns zero-count events and separates confirmed, attending, awaiting attendance response, not attending, waitlisted, pending, legacy-unknown, build and strike counts. It uses PostgreSQL `security_invoker`; the underlying event RLS keeps the report admin-only, and the query helper filters both organization and event. Same-year camp/regional fixtures and member-versus-admin RLS checks pass on an isolated local database. Existing annual report and operational views are not retired by this slice.
+
 ## Related
 
 - [Composite FK pull ordering](../../context/knowledge/anti-patterns/trusting-pulled-composite-fk-order.md)

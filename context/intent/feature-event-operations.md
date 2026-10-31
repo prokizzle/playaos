@@ -31,6 +31,8 @@ The source now includes event/phase records, configuration validation, canonical
 
 Logistics reconciliation keyset-pages source rows and checklist completions in bounded batches, validates event, participation and same-organization profile/document references per batch, and compares completion timestamps in PostgreSQL at full timestamp precision. Unresolved camp-year candidates do not establish event identity, and unchecked source rows remain blocked while matching completion evidence exists. Invalid candidate event IDs are cleared before writing unresolved ledger rows. Final reconciliation still requires legacy writers to be quiesced. No production backfill has been run.
 
+The first event participation report presents each event's own registration, attendance, response and camp crew counts. Events in the same year remain separate; admins select a specific event to read its totals.
+
 ## Related
 
 - [Project intent](project-intent.md)

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-10-31 — Event-keyed participation summary (playa-0i3qp.11.1)
+
+- Added an event-keyed report projection for confirmed, attending, awaiting-response, not-attending, waitlisted, pending, legacy-unknown, build and strike counts; zero-participation events remain visible.
+- Query helpers filter both organization and event. The view uses `security_invoker`; isolated runtime coverage confirms admins can read it and ordinary members cannot.
+- Existing annual headcount, finance and logistics views remain pending cutover. No production data was used.
+
 ## 2026-10-31 — Event operations and logistics backfill rehearsal
 
 - Added a repeatable logistics backfill runner for shifts/signups, checklist requirement snapshots and completion evidence, shelter placements and payer requests, SAP, bike rentals, shopping, commitments/add-ons, tasks/comments, menu items/ingredients and kitchen notes.
