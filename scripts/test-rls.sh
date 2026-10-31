@@ -60,6 +60,7 @@ export DATABASE_URL_RLS="postgresql://rls_client:CHANGE_ME_LOCAL_DEV@127.0.0.1:$
 export REQUIRE_RLS_TESTS=1
 export REQUIRE_EVENT_FINANCIAL_BACKFILL_TESTS=1
 export REQUIRE_EVENT_QUERY_TESTS=1
+export REQUIRE_EVENT_PARTICIPATION_SUMMARY_TESTS=1
 
 if ! docker info >/dev/null 2>&1; then
   red "Docker is not running — the local Supabase stack needs it."
@@ -103,6 +104,7 @@ pnpm --filter @playa-os/db exec vitest run \
   src/__tests__/rls.integration.test.ts \
   src/__tests__/events.integration.test.ts \
   src/__tests__/event-query.integration.test.ts \
+  src/__tests__/event-participation-summary.integration.test.ts \
   src/__tests__/event-finances-backfill.integration.test.ts \
   src/__tests__/event-requirements.integration.test.ts \
   src/apply-ses-event-retries.integration.test.ts \
