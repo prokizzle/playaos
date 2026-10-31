@@ -42,5 +42,5 @@ The source now includes event/phase records, configuration validation, canonical
 ## Status
 
 - **Created**: 2026-10-28 (Phase: Intent)
-- **Status**: Active intent; schema expansion, deterministic backfill rehearsal, and event requirement snapshots are implemented in source, while production preflight, consumer cutover, event UI and hosted demo deployment remain pending
+- **Status**: Active intent; schema expansion, deterministic backfill rehearsals, and event requirement snapshots are implemented in source, with operations and finance runners under review. Finance and logistics reconciliations keep collisions unresolved until corrected and preserve deterministic source provenance. Production preflight, consumer cutover, event UI and repeatable hosted demo remain pending.
 - **Note**: This describes the approved target, not currently deployed capabilities. Beads `playa-0i3qp` tracks delivery.
