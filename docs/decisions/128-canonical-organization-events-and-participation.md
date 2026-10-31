@@ -184,6 +184,8 @@ Shared database queries now list events and event participation with organizatio
 
 The first `.11.1` report projection is `event_participation_summary`, keyed by `(org_id, event_id)`. It returns zero-count events and separates confirmed, attending, awaiting attendance response, not attending, waitlisted, pending, legacy-unknown, build and strike counts. It uses PostgreSQL `security_invoker`; the underlying event RLS keeps the report admin-only, and the query helper filters both organization and event. Same-year camp/regional fixtures and member-versus-admin RLS checks pass on an isolated local database. Existing annual report and operational views are not retired by this slice.
 
+The event daily attendance projection is keyed by `(org_id, event_id, date_value)`. Its window spans the event dates and any configured phases, without adding fixed camp-specific days to general events. Confirmed attendees with known arrival/departure dates drive presence and dietary counts; unknown-date attendees are exposed separately and distributed using the known attendance ratio for projected headcount. If no attendees have known dates, unknown attendees are distributed evenly across the event window, with any remainder assigned to the earliest dates. The view is security-invoker and includes empty event days. The annual `daily_headcount` remains until its consumers cut over.
+
 ## Related
 
 - [Composite FK pull ordering](../../context/knowledge/anti-patterns/trusting-pulled-composite-fk-order.md)
