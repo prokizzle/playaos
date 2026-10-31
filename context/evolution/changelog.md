@@ -3735,3 +3735,10 @@ Successful OAuth verifier checks now use breadcrumbs; absent-verifier warnings s
 - Participant requirement reads now require a published or archived event; draft snapshots remain admin-only through a narrow RLS-safe lifecycle predicate.
 - Profile deletion clears only the completion actor while retaining completion evidence, including deletion paths outside the account-cleanup helper. The completion contract accepts a null actor.
 - Regression coverage verifies draft participant visibility, actor deletion, admin RLS execution and stable UUID ordering. Drizzle event relations now name the completion-event join explicitly.
+
+## 2026-10-30 — Annual event operations provenance backfill (playa-0i3qp.10.2.1)
+
+- Added a rollback-only-by-default operational backfill for annual applications, submission receipts, required documents, signatures, admin teams and event dates. Exact camp-year ledger targets remain usable when event lifecycle blockers are still open; existing regional event IDs take precedence.
+- Receipt replay keys and payload hashes, document/signature IDs and signed evidence remain unchanged. Reusable resources and dues dates remain organization-scoped; unclassified date categories remain explicit blockers.
+- An isolated Supabase integration fixture verifies same-year Burning Man/regional separation, receipt/signature parent identity, preserved signed PDF/provider evidence, reusable/global scope, dry-run rollback and idempotent retries. Implementation is in progress; financial/logistics backfills, production preflight and demo work remain.
+- Review hardening blocks duplicate event-application targets and mapped-row target drift, preserves mismatched-year receipts, keeps shared/reusable documents organization-scoped, infers a required document's event only when every linked application has complete same-event provenance, leaves in-flight account deletions unresolved, and gives completed deletion tombstones a nonblocking excluded disposition without rewriting signed evidence.
