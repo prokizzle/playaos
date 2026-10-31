@@ -3,6 +3,7 @@ import { PlanLimitError } from "@playa-os/db/plan-limit-error";
 import { emailRetries } from "@playa-os/db/schema";
 import { and, asc, eq, getTableColumns, gt, isNull, lt, lte, or, sql } from "drizzle-orm";
 
+import { isDemoMode } from "../demo-mode";
 import { isCircuitOpen, recordFailure, recordSuccess, tryHalfOpen } from "./circuit-breaker";
 import { CIRCUIT_BREAKER_COOLDOWN_MS, getCircuitKey } from "./circuit-breaker-policy";
 import { getOrgEmailSender, type OrgEmailSender } from "./providers/resolve";
@@ -76,6 +77,7 @@ export async function processDueRetries(
   orgId?: string,
   options: ProcessDueRetriesOptions = {},
 ): Promise<ProcessDueRetriesResult> {
+  if (isDemoMode()) return { attempted: 0, moreDue: false };
   const { deadlineAt } = options;
 
   await releaseAbandonedClaims(orgId);

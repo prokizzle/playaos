@@ -145,6 +145,9 @@ const ADMIN_ONLY_TABLES = new Set([
 
 /** Tables intentionally exposed only to bypass-RLS service roles; no policies means deny-all for browser roles. */
 const DENY_ALL_TABLES = new Set([
+  // Demo fixture manifests are read/written only by the protected seed/reset service role.
+  "demo_environment_markers",
+  "demo_fixture_manifests",
   // ADR-123: immutable public submission receipts are server-only; runtime tests verify grants.
   "public_application_submission_receipts",
   // ADR-107: receipt access is exclusively through verified member API requests.

@@ -50,6 +50,10 @@ async function notifyExistingUser(supabase: SupabaseClient, email: string, redir
 }
 
 export async function inviteSupabaseUser(input: InviteSupabaseUserInput): Promise<InvitedSupabaseUser> {
+  if (process.env.PLAYAOS_DEMO_MODE === "1") {
+    throw new Error("External Auth email is disabled in demo mode");
+  }
+
   const supabase = createClient(getSupabaseUrl(), getSupabaseSecretKey(), {
     auth: { autoRefreshToken: false, persistSession: false },
   });

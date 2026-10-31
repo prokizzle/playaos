@@ -7,6 +7,7 @@ import { render } from "react-email";
 import { z } from "zod";
 
 import type { SegmentKey } from "../contracts/segments";
+import { isDemoMode } from "../demo-mode";
 import { getActiveCampYear } from "../queries/active-year";
 import { EmailAdminError } from "./admin-delivery";
 import { type EmailRecipientFilter, getEmailRecipients } from "./admin-recipients";
@@ -98,6 +99,7 @@ export async function sendCampBroadcast(
   actorProfileId: string,
   input: { subject: string; body: string; filter?: EmailRecipientFilter; segmentKey?: SegmentKey },
 ) {
+  if (isDemoMode()) throw new EmailAdminError("validation", "External email is disabled in demo mode");
   const context = await marketingContext(orgId);
   if (!context.metadata.fromAddress?.trim() || /[\r\n]/.test(context.metadata.fromAddress))
     throw new EmailAdminError("validation", "Configure the camp's verified Resend fromAddress");

@@ -6,6 +6,7 @@ import type { EmailQueuePayload } from "@playa-os/queue";
 import { enqueue, isQueueEnabled } from "@playa-os/queue";
 import { render } from "react-email";
 
+import { isDemoMode } from "../demo-mode";
 import { insertEmailLogWithRetry } from "./insert-email-log";
 import { getEmailProvider } from "./providers/resolve";
 import { EmailRejectedError } from "./providers/types";
@@ -117,6 +118,11 @@ export async function sendEmail({
   immediate,
   idempotencyKey,
 }: SendEmailOptions): Promise<SendEmailOutcome> {
+  if (isDemoMode()) {
+    logInfo(`Skipped external email for demo deployment: "${emailType}"`, { action: "sendEmail.demoSuppressed" });
+    return { success: false, error: "External email is disabled in demo mode", notSent: true };
+  }
+
   if (await isSuppressed(to, orgId)) {
     logInfo(`Skipped suppressed recipient for "${emailType}"`, {
       action: "sendEmail.suppressed",

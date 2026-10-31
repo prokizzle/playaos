@@ -727,6 +727,18 @@
       ]
     },
     {
+      "table": "demo_environment_markers",
+      "rls_enabled": true,
+      "realtime_published": false,
+      "policies": []
+    },
+    {
+      "table": "demo_fixture_manifests",
+      "rls_enabled": true,
+      "realtime_published": false,
+      "policies": []
+    },
+    {
       "table": "device_tokens",
       "rls_enabled": true,
       "realtime_published": false,

@@ -48,7 +48,7 @@ export async function GET(request: NextRequest) {
     const paymentStatus = paymentStatusRows[0] ?? null;
 
     // Get Givebutter campaign URL if configured
-    const givebutterUrl = process.env.GIVEBUTTER_CAMPAIGN_URL;
+    const givebutterUrl = process.env.PLAYAOS_DEMO_MODE === "1" ? null : process.env.GIVEBUTTER_CAMPAIGN_URL;
 
     return apiSuccess({
       status: paymentStatus
