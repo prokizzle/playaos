@@ -3781,3 +3781,10 @@ Successful OAuth verifier checks now use breadcrumbs; absent-verifier warnings s
 - Fee assignments that collide after event mapping are both kept unresolved so a correction can be retried without having persisted a winner.
 - Source collision checks now index each candidate's event once by organization, participant, obligation type and event instead of rescanning and re-resolving the full row set per obligation.
 - The isolated finance rehearsal verifies both colliding fee assignments stay unresolved and then map to distinct events after correction. No production data was used.
+
+## 2026-10-31 — Canonical event migration preflight and recovery (playa-0i3qp.10.3)
+
+- Added a rollback-only preflight that runs canonical events, applications/documents, finance and logistics in one outer transaction and reports unresolved source IDs/reasons without persisting writes.
+- Made each backfill runner transaction-aware so it can participate in the outer rehearsal transaction while preserving standalone apply and dry-run behavior.
+- Added an isolated recovery fixture for a missing camp-year association, safe rollback, a partially applied canonical stage, corrected provenance and idempotent forward recovery. The five backfill/rehearsal integration files pass together (6 tests).
+- Added the production prerequisite/recovery runbook. No production connection or data was used; production schema drift, data blockers and backup restorability remain unverified.

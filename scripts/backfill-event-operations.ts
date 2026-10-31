@@ -1,5 +1,6 @@
 import postgres, { type Sql, type TransactionSql } from "postgres";
 
+import { inEventBackfillTransaction } from "./event-backfill-transaction";
 import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 
@@ -187,10 +188,10 @@ async function recordCount(counts: Record<string, Count>, table: string, status:
   counts[table][status] += 1;
 }
 
-export async function backfillEventOperations(database: Sql, apply = false) {
+export async function backfillEventOperations(database: Sql | TransactionSql, apply = false) {
   const counts: Record<string, Count> = {};
   try {
-    await database.begin(async (tx) => {
+    await inEventBackfillTransaction(database, apply, async (tx) => {
       await tx`LOCK TABLE public.applications, public.public_application_submission_receipts,
         public.documents, public.document_signatures, public.admin_teams, public.important_dates,
         public.events, public.event_migration_mappings IN SHARE ROW EXCLUSIVE MODE`;

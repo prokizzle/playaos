@@ -1,5 +1,6 @@
 import postgres, { type Sql, type TransactionSql } from "postgres";
 
+import { inEventBackfillTransaction } from "./event-backfill-transaction";
 import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 
@@ -960,7 +961,7 @@ async function reconcileIncompleteCompletions(tx: TransactionSql, counts: Record
   }
 }
 
-export async function backfillEventLogistics(database: Sql, apply: boolean): Promise<Report> {
+export async function backfillEventLogistics(database: Sql | TransactionSql, apply: boolean): Promise<Report> {
   const counts: Record<string, Count> = {};
   let report: Report = {
     mappings: counts,
@@ -968,8 +969,7 @@ export async function backfillEventLogistics(database: Sql, apply: boolean): Pro
     cutover: { ready: false, unresolvedMappings: 0 },
   };
   try {
-    await database.begin(async (rawTx) => {
-      const tx = rawTx as TransactionSql;
+    await inEventBackfillTransaction(database, apply, async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtext('canonical-event-logistics-backfill'))`;
       for (const source of SOURCES) await tx`LOCK TABLE ${tx(source.table)} IN SHARE UPDATE EXCLUSIVE MODE`;
       await tx`LOCK TABLE public.event_migration_mappings IN SHARE UPDATE EXCLUSIVE MODE`;
