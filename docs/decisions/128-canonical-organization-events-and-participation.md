@@ -176,6 +176,10 @@ The logistics runner keyset-pages source rows and checklist completions to avoid
 
 The `.10.3` rollback-only local preflight runs the canonical-event, applications/documents, finance and logistics runners inside one outer transaction. It returns stage reports and up to 100 unresolved source mappings, then rolls the entire rehearsal back. Its CLI requires an explicit isolated-stack acknowledgement and rejects non-loopback database URLs and `--apply`. The isolated integration fixture confirms that missing camp-year provenance blocks readiness without persisting partial mappings, that adding explicit provenance allows a staged migration to recover forward, and that repeated preflight preserves the already-applied subset. The five backfill/rehearsal integration fixtures pass together (6 tests). This proves only synthetic local behavior; no production data, schema drift, counts or blockers were inspected. Production execution still requires a separately approved maintenance window, restored snapshot rehearsal, backup verification, writer/job quiescence and domain-by-domain reconciliation as described above.
 
+## Query foundation outcome
+
+Shared database queries now list events and event participation with organization and event identity in every predicate. The legacy camp-year bridge resolves only the exact `legacy_camp_year_details` main-event mapping and explicitly reports missing or ambiguous provenance. It does not infer from date, status or the server clock. Annual query/view/report consumers still require coordinated cutover; this foundation does not claim that legacy operational authority has been retired.
+
 ## Related
 
 - [Composite FK pull ordering](../../context/knowledge/anti-patterns/trusting-pulled-composite-fk-order.md)
