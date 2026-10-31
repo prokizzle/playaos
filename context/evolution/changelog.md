@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-10-31 — Event-scoped daily headcount (playa-0i3qp.11.1)
+
+- Added `event_daily_headcount` and `getEventDailyHeadcount(orgId, eventId)` for date-specific, confirmed attendance and dietary totals.
+- Date bounds use event dates and configured phases, without fixed camp-specific padding for general events. Unknown arrival/departure dates are reported separately and prorated in `projected_present` using known attendance ratios, or evenly across the event window when no attendance dates are known.
+- The security-invoker view separates same-year events and includes zero-attendance days. Existing annual headcount consumers remain on the old view until cutover.
+
 ## 2026-10-31 — Event-keyed participation summary (playa-0i3qp.11.1)
 
 - Added an event-keyed report projection for confirmed, attending, awaiting-response, not-attending, waitlisted, pending, legacy-unknown, build and strike counts; zero-participation events remain visible.
