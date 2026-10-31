@@ -119,7 +119,7 @@ describe.skipIf(!hasDb || !requireRlsTests)("processDueRetries against Postgres 
     // The small camp's oldest row goes second, not after the big camp's whole backlog.
     expect(new Set(sent.slice(0, 2).map((s) => s.split("|")[0]))).toEqual(new Set([big, small]));
     expect((await rowsOf(big)).filter((r) => r.status === "pending")).toHaveLength(30 - PER_ORG_BATCH_CAP);
-  });
+  }, 15_000);
 
   it("leaves rows older than the automatic window to the per-org path", async () => {
     const camp = await createCamp();
