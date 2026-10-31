@@ -24,6 +24,7 @@
     "generate:placeholders": "AWS_PROFILE=bedrock npx tsx scripts/generate-placeholder-assets.ts",
     "generate:app-docs": "tsx scripts/generate-app-docs.mts",
     "db:pull": "drizzle-kit pull",
+    "backfill:events:preflight": "tsx scripts/preflight-canonical-event-backfill.ts",
     "backfill:events:logistics": "tsx scripts/backfill-event-logistics.ts",
     "db:studio": "drizzle-kit studio",
     "test": "vitest run",

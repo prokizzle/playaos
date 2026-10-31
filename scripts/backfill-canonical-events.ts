@@ -1,5 +1,6 @@
-import postgres, { type Sql } from "postgres";
+import postgres, { type Sql, type TransactionSql } from "postgres";
 
+import { inEventBackfillTransaction } from "./event-backfill-transaction";
 import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 
@@ -797,11 +798,11 @@ async function upsertSummerRsvp(tx: Sql, row: LegacyRow, counts: BackfillCounts)
   addCount(counts, "summer_camp_rsvps", "mapped");
 }
 
-export async function backfillCanonicalEvents(database: Sql, apply = false) {
+export async function backfillCanonicalEvents(database: Sql | TransactionSql, apply = false) {
   const counts: BackfillCounts = {};
   let report: BackfillReport = { mappings: counts, cutover: { ready: false, unresolvedMappings: 0 } };
   try {
-    await database.begin(async (tx) => {
+    await inEventBackfillTransaction(database, apply, async (tx) => {
       await tx`LOCK TABLE public.camp_years, public.member_camp_years, public.summer_camp_events, public.summer_camp_rsvps, public.applications, public.profiles, public.organizations IN SHARE MODE`;
       const years = await sourceRows(tx, "camp_years");
       const members = await sourceRows(tx, "member_camp_years");

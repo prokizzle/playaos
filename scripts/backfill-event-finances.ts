@@ -1,5 +1,6 @@
 import postgres, { type Sql, type TransactionSql } from "postgres";
 
+import { inEventBackfillTransaction } from "./event-backfill-transaction";
 import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 
@@ -407,11 +408,15 @@ async function processRows(
   }
 }
 
-export async function backfillEventFinances(database: Sql, apply = false, orgId?: string): Promise<BackfillReport> {
+export async function backfillEventFinances(
+  database: Sql | TransactionSql,
+  apply = false,
+  orgId?: string,
+): Promise<BackfillReport> {
   const counts: Record<string, Counts> = {};
   let report: BackfillReport = { mappings: counts, eventTotals: [], cutover: { ready: false, unresolvedMappings: 0 } };
   try {
-    await database.begin(async (tx) => {
+    await inEventBackfillTransaction(database, apply, async (tx) => {
       await tx`LOCK TABLE public.fee_tiers, public.dues_collections, public.discount_codes,
         public.discount_code_events, public.fee_assignments, public.discounts_applied, public.scholarships,
         public.pricing_windows, public.payments, public.dues_payments, public.event_migration_mappings
