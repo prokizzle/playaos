@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-10-31 — Event-scoped shift reads (playa-0i3qp.11.1)
+
+- Shared shift listing and admin planner queries accept an explicit event ID and scope it with the organization. When both event ID and legacy year are supplied, event identity takes precedence; year-only filtering remains for callers still being migrated.
+
 ## 2026-10-31 — Event-scoped daily headcount (playa-0i3qp.11.1)
 
 - Added `event_daily_headcount` and `getEventDailyHeadcount(orgId, eventId)` for date-specific, confirmed attendance and dietary totals.

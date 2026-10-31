@@ -9,7 +9,9 @@ type ShiftFilters = {
   /** Filter by shift date range (inclusive). ISO date strings (YYYY-MM-DD). */
   fromDate?: string;
   toDate?: string;
-  /** Filter to a specific year. */
+  /** Filter to a canonical organization event. Takes precedence over the legacy year filter. */
+  eventId?: string;
+  /** Filter to a legacy calendar year while callers migrate to event identity. */
   year?: number;
   /** Filter by shift type. */
   shiftTypeId?: string;
@@ -49,7 +51,8 @@ export async function listShifts(orgId: string, filters: ShiftFilters = {}) {
 
   if (filters.fromDate !== undefined) conditions.push(gte(shifts.shiftDate, filters.fromDate));
   if (filters.toDate !== undefined) conditions.push(lte(shifts.shiftDate, filters.toDate));
-  if (filters.year !== undefined) conditions.push(eq(shifts.year, filters.year));
+  if (filters.eventId !== undefined) conditions.push(eq(shifts.eventId, filters.eventId));
+  else if (filters.year !== undefined) conditions.push(eq(shifts.year, filters.year));
   if (filters.shiftTypeId !== undefined) conditions.push(eq(shifts.shiftTypeId, filters.shiftTypeId));
   if (filters.publishedOnly) conditions.push(eq(shifts.isPublished, true));
   // Count only occupying rows in SQL so pagination applies to the open set.
@@ -81,13 +84,17 @@ export async function listShifts(orgId: string, filters: ShiftFilters = {}) {
 }
 
 /** Admin planner projection. Every joined tenant-owned row is constrained to orgId. */
-export async function listAdminShifts(orgId: string, filters: Pick<ShiftFilters, "year" | "limit" | "offset"> = {}) {
+export async function listAdminShifts(
+  orgId: string,
+  filters: Pick<ShiftFilters, "eventId" | "year" | "limit" | "offset"> = {},
+) {
   const shiftsPage = await dbAdmin
     .select({
       id: shifts.id,
       orgId: shifts.orgId,
       shiftDate: shifts.shiftDate,
       year: shifts.year,
+      eventId: shifts.eventId,
       startTime: shifts.startTime,
       endTime: shifts.endTime,
       maxSlots: shifts.maxSlots,
@@ -100,7 +107,16 @@ export async function listAdminShifts(orgId: string, filters: Pick<ShiftFilters,
     })
     .from(shifts)
     .leftJoin(shiftTypes, and(eq(shiftTypes.id, shifts.shiftTypeId), eq(shiftTypes.orgId, orgId)))
-    .where(and(eq(shifts.orgId, orgId), filters.year === undefined ? undefined : eq(shifts.year, filters.year)))
+    .where(
+      and(
+        eq(shifts.orgId, orgId),
+        filters.eventId !== undefined
+          ? eq(shifts.eventId, filters.eventId)
+          : filters.year === undefined
+            ? undefined
+            : eq(shifts.year, filters.year),
+      ),
+    )
     .orderBy(shifts.shiftDate, shifts.id)
     .limit(filters.limit ?? 50)
     .offset(filters.offset ?? 0);
