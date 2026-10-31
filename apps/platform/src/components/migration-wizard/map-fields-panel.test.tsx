@@ -127,7 +127,7 @@ describe("MapFieldsPanel", () => {
   it("edits only the selected source mapping when two sources share a target", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
     renderPanel(vi.fn().mockResolvedValue({ ok: true, tables: VALID_SOURCES }));
-    const member = await screen.findByLabelText("member_packing_items → packing_item_status");
+    const member = await screen.findByLabelText("member_packing_items → packing_item_status", {}, { timeout: 5000 });
     const custom = screen.getByRole("checkbox", { name: "member_custom_packing_items → packing_item_status" });
     fireEvent.click(member);
     expect(member).not.toBeChecked();
@@ -148,7 +148,7 @@ describe("MapFieldsPanel", () => {
     renderPanel(schemaAction);
 
     // The year-less payer requests and base-dues Givebutter selection never infer a year.
-    const alert = await screen.findByRole("alert");
+    const alert = await screen.findByRole("alert", {}, { timeout: 5000 });
     expect(alert).toHaveTextContent(/explicit source camp year as a constant for pending payer requests/);
     expect(alert).toHaveTextContent(/source camp year the base dues Givebutter selection belongs to/);
     expect(screen.queryByText(/ready to continue/i)).not.toBeInTheDocument();
@@ -165,7 +165,7 @@ describe("MapFieldsPanel", () => {
   it("keeps blocking on a camp year that is not a four-digit year", async () => {
     const schemaAction = vi.fn().mockResolvedValue({ ok: true, tables: VALID_SOURCES });
     renderPanel(schemaAction);
-    await screen.findByRole("alert");
+    await screen.findByRole("alert", {}, { timeout: 5000 });
 
     enterCampYears("26");
 

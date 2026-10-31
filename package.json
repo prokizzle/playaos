@@ -24,6 +24,7 @@
     "generate:placeholders": "AWS_PROFILE=bedrock npx tsx scripts/generate-placeholder-assets.ts",
     "generate:app-docs": "tsx scripts/generate-app-docs.mts",
     "db:pull": "drizzle-kit pull",
+    "backfill:events:logistics": "tsx scripts/backfill-event-logistics.ts",
     "db:studio": "drizzle-kit studio",
     "test": "vitest run",
     "test:application-actions": "vitest run apps/portal/src/app/admin/applications --coverage --coverage.include=apps/portal/src/app/admin/applications/{query,invite,decision,interview}-actions.ts --coverage.thresholds.perFile --coverage.thresholds.statements=100 --coverage.thresholds.branches=100 --coverage.thresholds.functions=100 --coverage.thresholds.lines=100",

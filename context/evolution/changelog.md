@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-10-31 — Event operations and logistics backfill rehearsal
+
+- Added a repeatable logistics backfill runner for shifts/signups, checklist requirement snapshots and completion evidence, shelter placements and payer requests, SAP, bike rentals, shopping, commitments/add-ons, tasks/comments, menu items/ingredients and kitchen notes.
+- The runner enforces same-organization event references and same-event participation, retains completion source IDs/timestamps, supports dry-run rollback and records unresolved provenance rather than inventing links. Year-only meetings remain blocked until explicitly assigned to an event or excluded as organization-wide.
+- The synthetic isolated-database integration test passes. Full runtime RLS verification against the task-only database passed (324 database tests + 1 intentional skip, and 8 portal-data tests). The pgAudit suite passed both independently and in the full run. The repository suite passed (11,917 tests, 364 skipped), root TypeScript passed, and the production build completed. Biome reported warnings only. No production data was touched.
+- Operations and finance backfill PRs are open; product consumer cutover, event management/registration UI and the hosted sales demo remain outstanding.
+
 ## 2026-10-30 — Event backfill reconciliation
 
 - Event mappings can retain a tenant-scoped candidate event while lifecycle evidence remains unresolved, allowing corrected legacy rows to reconcile canonical fields without clearing the cutover blocker. Excluded rows still carry no target reference. Regression coverage exercises corrected work-weekend attributes and active-to-finalized camp-year lifecycle updates.
@@ -3743,6 +3750,25 @@ Successful OAuth verifier checks now use breadcrumbs; absent-verifier warnings s
 - Receipt replay keys and payload hashes, document/signature IDs and signed evidence remain unchanged. Reusable resources and dues dates remain organization-scoped; unclassified date categories remain explicit blockers.
 - An isolated Supabase integration fixture verifies same-year Burning Man/regional separation, receipt/signature parent identity, preserved signed PDF/provider evidence, reusable/global scope, dry-run rollback and idempotent retries. Implementation is in progress; financial/logistics backfills, production preflight and demo work remain.
 - Review hardening blocks duplicate event-application targets and mapped-row target drift, preserves mismatched-year receipts, keeps shared/reusable documents organization-scoped, infers a required document's event only when every linked application has complete same-event provenance, leaves in-flight account deletions unresolved, and gives completed deletion tombstones a nonblocking excluded disposition without rewriting signed evidence.
+
+## 2026-10-30 — Logistics backfill review hardening (playa-0i3qp.10.2.3)
+
+- Validated child task years before inheriting parent event scope, allowed explicit event assignments to resolve default-year meetings, and made year-only ambiguity an explicit blocker.
+- Preserved first-timer checklist applicability and original source snapshots/timestamps across retries; unresolved event and requirement mappings cannot create completion evidence.
+- Invalid legacy checklist names and bike rental exclusion conflicts now become repairable mapping blockers. Cross-year task conflicts, timestamp fidelity, requirement reconciliation, checklist applicability and rental-window retries pass in the isolated logistics rehearsal.
+- Portal production build, DB/portal-data typechecks, logistics script compilation, contract tests and the isolated runtime RLS suite pass. No production data was used; the PR review loop remains open.
+
+## 2026-10-31 — Logistics retry provenance review fixes (playa-0i3qp.10.2.3)
+
+- Child tasks with a year that lacks a mapped event remain unresolved on retries even after parent event propagation; checklist completion targets must match the preserved source timestamp.
+- The migration ledger stores only checklist progress/custom-item timestamps and clears other raw source snapshots. The backfill checks legacy shift-type, meeting-creator and signup-actor organization references before event mapping.
+- The isolated logistics rehearsal covers unmapped-year retries, completion timestamp conflicts, missing timestamps with existing targets, and timestamp-only provenance for both checklist tables. No production data was used.
+- The runner preloads camp-year event mappings, keyset-pages source tables in 100-row batches, batches event/participation/reference validation, and uses `SHARE UPDATE EXCLUSIVE` table locks compatible with ordinary row writes. Legacy writers still require operator quiescence for final reconciliation. The runner has no fixed statement timeout; migration DDL uses transaction-local lock and statement timeouts.
+- Parent task mapping preflights assignees and comment authors throughout its descendant tree against the target event's participation before the scope-sync trigger can cascade; missing actors block the root mapping and remain repairable.
+- Completion retries distinguish an absent timestamp snapshot from a snapshot that intentionally preserves null source timestamps. Removed a migration update that could not affect rows because its new snapshot column starts null.
+- Replaced database cursors with keyset pages for logistics source rows and checklist completions, validating non-participation profile references within each organization and preserving timestamp precision in conflict checks.
+- Profile-reference validation tracks each populated column independently; a synthetic payer request with one same-org and one cross-org profile proves a valid reference cannot mask an invalid one.
+- Extended organization checks to shelter RV payers, shelter inviters and kitchen-note authors, and tenant checks to reusable bike waiver documents. Root rows ignore unresolved camp-year candidates, and unchecked checklist rows remain blocked when matching completion evidence still exists.
 
 ## 2026-10-30 — Event finance backfill rehearsal (playa-0i3qp.10.2.2)
 
