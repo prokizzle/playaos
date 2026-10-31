@@ -15,6 +15,8 @@ The `playa-0i3qp.10.2.2` finance backfill slice adds deterministic event attribu
 
 The first `.11.1` event-keyed report, `event_participation_summary`, includes zero-count events and separates confirmed, attending, response, waitlist, pending, unknown, build and strike counts. It runs as the invoker so event RLS limits it to administrators. Existing active-year headcount and operational views remain pending consumer cutover.
 
+The next `.11.1` report, `event_daily_headcount`, separates counts by `(org_id, event_id, date_value)`, spans event and configured phase bounds without adding fixed camp-specific days, projects unknown dates from known attendance, and preserves zero-attendance days. It is security-invoker and retains the legacy annual view until portal consumers select an event.
+
 ## Related
 
 - [Composite FK pull ordering](../knowledge/anti-patterns/trusting-pulled-composite-fk-order.md)
