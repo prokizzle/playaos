@@ -3902,3 +3902,9 @@ Added event-keyed eligibility pool, per-user eligibility, and no-assignment gap 
 - Added explicit URL event selection with URL-over-preference precedence and a host-only HttpOnly cookie for remembered navigation; middleware strips spoofed internal event headers and forwards the selection only as untrusted context.
 - Admin/member layouts validate same-organization ownership and event lifecycle on each request. Invalid explicit selections are not found; inaccessible remembered preferences are ignored. No selector is exposed until route reads consume event data.
 - Kept navigation preference out of the relational domain schema; canonical event and operational identity remains relational. See [ADR-128](../../docs/decisions/128-canonical-organization-events-and-participation.md#navigation-context-implementation-outcome) and [event operations](../decisions/065-canonical-event-operations.md).
+
+## 2026-11-01 — Event dues payment detail query (`playa-0i3qp.11.1.4`)
+
+- Added `listEventDuesPayments(orgId, eventId)` for event-owned dues lines with separate recipient and payor names plus payment state/date/method metadata. Every read filters the canonical line by organization and event, and tenant-scopes each profile and payment join.
+- Returns each event line's amount without the shared payment root amount because one transaction can span Burning Man and a regional. Keeps the annual year-based helper unchanged.
+- Added same-year, yearless-line, distinct-payer/recipient and cross-organization isolated integration coverage plus query filter assertions. No schema migration or production data was applied.
