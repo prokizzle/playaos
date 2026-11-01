@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, isNull, type SQL, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 
 import { dbAdmin, dbRls } from "../client";
 import { buildRlsToken } from "../rls";
@@ -337,6 +338,49 @@ export async function listEventMemberDuesStatus(orgId: string, eventId: string) 
     .from(eventMemberDuesStatus)
     .where(and(eq(eventMemberDuesStatus.orgId, orgId), eq(eventMemberDuesStatus.eventId, eventId)))
     .orderBy(asc(eventMemberDuesStatus.name));
+}
+
+/**
+ * Event-owned dues lines with their payor and payment state. Payment roots can
+ * span events, so expose the event line total and safe payment metadata rather
+ * than the root transaction amount. Callers using dbAdmin must authorize an
+ * organizer for the selected event.
+ */
+export async function listEventDuesPayments(
+  orgId: string,
+  eventId: string,
+  filters: { userId?: string; duesType?: DuesTypeValue } = {},
+) {
+  const conditions: SQL[] = [eq(duesPayments.orgId, orgId), eq(duesPayments.eventId, eventId)];
+  if (filters.userId !== undefined) conditions.push(eq(duesPayments.userId, filters.userId));
+  if (filters.duesType !== undefined) conditions.push(eq(duesPayments.duesType, filters.duesType));
+
+  const effectiveTimestamp = sql`coalesce(${payments.paymentDate}, ${duesPayments.createdAt})`;
+  const payer = alias(profiles, "event_dues_payment_payer");
+  return dbAdmin
+    .select({
+      id: duesPayments.id,
+      eventId: duesPayments.eventId,
+      paymentId: duesPayments.paymentId,
+      userId: duesPayments.userId,
+      name: profiles.name,
+      email: profiles.email,
+      paidByName: payer.name,
+      description: duesPayments.description,
+      total: duesPayments.total,
+      duesType: duesPayments.duesType,
+      lineRefunded: duesPayments.refunded,
+      paymentStatus: payments.paymentStatus,
+      paymentDate: payments.paymentDate,
+      paymentMethod: payments.paymentMethod,
+      paymentRefundedAt: payments.refundedAt,
+    })
+    .from(duesPayments)
+    .innerJoin(payments, and(eq(payments.id, duesPayments.paymentId), eq(payments.orgId, orgId)))
+    .leftJoin(profiles, and(eq(profiles.id, duesPayments.userId), eq(profiles.orgId, orgId)))
+    .leftJoin(payer, and(eq(payer.id, duesPayments.paidByUserId), eq(payer.orgId, orgId)))
+    .where(and(...conditions))
+    .orderBy(desc(effectiveTimestamp), asc(duesPayments.id));
 }
 
 /**

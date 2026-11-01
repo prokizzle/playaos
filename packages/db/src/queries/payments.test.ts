@@ -57,6 +57,7 @@ import {
   listDuesPayments,
   listDuesPaymentsRls,
   listDuesSummary,
+  listEventDuesPayments,
   listEventMemberDuesStatus,
   listFeeAssignments,
   listPayments,
@@ -240,6 +241,69 @@ describe("payments queries", () => {
     expect(query.sql).toContain('"event_member_dues_status"."org_id"');
     expect(query.sql).toContain('"event_member_dues_status"."event_id"');
     expect(query.params).toEqual(["org-1", "event-1"]);
+  });
+
+  it("listEventDuesPayments scopes line items and joins metadata without selecting the shared payment amount", async () => {
+    const rows = [{ id: "line-1", eventId: "event-1", total: "40", paymentStatus: "succeeded" }];
+    let whereCondition: Parameters<PgDialect["sqlToQuery"]>[0] | undefined;
+    let paymentJoin: Parameters<PgDialect["sqlToQuery"]>[0] | undefined;
+    let profileJoin: Parameters<PgDialect["sqlToQuery"]>[0] | undefined;
+    let payerJoin: Parameters<PgDialect["sqlToQuery"]>[0] | undefined;
+    const orderBy = vi.fn().mockResolvedValue(rows);
+    mockSelect.mockReturnValue({
+      from: () => ({
+        innerJoin: (_table: unknown, condition: typeof paymentJoin) => {
+          paymentJoin = condition;
+          return {
+            leftJoin: (_profileTable: unknown, profileCondition: typeof profileJoin) => {
+              profileJoin = profileCondition;
+              return {
+                leftJoin: (_payerTable: unknown, payerCondition: typeof payerJoin) => {
+                  payerJoin = payerCondition;
+                  return {
+                    where: (condition: typeof whereCondition) => {
+                      whereCondition = condition;
+                      return { orderBy };
+                    },
+                  };
+                },
+              };
+            },
+          };
+        },
+      }),
+    });
+
+    const result = await listEventDuesPayments("org-1", "event-1", { userId: "member-1", duesType: "base_dues" });
+
+    expect(result).toEqual(rows);
+    const projection = mockSelect.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(projection).toHaveProperty("total");
+    expect(projection).toHaveProperty("userId");
+    expect(projection).toHaveProperty("paidByName");
+    expect(projection).not.toHaveProperty("amount");
+    expect(projection).not.toHaveProperty("paymentAmount");
+    if (!paymentJoin || !profileJoin || !payerJoin || !whereCondition) {
+      throw new Error("Expected org-scoped joins and filters");
+    }
+
+    const dialect = new PgDialect();
+    const paymentJoinQuery = dialect.sqlToQuery(paymentJoin);
+    expect(paymentJoinQuery.sql).toContain('"payments"."org_id"');
+    expect(paymentJoinQuery.params).toContain("org-1");
+    const profileJoinQuery = dialect.sqlToQuery(profileJoin);
+    expect(profileJoinQuery.sql).toContain('"profiles"."org_id"');
+    expect(profileJoinQuery.params).toContain("org-1");
+    const payerJoinQuery = dialect.sqlToQuery(payerJoin);
+    expect(payerJoinQuery.sql).toContain('"event_dues_payment_payer"."org_id"');
+    expect(payerJoinQuery.params).toContain("org-1");
+    const whereQuery = dialect.sqlToQuery(whereCondition);
+    expect(whereQuery.sql).toContain('"dues_payments"."org_id"');
+    expect(whereQuery.sql).toContain('"dues_payments"."event_id"');
+    expect(whereQuery.sql).toContain('"dues_payments"."user_id"');
+    expect(whereQuery.sql).toContain('"dues_payments"."dues_type"');
+    expect(whereQuery.params).toEqual(["org-1", "event-1", "member-1", "base_dues"]);
+    expect(orderBy).toHaveBeenCalledOnce();
   });
 
   // ---------------------------------------------------------------------------

@@ -84,6 +84,9 @@ launch uses the acting member's configured destination without activation. See
 member-level paid status, event participation, attendance intent, RV shelter
 details, and donation totals for one explicitly selected event. Payment `year`
 is reporting metadata only; receipts belong to the event on the payment line.
+`listEventDuesPayments(orgId, eventId)` provides event-specific dues-line and
+payor detail; a shared org-wide payment transaction is never counted as an
+event-owned amount.
 This follows the [canonical event operations decision](../decisions/065-canonical-event-operations.md).
 The legacy `member_dues_status` projection and `listMemberDuesStatus` remain
 annual compatibility surfaces until their consumers are cut over. The event
