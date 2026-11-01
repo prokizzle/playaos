@@ -71,6 +71,44 @@ export const budgetTotals = pgView("budget_totals", {
   sql`SELECT year, org_id, sum(estimated_amount) AS total_budget, sum(COALESCE(actual_amount, 0::numeric)) AS total_spent, sum(estimated_amount) - sum(COALESCE(actual_amount, 0::numeric)) AS remaining FROM budget_items GROUP BY year, org_id ORDER BY year DESC`,
 );
 
+/** Event-keyed budget categories; legacy annual items with no event are excluded. */
+export const eventBudgetSummary = pgView("event_budget_summary", {
+  orgId: uuid("org_id").notNull(),
+  eventId: uuid("event_id").notNull(),
+  category: budgetCategory("category").notNull(),
+  totalEstimated: numeric("total_estimated").notNull(),
+  totalActual: numeric("total_actual").notNull(),
+  variance: numeric().notNull(),
+})
+  .with({ securityInvoker: true })
+  .as(
+    sql`SELECT bi.org_id, bi.event_id, bi.category,
+      sum(bi.estimated_amount) AS total_estimated,
+      sum(COALESCE(bi.actual_amount, 0::numeric)) AS total_actual,
+      sum(bi.estimated_amount) - sum(COALESCE(bi.actual_amount, 0::numeric)) AS variance
+      FROM public.budget_items bi WHERE bi.event_id IS NOT NULL
+      GROUP BY bi.org_id, bi.event_id, bi.category`,
+  );
+
+/** Event-keyed budget totals retain events that do not have budget items yet. */
+export const eventBudgetTotals = pgView("event_budget_totals", {
+  orgId: uuid("org_id").notNull(),
+  eventId: uuid("event_id").notNull(),
+  totalBudget: numeric("total_budget").notNull(),
+  totalSpent: numeric("total_spent").notNull(),
+  remaining: numeric().notNull(),
+})
+  .with({ securityInvoker: true })
+  .as(
+    sql`SELECT e.org_id, e.id AS event_id,
+      COALESCE(sum(bi.estimated_amount), 0::numeric) AS total_budget,
+      COALESCE(sum(bi.actual_amount), 0::numeric) AS total_spent,
+      COALESCE(sum(bi.estimated_amount), 0::numeric) - COALESCE(sum(bi.actual_amount), 0::numeric) AS remaining
+      FROM public.events e
+      LEFT JOIN public.budget_items bi ON bi.org_id = e.org_id AND bi.event_id = e.id
+      GROUP BY e.org_id, e.id`,
+  );
+
 export const buildWeekTasksByDay = pgView("build_week_tasks_by_day", {
   dueDate: date("due_date"),
   dayName: text("day_name"),

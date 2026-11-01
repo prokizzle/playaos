@@ -1335,10 +1335,13 @@ describe.skipIf(!required)("canonical events in PostgreSQL", () => {
         VALUES
           (${ids.orgA}, ${ids.main}, ${vendorId}, 500, 450),
           (${ids.orgA}, ${ids.regional}, ${vendorId}, 200, 450)`;
-      await tx`INSERT INTO budget_items (org_id, event_id, vendor_id, description, estimated_amount)
+      await tx`INSERT INTO budget_items
+        (org_id, event_id, vendor_id, description, category, estimated_amount, actual_amount, year)
         VALUES
-          (${ids.orgA}, ${ids.main}, ${vendorId}, 'Main event supplies', 500),
-          (${ids.orgA}, ${ids.regional}, ${vendorId}, 'Regional supplies', 200)`;
+          (${ids.orgA}, ${ids.main}, ${vendorId}, 'Main event supplies', 'infrastructure', 500, 300, NULL),
+          (${ids.orgA}, ${ids.regional}, ${vendorId}, 'Regional supplies', 'kitchen', 200, 150, NULL),
+          (${ids.orgB}, ${ids.foreign}, ${foreignVendorId}, 'Other org supplies', 'infrastructure', 90, 50, NULL),
+          (${ids.orgA}, NULL, ${vendorId}, 'Legacy annual budget', 'other', 1000, 900, 2027)`;
       await tx`INSERT INTO vendor_payments (org_id, event_id, vendor_id, amount, status)
         VALUES
           (${ids.orgA}, ${ids.main}, ${vendorId}, 500, 'paid'),
@@ -1347,6 +1350,64 @@ describe.skipIf(!required)("canonical events in PostgreSQL", () => {
       const eventBudgetYears =
         await tx`SELECT DISTINCT year FROM budget_items WHERE org_id = ${ids.orgA} AND event_id IS NOT NULL`;
       expect(eventBudgetYears).toEqual([{ year: null }]);
+
+      const eventBudgetRows = await tx`SELECT event_id, category::text, total_estimated::numeric AS total_estimated,
+        total_actual::numeric AS total_actual, variance::numeric AS variance
+        FROM event_budget_summary WHERE org_id = ${ids.orgA} ORDER BY category`;
+      expect(eventBudgetRows).toEqual([
+        {
+          event_id: ids.main,
+          category: "infrastructure",
+          total_estimated: "500.00",
+          total_actual: "300.00",
+          variance: "200.00",
+        },
+        {
+          event_id: ids.regional,
+          category: "kitchen",
+          total_estimated: "200.00",
+          total_actual: "150.00",
+          variance: "50.00",
+        },
+      ]);
+      const eventBudgetTotals = await tx`SELECT event_id, total_budget::numeric AS total_budget,
+        total_spent::numeric AS total_spent, remaining::numeric AS remaining
+        FROM event_budget_totals WHERE org_id = ${ids.orgA}
+        AND event_id IN (${ids.main}, ${ids.regional}, ${ids.third})`;
+      expect(eventBudgetTotals).toHaveLength(3);
+      expect(eventBudgetTotals).toEqual(
+        expect.arrayContaining([
+          { event_id: ids.main, total_budget: "500.00", total_spent: "300.00", remaining: "200.00" },
+          { event_id: ids.regional, total_budget: "200.00", total_spent: "150.00", remaining: "50.00" },
+          { event_id: ids.third, total_budget: "0", total_spent: "0", remaining: "0" },
+        ]),
+      );
+      const annualBudgetTotal = await tx`SELECT total_budget::numeric AS total_budget
+        FROM budget_totals WHERE org_id = ${ids.orgA} AND year = 2027`;
+      expect(annualBudgetTotal).toEqual([{ total_budget: "1000.00" }]);
+
+      const eventBudgetBrowserGrants = await tx`SELECT
+        has_table_privilege('anon', 'public.event_budget_summary', 'SELECT') AS anon_summary_select,
+        has_table_privilege('authenticated', 'public.event_budget_summary', 'SELECT') AS auth_summary_select,
+        has_table_privilege('rls_client', 'public.event_budget_summary', 'SELECT') AS rls_summary_select,
+        has_table_privilege('anon', 'public.event_budget_totals', 'SELECT') AS anon_totals_select,
+        has_table_privilege('authenticated', 'public.event_budget_totals', 'SELECT') AS auth_totals_select,
+        has_table_privilege('rls_client', 'public.event_budget_totals', 'SELECT') AS rls_totals_select,
+        has_table_privilege('service_role', 'public.event_budget_summary', 'SELECT') AS service_summary_select,
+        has_table_privilege('service_role', 'public.event_budget_totals', 'SELECT') AS service_totals_select`;
+      expect(eventBudgetBrowserGrants).toEqual([
+        {
+          anon_summary_select: false,
+          auth_summary_select: false,
+          rls_summary_select: false,
+          anon_totals_select: false,
+          auth_totals_select: false,
+          rls_totals_select: false,
+          service_summary_select: true,
+          service_totals_select: true,
+        },
+      ]);
+
       await expect(
         tx.savepoint(
           (sp) => sp`INSERT INTO budget_items (org_id, event_id, vendor_id, description)
