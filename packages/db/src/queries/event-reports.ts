@@ -1,7 +1,13 @@
 import { and, asc, eq } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
-import { eventDailyHeadcount, eventParticipationSummary, eventShiftCoverageSummary } from "../schema/schema";
+import {
+  eventDailyHeadcount,
+  eventKitchenIngredientNeeds,
+  eventParticipationSummary,
+  eventShelterOccupancy,
+  eventShiftCoverageSummary,
+} from "../schema/schema";
 
 /** Fetch one event's registration and attendance totals without an active-year default. */
 export async function getEventParticipationSummary(orgId: string, eventId: string) {
@@ -36,4 +42,28 @@ export async function getEventShiftCoverageSummary(orgId: string, eventId: strin
     .limit(1);
 
   return summary;
+}
+
+/**
+ * Read event menu quantities using only the selected event's headcount projection.
+ * This uses dbAdmin and bypasses RLS, so server-side callers must authorize an org admin.
+ */
+export async function getEventKitchenIngredientNeeds(orgId: string, eventId: string) {
+  return dbAdmin
+    .select()
+    .from(eventKitchenIngredientNeeds)
+    .where(and(eq(eventKitchenIngredientNeeds.orgId, orgId), eq(eventKitchenIngredientNeeds.eventId, eventId)))
+    .orderBy(asc(eventKitchenIngredientNeeds.date), asc(eventKitchenIngredientNeeds.mealType));
+}
+
+/**
+ * Read shelter capacity and confirmed occupants for one event. This uses dbAdmin and bypasses RLS,
+ * so server-side callers must authorize an org admin and pass the selected org/event context.
+ */
+export async function getEventShelterOccupancy(orgId: string, eventId: string) {
+  return dbAdmin
+    .select()
+    .from(eventShelterOccupancy)
+    .where(and(eq(eventShelterOccupancy.orgId, orgId), eq(eventShelterOccupancy.eventId, eventId)))
+    .orderBy(asc(eventShelterOccupancy.shelterName));
 }

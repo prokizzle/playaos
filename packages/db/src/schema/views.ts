@@ -873,6 +873,62 @@ export const eventDailyHeadcount = pgView("event_daily_headcount", {
     GROUP BY d.org_id, d.event_id, d.date_value, t.known_attendees, t.unknown_attendees, d.window_start, d.window_days`,
   );
 
+/** Event menu quantities are joined to attendance using org, event, and service date. */
+export const eventKitchenIngredientNeeds = pgView("event_kitchen_ingredient_needs", {
+  orgId: uuid("org_id").notNull(),
+  eventId: uuid("event_id").notNull(),
+  menuItemId: uuid("menu_item_id").notNull(),
+  menuItem: text("menu_item").notNull(),
+  mealType: text("meal_type").notNull(),
+  date: date().notNull(),
+  headcount: bigint({ mode: "number" }),
+  perCapitaQuantity: numeric("per_capita_quantity", { precision: 8, scale: 3 }),
+  quantityNeeded: numeric("quantity_needed"),
+  description: text(),
+})
+  .with({ securityInvoker: true })
+  .as(
+    sql`SELECT m.org_id, m.event_id, m.id AS menu_item_id, m.name AS menu_item, m.meal_type, m.date,
+      h.total_present AS headcount, m.per_capita_quantity,
+      ceiling(h.projected_present::numeric * COALESCE(m.per_capita_quantity, 1::numeric)) AS quantity_needed,
+      m.description
+    FROM public.menu_items m
+    LEFT JOIN public.event_daily_headcount h
+      ON h.org_id = m.org_id AND h.event_id = m.event_id AND h.date_value = m.date
+    WHERE m.event_id IS NOT NULL`,
+  );
+
+/** Event shelter occupants never combine placements from another event in the same organization. */
+export const eventShelterOccupancy = pgView("event_shelter_occupancy", {
+  orgId: uuid("org_id").notNull(),
+  eventId: uuid("event_id").notNull(),
+  shelterId: uuid("shelter_id").notNull(),
+  shelterName: text("shelter_name"),
+  shelterType: text("shelter_type").notNull(),
+  rvAmperage: integer("rv_amperage"),
+  maxOccupants: integer("max_occupants"),
+  ownerName: text("owner_name"),
+  ownerId: uuid("owner_id"),
+  members: text().array(),
+  occupantCount: bigint("occupant_count", { mode: "number" }).notNull(),
+})
+  .with({ securityInvoker: true })
+  .as(
+    sql`SELECT s.org_id, s.event_id, s.id AS shelter_id, s.name AS shelter_name, s.shelter_type,
+      s.rv_amperage, s.max_occupants, owner.name AS owner_name, owner.id AS owner_id,
+      array_agg(member.name ORDER BY member.name, sa.user_id)
+        FILTER (WHERE member.name IS NOT NULL AND sa.status = 'confirmed') AS members,
+      count(DISTINCT sa.user_id) FILTER (WHERE sa.status = 'confirmed') AS occupant_count
+    FROM public.shelters s
+    LEFT JOIN public.profiles owner ON owner.id = s.owner_user_id AND owner.org_id = s.org_id
+    LEFT JOIN public.shelter_assignments sa
+      ON sa.org_id = s.org_id AND sa.event_id = s.event_id AND sa.shelter_id = s.id
+    LEFT JOIN public.profiles member ON member.id = sa.user_id AND member.org_id = sa.org_id
+    WHERE s.event_id IS NOT NULL
+    GROUP BY s.org_id, s.event_id, s.id, s.name, s.shelter_type, s.rv_amperage,
+      s.max_occupants, owner.name, owner.id`,
+  );
+
 /** Event-keyed staffing capacity, excluding cancelled and waitlisted signups from filled slots. */
 export const eventShiftCoverageSummary = pgView("event_shift_coverage_summary", {
   orgId: uuid("org_id").notNull(),
