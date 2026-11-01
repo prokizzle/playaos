@@ -14,7 +14,7 @@ Four tab-separated source manifests accompany this mapping:
 | Manifest | Contents |
 |---|---|
 | [Schema](canonical-event-schema-inventory.tsv) | All 162 `pgTable` declarations in `packages/db/src/schema`, declaration locations, annual fields, constraint names and target identity class |
-| [Views](canonical-event-view-inventory.tsv) | All 40 `pgView` declarations and proposed event-projection treatment |
+| [Views](canonical-event-view-inventory.tsv) | All 43 `pgView` declarations and proposed event-projection treatment |
 | [Consumers](canonical-event-consumer-inventory.tsv) | 2,339 lexical candidate source/test files with signals and matching line numbers; includes imported camp websites/native consumers |
 | [SQL references](canonical-event-sql-reference-inventory.tsv) | 272 historical migration files matching identity/operational signals; reference only, never edit/replay old migrations to implement this change |
 
@@ -27,6 +27,8 @@ The schema, mapping ledger and synthetic `.10.1` backfill rehearsal are implemen
 The `.11.1` query cutover adds `event_participation_summary`, an organization/event-keyed, security-invoker projection with confirmed, attending, awaiting-response, not-attending, waitlisted, pending, legacy-unknown, build and strike counts. It includes zero-participation events and never picks an event by year or active status. Synthetic same-year and authenticated-role checks pass on isolated Supabase. Event finance now has a separate `event_dues_summary` projection; its migration and Drizzle declaration use invoker security and revoke browser-role access because finance aggregates are read through privileged server-side query helpers. The existing annual `dues_summary` and its consumers remain on the legacy path until writer and report cutover. Other annual headcount, kitchen, shelter and shift views remain to be migrated; this summary does not complete the consumer inventory.
 
 The next `.11.1` slice adds `event_daily_headcount`, keyed by organization, event and date. It derives its date window from the event and any configured phases, counts only confirmed attendees with known arrival/departure dates, and reports unknown-date totals plus the legacy proportional projection separately. It includes zero-attendee dates and uses security-invoker RLS. The old `daily_headcount` remains until event-scoped consumers cut over.
+
+The event shift coverage projection is keyed by organization and event, includes events with no shifts, and excludes canceled or waitlisted signups from filled capacity. Legacy active-year shift projections remain until their event consumers cut over.
 
 Discovery rules: parse tracked `packages/db/src/schema/*.ts` declarations matching `export const NAME = pgTable/pgView("NAME"...)`; collect annual fields named with `year`. Scan tracked `.ts`, `.tsx`, `.sql` in apps, packages, services, root src, scripts, E2E and Supabase, excluding native generated platform trees, node_modules, dist and embedded docs. Classify `/migrations/` separately. Signals are (1) legacy camp/member/work-weekend tables and active-year/rollover/date-bound helpers, (2) exact `year/campYear/camp_year/acceptedYear/accepted_year` words, (3) exported schema symbols from event-affected domains, and (4) exact operational/provider `eventId/event_id/googleEventId/providerEventId` words. Each row records hit lines; no secrets or source contents are copied. Re-run these source rules at the actual implementation revision before closing the consumer inventory.
 

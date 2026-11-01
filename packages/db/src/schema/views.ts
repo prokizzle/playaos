@@ -801,6 +801,43 @@ export const eventDailyHeadcount = pgView("event_daily_headcount", {
     GROUP BY d.org_id, d.event_id, d.date_value, t.known_attendees, t.unknown_attendees, d.window_start, d.window_days`,
   );
 
+/** Event-keyed staffing capacity, excluding cancelled and waitlisted signups from filled slots. */
+export const eventShiftCoverageSummary = pgView("event_shift_coverage_summary", {
+  orgId: uuid("org_id").notNull(),
+  eventId: uuid("event_id").notNull(),
+  scheduledShifts: bigint("scheduled_shifts", { mode: "number" }).notNull(),
+  publishedShifts: bigint("published_shifts", { mode: "number" }).notNull(),
+  filledSlots: bigint("filled_slots", { mode: "number" }).notNull(),
+  capacitySlots: bigint("capacity_slots", { mode: "number" }).notNull(),
+  openSlots: bigint("open_slots", { mode: "number" }).notNull(),
+  unlimitedShifts: bigint("unlimited_shifts", { mode: "number" }).notNull(),
+  waitlistedSignups: bigint("waitlisted_signups", { mode: "number" }).notNull(),
+})
+  .with({ securityInvoker: true })
+  .as(
+    sql`WITH shift_occupancy AS (
+      SELECT s.org_id, s.event_id, s.id AS shift_id, s.is_published, s.max_slots,
+        count(ss.id) FILTER (WHERE ss.canceled_at IS NULL AND ss.waitlisted_at IS NULL) AS filled_slots,
+        count(ss.id) FILTER (WHERE ss.canceled_at IS NULL AND ss.waitlisted_at IS NOT NULL) AS waitlisted_signups
+      FROM public.shifts s
+      LEFT JOIN public.shift_signups ss
+        ON ss.org_id = s.org_id AND ss.event_id = s.event_id AND ss.shift_id = s.id
+      WHERE s.event_id IS NOT NULL
+      GROUP BY s.org_id, s.event_id, s.id, s.is_published, s.max_slots
+    )
+    SELECT e.org_id, e.id AS event_id,
+      count(o.shift_id) AS scheduled_shifts,
+      count(o.shift_id) FILTER (WHERE o.is_published = true) AS published_shifts,
+      COALESCE(sum(o.filled_slots), 0) AS filled_slots,
+      COALESCE(sum(o.max_slots), 0) AS capacity_slots,
+      COALESCE(sum(greatest(o.max_slots - o.filled_slots, 0)), 0) AS open_slots,
+      count(o.shift_id) FILTER (WHERE o.max_slots IS NULL) AS unlimited_shifts,
+      COALESCE(sum(o.waitlisted_signups), 0) AS waitlisted_signups
+    FROM public.events e
+    LEFT JOIN shift_occupancy o ON o.org_id = e.org_id AND o.event_id = e.id
+    GROUP BY e.org_id, e.id`,
+  );
+
 export const kitchenIngredientNeeds = pgView("kitchen_ingredient_needs", {
   orgId: uuid("org_id"),
   menuItem: text("menu_item"),
