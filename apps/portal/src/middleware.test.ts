@@ -130,6 +130,84 @@ describe("portal middleware", () => {
     expect(res.headers.get("x-middleware-request-x-playaos-org-id")).toBe("00000000-0000-4000-8000-000000000002");
   });
 
+  it("forwards an explicit event URL over a remembered preference and replaces spoofed headers", async () => {
+    mockValidSupabaseClaims();
+    const eventId = "00000000-0000-4000-8000-000000000099";
+    const req = makeRequest(`/member/dashboard?eventId=${eventId}`, "my-camp.playaos.app", {
+      authorization: "Bearer supabase-token",
+      cookie: "playaos-event-context=00000000-0000-4000-8000-000000000088",
+      "x-playaos-event-id": "spoofed-event",
+      "x-playaos-event-context-source": "preference",
+    });
+
+    const res = await middleware(req);
+
+    expect(res.headers.get("x-middleware-request-x-playaos-event-id")).toBe(eventId);
+    expect(res.headers.get("x-middleware-request-x-playaos-event-context-source")).toBe("url");
+    expect(res.cookies.get("playaos-event-context")?.value).toBe(eventId);
+    expect(res.cookies.get("playaos-event-context")?.httpOnly).toBe(true);
+    expect(res.cookies.get("playaos-event-context")?.domain).toBeUndefined();
+  });
+
+  it("uses a remembered event preference when the URL has no event id", async () => {
+    mockValidSupabaseClaims();
+    const eventId = "00000000-0000-4000-8000-000000000077";
+    const req = makeRequest("/member/dashboard", "my-camp.playaos.app", {
+      authorization: "Bearer supabase-token",
+      cookie: `playaos-event-context=${eventId}`,
+      "x-playaos-event-id": "spoofed-event",
+    });
+
+    const res = await middleware(req);
+
+    expect(res.headers.get("x-middleware-request-x-playaos-event-id")).toBe(eventId);
+    expect(res.headers.get("x-middleware-request-x-playaos-event-context-source")).toBe("preference");
+    expect(res.cookies.get("playaos-event-context")).toBeUndefined();
+  });
+
+  it("clears a remembered event when eventId is explicitly empty", async () => {
+    mockValidSupabaseClaims();
+    const req = makeRequest("/member/dashboard?eventId=", "my-camp.playaos.app", {
+      authorization: "Bearer supabase-token",
+      cookie: "playaos-event-context=00000000-0000-4000-8000-000000000077",
+    });
+
+    const res = await middleware(req);
+
+    expect(res.headers.get("x-middleware-request-x-playaos-event-id")).toBeNull();
+    expect(res.cookies.get("playaos-event-context")?.maxAge).toBe(0);
+  });
+
+  it.each(["bad%0Aid", "snowman-%E2%98%83"])(
+    "forwards malformed explicit event IDs as a safe miss and does not persist them (%s)",
+    async (eventId) => {
+      mockValidSupabaseClaims();
+      const req = makeRequest(`/member/dashboard?eventId=${eventId}`, "my-camp.playaos.app", {
+        authorization: "Bearer supabase-token",
+        cookie: "playaos-event-context=00000000-0000-4000-8000-000000000077",
+      });
+
+      const res = await middleware(req);
+
+      expect(res.headers.get("x-middleware-request-x-playaos-event-id")).toBe("00000000-0000-0000-0000-000000000000");
+      expect(res.headers.get("x-middleware-request-x-playaos-event-context-source")).toBe("url");
+      expect(res.cookies.get("playaos-event-context")).toBeUndefined();
+    },
+  );
+
+  it("ignores a malformed remembered event cookie without forwarding it", async () => {
+    mockValidSupabaseClaims();
+    const req = makeRequest("/member/dashboard", "my-camp.playaos.app", {
+      authorization: "Bearer supabase-token",
+      cookie: "playaos-event-context=bad%0Aid",
+    });
+
+    const res = await middleware(req);
+
+    expect(res.headers.get("x-middleware-request-x-playaos-event-id")).toBeNull();
+    expect(res.headers.get("x-middleware-request-x-playaos-event-context-source")).toBeNull();
+  });
+
   it.each([{}, { rsc: "1" }])(
     "routes old account settings outside persistent member gates (%j)",
     async (requestHeaders) => {

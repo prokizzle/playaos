@@ -1,0 +1,57 @@
+import { getEventById } from "@playa-os/db";
+import { dbAdmin } from "@playa-os/db/client";
+import { eventParticipations } from "@playa-os/db/schema/event-participation";
+import { ForbiddenError } from "@playa-os/portal-infra/errors/errors";
+import { and, eq } from "drizzle-orm";
+
+import { assertEventAccess, type EventAccessActor, type EventAccessOperation } from "./event-access";
+
+export type EventContextSource = "url" | "preference";
+export type EventContextSelection = { eventId: string; source: EventContextSource };
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const EVENT_STATUSES = new Set(["draft", "published", "archived"]);
+
+function isEventStatus(value: string): value is "draft" | "published" | "archived" {
+  return EVENT_STATUSES.has(value);
+}
+
+/**
+ * Resolve a navigation preference only after validating tenant ownership and lifecycle access.
+ * The source is used by the portal adapter to reject bad explicit URLs while ignoring stale
+ * preferences; neither source grants access by itself.
+ */
+export async function resolveEventContextSelection(
+  actor: EventAccessActor,
+  selection: EventContextSelection,
+  operation: EventAccessOperation,
+) {
+  if (!UUID_PATTERN.test(selection.eventId)) return undefined;
+
+  const event = await getEventById(actor.orgId, selection.eventId);
+  if (!event || !isEventStatus(event.status)) return undefined;
+
+  let participation: { profileId: string } | null = null;
+  if (operation !== "manage" && operation !== "read_roster") {
+    const [row] = await dbAdmin
+      .select({ profileId: eventParticipations.profileId })
+      .from(eventParticipations)
+      .where(
+        and(
+          eq(eventParticipations.orgId, actor.orgId),
+          eq(eventParticipations.eventId, event.id),
+          eq(eventParticipations.profileId, actor.profileId),
+        ),
+      )
+      .limit(1);
+    participation = row ?? null;
+  }
+
+  try {
+    assertEventAccess(actor, { orgId: event.orgId, status: event.status }, participation, operation);
+    return event;
+  } catch (error) {
+    if (error instanceof ForbiddenError) return undefined;
+    throw error;
+  }
+}
