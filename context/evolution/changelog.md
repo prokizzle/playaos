@@ -3851,3 +3851,9 @@ Successful OAuth verifier checks now use breadcrumbs; absent-verifier warnings s
 
 - Added a server-only vendor payment summary keyed by organization, event and vendor, including paid, pending, overdue and outstanding amounts. Shared vendors remain separate across events; payments without event attribution remain in the annual compatibility view.
 - Added isolated same-year, cross-organization, annual-compatibility and browser-grant coverage. No production migration was applied.
+
+## 2026-11-01 — Supplemental event logistics reports (playa-0i3qp.11.1)
+
+- Added event-scoped RV power, shelter distribution, kitchen dietary alert, and shirt-size projections. Sensitive dietary summaries are restricted to confirmed attendees with arrival dates and privileged server-side access.
+- Preserved annual projections for legacy consumers and added org/event-scoped query helpers plus same-year and cross-organization integration coverage. No production migration was applied.
+- Preserved EpiPen-only participants in the event health alert projection and added negative coverage for pending, not-attending, and unknown-arrival participants.

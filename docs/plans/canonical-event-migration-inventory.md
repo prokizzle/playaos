@@ -30,6 +30,8 @@ The next `.11.1` slice adds `event_daily_headcount`, keyed by organization, even
 
 The event shift coverage projection is keyed by organization and event, includes events with no shifts, and excludes canceled or waitlisted signups from filled capacity. Legacy active-year shift projections remain until their event consumers cut over.
 
+The event logistics report extension adds RV amperage/length totals, shelter type/capacity/occupancy totals, arrival-date dietary alerts for confirmed attendees, and shirt-size counts for confirmed attendees. These projections require explicit organization and event filters; health details are server-only, while the existing annual views remain for legacy consumers until route cutover.
+
 Discovery rules: parse tracked `packages/db/src/schema/*.ts` declarations matching `export const NAME = pgTable/pgView("NAME"...)`; collect annual fields named with `year`. Scan tracked `.ts`, `.tsx`, `.sql` in apps, packages, services, root src, scripts, E2E and Supabase, excluding native generated platform trees, node_modules, dist and embedded docs. Classify `/migrations/` separately. Signals are (1) legacy camp/member/work-weekend tables and active-year/rollover/date-bound helpers, (2) exact `year/campYear/camp_year/acceptedYear/accepted_year` words, (3) exported schema symbols from event-affected domains, and (4) exact operational/provider `eventId/event_id/googleEventId/providerEventId` words. Each row records hit lines; no secrets or source contents are copied. Re-run these source rules at the actual implementation revision before closing the consumer inventory.
 
 ## Table and column mapping
