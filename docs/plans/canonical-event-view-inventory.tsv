@@ -37,13 +37,17 @@ user_payment_breakdown	packages/db/src/schema/views.ts	explicit-event-projection
 user_payment_status	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 member_dues_status	packages/db/src/schema/views.ts	preserve-annual-compatibility; event consumers use event_member_dues_status
 event_member_dues_status	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
-rv_amperage_totals	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
-shelter_type_distribution	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
+rv_amperage_totals	packages/db/src/schema/views.ts	preserve-annual-compatibility; event consumers use event_rv_amperage_totals
+shelter_type_distribution	packages/db/src/schema/views.ts	preserve-annual-compatibility; event consumers use event_shelter_type_distribution
 daily_headcount	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 kitchen_ingredient_needs	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
-kitchen_allergy_alerts	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
+kitchen_allergy_alerts	packages/db/src/schema/views.ts	preserve-annual-compatibility; event consumers use event_kitchen_allergy_alerts
 build_week_headcount	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 strike_crew_headcount	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
-tshirt_size_totals	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
+tshirt_size_totals	packages/db/src/schema/views.ts	preserve-annual-compatibility; event consumers use event_tshirt_size_totals
 shelter_occupancy	packages/db/src/schema/views.ts	preserve-annual-compatibility; event consumers use event_shelter_occupancy
 event_shelter_occupancy	packages/db/src/schema/views.ts	canonical-event-logistics-projection
+event_rv_amperage_totals	packages/db/src/schema/views.ts	canonical-event-rv-power-projection
+event_shelter_type_distribution	packages/db/src/schema/views.ts	canonical-event-shelter-distribution-projection
+event_kitchen_allergy_alerts	packages/db/src/schema/views.ts	canonical-event-attendee-allergy-projection
+event_tshirt_size_totals	packages/db/src/schema/views.ts	canonical-event-shirt-count-projection
