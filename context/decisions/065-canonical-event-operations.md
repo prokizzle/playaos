@@ -35,6 +35,8 @@ The `playa-0i3qp.11.2.1` portal foundation carries an explicit URL `eventId` or 
 
 The `playa-0i3qp.11.1.4` query returns event-linked dues payment lines with org/event-scoped payor and payment metadata. A global payment or refund transaction may span multiple events, so the query reports each selected event's line total and never selects or allocates the root payment amount. Callers using the privileged helper must authorize access to the selected event.
 
+The `playa-0i3qp.11.2.2` admin workspace lists only the authenticated organization's events, requires explicit selection, and renders the selected event's participation/finance summary. Scoped finance administrators see published events; full administrators can see events in any lifecycle state. The selector appears only beside these event-keyed reads; annual pages remain unchanged.
+
 ## Related
 
 - [Composite FK pull ordering](../knowledge/anti-patterns/trusting-pulled-composite-fk-order.md)

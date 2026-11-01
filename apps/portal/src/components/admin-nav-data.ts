@@ -64,6 +64,7 @@ export const adminNavSections: SidebarNavSection[] = [
     items: [
       { href: "/admin/payments", label: "Payments", icon: CreditCard, requiredRoles: ["finance"] },
       { href: "/admin/dues", label: "Dues", icon: Receipt, requiredRoles: ["finance"] },
+      { href: "/admin/events", label: "Events", icon: CalendarDays, requiredRoles: ["finance"] },
       {
         href: "/admin/scholarships",
         label: "Scholarships",

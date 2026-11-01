@@ -1,0 +1,175 @@
+// @vitest-environment jsdom
+import type { ReactNode } from "react";
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { renderServerComponent } from "../../../test/server-component";
+
+const {
+  mockHasAdminRole,
+  mockRequireAdminContext,
+  mockListEvents,
+  mockGetFinanceSummary,
+  mockGetRequestEventContext,
+  mockRedirect,
+} = vi.hoisted(() => ({
+  mockHasAdminRole: vi.fn(),
+  mockRequireAdminContext: vi.fn(),
+  mockListEvents: vi.fn(),
+  mockGetFinanceSummary: vi.fn(),
+  mockGetRequestEventContext: vi.fn(),
+  mockRedirect: vi.fn((path: string) => {
+    throw new Error(`REDIRECT:${path}`);
+  }),
+}));
+
+vi.mock("next/link", () => ({
+  default: ({ children, href, prefetch, ...props }: { children?: ReactNode; href: string; prefetch?: boolean }) => (
+    <a data-prefetch={prefetch === false ? "false" : "true"} href={href} {...props}>
+      {children}
+    </a>
+  ),
+}));
+vi.mock("next/navigation", () => ({ redirect: mockRedirect }));
+vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: mockRequireAdminContext }));
+vi.mock("@playa-os/portal-auth/roles", () => ({ hasAdminRole: mockHasAdminRole }));
+vi.mock("@playa-os/db/queries", () => ({ listEvents: mockListEvents, getEventFinanceSummary: mockGetFinanceSummary }));
+vi.mock("@/lib/request-event-context", () => ({ getRequestEventContext: mockGetRequestEventContext }));
+vi.mock("@playaos/ui-kit", () => ({
+  Button: ({ children, ...props }: { children?: ReactNode; type?: "submit" | "button"; variant?: string }) => (
+    <button {...props}>{children}</button>
+  ),
+  Card: ({ children, title }: { children?: ReactNode; title?: string }) => (
+    <article>
+      <h2>{title}</h2>
+      {children}
+    </article>
+  ),
+  StatCard: ({ label, value }: { label: string; value: string }) => (
+    <div>
+      <span>{label}</span>
+      <strong>{value}</strong>
+    </div>
+  ),
+}));
+
+import AdminEventsPage from "./page";
+
+const event = (id: string, name: string, status = "published") =>
+  ({
+    id,
+    orgId: "org-1",
+    name,
+    slug: id,
+    startDate: "2027-08-01",
+    endDate: "2027-08-08",
+    location: "Nevada",
+    status,
+  }) as never;
+
+describe("admin events workspace", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockHasAdminRole.mockResolvedValue(true);
+    mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "profile-1", role: "admin" });
+    mockListEvents.mockResolvedValue([event("bm-2027", "Burning Man 2027"), event("regional-2027", "Regional 2027")]);
+    mockGetRequestEventContext.mockResolvedValue(undefined);
+    mockGetFinanceSummary.mockResolvedValue({
+      confirmedParticipants: 42,
+      attendingParticipants: 55,
+      duesCollected: "1200.00",
+      duesPaymentCount: 12,
+      budgetRemaining: "400.00",
+      vendorOutstanding: "90.00",
+    });
+  });
+
+  it("requires finance access before loading event data", async () => {
+    mockHasAdminRole.mockResolvedValueOnce(false);
+
+    await expect(AdminEventsPage()).rejects.toThrow("REDIRECT:/admin");
+
+    expect(mockRequireAdminContext).not.toHaveBeenCalled();
+    expect(mockListEvents).not.toHaveBeenCalled();
+  });
+
+  it("requires an explicit choice and offers separate links for same-year events", async () => {
+    const view = await renderServerComponent(AdminEventsPage());
+
+    expect(view.getByText("Choose an event to see its participation and finance.")).toBeTruthy();
+    expect(view.getAllByRole("link", { name: "Open event workspace" })[0]?.getAttribute("href")).toBe(
+      "/admin/events?eventId=bm-2027",
+    );
+    expect(view.getAllByRole("link", { name: "Open event workspace" })[1]?.getAttribute("href")).toBe(
+      "/admin/events?eventId=regional-2027",
+    );
+    expect(view.getAllByRole("link", { name: "Open event workspace" })[0]?.getAttribute("data-prefetch")).toBe("false");
+    expect(mockGetFinanceSummary).not.toHaveBeenCalled();
+  });
+
+  it("loads only the selected org/event summary and permits switching or clearing", async () => {
+    mockGetRequestEventContext.mockResolvedValueOnce(event("regional-2027", "Regional 2027"));
+
+    const view = await renderServerComponent(AdminEventsPage());
+
+    expect(mockGetFinanceSummary).toHaveBeenCalledWith("org-1", "regional-2027");
+    expect(view.getByRole("heading", { name: "Regional 2027" })).toBeTruthy();
+    expect(view.getByText("42")).toBeTruthy();
+    expect(view.getByRole("link", { name: "Clear selection" }).getAttribute("href")).toBe("/admin/events?eventId=");
+    expect(view.getByRole("link", { name: "Clear selection" }).getAttribute("data-prefetch")).toBe("false");
+    expect(view.getByRole("option", { name: "Burning Man 2027 · 2027" })).toBeTruthy();
+    expect(view.getByRole("option", { name: "Regional 2027 · 2027" })).toBeTruthy();
+    expect(mockGetRequestEventContext).toHaveBeenCalledWith(
+      { orgId: "org-1", profileId: "profile-1", role: "admin" },
+      "manage",
+      { allowEvent: expect.any(Function) },
+    );
+  });
+
+  it("revalidates event context on each page render when the selected event changes", async () => {
+    mockGetRequestEventContext
+      .mockResolvedValueOnce(event("bm-2027", "Burning Man 2027"))
+      .mockResolvedValueOnce(event("regional-2027", "Regional 2027"));
+
+    const initialView = await renderServerComponent(AdminEventsPage());
+    initialView.unmount();
+    const view = await renderServerComponent(AdminEventsPage());
+
+    expect(mockGetFinanceSummary).toHaveBeenNthCalledWith(1, "org-1", "bm-2027");
+    expect(mockGetFinanceSummary).toHaveBeenNthCalledWith(2, "org-1", "regional-2027");
+    expect(view.getByRole("heading", { name: "Regional 2027" })).toBeTruthy();
+  });
+
+  it("limits scoped finance admins to published event choices and read access", async () => {
+    mockRequireAdminContext.mockResolvedValueOnce({ orgId: "org-1", profileId: "profile-1", role: "member" });
+    mockListEvents.mockResolvedValueOnce([
+      event("published", "Published Regional"),
+      event("draft", "Draft Regional", "draft"),
+    ]);
+
+    const view = await renderServerComponent(AdminEventsPage());
+
+    expect(view.getByRole("link", { name: "Open event workspace" }).getAttribute("href")).toBe(
+      "/admin/events?eventId=published",
+    );
+    expect(view.queryByText("Draft Regional")).toBeNull();
+    expect(mockGetRequestEventContext).toHaveBeenCalledWith(
+      { orgId: "org-1", profileId: "profile-1", role: "member" },
+      "read_description",
+      { allowEvent: expect.any(Function) },
+    );
+  });
+
+  it("does not read finance for an archived event returned by a scoped selection", async () => {
+    mockRequireAdminContext.mockResolvedValueOnce({ orgId: "org-1", profileId: "profile-1", role: "member" });
+    mockGetRequestEventContext.mockImplementationOnce(async (_actor, _operation, options) => {
+      const archivedEvent = event("archived", "Archived Regional", "archived");
+      return options.allowEvent(archivedEvent) ? archivedEvent : undefined;
+    });
+
+    const view = await renderServerComponent(AdminEventsPage());
+
+    expect(view.getByText("Choose an event to see its participation and finance.")).toBeTruthy();
+    expect(mockGetFinanceSummary).not.toHaveBeenCalled();
+  });
+});

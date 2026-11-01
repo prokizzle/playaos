@@ -22,6 +22,7 @@ A calendar year does not identify an activity. Making organizers create another 
 - Festival-specific capabilities are optional per event and do not impose playa questions on a general nonprofit.
 - Historical financial, signed-document and event-preparation completion evidence survives profile deletion without fabricated records; deleted audit actors may be cleared while the completion remains.
 - A fictional demonstration uses the same working event behavior as camps, with repeatable setup/reset and no external side effects.
+- Organizers can explicitly choose an organization's event in an event workspace and see that event's participation and finance without mixing same-year festivals.
 
 ## Implementation boundary
 
@@ -62,6 +63,6 @@ Event organizers can read a single finance rollup for one selected event, combin
 
 - **Created**: 2026-10-28 (Phase: Intent)
 - **Status**: Active intent; schema expansion, deterministic backfill runners, event requirement snapshots and a rollback-only local preflight/recovery rehearsal are implemented in source. Finance and logistics reconciliations keep collisions unresolved until corrected, preserve deterministic source provenance, and process logistics rows in bounded keyset pages with organization-validated actors. Production-data preflight, consumer cutover, event UI and repeatable hosted demo remain pending.
-- **Note**: This describes the approved target, not currently deployed capabilities. Beads `playa-0i3qp` tracks delivery.
+- **Note**: This describes the approved target and staged delivery. Initial admin event context and an event-specific participation/finance workspace are implemented in current event slices; legacy annual workflows, broad consumer cutover and the repeatable hosted demo remain pending. Beads `playa-0i3qp` tracks delivery.
 
 Event budget reports keep estimates, actuals and remaining balances separate for each selected event, including two festivals in the same year. Existing annual budgets without an event remain available through annual reports, and an event with no budget entries reports zero totals. Vendor liabilities are also summarized per event, so payments to the same shared vendor do not combine across regional and annual festivals.
