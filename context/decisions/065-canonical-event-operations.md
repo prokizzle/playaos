@@ -27,6 +27,8 @@ Event shift schedules are available through `event_shift_details`, filtered by e
 
 Event shift eligibility pools use only confirmed attending participants and each participation's arrival/departure dates; later organization-role or account-status changes do not erase that event attendance. Per-user eligibility also retains the camp-only build-crew setup flag; nonprofit attendees without camp details do not receive it. Event gap reports count non-canceled, non-waitlisted signups attached to shifts in the selected event, including legacy signups whose nullable event ID has not been backfilled, include both endpoint days in attendance duration and remain separate from same-year events. Eligibility readers require a selected shift or participant so they do not load the full attendee-by-shift matrix. All three views are service-role-only; their privileged helpers filter organization and event and require organizer authorization.
 
+`getEventFinanceSummary(orgId, eventId)` composes the event dues, budget totals, vendor-payment and participation projections. Its four reads are constrained by both organization and event; it does not infer the event from a year. The privileged helper requires its caller to authorize an org admin. The annual finance summary remains unchanged for compatibility while event consumers are cut over.
+
 Member-level event finance reads use a separate `event_member_dues_status` projection and require both `org_id` and the selected `event_id`. Payment `year` remains reporting metadata and does not select event receipts. The legacy `member_dues_status` remains an annual compatibility view until its portal consumers cut over. The event finance projection is server-only; browser roles receive no SELECT grant.
 
 ## Related

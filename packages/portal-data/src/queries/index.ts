@@ -8,6 +8,7 @@ export {
   getApplicationById,
   getApplicationByUserId,
   getEventById,
+  getEventFinanceSummary,
   getFeeAssignment,
   // payments
   getPaymentById,
