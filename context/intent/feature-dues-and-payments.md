@@ -77,6 +77,18 @@ payment history. Failed balance or history reads remain unavailable, and payment
 launch uses the acting member's configured destination without activation. See
 [BRC member intent](../../apps/brc-pickleball-club/context/intent/feature-member-portal.md).
 
+## Canonical event finance reads
+
+`event_member_dues_status` and `listEventMemberDuesStatus(orgId, eventId)` provide
+member-level paid status, event participation, attendance intent, RV shelter
+details, and donation totals for one explicitly selected event. Payment `year`
+is reporting metadata only; receipts belong to the event on the payment line.
+This follows the [canonical event operations decision](../decisions/065-canonical-event-operations.md).
+The legacy `member_dues_status` projection and `listMemberDuesStatus` remain
+annual compatibility surfaces until their consumers are cut over. The event
+view is a server-side finance read and grants no `anon` or `authenticated`
+SELECT access.
+
 
 Application, payment configuration, webhook and database failures remain visible to operators. Third-party issue triage preserves escalation detection and does not weaken application error reporting.
 

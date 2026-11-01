@@ -7,6 +7,7 @@ import {
   duesPayments,
   duesSummary,
   eventDuesSummary,
+  eventMemberDuesStatus,
   feeAssignments,
   memberDuesStatus,
   payments,
@@ -327,6 +328,15 @@ export async function listMemberDuesStatus(orgId: string, filters: { year?: numb
     .from(memberDuesStatus)
     .where(and(...conditions))
     .orderBy(asc(memberDuesStatus.name));
+}
+
+/** Per-member finance and attendance for one explicitly selected canonical event. */
+export async function listEventMemberDuesStatus(orgId: string, eventId: string) {
+  return dbAdmin
+    .select()
+    .from(eventMemberDuesStatus)
+    .where(and(eq(eventMemberDuesStatus.orgId, orgId), eq(eventMemberDuesStatus.eventId, eventId)))
+    .orderBy(asc(eventMemberDuesStatus.name));
 }
 
 /**
