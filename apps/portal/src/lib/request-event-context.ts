@@ -8,8 +8,18 @@ import {
   resolveEventContextSelection,
 } from "@playa-os/portal-auth";
 
+type ResolvedEvent = NonNullable<Awaited<ReturnType<typeof resolveEventContextSelection>>>;
+
+interface RequestEventContextOptions {
+  allowEvent?: (event: ResolvedEvent) => boolean;
+}
+
 /** Read and revalidate the event navigation preference forwarded by portal middleware. */
-export async function getRequestEventContext(actor: EventAccessActor, operation: EventAccessOperation) {
+export async function getRequestEventContext(
+  actor: EventAccessActor,
+  operation: EventAccessOperation,
+  options: RequestEventContextOptions = {},
+) {
   const requestHeaders = await headers();
   const eventId = requestHeaders.get("x-playaos-event-id");
   if (!eventId) return undefined;
@@ -17,6 +27,7 @@ export async function getRequestEventContext(actor: EventAccessActor, operation:
   const source = requestHeaders.get("x-playaos-event-context-source");
   const contextSource: EventContextSource = source === "preference" ? "preference" : "url";
   const event = await resolveEventContextSelection(actor, { eventId, source: contextSource }, operation);
-  if (!event && contextSource === "url") notFound();
-  return event;
+  const selectedEvent = event && (!options.allowEvent || options.allowEvent(event)) ? event : undefined;
+  if (!selectedEvent && contextSource === "url") notFound();
+  return selectedEvent;
 }

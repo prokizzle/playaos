@@ -50,6 +50,32 @@ describe("getRequestEventContext", () => {
     expect(mockNotFound).not.toHaveBeenCalled();
   });
 
+  it("rejects an explicit event excluded by the caller's visibility policy", async () => {
+    const archivedEvent = { id: "archived-event", orgId: "org-1", status: "archived" };
+    mockHeaders.mockResolvedValueOnce(
+      new Headers({ "x-playaos-event-id": "archived-event", "x-playaos-event-context-source": "url" }),
+    );
+    mockResolveEventContextSelection.mockResolvedValueOnce(archivedEvent);
+
+    await expect(
+      getRequestEventContext(actor, "read_description", { allowEvent: (event) => event.status === "published" }),
+    ).rejects.toThrow("not-found");
+    expect(mockNotFound).toHaveBeenCalledOnce();
+  });
+
+  it("ignores a remembered event excluded by the caller's visibility policy", async () => {
+    const archivedEvent = { id: "archived-event", orgId: "org-1", status: "archived" };
+    mockHeaders.mockResolvedValueOnce(
+      new Headers({ "x-playaos-event-id": "archived-event", "x-playaos-event-context-source": "preference" }),
+    );
+    mockResolveEventContextSelection.mockResolvedValueOnce(archivedEvent);
+
+    await expect(
+      getRequestEventContext(actor, "read_description", { allowEvent: (event) => event.status === "published" }),
+    ).resolves.toBeUndefined();
+    expect(mockNotFound).not.toHaveBeenCalled();
+  });
+
   it("returns an accessible event after current actor validation", async () => {
     const event = { id: "event-1", orgId: "org-1", status: "published" };
     mockHeaders.mockResolvedValueOnce(
