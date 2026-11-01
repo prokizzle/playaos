@@ -57,7 +57,7 @@ REST API, background queues, the UI kit, and assistant access to official Burnin
 
 ## Planned expansion
 
-[Event operations](feature-event-operations.md) is the approved schema-first direction for enduring camps at multiple festivals and general nonprofit events. It is not deployed yet; current annual workflows remain until their backfill and consumer cutover.
+[Event operations](feature-event-operations.md) is the approved schema-first direction for enduring camps at multiple festivals and general nonprofit events. The initial admin event context and participation/finance workspace are now in staged delivery; current annual workflows remain until their backfill and consumer cutover, and the repeatable hosted demo is still pending.
 
 ## Related
 

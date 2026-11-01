@@ -5,6 +5,12 @@
 - Middleware replaces malformed event IDs with a UUID-shaped miss before forwarding headers, avoiding ByteString exceptions; malformed IDs are not persisted as navigation preferences.
 - Scoped admins receive event description access rather than event lifecycle management. Event-aware page/action entry points revalidate context because shared layouts do not rerender for soft query navigation.
 - No schema or production data changed. The event navigation preference remains an HttpOnly cookie, while canonical event identity stays relational.
+
+## 2026-11-01 — Selected-event admin workspace (playa-0i3qp.11.2.2)
+
+- Added an Events workspace that requires an explicit organization-owned event selection and shows the selected event's participation and finance rollups.
+- Added event switching and preference clearing beside those event-specific reads; annual routes remain unchanged. Scoped finance admins can select published events, while full admins can select any lifecycle state.
+- Revalidates event context in the event page because shared layouts do not rerender for soft query navigation. Middleware now forwards malformed IDs as UUID-shaped misses instead of throwing on unsafe header values.
 - See [event operations intent](../intent/feature-event-operations.md), [canonical event decision](../decisions/065-canonical-event-operations.md), and [ADR-128](../../docs/decisions/128-canonical-organization-events-and-participation.md).
 
 ## 2026-11-01 — Event finance rollup (playa-0i3qp.11.1.3)
