@@ -35,7 +35,8 @@ event_participation_summary	packages/db/src/schema/views.ts	explicit-event-proje
 event_daily_headcount	packages/db/src/schema/views.ts	canonical-event-attendance-projection
 event_kitchen_ingredient_needs	packages/db/src/schema/views.ts	canonical-event-logistics-projection
 event_shift_coverage_summary	packages/db/src/schema/views.ts	canonical-event-shift-coverage-projection
-liability_alerts	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
+liability_alerts	packages/db/src/schema/views.ts	preserve-annual-compatibility; event consumers use event_liability_alerts
+event_liability_alerts	packages/db/src/schema/views.ts	canonical-event-arrival-liability-projection
 member_current_year	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 shift_gap_members	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 ticket_gaps	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent

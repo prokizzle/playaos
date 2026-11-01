@@ -63,6 +63,7 @@ export REQUIRE_EVENT_QUERY_TESTS=1
 export REQUIRE_EVENT_PARTICIPATION_SUMMARY_TESTS=1
 export REQUIRE_EVENT_DAILY_HEADCOUNT_TESTS=1
 export REQUIRE_EVENT_LOGISTICS_REPORT_TESTS=1
+export REQUIRE_EVENT_LIABILITY_ALERT_TESTS=1
 export REQUIRE_EVENT_TASK_REPORT_TESTS=1
 
 if ! docker info >/dev/null 2>&1; then
@@ -110,6 +111,7 @@ pnpm --filter @playa-os/db exec vitest run \
   src/__tests__/event-participation-summary.integration.test.ts \
   src/__tests__/event-daily-headcount.integration.test.ts \
   src/__tests__/event-logistics-reports.integration.test.ts \
+  src/__tests__/event-liability-alerts.integration.test.ts \
   src/__tests__/event-task-reports.integration.test.ts \
   src/__tests__/event-finances-backfill.integration.test.ts \
   src/__tests__/event-requirements.integration.test.ts \
