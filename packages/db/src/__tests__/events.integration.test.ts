@@ -1324,6 +1324,64 @@ describe.skipIf(!required)("canonical events in PostgreSQL", () => {
     });
   });
 
+  it("keeps event shift details separate from annual compatibility views", async () => {
+    await fixture(async (tx) => {
+      await tx`INSERT INTO event_participations (org_id, event_id, profile_id, status, attendance_response) VALUES
+        (${ids.orgA}, ${ids.main}, ${ids.memberA}, 'confirmed', 'attending'),
+        (${ids.orgA}, ${ids.main}, ${ids.adminA}, 'confirmed', 'attending'),
+        (${ids.orgA}, ${ids.regional}, ${ids.adminA}, 'confirmed', 'attending')`;
+      const { mainShiftId, regionalShiftId } = await seedShiftRows(tx);
+      const legacyShiftId = randomUUID();
+      const [shiftType] = await tx`SELECT shift_type_id FROM shifts WHERE id = ${mainShiftId}`;
+      await tx`INSERT INTO shifts (id, org_id, shift_type_id, shift_date, year)
+        VALUES (${legacyShiftId}, ${ids.orgA}, ${shiftType.shift_type_id}, '2027-05-01', 2027)`;
+      await tx`INSERT INTO member_camp_years
+        (user_id, org_id, year, arrival_date, departure_date, attendance_response)
+        VALUES (${ids.memberA}, ${ids.orgA}, 2027, '2027-01-01', '2027-12-31', 'attending')`;
+      await tx`INSERT INTO shift_signups (org_id, event_id, shift_id, user_id, status)
+        VALUES (${ids.orgA}, ${ids.main}, ${mainShiftId}, ${ids.memberA}, 'signed_up')`;
+      await tx`INSERT INTO shift_signups (org_id, event_id, shift_id, user_id, status, waitlisted_at)
+        VALUES (${ids.orgA}, ${ids.main}, ${mainShiftId}, ${ids.adminA}, 'signed_up', now())`;
+
+      const eventRows = await tx`SELECT event_id, id, current_signups::int, available_slots::int
+        FROM event_shift_details WHERE org_id = ${ids.orgA} ORDER BY event_id`;
+      const eventRowsById = Object.fromEntries(eventRows.map((row) => [row.event_id, row]));
+      expect(eventRowsById).toEqual({
+        [ids.main]: { event_id: ids.main, id: mainShiftId, current_signups: 1, available_slots: 5 },
+        [ids.regional]: { event_id: ids.regional, id: regionalShiftId, current_signups: 0, available_slots: 6 },
+      });
+
+      expect(
+        await tx`SELECT id FROM shift_details WHERE id IN (${mainShiftId}, ${regionalShiftId}, ${legacyShiftId})`,
+      ).toEqual([{ id: legacyShiftId }]);
+      expect(
+        await tx`SELECT shift_id FROM shift_eligibility_pool
+        WHERE shift_id IN (${mainShiftId}, ${regionalShiftId}, ${legacyShiftId})`,
+      ).toEqual([{ shift_id: legacyShiftId }]);
+      expect(
+        await tx`SELECT shift_id FROM user_shift_eligibility
+        WHERE shift_id IN (${mainShiftId}, ${regionalShiftId}, ${legacyShiftId})`,
+      ).toEqual([{ shift_id: legacyShiftId }]);
+      expect(await tx`SELECT user_id, shift_count::int FROM shift_gap_members WHERE user_id = ${ids.memberA}`).toEqual([
+        { user_id: ids.memberA, shift_count: 0 },
+      ]);
+
+      const invokerViews = await tx`
+        SELECT count(*)::int AS count
+        FROM pg_class
+        WHERE relnamespace = 'public'::regnamespace
+          AND relname = ANY(ARRAY['shift_eligibility_pool', 'shift_gap_members'])
+          AND 'security_invoker=true' = ANY(reloptions)`;
+      expect(invokerViews).toEqual([{ count: 2 }]);
+
+      const browserGrants = await tx`SELECT
+        has_table_privilege('anon', 'public.event_shift_details', 'SELECT') AS anon_select,
+        has_table_privilege('authenticated', 'public.event_shift_details', 'SELECT') AS authenticated_select,
+        has_table_privilege('rls_client', 'public.event_shift_details', 'SELECT') AS rls_client_select`;
+      expect(browserGrants).toEqual([{ anon_select: false, authenticated_select: false, rls_client_select: false }]);
+    });
+  });
+
   it("scopes event budgets and vendor obligations to their event and organization", async () => {
     await fixture(async (tx) => {
       const vendorId = randomUUID();

@@ -297,7 +297,7 @@ export const shiftDetails = pgView("shift_details", {
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   availableSlots: bigint("available_slots", { mode: "number" }),
 }).as(
-  sql`SELECT s.id, s.shift_date, s.start_time, s.end_time, s.max_slots, s.notes, s.year, st.id AS shift_type_id, st.name AS shift_type_name, st.description AS shift_type_description, st.duration_hours, count(ss.id) FILTER (WHERE ss.status <> 'cancelled'::text) AS current_signups, s.max_slots - count(ss.id) FILTER (WHERE ss.status <> 'cancelled'::text) AS available_slots FROM shifts s JOIN shift_types st ON s.shift_type_id = st.id LEFT JOIN shift_signups ss ON s.id = ss.shift_id GROUP BY s.id, st.id`,
+  sql`SELECT s.id, s.shift_date, s.start_time, s.end_time, s.max_slots, s.notes, s.year, st.id AS shift_type_id, st.name AS shift_type_name, st.description AS shift_type_description, st.duration_hours, count(ss.id) FILTER (WHERE ss.status <> 'cancelled'::text) AS current_signups, s.max_slots - count(ss.id) FILTER (WHERE ss.status <> 'cancelled'::text) AS available_slots FROM shifts s JOIN shift_types st ON st.org_id = s.org_id AND st.id = s.shift_type_id LEFT JOIN shift_signups ss ON ss.org_id = s.org_id AND ss.shift_id = s.id WHERE s.event_id IS NULL GROUP BY s.id, st.id`,
 );
 
 export const shiftEligibilityPool = pgView("shift_eligibility_pool", {
@@ -307,9 +307,11 @@ export const shiftEligibilityPool = pgView("shift_eligibility_pool", {
   profileId: uuid("profile_id"),
   memberName: text("member_name"),
   isEligible: boolean("is_eligible"),
-}).as(
-  sql`SELECT s.id AS shift_id, s.shift_date, st.name AS shift_type, p.id AS profile_id, p.name AS member_name, CASE WHEN cy.arrival_date IS NULL OR cy.departure_date IS NULL THEN false WHEN s.shift_date >= cy.arrival_date AND s.shift_date <= cy.departure_date THEN true ELSE false END AS is_eligible FROM profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.org_id = p.org_id JOIN camp_years active_cy ON active_cy.org_id = p.org_id AND active_cy.status = 'active'::text AND cy.year = active_cy.year JOIN shifts s ON s.org_id = p.org_id AND s.year = active_cy.year JOIN shift_types st ON st.id = s.shift_type_id AND st.org_id = s.org_id WHERE p.role = ANY (ARRAY['member'::text, 'admin'::text]) ORDER BY s.shift_date, st.name, p.name`,
-);
+})
+  .with({ securityInvoker: true })
+  .as(
+    sql`SELECT s.id AS shift_id, s.shift_date, st.name AS shift_type, p.id AS profile_id, p.name AS member_name, CASE WHEN cy.arrival_date IS NULL OR cy.departure_date IS NULL THEN false WHEN s.shift_date >= cy.arrival_date AND s.shift_date <= cy.departure_date THEN true ELSE false END AS is_eligible FROM profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.org_id = p.org_id JOIN camp_years active_cy ON active_cy.org_id = p.org_id AND active_cy.status = 'active'::text AND cy.year = active_cy.year JOIN shifts s ON s.org_id = p.org_id AND s.year = active_cy.year AND s.event_id IS NULL JOIN shift_types st ON st.id = s.shift_type_id AND st.org_id = s.org_id WHERE p.role = ANY (ARRAY['member'::text, 'admin'::text]) ORDER BY s.shift_date, st.name, p.name`,
+  );
 
 export const taskTree = pgView("task_tree", {
   id: uuid(),
@@ -377,7 +379,7 @@ export const userShiftEligibility = pgView("user_shift_eligibility", {
   isEligible: boolean("is_eligible"),
   isBuildWeekShift: boolean("is_build_week_shift"),
 }).as(
-  sql`SELECT p.id AS user_id, s.id AS shift_id, s.shift_date, CASE WHEN cy.arrival_date IS NULL OR cy.departure_date IS NULL THEN false WHEN s.shift_date >= cy.arrival_date AND s.shift_date <= cy.departure_date THEN true ELSE false END AS is_eligible, CASE WHEN cy.is_build_week = true AND s.shift_date < eb.event_start THEN true ELSE false END AS is_build_week_shift FROM profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.org_id = p.org_id JOIN camp_years active_cy ON active_cy.org_id = p.org_id AND active_cy.status = 'active'::text AND cy.year = active_cy.year CROSS JOIN LATERAL org_event_bounds(p.org_id, active_cy.year) eb JOIN shifts s ON s.org_id = p.org_id AND s.year = active_cy.year WHERE p.status = 'active'::text`,
+  sql`SELECT p.id AS user_id, s.id AS shift_id, s.shift_date, CASE WHEN cy.arrival_date IS NULL OR cy.departure_date IS NULL THEN false WHEN s.shift_date >= cy.arrival_date AND s.shift_date <= cy.departure_date THEN true ELSE false END AS is_eligible, CASE WHEN cy.is_build_week = true AND s.shift_date < eb.event_start THEN true ELSE false END AS is_build_week_shift FROM profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.org_id = p.org_id JOIN camp_years active_cy ON active_cy.org_id = p.org_id AND active_cy.status = 'active'::text AND cy.year = active_cy.year CROSS JOIN LATERAL org_event_bounds(p.org_id, active_cy.year) eb JOIN shifts s ON s.org_id = p.org_id AND s.year = active_cy.year AND s.event_id IS NULL WHERE p.status = 'active'::text`,
 );
 
 export const vendorPaymentSummary = pgView("vendor_payment_summary", {
@@ -646,9 +648,11 @@ export const shiftGapMembers = pgView("shift_gap_members", {
   daysAttending: integer("days_attending"),
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   shiftCount: bigint("shift_count", { mode: "number" }),
-}).as(
-  sql`SELECT p.id AS user_id, p.name, p.email, p.phone, cy.arrival_date, cy.departure_date, cy.departure_date - cy.arrival_date AS days_attending, sc.shift_count FROM profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.org_id = p.org_id JOIN camp_years active_cy ON active_cy.org_id = p.org_id AND active_cy.status = 'active'::text AND cy.year = active_cy.year CROSS JOIN LATERAL ( SELECT count(*) AS shift_count FROM shift_signups ss JOIN shifts sh ON sh.id = ss.shift_id AND sh.org_id = p.org_id AND sh.year = active_cy.year WHERE ss.user_id = p.id AND ss.org_id = p.org_id AND ss.canceled_at IS NULL) sc WHERE (p.role = ANY (ARRAY['member'::text, 'admin'::text])) AND p.status = 'active'::text AND cy.arrival_date IS NOT NULL AND cy.departure_date IS NOT NULL AND sc.shift_count = 0 ORDER BY p.name`,
-);
+})
+  .with({ securityInvoker: true })
+  .as(
+    sql`SELECT p.id AS user_id, p.name, p.email, p.phone, cy.arrival_date, cy.departure_date, cy.departure_date - cy.arrival_date AS days_attending, sc.shift_count FROM profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.org_id = p.org_id JOIN camp_years active_cy ON active_cy.org_id = p.org_id AND active_cy.status = 'active'::text AND cy.year = active_cy.year CROSS JOIN LATERAL ( SELECT count(*) AS shift_count FROM shift_signups ss JOIN shifts sh ON sh.id = ss.shift_id AND sh.org_id = p.org_id AND sh.year = active_cy.year AND sh.event_id IS NULL WHERE ss.user_id = p.id AND ss.org_id = p.org_id AND ss.event_id IS NULL AND ss.canceled_at IS NULL) sc WHERE (p.role = ANY (ARRAY['member'::text, 'admin'::text])) AND p.status = 'active'::text AND cy.arrival_date IS NOT NULL AND cy.departure_date IS NOT NULL AND sc.shift_count = 0 ORDER BY p.name`,
+  );
 
 export const ticketGaps = pgView("ticket_gaps", {
   userId: uuid("user_id"),
@@ -1105,6 +1109,44 @@ export const eventShiftCoverageSummary = pgView("event_shift_coverage_summary", 
     FROM public.events e
     LEFT JOIN shift_occupancy o ON o.org_id = e.org_id AND o.event_id = e.id
     GROUP BY e.org_id, e.id`,
+  );
+
+/** Shift details for one explicitly selected event; organizer access is provided through server-side readers. */
+export const eventShiftDetails = pgView("event_shift_details", {
+  orgId: uuid("org_id").notNull(),
+  eventId: uuid("event_id").notNull(),
+  id: uuid().notNull(),
+  shiftDate: date("shift_date").notNull(),
+  startTime: time("start_time"),
+  endTime: time("end_time"),
+  maxSlots: integer("max_slots"),
+  requiredWorkers: integer("required_workers").notNull(),
+  notes: text(),
+  year: integer().notNull(),
+  isPublished: boolean("is_published"),
+  shiftTypeId: uuid("shift_type_id").notNull(),
+  shiftTypeName: text("shift_type_name").notNull(),
+  shiftTypeDescription: text("shift_type_description"),
+  durationHours: numeric("duration_hours", { precision: 4, scale: 2 }),
+  currentSignups: bigint("current_signups", { mode: "number" }).notNull(),
+  availableSlots: bigint("available_slots", { mode: "number" }),
+})
+  .with({ securityInvoker: true })
+  .as(
+    sql`SELECT s.org_id, s.event_id, s.id, s.shift_date, s.start_time, s.end_time, s.max_slots,
+      s.required_workers, s.notes, s.year, s.is_published, st.id AS shift_type_id, st.name AS shift_type_name,
+      st.description AS shift_type_description, st.duration_hours,
+      count(ss.id) FILTER (WHERE ss.canceled_at IS NULL AND ss.waitlisted_at IS NULL) AS current_signups,
+      CASE WHEN s.max_slots IS NULL THEN NULL::bigint
+        ELSE greatest(s.max_slots - count(ss.id) FILTER (WHERE ss.canceled_at IS NULL AND ss.waitlisted_at IS NULL), 0)
+      END AS available_slots
+    FROM public.shifts s
+    JOIN public.events e ON e.org_id = s.org_id AND e.id = s.event_id
+    JOIN public.shift_types st ON st.org_id = s.org_id AND st.id = s.shift_type_id
+    LEFT JOIN public.shift_signups ss
+      ON ss.org_id = s.org_id AND ss.event_id = s.event_id AND ss.shift_id = s.id
+    WHERE s.event_id IS NOT NULL
+    GROUP BY s.org_id, s.event_id, s.id, st.id`,
   );
 
 /** Event-scoped task board grouped by its own earliest task date, never the current calendar year. */

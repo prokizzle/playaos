@@ -15,15 +15,15 @@ event_mob_required_tasks	packages/db/src/schema/views.ts	canonical-event-task-co
 overdue_tasks	packages/db/src/schema/views.ts	preserve-legacy-null-event-year-report; event consumers use event_overdue_tasks
 event_overdue_tasks	packages/db/src/schema/views.ts	canonical-event-overdue-task-projection
 sap_summary	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
-shift_details	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
-shift_eligibility_pool	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
+shift_details	packages/db/src/schema/views.ts	canonical event schedule projection in event_shift_details; annual compatibility view includes null-event shifts only
+shift_eligibility_pool	packages/db/src/schema/views.ts	annual compatibility view includes null-event shifts only; event eligibility consumer remains pending
 task_tree	packages/db/src/schema/views.ts	preserve-null-event-task-hierarchy; event consumers use event_task_tree
 event_task_tree	packages/db/src/schema/views.ts	canonical-event-task-hierarchy-projection
 tasks_by_phase	packages/db/src/schema/views.ts	preserve-null-event-task-counters; event consumers use event_tasks_by_phase
 event_tasks_by_phase	packages/db/src/schema/views.ts	canonical-event-task-phase-projection
 tasks_by_team	packages/db/src/schema/views.ts	preserve-null-event-task-counters; event consumers use event_tasks_by_team
 event_tasks_by_team	packages/db/src/schema/views.ts	canonical-event-task-team-projection
-user_shift_eligibility	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
+user_shift_eligibility	packages/db/src/schema/views.ts	annual compatibility view includes null-event shifts only; event eligibility consumer remains pending
 vendor_payment_summary	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 container_manifest	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 inventory_by_location	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
@@ -38,7 +38,7 @@ event_shift_coverage_summary	packages/db/src/schema/views.ts	canonical-event-shi
 liability_alerts	packages/db/src/schema/views.ts	preserve-annual-compatibility; event consumers use event_liability_alerts
 event_liability_alerts	packages/db/src/schema/views.ts	canonical-event-arrival-liability-projection
 member_current_year	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
-shift_gap_members	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
+shift_gap_members	packages/db/src/schema/views.ts	annual compatibility view counts null-event shifts only; event gap consumer remains pending
 ticket_gaps	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 user_payment_breakdown	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 user_payment_status	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent

@@ -39,6 +39,8 @@ Event kitchen quantities use only the selected event's projected attendance for 
 
 Additional organizer reports keep RV power demand, shelter type and capacity, dietary and EpiPen alerts, shirt-size totals, and arrival liability alerts tied to an explicitly selected event. Health alerts are restricted to confirmed attendees with arrival dates and are server-only; liability alerts use the selected event's timezone and include confirmed attending participants arriving within two event-local days who lack a signature on an active, published required document or waiver assigned to that event. Signed-document evidence from another event does not satisfy the selected event's requirement; anonymous signatures linked to an application count only when that application belongs to the same organization, event and participant. Shirt sizes remain reusable profile attributes, while each count includes only confirmed attendees for the selected event. Existing annual projections remain available until their consumers cut over.
 
+Organizer shift schedules also have an event-keyed read path. It keeps same-year festival shifts separate and leaves annual compatibility views scoped to shifts without an event. The portal still needs to select the event before using this report path.
+
 ## Related
 
 - [Project intent](project-intent.md)

@@ -14,9 +14,10 @@ import {
   eventShelterOccupancy,
   eventShelterTypeDistribution,
   eventShiftCoverageSummary,
+  eventShiftDetails,
   eventTasksByPhase,
   eventTasksByTeam,
-  eventTaskTree,
+  type eventTaskTree,
   eventTshirtSizeTotals,
 } from "../schema/schema";
 
@@ -62,6 +63,15 @@ export async function getEventShiftCoverageSummary(orgId: string, eventId: strin
     .limit(1);
 
   return summary;
+}
+
+/** Read the date-ordered shift schedule for one selected event; callers must authorize an org admin because dbAdmin bypasses RLS. */
+export async function getEventShiftDetails(orgId: string, eventId: string) {
+  return dbAdmin
+    .select()
+    .from(eventShiftDetails)
+    .where(and(eq(eventShiftDetails.orgId, orgId), eq(eventShiftDetails.eventId, eventId)))
+    .orderBy(asc(eventShiftDetails.shiftDate), asc(eventShiftDetails.startTime));
 }
 
 /**
