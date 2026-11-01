@@ -24,6 +24,7 @@ dues_summary	packages/db/src/schema/views.ts	explicit-event-projection-or-event-
 event_dues_summary	packages/db/src/schema/views.ts	canonical-event-finance-projection
 event_participation_summary	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 event_daily_headcount	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
+event_shift_coverage_summary	packages/db/src/schema/views.ts	canonical-event-shift-coverage-projection
 liability_alerts	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 member_current_year	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 shift_gap_members	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent

@@ -2959,6 +2959,16 @@
       "realtime_published": false,
       "policies": [
         {
+          "name": "shifts_select_admin",
+          "cmd": "SELECT",
+          "permissive": "PERMISSIVE",
+          "roles": [
+            "authenticated"
+          ],
+          "using": "current_is_org_admin(org_id)",
+          "with_check": null
+        },
+        {
           "name": "shifts_select_org",
           "cmd": "SELECT",
           "permissive": "PERMISSIVE",
