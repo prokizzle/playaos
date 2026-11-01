@@ -35,6 +35,7 @@ legible and reduces the resentment that builds when the same few people carry th
 - [ ] Members can browse and sign up for available shifts
 - [ ] Members can see the commitments they have made
 - [ ] Administrators can see coverage gaps before the event
+- [ ] For a selected event, administrators can review attendee-by-attendee shift eligibility and people without an active shift assignment, using dates from that event participation.
 - [ ] Attendance can be checked in during the event
 - [ ] Meetings can be scheduled with member RSVPs
 - [ ] Shift types can be linked to a camp-defined service

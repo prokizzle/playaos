@@ -44,10 +44,13 @@ import {
   eventShelterTypeDistribution,
   eventShiftCoverageSummary,
   eventShiftDetails,
+  eventShiftEligibilityPool,
+  eventShiftGapMembers,
   eventTasksByPhase,
   eventTasksByTeam,
   eventTaskTree,
   eventTshirtSizeTotals,
+  eventUserShiftEligibility,
 } from "../schema/views";
 import {
   getEventBuildWeekTasksByDay,
@@ -59,13 +62,20 @@ import {
   getEventShelterTypeDistribution,
   getEventShiftCoverageSummary,
   getEventShiftDetails,
+  getEventShiftEligibilityPool,
+  getEventShiftGapMembers,
   getEventTasksByPhase,
   getEventTasksByTeam,
   getEventTaskTree,
   getEventTshirtSizeTotals,
+  getEventUserShiftEligibility,
 } from "./event-reports";
 
-async function expectEventScope(runQuery: (orgId: string, eventId: string) => Promise<unknown>, viewName: string) {
+async function expectEventScope(
+  runQuery: (orgId: string, eventId: string) => Promise<unknown>,
+  viewName: string,
+  expectedParams = ["org-1", "event-1"],
+) {
   testDb.clearWhere();
   await runQuery("org-1", "event-1");
   if (viewName === "get_event_task_tree") {
@@ -73,7 +83,7 @@ async function expectEventScope(runQuery: (orgId: string, eventId: string) => Pr
     if (!statement) throw new Error("Expected parameterized event task tree query");
     const query = new PgDialect().sqlToQuery(statement);
     expect(query.sql).toContain("public.get_event_task_tree");
-    expect(query.params).toEqual(["org-1", "event-1"]);
+    expect(query.params).toEqual(expectedParams);
     return;
   }
   const condition = testDb.getWhere();
@@ -81,7 +91,7 @@ async function expectEventScope(runQuery: (orgId: string, eventId: string) => Pr
   const query = new PgDialect().sqlToQuery(condition);
   expect(query.sql).toContain(`"${viewName}"."org_id"`);
   expect(query.sql).toContain(`"${viewName}"."event_id"`);
-  expect(query.params).toEqual(["org-1", "event-1"]);
+  expect(query.params).toEqual(expectedParams);
 }
 
 describe("event report queries", () => {
@@ -103,6 +113,7 @@ describe("event report queries", () => {
 
   it.each([
     ["event_shift_details", getEventShiftDetails],
+    ["event_shift_gap_members", getEventShiftGapMembers],
     ["event_rv_amperage_totals", getEventRvAmperageTotals],
     ["event_shelter_type_distribution", getEventShelterTypeDistribution],
     ["event_kitchen_allergy_alerts", getEventKitchenAllergyAlerts],
@@ -118,6 +129,19 @@ describe("event report queries", () => {
     await expectEventScope(runQuery, viewName);
   });
 
+  it("filters eligibility reads to one shift or one participant", async () => {
+    await expectEventScope(
+      (orgId, eventId) => getEventShiftEligibilityPool(orgId, eventId, "shift-1"),
+      "event_shift_eligibility_pool",
+      ["org-1", "event-1", "shift-1"],
+    );
+    await expectEventScope(
+      (orgId, eventId) => getEventUserShiftEligibility(orgId, eventId, "profile-1"),
+      "event_user_shift_eligibility",
+      ["org-1", "event-1", "profile-1"],
+    );
+  });
+
   it("declares every report projection", () => {
     expect([
       eventRvAmperageTotals,
@@ -126,6 +150,9 @@ describe("event report queries", () => {
       eventLiabilityAlerts,
       eventTshirtSizeTotals,
       eventShiftDetails,
+      eventShiftEligibilityPool,
+      eventUserShiftEligibility,
+      eventShiftGapMembers,
       eventBuildWeekTasksByDay,
       eventMobRequiredTasks,
       eventOverdueTasks,
