@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const testDb = vi.hoisted(() => {
   const rows: unknown[] = [];
   let whereCondition: SQL | undefined;
+  let executedQuery: SQL | undefined;
   const query = {
     from: () => query,
     where: (condition: SQL) => {
@@ -14,23 +15,63 @@ const testDb = vi.hoisted(() => {
     orderBy: () => Promise.resolve(rows),
     limit: () => Promise.resolve(rows),
   };
-  return { rows, query, getWhere: () => whereCondition, clearWhere: () => (whereCondition = undefined) };
+  const execute = (statement: SQL) => {
+    executedQuery = statement;
+    return Promise.resolve(rows);
+  };
+  return {
+    rows,
+    query,
+    execute,
+    getWhere: () => whereCondition,
+    getExecutedQuery: () => executedQuery,
+    clearWhere: () => {
+      whereCondition = undefined;
+      executedQuery = undefined;
+    },
+  };
 });
 
-vi.mock("../client", () => ({ dbAdmin: { select: () => testDb.query } }));
+vi.mock("../client", () => ({ dbAdmin: { select: () => testDb.query, execute: testDb.execute } }));
 
-import { eventShiftCoverageSummary } from "../schema/views";
 import {
+  eventBuildWeekTasksByDay,
+  eventKitchenAllergyAlerts,
+  eventMobRequiredTasks,
+  eventOverdueTasks,
+  eventRvAmperageTotals,
+  eventShelterTypeDistribution,
+  eventShiftCoverageSummary,
+  eventTasksByPhase,
+  eventTasksByTeam,
+  eventTaskTree,
+  eventTshirtSizeTotals,
+} from "../schema/views";
+import {
+  getEventBuildWeekTasksByDay,
   getEventKitchenAllergyAlerts,
+  getEventMobRequiredTasks,
+  getEventOverdueTasks,
   getEventRvAmperageTotals,
   getEventShelterTypeDistribution,
   getEventShiftCoverageSummary,
+  getEventTasksByPhase,
+  getEventTasksByTeam,
+  getEventTaskTree,
   getEventTshirtSizeTotals,
 } from "./event-reports";
 
 async function expectEventScope(runQuery: (orgId: string, eventId: string) => Promise<unknown>, viewName: string) {
   testDb.clearWhere();
   await runQuery("org-1", "event-1");
+  if (viewName === "get_event_task_tree") {
+    const statement = testDb.getExecutedQuery();
+    if (!statement) throw new Error("Expected parameterized event task tree query");
+    const query = new PgDialect().sqlToQuery(statement);
+    expect(query.sql).toContain("public.get_event_task_tree");
+    expect(query.params).toEqual(["org-1", "event-1"]);
+    return;
+  }
   const condition = testDb.getWhere();
   if (!condition) throw new Error("Expected explicit org and event filters");
   const query = new PgDialect().sqlToQuery(condition);
@@ -61,7 +102,28 @@ describe("event report queries", () => {
     ["event_shelter_type_distribution", getEventShelterTypeDistribution],
     ["event_kitchen_allergy_alerts", getEventKitchenAllergyAlerts],
     ["event_tshirt_size_totals", getEventTshirtSizeTotals],
+    ["event_build_week_tasks_by_day", getEventBuildWeekTasksByDay],
+    ["event_mob_required_tasks", getEventMobRequiredTasks],
+    ["event_overdue_tasks", getEventOverdueTasks],
+    ["get_event_task_tree", getEventTaskTree],
+    ["event_tasks_by_phase", getEventTasksByPhase],
+    ["event_tasks_by_team", getEventTasksByTeam],
   ])("scopes %s to both the organization and event", async (viewName, runQuery) => {
     await expectEventScope(runQuery, viewName);
+  });
+
+  it("declares every report projection", () => {
+    expect([
+      eventRvAmperageTotals,
+      eventShelterTypeDistribution,
+      eventKitchenAllergyAlerts,
+      eventTshirtSizeTotals,
+      eventBuildWeekTasksByDay,
+      eventMobRequiredTasks,
+      eventOverdueTasks,
+      eventTaskTree,
+      eventTasksByPhase,
+      eventTasksByTeam,
+    ]).toBeDefined();
   });
 });

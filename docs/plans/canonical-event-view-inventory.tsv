@@ -5,18 +5,24 @@ budget_totals	packages/db/src/schema/views.ts	explicit-event-projection-or-event
 event_budget_summary	packages/db/src/schema/views.ts	canonical-event-budget-projection
 event_budget_totals	packages/db/src/schema/views.ts	canonical-event-budget-projection
 event_vendor_payment_summary	packages/db/src/schema/views.ts	canonical-event-vendor-payment-projection
-build_week_tasks_by_day	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
+build_week_tasks_by_day	packages/db/src/schema/views.ts	preserve-legacy-null-event-year-report; event consumers use event_build_week_tasks_by_day
+event_build_week_tasks_by_day	packages/db/src/schema/views.ts	canonical-event-task-date-projection
 email_broadcast_stats	packages/db/src/schema/views.ts	preserve-scope-audit-parent-filter
 interviewer_workload	packages/db/src/schema/views.ts	preserve-scope-audit-parent-filter
 member_stored_bikes	packages/db/src/schema/views.ts	preserve-scope-audit-parent-filter
-mob_required_tasks	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
-overdue_tasks	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
+mob_required_tasks	packages/db/src/schema/views.ts	preserve-legacy-null-event-year-report; event consumers use event_mob_required_tasks
+event_mob_required_tasks	packages/db/src/schema/views.ts	canonical-event-task-coordination-projection
+overdue_tasks	packages/db/src/schema/views.ts	preserve-legacy-null-event-year-report; event consumers use event_overdue_tasks
+event_overdue_tasks	packages/db/src/schema/views.ts	canonical-event-overdue-task-projection
 sap_summary	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 shift_details	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 shift_eligibility_pool	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
-task_tree	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
-tasks_by_phase	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
-tasks_by_team	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
+task_tree	packages/db/src/schema/views.ts	preserve-null-event-task-hierarchy; event consumers use event_task_tree
+event_task_tree	packages/db/src/schema/views.ts	canonical-event-task-hierarchy-projection
+tasks_by_phase	packages/db/src/schema/views.ts	preserve-null-event-task-counters; event consumers use event_tasks_by_phase
+event_tasks_by_phase	packages/db/src/schema/views.ts	canonical-event-task-phase-projection
+tasks_by_team	packages/db/src/schema/views.ts	preserve-null-event-task-counters; event consumers use event_tasks_by_team
+event_tasks_by_team	packages/db/src/schema/views.ts	canonical-event-task-team-projection
 user_shift_eligibility	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 vendor_payment_summary	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 container_manifest	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent

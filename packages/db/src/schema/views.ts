@@ -161,9 +161,11 @@ export const buildWeekTasksByDay = pgView("build_week_tasks_by_day", {
   notes: text(),
   orgId: uuid("org_id"),
   assigneeName: text("assignee_name"),
-}).as(
-  sql`SELECT t.due_date, to_char(t.due_date::timestamp with time zone, 'Day'::text) AS day_name, t.due_date - (( SELECT min(tasks.due_date) AS min FROM tasks WHERE tasks.phase = 'build_week'::task_phase AND tasks.year = t.year AND tasks.org_id = t.org_id)) + 1 AS build_day_number, t.id, t.title, t.description, t.team, t.priority, t.status, t.sort_order, t.assignee_id, t.min_people_required, t.is_safety_critical, t.needs_followup, t.notes, t.org_id, p.name AS assignee_name FROM tasks t LEFT JOIN profiles p ON p.id = t.assignee_id WHERE (t.phase = ANY (ARRAY['pre_event'::task_phase, 'build_week'::task_phase])) AND t.year::numeric = EXTRACT(year FROM CURRENT_DATE) ORDER BY t.due_date, t.sort_order, t.priority DESC`,
-);
+})
+  .with({ securityInvoker: true })
+  .as(
+    sql`SELECT t.due_date, to_char(t.due_date::timestamp with time zone, 'Day'::text) AS day_name, t.due_date - (( SELECT min(tasks.due_date) AS min FROM tasks WHERE tasks.phase = 'build_week'::task_phase AND tasks.year = t.year AND tasks.org_id = t.org_id AND tasks.event_id IS NULL)) + 1 AS build_day_number, t.id, t.title, t.description, t.team, t.priority, t.status, t.sort_order, t.assignee_id, t.min_people_required, t.is_safety_critical, t.needs_followup, t.notes, t.org_id, p.name AS assignee_name FROM tasks t LEFT JOIN profiles p ON p.id = t.assignee_id AND p.org_id = t.org_id WHERE (t.phase = ANY (ARRAY['pre_event'::task_phase, 'build_week'::task_phase])) AND t.event_id IS NULL AND t.year::numeric = EXTRACT(year FROM CURRENT_DATE) ORDER BY t.due_date, t.sort_order, t.priority DESC`,
+  );
 
 export const emailBroadcastStats = pgView("email_broadcast_stats", {
   id: uuid(),
@@ -233,9 +235,11 @@ export const mobRequiredTasks = pgView("mob_required_tasks", {
   isSafetyCritical: boolean("is_safety_critical"),
   assigneeName: text("assignee_name"),
   coordinationLevel: text("coordination_level"),
-}).as(
-  sql`SELECT t.id, t.title, t.description, t.phase, t.priority, t.status, t.team, t.estimated_duration_hours, t.due_date, t.assignee_id, t.completed_at, t.completed_by, t.dependencies, t.notes, t.year, t.created_at, t.updated_at, t.min_people_required, t.is_safety_critical, p.name AS assignee_name, CASE WHEN t.min_people_required >= 8 THEN 'Full Camp Rally'::text WHEN t.min_people_required >= 4 THEN 'Mob Required'::text ELSE 'Standard'::text END AS coordination_level FROM tasks t LEFT JOIN profiles p ON p.id = t.assignee_id WHERE t.min_people_required > 1 AND (t.status <> ALL (ARRAY['completed'::task_status, 'cancelled'::task_status])) AND t.year::numeric = EXTRACT(year FROM CURRENT_DATE) ORDER BY t.min_people_required DESC, t.priority DESC`,
-);
+})
+  .with({ securityInvoker: true })
+  .as(
+    sql`SELECT t.id, t.title, t.description, t.phase, t.priority, t.status, t.team, t.estimated_duration_hours, t.due_date, t.assignee_id, t.completed_at, t.completed_by, t.dependencies, t.notes, t.year, t.created_at, t.updated_at, t.min_people_required, t.is_safety_critical, p.name AS assignee_name, CASE WHEN t.min_people_required >= 8 THEN 'Full Camp Rally'::text WHEN t.min_people_required >= 4 THEN 'Mob Required'::text ELSE 'Standard'::text END AS coordination_level FROM tasks t LEFT JOIN profiles p ON p.id = t.assignee_id AND p.org_id = t.org_id WHERE t.event_id IS NULL AND t.min_people_required > 1 AND (t.status <> ALL (ARRAY['completed'::task_status, 'cancelled'::task_status])) AND t.year::numeric = EXTRACT(year FROM CURRENT_DATE) ORDER BY t.min_people_required DESC, t.priority DESC`,
+  );
 
 export const overdueTasks = pgView("overdue_tasks", {
   id: uuid(),
@@ -258,9 +262,11 @@ export const overdueTasks = pgView("overdue_tasks", {
   minPeopleRequired: integer("min_people_required"),
   isSafetyCritical: boolean("is_safety_critical"),
   assigneeName: text("assignee_name"),
-}).as(
-  sql`SELECT t.id, t.title, t.description, t.phase, t.priority, t.status, t.team, t.estimated_duration_hours, t.due_date, t.assignee_id, t.completed_at, t.completed_by, t.dependencies, t.notes, t.year, t.created_at, t.updated_at, t.min_people_required, t.is_safety_critical, p.name AS assignee_name FROM tasks t LEFT JOIN profiles p ON p.id = t.assignee_id WHERE t.due_date < CURRENT_DATE AND (t.status <> ALL (ARRAY['completed'::task_status, 'cancelled'::task_status])) AND t.year::numeric = EXTRACT(year FROM CURRENT_DATE) ORDER BY t.due_date, t.priority DESC`,
-);
+})
+  .with({ securityInvoker: true })
+  .as(
+    sql`SELECT t.id, t.title, t.description, t.phase, t.priority, t.status, t.team, t.estimated_duration_hours, t.due_date, t.assignee_id, t.completed_at, t.completed_by, t.dependencies, t.notes, t.year, t.created_at, t.updated_at, t.min_people_required, t.is_safety_critical, p.name AS assignee_name FROM tasks t LEFT JOIN profiles p ON p.id = t.assignee_id AND p.org_id = t.org_id WHERE t.event_id IS NULL AND t.due_date < CURRENT_DATE AND (t.status <> ALL (ARRAY['completed'::task_status, 'cancelled'::task_status])) AND t.year::numeric = EXTRACT(year FROM CURRENT_DATE) ORDER BY t.due_date, t.priority DESC`,
+  );
 
 export const sapSummary = pgView("sap_summary", {
   year: integer(),
@@ -324,9 +330,11 @@ export const taskTree = pgView("task_tree", {
   childCount: bigint("child_count", { mode: "number" }),
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   completedChildCount: bigint("completed_child_count", { mode: "number" }),
-}).as(
-  sql`WITH RECURSIVE tree AS ( SELECT tasks.id, tasks.title, tasks.parent_task_id, tasks.team, tasks.phase, tasks.status, tasks.priority, tasks.due_date, tasks.sort_order, tasks.needs_followup, tasks.year, 0 AS depth, ARRAY[tasks.id] AS path FROM tasks WHERE tasks.parent_task_id IS NULL UNION ALL SELECT t.id, t.title, t.parent_task_id, t.team, t.phase, t.status, t.priority, t.due_date, t.sort_order, t.needs_followup, t.year, tree_1.depth + 1, tree_1.path || t.id FROM tasks t JOIN tree tree_1 ON t.parent_task_id = tree_1.id WHERE NOT (t.id = ANY (tree_1.path)) ) SELECT tree.id, tree.title, tree.parent_task_id, tree.team, tree.phase, tree.status, tree.priority, tree.due_date, tree.sort_order, tree.needs_followup, tree.year, tree.depth, tree.path, parent.title AS parent_title, ( SELECT count(*) AS count FROM tasks c WHERE c.parent_task_id = tree.id) AS child_count, ( SELECT count(*) AS count FROM tasks c WHERE c.parent_task_id = tree.id AND c.status = 'completed'::task_status) AS completed_child_count FROM tree LEFT JOIN tasks parent ON parent.id = tree.parent_task_id ORDER BY tree.path, tree.sort_order`,
-);
+})
+  .with({ securityInvoker: true })
+  .as(
+    sql`WITH RECURSIVE tree AS ( SELECT tasks.id, tasks.org_id, tasks.title, tasks.parent_task_id, tasks.team, tasks.phase, tasks.status, tasks.priority, tasks.due_date, tasks.sort_order, tasks.needs_followup, tasks.year, 0 AS depth, ARRAY[tasks.id] AS path FROM tasks WHERE tasks.parent_task_id IS NULL AND tasks.event_id IS NULL UNION ALL SELECT t.id, t.org_id, t.title, t.parent_task_id, t.team, t.phase, t.status, t.priority, t.due_date, t.sort_order, t.needs_followup, t.year, tree_1.depth + 1, tree_1.path || t.id FROM tasks t JOIN tree tree_1 ON t.org_id = tree_1.org_id AND t.event_id IS NULL AND t.parent_task_id = tree_1.id WHERE NOT (t.id = ANY (tree_1.path)) ) SELECT tree.id, tree.title, tree.parent_task_id, tree.team, tree.phase, tree.status, tree.priority, tree.due_date, tree.sort_order, tree.needs_followup, tree.year, tree.depth, tree.path, parent.title AS parent_title, ( SELECT count(*) AS count FROM tasks c WHERE c.org_id = tree.org_id AND c.event_id IS NULL AND c.parent_task_id = tree.id) AS child_count, ( SELECT count(*) AS count FROM tasks c WHERE c.org_id = tree.org_id AND c.event_id IS NULL AND c.parent_task_id = tree.id AND c.status = 'completed'::task_status) AS completed_child_count FROM tree LEFT JOIN tasks parent ON parent.org_id = tree.org_id AND parent.event_id IS NULL AND parent.id = tree.parent_task_id ORDER BY tree.path, tree.sort_order`,
+  );
 
 export const tasksByPhase = pgView("tasks_by_phase", {
   phase: taskPhase(),
@@ -338,9 +346,11 @@ export const tasksByPhase = pgView("tasks_by_phase", {
   completedCount: bigint("completed_count", { mode: "number" }),
   totalHours: numeric("total_hours"),
   completedHours: numeric("completed_hours"),
-}).as(
-  sql`SELECT phase, status, org_id, count(*) AS task_count, count(*) FILTER (WHERE status = 'completed'::task_status) AS completed_count, sum(estimated_duration_hours) AS total_hours, sum(estimated_duration_hours) FILTER (WHERE status = 'completed'::task_status) AS completed_hours FROM tasks GROUP BY phase, status, org_id ORDER BY phase, status`,
-);
+})
+  .with({ securityInvoker: true })
+  .as(
+    sql`SELECT phase, status, org_id, count(*) AS task_count, count(*) FILTER (WHERE status = 'completed'::task_status) AS completed_count, sum(estimated_duration_hours) AS total_hours, sum(estimated_duration_hours) FILTER (WHERE status = 'completed'::task_status) AS completed_hours FROM tasks WHERE event_id IS NULL GROUP BY phase, status, org_id ORDER BY phase, status`,
+  );
 
 export const tasksByTeam = pgView("tasks_by_team", {
   team: taskTeam(),
@@ -354,9 +364,11 @@ export const tasksByTeam = pgView("tasks_by_team", {
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   cancelled: bigint({ mode: "number" }),
   totalHours: numeric("total_hours"),
-}).as(
-  sql`SELECT team, org_id, count(*) AS total_tasks, count(*) FILTER (WHERE status = 'open'::task_status) AS open, count(*) FILTER (WHERE status = 'completed'::task_status) AS completed, count(*) FILTER (WHERE status = 'cancelled'::task_status) AS cancelled, sum(estimated_duration_hours) AS total_hours FROM tasks GROUP BY team, org_id ORDER BY team`,
-);
+})
+  .with({ securityInvoker: true })
+  .as(
+    sql`SELECT team, org_id, count(*) AS total_tasks, count(*) FILTER (WHERE status = 'open'::task_status) AS open, count(*) FILTER (WHERE status = 'completed'::task_status) AS completed, count(*) FILTER (WHERE status = 'cancelled'::task_status) AS cancelled, sum(estimated_duration_hours) AS total_hours FROM tasks WHERE event_id IS NULL GROUP BY team, org_id ORDER BY team`,
+  );
 
 export const userShiftEligibility = pgView("user_shift_eligibility", {
   userId: uuid("user_id"),
@@ -1047,6 +1059,202 @@ export const eventShiftCoverageSummary = pgView("event_shift_coverage_summary", 
     FROM public.events e
     LEFT JOIN shift_occupancy o ON o.org_id = e.org_id AND o.event_id = e.id
     GROUP BY e.org_id, e.id`,
+  );
+
+/** Event-scoped task board grouped by its own earliest task date, never the current calendar year. */
+export const eventBuildWeekTasksByDay = pgView("event_build_week_tasks_by_day", {
+  orgId: uuid("org_id").notNull(),
+  eventId: uuid("event_id").notNull(),
+  dueDate: date("due_date"),
+  dayName: text("day_name"),
+  buildDayNumber: integer("build_day_number"),
+  id: uuid().notNull(),
+  title: text().notNull(),
+  description: text(),
+  team: taskTeam().notNull(),
+  priority: taskPriority().notNull(),
+  status: taskStatus().notNull(),
+  sortOrder: integer("sort_order"),
+  assigneeId: uuid("assignee_id"),
+  minPeopleRequired: integer("min_people_required"),
+  isSafetyCritical: boolean("is_safety_critical"),
+  needsFollowup: boolean("needs_followup").notNull(),
+  notes: text(),
+  assigneeName: text("assignee_name"),
+})
+  .with({ securityInvoker: true })
+  .as(
+    sql`SELECT t.org_id, t.event_id, t.due_date,
+      to_char(t.due_date::timestamp with time zone, 'Day'::text) AS day_name,
+      t.due_date - MIN(t.due_date) OVER (PARTITION BY t.org_id, t.event_id) + 1 AS build_day_number,
+      t.id, t.title, t.description, t.team, t.priority, t.status, t.sort_order, t.assignee_id,
+      t.min_people_required, t.is_safety_critical, t.needs_followup, t.notes, p.name AS assignee_name
+    FROM public.tasks t
+    LEFT JOIN public.profiles p ON p.org_id = t.org_id AND p.id = t.assignee_id
+    WHERE t.event_id IS NOT NULL AND t.phase IN ('pre_event'::task_phase, 'build_week'::task_phase)
+    ORDER BY t.due_date, t.sort_order, t.priority DESC`,
+  );
+
+/** Event-scoped coordination list for tasks that require multiple people. */
+export const eventMobRequiredTasks = pgView("event_mob_required_tasks", {
+  orgId: uuid("org_id").notNull(),
+  eventId: uuid("event_id").notNull(),
+  id: uuid().notNull(),
+  title: text().notNull(),
+  description: text(),
+  phase: taskPhase().notNull(),
+  priority: taskPriority().notNull(),
+  status: taskStatus().notNull(),
+  team: taskTeam().notNull(),
+  estimatedDurationHours: numeric("estimated_duration_hours", { precision: 4, scale: 1 }),
+  dueDate: date("due_date"),
+  assigneeId: uuid("assignee_id"),
+  completedAt: timestamp("completed_at", { withTimezone: true, mode: "string" }),
+  completedBy: uuid("completed_by"),
+  dependencies: uuid().array(),
+  notes: text(),
+  minPeopleRequired: integer("min_people_required"),
+  isSafetyCritical: boolean("is_safety_critical"),
+  assigneeName: text("assignee_name"),
+  coordinationLevel: text("coordination_level"),
+})
+  .with({ securityInvoker: true })
+  .as(
+    sql`SELECT t.org_id, t.event_id, t.id, t.title, t.description, t.phase, t.priority, t.status, t.team,
+      t.estimated_duration_hours, t.due_date, t.assignee_id, t.completed_at, t.completed_by, t.dependencies,
+      t.notes, t.min_people_required, t.is_safety_critical, p.name AS assignee_name,
+      CASE WHEN t.min_people_required >= 8 THEN 'Full Camp Rally'::text
+        WHEN t.min_people_required >= 4 THEN 'Mob Required'::text ELSE 'Standard'::text END AS coordination_level
+    FROM public.tasks t
+    LEFT JOIN public.profiles p ON p.org_id = t.org_id AND p.id = t.assignee_id
+    WHERE t.event_id IS NOT NULL AND t.min_people_required > 1
+      AND t.status NOT IN ('completed'::task_status, 'cancelled'::task_status)
+    ORDER BY t.min_people_required DESC, t.priority DESC`,
+  );
+
+/** Event-scoped overdue work; due dates are compared directly and never used to infer event identity. */
+export const eventOverdueTasks = pgView("event_overdue_tasks", {
+  orgId: uuid("org_id").notNull(),
+  eventId: uuid("event_id").notNull(),
+  id: uuid().notNull(),
+  title: text().notNull(),
+  description: text(),
+  phase: taskPhase().notNull(),
+  priority: taskPriority().notNull(),
+  status: taskStatus().notNull(),
+  team: taskTeam().notNull(),
+  estimatedDurationHours: numeric("estimated_duration_hours", { precision: 4, scale: 1 }),
+  dueDate: date("due_date"),
+  assigneeId: uuid("assignee_id"),
+  completedAt: timestamp("completed_at", { withTimezone: true, mode: "string" }),
+  completedBy: uuid("completed_by"),
+  dependencies: uuid().array(),
+  notes: text(),
+  minPeopleRequired: integer("min_people_required"),
+  isSafetyCritical: boolean("is_safety_critical"),
+  assigneeName: text("assignee_name"),
+})
+  .with({ securityInvoker: true })
+  .as(
+    sql`SELECT t.org_id, t.event_id, t.id, t.title, t.description, t.phase, t.priority, t.status, t.team,
+      t.estimated_duration_hours, t.due_date, t.assignee_id, t.completed_at, t.completed_by, t.dependencies,
+      t.notes, t.min_people_required, t.is_safety_critical, p.name AS assignee_name
+    FROM public.tasks t
+    LEFT JOIN public.profiles p ON p.org_id = t.org_id AND p.id = t.assignee_id
+    WHERE t.event_id IS NOT NULL AND t.due_date < CURRENT_DATE
+      AND t.status NOT IN ('completed'::task_status, 'cancelled'::task_status)
+    ORDER BY t.due_date, t.priority DESC`,
+  );
+
+/** Recursive task hierarchy constrained at every step to one organization and event. */
+export const eventTaskTree = pgView("event_task_tree", {
+  orgId: uuid("org_id").notNull(),
+  eventId: uuid("event_id").notNull(),
+  id: uuid().notNull(),
+  title: text().notNull(),
+  parentTaskId: uuid("parent_task_id"),
+  team: taskTeam().notNull(),
+  phase: taskPhase().notNull(),
+  status: taskStatus().notNull(),
+  priority: taskPriority().notNull(),
+  dueDate: date("due_date"),
+  sortOrder: integer("sort_order"),
+  needsFollowup: boolean("needs_followup").notNull(),
+  depth: integer().notNull(),
+  path: uuid().array().notNull(),
+  parentTitle: text("parent_title"),
+  childCount: bigint("child_count", { mode: "number" }).notNull(),
+  completedChildCount: bigint("completed_child_count", { mode: "number" }).notNull(),
+})
+  .with({ securityInvoker: true })
+  .as(
+    sql`WITH RECURSIVE tree AS (
+      SELECT t.org_id, t.event_id, t.id, t.title, t.parent_task_id, t.team, t.phase, t.status, t.priority,
+        t.due_date, t.sort_order, t.needs_followup, 0 AS depth, ARRAY[t.id] AS path
+      FROM public.tasks t WHERE t.event_id IS NOT NULL AND t.parent_task_id IS NULL
+      UNION ALL
+      SELECT t.org_id, t.event_id, t.id, t.title, t.parent_task_id, t.team, t.phase, t.status, t.priority,
+        t.due_date, t.sort_order, t.needs_followup, tree.depth + 1, tree.path || t.id
+      FROM public.tasks t JOIN tree ON t.org_id = tree.org_id AND t.event_id = tree.event_id
+        AND t.parent_task_id = tree.id
+      WHERE NOT t.id = ANY(tree.path)
+    )
+    SELECT tree.org_id, tree.event_id, tree.id, tree.title, tree.parent_task_id, tree.team, tree.phase,
+      tree.status, tree.priority, tree.due_date, tree.sort_order, tree.needs_followup, tree.depth, tree.path,
+      parent.title AS parent_title,
+      (SELECT count(*) FROM public.tasks child
+        WHERE child.org_id = tree.org_id AND child.event_id = tree.event_id AND child.parent_task_id = tree.id)
+        AS child_count,
+      (SELECT count(*) FROM public.tasks child
+        WHERE child.org_id = tree.org_id AND child.event_id = tree.event_id
+          AND child.parent_task_id = tree.id AND child.status = 'completed'::task_status) AS completed_child_count
+    FROM tree
+    LEFT JOIN public.tasks parent ON parent.org_id = tree.org_id AND parent.event_id = tree.event_id
+      AND parent.id = tree.parent_task_id
+    ORDER BY tree.event_id, tree.path, tree.sort_order`,
+  );
+
+/** Event task phase/status counters, independent of active camp year. */
+export const eventTasksByPhase = pgView("event_tasks_by_phase", {
+  orgId: uuid("org_id").notNull(),
+  eventId: uuid("event_id").notNull(),
+  phase: taskPhase().notNull(),
+  status: taskStatus().notNull(),
+  taskCount: bigint("task_count", { mode: "number" }).notNull(),
+  completedCount: bigint("completed_count", { mode: "number" }).notNull(),
+  totalHours: numeric("total_hours"),
+  completedHours: numeric("completed_hours"),
+})
+  .with({ securityInvoker: true })
+  .as(
+    sql`SELECT t.org_id, t.event_id, t.phase, t.status, count(*) AS task_count,
+      count(*) FILTER (WHERE t.status = 'completed'::task_status) AS completed_count,
+      sum(t.estimated_duration_hours) AS total_hours,
+      sum(t.estimated_duration_hours) FILTER (WHERE t.status = 'completed'::task_status) AS completed_hours
+    FROM public.tasks t WHERE t.event_id IS NOT NULL
+    GROUP BY t.org_id, t.event_id, t.phase, t.status ORDER BY t.phase, t.status`,
+  );
+
+/** Event task team counters, independent of active camp year. */
+export const eventTasksByTeam = pgView("event_tasks_by_team", {
+  orgId: uuid("org_id").notNull(),
+  eventId: uuid("event_id").notNull(),
+  team: taskTeam().notNull(),
+  totalTasks: bigint("total_tasks", { mode: "number" }).notNull(),
+  open: bigint({ mode: "number" }).notNull(),
+  completed: bigint({ mode: "number" }).notNull(),
+  cancelled: bigint({ mode: "number" }).notNull(),
+  totalHours: numeric("total_hours"),
+})
+  .with({ securityInvoker: true })
+  .as(
+    sql`SELECT t.org_id, t.event_id, t.team, count(*) AS total_tasks,
+      count(*) FILTER (WHERE t.status = 'open'::task_status) AS open,
+      count(*) FILTER (WHERE t.status = 'completed'::task_status) AS completed,
+      count(*) FILTER (WHERE t.status = 'cancelled'::task_status) AS cancelled,
+      sum(t.estimated_duration_hours) AS total_hours
+    FROM public.tasks t WHERE t.event_id IS NOT NULL
+    GROUP BY t.org_id, t.event_id, t.team ORDER BY t.team`,
   );
 
 export const kitchenIngredientNeeds = pgView("kitchen_ingredient_needs", {

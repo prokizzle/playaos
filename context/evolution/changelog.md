@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-01 — Event task report projections (playa-0i3qp.11.1)
+
+- Added event-keyed build-week boards, multi-person task lists, overdue tasks, task hierarchy, phase counters and team counters with org/event-scoped server helpers.
+- Kept legacy task views restricted to null-event records so annual reports do not blend event-owned work, even when an imported event task retains a year.
+- The hierarchy helper calls a parameterized server-only function that filters the recursive seed by organization and event before walking child tasks.
+- Added same-year event, cross-organization, hierarchy, annual-isolation and server-only grant coverage. Isolated runtime RLS passed (38 database files, 331 passed/1 skipped; portal-data 8 passed); DB build/typecheck and query tests passed. No production migration applied.
+
 ## 2026-11-01 — Event kitchen and shelter report projections (playa-0i3qp.11.1)
 
 - Added event-keyed menu quantity and shelter occupancy views, scoped query helpers, and report inventory entries.
