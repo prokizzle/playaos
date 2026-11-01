@@ -1,7 +1,8 @@
-import { and, eq, type SQL } from "drizzle-orm";
+import { and, asc, eq, type SQL } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
 import { vendors } from "../schema/vendors";
+import { eventVendorPaymentSummary } from "../schema/views";
 
 type VendorFilters = {
   /** Filter by camp year. */
@@ -37,4 +38,16 @@ export async function getVendorById(id: string, orgId: string) {
   return dbAdmin.query.vendors.findFirst({
     where: and(eq(vendors.id, id), eq(vendors.orgId, orgId)),
   });
+}
+
+/**
+ * Reads organizer-only event vendor liabilities. This uses dbAdmin and bypasses RLS, so server-side callers must
+ * first authorize an org admin and pass the selected org/event context.
+ */
+export async function getEventVendorPaymentSummary(orgId: string, eventId: string) {
+  return dbAdmin
+    .select()
+    .from(eventVendorPaymentSummary)
+    .where(and(eq(eventVendorPaymentSummary.orgId, orgId), eq(eventVendorPaymentSummary.eventId, eventId)))
+    .orderBy(asc(eventVendorPaymentSummary.vendorName), asc(eventVendorPaymentSummary.vendorId));
 }
