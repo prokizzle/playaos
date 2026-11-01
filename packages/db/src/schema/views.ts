@@ -109,6 +109,40 @@ export const eventBudgetTotals = pgView("event_budget_totals", {
       GROUP BY e.org_id, e.id`,
   );
 
+/** Event-keyed vendor liabilities; legacy unassigned payments are excluded. */
+export const eventVendorPaymentSummary = pgView("event_vendor_payment_summary", {
+  orgId: uuid("org_id").notNull(),
+  eventId: uuid("event_id").notNull(),
+  vendorId: uuid("vendor_id").notNull(),
+  vendorName: text("vendor_name").notNull(),
+  serviceType: vendorServiceType("service_type").notNull(),
+  vendorType: text("vendor_type"),
+  totalPayments: bigint("total_payments", { mode: "number" }).notNull(),
+  paidCount: bigint("paid_count", { mode: "number" }).notNull(),
+  pendingCount: bigint("pending_count", { mode: "number" }).notNull(),
+  overdueCount: bigint("overdue_count", { mode: "number" }).notNull(),
+  totalAmount: numeric("total_amount").notNull(),
+  paidAmount: numeric("paid_amount").notNull(),
+  outstandingAmount: numeric("outstanding_amount").notNull(),
+})
+  .with({ securityInvoker: true })
+  .as(
+    sql`SELECT vp.org_id, vp.event_id, vp.vendor_id, v.name AS vendor_name,
+      v.service_type, v.vendor_type,
+      count(vp.id) AS total_payments,
+      count(vp.id) FILTER (WHERE vp.status = 'paid'::payment_status) AS paid_count,
+      count(vp.id) FILTER (WHERE vp.status = 'pending'::payment_status) AS pending_count,
+      count(vp.id) FILTER (WHERE vp.status = 'overdue'::payment_status) AS overdue_count,
+      sum(vp.amount) AS total_amount,
+      sum(CASE WHEN vp.status = 'paid'::payment_status THEN vp.amount ELSE 0::numeric END) AS paid_amount,
+      sum(CASE WHEN vp.status IN ('pending'::payment_status, 'overdue'::payment_status)
+        THEN vp.amount ELSE 0::numeric END) AS outstanding_amount
+      FROM public.vendor_payments vp
+      JOIN public.vendors v ON v.org_id = vp.org_id AND v.id = vp.vendor_id
+      WHERE vp.event_id IS NOT NULL
+      GROUP BY vp.org_id, vp.event_id, vp.vendor_id, v.name, v.service_type, v.vendor_type`,
+  );
+
 export const buildWeekTasksByDay = pgView("build_week_tasks_by_day", {
   dueDate: date("due_date"),
   dayName: text("day_name"),

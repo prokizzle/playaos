@@ -1345,7 +1345,53 @@ describe.skipIf(!required)("canonical events in PostgreSQL", () => {
       await tx`INSERT INTO vendor_payments (org_id, event_id, vendor_id, amount, status)
         VALUES
           (${ids.orgA}, ${ids.main}, ${vendorId}, 500, 'paid'),
-          (${ids.orgA}, ${ids.regional}, ${vendorId}, 200, 'paid')`;
+          (${ids.orgA}, ${ids.main}, ${vendorId}, 125, 'pending'),
+          (${ids.orgA}, ${ids.regional}, ${vendorId}, 200, 'paid'),
+          (${ids.orgB}, ${ids.foreign}, ${foreignVendorId}, 90, 'paid'),
+          (${ids.orgA}, NULL, ${vendorId}, 75, 'paid')`;
+
+      const eventVendorPayments = await tx`SELECT event_id, vendor_id, total_payments::int, paid_count::int,
+        pending_count::int, overdue_count::int, total_amount::numeric AS total_amount,
+        paid_amount::numeric AS paid_amount, outstanding_amount::numeric AS outstanding_amount
+        FROM event_vendor_payment_summary WHERE org_id = ${ids.orgA}`;
+      expect(eventVendorPayments).toHaveLength(2);
+      expect(eventVendorPayments).toEqual(
+        expect.arrayContaining([
+          {
+            event_id: ids.main,
+            vendor_id: vendorId,
+            total_payments: 2,
+            paid_count: 1,
+            pending_count: 1,
+            overdue_count: 0,
+            total_amount: "625.00",
+            paid_amount: "500.00",
+            outstanding_amount: "125.00",
+          },
+          {
+            event_id: ids.regional,
+            vendor_id: vendorId,
+            total_payments: 1,
+            paid_count: 1,
+            pending_count: 0,
+            overdue_count: 0,
+            total_amount: "200.00",
+            paid_amount: "200.00",
+            outstanding_amount: "0",
+          },
+        ]),
+      );
+      const annualVendorPayments = await tx`SELECT total_payments::int, total_amount::numeric AS total_amount
+        FROM vendor_payment_summary WHERE vendor_id = ${vendorId}`;
+      expect(annualVendorPayments).toEqual([{ total_payments: 4, total_amount: "900.00" }]);
+      const eventVendorPaymentGrants = await tx`SELECT
+        has_table_privilege('anon', 'public.event_vendor_payment_summary', 'SELECT') AS anon_select,
+        has_table_privilege('authenticated', 'public.event_vendor_payment_summary', 'SELECT') AS auth_select,
+        has_table_privilege('rls_client', 'public.event_vendor_payment_summary', 'SELECT') AS rls_select,
+        has_table_privilege('service_role', 'public.event_vendor_payment_summary', 'SELECT') AS service_select`;
+      expect(eventVendorPaymentGrants).toEqual([
+        { anon_select: false, auth_select: false, rls_select: false, service_select: true },
+      ]);
 
       const eventBudgetYears =
         await tx`SELECT DISTINCT year FROM budget_items WHERE org_id = ${ids.orgA} AND event_id IS NOT NULL`;

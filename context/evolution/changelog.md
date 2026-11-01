@@ -3841,3 +3841,7 @@ Successful OAuth verifier checks now use breadcrumbs; absent-verifier warnings s
 - Added event/category budget totals and overall event budget projections, keeping same-year festivals independent and including zero-budget events.
 - Preserved the legacy annual budget views for rows without event attribution; event reports are server-only and require an authorized org-admin caller with explicit org/event context.
 - Added isolated database coverage for annual compatibility, cross-organization isolation, empty events and denied browser-role access. No production migration was applied.
+## 2026-11-01 — Event vendor liability report (playa-0i3qp.11.1)
+
+- Added a server-only vendor payment summary keyed by organization, event and vendor, including paid, pending, overdue and outstanding amounts. Shared vendors remain separate across events; payments without event attribution remain in the annual compatibility view.
+- Added isolated same-year, cross-organization, annual-compatibility and browser-grant coverage. No production migration was applied.

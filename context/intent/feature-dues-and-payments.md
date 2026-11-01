@@ -7,7 +7,7 @@ Camps configure dues amounts, tiers, discounts, and additional fees, and can gra
 or reduced rates.
 
 Administrators track who has paid, who has not, and what the camp has collected, alongside budget
-and bookkeeping records.
+and bookkeeping records. Vendor payments and outstanding balances are tracked separately for each selected event.
 
 ## Why
 
@@ -60,6 +60,7 @@ Members can review their own dues and payment history from a connected camp webs
 - [Decision: Self-only mobile member dashboard](../decisions/049-mobile-member-dashboard.md)
 
 - [Project Intent](project-intent.md)
+- [Events across an enduring organization](feature-event-operations.md)
 - [Decision: Payments and Dues Approach](../decisions/006-payments-and-dues.md)
 - [Decision: Givebutter is the ledger of record for refunds](../decisions/023-givebutter-refund-ledger.md)
 - [Decision: Protect dues attribution with a RESTRICT foreign key](../decisions/038-dues-attribution-restrict-fk.md)
