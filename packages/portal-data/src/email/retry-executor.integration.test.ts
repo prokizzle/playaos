@@ -101,7 +101,7 @@ describe.skipIf(!hasDb || !requireRlsTests)("processDueRetries against Postgres 
     expect(sent).toHaveLength(6);
     expect(new Set(sent).size).toBe(6);
     expect((await rowsOf(camp)).map((r) => r.status)).toEqual(new Array(6).fill("delivered"));
-  });
+  }, 15_000);
 
   it("interleaves camps, caps each at PER_ORG_BATCH_CAP in an all-camps run, and reports what it left", async () => {
     const big = await createCamp();

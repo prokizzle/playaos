@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-10-31 — Separate event finance projection from annual dues reports
+
+- Added an event-keyed dues summary projection so same-year event tiers, donations and other receipts can be totaled by canonical event, including yearless event-linked receipts.
+- Event tier totals join on organization and canonical event regardless of retained legacy year; donation/other totals group once per event. The shared query uses this projection only for explicit event requests.
+- Kept the existing annual `dues_summary` projection stable during staged consumer and writer cutover; event queries select the new projection while year queries continue to use the legacy one.
+- Added integration coverage for mixed-year event donations, yearless receipts against a year-bearing event tier, and unchanged annual donation totals. No production migration applied.
+
 ## 2026-10-31 — Event-scoped shift reads (playa-0i3qp.11.1)
 
 - Shared shift listing and admin planner queries accept an explicit event ID and scope it with the organization. When both event ID and legacy year are supplied, event identity takes precedence; year-only filtering remains for callers still being migrated.
@@ -3810,3 +3817,9 @@ Successful OAuth verifier checks now use breadcrumbs; absent-verifier warnings s
 - Added organization-scoped canonical event listing/lookup and event-specific participation reads.
 - Added a temporary year adapter that resolves only explicit main-event provenance. Missing and ambiguous mappings are reported without selecting by date, status or server year.
 - Verified same-year events remain distinct and event lookup stays inside the requested organization on an isolated local Supabase project. Annual reports and operational consumer cutover remain in progress; no production data was used.
+
+## 2026-11-01 — Event finance projection review follow-up (playa-0i3qp.11.1)
+
+- Kept annual `dues_summary` unchanged and added a separate `event_dues_summary` projection so year-based reports retain attributed receipts.
+- Marked the Drizzle view as `securityInvoker` and revoked `anon`/`authenticated` access; integration coverage verifies browser roles, including inherited `rls_client`, cannot select finance aggregates.
+- Added query tests for event-only, event-over-year, and annual-only filter selection. No production migration was applied.

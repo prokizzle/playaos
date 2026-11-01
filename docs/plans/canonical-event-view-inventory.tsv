@@ -21,6 +21,7 @@ inventory_by_location	packages/db/src/schema/views.ts	explicit-event-projection-
 inventory_shopping_list	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 inventory_by_category	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 dues_summary	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
+event_dues_summary	packages/db/src/schema/views.ts	canonical-event-finance-projection
 event_participation_summary	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 event_daily_headcount	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 liability_alerts	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent

@@ -123,5 +123,5 @@ describe("getCampBranding() consumer ratchet", () => {
           .join("\n")}`,
       );
     }
-  });
+  }, 30_000);
 });

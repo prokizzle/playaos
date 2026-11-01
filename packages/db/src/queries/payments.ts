@@ -6,6 +6,7 @@ import type { duesType } from "../schema/enums";
 import {
   duesPayments,
   duesSummary,
+  eventDuesSummary,
   feeAssignments,
   memberDuesStatus,
   payments,
@@ -329,11 +330,17 @@ export async function listMemberDuesStatus(orgId: string, filters: { year?: numb
 }
 
 /**
- * Per-tier dues totals from the `dues_summary` view (PLA-1336): member count and
- * amount collected for each active tier, plus the donation/other rollups.
- * Org-scoped, optionally by year.
+ * Per-tier dues totals from the annual `dues_summary` view or the event-scoped
+ * `event_dues_summary` view. Event identity takes precedence over year.
  */
-export async function listDuesSummary(orgId: string, filters: { year?: number } = {}) {
+export async function listDuesSummary(orgId: string, filters: { eventId?: string; year?: number } = {}) {
+  if (filters.eventId !== undefined) {
+    return dbAdmin
+      .select()
+      .from(eventDuesSummary)
+      .where(and(eq(eventDuesSummary.orgId, orgId), eq(eventDuesSummary.eventId, filters.eventId)));
+  }
+
   const conditions: SQL[] = [eq(duesSummary.orgId, orgId)];
   if (filters.year !== undefined) conditions.push(eq(duesSummary.year, filters.year));
 
