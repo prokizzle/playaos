@@ -16,14 +16,14 @@ overdue_tasks	packages/db/src/schema/views.ts	preserve-legacy-null-event-year-re
 event_overdue_tasks	packages/db/src/schema/views.ts	canonical-event-overdue-task-projection
 sap_summary	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 shift_details	packages/db/src/schema/views.ts	canonical event schedule projection in event_shift_details; annual compatibility view includes null-event shifts only
-shift_eligibility_pool	packages/db/src/schema/views.ts	annual compatibility view includes null-event shifts only; event eligibility consumer remains pending
+shift_eligibility_pool	packages/db/src/schema/views.ts	annual compatibility view includes null-event shifts only; event readers use event_shift_eligibility_pool and event_user_shift_eligibility
 task_tree	packages/db/src/schema/views.ts	preserve-null-event-task-hierarchy; event consumers use event_task_tree
 event_task_tree	packages/db/src/schema/views.ts	canonical-event-task-hierarchy-projection
 tasks_by_phase	packages/db/src/schema/views.ts	preserve-null-event-task-counters; event consumers use event_tasks_by_phase
 event_tasks_by_phase	packages/db/src/schema/views.ts	canonical-event-task-phase-projection
 tasks_by_team	packages/db/src/schema/views.ts	preserve-null-event-task-counters; event consumers use event_tasks_by_team
 event_tasks_by_team	packages/db/src/schema/views.ts	canonical-event-task-team-projection
-user_shift_eligibility	packages/db/src/schema/views.ts	annual compatibility view includes null-event shifts only; event eligibility consumer remains pending
+user_shift_eligibility	packages/db/src/schema/views.ts	annual compatibility view includes null-event shifts only; event readers use event_user_shift_eligibility
 vendor_payment_summary	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 container_manifest	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 inventory_by_location	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
@@ -34,11 +34,15 @@ event_dues_summary	packages/db/src/schema/views.ts	canonical-event-finance-proje
 event_participation_summary	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 event_daily_headcount	packages/db/src/schema/views.ts	canonical-event-attendance-projection
 event_kitchen_ingredient_needs	packages/db/src/schema/views.ts	canonical-event-logistics-projection
-event_shift_coverage_summary	packages/db/src/schema/views.ts	canonical-event-shift-coverage-projection
+event_shift_coverage_summary	packages/db/src/schema/views.ts	canonical event capacity projection; null-event signups resolve through their event-owned parent shift
+event_shift_details	packages/db/src/schema/views.ts	canonical event schedule and capacity projection; null-event signups resolve through their event-owned parent shift
+event_shift_eligibility_pool	packages/db/src/schema/views.ts	canonical event eligibility pool from confirmed attending participants and their event arrival/departure dates
+event_user_shift_eligibility	packages/db/src/schema/views.ts	canonical per-user event eligibility and camp build-crew setup shift projection
+event_shift_gap_members	packages/db/src/schema/views.ts	canonical event gap projection excludes canceled and waitlisted signups and matches legacy null-event signups through the selected event shift
 liability_alerts	packages/db/src/schema/views.ts	preserve-annual-compatibility; event consumers use event_liability_alerts
 event_liability_alerts	packages/db/src/schema/views.ts	canonical-event-arrival-liability-projection
 member_current_year	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
-shift_gap_members	packages/db/src/schema/views.ts	annual compatibility view counts null-event shifts only; event gap consumer remains pending
+shift_gap_members	packages/db/src/schema/views.ts	annual compatibility view counts null-event shifts only; event gap readers use event_shift_gap_members
 ticket_gaps	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 user_payment_breakdown	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 user_payment_status	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
