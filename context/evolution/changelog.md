@@ -3829,3 +3829,9 @@ Successful OAuth verifier checks now use breadcrumbs; absent-verifier warnings s
 - Added a server-only `event_member_dues_status` view and org/event-scoped query helper. Member payment totals, attendance intent, and RV shelter details follow the selected event; retained payment-year metadata does not select or merge event receipts.
 - Kept the annual `member_dues_status` view and helper unchanged. Same-year main/regional fixtures verify separate event totals, yearless event receipts, preserved annual totals, and denied browser-role access.
 - The migration replayed on an isolated local Supabase stack and runtime RLS suites passed (328 passed, 1 skipped; portal-data 8 passed). No production schema or data was changed.
+
+## 2026-11-01 — Event shift coverage report (playa-0i3qp.11.1)
+
+- Added an event-keyed shift capacity projection with empty-event rows, waitlist counts and published-shift totals.
+- Canceled and waitlisted signups do not fill shift slots; member sessions cannot read organizer coverage totals through the security-invoker view.
+- Updated the canonical view inventory and migration notes. Legacy annual shift reports remain until their consumers select an event.

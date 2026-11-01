@@ -123,6 +123,12 @@ export const shifts = pgTable(
       to: ["authenticated"],
       using: sql`(org_id = current_org_id())`,
     }),
+    pgPolicy("shifts_select_admin", {
+      as: "permissive",
+      for: "select",
+      to: ["authenticated"],
+      using: sql`current_is_org_admin(org_id)`,
+    }),
   ],
 );
 

@@ -1266,6 +1266,64 @@ describe.skipIf(!required)("canonical events in PostgreSQL", () => {
     });
   });
 
+  it("reports event shift coverage independently and excludes canceled and waitlisted signups", async () => {
+    await fixture(async (tx) => {
+      await tx`INSERT INTO event_participations (org_id, event_id, profile_id, status) VALUES
+        (${ids.orgA}, ${ids.main}, ${ids.memberA}, 'confirmed'),
+        (${ids.orgA}, ${ids.main}, ${ids.adminA}, 'confirmed'),
+        (${ids.orgA}, ${ids.regional}, ${ids.adminA}, 'confirmed')`;
+      const { mainShiftId, regionalShiftId } = await seedShiftRows(tx);
+      await tx`INSERT INTO shift_signups (org_id, event_id, shift_id, user_id, status)
+        VALUES (${ids.orgA}, ${ids.main}, ${mainShiftId}, ${ids.memberA}, 'signed_up')`;
+      await tx`INSERT INTO shift_signups (org_id, event_id, shift_id, user_id, status, waitlisted_at)
+        VALUES (${ids.orgA}, ${ids.main}, ${mainShiftId}, ${ids.adminA}, 'signed_up', now())`;
+      await tx`INSERT INTO shift_signups (org_id, event_id, shift_id, user_id, status, canceled_at)
+        VALUES (${ids.orgA}, ${ids.regional}, ${regionalShiftId}, ${ids.adminA}, 'signed_up', now())`;
+      const result = await tx`SELECT event_id, scheduled_shifts::int, published_shifts::int, filled_slots::int,
+        capacity_slots::int, open_slots::int, unlimited_shifts::int, waitlisted_signups::int
+        FROM event_shift_coverage_summary WHERE org_id = ${ids.orgA}
+        AND event_id IN (${ids.main}, ${ids.regional}, ${ids.third}) ORDER BY event_id`;
+
+      expect(result).toHaveLength(3);
+      expect(result.find((row) => row.event_id === ids.main)).toMatchObject({
+        scheduled_shifts: 1,
+        published_shifts: 1,
+        filled_slots: 1,
+        capacity_slots: 6,
+        open_slots: 5,
+        unlimited_shifts: 0,
+        waitlisted_signups: 1,
+      });
+      expect(result.find((row) => row.event_id === ids.regional)).toMatchObject({
+        scheduled_shifts: 1,
+        filled_slots: 0,
+        capacity_slots: 6,
+        open_slots: 6,
+        waitlisted_signups: 0,
+      });
+      expect(result.find((row) => row.event_id === ids.third)).toMatchObject({
+        scheduled_shifts: 0,
+        filled_slots: 0,
+        capacity_slots: 0,
+        open_slots: 0,
+      });
+
+      const browserGrants = await tx`SELECT
+        has_table_privilege('anon', 'public.event_shift_coverage_summary', 'SELECT') AS anon_select,
+        has_table_privilege('authenticated', 'public.event_shift_coverage_summary', 'SELECT') AS authenticated_select,
+        has_table_privilege('rls_client', 'public.event_shift_coverage_summary', 'SELECT') AS rls_client_select`;
+      expect(browserGrants).toEqual([{ anon_select: false, authenticated_select: true, rls_client_select: true }]);
+
+      await session(tx, ids.adminA);
+      const adminSummary = await tx`SELECT filled_slots::int, capacity_slots::int
+        FROM event_shift_coverage_summary WHERE org_id = ${ids.orgA} AND event_id = ${ids.main}`;
+      expect(adminSummary).toEqual([{ filled_slots: 1, capacity_slots: 6 }]);
+
+      await session(tx, ids.memberA);
+      await expect(tx`SELECT * FROM event_shift_coverage_summary WHERE org_id = ${ids.orgA}`).resolves.toHaveLength(0);
+    });
+  });
+
   it("scopes event budgets and vendor obligations to their event and organization", async () => {
     await fixture(async (tx) => {
       const vendorId = randomUUID();
