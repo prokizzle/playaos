@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-01 — Event arrival and liability alerts (playa-0i3qp.11.1)
+
+- Added a server-only, event-keyed alert projection for confirmed attendees arriving within two event-local days who have unsigned, active and published required documents or waivers assigned to that exact event.
+- The query requires explicit organization and event IDs; signatures are matched by organization, event, document and participant. Pending or non-attending participants, signed forms, unpublished forms and forms from another event do not create false alerts.
+- Added cross-timezone boundary, required-document and waiver fixtures, unpublished-document exclusion and server-only grant coverage. Isolated runtime RLS passed (39 DB files: 332 passed/1 skipped; portal-data 8 passed). No production migration applied.
+
 ## 2026-11-01 — Event task report projections (playa-0i3qp.11.1)
 
 - Added event-keyed build-week boards, multi-person task lists, overdue tasks, task hierarchy, phase counters and team counters with org/event-scoped server helpers.
@@ -3864,3 +3870,8 @@ Successful OAuth verifier checks now use breadcrumbs; absent-verifier warnings s
 - Added event-scoped RV power, shelter distribution, kitchen dietary alert, and shirt-size projections. Sensitive dietary summaries are restricted to confirmed attendees with arrival dates and privileged server-side access.
 - Preserved annual projections for legacy consumers and added org/event-scoped query helpers plus same-year and cross-organization integration coverage. No production migration was applied.
 - Preserved EpiPen-only participants in the event health alert projection and added negative coverage for pending, not-attending, and unknown-arrival participants.
+
+## 2026-11-01 — Event liability anonymous signature matching (playa-0i3qp.11.1)
+
+- Counted anonymous waiver signatures linked to an application only when its organization, event and participant match the selected arrival alert.
+- Added an isolated integration fixture for an application-linked signature; production schema and data were not changed.
