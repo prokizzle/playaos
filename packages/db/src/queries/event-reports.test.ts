@@ -20,7 +20,24 @@ const testDb = vi.hoisted(() => {
 vi.mock("../client", () => ({ dbAdmin: { select: () => testDb.query } }));
 
 import { eventShiftCoverageSummary } from "../schema/views";
-import { getEventShiftCoverageSummary } from "./event-reports";
+import {
+  getEventKitchenAllergyAlerts,
+  getEventRvAmperageTotals,
+  getEventShelterTypeDistribution,
+  getEventShiftCoverageSummary,
+  getEventTshirtSizeTotals,
+} from "./event-reports";
+
+async function expectEventScope(runQuery: (orgId: string, eventId: string) => Promise<unknown>, viewName: string) {
+  testDb.clearWhere();
+  await runQuery("org-1", "event-1");
+  const condition = testDb.getWhere();
+  if (!condition) throw new Error("Expected explicit org and event filters");
+  const query = new PgDialect().sqlToQuery(condition);
+  expect(query.sql).toContain(`"${viewName}"."org_id"`);
+  expect(query.sql).toContain(`"${viewName}"."event_id"`);
+  expect(query.params).toEqual(["org-1", "event-1"]);
+}
 
 describe("event report queries", () => {
   beforeEach(() => testDb.clearWhere());
@@ -37,5 +54,14 @@ describe("event report queries", () => {
     expect(query.sql).toContain('"event_shift_coverage_summary"."event_id"');
     expect(query.params).toEqual(["org-1", "event-1"]);
     expect(eventShiftCoverageSummary).toBeDefined();
+  });
+
+  it.each([
+    ["event_rv_amperage_totals", getEventRvAmperageTotals],
+    ["event_shelter_type_distribution", getEventShelterTypeDistribution],
+    ["event_kitchen_allergy_alerts", getEventKitchenAllergyAlerts],
+    ["event_tshirt_size_totals", getEventTshirtSizeTotals],
+  ])("scopes %s to both the organization and event", async (viewName, runQuery) => {
+    await expectEventScope(runQuery, viewName);
   });
 });

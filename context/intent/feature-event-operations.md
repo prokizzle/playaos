@@ -37,6 +37,8 @@ The first event participation report presents each event's own registration, att
 
 Event kitchen quantities use only the selected event's projected attendance for each menu date. Event shelter occupancy lists only confirmed placements for that event. Annual logistics views remain available for legacy consumers until their routes cut over.
 
+Additional organizer reports keep RV power demand, shelter type and capacity, dietary and EpiPen alerts, and shirt-size totals tied to an explicitly selected event. Health alerts are restricted to confirmed attendees with arrival dates and are server-only; shirt sizes remain reusable profile attributes, while each count includes only confirmed attendees for the selected event. Existing annual projections remain available until their consumers cut over.
+
 ## Related
 
 - [Project intent](project-intent.md)

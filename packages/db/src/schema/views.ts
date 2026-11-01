@@ -929,6 +929,89 @@ export const eventShelterOccupancy = pgView("event_shelter_occupancy", {
       s.max_occupants, owner.name, owner.id`,
   );
 
+/** Event-level RV power demand, grouped by the selected event and amperage. */
+export const eventRvAmperageTotals = pgView("event_rv_amperage_totals", {
+  orgId: uuid("org_id").notNull(),
+  eventId: uuid("event_id").notNull(),
+  amperage: text().notNull(),
+  rvCount: bigint("rv_count", { mode: "number" }).notNull(),
+  totalLengthFt: bigint("total_length_ft", { mode: "number" }).notNull(),
+})
+  .with({ securityInvoker: true })
+  .as(
+    sql`SELECT s.org_id, s.event_id, COALESCE(s.rv_amperage::text, 'Unknown'::text) AS amperage,
+      count(*) AS rv_count, COALESCE(sum(s.rv_length_ft), 0::bigint) AS total_length_ft
+    FROM public.shelters s
+    WHERE s.event_id IS NOT NULL AND s.shelter_type = 'rv'
+    GROUP BY s.org_id, s.event_id, s.rv_amperage`,
+  );
+
+/** Event-level shelter types roll up only the selected event's confirmed placements. */
+export const eventShelterTypeDistribution = pgView("event_shelter_type_distribution", {
+  orgId: uuid("org_id").notNull(),
+  eventId: uuid("event_id").notNull(),
+  shelterType: text("shelter_type").notNull(),
+  shelterCount: bigint("shelter_count", { mode: "number" }).notNull(),
+  totalCapacity: bigint("total_capacity", { mode: "number" }).notNull(),
+  currentOccupants: bigint("current_occupants", { mode: "number" }).notNull(),
+})
+  .with({ securityInvoker: true })
+  .as(
+    sql`SELECT o.org_id, o.event_id, o.shelter_type, count(*) AS shelter_count,
+      COALESCE(sum(o.max_occupants), 0::bigint) AS total_capacity,
+      COALESCE(sum(o.occupant_count), 0::bigint) AS current_occupants
+    FROM public.event_shelter_occupancy o
+    GROUP BY o.org_id, o.event_id, o.shelter_type`,
+  );
+
+/** Event-specific dietary and EpiPen alerts for confirmed attendees; medical detail stays server-only. */
+export const eventKitchenAllergyAlerts = pgView("event_kitchen_allergy_alerts", {
+  orgId: uuid("org_id").notNull(),
+  eventId: uuid("event_id").notNull(),
+  date: date().notNull(),
+  dietaryRestrictions: text("dietary_restrictions").array(),
+  epipenCount: bigint("epipen_count", { mode: "number" }).notNull(),
+  totalWithRestrictions: bigint("total_with_restrictions", { mode: "number" }).notNull(),
+})
+  .with({ securityInvoker: true })
+  .as(
+    sql`SELECT p.org_id, p.event_id, p.arrival_date AS date,
+      COALESCE(
+        array_agg(DISTINCT restriction.value ORDER BY restriction.value)
+          FILTER (WHERE restriction.value IS NOT NULL AND btrim(restriction.value) <> '' AND restriction.value <> 'none'),
+        ARRAY[]::text[]
+      ) AS dietary_restrictions,
+      count(DISTINCT p.profile_id) FILTER (WHERE profile.has_epipen = true) AS epipen_count,
+      count(DISTINCT p.profile_id)
+        FILTER (WHERE restriction.value IS NOT NULL AND btrim(restriction.value) <> '' AND restriction.value <> 'none')
+        AS total_with_restrictions
+    FROM public.event_participations p
+    JOIN public.profiles profile ON profile.org_id = p.org_id AND profile.id = p.profile_id
+    LEFT JOIN LATERAL unnest(p.dietary_restrictions) AS restriction(value) ON true
+    WHERE p.event_id IS NOT NULL AND p.status = 'confirmed' AND p.attendance_response = 'attending'
+      AND p.arrival_date IS NOT NULL
+      AND (profile.has_epipen = true OR (
+        restriction.value IS NOT NULL AND btrim(restriction.value) <> '' AND restriction.value <> 'none'
+      ))
+    GROUP BY p.org_id, p.event_id, p.arrival_date`,
+  );
+
+/** Attendee shirt counts are grouped by event, while shirt size remains a reusable profile fact. */
+export const eventTshirtSizeTotals = pgView("event_tshirt_size_totals", {
+  orgId: uuid("org_id").notNull(),
+  eventId: uuid("event_id").notNull(),
+  size: text().notNull(),
+  count: bigint({ mode: "number" }).notNull(),
+})
+  .with({ securityInvoker: true })
+  .as(
+    sql`SELECT p.org_id, p.event_id, COALESCE(profile.tshirt_size, 'Not specified'::text) AS size, count(*) AS count
+    FROM public.event_participations p
+    JOIN public.profiles profile ON profile.org_id = p.org_id AND profile.id = p.profile_id
+    WHERE p.event_id IS NOT NULL AND p.status = 'confirmed' AND p.attendance_response = 'attending'
+    GROUP BY p.org_id, p.event_id, COALESCE(profile.tshirt_size, 'Not specified'::text)`,
+  );
+
 /** Event-keyed staffing capacity, excluding cancelled and waitlisted signups from filled slots. */
 export const eventShiftCoverageSummary = pgView("event_shift_coverage_summary", {
   orgId: uuid("org_id").notNull(),
