@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-01 — Event kitchen and shelter report projections (playa-0i3qp.11.1)
+
+- Added event-keyed menu quantity and shelter occupancy views, scoped query helpers, and report inventory entries.
+- Event menus use their event's daily projected headcount; shelter occupancy counts confirmed assignments within the same event.
+- Kept annual kitchen and shelter views unchanged. Isolated migration replay and runtime RLS passed (DB 330 passed/1 skipped; portal-data 8 passed); no production database was used.
+
 ## 2026-10-31 — Separate event finance projection from annual dues reports
 
 - Added an event-keyed dues summary projection so same-year event tiers, donations and other receipts can be totaled by canonical event, including yearless event-linked receipts.

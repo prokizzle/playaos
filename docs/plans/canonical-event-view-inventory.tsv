@@ -26,7 +26,8 @@ inventory_by_category	packages/db/src/schema/views.ts	explicit-event-projection-
 dues_summary	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 event_dues_summary	packages/db/src/schema/views.ts	canonical-event-finance-projection
 event_participation_summary	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
-event_daily_headcount	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
+event_daily_headcount	packages/db/src/schema/views.ts	canonical-event-attendance-projection
+event_kitchen_ingredient_needs	packages/db/src/schema/views.ts	canonical-event-logistics-projection
 event_shift_coverage_summary	packages/db/src/schema/views.ts	canonical-event-shift-coverage-projection
 liability_alerts	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 member_current_year	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
@@ -44,4 +45,5 @@ kitchen_allergy_alerts	packages/db/src/schema/views.ts	explicit-event-projection
 build_week_headcount	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 strike_crew_headcount	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 tshirt_size_totals	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
-shelter_occupancy	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
+shelter_occupancy	packages/db/src/schema/views.ts	preserve-annual-compatibility; event consumers use event_shelter_occupancy
+event_shelter_occupancy	packages/db/src/schema/views.ts	canonical-event-logistics-projection

@@ -186,6 +186,8 @@ The first `.11.1` report projection is `event_participation_summary`, keyed by `
 
 The event daily attendance projection is keyed by `(org_id, event_id, date_value)`. Its window spans the event dates and any configured phases, without adding fixed camp-specific days to general events. Confirmed attendees with known arrival/departure dates drive presence and dietary counts; unknown-date attendees are exposed separately and distributed using the known attendance ratio for projected headcount. If no attendees have known dates, unknown attendees are distributed evenly across the event window, with any remainder assigned to the earliest dates. The view is security-invoker and includes empty event days. The annual `daily_headcount` remains until its consumers cut over.
 
+Event kitchen ingredient needs join the selected event's menu rows to event daily attendance by tenant, event and service date. Event shelter occupancy joins assignments by tenant, event and shelter and counts confirmed placements only. Both are security-invoker views restricted to `service_role`; typed query helpers require callers to authorize an organizer before using the privileged client. Annual kitchen and shelter projections remain unchanged until their consumers cut over. Same-year main/regional fixtures verify quantities, occupants, tenant isolation and denied browser-role grants on an isolated local Supabase project.
+
 ## Related
 
 - [Composite FK pull ordering](../../context/knowledge/anti-patterns/trusting-pulled-composite-fk-order.md)

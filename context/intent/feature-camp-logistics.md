@@ -8,6 +8,10 @@ Covers shelter (tents, RVs, and shared structures, including who shares with who
 bike registration, camp inventory, vendor relationships, tickets, and collaborative packing lists
 where the camp agrees on what is needed and members claim items.
 
+For an explicitly selected event, organizers can read its own shelter capacity and confirmed
+occupants, and plan menu quantities against that event's projected attendance. These event reports
+remain separate from annual compatibility reports while existing portal routes are migrated.
+
 Members track personal packing status as have / need / nope / packed / camp has (camp provides the
 item so they need not bring it). Progress treats “camp has” as ready alongside have and packed.
 Personal annotations on an item (member notes) are separate from the item’s own notes.
