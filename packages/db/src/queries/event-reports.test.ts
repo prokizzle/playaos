@@ -37,6 +37,7 @@ vi.mock("../client", () => ({ dbAdmin: { select: () => testDb.query, execute: te
 import {
   eventBuildWeekTasksByDay,
   eventKitchenAllergyAlerts,
+  eventLiabilityAlerts,
   eventMobRequiredTasks,
   eventOverdueTasks,
   eventRvAmperageTotals,
@@ -50,6 +51,7 @@ import {
 import {
   getEventBuildWeekTasksByDay,
   getEventKitchenAllergyAlerts,
+  getEventLiabilityAlerts,
   getEventMobRequiredTasks,
   getEventOverdueTasks,
   getEventRvAmperageTotals,
@@ -101,6 +103,7 @@ describe("event report queries", () => {
     ["event_rv_amperage_totals", getEventRvAmperageTotals],
     ["event_shelter_type_distribution", getEventShelterTypeDistribution],
     ["event_kitchen_allergy_alerts", getEventKitchenAllergyAlerts],
+    ["event_liability_alerts", getEventLiabilityAlerts],
     ["event_tshirt_size_totals", getEventTshirtSizeTotals],
     ["event_build_week_tasks_by_day", getEventBuildWeekTasksByDay],
     ["event_mob_required_tasks", getEventMobRequiredTasks],
@@ -117,6 +120,7 @@ describe("event report queries", () => {
       eventRvAmperageTotals,
       eventShelterTypeDistribution,
       eventKitchenAllergyAlerts,
+      eventLiabilityAlerts,
       eventTshirtSizeTotals,
       eventBuildWeekTasksByDay,
       eventMobRequiredTasks,

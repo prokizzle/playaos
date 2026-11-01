@@ -504,6 +504,52 @@ export const liabilityAlerts = pgView("liability_alerts", {
   sql`SELECT p.id AS user_id, p.name, p.email, p.phone, cy.arrival_date, cy.arrival_date - CURRENT_DATE AS days_until_arrival, CASE WHEN cy.arrival_date = CURRENT_DATE THEN 'arriving_today'::text WHEN cy.arrival_date = (CURRENT_DATE + 1) THEN 'arriving_tomorrow'::text ELSE 'arriving_soon'::text END AS urgency, COALESCE(( SELECT array_agg(d.name ORDER BY d.name) AS array_agg FROM documents d WHERE d.document_type = 'required'::text AND d.is_active = true AND d.year::numeric = EXTRACT(year FROM CURRENT_DATE) AND NOT (EXISTS ( SELECT 1 FROM document_signatures ds WHERE ds.document_id = d.id AND ds.user_id = p.id))), ARRAY[]::text[]) AS unsigned_documents FROM profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.year::numeric = EXTRACT(year FROM CURRENT_DATE) WHERE (p.role = ANY (ARRAY['member'::text, 'admin'::text])) AND cy.arrival_date IS NOT NULL AND cy.arrival_date <= (CURRENT_DATE + '2 days'::interval) AND cy.arrival_date >= CURRENT_DATE AND (EXISTS ( SELECT 1 FROM documents d WHERE d.document_type = 'required'::text AND d.is_active = true AND d.year::numeric = EXTRACT(year FROM CURRENT_DATE) AND NOT (EXISTS ( SELECT 1 FROM document_signatures ds WHERE ds.document_id = d.id AND ds.user_id = p.id)))) ORDER BY cy.arrival_date, p.name`,
 );
 
+/** Server-only alerts for confirmed attendees arriving soon without an event-required signature. */
+export const eventLiabilityAlerts = pgView("event_liability_alerts", {
+  orgId: uuid("org_id").notNull(),
+  eventId: uuid("event_id").notNull(),
+  profileId: uuid("profile_id").notNull(),
+  name: text(),
+  email: citext("email"),
+  phone: text(),
+  arrivalDate: date("arrival_date").notNull(),
+  daysUntilArrival: integer("days_until_arrival").notNull(),
+  urgency: text().notNull(),
+  unsignedDocuments: text("unsigned_documents").array().notNull(),
+})
+  .with({ securityInvoker: true })
+  .as(sql`SELECT p.org_id, p.event_id, p.profile_id, profile.name, profile.email, profile.phone,
+      p.arrival_date,
+      p.arrival_date - event_today.today AS days_until_arrival,
+      CASE WHEN p.arrival_date = event_today.today THEN 'arriving_today'::text
+        WHEN p.arrival_date = event_today.today + 1 THEN 'arriving_tomorrow'::text
+        ELSE 'arriving_soon'::text END AS urgency,
+      missing.unsigned_documents
+    FROM public.event_participations p
+    JOIN public.profiles profile ON profile.org_id = p.org_id AND profile.id = p.profile_id
+    JOIN public.events e ON e.org_id = p.org_id AND e.id = p.event_id
+    CROSS JOIN LATERAL (
+      SELECT (CURRENT_TIMESTAMP AT TIME ZONE e.timezone)::date AS today
+    ) event_today
+    CROSS JOIN LATERAL (
+      SELECT array_agg(d.name ORDER BY d.name) AS unsigned_documents
+      FROM public.documents d
+      WHERE d.org_id = p.org_id AND d.event_id = p.event_id
+        AND d.document_type IN ('required', 'waiver') AND d.is_active = true AND d.published_at IS NOT NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM public.document_signatures ds
+          WHERE ds.org_id = d.org_id AND ds.event_id = p.event_id AND ds.document_id = d.id
+            AND (ds.user_id = p.profile_id OR (ds.user_id IS NULL AND EXISTS (
+              SELECT 1 FROM public.applications a
+              WHERE a.id = ds.application_id AND a.org_id = p.org_id
+                AND a.event_id = p.event_id AND a.user_id = p.profile_id
+            )))
+        )
+    ) missing
+    WHERE p.status = 'confirmed' AND p.attendance_response = 'attending'
+      AND p.arrival_date BETWEEN event_today.today AND event_today.today + 2
+      AND cardinality(missing.unsigned_documents) > 0`);
+
 export const memberCurrentYear = pgView("member_current_year", {
   id: uuid(),
   email: citext("email"),

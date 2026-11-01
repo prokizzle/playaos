@@ -6,6 +6,7 @@ import {
   eventDailyHeadcount,
   eventKitchenAllergyAlerts,
   eventKitchenIngredientNeeds,
+  eventLiabilityAlerts,
   eventMobRequiredTasks,
   eventOverdueTasks,
   eventParticipationSummary,
@@ -37,6 +38,15 @@ export async function getEventDailyHeadcount(orgId: string, eventId: string) {
     .from(eventDailyHeadcount)
     .where(and(eq(eventDailyHeadcount.orgId, orgId), eq(eventDailyHeadcount.eventId, eventId)))
     .orderBy(asc(eventDailyHeadcount.dateValue));
+}
+
+/** Read arrival and unsigned-document alerts for one authorized event; dbAdmin bypasses RLS. */
+export async function getEventLiabilityAlerts(orgId: string, eventId: string) {
+  return dbAdmin
+    .select()
+    .from(eventLiabilityAlerts)
+    .where(and(eq(eventLiabilityAlerts.orgId, orgId), eq(eventLiabilityAlerts.eventId, eventId)))
+    .orderBy(asc(eventLiabilityAlerts.arrivalDate), asc(eventLiabilityAlerts.name));
 }
 
 /** Fetch one event's shift capacity and waitlist totals without an active-year default. */
