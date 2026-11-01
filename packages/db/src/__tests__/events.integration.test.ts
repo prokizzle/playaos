@@ -1087,6 +1087,7 @@ describe.skipIf(!required)("canonical events in PostgreSQL", () => {
       const mainTierId = randomUUID();
       const regionalTierId = randomUUID();
       const paymentId = randomUUID();
+      const donationPaymentId = randomUUID();
       const givebutterTransactionId = `event-finance-${paymentId}`;
       const codeId = randomUUID();
 
@@ -1094,9 +1095,9 @@ describe.skipIf(!required)("canonical events in PostgreSQL", () => {
         (${ids.orgA}, ${ids.main}, ${ids.memberA}, 'confirmed'),
         (${ids.orgA}, ${ids.regional}, ${ids.memberA}, 'confirmed'),
         (${ids.orgA}, ${ids.third}, ${ids.memberA}, 'confirmed')`;
-      await tx`INSERT INTO fee_tiers (id, org_id, event_id, name, display_name, amount) VALUES
-        (${mainTierId}, ${ids.orgA}, ${ids.main}, 'base_dues', 'Main dues', 40),
-        (${regionalTierId}, ${ids.orgA}, ${ids.regional}, 'base_dues', 'Regional dues', 60)`;
+      await tx`INSERT INTO fee_tiers (id, org_id, event_id, year, name, display_name, amount) VALUES
+        (${mainTierId}, ${ids.orgA}, ${ids.main}, 2027, 'base_dues', 'Main dues', 40),
+        (${regionalTierId}, ${ids.orgA}, ${ids.regional}, 2027, 'base_dues', 'Regional dues', 60)`;
       await tx`INSERT INTO fee_assignments (org_id, event_id, user_id, fee_tier_id, fee_type) VALUES
         (${ids.orgA}, ${ids.main}, ${ids.memberA}, ${mainTierId}, 'base'),
         (${ids.orgA}, ${ids.regional}, ${ids.memberA}, ${regionalTierId}, 'base')`;
@@ -1122,6 +1123,41 @@ describe.skipIf(!required)("canonical events in PostgreSQL", () => {
         VALUES
           (${paymentId}, ${ids.orgA}, ${ids.main}, ${ids.memberA}, ${mainTierId}, 'Main event dues', 40, 40, 'base_dues'),
           (${paymentId}, ${ids.orgA}, ${ids.regional}, ${ids.memberA}, ${regionalTierId}, 'Regional event dues', 60, 60, 'base_dues')`;
+      await tx`INSERT INTO payments (id, org_id, amount, payment_status)
+        VALUES (${donationPaymentId}, ${ids.orgA}, 21, 'succeeded')`;
+      await tx`INSERT INTO dues_payments (payment_id, org_id, event_id, user_id, description, price, total, dues_type, year)
+        VALUES
+          (${donationPaymentId}, ${ids.orgA}, ${ids.main}, ${ids.memberA}, 'Main event donation', 7, 7, 'donation', 2027),
+          (${donationPaymentId}, ${ids.orgA}, ${ids.regional}, ${ids.memberA}, 'Regional event donation', 11, 11, 'donation', 2027),
+          (${donationPaymentId}, ${ids.orgA}, ${ids.main}, ${ids.memberA}, 'Yearless event donation', 3, 3, 'donation', NULL)`;
+
+      const duesReport = await tx`SELECT event_id, dues_type, total_collected::numeric AS total_collected
+        FROM event_dues_summary WHERE org_id = ${ids.orgA} AND event_id IN (${ids.main}, ${ids.regional})
+        ORDER BY event_id, dues_type`;
+      const totalsByEvent = Object.fromEntries(
+        [ids.main, ids.regional].map((eventId) => [
+          eventId,
+          duesReport
+            .filter((row) => row.event_id === eventId)
+            .map((row) => `${row.dues_type}:${Number(row.total_collected)}`)
+            .sort()
+            .join(","),
+        ]),
+      );
+      expect(totalsByEvent).toEqual({
+        [ids.main]: "base_dues:40,donation:10",
+        [ids.regional]: "base_dues:60,donation:11",
+      });
+
+      const browserGrants = await tx`SELECT
+        has_table_privilege('anon', 'public.event_dues_summary', 'SELECT') AS anon_select,
+        has_table_privilege('authenticated', 'public.event_dues_summary', 'SELECT') AS authenticated_select,
+        has_table_privilege('rls_client', 'public.event_dues_summary', 'SELECT') AS rls_client_select`;
+      expect(browserGrants).toEqual([{ anon_select: false, authenticated_select: false, rls_client_select: false }]);
+
+      const annualDonations = await tx`SELECT total_collected::numeric AS total_collected
+        FROM dues_summary WHERE org_id = ${ids.orgA} AND year = 2027 AND dues_type = 'donation'`;
+      expect(annualDonations.map((row) => Number(row.total_collected))).toEqual([18]);
 
       await tx`INSERT INTO discount_codes (id, org_id, code, discount_type, discount_value)
         VALUES (${codeId}, ${ids.orgA}, 'SHARED10', 'percent', 10)`;

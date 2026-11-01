@@ -43,6 +43,7 @@ support quiet, dignified variation in what different members owe.
 - [x] Jobs exist to refresh each camp's Givebutter catalog and to alert on base-dues tier drift (no tier, inactive campaign or item, catalog older than 48h).
 - [ ] Those Givebutter jobs run on a schedule. The registry entries exist, but no pg_cron migration schedules them yet.
 - [x] A dues line keeps its member attribution: `dues_payments.user_id` is ON DELETE RESTRICT, so removing a profile cannot silently null who the row belongs to; the duplicate-profile merge moves the attribution to the surviving profile first (PLA-1153)
+- [ ] Dues summaries and member obligations are scoped to the selected canonical event; same-year event fees and donations remain separate, while existing annual summaries retain their current projection during the cutover.
 
 Members can review their own dues and payment history from a connected camp website without leaving its member portal. Unavailable balances, missing camp-year configuration and unknown payment statuses remain distinct from zero owed or paid. Opening or closing checkout does not confirm payment. Tier availability and assistance remain camp-controlled; shared presentation does not activate payment collection.
 
