@@ -45,6 +45,7 @@ vi.mock("../client", () => {
   };
 });
 
+import { duesSummary, eventDuesSummary } from "../schema/views";
 import {
   aggregateDuesByStatus,
   getDuesStatus,
@@ -54,6 +55,7 @@ import {
   getUserPaymentStatus,
   listDuesPayments,
   listDuesPaymentsRls,
+  listDuesSummary,
   listFeeAssignments,
   listPayments,
   listPaymentsRls,
@@ -145,6 +147,39 @@ describe("payments queries", () => {
     mockDuesPaymentsFindMany.mockResolvedValue([]);
     await listDuesPayments("org-1", { userId: undefined, year: undefined });
     expect(mockDuesPaymentsFindMany).toHaveBeenCalledOnce();
+  });
+
+  it("listDuesSummary selects the event projection when only an event is supplied", async () => {
+    const where = vi.fn().mockResolvedValue([]);
+    const from = vi.fn().mockReturnValue({ where });
+    mockSelect.mockReturnValue({ from });
+
+    await listDuesSummary("org-1", { eventId: "event-1" });
+
+    expect(from).toHaveBeenCalledWith(eventDuesSummary);
+    expect(where).toHaveBeenCalledOnce();
+  });
+
+  it("listDuesSummary gives event identity precedence over a supplied year", async () => {
+    const where = vi.fn().mockResolvedValue([]);
+    const from = vi.fn().mockReturnValue({ where });
+    mockSelect.mockReturnValue({ from });
+
+    await listDuesSummary("org-1", { eventId: "event-1", year: 2027 });
+
+    expect(from).toHaveBeenCalledWith(eventDuesSummary);
+    expect(where).toHaveBeenCalledOnce();
+  });
+
+  it("listDuesSummary keeps year-only requests on the annual projection", async () => {
+    const where = vi.fn().mockResolvedValue([]);
+    const from = vi.fn().mockReturnValue({ where });
+    mockSelect.mockReturnValue({ from });
+
+    await listDuesSummary("org-1", { year: 2027 });
+
+    expect(from).toHaveBeenCalledWith(duesSummary);
+    expect(where).toHaveBeenCalledOnce();
   });
 
   it("getDuesStatus projects columns and filters", async () => {
