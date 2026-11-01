@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-01 — Event finance rollup (playa-0i3qp.11.1.3)
+
+- Added `getEventFinanceSummary(orgId, eventId)`, composing event dues, budget, vendor liability and confirmed-participation projections without deriving scope from a calendar year.
+- Kept annual finance summary behavior intact and exposed the event query through the portal-data query boundary.
+- Added org/event-scope assertions and empty-event handling. No schema migration or production data change was needed.
+
 ## 2026-11-01 — Event arrival and liability alerts (playa-0i3qp.11.1)
 
 - Added a server-only, event-keyed alert projection for confirmed attendees arriving within two event-local days who have unsigned, active and published required documents or waivers assigned to that exact event.
