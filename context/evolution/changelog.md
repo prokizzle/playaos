@@ -3835,3 +3835,9 @@ Successful OAuth verifier checks now use breadcrumbs; absent-verifier warnings s
 - Added an event-keyed shift capacity projection with empty-event rows, waitlist counts and published-shift totals.
 - Canceled and waitlisted signups do not fill shift slots; member sessions cannot read organizer coverage totals through the security-invoker view.
 - Updated the canonical view inventory and migration notes. Legacy annual shift reports remain until their consumers select an event.
+
+## 2026-11-01 — Event-keyed budget reports (playa-0i3qp.11.1)
+
+- Added event/category budget totals and overall event budget projections, keeping same-year festivals independent and including zero-budget events.
+- Preserved the legacy annual budget views for rows without event attribution; event reports are server-only and require an authorized org-admin caller with explicit org/event context.
+- Added isolated database coverage for annual compatibility, cross-organization isolation, empty events and denied browser-role access. No production migration was applied.

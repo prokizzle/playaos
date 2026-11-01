@@ -2,6 +2,8 @@ view	source	decision
 bike_fleet_availability	packages/db/src/schema/views.ts	preserve-scope-audit-parent-filter
 budget_summary	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 budget_totals	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
+event_budget_summary	packages/db/src/schema/views.ts	canonical-event-budget-projection
+event_budget_totals	packages/db/src/schema/views.ts	canonical-event-budget-projection
 build_week_tasks_by_day	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 email_broadcast_stats	packages/db/src/schema/views.ts	preserve-scope-audit-parent-filter
 interviewer_workload	packages/db/src/schema/views.ts	preserve-scope-audit-parent-filter
