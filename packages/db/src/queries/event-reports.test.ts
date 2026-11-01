@@ -43,6 +43,7 @@ import {
   eventRvAmperageTotals,
   eventShelterTypeDistribution,
   eventShiftCoverageSummary,
+  eventShiftDetails,
   eventTasksByPhase,
   eventTasksByTeam,
   eventTaskTree,
@@ -57,6 +58,7 @@ import {
   getEventRvAmperageTotals,
   getEventShelterTypeDistribution,
   getEventShiftCoverageSummary,
+  getEventShiftDetails,
   getEventTasksByPhase,
   getEventTasksByTeam,
   getEventTaskTree,
@@ -100,6 +102,7 @@ describe("event report queries", () => {
   });
 
   it.each([
+    ["event_shift_details", getEventShiftDetails],
     ["event_rv_amperage_totals", getEventRvAmperageTotals],
     ["event_shelter_type_distribution", getEventShelterTypeDistribution],
     ["event_kitchen_allergy_alerts", getEventKitchenAllergyAlerts],
@@ -122,6 +125,7 @@ describe("event report queries", () => {
       eventKitchenAllergyAlerts,
       eventLiabilityAlerts,
       eventTshirtSizeTotals,
+      eventShiftDetails,
       eventBuildWeekTasksByDay,
       eventMobRequiredTasks,
       eventOverdueTasks,
