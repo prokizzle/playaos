@@ -15,6 +15,7 @@ import { AdminNav } from "@/components/admin-nav";
 import { UserMenu } from "@/components/user-menu";
 import { redirectMissingProfileToNoAccess } from "@/lib/auth/no-access";
 import { getGravatarUrl } from "@/lib/gravatar";
+import { getRequestEventContext } from "@/lib/request-event-context";
 
 import { AdminProviders } from "./admin-providers";
 
@@ -54,6 +55,10 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     throw new Error("AdminLayout: auth context missing after requireAdminContext");
   }
   const { profileId, orgId, role } = authContext;
+  await getRequestEventContext(
+    { orgId, profileId, role },
+    role === "admin" || role === "super_admin" ? "manage" : "read_description",
+  );
 
   const [profile, org] = await Promise.all([
     dbAdmin.query.profiles.findFirst({

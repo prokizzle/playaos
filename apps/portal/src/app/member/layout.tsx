@@ -24,6 +24,7 @@ import { UserMenu } from "@/components/user-menu";
 import { redirectMissingProfileToNoAccess } from "@/lib/auth/no-access";
 import { getLogoProps } from "@/lib/branding/site-images";
 import { getGravatarUrl } from "@/lib/gravatar";
+import { getRequestEventContext } from "@/lib/request-event-context";
 
 import { signDocument } from "./documents/actions";
 import { loadMemberContext } from "./load-member-context";
@@ -64,6 +65,7 @@ export default async function MemberLayout({ children }: { children: React.React
     throw err;
   }
   const { profileId, orgId } = authContext;
+  await getRequestEventContext({ orgId, profileId, role: authContext.role }, "read_description");
 
   // Member-feature ACL: if this route belongs to a feature an admin disabled,
   // bounce to the dashboard — can't be bypassed by typing the URL. The nav below

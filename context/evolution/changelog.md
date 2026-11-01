@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-01 — Hardened event navigation context (playa-0i3qp.11.2.1)
+
+- Middleware replaces malformed event IDs with a UUID-shaped miss before forwarding headers, avoiding ByteString exceptions; malformed IDs are not persisted as navigation preferences.
+- Scoped admins receive event description access rather than event lifecycle management. Event-aware page/action entry points revalidate context because shared layouts do not rerender for soft query navigation.
+- No schema or production data changed. The event navigation preference remains an HttpOnly cookie, while canonical event identity stays relational.
+- See [event operations intent](../intent/feature-event-operations.md), [canonical event decision](../decisions/065-canonical-event-operations.md), and [ADR-128](../../docs/decisions/128-canonical-organization-events-and-participation.md).
+
 ## 2026-11-01 — Event finance rollup (playa-0i3qp.11.1.3)
 
 - Added `getEventFinanceSummary(orgId, eventId)`, composing event dues, budget, vendor liability and confirmed-participation projections without deriving scope from a calendar year.
@@ -3889,3 +3896,9 @@ Successful OAuth verifier checks now use breadcrumbs; absent-verifier warnings s
 ## Event shift eligibility and gap reports (2026-11-01)
 
 Added event-keyed eligibility pool, per-user eligibility, and no-assignment gap projections. They use confirmed attending event participation and that participation's arrival/departure dates, keep same-year events separate, preserve the camp build-crew setup indicator where camp details exist, and ignore canceled or waitlisted signups when finding active assignment gaps. Later profile role or account-status changes do not hide a confirmed attendee, and attendance duration includes both endpoint days. Gap, shift detail, and capacity projections consistently resolve legacy null-event signups through their org- and event-scoped parent shift; eligibility readers target one shift or participant to bound their result size. The privileged typed readers require explicit organization and event filters; the eligibility/gap projections are service-role-only. Annual compatibility views remain scoped to null-event shifts. Isolated same-year/cross-org runtime RLS and integration coverage passes; no production migration was applied.
+
+## 2026-11-01 — Portal event navigation context (`playa-0i3qp.11.2.1`)
+
+- Added explicit URL event selection with URL-over-preference precedence and a host-only HttpOnly cookie for remembered navigation; middleware strips spoofed internal event headers and forwards the selection only as untrusted context.
+- Admin/member layouts validate same-organization ownership and event lifecycle on each request. Invalid explicit selections are not found; inaccessible remembered preferences are ignored. No selector is exposed until route reads consume event data.
+- Kept navigation preference out of the relational domain schema; canonical event and operational identity remains relational. See [ADR-128](../../docs/decisions/128-canonical-organization-events-and-participation.md#navigation-context-implementation-outcome) and [event operations](../decisions/065-canonical-event-operations.md).
