@@ -1,15 +1,21 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
 import {
+  eventBuildWeekTasksByDay,
   eventDailyHeadcount,
   eventKitchenAllergyAlerts,
   eventKitchenIngredientNeeds,
+  eventMobRequiredTasks,
+  eventOverdueTasks,
   eventParticipationSummary,
   eventRvAmperageTotals,
   eventShelterOccupancy,
   eventShelterTypeDistribution,
   eventShiftCoverageSummary,
+  eventTasksByPhase,
+  eventTasksByTeam,
+  eventTaskTree,
   eventTshirtSizeTotals,
 } from "../schema/schema";
 
@@ -118,4 +124,66 @@ export async function getEventTshirtSizeTotals(orgId: string, eventId: string) {
     .from(eventTshirtSizeTotals)
     .where(and(eq(eventTshirtSizeTotals.orgId, orgId), eq(eventTshirtSizeTotals.eventId, eventId)))
     .orderBy(asc(eventTshirtSizeTotals.size));
+}
+
+/** Read one event's organizer task board; callers must authorize an org admin because dbAdmin bypasses RLS. */
+export async function getEventBuildWeekTasksByDay(orgId: string, eventId: string) {
+  return dbAdmin
+    .select()
+    .from(eventBuildWeekTasksByDay)
+    .where(and(eq(eventBuildWeekTasksByDay.orgId, orgId), eq(eventBuildWeekTasksByDay.eventId, eventId)))
+    .orderBy(asc(eventBuildWeekTasksByDay.dueDate), asc(eventBuildWeekTasksByDay.sortOrder));
+}
+
+/** Read one event's organizer coordination needs; callers must authorize an org admin because dbAdmin bypasses RLS. */
+export async function getEventMobRequiredTasks(orgId: string, eventId: string) {
+  return dbAdmin
+    .select()
+    .from(eventMobRequiredTasks)
+    .where(and(eq(eventMobRequiredTasks.orgId, orgId), eq(eventMobRequiredTasks.eventId, eventId)))
+    .orderBy(asc(eventMobRequiredTasks.dueDate), asc(eventMobRequiredTasks.id));
+}
+
+/** Read overdue work for one authorized event; callers must authorize an org admin because dbAdmin bypasses RLS. */
+export async function getEventOverdueTasks(orgId: string, eventId: string) {
+  return dbAdmin
+    .select()
+    .from(eventOverdueTasks)
+    .where(and(eq(eventOverdueTasks.orgId, orgId), eq(eventOverdueTasks.eventId, eventId)))
+    .orderBy(asc(eventOverdueTasks.dueDate), asc(eventOverdueTasks.id));
+}
+
+/** Read one authorized event's task tree; callers must authorize an org admin because dbAdmin bypasses RLS. */
+export async function getEventTaskTree(orgId: string, eventId: string) {
+  const rows = await dbAdmin.execute<typeof eventTaskTree.$inferSelect>(sql`
+    SELECT org_id AS "orgId", event_id AS "eventId", id, title, parent_task_id AS "parentTaskId",
+      team, phase, status, priority, due_date AS "dueDate", sort_order AS "sortOrder",
+      needs_followup AS "needsFollowup", depth, path, parent_title AS "parentTitle",
+      child_count::integer AS "childCount", completed_child_count::integer AS "completedChildCount"
+    FROM public.get_event_task_tree(${orgId}::uuid, ${eventId}::uuid)
+    ORDER BY depth, sort_order
+  `);
+
+  return rows.map((row) => ({
+    ...row,
+    dueDate: row.dueDate === null ? null : String(row.dueDate),
+  }));
+}
+
+/** Read one authorized event's phase counters; callers must authorize an org admin because dbAdmin bypasses RLS. */
+export async function getEventTasksByPhase(orgId: string, eventId: string) {
+  return dbAdmin
+    .select()
+    .from(eventTasksByPhase)
+    .where(and(eq(eventTasksByPhase.orgId, orgId), eq(eventTasksByPhase.eventId, eventId)))
+    .orderBy(asc(eventTasksByPhase.phase), asc(eventTasksByPhase.status));
+}
+
+/** Read one authorized event's team counters; callers must authorize an org admin because dbAdmin bypasses RLS. */
+export async function getEventTasksByTeam(orgId: string, eventId: string) {
+  return dbAdmin
+    .select()
+    .from(eventTasksByTeam)
+    .where(and(eq(eventTasksByTeam.orgId, orgId), eq(eventTasksByTeam.eventId, eventId)))
+    .orderBy(asc(eventTasksByTeam.team));
 }
