@@ -3875,3 +3875,8 @@ Successful OAuth verifier checks now use breadcrumbs; absent-verifier warnings s
 
 - Counted anonymous waiver signatures linked to an application only when its organization, event and participant match the selected arrival alert.
 - Added an isolated integration fixture for an application-linked signature; production schema and data were not changed.
+## 2026-11-01 — Event shift schedule report (playa-0i3qp.11.1)
+
+- Added a service-role-only `event_shift_details` projection and an org/event-filtered database query for organizer shift schedules.
+- Legacy annual shift details, eligibility and no-shift gap views now exclude event-owned shifts; shift type and signup joins include organization scope.
+- Updated the view inventory and Context Mesh. Runtime route selection and event-specific eligibility/gap consumers remain open under the event consumer cutover.

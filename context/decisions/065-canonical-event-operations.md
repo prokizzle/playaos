@@ -23,6 +23,8 @@ Event kitchen ingredient needs join menu rows to `event_daily_headcount` by orga
 
 Event shift coverage is summarized by `(org_id, event_id)` and includes events with no shifts. Only non-canceled, non-waitlisted signups fill capacity; unlimited shifts remain identifiable. Direct authenticated view reads rely on same-org admin policies on events and shifts, so member sessions cannot read organizer coverage totals. The typed `dbAdmin` query helper bypasses RLS; its server-side caller must authorize an org admin and pass the selected org/event context.
 
+Event shift schedules are available through `event_shift_details`, filtered by explicit organization and event in the privileged query helper. The projection joins shift type and signup rows on organization plus event identity, excludes canceled and waitlisted signups from filled slots, and is service-role-only. Legacy shift detail, eligibility and gap views include only null-event shifts; their joins are organization-scoped so annual camp reports do not absorb regional-event shifts.
+
 Member-level event finance reads use a separate `event_member_dues_status` projection and require both `org_id` and the selected `event_id`. Payment `year` remains reporting metadata and does not select event receipts. The legacy `member_dues_status` remains an annual compatibility view until its portal consumers cut over. The event finance projection is server-only; browser roles receive no SELECT grant.
 
 ## Related
