@@ -30,7 +30,8 @@ shift_gap_members	packages/db/src/schema/views.ts	explicit-event-projection-or-e
 ticket_gaps	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 user_payment_breakdown	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 user_payment_status	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
-member_dues_status	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
+member_dues_status	packages/db/src/schema/views.ts	preserve-annual-compatibility; event consumers use event_member_dues_status
+event_member_dues_status	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 rv_amperage_totals	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 shelter_type_distribution	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 daily_headcount	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent

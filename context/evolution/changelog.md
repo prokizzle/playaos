@@ -3823,3 +3823,9 @@ Successful OAuth verifier checks now use breadcrumbs; absent-verifier warnings s
 - Kept annual `dues_summary` unchanged and added a separate `event_dues_summary` projection so year-based reports retain attributed receipts.
 - Marked the Drizzle view as `securityInvoker` and revoked `anon`/`authenticated` access; integration coverage verifies browser roles, including inherited `rls_client`, cannot select finance aggregates.
 - Added query tests for event-only, event-over-year, and annual-only filter selection. No production migration was applied.
+
+## 2026-11-01 — Event-keyed member dues status projection (playa-0i3qp.11.1)
+
+- Added a server-only `event_member_dues_status` view and org/event-scoped query helper. Member payment totals, attendance intent, and RV shelter details follow the selected event; retained payment-year metadata does not select or merge event receipts.
+- Kept the annual `member_dues_status` view and helper unchanged. Same-year main/regional fixtures verify separate event totals, yearless event receipts, preserved annual totals, and denied browser-role access.
+- The migration replayed on an isolated local Supabase stack and runtime RLS suites passed (328 passed, 1 skipped; portal-data 8 passed). No production schema or data was changed.

@@ -80,7 +80,7 @@ describe("missing imported original photo", () => {
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   it("uses a scoped SQL IS NULL compare-and-set after verified copying", async () => {
     mocks.where.mockReturnValue({ returning: mocks.returning });

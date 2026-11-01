@@ -1,3 +1,4 @@
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
@@ -56,6 +57,7 @@ import {
   listDuesPayments,
   listDuesPaymentsRls,
   listDuesSummary,
+  listEventMemberDuesStatus,
   listFeeAssignments,
   listPayments,
   listPaymentsRls,
@@ -216,6 +218,28 @@ describe("payments queries", () => {
     });
     const result = await aggregateDuesByStatus("org-1");
     expect(result).toEqual(agg);
+  });
+
+  it("listEventMemberDuesStatus scopes the projection to one org and event", async () => {
+    const rows = [{ orgId: "org-1", eventId: "event-1", userId: "u1" }];
+    let whereCondition: Parameters<PgDialect["sqlToQuery"]>[0] | undefined;
+    mockSelect.mockReturnValue({
+      from: () => ({
+        where: (condition: typeof whereCondition) => {
+          whereCondition = condition;
+          return { orderBy: () => Promise.resolve(rows) };
+        },
+      }),
+    });
+
+    const result = await listEventMemberDuesStatus("org-1", "event-1");
+
+    expect(result).toEqual(rows);
+    if (!whereCondition) throw new Error("Expected event scope filter");
+    const query = new PgDialect().sqlToQuery(whereCondition);
+    expect(query.sql).toContain('"event_member_dues_status"."org_id"');
+    expect(query.sql).toContain('"event_member_dues_status"."event_id"');
+    expect(query.params).toEqual(["org-1", "event-1"]);
   });
 
   // ---------------------------------------------------------------------------

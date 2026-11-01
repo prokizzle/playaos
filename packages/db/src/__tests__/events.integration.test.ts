@@ -1088,6 +1088,7 @@ describe.skipIf(!required)("canonical events in PostgreSQL", () => {
       const regionalTierId = randomUUID();
       const paymentId = randomUUID();
       const donationPaymentId = randomUUID();
+      const yearlessPaymentId = randomUUID();
       const givebutterTransactionId = `event-finance-${paymentId}`;
       const codeId = randomUUID();
 
@@ -1119,10 +1120,10 @@ describe.skipIf(!required)("canonical events in PostgreSQL", () => {
       ).rejects.toMatchObject({ code: "23503" });
       await tx`INSERT INTO payments (id, org_id, amount, givebutter_transaction_id, payment_status)
         VALUES (${paymentId}, ${ids.orgA}, 100, ${givebutterTransactionId}, 'succeeded')`;
-      await tx`INSERT INTO dues_payments (payment_id, org_id, event_id, user_id, fee_tier_id, description, price, total, dues_type)
+      await tx`INSERT INTO dues_payments (payment_id, org_id, event_id, user_id, fee_tier_id, description, price, total, dues_type, year)
         VALUES
-          (${paymentId}, ${ids.orgA}, ${ids.main}, ${ids.memberA}, ${mainTierId}, 'Main event dues', 40, 40, 'base_dues'),
-          (${paymentId}, ${ids.orgA}, ${ids.regional}, ${ids.memberA}, ${regionalTierId}, 'Regional event dues', 60, 60, 'base_dues')`;
+          (${paymentId}, ${ids.orgA}, ${ids.main}, ${ids.memberA}, ${mainTierId}, 'Main event dues', 40, 40, 'base_dues', 2027),
+          (${paymentId}, ${ids.orgA}, ${ids.regional}, ${ids.memberA}, ${regionalTierId}, 'Regional event dues', 60, 60, 'base_dues', 2027)`;
       await tx`INSERT INTO payments (id, org_id, amount, payment_status)
         VALUES (${donationPaymentId}, ${ids.orgA}, 21, 'succeeded')`;
       await tx`INSERT INTO dues_payments (payment_id, org_id, event_id, user_id, description, price, total, dues_type, year)
@@ -1130,6 +1131,12 @@ describe.skipIf(!required)("canonical events in PostgreSQL", () => {
           (${donationPaymentId}, ${ids.orgA}, ${ids.main}, ${ids.memberA}, 'Main event donation', 7, 7, 'donation', 2027),
           (${donationPaymentId}, ${ids.orgA}, ${ids.regional}, ${ids.memberA}, 'Regional event donation', 11, 11, 'donation', 2027),
           (${donationPaymentId}, ${ids.orgA}, ${ids.main}, ${ids.memberA}, 'Yearless event donation', 3, 3, 'donation', NULL)`;
+      await tx`INSERT INTO payments (id, org_id, amount, payment_status)
+        VALUES (${yearlessPaymentId}, ${ids.orgA}, 7, 'succeeded')`;
+      await tx`INSERT INTO dues_payments (payment_id, org_id, event_id, user_id, description, price, total, dues_type)
+        VALUES (${yearlessPaymentId}, ${ids.orgA}, ${ids.main}, ${ids.memberA}, 'Main event yearless dues', 7, 7, 'base_dues')`;
+      await tx`INSERT INTO shelters (org_id, event_id, owner_user_id, shelter_type, rv_amperage)
+        VALUES (${ids.orgA}, ${ids.main}, ${ids.memberA}, 'rv', 30)`;
 
       const duesReport = await tx`SELECT event_id, dues_type, total_collected::numeric AS total_collected
         FROM event_dues_summary WHERE org_id = ${ids.orgA} AND event_id IN (${ids.main}, ${ids.regional})
@@ -1145,15 +1152,56 @@ describe.skipIf(!required)("canonical events in PostgreSQL", () => {
         ]),
       );
       expect(totalsByEvent).toEqual({
-        [ids.main]: "base_dues:40,donation:10",
+        [ids.main]: "base_dues:47,donation:10",
         [ids.regional]: "base_dues:60,donation:11",
       });
 
       const browserGrants = await tx`SELECT
         has_table_privilege('anon', 'public.event_dues_summary', 'SELECT') AS anon_select,
         has_table_privilege('authenticated', 'public.event_dues_summary', 'SELECT') AS authenticated_select,
-        has_table_privilege('rls_client', 'public.event_dues_summary', 'SELECT') AS rls_client_select`;
-      expect(browserGrants).toEqual([{ anon_select: false, authenticated_select: false, rls_client_select: false }]);
+        has_table_privilege('rls_client', 'public.event_dues_summary', 'SELECT') AS rls_client_select,
+        has_table_privilege('anon', 'public.event_member_dues_status', 'SELECT') AS member_anon_select,
+        has_table_privilege('authenticated', 'public.event_member_dues_status', 'SELECT') AS member_authenticated_select`;
+      expect(browserGrants).toEqual([
+        {
+          anon_select: false,
+          authenticated_select: false,
+          rls_client_select: false,
+          member_anon_select: false,
+          member_authenticated_select: false,
+        },
+      ]);
+
+      const eventMemberStatus = await tx`SELECT event_id, has_paid_base_dues, total_paid::float8 AS total_paid,
+          total_donations::float8 AS total_donations, owns_rv_shelter, rv_amperage
+        FROM public.event_member_dues_status
+        WHERE org_id = ${ids.orgA} AND user_id = ${ids.memberA}
+          AND event_id IN (${ids.main}, ${ids.regional})
+        ORDER BY event_id`;
+      expect(eventMemberStatus).toEqual(
+        [
+          {
+            event_id: ids.main,
+            has_paid_base_dues: true,
+            total_paid: 47,
+            total_donations: 10,
+            owns_rv_shelter: true,
+            rv_amperage: 30,
+          },
+          {
+            event_id: ids.regional,
+            has_paid_base_dues: true,
+            total_paid: 60,
+            total_donations: 11,
+            owns_rv_shelter: false,
+            rv_amperage: null,
+          },
+        ].sort((left, right) => left.event_id.localeCompare(right.event_id)),
+      );
+
+      const annualStatus = await tx`SELECT total_paid::float8 AS total_paid, total_donations::float8 AS total_donations
+        FROM public.member_dues_status WHERE org_id = ${ids.orgA} AND user_id = ${ids.memberA}`;
+      expect(annualStatus).toEqual([{ total_paid: 100, total_donations: 18 }]);
 
       const annualDonations = await tx`SELECT total_collected::numeric AS total_collected
         FROM dues_summary WHERE org_id = ${ids.orgA} AND year = 2027 AND dues_type = 'donation'`;
@@ -1184,7 +1232,7 @@ describe.skipIf(!required)("canonical events in PostgreSQL", () => {
       ).rejects.toMatchObject({ code: "23505" });
 
       const eventYears = await tx`SELECT DISTINCT year FROM dues_payments WHERE payment_id = ${paymentId}`;
-      expect(eventYears).toEqual([{ year: null }]);
+      expect(eventYears).toEqual([{ year: 2027 }]);
       const widgetYears =
         await tx`SELECT DISTINCT year FROM givebutter_widgets WHERE org_id = ${ids.orgA} AND event_id IS NOT NULL`;
       expect(widgetYears).toEqual([{ year: null }]);
