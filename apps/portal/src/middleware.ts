@@ -35,6 +35,9 @@ const PUBLIC_ROUTES = [
   "/api/calendar",
 ];
 const PLATFORM_ROUTES = ["/dashboard", "/billing", "/orgs", "/settings", "/team"];
+const EVENT_CONTEXT_COOKIE = "playaos-event-context";
+const INVALID_EVENT_ID_SENTINEL = "00000000-0000-0000-0000-000000000000";
+const EVENT_ID_PATTERN = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
 function isRoute(pathname: string, route: string): boolean {
   return pathname === route || pathname.startsWith(`${route}/`);
@@ -126,19 +129,69 @@ async function forwardVerifiedSupabaseToken(token: string | null, requestHeaders
   return true;
 }
 
-function clearInternalAuthHeaders(requestHeaders: Headers) {
+function clearInternalContextHeaders(requestHeaders: Headers) {
   requestHeaders.delete("x-playaos-auth-provider");
   requestHeaders.delete("x-playaos-org-id");
   requestHeaders.delete("x-playaos-profile-id");
   requestHeaders.delete("x-playaos-supabase-user-id");
   requestHeaders.delete("x-playaos-supabase-token");
   requestHeaders.delete("x-playaos-supabase-client-id");
+  requestHeaders.delete("x-playaos-event-id");
+  requestHeaders.delete("x-playaos-event-context-source");
+}
+
+function setEventContextHeaders(request: NextRequest, requestHeaders: Headers) {
+  const hasQueryEventId = request.nextUrl.searchParams.has("eventId");
+  const queryEventId = request.nextUrl.searchParams.get("eventId")?.trim();
+  const preferenceEventId = request.cookies.get(EVENT_CONTEXT_COOKIE)?.value.trim();
+  const eventId = hasQueryEventId ? queryEventId : preferenceEventId;
+  if (eventId) {
+    if (EVENT_ID_PATTERN.test(eventId)) {
+      requestHeaders.set("x-playaos-event-id", eventId);
+      requestHeaders.set("x-playaos-event-context-source", hasQueryEventId ? "url" : "preference");
+    } else if (hasQueryEventId) {
+      // Header values are ByteStrings. Forward a UUID-shaped miss for malformed explicit IDs so
+      // downstream authorization returns not-found instead of middleware throwing on CR/LF/Unicode.
+      requestHeaders.set("x-playaos-event-id", INVALID_EVENT_ID_SENTINEL);
+      requestHeaders.set("x-playaos-event-context-source", "url");
+    }
+  }
+}
+
+function persistEventContextPreference(response: NextResponse, request: NextRequest) {
+  if (!request.nextUrl.searchParams.has("eventId")) return response;
+
+  const eventId = request.nextUrl.searchParams.get("eventId")?.trim();
+  if (!eventId) {
+    response.cookies.set(EVENT_CONTEXT_COOKIE, "", {
+      httpOnly: true,
+      maxAge: 0,
+      path: "/",
+      sameSite: "lax",
+      secure: request.nextUrl.protocol === "https:",
+    });
+    return response;
+  }
+
+  // Malformed explicit IDs are rejected by the page-scoped event resolver and must not poison
+  // (or clear) the user's previously valid navigation preference.
+  if (!EVENT_ID_PATTERN.test(eventId)) return response;
+
+  response.cookies.set(EVENT_CONTEXT_COOKIE, eventId, {
+    httpOnly: true,
+    maxAge: 60 * 60 * 24 * 365,
+    path: "/",
+    sameSite: "lax",
+    secure: request.nextUrl.protocol === "https:",
+  });
+  return response;
 }
 
 async function authenticateSupabase(request: NextRequest, requestHeaders: Headers) {
   const bearerToken = extractBearerToken(request.headers.get("authorization"));
   if (await forwardVerifiedSupabaseToken(bearerToken, requestHeaders)) {
-    return { authenticated: true, response: NextResponse.next({ request: { headers: requestHeaders } }) };
+    const response = NextResponse.next({ request: { headers: requestHeaders } });
+    return { authenticated: true, response: persistEventContextPreference(response, request) };
   }
 
   const cookieResponse = NextResponse.next();
@@ -167,7 +220,7 @@ async function authenticateSupabase(request: NextRequest, requestHeaders: Header
     for (const cookie of cookieResponse.cookies.getAll()) {
       response.cookies.set(cookie);
     }
-    return { authenticated, response };
+    return { authenticated, response: persistEventContextPreference(response, request) };
   };
 
   // Fast path: decode the cookie session locally (getSession does no network)
@@ -243,9 +296,10 @@ export default async function middleware(request: NextRequest) {
 
   // Forward x-org-host as a request header so server components can read it via headers()
   const requestHeaders = new Headers(request.headers);
-  clearInternalAuthHeaders(requestHeaders);
+  clearInternalContextHeaders(requestHeaders);
   requestHeaders.set("x-org-host", orgHost);
   requestHeaders.set("x-pathname", request.nextUrl.pathname);
+  setEventContextHeaders(request, requestHeaders);
 
   if (isPlatformRoute(request.nextUrl.pathname)) {
     return NextResponse.redirect(new URL("/admin/dashboard", request.url));
@@ -280,9 +334,12 @@ export default async function middleware(request: NextRequest) {
     return redirectWithCookies(loginUrl, authResult.response);
   }
 
-  return NextResponse.next({
-    request: { headers: requestHeaders },
-  });
+  return persistEventContextPreference(
+    NextResponse.next({
+      request: { headers: requestHeaders },
+    }),
+    request,
+  );
 }
 
 export const config = {

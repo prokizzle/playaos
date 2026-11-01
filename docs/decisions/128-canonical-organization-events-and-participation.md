@@ -204,3 +204,7 @@ Event kitchen ingredient needs join the selected event's menu rows to event dail
 - [Transaction-aware migration rehearsal](../../context/knowledge/patterns/transaction-aware-migration-rehearsal.md)
 - [Glossary](../glossary.md)
 - Beads initiative: `playa-0i3qp`; design issue: `playa-0i3qp.1`.
+
+## Navigation context implementation outcome
+
+The `playa-0i3qp.11.2.1` portal slice accepts an explicit `eventId` URL parameter or a host-only HttpOnly navigation preference. Middleware strips inbound event-context headers and forwards the selected ID only as untrusted request context; layouts validate the initial request against organization ownership and lifecycle visibility. Event-aware pages and actions must revalidate the selection at their own entry points because shared layouts do not rerender for client-side query changes. Middleware forwards only UUID-shaped header values; malformed explicit IDs become a safe miss that resolves as not found, while malformed or inaccessible remembered preferences are ignored. Scoped admin roles receive event-description access rather than lifecycle-management access. The cookie records navigation preference only and grants no access. No event selector is shown until route data reads consume the validated context. No schema table was added because this preference is navigation state rather than domain identity; event and operational records remain relational canonical data.
