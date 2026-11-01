@@ -15,10 +15,13 @@ import {
   eventShelterTypeDistribution,
   eventShiftCoverageSummary,
   eventShiftDetails,
+  eventShiftEligibilityPool,
+  eventShiftGapMembers,
   eventTasksByPhase,
   eventTasksByTeam,
   type eventTaskTree,
   eventTshirtSizeTotals,
+  eventUserShiftEligibility,
 } from "../schema/schema";
 
 /** Fetch one event's registration and attendance totals without an active-year default. */
@@ -72,6 +75,51 @@ export async function getEventShiftDetails(orgId: string, eventId: string) {
     .from(eventShiftDetails)
     .where(and(eq(eventShiftDetails.orgId, orgId), eq(eventShiftDetails.eventId, eventId)))
     .orderBy(asc(eventShiftDetails.shiftDate), asc(eventShiftDetails.startTime));
+}
+
+/**
+ * Read event-specific date eligibility for confirmed attendees. dbAdmin bypasses RLS, so the caller
+ * must authorize an org admin and supply the selected event, shift, and organization.
+ */
+export async function getEventShiftEligibilityPool(orgId: string, eventId: string, shiftId: string) {
+  return dbAdmin
+    .select()
+    .from(eventShiftEligibilityPool)
+    .where(
+      and(
+        eq(eventShiftEligibilityPool.orgId, orgId),
+        eq(eventShiftEligibilityPool.eventId, eventId),
+        eq(eventShiftEligibilityPool.shiftId, shiftId),
+      ),
+    )
+    .orderBy(asc(eventShiftEligibilityPool.profileId));
+}
+
+/**
+ * Read one user's eligibility including camp build-crew setup shifts for one authorized event. dbAdmin bypasses RLS,
+ * so the caller must authorize an org admin and supply the selected event, user, and organization.
+ */
+export async function getEventUserShiftEligibility(orgId: string, eventId: string, userId: string) {
+  return dbAdmin
+    .select()
+    .from(eventUserShiftEligibility)
+    .where(
+      and(
+        eq(eventUserShiftEligibility.orgId, orgId),
+        eq(eventUserShiftEligibility.eventId, eventId),
+        eq(eventUserShiftEligibility.userId, userId),
+      ),
+    )
+    .orderBy(asc(eventUserShiftEligibility.shiftDate), asc(eventUserShiftEligibility.shiftId));
+}
+
+/** Read confirmed event attendees without an assigned shift; caller must authorize the organizer. */
+export async function getEventShiftGapMembers(orgId: string, eventId: string) {
+  return dbAdmin
+    .select()
+    .from(eventShiftGapMembers)
+    .where(and(eq(eventShiftGapMembers.orgId, orgId), eq(eventShiftGapMembers.eventId, eventId)))
+    .orderBy(asc(eventShiftGapMembers.name));
 }
 
 /**

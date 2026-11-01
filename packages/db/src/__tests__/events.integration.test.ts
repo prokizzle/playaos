@@ -1382,6 +1382,112 @@ describe.skipIf(!required)("canonical events in PostgreSQL", () => {
     });
   });
 
+  it("keeps event shift eligibility and staffing gaps keyed to each participation", async () => {
+    await fixture(async (tx) => {
+      await tx`INSERT INTO event_participations
+        (org_id, event_id, profile_id, status, attendance_response, arrival_date, departure_date)
+        VALUES (${ids.orgA}, ${ids.main}, ${ids.memberA}, 'confirmed', 'attending', '2027-12-31', '2028-01-01')`;
+      const [mainAdmin] = await tx`INSERT INTO event_participations
+        (org_id, event_id, profile_id, status, attendance_response, arrival_date, departure_date)
+        VALUES (${ids.orgA}, ${ids.main}, ${ids.adminA}, 'confirmed', 'attending', '2027-12-28', '2027-12-30')
+        RETURNING id`;
+      await tx`INSERT INTO event_participations
+        (org_id, event_id, profile_id, status, attendance_response, arrival_date, departure_date)
+        VALUES
+          (${ids.orgA}, ${ids.regional}, ${ids.memberA}, 'confirmed', 'attending', '2027-03-02', '2027-03-03'),
+          (${ids.orgA}, ${ids.regional}, ${ids.adminA}, 'confirmed', 'attending', '2027-03-01', '2027-03-02'),
+          (${ids.orgA}, ${ids.third}, ${ids.memberA}, 'pending', 'attending', '2027-06-01', '2027-06-01'),
+          (${ids.orgB}, ${ids.foreign}, ${ids.adminB}, 'confirmed', 'attending', '2027-12-31', '2028-01-01')`;
+      await tx`UPDATE profiles SET status = 'inactive' WHERE id = ${ids.memberA}`;
+      await tx`UPDATE profiles SET role = 'super_admin' WHERE id = ${ids.adminA}`;
+
+      const { mainShiftId, regionalShiftId } = await seedShiftRows(tx);
+      const [mainShiftType] = await tx`SELECT shift_type_id FROM shifts WHERE id = ${mainShiftId}`;
+      const setupShiftId = randomUUID();
+      const legacySignupShiftId = randomUUID();
+      await tx`INSERT INTO shifts (id, org_id, event_id, shift_type_id, shift_date, year)
+        VALUES (${setupShiftId}, ${ids.orgA}, ${ids.main}, ${mainShiftType.shift_type_id}, '2027-12-29', 2027)`;
+      await tx`INSERT INTO shifts (id, org_id, event_id, shift_type_id, shift_date, year)
+        VALUES (${legacySignupShiftId}, ${ids.orgA}, ${ids.regional}, ${mainShiftType.shift_type_id}, '2027-03-02', 2027)`;
+      await tx`INSERT INTO camp_participation_details (org_id, event_id, participation_id, is_build_crew)
+        VALUES (${ids.orgA}, ${ids.main}, ${mainAdmin.id}, true)`;
+      await tx`INSERT INTO shift_signups (org_id, event_id, shift_id, user_id, status)
+        VALUES (${ids.orgA}, ${ids.main}, ${mainShiftId}, ${ids.memberA}, 'signed_up')`;
+      await tx`INSERT INTO shift_signups (org_id, event_id, shift_id, user_id, status, waitlisted_at)
+        VALUES (${ids.orgA}, ${ids.main}, ${mainShiftId}, ${ids.adminA}, 'signed_up', now())`;
+      await tx`INSERT INTO shift_signups (org_id, event_id, shift_id, user_id, status, canceled_at)
+        VALUES (${ids.orgA}, ${ids.regional}, ${regionalShiftId}, ${ids.memberA}, 'signed_up', now())`;
+      await tx`SET LOCAL session_replication_role = replica`;
+      await tx`INSERT INTO shift_signups (org_id, event_id, shift_id, user_id, status)
+        VALUES (${ids.orgA}, NULL, ${legacySignupShiftId}, ${ids.adminA}, 'signed_up')`;
+      await tx`SET LOCAL session_replication_role = origin`;
+
+      const eligibility = await tx`SELECT event_id, shift_id, profile_id, is_eligible
+        FROM event_shift_eligibility_pool WHERE org_id = ${ids.orgA}
+        AND event_id IN (${ids.main}, ${ids.regional})`;
+      expect(eligibility).toHaveLength(8);
+      expect(eligibility).toContainEqual({
+        event_id: ids.main,
+        shift_id: mainShiftId,
+        profile_id: ids.memberA,
+        is_eligible: true,
+      });
+      expect(eligibility).toContainEqual({
+        event_id: ids.regional,
+        shift_id: regionalShiftId,
+        profile_id: ids.memberA,
+        is_eligible: false,
+      });
+
+      const userEligibility = await tx`SELECT event_id, shift_id, user_id, is_eligible, is_build_week_shift
+        FROM event_user_shift_eligibility WHERE org_id = ${ids.orgA}
+        AND event_id IN (${ids.main}, ${ids.regional})`;
+      expect(userEligibility).toHaveLength(8);
+      expect(userEligibility).toContainEqual({
+        event_id: ids.main,
+        shift_id: setupShiftId,
+        user_id: ids.adminA,
+        is_eligible: true,
+        is_build_week_shift: true,
+      });
+      expect(userEligibility).toContainEqual({
+        event_id: ids.regional,
+        shift_id: regionalShiftId,
+        user_id: ids.memberA,
+        is_eligible: false,
+        is_build_week_shift: false,
+      });
+
+      const gapMembers = await tx`SELECT event_id, user_id, shift_count::int, days_attending
+        FROM event_shift_gap_members WHERE org_id = ${ids.orgA}
+        AND event_id IN (${ids.main}, ${ids.regional}) ORDER BY event_id, user_id`;
+      expect(gapMembers).toHaveLength(2);
+      expect(gapMembers).toContainEqual({ event_id: ids.main, user_id: ids.adminA, shift_count: 0, days_attending: 3 });
+      expect(gapMembers).toContainEqual({
+        event_id: ids.regional,
+        user_id: ids.memberA,
+        shift_count: 0,
+        days_attending: 2,
+      });
+      expect(await tx`SELECT event_id FROM shift_signups WHERE shift_id = ${legacySignupShiftId}`).toEqual([
+        { event_id: null },
+      ]);
+      const regionalShiftReports = await tx`
+        SELECT d.current_signups::int, c.filled_slots::int, c.open_slots::int
+        FROM event_shift_details d
+        JOIN event_shift_coverage_summary c ON c.org_id = d.org_id AND c.event_id = d.event_id
+        WHERE d.org_id = ${ids.orgA} AND d.event_id = ${ids.regional} AND d.id = ${legacySignupShiftId}`;
+      expect(regionalShiftReports).toEqual([{ current_signups: 1, filled_slots: 1, open_slots: 11 }]);
+
+      const grants = await tx`SELECT
+        has_table_privilege('anon', 'public.event_shift_eligibility_pool', 'SELECT') AS anon_pool,
+        has_table_privilege('authenticated', 'public.event_user_shift_eligibility', 'SELECT') AS authenticated_user,
+        has_table_privilege('rls_client', 'public.event_shift_gap_members', 'SELECT') AS rls_gap,
+        has_table_privilege('service_role', 'public.event_shift_eligibility_pool', 'SELECT') AS service_pool`;
+      expect(grants).toEqual([{ anon_pool: false, authenticated_user: false, rls_gap: false, service_pool: true }]);
+    });
+  });
+
   it("scopes event budgets and vendor obligations to their event and organization", async () => {
     await fixture(async (tx) => {
       const vendorId = randomUUID();
