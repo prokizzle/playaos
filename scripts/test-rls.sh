@@ -59,6 +59,7 @@ export DATABASE_URL_RLS="postgresql://rls_client:CHANGE_ME_LOCAL_DEV@127.0.0.1:$
 # predecessor of these tests never run at all.
 export REQUIRE_RLS_TESTS=1
 export REQUIRE_EVENT_FINANCIAL_BACKFILL_TESTS=1
+export REQUIRE_EVENT_DUES_PAYMENT_QUERY_TESTS=1
 export REQUIRE_EVENT_QUERY_TESTS=1
 export REQUIRE_EVENT_PARTICIPATION_SUMMARY_TESTS=1
 export REQUIRE_EVENT_DAILY_HEADCOUNT_TESTS=1
@@ -108,6 +109,7 @@ pnpm --filter @playa-os/db exec vitest run \
   src/__tests__/rls.integration.test.ts \
   src/__tests__/events.integration.test.ts \
   src/__tests__/event-query.integration.test.ts \
+  src/__tests__/event-dues-payment-queries.integration.test.ts \
   src/__tests__/event-participation-summary.integration.test.ts \
   src/__tests__/event-daily-headcount.integration.test.ts \
   src/__tests__/event-logistics-reports.integration.test.ts \

@@ -47,7 +47,7 @@ ticket_gaps	packages/db/src/schema/views.ts	explicit-event-projection-or-event-s
 user_payment_breakdown	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 user_payment_status	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
 member_dues_status	packages/db/src/schema/views.ts	preserve-annual-compatibility; event consumers use event_member_dues_status
-event_member_dues_status	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
+event_member_dues_status	packages/db/src/schema/views.ts	canonical-event-member-finance-projection
 rv_amperage_totals	packages/db/src/schema/views.ts	preserve-annual-compatibility; event consumers use event_rv_amperage_totals
 shelter_type_distribution	packages/db/src/schema/views.ts	preserve-annual-compatibility; event consumers use event_shelter_type_distribution
 daily_headcount	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent

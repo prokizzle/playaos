@@ -33,6 +33,8 @@ Member-level event finance reads use a separate `event_member_dues_status` proje
 
 The `playa-0i3qp.11.2.1` portal foundation carries an explicit URL `eventId` or host-only remembered preference as untrusted request context, strips caller-supplied internal headers, and validates initial requests against tenant ownership and lifecycle access. Middleware forwards only UUID-shaped header values; malformed explicit selections become safe misses and resolve as not found, while stale or malformed preferences are ignored. Scoped admins receive read-description access, not event lifecycle management. Shared layouts do not rerender for query changes, so event-aware page/action entry points must revalidate context on each request. No visible selector is exposed until event-specific reads are wired. Navigation preference remains a cookie rather than a domain table. See [ADR-128](../../docs/decisions/128-canonical-organization-events-and-participation.md#navigation-context-implementation-outcome) and [event operations intent](../intent/feature-event-operations.md).
 
+The `playa-0i3qp.11.1.4` query returns event-linked dues payment lines with org/event-scoped payor and payment metadata. A global payment or refund transaction may span multiple events, so the query reports each selected event's line total and never selects or allocates the root payment amount. Callers using the privileged helper must authorize access to the selected event.
+
 ## Related
 
 - [Composite FK pull ordering](../knowledge/anti-patterns/trusting-pulled-composite-fk-order.md)
