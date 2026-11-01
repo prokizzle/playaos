@@ -43,6 +43,8 @@ Organizer shift schedules also have an event-keyed read path. It keeps same-year
 
 For a selected event and shift, organizers can see which confirmed attendees are eligible; a per-user view shows that attendee's shifts and build-crew setup shifts. A separate gap report lists attendees without an active assignment. Eligibility follows each event participation's dates, so one person can have different dates and shift assignments at each festival. Confirmed attending participation remains the source even if the person's organization role or account status later changes; reported attendance duration includes both arrival and departure dates. Gap matching uses the event-scoped parent shift to include older signups whose event ID is still null.
 
+Event organizers can read a single finance rollup for one selected event, combining its dues, budget, vendor liabilities and confirmed participation. Same-year events remain financially separate, and the annual finance summary remains available for legacy year-based callers during cutover.
+
 ## Related
 
 - [Project intent](project-intent.md)
