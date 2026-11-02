@@ -21,10 +21,11 @@ export interface AvailableShift {
 }
 
 interface AvailableShiftsProps {
+  eventId: string;
   shifts: AvailableShift[];
   actions: {
-    signUp: (shiftId: string) => Promise<{ success: boolean; error?: string }>;
-    cancel: (signupId: string) => Promise<{ success: boolean; error?: string }>;
+    signUp: (eventId: string, shiftId: string) => Promise<{ success: boolean; error?: string }>;
+    cancel: (eventId: string, signupId: string) => Promise<{ success: boolean; error?: string }>;
   };
 }
 
@@ -36,7 +37,7 @@ function formatDate(date: string): string {
   });
 }
 
-export function AvailableShifts({ shifts, actions }: AvailableShiftsProps) {
+export function AvailableShifts({ eventId, shifts, actions }: AvailableShiftsProps) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -98,7 +99,7 @@ export function AvailableShifts({ shifts, actions }: AvailableShiftsProps) {
                     loading={isBusy}
                     loadingLabel={spinner}
                     disabled={pending}
-                    onClick={() => run(shift.id, () => actions.cancel(shift.signupId as string))}
+                    onClick={() => run(shift.id, () => actions.cancel(eventId, shift.signupId as string))}
                   >
                     Cancel
                   </Button>
@@ -113,7 +114,7 @@ export function AvailableShifts({ shifts, actions }: AvailableShiftsProps) {
                     loading={isBusy}
                     loadingLabel={spinner}
                     disabled={pending}
-                    onClick={() => run(shift.id, () => actions.signUp(shift.id))}
+                    onClick={() => run(shift.id, () => actions.signUp(eventId, shift.id))}
                   >
                     Sign up
                   </Button>

@@ -134,27 +134,35 @@ export async function cancelShiftSignup(input: {
   orgId: string;
   signupId: string;
   userId: string;
+  /** When set, cancellation is limited to a signup on this canonical event. */
+  eventId?: string;
+  /** IANA timezone from a validated canonical event. */
+  timeZone?: string;
   /** Internal caller policy only; mobile has historically allowed past-shift cancellation. */
   allowPastCancellation?: boolean;
   /** Internal caller policy for null capacity; null is unlimited, omitted is canonical six. */
   nullCapacity?: number | null;
 }): Promise<CancelResult> {
-  const { db, orgId, signupId, userId } = input;
+  const { db, orgId, signupId, userId, eventId } = input;
 
   try {
     // Load signup to verify ownership + org scope
     const signup = await db.query.shiftSignups.findFirst({
       where: and(eq(shiftSignups.id, signupId), eq(shiftSignups.orgId, orgId)),
-      columns: { id: true, userId: true, shiftId: true },
+      columns: { id: true, userId: true, shiftId: true, eventId: true },
     });
     if (!signup) return { ok: false, code: "signup_not_found", error: "Signup not found" };
     if (signup.userId !== userId)
       return { ok: false, code: "not_your_signup", error: "Cannot cancel another member's signup" };
+    if (eventId && signup.eventId && signup.eventId !== eventId)
+      return { ok: false, code: "signup_not_found", error: "Signup not found" };
 
     return await db.transaction<CancelResult>(async (tx) => {
       // Coordinate cancellation/promotion with capacity checks in every signup path.
       const [shift] = await lockShiftRows(tx, orgId, [signup.shiftId]);
       if (!shift) return { ok: false, code: "signup_not_found", error: "Signup not found" };
+      if (eventId && shift.event_id !== eventId)
+        return { ok: false, code: "signup_not_found", error: "Signup not found" };
       // A concurrent cancellation may have removed this row while waiting for the shift lock.
       const current = await tx.query.shiftSignups.findFirst({
         where: and(
@@ -166,7 +174,8 @@ export async function cancelShiftSignup(input: {
         columns: { id: true, canceledAt: true, waitlistedAt: true },
       });
       if (!current) return { ok: false, code: "signup_not_found", error: "Signup not found" };
-      const started = hasShiftStarted({ shiftDate: shift.shift_date, startTime: shift.start_time });
+      const timeZone = input.timeZone;
+      const started = hasShiftStarted({ shiftDate: shift.shift_date, startTime: shift.start_time, timeZone });
       if (started && !input.allowPastCancellation)
         return { ok: false, code: "shift_already_started", error: "Cannot cancel after shift has started" };
       const removed = await tx
@@ -184,7 +193,10 @@ export async function cancelShiftSignup(input: {
       // Past shifts must not acquire new participants; historical/queued rows free no slot.
       if (started || current.canceledAt !== null || current.waitlistedAt !== null)
         return { ok: true, value: { canceled: true, promotedSignupId: null } };
-      const promoted = await promoteShiftWaitlist(tx, orgId, signup.shiftId, { nullCapacity: input.nullCapacity });
+      const promoted = await promoteShiftWaitlist(tx, orgId, signup.shiftId, {
+        nullCapacity: input.nullCapacity,
+        timeZone,
+      });
       const promotedSignupId = promoted[0] ?? null;
       return { ok: true, value: { canceled: true, promotedSignupId } };
     });

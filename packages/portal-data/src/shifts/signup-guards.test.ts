@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const {
   mockProfilesFindFirst,
   mockCampYearsFindFirst,
+  mockEventParticipationFindFirst,
   mockShiftFindFirst,
   mockSignupFindFirst,
   mockSelectWhere,
@@ -13,6 +14,7 @@ const {
 } = vi.hoisted(() => ({
   mockProfilesFindFirst: vi.fn(),
   mockCampYearsFindFirst: vi.fn(),
+  mockEventParticipationFindFirst: vi.fn(),
   mockShiftFindFirst: vi.fn(),
   mockSignupFindFirst: vi.fn(),
   mockSelectWhere: vi.fn(),
@@ -30,10 +32,24 @@ vi.mock("@playa-os/db", async () => ({
 
 vi.mock("@playa-os/db/schema", () => ({
   profiles: { id: "p.id", orgId: "p.org_id" },
+  eventParticipations: {
+    orgId: "ep.org_id",
+    eventId: "ep.event_id",
+    profileId: "ep.profile_id",
+    status: "ep.status",
+  },
+  events: {
+    id: "events.id",
+    orgId: "events.org_id",
+  },
+  organizations: {
+    id: "organizations.id",
+  },
   memberCampYears: { userId: "mcy.user_id", year: "mcy.year", orgId: "mcy.org_id" },
   shifts: {
     id: "s.id",
     orgId: "s.org_id",
+    eventId: "s.event_id",
     year: "s.year",
     maxSlots: "s.max_slots",
     isPublished: "s.is_published",
@@ -44,6 +60,7 @@ vi.mock("@playa-os/db/schema", () => ({
     shiftId: "ss.shift_id",
     userId: "ss.user_id",
     orgId: "ss.org_id",
+    eventId: "ss.event_id",
     canceledAt: "ss.canceled_at",
     waitlistedAt: "ss.waitlisted_at",
   },
@@ -76,10 +93,24 @@ vi.mock("@playa-os/db/client", () => {
               return { returning: () => Promise.resolve([{ id: "signup-1" }]) };
             },
           })),
-          query: { shiftSignups: { findFirst: (...args: unknown[]) => mockSignupFindFirst(...args) } },
+          query: {
+            eventParticipations: { findFirst: (...args: unknown[]) => mockEventParticipationFindFirst(...args) },
+            shiftSignups: { findFirst: (...args: unknown[]) => mockSignupFindFirst(...args) },
+          },
         }),
       query: {
         profiles: { findFirst: (...args: unknown[]) => mockProfilesFindFirst(...args) },
+        eventParticipations: { findFirst: (...args: unknown[]) => mockEventParticipationFindFirst(...args) },
+        events: {
+          findFirst: vi.fn().mockResolvedValue({
+            preset: "theme_camp",
+            featureOverrides: null,
+            timezone: "America/New_York",
+          }),
+        },
+        organizations: {
+          findFirst: vi.fn().mockResolvedValue({ features: {}, preset: "theme_camp" }),
+        },
         memberCampYears: { findFirst: (...args: unknown[]) => mockCampYearsFindFirst(...args) },
         shifts: { findFirst: (...args: unknown[]) => mockShiftFindFirst(...args) },
         shiftSignups: { findFirst: (...args: unknown[]) => mockSignupFindFirst(...args) },
@@ -96,6 +127,8 @@ vi.mock("@playa-os/portal-infra/errors", () => ({
   NotFoundError: class NotFoundError extends Error {},
   ValidationError: class ValidationError extends Error {},
 }));
+
+import { dbAdmin } from "@playa-os/db/client";
 
 import { isEligibleForShiftDate, signUpMemberForShift } from "./signup-guards";
 
@@ -115,7 +148,15 @@ beforeEach(() => {
   mockSignupFindFirst.mockResolvedValue(undefined);
   mockSelectWhere.mockResolvedValue([{ cnt: 0 }]);
   mockExecute.mockResolvedValue([
-    { max_slots: 5, is_published: true, shift_date: "2026-08-30", start_time: null, year: 2025 },
+    {
+      id: "shift-1",
+      event_id: null,
+      max_slots: 5,
+      is_published: true,
+      shift_date: "2026-08-30",
+      start_time: null,
+      year: 2025,
+    },
   ]);
   mockInsertValues.mockResolvedValue([]);
 });
@@ -229,6 +270,85 @@ describe("signUpMemberForShift — self-signup", () => {
   });
 });
 
+describe("signUpMemberForShift — canonical event signup", () => {
+  const eventId = "event-1";
+
+  beforeEach(() => {
+    mockEventParticipationFindFirst.mockResolvedValue({
+      arrivalDate: "2026-08-25",
+      departureDate: "2026-09-02",
+      attendanceResponse: "attending",
+      status: "confirmed",
+    });
+    mockShiftFindFirst.mockResolvedValue({
+      id: "shift-1",
+      shiftDate: "2026-08-30",
+      maxSlots: 5,
+      isPublished: true,
+    });
+    mockExecute.mockResolvedValue([
+      {
+        id: "shift-1",
+        event_id: eventId,
+        max_slots: 5,
+        is_published: true,
+        shift_date: "2026-08-30",
+        start_time: null,
+        year: 2025,
+      },
+    ]);
+  });
+
+  it("uses event participation dates and writes the canonical event id without an active-year lookup", async () => {
+    await signUpMemberForShift({ ...SELF, eventId });
+
+    expect(mockGetActiveYear).not.toHaveBeenCalled();
+    expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ eventId }));
+  });
+
+  it("rejects a participation marked not attending", async () => {
+    mockEventParticipationFindFirst.mockResolvedValue({
+      arrivalDate: null,
+      departureDate: null,
+      attendanceResponse: "not_attending",
+      status: "confirmed",
+    });
+
+    await expect(signUpMemberForShift({ ...SELF, eventId })).rejects.toThrow(/participation is required/);
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("rejects when no participation exists for the selected event", async () => {
+    mockEventParticipationFindFirst.mockResolvedValue(undefined);
+
+    await expect(signUpMemberForShift({ ...SELF, eventId })).rejects.toThrow(/participation is required/);
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("rejects a participation that has not been confirmed", async () => {
+    mockEventParticipationFindFirst.mockResolvedValue({
+      arrivalDate: "2026-08-25",
+      departureDate: "2026-09-02",
+      attendanceResponse: "attending",
+      status: "pending",
+    });
+
+    await expect(signUpMemberForShift({ ...SELF, eventId })).rejects.toThrow(/participation is required/);
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("rejects when the event override disables shift scheduling", async () => {
+    vi.mocked(dbAdmin.query.events.findFirst).mockResolvedValueOnce({
+      preset: "theme_camp",
+      featureOverrides: { ShiftScheduling: false },
+      timezone: "America/New_York",
+    } as never);
+
+    await expect(signUpMemberForShift({ ...SELF, eventId })).rejects.toThrow(/Shift scheduling is disabled/);
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+});
+
 describe("signUpMemberForShift — on-behalf (PLA-972 seam)", () => {
   it("records the TARGET as owner and the ACTOR as who signed them up", async () => {
     mockProfilesFindFirst.mockResolvedValue({ id: "member-2", status: "active" });
@@ -282,7 +402,10 @@ it("reconciles stranded queue capacity before a private direct admission", async
     return ["older-queued"];
   });
   await expect(signUpMemberForShift(SELF)).rejects.toThrow("full");
-  expect(mockPromote).toHaveBeenCalledWith(expect.anything(), "org-1", "shift-1", { nullCapacity: null });
+  expect(mockPromote).toHaveBeenCalledWith(expect.anything(), "org-1", "shift-1", {
+    nullCapacity: null,
+    timeZone: "America/Los_Angeles",
+  });
   expect(mockInsertValues).not.toHaveBeenCalled();
 });
 it("does not let a private unlimited-capacity admission skip an outstanding queue", async () => {
@@ -304,6 +427,9 @@ it("drains a null-unlimited queue before admitting a private member beyond six o
   mockSelectWhere.mockResolvedValue([{ cnt: 12 }]);
   mockPromote.mockResolvedValue(["older-queued"]);
   await expect(signUpMemberForShift(SELF)).resolves.toEqual({ id: "signup-1" });
-  expect(mockPromote).toHaveBeenCalledWith(expect.anything(), "org-1", "shift-1", { nullCapacity: null });
+  expect(mockPromote).toHaveBeenCalledWith(expect.anything(), "org-1", "shift-1", {
+    nullCapacity: null,
+    timeZone: "America/Los_Angeles",
+  });
   expect(mockInsertValues).toHaveBeenCalled();
 });

@@ -42,9 +42,15 @@ legible and reduces the resentment that builds when the same few people carry th
 - [x] Admin tasks list and create use the camp's active year (not the server clock); no active year surfaces an empty state / ValidationError (PLA-1150)
 - [x] Task status is the fixed three-state model (`open`/`completed`/`cancelled`); the half-landed configurable-status plumbing (a `task_statuses`-style table that was never migrated) was retired, and the contract rejects any destination outside the built-in set with a `ContractError` (PLA-1283; supersedes the custom-slug handling of PLA-1151)
 
+Canonical event member shifts are scoped to the selected published event and the authenticated profile's participation. Availability, commitments, signup, cancellation, dates and timezone follow that event; an unselected event never falls back to an active calendar year. Travel dates are optional so general nonprofit events do not require camp-specific onboarding.
+
+Canonical event member shifts are scoped to the selected published event and the authenticated profile's participation. Availability, commitments, signup, cancellation, dates and timezone follow that event; an unselected event never falls back to an active calendar year. Travel dates are optional so general nonprofit events do not require camp-specific onboarding.
+
 ## Related
 
 - [Planned event operations](feature-event-operations.md) — approved target; existing annual behavior remains until migration and cutover
+- [Canonical event operations](../decisions/065-canonical-event-operations.md) — selected-event member routes and operations
+- [Canonical event operations](../decisions/065-canonical-event-operations.md) — selected-event member routes and operations
 
 - [Pattern: Shared UI kit](../knowledge/patterns/ui-kit-three-tier.md)
 - [Pattern: Camp consumer isolation](../knowledge/patterns/camp-consumer-isolation.md)

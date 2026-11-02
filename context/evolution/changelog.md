@@ -3918,3 +3918,15 @@ Added event-keyed eligibility pool, per-user eligibility, and no-assignment gap 
 
 - Added a published-event chooser backed by the authenticated profile's participation records.
 - Member event selections are revalidated as participation access on each request; stale preferences are ignored and inaccessible explicit URLs fail closed.
+
+## 2026-11-02 — Member shifts use canonical event context (`playa-0i3qp.11.2.4`)
+
+- Member shift browsing, commitments, coworkers, counts, self-signup and cancellation are limited to the selected published event and the authenticated profile's event participation.
+- Shift eligibility uses event participation dates when present; event-local timezone controls signup windows. General events do not require camp travel dates, and an unselected route has no active-year fallback.
+- Shared signup helpers retain legacy callers while event callers pass an explicit event ID. Capacity locking, duplicate checks and waitlist promotion remain in place.
+
+## 2026-11-02 — Member shifts use canonical event context (`playa-0i3qp.11.2.4`)
+
+- Member shift browsing, commitments, coworkers, counts, self-signup and cancellation are limited to the selected published event and the authenticated profile's event participation.
+- Shift eligibility uses event participation dates when present; event-local timezone controls signup windows. General events do not require camp travel dates, and an unselected route has no active-year fallback.
+- Shared signup helpers retain legacy callers while event callers pass an explicit event ID. Capacity locking, duplicate checks and waitlist promotion remain in place.
