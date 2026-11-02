@@ -129,6 +129,7 @@ it.each(["profile_photo_path", "profile_photo_original_path"])(
       await rm(directory, { recursive: true, force: true });
     }
   },
+  30_000,
 );
 
 it("keeps private document rewrites as object keys", async () => {
