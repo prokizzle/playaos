@@ -13,6 +13,7 @@ const {
   mockGetActiveYear,
   mockSignUpMemberForShift,
   mockCancelShared,
+  mockResolveEventContextSelection,
 } = vi.hoisted(() => ({
   mockProfilesFindFirst: vi.fn(),
   mockCampYearsFindFirst: vi.fn(),
@@ -26,6 +27,7 @@ const {
   mockGetActiveYear: vi.fn().mockResolvedValue({ year: 2025, orgId: "org-1", status: "active" }),
   mockSignUpMemberForShift: vi.fn(),
   mockCancelShared: vi.fn(),
+  mockResolveEventContextSelection: vi.fn(),
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -92,6 +94,10 @@ vi.mock("@playa-os/portal-auth/context", () => ({
   }),
 }));
 
+vi.mock("@playa-os/portal-auth/event-context", () => ({
+  resolveEventContextSelection: (...args: unknown[]) => mockResolveEventContextSelection(...args),
+}));
+
 vi.mock("@playa-os/portal-infra/cache", () => ({
   invalidate: { memberShifts: vi.fn() },
 }));
@@ -123,6 +129,12 @@ function setDefaults() {
   mockInsertValues.mockResolvedValue([]);
   mockDeleteWhere.mockResolvedValue([]);
   mockCancelShared.mockReset().mockResolvedValue({ ok: true, value: { canceled: true, promotedSignupId: "queued" } });
+  mockResolveEventContextSelection.mockResolvedValue({
+    id: "event-1",
+    orgId: "org-1",
+    status: "published",
+    timezone: "America/New_York",
+  });
 }
 
 describe("signUpForShift", () => {
@@ -137,7 +149,7 @@ describe("signUpForShift", () => {
   // packages/portal-data/src/shifts/signup-guards.test.ts. This action is a thin
   // adapter, so what matters here is that it delegates with the right identities.
   it("delegates to the shared guard with the caller as BOTH target and actor", async () => {
-    const result = await signUpForShift("shift-1");
+    const result = await signUpForShift("event-1", "shift-1");
 
     expect(result.success).toBe(true);
     expect(mockSignUpMemberForShift).toHaveBeenCalledWith({
@@ -145,6 +157,8 @@ describe("signUpForShift", () => {
       targetProfileId: "member-1",
       actorProfileId: "member-1",
       shiftId: "shift-1",
+      eventId: "event-1",
+      timeZone: "America/New_York",
     });
     expect(invalidate.memberShifts).toHaveBeenCalled();
   });
@@ -152,7 +166,7 @@ describe("signUpForShift", () => {
   it("surfaces a guard rejection as a failed Result and does not revalidate", async () => {
     mockSignUpMemberForShift.mockRejectedValue(new ConflictError("This shift is full"));
 
-    const result = await signUpForShift("shift-1");
+    const result = await signUpForShift("event-1", "shift-1");
 
     expect(result.success).toBe(false);
     expect(invalidate.memberShifts).not.toHaveBeenCalled();
@@ -160,11 +174,16 @@ describe("signUpForShift", () => {
 
   it("never takes the org or the member id from its argument", async () => {
     // Identity comes from requireOrgContext; the only input is the shift id.
-    await signUpForShift("shift-1");
+    await signUpForShift("event-1", "shift-1");
 
     const call = mockSignUpMemberForShift.mock.calls[0][0];
     expect(call.orgId).toBe("org-1");
     expect(call.targetProfileId).toBe("member-1");
+    expect(mockResolveEventContextSelection).toHaveBeenCalledWith(
+      { orgId: "org-1", profileId: "member-1", role: "member" },
+      { eventId: "event-1", source: "url" },
+      "mutate_own",
+    );
   });
 });
 
@@ -177,13 +196,15 @@ describe("cancelShiftSignup", () => {
   it("cancels the member's own signup", async () => {
     mockSignupFindFirst.mockResolvedValue({ id: "signup-1", userId: "member-1" });
 
-    const result = await cancelShiftSignup("signup-1");
+    const result = await cancelShiftSignup("event-1", "signup-1");
 
     expect(result.success).toBe(true);
     expect(mockCancelShared).toHaveBeenCalledWith({
       db: expect.anything(),
       orgId: "org-1",
       userId: "member-1",
+      eventId: "event-1",
+      timeZone: "America/New_York",
       signupId: "signup-1",
       allowPastCancellation: true,
       nullCapacity: null,
@@ -195,7 +216,7 @@ describe("cancelShiftSignup", () => {
   it("refuses to cancel another member's signup", async () => {
     mockCancelShared.mockResolvedValue({ ok: false, code: "not_your_signup", error: "Cannot cancel another member" });
 
-    const result = await cancelShiftSignup("signup-1");
+    const result = await cancelShiftSignup("event-1", "signup-1");
 
     expect(result.success).toBe(false);
     expect(mockDeleteFn).not.toHaveBeenCalled();
@@ -204,7 +225,7 @@ describe("cancelShiftSignup", () => {
   it("returns not found when the signup doesn't exist", async () => {
     mockCancelShared.mockResolvedValue({ ok: false, code: "signup_not_found", error: "Signup not found" });
 
-    const result = await cancelShiftSignup("signup-x");
+    const result = await cancelShiftSignup("event-1", "signup-x");
 
     expect(result.success).toBe(false);
     expect(mockDeleteFn).not.toHaveBeenCalled();

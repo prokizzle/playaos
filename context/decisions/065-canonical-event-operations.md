@@ -37,11 +37,16 @@ The `playa-0i3qp.11.1.4` query returns event-linked dues payment lines with org/
 
 The `playa-0i3qp.11.2.2` admin workspace lists only the authenticated organization's events, requires explicit selection, and renders the selected event's participation/finance summary. Scoped finance administrators see published events; full administrators can see events in any lifecycle state. The selector appears only beside these event-keyed reads; annual pages remain unchanged.
 
+The `playa-0i3qp.11.2.4` member shift route revalidates the selected event against the authenticated profile's participation for both reads and writes. Published event shifts, signup counts, coworkers and commitments use `(org_id, event_id)`; self-signup records that event and uses its participation dates and timezone. Cancellation rechecks the event before deleting the member-owned signup and preserves the existing parent-lock, capacity and waitlist protocol. No selected event means no annual active-year fallback. Shared signup helpers retain their legacy behavior for callers without an event ID.
+
+The `playa-0i3qp.11.2.4` member shift route revalidates the selected event against the authenticated profile's participation for both reads and writes. Published event shifts, signup counts, coworkers and commitments use `(org_id, event_id)`; self-signup records that event and uses its participation dates and timezone. Cancellation rechecks the event before deleting the member-owned signup and preserves the existing parent-lock, capacity and waitlist protocol. No selected event means no annual active-year fallback. Shared signup helpers retain their legacy behavior for callers without an event ID.
+
 ## Related
 
 - [Composite FK pull ordering](../knowledge/anti-patterns/trusting-pulled-composite-fk-order.md)
 
 - [Event operations intent](../intent/feature-event-operations.md)
+- [Shifts and labor intent](../intent/feature-shifts-and-labor.md)
 - [Dues and payments intent](../intent/feature-dues-and-payments.md)
 - [Participant lifecycle RLS anti-pattern](../knowledge/anti-patterns/participant-rls-skips-parent-lifecycle.md)
 - [Membership lifecycle](../intent/feature-membership-lifecycle.md)

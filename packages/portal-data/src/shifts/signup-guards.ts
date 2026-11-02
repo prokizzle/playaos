@@ -1,6 +1,15 @@
+import { isEventFeatureEnabled } from "@playa-os/casl/features";
 import { hasShiftStarted, lockShiftRows, promoteShiftWaitlist, SHIFT_TIMEZONE } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import { memberCampYears, profiles, shiftSignups, shifts } from "@playa-os/db/schema";
+import {
+  eventParticipations,
+  events,
+  memberCampYears,
+  organizations,
+  profiles,
+  shiftSignups,
+  shifts,
+} from "@playa-os/db/schema";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
 import { and, count, eq, isNotNull, isNull } from "drizzle-orm";
 
@@ -66,6 +75,10 @@ export interface SignUpForShiftInput {
    */
   actorProfileId: string | null;
   shiftId: string;
+  /** When set, all reads and the created signup are bound to this canonical event. */
+  eventId?: string;
+  /** IANA timezone from a validated canonical event. */
+  timeZone?: string;
   /**
    * Signup role, constrained by `shift_signups_role_check`. Omitted by the member and REST
    * surfaces, which take the column default (`volunteer`); the MCP tool passes it through.
@@ -92,24 +105,40 @@ export interface SignUpForShiftInput {
  * the locked row, which is what actually enforces them.
  */
 export async function signUpMemberForShift(input: SignUpForShiftInput): Promise<{ id: string }> {
-  const { orgId, targetProfileId, actorProfileId, shiftId, role } = input;
+  const { orgId, targetProfileId, actorProfileId, shiftId, role, eventId, timeZone } = input;
 
-  const activeYear = await getActiveYear(orgId);
-  if (!activeYear) throw new ValidationError("No active camp year");
+  const activeYear = eventId ? undefined : await getActiveYear(orgId);
+  if (!eventId && !activeYear) throw new ValidationError("No active camp year");
 
-  const [profile, campYear] = await Promise.all([
+  const [profile, eventParticipation, campYear, event, org] = await Promise.all([
     dbAdmin.query.profiles.findFirst({
       columns: { id: true, status: true },
       where: and(eq(profiles.id, targetProfileId), eq(profiles.orgId, orgId)),
     }),
-    dbAdmin.query.memberCampYears.findFirst({
-      columns: { arrivalDate: true, departureDate: true },
-      where: and(
-        eq(memberCampYears.userId, targetProfileId),
-        eq(memberCampYears.year, activeYear.year),
-        eq(memberCampYears.orgId, orgId),
-      ),
-    }),
+    eventId
+      ? dbAdmin.query.eventParticipations.findFirst({
+          columns: { arrivalDate: true, departureDate: true, attendanceResponse: true, status: true },
+          where: and(
+            eq(eventParticipations.orgId, orgId),
+            eq(eventParticipations.eventId, eventId),
+            eq(eventParticipations.profileId, targetProfileId),
+          ),
+        })
+      : Promise.resolve(null),
+    !eventId && activeYear
+      ? dbAdmin.query.memberCampYears.findFirst({
+          columns: { arrivalDate: true, departureDate: true },
+          where: and(
+            eq(memberCampYears.userId, targetProfileId),
+            eq(memberCampYears.year, activeYear.year),
+            eq(memberCampYears.orgId, orgId),
+          ),
+        })
+      : Promise.resolve(null),
+    eventId
+      ? dbAdmin.query.events.findFirst({ where: and(eq(events.id, eventId), eq(events.orgId, orgId)) })
+      : Promise.resolve(null),
+    eventId ? dbAdmin.query.organizations.findFirst({ where: eq(organizations.id, orgId) }) : Promise.resolve(null),
   ]);
 
   if (!profile) throw new NotFoundError("Profile");
@@ -117,14 +146,53 @@ export async function signUpMemberForShift(input: SignUpForShiftInput): Promise<
   // isn't permitted. This also keeps the REST route's historical 403 without matching on
   // a message string.
   if (profile.status !== "active") throw new ForbiddenError("Only active members can sign up for shifts");
+  if (
+    eventId &&
+    (eventParticipation?.status !== "confirmed" || eventParticipation?.attendanceResponse === "not_attending")
+  )
+    throw new ForbiddenError("Event participation is required to sign up for shifts");
+  if (
+    event &&
+    org &&
+    !isEventFeatureEnabled({
+      orgFeatures: org.features as Record<string, unknown> | null,
+      orgPreset: org.preset,
+      eventPreset: event.preset,
+      eventOverrides: event.featureOverrides,
+      feature: "ShiftScheduling",
+    })
+  )
+    throw new ForbiddenError("Shift scheduling is disabled for this event");
+
+  const requiresCampAttendanceWindow =
+    !!event &&
+    !!org &&
+    isEventFeatureEnabled({
+      orgFeatures: org.features as Record<string, unknown> | null,
+      orgPreset: org.preset,
+      eventPreset: event.preset,
+      eventOverrides: event.featureOverrides,
+      feature: "ShelterManagement",
+    });
+  if (requiresCampAttendanceWindow && (!eventParticipation?.arrivalDate || !eventParticipation.departureDate)) {
+    throw new ValidationError("Add your event arrival and departure dates before signing up for shifts");
+  }
+
+  const shiftWhere = eventId
+    ? and(eq(shifts.id, shiftId), eq(shifts.orgId, orgId), eq(shifts.eventId, eventId))
+    : activeYear
+      ? and(eq(shifts.id, shiftId), eq(shifts.orgId, orgId), eq(shifts.year, activeYear.year))
+      : undefined;
+  if (!shiftWhere) throw new ValidationError("No active camp year");
 
   const shift = await dbAdmin.query.shifts.findFirst({
     columns: { id: true, shiftDate: true, maxSlots: true, isPublished: true },
-    where: and(eq(shifts.id, shiftId), eq(shifts.orgId, orgId), eq(shifts.year, activeYear.year)),
+    where: shiftWhere,
   });
   if (!shift?.isPublished) throw new NotFoundError("Shift");
 
-  const today = new Date().toLocaleDateString("sv-SE", { timeZone: SHIFT_TIMEZONE });
+  const timezone = timeZone ?? SHIFT_TIMEZONE;
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: timezone });
   if (shift.shiftDate < today) throw new ValidationError("This shift has already started");
 
   const existing = await dbAdmin.query.shiftSignups.findFirst({
@@ -137,7 +205,8 @@ export async function signUpMemberForShift(input: SignUpForShiftInput): Promise<
   });
   if (existing) throw new ConflictError("Already signed up for this shift");
 
-  if (!isEligibleForShiftDate(shift.shiftDate, campYear?.arrivalDate ?? null, campYear?.departureDate ?? null)) {
+  const attendance = eventId ? eventParticipation : campYear;
+  if (!isEligibleForShiftDate(shift.shiftDate, attendance?.arrivalDate ?? null, attendance?.departureDate ?? null)) {
     throw new ValidationError("This shift is outside the member's attendance dates");
   }
 
@@ -145,12 +214,19 @@ export async function signUpMemberForShift(input: SignUpForShiftInput): Promise<
     // Serialize capacity checks for this shift so concurrent requests cannot both claim
     // the last slot.
     const [lockedShift] = await lockShiftRows(tx, orgId, [shiftId]);
-    if (!lockedShift?.is_published || lockedShift.year !== activeYear.year) throw new NotFoundError("Shift");
-    if (hasShiftStarted({ shiftDate: lockedShift.shift_date, startTime: lockedShift.start_time }))
+    const outsideScope = eventId
+      ? lockedShift?.event_id !== eventId
+      : !activeYear || lockedShift?.year !== activeYear.year;
+    if (!lockedShift?.is_published || outsideScope) throw new NotFoundError("Shift");
+    if (hasShiftStarted({ shiftDate: lockedShift.shift_date, startTime: lockedShift.start_time, timeZone: timezone }))
       throw new ValidationError("This shift has already started");
-    await promoteShiftWaitlist(tx, orgId, shiftId, { nullCapacity: null });
+    await promoteShiftWaitlist(tx, orgId, shiftId, { nullCapacity: null, timeZone: timezone });
     if (
-      !isEligibleForShiftDate(lockedShift.shift_date, campYear?.arrivalDate ?? null, campYear?.departureDate ?? null)
+      !isEligibleForShiftDate(
+        lockedShift.shift_date,
+        attendance?.arrivalDate ?? null,
+        attendance?.departureDate ?? null,
+      )
     ) {
       return new ValidationError("This shift is outside the member's attendance dates");
     }
@@ -206,6 +282,7 @@ export async function signUpMemberForShift(input: SignUpForShiftInput): Promise<
         status: "signed_up",
         ...(role ? { role } : {}),
         orgId,
+        ...(eventId ? { eventId } : {}),
       })
       // Returned so callers that need the row (the MCP tool answers with it) do not have to
       // re-query. Portal callers ignore it.

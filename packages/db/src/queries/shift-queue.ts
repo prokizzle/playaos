@@ -6,6 +6,7 @@ import { hasShiftStarted, resolveSelfSignupCapacity } from "./shift-policy";
 
 export type LockedShiftRow = {
   id: string;
+  event_id: string | null;
   shift_date: string;
   start_time: string | null;
   max_slots: number | null;
@@ -18,7 +19,7 @@ export async function lockShiftRows(tx: Tx, orgId: string, ids: string[]): Promi
   if (!sorted.length) return [];
   return [
     ...(await tx.execute<LockedShiftRow>(sql`
-    select ${shifts.id}, ${shifts.shiftDate}, ${shifts.startTime}, ${shifts.maxSlots}, ${shifts.year}, ${shifts.isPublished}
+    select ${shifts.id}, ${shifts.eventId}, ${shifts.shiftDate}, ${shifts.startTime}, ${shifts.maxSlots}, ${shifts.year}, ${shifts.isPublished}
     from ${shifts}
     where ${shifts.orgId} = ${orgId} and ${shifts.id} in (${sql.join(
       sorted.map((id) => sql`${id}`),
@@ -36,10 +37,16 @@ export async function promoteShiftWaitlist(
   options: {
     /** Null means unlimited; omission preserves the canonical self-service default. */
     nullCapacity?: number | null;
+    /** Event-local time for operational shifts; legacy callers retain the camp timezone. */
+    timeZone?: string;
   } = {},
 ): Promise<string[]> {
   const [shift] = await lockShiftRows(tx, orgId, [shiftId]);
-  if (!shift || hasShiftStarted({ shiftDate: shift.shift_date, startTime: shift.start_time })) return [];
+  if (
+    !shift ||
+    hasShiftStarted({ shiftDate: shift.shift_date, startTime: shift.start_time, timeZone: options.timeZone })
+  )
+    return [];
   const nullCapacity = options.nullCapacity === undefined ? resolveSelfSignupCapacity(null) : options.nullCapacity;
   const capacity = shift.max_slots ?? nullCapacity;
   const limit =
