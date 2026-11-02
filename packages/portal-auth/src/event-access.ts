@@ -2,7 +2,13 @@ import { ForbiddenError } from "@playa-os/portal-infra/errors/errors";
 import { isAdminRole } from "@playa-os/shared";
 
 export type EventAccessActor = { orgId: string; profileId: string; role: string | null };
-export type EventAccessOperation = "read_description" | "manage" | "read_roster" | "read_own" | "mutate_own";
+export type EventAccessOperation =
+  | "read_description"
+  | "read_member_event"
+  | "manage"
+  | "read_roster"
+  | "read_own"
+  | "mutate_own";
 export type EventAccessRecord = {
   orgId: string;
   status: "draft" | "published" | "archived";
@@ -29,6 +35,7 @@ export function assertEventAccess(
     if (admin && operation === "read_description") return;
     throw new ForbiddenError();
   }
+  if (operation === "read_member_event" && self && event.status === "published") return;
   if (operation === "read_description" && (event.status === "published" || admin || self)) return;
   if (operation === "read_own" && (admin || self)) return;
   if (operation === "mutate_own" && self && event.status === "published") return;
