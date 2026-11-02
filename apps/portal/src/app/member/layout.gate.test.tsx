@@ -5,21 +5,34 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderServerComponent } from "../../test/server-component";
 
-const { mockRequireOrgContext, mockGetActiveYear, mockLoadMemberContext, mockGetFeatureAccess, mockUpsertCampYear } =
-  vi.hoisted(() => ({
-    mockRequireOrgContext: vi.fn(),
-    mockGetActiveYear: vi.fn(),
-    mockLoadMemberContext: vi.fn(),
-    mockGetFeatureAccess: vi.fn(),
-    mockUpsertCampYear: vi.fn(),
-  }));
+const {
+  mockRequireOrgContext,
+  mockGetActiveYear,
+  mockLoadMemberContext,
+  mockGetFeatureAccess,
+  mockUpsertCampYear,
+  mockListMemberEvents,
+} = vi.hoisted(() => ({
+  mockRequireOrgContext: vi.fn(),
+  mockGetActiveYear: vi.fn(),
+  mockLoadMemberContext: vi.fn(),
+  mockGetFeatureAccess: vi.fn(),
+  mockUpsertCampYear: vi.fn(),
+  mockListMemberEvents: vi.fn(),
+}));
 
 vi.mock("next/headers", () => ({ headers: vi.fn(async () => new Headers({ "x-pathname": "/member/dashboard" })) }));
-vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  redirect: vi.fn(),
+  usePathname: () => "/member/dashboard",
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ refresh: vi.fn() }),
+}));
 vi.mock("next/image", () => ({ default: () => null }));
 vi.mock("next/link", () => ({ default: ({ children }: { children?: ReactNode }) => children }));
 
 vi.mock("@playa-os/portal-auth/context", () => ({ requireOrgContext: mockRequireOrgContext }));
+vi.mock("@playa-os/db/queries", () => ({ listMemberEvents: mockListMemberEvents }));
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: mockGetActiveYear }));
 vi.mock("@playa-os/portal-data/queries/camp-years", () => ({ upsertCampYear: mockUpsertCampYear }));
 // The layout resolves group leadership for the leader-only "My Group" nav item (PLA-970).
@@ -44,6 +57,7 @@ vi.mock("@playa-os/portal-ui/ui/toast", () => ({
 }));
 vi.mock("@playaos/ui-kit", () => ({
   Button: ({ children }: { children?: ReactNode }) => children,
+  Card: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   MemberShellLayout: ({ children }: { children?: ReactNode }) => <div data-shell="member">{children}</div>,
 }));
 vi.mock("@/components/gate-shell-layout", () => ({
@@ -133,6 +147,7 @@ describe("MemberLayout not-attending gate skip", () => {
     mockRequireOrgContext.mockResolvedValue({ profileId: "user-1", orgId: "org-1" });
     mockGetActiveYear.mockResolvedValue({ year: 2026 });
     mockGetFeatureAccess.mockResolvedValue({});
+    mockListMemberEvents.mockResolvedValue([]);
   });
 
   it("shows the profile gate for an attending member with an incomplete profile", async () => {

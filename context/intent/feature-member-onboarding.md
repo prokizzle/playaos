@@ -13,6 +13,7 @@ Members should not repeat completed work or get stuck after signing. Camp teams 
 - The final successful signature advances to the next outstanding step.
 - Failed saves or unavailable status remain visible and do not grant access incorrectly.
 - Members see only their own preparation progress for the current camp year.
+- Members can switch between published events where they participate; event selection does not change org-level identity or authorize event access.
 - A later document problem does not prevent earlier attendance or account steps.
 - Members can review externally hosted agreements and retrieve signed copies after advancing.
 - Members see the same camp and year terms in their preview and signed copy.
@@ -23,6 +24,7 @@ Members should not repeat completed work or get stuck after signing. Camp teams 
 
 ## Related
 - [Project Intent](project-intent.md)
+- [Event operations](feature-event-operations.md) — member event context and event-specific readiness
 - [Decision: API-owned onboarding](../decisions/056-api-owned-member-onboarding.md)
 - [Pattern: Three-tier UI kit](../knowledge/patterns/ui-kit-three-tier.md)
 

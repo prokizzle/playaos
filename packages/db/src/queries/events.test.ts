@@ -33,7 +33,13 @@ const testDb = vi.hoisted(() => {
 
 vi.mock("../client", () => ({ dbAdmin: { select: () => testDb.query } }));
 
-import { getEventById, listEventParticipations, listEvents, resolveLegacyCampYearEvent } from "./events";
+import {
+  getEventById,
+  listEventParticipations,
+  listEvents,
+  listMemberEvents,
+  resolveLegacyCampYearEvent,
+} from "./events";
 
 describe("canonical event queries", () => {
   const whereQuery = () => {
@@ -86,6 +92,23 @@ describe("canonical event queries", () => {
       ),
       params: ["org-1", "event-1", "confirmed"],
     });
+    expect(testDb.mockOrderBy).toHaveBeenCalledOnce();
+  });
+
+  it("lists only published events with participation for the same org and profile", async () => {
+    const memberEvents = [{ id: "event-1", name: "Burning Man" }];
+    testDb.state.rows = memberEvents;
+
+    await expect(listMemberEvents("org-1", "profile-1")).resolves.toBe(memberEvents);
+    expect(testDb.mockInnerJoin).toHaveBeenCalledOnce();
+    const join = new PgDialect().sqlToQuery(testDb.mockInnerJoin.mock.calls[0]?.[1] as SQL);
+    expect(join.sql).toMatch(/"event_participations"\."org_id" = "events"\."org_id"/);
+    expect(join.sql).toMatch(/"event_participations"\."event_id" = "events"\."id"/);
+    expect(join.sql).toMatch(/"event_participations"\."profile_id" = \$\d/);
+    expect(join.params).toContain("org-1");
+    expect(join.params).toContain("profile-1");
+    expect(whereQuery().sql).toContain('"events"."status" = $2');
+    expect(whereQuery().params).toEqual(["org-1", "published"]);
     expect(testDb.mockOrderBy).toHaveBeenCalledOnce();
   });
 

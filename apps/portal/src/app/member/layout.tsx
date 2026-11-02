@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { listMemberEvents } from "@playa-os/db/queries";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { isNotAttending } from "@playa-os/portal-data/contracts/attendance";
 import { validateCustomFieldAnswers } from "@playa-os/portal-data/contracts/custom-fields";
@@ -18,6 +19,7 @@ import { ToastProvider } from "@playa-os/portal-ui/ui/toast";
 import { Button, MemberShellLayout } from "@playaos/ui-kit";
 
 import { GateShellLayout } from "@/components/gate-shell-layout";
+import { MemberEventPicker } from "@/components/member-event-picker";
 import { MemberNav } from "@/components/member-nav";
 import { NotificationToastListener } from "@/components/notification-toast-listener";
 import { UserMenu } from "@/components/user-menu";
@@ -65,7 +67,13 @@ export default async function MemberLayout({ children }: { children: React.React
     throw err;
   }
   const { profileId, orgId } = authContext;
-  await getRequestEventContext({ orgId, profileId, role: authContext.role }, "read_description");
+  const eventActor = { orgId, profileId, role: authContext.role };
+  const [selectedEvent, memberEvents] = await Promise.all([
+    getRequestEventContext(eventActor, "read_member_event", {
+      allowEvent: (event) => event.status === "published",
+    }),
+    listMemberEvents(orgId, profileId),
+  ]);
 
   // Member-feature ACL: if this route belongs to a feature an admin disabled,
   // bounce to the dashboard — can't be bypassed by typing the URL. The nav below
@@ -287,7 +295,10 @@ export default async function MemberLayout({ children }: { children: React.React
         <NotificationToastListener orgId={orgId} />
         {isGateActive ? (
           <GateShellLayout navbarLogo={navbarLogo} userMenuSlot={userMenuSlot} step={gateStep}>
-            {mainContent}
+            <div className="mx-auto w-full max-w-5xl space-y-4">
+              <MemberEventPicker events={memberEvents} selectedEventId={selectedEvent?.id} />
+              {mainContent}
+            </div>
           </GateShellLayout>
         ) : (
           <MemberShellLayout
@@ -304,7 +315,10 @@ export default async function MemberLayout({ children }: { children: React.React
               )
             }
           >
-            {mainContent}
+            <div className="space-y-4">
+              <MemberEventPicker events={memberEvents} selectedEventId={selectedEvent?.id} />
+              {mainContent}
+            </div>
           </MemberShellLayout>
         )}
       </ToastProvider>

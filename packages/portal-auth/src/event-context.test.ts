@@ -59,6 +59,17 @@ describe("resolveEventContextSelection", () => {
     expect(testDb.mockLimit).toHaveBeenCalledWith(1);
   });
 
+  it("requires participation even when the actor has an org admin role for member navigation", async () => {
+    await expect(
+      resolveEventContextSelection({ ...member, role: "admin" }, { eventId, source: "url" }, "read_member_event"),
+    ).resolves.toBeUndefined();
+
+    testDb.state.participation = { profileId: member.profileId };
+    await expect(
+      resolveEventContextSelection({ ...member, role: "admin" }, { eventId, source: "url" }, "read_member_event"),
+    ).resolves.toEqual(testDb.state.event);
+  });
+
   it("does not resolve a same-year or cross-org event unless its exact org-owned ID matches", async () => {
     testDb.state.event = { id: eventId, orgId: "00000000-0000-4000-8000-000000000003", status: "published" };
 
