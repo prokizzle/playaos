@@ -9,7 +9,19 @@ const event = { orgId: "org-1", status: "published" as const };
 describe("assertEventAccess", () => {
   it("allows published descriptions to org profiles without exposing roster access", () => {
     expect(() => assertEventAccess(member, event, null, "read_description")).not.toThrow();
+    expect(() => assertEventAccess(member, event, null, "read_member_event")).toThrow(ForbiddenError);
     expect(() => assertEventAccess(member, event, null, "read_roster")).toThrow(ForbiddenError);
+  });
+
+  it("requires the authenticated profile's published participation for member event context", () => {
+    const own = { profileId: member.profileId };
+    expect(() => assertEventAccess(member, event, own, "read_member_event")).not.toThrow();
+    expect(() => assertEventAccess({ ...member, role: "admin" }, event, null, "read_member_event")).toThrow(
+      ForbiddenError,
+    );
+    expect(() => assertEventAccess(member, { ...event, status: "archived" }, own, "read_member_event")).toThrow(
+      ForbiddenError,
+    );
   });
 
   it("restricts draft visibility and administration to org admins", () => {

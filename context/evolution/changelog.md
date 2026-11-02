@@ -3914,3 +3914,7 @@ Added event-keyed eligibility pool, per-user eligibility, and no-assignment gap 
 - Added `listEventDuesPayments(orgId, eventId)` for event-owned dues lines with separate recipient and payor names plus payment state/date/method metadata. Every read filters the canonical line by organization and event, and tenant-scopes each profile and payment join.
 - Returns each event line's amount without the shared payment root amount because one transaction can span Burning Man and a regional. Keeps the annual year-based helper unchanged.
 - Added same-year, yearless-line, distinct-payer/recipient and cross-organization isolated integration coverage plus query filter assertions. No schema migration or production data was applied.
+# 2026-11-01 — Member event context
+
+- Added a published-event chooser backed by the authenticated profile's participation records.
+- Member event selections are revalidated as participation access on each request; stale preferences are ignored and inaccessible explicit URLs fail closed.

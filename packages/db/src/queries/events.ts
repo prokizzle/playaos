@@ -37,6 +37,24 @@ export async function listEventParticipations(
     .orderBy(asc(eventParticipations.createdAt), asc(eventParticipations.id));
 }
 
+/** List published events for which this org-scoped profile has a participation record. */
+export async function listMemberEvents(orgId: string, profileId: string) {
+  return dbAdmin
+    .select({ id: events.id, name: events.name, startDate: events.startDate, endDate: events.endDate })
+    .from(events)
+    .innerJoin(
+      eventParticipations,
+      and(
+        eq(eventParticipations.orgId, events.orgId),
+        eq(eventParticipations.eventId, events.id),
+        eq(eventParticipations.orgId, orgId),
+        eq(eventParticipations.profileId, profileId),
+      ),
+    )
+    .where(and(eq(events.orgId, orgId), eq(events.status, "published")))
+    .orderBy(asc(events.startDate), asc(events.slug));
+}
+
 export type LegacyCampYearEventResolution =
   | { status: "matched"; event: { id: string; orgId: string; name: string; slug: string; sourceYear: number } }
   | { status: "missing" }
