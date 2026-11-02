@@ -1,17 +1,16 @@
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
+import { isEventFeatureEnabled } from "@playa-os/casl/features";
 import { dbAdmin } from "@playa-os/db/client";
-import { memberCampYears, profiles, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
+import { eventParticipations, organizations, profiles, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
-import { checkShiftGate } from "@playa-os/portal-data/gates";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
-import { isEligibleForShiftDate, SHIFT_TIMEZONE } from "@playa-os/portal-data/shifts/signup-guards";
+import { isEligibleForShiftDate } from "@playa-os/portal-data/shifts/signup-guards";
 import { Card } from "@playaos/ui-kit";
-import { and, asc, count, eq, gte, inArray, isNull } from "drizzle-orm";
+import { and, asc, count, eq, gte, inArray, isNull, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { Users } from "lucide-react";
 
-import { GateLockScreen } from "@/components/gates/gate-lock-screen";
+import { getRequestEventContext } from "@/lib/request-event-context";
 
 import { cancelShiftSignup, signUpForShift } from "./actions";
 import { type AvailableShift, AvailableShifts } from "./available-shifts";
@@ -33,7 +32,7 @@ interface MemberShift {
   signed_up_by_name: string | null;
 }
 
-async function fetchMemberPublishedShifts(userId: string, orgId: string): Promise<MemberShift[]> {
+async function fetchMemberPublishedShifts(userId: string, orgId: string, eventId: string): Promise<MemberShift[]> {
   const signupRows = await dbAdmin
     .select({
       signupId: shiftSignups.id,
@@ -52,7 +51,15 @@ async function fetchMemberPublishedShifts(userId: string, orgId: string): Promis
       signedUpByLastName: signedUpByProfiles.lastName,
     })
     .from(shiftSignups)
-    .innerJoin(shifts, and(eq(shifts.id, shiftSignups.shiftId), eq(shifts.orgId, orgId)))
+    .innerJoin(
+      shifts,
+      and(
+        eq(shifts.id, shiftSignups.shiftId),
+        eq(shifts.orgId, orgId),
+        eq(shifts.eventId, eventId),
+        or(eq(shiftSignups.eventId, eventId), isNull(shiftSignups.eventId)),
+      ),
+    )
     .leftJoin(shiftTypes, and(eq(shiftTypes.id, shifts.shiftTypeId), eq(shiftTypes.orgId, orgId)))
     .leftJoin(
       signedUpByProfiles,
@@ -62,6 +69,7 @@ async function fetchMemberPublishedShifts(userId: string, orgId: string): Promis
       and(
         eq(shiftSignups.userId, userId),
         eq(shiftSignups.orgId, orgId),
+        or(eq(shiftSignups.eventId, eventId), isNull(shiftSignups.eventId)),
         eq(shifts.isPublished, true),
         isNull(shiftSignups.canceledAt),
         isNull(shiftSignups.waitlistedAt),
@@ -83,6 +91,7 @@ async function fetchMemberPublishedShifts(userId: string, orgId: string): Promis
       .where(
         and(
           eq(shiftSignups.orgId, orgId),
+          or(eq(shiftSignups.eventId, eventId), isNull(shiftSignups.eventId)),
           inArray(shiftSignups.shiftId, shiftIds),
           isNull(shiftSignups.canceledAt),
           isNull(shiftSignups.waitlistedAt),
@@ -126,7 +135,7 @@ async function fetchAvailableShifts(
   arrivalDate: string | null,
   departureDate: string | null,
   today: string,
-  year: number,
+  eventId: string,
 ): Promise<AvailableShift[]> {
   const rows = await dbAdmin
     .select({
@@ -140,7 +149,12 @@ async function fetchAvailableShifts(
     .from(shifts)
     .leftJoin(shiftTypes, and(eq(shiftTypes.id, shifts.shiftTypeId), eq(shiftTypes.orgId, orgId)))
     .where(
-      and(eq(shifts.orgId, orgId), eq(shifts.year, year), eq(shifts.isPublished, true), gte(shifts.shiftDate, today)),
+      and(
+        eq(shifts.orgId, orgId),
+        eq(shifts.eventId, eventId),
+        eq(shifts.isPublished, true),
+        gte(shifts.shiftDate, today),
+      ),
     )
     .orderBy(asc(shifts.shiftDate), asc(shifts.startTime));
 
@@ -155,6 +169,7 @@ async function fetchAvailableShifts(
         and(
           inArray(shiftSignups.shiftId, shiftIds),
           eq(shiftSignups.orgId, orgId),
+          or(eq(shiftSignups.eventId, eventId), isNull(shiftSignups.eventId)),
           isNull(shiftSignups.canceledAt),
           isNull(shiftSignups.waitlistedAt),
         ),
@@ -167,6 +182,7 @@ async function fetchAvailableShifts(
         and(
           eq(shiftSignups.userId, userId),
           eq(shiftSignups.orgId, orgId),
+          or(eq(shiftSignups.eventId, eventId), isNull(shiftSignups.eventId)),
           inArray(shiftSignups.shiftId, shiftIds),
           isNull(shiftSignups.canceledAt),
           isNull(shiftSignups.waitlistedAt),
@@ -198,48 +214,62 @@ async function fetchAvailableShifts(
 }
 
 export default async function MemberShiftsPage() {
-  const { orgId, userId } = await requireOrgContext();
-
-  const activeYear = await getActiveYear(orgId);
-  const currentYear = activeYear?.year;
-
-  const [profile, campYear] = await Promise.all([
-    dbAdmin.query.profiles.findFirst({
-      where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
-      columns: { id: true, status: true },
-    }),
-    currentYear
-      ? dbAdmin.query.memberCampYears.findFirst({
-          where: and(
-            eq(memberCampYears.userId, userId),
-            eq(memberCampYears.year, currentYear),
-            eq(memberCampYears.orgId, orgId),
-          ),
-          columns: { arrivalDate: true, departureDate: true },
-        })
-      : Promise.resolve(null),
-  ]);
-
-  if (!profile) redirect("/apply");
-
-  const shiftGate = checkShiftGate({
-    arrivalDate: campYear?.arrivalDate ?? null,
-    departureDate: campYear?.departureDate ?? null,
+  const { orgId, profileId, role } = await requireOrgContext();
+  const selectedEvent = await getRequestEventContext({ orgId, profileId, role }, "read_member_event", {
+    allowEvent: (event) => event.status === "published",
   });
 
-  if (shiftGate.status === "locked") {
-    return (
-      <GateLockScreen
-        gate={shiftGate}
-        title="Set Your Travel Dates"
-        description="We need to know when you'll be at camp to show you your assigned shifts."
-      />
-    );
-  }
+  const [profile, participation, org] = await Promise.all([
+    dbAdmin.query.profiles.findFirst({
+      where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
+      columns: { id: true, status: true },
+    }),
+    selectedEvent
+      ? dbAdmin.query.eventParticipations.findFirst({
+          where: and(
+            eq(eventParticipations.profileId, profileId),
+            eq(eventParticipations.orgId, orgId),
+            eq(eventParticipations.eventId, selectedEvent.id),
+          ),
+          columns: { arrivalDate: true, departureDate: true, attendanceResponse: true, status: true },
+        })
+      : Promise.resolve(null),
+    selectedEvent
+      ? dbAdmin.query.organizations.findFirst({ where: eq(organizations.id, orgId) })
+      : Promise.resolve(null),
+  ]);
+  if (!profile) redirect("/apply");
+  if (
+    selectedEvent &&
+    org &&
+    !isEventFeatureEnabled({
+      orgFeatures: org.features as Record<string, unknown> | null,
+      orgPreset: org.preset,
+      eventPreset: selectedEvent.preset,
+      eventOverrides: selectedEvent.featureOverrides,
+      feature: "ShiftScheduling",
+    })
+  )
+    notFound();
+  const requiresCampAttendanceWindow =
+    !!selectedEvent &&
+    !!org &&
+    isEventFeatureEnabled({
+      orgFeatures: org.features as Record<string, unknown> | null,
+      orgPreset: org.preset,
+      eventPreset: selectedEvent.preset,
+      eventOverrides: selectedEvent.featureOverrides,
+      feature: "ShelterManagement",
+    });
+  const needsAttendanceWindow =
+    requiresCampAttendanceWindow && (!participation?.arrivalDate || !participation.departureDate);
 
-  const myShifts = await fetchMemberPublishedShifts(userId, orgId);
+  const myShifts =
+    selectedEvent && participation?.status === "confirmed" && participation.attendanceResponse !== "not_attending"
+      ? await fetchMemberPublishedShifts(profileId, orgId, selectedEvent.id)
+      : [];
 
-  const today = new Date().toLocaleDateString("sv-SE", { timeZone: SHIFT_TIMEZONE });
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: selectedEvent?.timezone ?? "UTC" });
   const upcomingShifts = myShifts
     .filter((s) => s.shift_date >= today)
     .sort((a, b) => a.shift_date.localeCompare(b.shift_date));
@@ -249,14 +279,18 @@ export default async function MemberShiftsPage() {
     .sort((a, b) => b.shift_date.localeCompare(a.shift_date));
 
   const availableShifts =
-    profile.status === "active" && currentYear !== undefined
+    profile.status === "active" &&
+    selectedEvent &&
+    participation?.status === "confirmed" &&
+    participation.attendanceResponse !== "not_attending" &&
+    !needsAttendanceWindow
       ? await fetchAvailableShifts(
-          userId,
+          profileId,
           orgId,
-          campYear?.arrivalDate ?? null,
-          campYear?.departureDate ?? null,
+          participation?.arrivalDate ?? null,
+          participation?.departureDate ?? null,
           today,
-          currentYear,
+          selectedEvent.id,
         )
       : [];
 
@@ -267,55 +301,88 @@ export default async function MemberShiftsPage() {
         <p className="text-base-content/60">Browse open shifts, sign up, and see who you&apos;re working with</p>
       </div>
 
-      {profile.status === "active" && (
-        <AvailableShifts shifts={availableShifts} actions={{ signUp: signUpForShift, cancel: cancelShiftSignup }} />
+      {!selectedEvent ? (
+        <Card title="Select an event">
+          <p className="text-base-content/60">Choose one of your events above to see its shifts and commitments.</p>
+        </Card>
+      ) : profile.status === "active" &&
+        participation?.status === "confirmed" &&
+        participation.attendanceResponse !== "not_attending" &&
+        !needsAttendanceWindow ? (
+        <AvailableShifts
+          eventId={selectedEvent.id}
+          shifts={availableShifts}
+          actions={{ signUp: signUpForShift, cancel: cancelShiftSignup }}
+        />
+      ) : participation?.attendanceResponse === "not_attending" ? (
+        <Card title="Not attending this event">
+          <p className="text-base-content/60">
+            Your shift signups are hidden because you marked that you are not attending.
+          </p>
+        </Card>
+      ) : needsAttendanceWindow ? (
+        <Card title="Add your arrival and departure dates">
+          <p className="text-base-content/60">
+            Set the dates you will be at this camp before signing up for shifts. Update them in your{" "}
+            <a href="/member/profile" className="link link-primary">
+              profile
+            </a>
+            .
+          </p>
+        </Card>
+      ) : (
+        <Card title="Shifts unavailable">
+          <p className="text-base-content/60">An active member participation is required to sign up for shifts.</p>
+        </Card>
       )}
 
-      <Card title="Upcoming Shifts">
-        {upcomingShifts.length === 0 ? (
-          <p className="text-base-content/60">No upcoming shifts assigned.</p>
-        ) : (
-          <div className="space-y-3">
-            {upcomingShifts.map((shift) => (
-              <div key={shift.signup_id} className="rounded border p-4">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <p className="font-medium text-lg">{shift.shift_type_name}</p>
-                    <p className="text-base-content/60">
-                      {new Date(`${shift.shift_date}T00:00:00`).toLocaleDateString("en-US", {
-                        weekday: "long",
-                        month: "long",
-                        day: "numeric",
-                      })}
-                    </p>
-                    <p className="text-base-content/60 text-sm">
-                      {shift.start_time?.slice(0, 5)} - {shift.end_time?.slice(0, 5)}
-                    </p>
-                  </div>
-                  <span className="badge badge-primary">{shift.status}</span>
-                </div>
-
-                {shift.signed_up_by_name && (
-                  <p className="mt-2 text-base-content/60 text-sm">
-                    Signed up for you by <span className="font-medium">{shift.signed_up_by_name}</span>
-                  </p>
-                )}
-                {shift.coworkers.length > 0 && (
-                  <div className="mt-3 border-t pt-3">
-                    <div className="flex items-center gap-2 text-base-content/70 text-sm">
-                      <Users className="h-4 w-4" />
-                      <span>Working with:</span>
-                      <span className="font-medium">{shift.coworkers.join(", ")}</span>
+      {selectedEvent && (
+        <Card title="Upcoming Shifts">
+          {upcomingShifts.length === 0 ? (
+            <p className="text-base-content/60">No upcoming shifts assigned.</p>
+          ) : (
+            <div className="space-y-3">
+              {upcomingShifts.map((shift) => (
+                <div key={shift.signup_id} className="rounded border p-4">
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <p className="font-medium text-lg">{shift.shift_type_name}</p>
+                      <p className="text-base-content/60">
+                        {new Date(`${shift.shift_date}T00:00:00`).toLocaleDateString("en-US", {
+                          weekday: "long",
+                          month: "long",
+                          day: "numeric",
+                        })}
+                      </p>
+                      <p className="text-base-content/60 text-sm">
+                        {shift.start_time?.slice(0, 5)} - {shift.end_time?.slice(0, 5)}
+                      </p>
                     </div>
+                    <span className="badge badge-primary">{shift.status}</span>
                   </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </Card>
 
-      {pastShifts.length > 0 && (
+                  {shift.signed_up_by_name && (
+                    <p className="mt-2 text-base-content/60 text-sm">
+                      Signed up for you by <span className="font-medium">{shift.signed_up_by_name}</span>
+                    </p>
+                  )}
+                  {shift.coworkers.length > 0 && (
+                    <div className="mt-3 border-t pt-3">
+                      <div className="flex items-center gap-2 text-base-content/70 text-sm">
+                        <Users className="h-4 w-4" />
+                        <span>Working with:</span>
+                        <span className="font-medium">{shift.coworkers.join(", ")}</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      )}
+
+      {selectedEvent && pastShifts.length > 0 && (
         <Card title="Past Shifts">
           <div className="space-y-2">
             {pastShifts.slice(0, 10).map((shift) => (

@@ -33,4 +33,32 @@ describe("self-service shift policy", () => {
       true,
     );
   });
+  it("uses an event's explicit timezone at the exact shift start boundary", () => {
+    expect(
+      hasShiftStarted(
+        { shiftDate: "2027-08-29", startTime: "09:00:00", timeZone: "America/New_York" },
+        new Date("2027-08-29T12:59:59Z"),
+      ),
+    ).toBe(false);
+    expect(
+      hasShiftStarted(
+        { shiftDate: "2027-08-29", startTime: "09:00:00", timeZone: "America/New_York" },
+        new Date("2027-08-29T13:00:00Z"),
+      ),
+    ).toBe(true);
+  });
+  it("rolls a null-start shift over at midnight in the event timezone", () => {
+    expect(
+      hasShiftStarted(
+        { shiftDate: "2027-08-29", startTime: null, timeZone: "America/New_York" },
+        new Date("2027-08-30T03:59:59Z"),
+      ),
+    ).toBe(false);
+    expect(
+      hasShiftStarted(
+        { shiftDate: "2027-08-29", startTime: null, timeZone: "America/New_York" },
+        new Date("2027-08-30T04:00:00Z"),
+      ),
+    ).toBe(true);
+  });
 });

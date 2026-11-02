@@ -306,6 +306,7 @@ describe("cancelShiftSignup", () => {
     ]);
     expect(signupMocks.promote).toHaveBeenCalledWith(expect.anything(), "org-1", "shift-1", {
       nullCapacity: undefined,
+      timeZone: undefined,
     });
     expect(cancelMocks.deleted.mock.invocationCallOrder[0]).toBeLessThan(
       signupMocks.promote.mock.invocationCallOrder[0],
@@ -371,5 +372,31 @@ describe("cancelShiftSignup", () => {
   it("forwards a mobile caller's null-capacity policy without changing the canonical default", async () => {
     await cancelShiftSignup({ ...input(), allowPastCancellation: true, nullCapacity: 2 });
     expect(signupMocks.promote).toHaveBeenCalledWith(expect.anything(), "org-1", "shift-1", { nullCapacity: 2 });
+  });
+  it("allows a legacy null-event signup when its locked parent shift belongs to the selected event", async () => {
+    mockSignupFindFirst
+      .mockReset()
+      .mockResolvedValueOnce({ id: "mine", userId: "user-1", shiftId: "shift-1", eventId: null })
+      .mockResolvedValueOnce({ id: "mine", canceledAt: null, waitlistedAt: null });
+    mockExecute.mockResolvedValue([
+      { id: "shift-1", event_id: "event-1", shift_date: "2026-07-01", start_time: "08:00", max_slots: 2 },
+    ]);
+
+    expect(await cancelShiftSignup({ ...input(), eventId: "event-1" })).toMatchObject({ ok: true });
+    expect(cancelMocks.deleted).toHaveBeenCalled();
+  });
+  it("does not allow a legacy null-event signup when its parent shift belongs to another event", async () => {
+    mockSignupFindFirst
+      .mockReset()
+      .mockResolvedValueOnce({ id: "mine", userId: "user-1", shiftId: "shift-1", eventId: null });
+    mockExecute.mockResolvedValue([
+      { id: "shift-1", event_id: "event-2", shift_date: "2026-07-01", start_time: "08:00", max_slots: 2 },
+    ]);
+
+    expect(await cancelShiftSignup({ ...input(), eventId: "event-1" })).toMatchObject({
+      ok: false,
+      code: "signup_not_found",
+    });
+    expect(cancelMocks.deleted).not.toHaveBeenCalled();
   });
 });
