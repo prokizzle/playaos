@@ -153,8 +153,20 @@ separate from passing adapter tests.
 - History cannot claim future years, and one camp's history update cannot affect another camp.
 - An explicit annual attendance choice takes precedence when supplied with a history update.
 
+## Event scope (ADR-132)
+
+Event-scoped operations accept an explicit event: `eventId` on `/api/v1` and MCP, `event_id` (and the `event-id` element attribute) on embed. The legacy `year` keeps working:
+
+- A year with no event keeps the annual behavior unchanged.
+- A year with exactly one event uses that event.
+- A year with several events fails with 409 `EVENT_REQUIRED` and lists the candidate events, so the client can retry with `eventId`. The API never aggregates or picks one.
+- An `eventId` from another organization is not found, and a `year` that disagrees with the `eventId` is rejected.
+
+Bookkeeping years, close-year and rollover, inventory, photo exports, the Burning Man reference catalog, personal packing and directory `yearsAttended` stay year-based. The shared rule is implemented; route, client, embed and MCP adoption follow in `playa-0i3qp.11.3`.
+
 ## Related
 
+- [Decision: Event scope on published contracts](../decisions/067-event-scope-on-published-contracts.md)
 - [Decision: Consistent member-name search](../decisions/063-consistent-member-name-search.md)
 - [Pattern: Member-name search](../knowledge/patterns/member-name-search.md)
 
@@ -207,6 +219,7 @@ separate from passing adapter tests.
 - **Created**: 2026-07-29 (Phase: Intent)
 - **Updated**: 2026-10-07 (Waffles cutover operations on `/api/v1`, server-only calendar feed token); 2026-10-06 (admin in-house bike reads); 2026-10-06 (documents admin read contract); 2026-10-05 (admin tag counts + bulk assignments read); 2026-10-05 (PLA-1323 first-party developer docs); 2026-09-28 (PLA-1149 tsdown type-only export guard); 2026-09-28 (PLA-1233 SAP slot-reduction/assignment-write serialization); 2026-09-15 (PLA-1202 SAP on `/api/v1`, gap G14; G15 contacts sync resolved as portal-only, no code); 2026-09-15 (PLA-1232 fleet rental cancel on `/api/v1`); 2026-09-15 (PLA-1203 embed-admin + member writes → `/api/v1`); 2026-09-14 (PLA-1204 camp packing camp-items); 2026-09-14 (PLA-1206 fleet `GET /bikes/{id}`); 2026-09-14 (PLA-1207 idempotent v1 middleware)
 - **Updated**: 2026-10-09 (WAF-380 nondestructive attendance history)
+- **Updated**: 2026-11-03 (ADR-132 event scope contract)
 - **Status**: Active (already implemented)
 
 ## Related camp consumers

@@ -1,0 +1,117 @@
+/**
+ * Event scope for /api/v1 and /api/embed/v1 (ADR-132).
+ *
+ * A route that reads or writes event-scoped data accepts `eventId`, and keeps accepting the legacy
+ * `year`. The rule itself lives in `@playa-os/portal-data` so MCP tools apply the same one; this
+ * module maps its outcomes to API errors and OpenAPI schemas.
+ *
+ * Usage in a route handler:
+ *   const scope = await resolveRequestEventScope(orgId, c.req.valid("query"));
+ *   if (scope.kind === "event") listForEvent(orgId, scope.event.id); else listForYear(orgId, scope.year);
+ */
+
+import { z } from "@hono/zod-openapi";
+import { MAX_EVENT_SCOPE_YEAR, MIN_EVENT_SCOPE_YEAR, resolveEventScope } from "@playa-os/portal-data/org/event-scope";
+
+import { EventRequiredError, NotFoundError, ValidationError } from "./errors";
+
+const yearDescription =
+  "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.";
+const eventIdDescription = "Canonical event ID. Takes precedence over year; when both are sent they must agree.";
+
+/** Query params for an event-scoped read. Spread into the route's query object. */
+export const eventScopeQuery = {
+  year: z.coerce
+    .number()
+    .int()
+    .min(MIN_EVENT_SCOPE_YEAR)
+    .max(MAX_EVENT_SCOPE_YEAR)
+    .optional()
+    .openapi({ description: yearDescription }),
+  eventId: z.string().uuid().optional().openapi({ description: eventIdDescription }),
+};
+
+/** JSON body fields for an event-scoped write. Spread into the route's body object. */
+export const eventScopeBody = {
+  year: z
+    .number()
+    .int()
+    .min(MIN_EVENT_SCOPE_YEAR)
+    .max(MAX_EVENT_SCOPE_YEAR)
+    .optional()
+    .openapi({ description: yearDescription }),
+  eventId: z.string().uuid().optional().openapi({ description: eventIdDescription }),
+};
+
+const EventCandidateSchema = z
+  .object({
+    id: z.string().uuid(),
+    name: z.string(),
+    slug: z.string(),
+    startDate: z.string().date().nullable(),
+    endDate: z.string().date().nullable(),
+  })
+  .openapi("EventCandidate");
+
+/** 409 body when a year-only request matches more than one event. */
+export const EventRequiredErrorSchema = z
+  .object({
+    error: z.string(),
+    code: z.literal("EVENT_REQUIRED"),
+    details: z.object({ year: z.number().int(), candidates: z.array(EventCandidateSchema) }),
+  })
+  .openapi("EventRequiredError");
+
+/** Response entry for routes that accept an event scope. */
+export const eventRequired409 = {
+  content: { "application/json": { schema: EventRequiredErrorSchema } },
+  description: "The year matches more than one event; resend with eventId",
+};
+
+export type RequestEventScope =
+  | { kind: "event"; event: { id: string; name: string; slug: string; startDate: string | null } }
+  | { kind: "annual"; year: number };
+
+/**
+ * Resolve a request's event scope or throw: unknown or foreign event -> 404, year that disagrees
+ * with eventId -> 400, neither sent -> 400, ambiguous year -> 409 EVENT_REQUIRED. A year with no
+ * event resolves to the annual path, which is today's behavior for that year.
+ */
+export async function resolveRequestEventScope(
+  orgId: string,
+  params: { year?: number; eventId?: string },
+): Promise<RequestEventScope> {
+  const resolution = await resolveEventScope({ orgId, year: params.year, eventId: params.eventId });
+  switch (resolution.status) {
+    case "event": {
+      const { id, name, slug, startDate } = resolution.event;
+      return { kind: "event", event: { id, name, slug, startDate } };
+    }
+    case "annual":
+      return { kind: "annual", year: resolution.year };
+    case "event_not_found":
+      throw new NotFoundError("Event", resolution.eventId);
+    case "year_mismatch":
+      throw new ValidationError(`Event ${resolution.eventId} does not belong to year ${resolution.year}`, {
+        year: "Does not match eventId",
+      });
+    case "invalid_year":
+      throw new ValidationError(`Year must be between ${MIN_EVENT_SCOPE_YEAR} and ${MAX_EVENT_SCOPE_YEAR}`, {
+        year: "Out of range",
+      });
+    case "scope_required":
+      throw new ValidationError("Specify eventId or year", {
+        eventId: "Required when year is absent",
+        year: "Required when eventId is absent",
+      });
+    case "event_required":
+      throw new EventRequiredError(
+        resolution.year,
+        resolution.candidates.map(({ id, name, slug, startDate, endDate }) => ({ id, name, slug, startDate, endDate })),
+      );
+    default: {
+      const unexpected: never = resolution;
+      throw new Error(`Unexpected event scope resolution: ${JSON.stringify(unexpected)}`);
+    }
+  }
+}

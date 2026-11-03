@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
 import { legacyCampYearDetails } from "../schema/event-migration";
@@ -84,4 +84,81 @@ export async function resolveLegacyCampYearEvent(orgId: string, year: number): P
   const event = matches[0];
   if (!event) return { status: "missing" };
   return { status: "matched", event };
+}
+
+/** An org-owned event that a year-only request could mean. */
+export interface YearEventCandidate {
+  id: string;
+  name: string;
+  slug: string;
+  status: string;
+  startDate: string | null;
+  endDate: string | null;
+}
+
+/**
+ * Resolution of a year-only request (ADR-132). `missing` is not an error: the caller keeps its
+ * annual (null event) path. Only `ambiguous` must be rejected; never pick one of its candidates.
+ */
+export type YearOnlyEventResolution =
+  | { status: "matched"; event: YearEventCandidate }
+  | { status: "missing" }
+  | { status: "ambiguous"; candidates: YearEventCandidate[] };
+
+// Same bounds the published event-scope contract enforces (ADR-132). The DB layer
+// cannot import them from portal-data, so they are mirrored here and guarded in tests.
+const MIN_EVENT_YEAR = 2000;
+const MAX_EVENT_YEAR = 2100;
+
+function assertValidEventYear(year: number): void {
+  if (!Number.isInteger(year) || year < MIN_EVENT_YEAR || year > MAX_EVENT_YEAR) {
+    throw new RangeError(`Year must be an integer between ${MIN_EVENT_YEAR} and ${MAX_EVENT_YEAR}, got ${year}`);
+  }
+}
+
+/** An event belongs to a year by its legacy camp-year provenance or by its start date. */
+function eventInYear(year: number) {
+  return or(
+    and(gte(events.startDate, `${year}-01-01`), lte(events.startDate, `${year}-12-31`)),
+    sql`EXISTS (SELECT 1 FROM ${legacyCampYearDetails} WHERE ${legacyCampYearDetails.orgId} = ${events.orgId} AND ${legacyCampYearDetails.eventId} = ${events.id} AND ${legacyCampYearDetails.sourceYear} = ${year})`,
+  );
+}
+
+/**
+ * Candidates for a year-only request: the explicit legacy camp-year provenance mapping, plus every
+ * org event whose start date falls in that year, one row per event. Status is not filtered, so a
+ * draft or archived event still makes the year ambiguous; callers decide what to disclose.
+ */
+export async function resolveYearOnlyEvent(orgId: string, year: number): Promise<YearOnlyEventResolution> {
+  assertValidEventYear(year);
+  // No limit: ADR-132 promises the 409 lists every candidate so a client can retry with any
+  // of them without another lookup. Truncating would silently hide selectable events.
+  const candidates = await dbAdmin
+    .select({
+      id: events.id,
+      name: events.name,
+      slug: events.slug,
+      status: events.status,
+      startDate: events.startDate,
+      endDate: events.endDate,
+    })
+    .from(events)
+    .where(and(eq(events.orgId, orgId), eventInYear(year)))
+    .orderBy(asc(events.startDate), asc(events.slug));
+
+  const [first] = candidates;
+  if (!first) return { status: "missing" };
+  if (candidates.length > 1) return { status: "ambiguous", candidates };
+  return { status: "matched", event: first };
+}
+
+/** Whether an org-owned event belongs to `year`, by the same rule as {@link resolveYearOnlyEvent}. */
+export async function eventMatchesYear(orgId: string, eventId: string, year: number): Promise<boolean> {
+  assertValidEventYear(year);
+  const [row] = await dbAdmin
+    .select({ id: events.id })
+    .from(events)
+    .where(and(eq(events.orgId, orgId), eq(events.id, eventId), eventInYear(year)))
+    .limit(1);
+  return row !== undefined;
 }

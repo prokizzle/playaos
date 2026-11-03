@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-03 — Event scope rule for published contracts (playa-0i3qp.11.3.1)
+
+- [ADR-132](../../docs/decisions/132-event-scope-on-published-contracts.md) sets one event-scope contract for `/api/v1`, embed and MCP: explicit `eventId` (`event_id` on embed), with legacy `year` still accepted.
+- `resolveYearOnlyEvent` / `eventMatchesYear` (`@playa-os/db`) treat a year's candidates as the legacy provenance mapping plus events starting in that year, one per event id. `resolveEventScope` (`@playa-os/portal-data/org/event-scope`) maps 0 candidates to the annual path, 1 to that event, and more than 1 to `event_required`.
+- `services/api` adds `EventRequiredError` (409 `EVENT_REQUIRED` with candidates), `resolveRequestEventScope`, and the `eventScopeQuery` / `eventScopeBody` / `EventRequiredErrorSchema` helpers. No route uses them yet; adoption follows in `.11.3.2`–`.11.3.13`.
+- Production had no event rows on 2026-11-03, so year-only production traffic keeps the annual path. See [public API and embeds intent](../intent/feature-public-api-and-embeds.md).
+
 ## 2026-11-03 — Event identity on queue payloads (playa-0i3qp.11.4.1)
 
 - `push`, `admin_notification` and `photo_export` queue payloads accept an optional canonical `eventId` (`events.id`). Consumers copy it into notification data for deep links. A message without it is treated as org-wide, and no consumer infers an event from a year or the current date. A malformed `eventId` fails the message rather than being guessed.

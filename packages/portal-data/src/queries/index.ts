@@ -4,6 +4,7 @@
 
 export {
   countApplicationsByStatus,
+  eventMatchesYear,
   // applications
   getApplicationById,
   getApplicationByUserId,
@@ -19,6 +20,7 @@ export {
   listFeeAssignments,
   listPayments,
   resolveLegacyCampYearEvent,
+  resolveYearOnlyEvent,
   sumPaymentsForUser,
 } from "@playa-os/db";
 

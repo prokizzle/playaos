@@ -196,6 +196,7 @@ Event kitchen ingredient needs join the selected event's menu rows to event dail
 
 - [Event operations intent](../../context/intent/feature-event-operations.md)
 - [Decision index](../../context/decisions/065-canonical-event-operations.md)
+- [ADR-132: Event scope on published contracts](132-event-scope-on-published-contracts.md)
 - [Migration inventory](../plans/canonical-event-migration-inventory.md)
 - [Migration preflight and recovery runbook](../runbooks/canonical-event-migration.md)
 - [Demo specification](../plans/canonical-event-demo-spec.md)

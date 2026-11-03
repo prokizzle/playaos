@@ -53,6 +53,7 @@ The `playa-0i3qp.11.2.5` member readiness cutover consumes the member's selected
 - [Participant lifecycle RLS anti-pattern](../knowledge/anti-patterns/participant-rls-skips-parent-lifecycle.md)
 - [Membership lifecycle](../intent/feature-membership-lifecycle.md)
 - [Multi-tenancy model](003-multi-tenancy-model.md)
+- [Event scope on published contracts](067-event-scope-on-published-contracts.md)
 - [Browser-session RLS](015-browser-session-rls.md)
 - [Legacy camp-year pattern](../knowledge/patterns/camp-year-derivation.md)
 - [Domain logic pattern](../knowledge/patterns/domain-logic-in-portal-data.md)
