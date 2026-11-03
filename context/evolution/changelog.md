@@ -27,6 +27,16 @@ unchanged: existing camp boundaries remain mandatory. See
 
 - `actions/setup-node` in `ci.yml` no longer sets `cache: pnpm`. On the ephemeral self-hosted pods every job restored a ~1.3 GB gzip pnpm store from the Actions cache (~110 s download plus ~80 s single-threaded extract), so "Setup Node.js" took 134–293 s. `pnpm install` now fetches from the registry instead; Setup Node.js plus install dropped to 52–112 s per job.
 
+## 2026-11-02 — Event-scoped dues selection and Givebutter attribution (playa-0i3qp.11.6)
+
+- Added `event_dues_preferences`: one selected event fee tier per participating profile, bound by composite FKs to same-event participation and an event-owned fee tier. Annual tier selection stays on profiles.
+- Persisted `payments.givebutter_campaign_id` from the verified Givebutter transaction; dues and ticket lines resolve to events only through configured campaign/item mappings, never by year.
+- Added `event_id` to `commitments` and `add_ons`. Event selections may use the event's own or reusable organization definitions (`event_id IS NULL AND year IS NULL`); triggers enforce that rule because a composite FK cannot express it, and portal reads share the `definitionScope` predicate.
+- A Givebutter ticket that arrives before its transaction (pending payment, no campaign yet) stays unresolved and never auto-activates from unrelated dues; once `transaction.succeeded` settles and attributes the payment it attributes any still-unresolved ticket line on the payment and re-checks every in-scope ticket-linked attendee (shared `processors/ticket-activation.ts`, approved-only, nonmember payers included), so both delivery orders activate the same way; a paid event ticket for an attendee without event participation is flagged (`transaction_reconciliation_skipped`, reason `event_ticket_no_participation`, plus warning and Sentry event) rather than skipped silently; `getMemberCommitmentValues` moved out of the `"use server"` commitments actions into a server-only `queries.ts`.
+- Member dues/commitment saves re-authorize the scope the page rendered (bound into the action), never the event preference cookie; same-named reusable and event-owned commitments resolve to the event-owned one in both page and save; a definition's event/year cannot change while member selections reference it.
+- Givebutter: a campaign with no configured mapping is unresolved (no annual tier/year/add-on fallback); replays attribute from the incoming or stored campaign after the ownership check; event tickets auto-activate only from `event_member_dues_status`, and unresolved lines never activate. Per-item attribution is deferred to playa-0i3qp.11.7.
+- See [dues and payments intent](../intent/feature-dues-and-payments.md), [event-scoped dues decision](../decisions/066-event-scoped-dues-selection.md), and [ADR-129](../../docs/decisions/129-event-scoped-dues-selection-and-provider-attribution.md).
+
 ## 2026-11-02 — Event replacements for remaining annual reports (playa-0i3qp.11.1.5)
 
 - Added server-only, event-keyed projections for ticket gaps, per-participant dues breakdown and payment status, vehicle-pass capacity, and build- and strike-window headcounts. None of them infers an event from a year, the current date or an active camp year.

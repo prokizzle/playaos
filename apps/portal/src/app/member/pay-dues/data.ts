@@ -7,6 +7,7 @@ import {
   resolveDuesSectionFlags,
 } from "@playa-os/portal-data/contracts/dues-perks";
 import { feeTierNameFromDuesTierKey } from "@playa-os/portal-data/contracts/givebutter-widget-keys";
+import { effectiveDefinitionsByName } from "@playa-os/portal-data/dues/definition-scope";
 import type { EligibilityContext } from "@playa-os/portal-data/services/eligibility";
 
 import type { CommitmentDef } from "@/components/commitments/commitments-form";
@@ -49,18 +50,21 @@ export async function loadPayDuesData({
   orgId,
   userId,
   year,
+  eventId,
 }: {
   orgId: string;
   userId: string;
   year: number;
+  eventId?: string;
 }): Promise<PayDuesData> {
-  const duesTiers = await getDuesTiers(year, orgId);
+  const duesTiers = await getDuesTiers(year, orgId, eventId);
 
   const {
     perksRow,
     sectionsRow,
     duesStatusRow,
     profileRow,
+    eventDuesPreferenceRow,
     rvShelterRow,
     scholarshipRow,
     givebutterIntegrationRow,
@@ -72,7 +76,7 @@ export async function loadPayDuesData({
     tierRuleRows,
     addOnDefs,
     orgRow,
-  } = await loadPayDuesRows({ orgId, userId, year });
+  } = await loadPayDuesRows({ orgId, userId, year, eventId });
 
   const duesPerks = (perksRow?.valueRich as DuesPerk[] | null) ?? [];
   const sectionFlags = resolveDuesSectionFlags(sectionsRow?.valueRich);
@@ -82,7 +86,8 @@ export async function loadPayDuesData({
   const transportMode = campYearRow?.transportMode ?? null;
   const hasRV = !!rvShelterRow;
 
-  const commitmentDefs = narrowCommitmentDefs(commitmentDefRows);
+  // One effective definition per name (event-owned wins), the same rule saveDuesTier uses.
+  const commitmentDefs = narrowCommitmentDefs(effectiveDefinitionsByName(commitmentDefRows));
   const commitmentValuesByName = keyCommitmentValuesByName(commitmentDefs, memberCommitmentValues);
 
   const purchasedAddOnIds = new Set(purchasedAddOnRows.map((r) => r.id));
@@ -104,7 +109,11 @@ export async function loadPayDuesData({
 
   // The stored key is member-facing (`base`); tier ids are fee_tiers names (`base_dues`).
   const storedKey = (profileRow?.selectedDuesTier as string | null) ?? null;
-  const storedSelectedTier = storedKey ? feeTierNameFromDuesTierKey(storedKey) : null;
+  const storedSelectedTier = eventId
+    ? (eventDuesPreferenceRow?.name ?? null)
+    : storedKey
+      ? feeTierNameFromDuesTierKey(storedKey)
+      : null;
   const effectiveSelectedTier = resolveEffectiveSelectedTier(storedSelectedTier, duesTiers, blockedTiers);
 
   const widgets: WidgetConfig[] = (widgetRowsList ?? []).map((w) => ({

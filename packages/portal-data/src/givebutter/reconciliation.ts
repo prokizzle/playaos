@@ -110,6 +110,7 @@ export function buildSettlePayload(tx: GivebutterApiTransaction): GivebutterPaym
       payment_method: tx.payment_method ?? "unknown",
       status: tx.status,
       created_at: tx.created_at,
+      campaign_id: tx.campaign_id,
       transactions: (tx.transactions ?? []).map((line) => ({
         id: line.id ?? tx.id,
         amount: line.amount ?? tx.amount,

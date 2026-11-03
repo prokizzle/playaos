@@ -37,6 +37,12 @@ const schemaMock = vi.hoisted(() => ({
     year: "memberDuesStatus.year",
     hasPaidBaseDues: "memberDuesStatus.hasPaidBaseDues",
   },
+  eventMemberDuesStatus: {
+    orgId: "eventMemberDuesStatus.orgId",
+    eventId: "eventMemberDuesStatus.eventId",
+    userId: "eventMemberDuesStatus.userId",
+    hasPaidBaseDues: "eventMemberDuesStatus.hasPaidBaseDues",
+  },
   applications: {
     status: "applications.status",
     userId: "applications.userId",
@@ -63,6 +69,13 @@ vi.mock("@playa-os/db/schema", () => schemaMock);
 const linkInboxRefunds = vi.hoisted(() => vi.fn());
 vi.mock("../../payments/refund-inbox", () => ({ linkInboxRefundsToPayment: linkInboxRefunds }));
 vi.mock("drizzle-orm", () => drizzleMock);
+// Campaign attribution is unit-tested in dues-helpers.test.ts; here it is controlled per test.
+// Default: no campaign, i.e. legacy annual activity.
+const resolveAttribution = vi.hoisted(() => vi.fn(async () => ({ eventId: null as string | null, unresolved: false })));
+vi.mock("./dues-helpers", async (importActual) => ({
+  ...(await importActual<typeof import("./dues-helpers")>()),
+  resolveGivebutterCampaignAttribution: resolveAttribution,
+}));
 
 import { ATTENDEE_AMBIGUOUS_ERROR, PAYMENT_ORG_MISMATCH_ERROR, processGivebutterTicket } from "./process-ticket";
 
@@ -86,6 +99,8 @@ interface MockConfig {
   existingByTicket?: { id: string };
   claimed?: TableRow[];
   duesStatus?: { hasPaidBaseDues: boolean };
+  /** Returned by the event dues status view for event-attributed tickets. */
+  eventDuesStatus?: { hasPaidBaseDues: boolean };
   application?: { status: string };
 }
 
@@ -116,6 +131,7 @@ function createDbMock(config: MockConfig) {
     if (table === schemaMock.feeTiers) return config.feeTier ? [config.feeTier] : [];
     if (table === schemaMock.duesPayments) return config.existingByTicket ? [config.existingByTicket] : [];
     if (table === schemaMock.memberDuesStatus) return config.duesStatus ? [config.duesStatus] : [];
+    if (table === schemaMock.eventMemberDuesStatus) return config.eventDuesStatus ? [config.eventDuesStatus] : [];
     if (table === schemaMock.applications) return config.application ? [config.application] : [];
     return [];
   };
@@ -492,6 +508,112 @@ describe("processGivebutterTicket", () => {
 
     expect(result).toEqual({ success: true, userId: "profile-1", category: expect.any(String) });
     expect(updates.some((c) => c.table === schemaMock.profiles)).toBe(false);
+  });
+
+  it("activates an event ticket from the event's dues status, scoped by org, event and attendee", async () => {
+    resolveAttribution.mockResolvedValueOnce({ eventId: "event-1", unresolved: false });
+    const { db, updates, selects } = createDbMock({
+      attendee: { id: "profile-1", status: "approved" },
+      payment: { id: "payment-1", orgId: "org-1" },
+      claimed: [{ id: "dues-1" }],
+      // Annual status says unpaid; only the event view may decide for an event ticket.
+      duesStatus: { hasPaidBaseDues: false },
+      eventDuesStatus: { hasPaidBaseDues: true },
+    });
+
+    await processGivebutterTicket({ db }, TICKET, "org-1");
+
+    const statusRead = selects.find((c) => c.table === schemaMock.eventMemberDuesStatus);
+    expectConditionIncludes(
+      statusRead?.where ?? { type: "and", conditions: [] },
+      "eventMemberDuesStatus.orgId",
+      "org-1",
+    );
+    expectConditionIncludes(
+      statusRead?.where ?? { type: "and", conditions: [] },
+      "eventMemberDuesStatus.eventId",
+      "event-1",
+    );
+    expectConditionIncludes(
+      statusRead?.where ?? { type: "and", conditions: [] },
+      "eventMemberDuesStatus.userId",
+      "profile-1",
+    );
+    expect(selects.some((c) => c.table === schemaMock.memberDuesStatus)).toBe(false);
+    expect(updates.find((c) => c.table === schemaMock.profiles)?.values).toEqual({ status: "active", role: "member" });
+  });
+
+  it("does not activate from annual dues when the event ticket's event dues are unpaid", async () => {
+    resolveAttribution.mockResolvedValueOnce({ eventId: "event-1", unresolved: false });
+    const { db, updates } = createDbMock({
+      attendee: { id: "profile-1", status: "approved" },
+      payment: { id: "payment-1", orgId: "org-1" },
+      claimed: [{ id: "dues-1" }],
+      duesStatus: { hasPaidBaseDues: true },
+      eventDuesStatus: { hasPaidBaseDues: false },
+    });
+
+    await processGivebutterTicket({ db }, TICKET, "org-1");
+
+    expect(updates.some((c) => c.table === schemaMock.profiles)).toBe(false);
+  });
+
+  it("never activates from an unresolved campaign line and reads no dues status", async () => {
+    resolveAttribution.mockResolvedValueOnce({ eventId: null, unresolved: true });
+    const { db, updates, selects } = createDbMock({
+      attendee: { id: "profile-1", status: "approved" },
+      payment: { id: "payment-1", orgId: "org-1" },
+      claimed: [{ id: "dues-1" }],
+      duesStatus: { hasPaidBaseDues: true },
+      eventDuesStatus: { hasPaidBaseDues: true },
+    });
+
+    await processGivebutterTicket({ db }, TICKET, "org-1");
+
+    expect(updates.some((c) => c.table === schemaMock.profiles)).toBe(false);
+    expect(
+      selects.some((c) => c.table === schemaMock.memberDuesStatus || c.table === schemaMock.eventMemberDuesStatus),
+    ).toBe(false);
+  });
+
+  it("keeps a ticket that arrives before transaction.succeeded unresolved and never activates from unrelated dues", async () => {
+    // Ticket wins the race: no payment yet, so the processor inserts a pending one with no campaign.
+    const { db, inserts, updates, selects } = createDbMock({
+      attendee: { id: "profile-1", status: "approved" },
+      insertedPayment: { id: "payment-1", orgId: "org-1" },
+      lockedPayment: { id: "payment-1", orgId: "org-1", paymentStatus: "pending" },
+      // Unrelated prior annual dues would otherwise satisfy the activation check.
+      duesStatus: { hasPaidBaseDues: true },
+      eventDuesStatus: { hasPaidBaseDues: true },
+    });
+
+    const result = await processGivebutterTicket({ db }, TICKET, "org-1");
+
+    expect(result).toEqual({ success: true, userId: "profile-1", category: expect.any(String) });
+    expect(resolveAttribution).not.toHaveBeenCalled();
+    const duesLine = inserts.find((c) => c.table === schemaMock.duesPayments)?.values;
+    expect(duesLine).toMatchObject({ eventId: null, year: null });
+    expect(duesLine?.feeTierId).toBeUndefined();
+    expect(selects.some((c) => c.table === schemaMock.feeTiers)).toBe(false);
+    expect(
+      selects.some((c) => c.table === schemaMock.memberDuesStatus || c.table === schemaMock.eventMemberDuesStatus),
+    ).toBe(false);
+    expect(updates.some((c) => c.table === schemaMock.profiles)).toBe(false);
+  });
+
+  it("keeps a settled payment without a campaign on the legacy annual path", async () => {
+    const { db, updates } = createDbMock({
+      attendee: { id: "profile-1", status: "approved" },
+      payment: { id: "payment-1", orgId: "org-1" },
+      lockedPayment: { id: "payment-1", orgId: "org-1", paymentStatus: "succeeded" },
+      claimed: [{ id: "dues-1" }],
+      duesStatus: { hasPaidBaseDues: true },
+    });
+
+    await processGivebutterTicket({ db }, TICKET, "org-1");
+
+    expect(resolveAttribution).toHaveBeenCalledWith(expect.anything(), undefined, "org-1");
+    expect(updates.find((c) => c.table === schemaMock.profiles)?.values).toEqual({ status: "active", role: "member" });
   });
 
   it("does not re-activate an already-active attendee", async () => {

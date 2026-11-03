@@ -31,6 +31,7 @@ export const commitments = pgTable(
   {
     id: uuid().defaultRandom().primaryKey().notNull(),
     orgId: uuid("org_id").notNull(),
+    eventId: uuid("event_id"),
     name: text().notNull(),
     displayName: text("display_name").notNull(),
     description: text(),
@@ -54,10 +55,20 @@ export const commitments = pgTable(
       foreignColumns: [organizations.id],
       name: "commitments_org_id_fkey",
     }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.orgId, table.eventId],
+      foreignColumns: [events.orgId, events.id],
+      name: "commitments_event_same_org_fkey",
+    }),
     uniqueIndex("commitments_legacy_org_name_year_key")
       .on(table.orgId, table.name, table.year)
-      .where(sql`year IS NOT NULL`),
-    uniqueIndex("commitments_reusable_org_name_key").on(table.orgId, table.name).where(sql`year IS NULL`),
+      .where(sql`event_id IS NULL AND year IS NOT NULL`),
+    uniqueIndex("commitments_reusable_org_name_key")
+      .on(table.orgId, table.name)
+      .where(sql`event_id IS NULL AND year IS NULL`),
+    uniqueIndex("commitments_event_org_name_key")
+      .on(table.orgId, table.eventId, table.name)
+      .where(sql`event_id IS NOT NULL`),
     // Composite unique enables (id, org_id) FK targets on member_commitments to
     // enforce cross-org integrity at the DB level.
     unique("commitments_id_org_id_key").on(table.id, table.orgId),
@@ -144,6 +155,7 @@ export const addOns = pgTable(
   {
     id: uuid().defaultRandom().primaryKey().notNull(),
     orgId: uuid("org_id").notNull(),
+    eventId: uuid("event_id"),
     name: text().notNull(),
     displayName: text("display_name").notNull(),
     description: text(),
@@ -167,10 +179,20 @@ export const addOns = pgTable(
       foreignColumns: [organizations.id],
       name: "add_ons_org_id_fkey",
     }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.orgId, table.eventId],
+      foreignColumns: [events.orgId, events.id],
+      name: "add_ons_event_same_org_fkey",
+    }),
     uniqueIndex("add_ons_legacy_org_name_year_key")
       .on(table.orgId, table.name, table.year)
-      .where(sql`year IS NOT NULL`),
-    uniqueIndex("add_ons_reusable_org_name_key").on(table.orgId, table.name).where(sql`year IS NULL`),
+      .where(sql`event_id IS NULL AND year IS NOT NULL`),
+    uniqueIndex("add_ons_reusable_org_name_key")
+      .on(table.orgId, table.name)
+      .where(sql`event_id IS NULL AND year IS NULL`),
+    uniqueIndex("add_ons_event_org_name_key")
+      .on(table.orgId, table.eventId, table.name)
+      .where(sql`event_id IS NOT NULL`),
     // Composite unique enables (id, org_id) FK targets on member_add_ons to
     // enforce cross-org integrity at the DB level.
     unique("add_ons_id_org_id_key").on(table.id, table.orgId),

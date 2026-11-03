@@ -74,6 +74,37 @@ export const feeTiers = pgTable(
   ],
 );
 
+/** Member choice of a fee tier for one event. Annual choices remain on the legacy profile field. */
+export const eventDuesPreferences = pgTable(
+  "event_dues_preferences",
+  {
+    orgId: uuid("org_id").notNull(),
+    eventId: uuid("event_id").notNull(),
+    profileId: uuid("profile_id").notNull(),
+    feeTierId: uuid("fee_tier_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.orgId, table.eventId, table.profileId], name: "event_dues_preferences_pkey" }),
+    foreignKey({
+      columns: [table.orgId, table.eventId, table.profileId],
+      foreignColumns: [eventParticipations.orgId, eventParticipations.eventId, eventParticipations.profileId],
+      name: "event_dues_preferences_participation_same_event_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.orgId, table.eventId, table.feeTierId],
+      foreignColumns: [feeTiers.orgId, feeTiers.eventId, feeTiers.id],
+      name: "event_dues_preferences_fee_tier_same_event_fkey",
+    }).onDelete("restrict"),
+    pgPolicy("event_dues_preferences_select_self_or_admin", {
+      for: "select",
+      to: ["authenticated"],
+      using: sql`(profile_id = ANY(public.current_profile_ids_in_org(org_id)) OR public.current_is_org_admin(org_id))`,
+    }),
+  ],
+).enableRLS();
+
 export const duesCollections = pgTable(
   "dues_collections",
   {
@@ -114,6 +145,7 @@ export const payments = pgTable(
   {
     id: uuid().defaultRandom().primaryKey().notNull(),
     givebutterTransactionId: text("givebutter_transaction_id"),
+    givebutterCampaignId: text("givebutter_campaign_id"),
     amount: numeric({ precision: 10, scale: 2 }).notNull(),
     paymentMethod: text("payment_method"),
     paymentStatus: text("payment_status").default("pending"),
@@ -131,6 +163,9 @@ export const payments = pgTable(
   (table) => [
     index("idx_payments_date").using("btree", table.paymentDate.asc().nullsLast().op("timestamptz_ops")),
     index("idx_payments_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("payments_org_givebutter_campaign_idx")
+      .on(table.orgId, table.givebutterCampaignId)
+      .where(sql`${table.givebutterCampaignId} IS NOT NULL`),
     index("idx_payments_refunded_at")
       .using("btree", table.refundedAt.asc().nullsLast().op("timestamptz_ops"))
       .where(sql`(refunded_at IS NOT NULL)`),
@@ -254,7 +289,6 @@ export const duesPayments = pgTable(
       "payment_line_items_category_check",
       sql`category = ANY (ARRAY['base_dues'::text, 'rv_dues'::text, 'donation'::text, 'other'::text])`,
     ),
-    check("dues_payments_event_or_legacy_year_check", sql`${table.eventId} IS NOT NULL OR ${table.year} IS NOT NULL`),
   ],
 );
 
