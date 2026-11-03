@@ -8,12 +8,13 @@ export type EventAccessOperation =
   | "manage"
   | "read_roster"
   | "read_own"
-  | "mutate_own";
+  | "mutate_own"
+  | "mutate_confirmed_own";
 export type EventAccessRecord = {
   orgId: string;
   status: "draft" | "published" | "archived";
 };
-export type EventParticipationRecord = { profileId: string } | null;
+export type EventParticipationRecord = { profileId: string; status?: string } | null;
 
 /** Apply the initial event visibility/lifecycle matrix after loading records with org/event scope. */
 export function assertEventAccess(
@@ -39,5 +40,12 @@ export function assertEventAccess(
   if (operation === "read_description" && (event.status === "published" || admin || self)) return;
   if (operation === "read_own" && (admin || self)) return;
   if (operation === "mutate_own" && self && event.status === "published") return;
+  if (
+    operation === "mutate_confirmed_own" &&
+    self &&
+    event.status === "published" &&
+    participation?.status === "confirmed"
+  )
+    return;
   throw new ForbiddenError();
 }

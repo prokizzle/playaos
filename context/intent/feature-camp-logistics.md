@@ -65,6 +65,7 @@ down, the list has to say "unavailable". An empty list would look like nobody bo
 - [ ] Members can register their shelter and RV details
 - [x] A shelter save that violates a design-by-contract precondition (e.g. a dimensioned shelter with no height) returns a field-level validation error rather than a generic failure — server actions via `withErrorHandling`, API routes via a 400 (PLA-1152)
 - [ ] Members can be grouped into shared shelters
+- [ ] A pending event shelter join request can be approved only while that event is published; an already confirmed retry does not change placement
 - [ ] Administrators can see the camp's total space and power requirements
 - [ ] Administrators can scan census, power, and shelter rollups from a sticky index without scrolling through every table
 - [ ] Vehicle passes can be tracked against camp allocation

@@ -9,6 +9,7 @@ import { and, eq } from "drizzle-orm";
 import { CampReadinessChecklist } from "@/components/dashboard/camp-readiness-checklist";
 import { GettingStartedChecklist } from "@/components/dashboard/getting-started-checklist";
 import { getCampFeatures } from "@/config/camp";
+import { getRequestEventContext } from "@/lib/request-event-context";
 import { buildPortalRequestUrl } from "@/lib/request-origin";
 
 import { DietaryInfo } from "../components/dietary-info";
@@ -25,8 +26,11 @@ import { mapPendingDocuments } from "../selectors/pending-documents";
 
 export function ReadinessSection() {
   return withSectionBoundary("dashboard.member.readiness", async () => {
-    const { profileId, orgId } = await requireOrgContext();
+    const { profileId, orgId, role } = await requireOrgContext();
     const { year } = await resolveActiveYear(orgId);
+    // Event profile saves write event participation, not member_camp_years, so readiness must read
+    // the selected event or it reports stale (or another event's) dates and transport.
+    const selectedEvent = await getRequestEventContext({ orgId, profileId, role }, "read_member_event");
 
     const [profile, hasPaidDues, docsRaw, gateStatuses, shelterAssignmentData, campSettingsMap] = await Promise.all([
       dbAdmin.query.profiles.findFirst({
@@ -35,7 +39,7 @@ export function ReadinessSection() {
       }),
       hasPaidBaseDues(profileId, orgId, year),
       fetchRequiredAndSignedDocs(profileId, orgId, year),
-      getGateStatuses(profileId, orgId),
+      getGateStatuses(profileId, orgId, selectedEvent?.id),
       getCurrentShelterAssignment(profileId, orgId, year),
       getCampSettingsMap(orgId),
     ]);

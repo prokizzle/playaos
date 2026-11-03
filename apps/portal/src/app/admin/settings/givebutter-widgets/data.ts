@@ -13,16 +13,22 @@ import { buildWidgetSections, type GivebutterWidgetRow, type WidgetSection } fro
  * Load the configured Givebutter widgets + dues tiers for a camp/year and
  * assemble the per-category section view-models the admin page renders.
  */
-export async function loadWidgetSettings(orgId: string, year: number): Promise<WidgetSection[]> {
+export async function loadWidgetSettings(orgId: string, year: number, eventId?: string): Promise<WidgetSection[]> {
   const [widgetsRaw, duesTiers] = await Promise.all([
     dbAdmin
       .select()
       .from(givebutterWidgets)
       .where(
-        and(eq(givebutterWidgets.year, year), eq(givebutterWidgets.orgId, orgId), isNull(givebutterWidgets.eventId)),
+        eventId
+          ? and(eq(givebutterWidgets.eventId, eventId), eq(givebutterWidgets.orgId, orgId))
+          : and(
+              isNull(givebutterWidgets.eventId),
+              eq(givebutterWidgets.year, year),
+              eq(givebutterWidgets.orgId, orgId),
+            ),
       )
       .orderBy(asc(givebutterWidgets.category), asc(givebutterWidgets.tierKey)),
-    getDuesTiers(year, orgId),
+    getDuesTiers(year, orgId, eventId),
   ]);
 
   const widgets: GivebutterWidgetRow[] = widgetsRaw.map((w) => ({

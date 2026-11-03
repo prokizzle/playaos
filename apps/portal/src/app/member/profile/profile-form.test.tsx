@@ -151,14 +151,14 @@ describe("ProfileForm", () => {
 
   describe("attendance response buttons", () => {
     it("renders all three attendance buttons", () => {
-      render(<ProfileForm member={makeProfile()} initialReferrer={null} />);
+      render(<ProfileForm member={makeProfile()} initialReferrer={null} selectedEventId="event-1" />);
       expect(screen.getByText("Yes, I'm attending!")).toBeTruthy();
       expect(screen.getByText("Not this year")).toBeTruthy();
       expect(screen.getByText("I'm not sure yet")).toBeTruthy();
     });
 
     it("allows clicking attending button", async () => {
-      render(<ProfileForm member={makeProfile()} initialReferrer={null} />);
+      render(<ProfileForm member={makeProfile()} initialReferrer={null} selectedEventId="event-1" />);
       const attendingBtn = screen.getByText("Yes, I'm attending!").closest("button")!;
       fireEvent.click(attendingBtn);
       await waitFor(() => {
@@ -167,7 +167,7 @@ describe("ProfileForm", () => {
     });
 
     it("allows clicking not_attending button", async () => {
-      render(<ProfileForm member={makeProfile()} initialReferrer={null} />);
+      render(<ProfileForm member={makeProfile()} initialReferrer={null} selectedEventId="event-1" />);
       const notAttendingBtn = screen.getByText("Not this year").closest("button")!;
       fireEvent.click(notAttendingBtn);
       await waitFor(() => {
@@ -176,7 +176,13 @@ describe("ProfileForm", () => {
     });
 
     it("allows clicking undecided button", async () => {
-      render(<ProfileForm member={makeProfile({ attendance_response: "attending" })} initialReferrer={null} />);
+      render(
+        <ProfileForm
+          member={makeProfile({ attendance_response: "attending" })}
+          initialReferrer={null}
+          selectedEventId="event-1"
+        />,
+      );
       const undecidedBtn = screen.getByText("I'm not sure yet").closest("button")!;
       fireEvent.click(undecidedBtn);
       await waitFor(() => {

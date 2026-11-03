@@ -8,15 +8,13 @@ import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { isNotAttending } from "@playa-os/portal-data/contracts/attendance";
 import { validateCustomFieldAnswers } from "@playa-os/portal-data/contracts/custom-fields";
 import { countUnreadNotificationsForNav } from "@playa-os/portal-data/notifications/inbox";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
-import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 import { getLeadGroup } from "@playa-os/portal-data/queries/member-groups";
 import { getMemberGroupMembership } from "@playa-os/portal-data/queries/member-groups-lifecycle";
 import { isPathAllowed } from "@playa-os/portal-data/settings/member-features";
 import { getMemberFeatureAccess } from "@playa-os/portal-data/settings/member-features-store";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { ToastProvider } from "@playa-os/portal-ui/ui/toast";
-import { Button, MemberShellLayout } from "@playaos/ui-kit";
+import { Button, Card, MemberShellLayout } from "@playaos/ui-kit";
 
 import { GateShellLayout } from "@/components/gate-shell-layout";
 import { MemberEventPicker } from "@/components/member-event-picker";
@@ -32,6 +30,7 @@ import { signDocument } from "./documents/actions";
 import { loadMemberContext } from "./load-member-context";
 import { MemberProviders } from "./member-providers";
 import {
+  completeEventRequirement,
   createRvShelterAndMarkWizardDone,
   createShelterAndMarkWizardDone,
   markShelterWizardDone,
@@ -44,6 +43,7 @@ import {
 } from "./onboarding/actions";
 import { AttendanceGate } from "./onboarding/attendance-gate";
 import { DocumentSigningGate } from "./onboarding/document-signing-gate";
+import { EventRequirementsGate } from "./onboarding/event-requirements-gate";
 import { PasswordGate } from "./onboarding/password-gate";
 import { ProfileGate } from "./onboarding/profile-gate";
 import { QuestionnaireGate } from "./onboarding/questionnaire-gate";
@@ -96,37 +96,26 @@ export default async function MemberLayout({ children }: { children: React.React
     redirect("/member/dashboard");
   }
 
-  const activeYear = await getActiveYear(orgId);
-  const year = activeYear?.year ?? new Date().getFullYear();
-
-  // Load profile / camp-year / org + the gate-relevant doc & shelter data in one place.
+  // Load shared profile data plus readiness for only the selected event.
   // Non-blocking read failures come back in `errors` so the shell still renders.
-  const { profile, campYear, org, unsignedDocs, hasConfirmedShelter, questionnaireDefinitions, errors } =
-    await loadMemberContext(profileId, orgId, year);
+  const eventYear = selectedEvent?.startDate ? Number(selectedEvent.startDate.slice(0, 4)) : undefined;
+  const { profile, eventReadiness, org, unsignedDocs, questionnaireDefinitions, errors } = await loadMemberContext(
+    profileId,
+    orgId,
+    selectedEvent?.id,
+  );
   for (const [step, error] of Object.entries(errors)) {
     if (error) logError(error, { action: "member/layout/loadMemberContext", extra: { step, profileId, orgId } });
   }
 
   const logo = getLogoProps(org ?? undefined);
-  // Waiver placeholder values from data already loaded (org name + active year).
-  const waiverVars = { campName: org?.name ?? "", eventYear: year };
+  // Event year is display metadata only; it never resolves operational event identity.
+  const waiverVars = { campName: org?.name ?? "", eventYear: eventYear ?? "" };
 
-  const hasAnsweredAttendance = campYear?.attendanceResponse != null;
-  const isNotAttendingThisYear = isNotAttending(campYear?.attendanceResponse ?? null);
+  const attendanceResponse = eventReadiness?.participation.attendanceResponse ?? null;
+  const isNotAttendingThisEvent = isNotAttending(attendanceResponse);
 
   const isAdmin = profile?.role === "admin" || profile?.role === "super_admin" || profile?.isDeveloper === true;
-
-  // A: Ensure a camp year row exists for any non-applicant member on the active year.
-  // approveApplication creates it, but manual creates and backfills may not. Guard on
-  // !errors.campYear so a transient read failure (campYear null because the read threw,
-  // not because the row is missing) doesn't trigger a spurious upsert.
-  if (!campYear && !errors.campYear && activeYear && profile?.role !== "applicant") {
-    try {
-      await upsertCampYear(profileId, activeYear.year, orgId);
-    } catch (err) {
-      logError(err, { action: "member/layout/upsertCampYear", extra: { profileId, year: activeYear.year, orgId } });
-    }
-  }
 
   // Supabase Auth owns account credentials; password setup is handled from
   // account settings rather than blocking portal navigation.
@@ -134,11 +123,19 @@ export default async function MemberLayout({ children }: { children: React.React
 
   // Onboarding gate: require an attendance response before accessing member portal.
   // Skip for applicants (still in application process).
-  const needsAttendanceConfirmation = !needsPasswordSetup && profile?.role !== "applicant" && !hasAnsweredAttendance;
+  const needsAttendanceConfirmation =
+    !!selectedEvent &&
+    !!eventReadiness &&
+    !needsPasswordSetup &&
+    profile?.role !== "applicant" &&
+    attendanceResponse === null;
+  const needsEventSelection = !selectedEvent && memberEvents.length > 0 && profile?.role !== "applicant";
   const firstName = (profile?.name ?? "").split(" ")[0];
+  // Bind gate writes to the event this page rendered, not the shared preference cookie.
+  const renderedEventId = selectedEvent?.id ?? null;
 
   // Document signing gate: unsignedDocs is already empty for applicants, members who
-  // haven't answered attendance, and members who opted out for the year (see loader).
+  // haven't answered attendance, and members who opted out of this event (see loader).
   const hasUnsignedDocs = unsignedDocs.length > 0;
 
   // Camp-prep gates (documents / profile completeness / shelter) don't apply to members
@@ -151,13 +148,14 @@ export default async function MemberLayout({ children }: { children: React.React
     emergency_contact_phone: profile?.emergencyContactPhone ?? null,
     dietary_restrictions: profile?.dietaryRestrictions ?? null,
     tshirt_size: profile?.tshirtSize ?? null,
-    transport_mode: campYear?.transportMode ?? null,
+    transport_mode: eventReadiness?.campDetails?.transportMode ?? null,
   };
+  const requiresTransportMode = !!selectedEvent && !!eventReadiness?.campLogisticsEnabled;
   const hasIncompleteProfile =
     !needsPasswordSetup &&
     !needsAttendanceConfirmation &&
     !hasUnsignedDocs &&
-    !isNotAttendingThisYear &&
+    !isNotAttendingThisEvent &&
     profile?.role !== "applicant" &&
     (!profileFields.first_name ||
       !profileFields.last_name ||
@@ -166,78 +164,137 @@ export default async function MemberLayout({ children }: { children: React.React
       !profileFields.emergency_contact_phone ||
       !profileFields.dietary_restrictions?.length ||
       !profileFields.tshirt_size ||
-      !profileFields.transport_mode);
+      (requiresTransportMode && !profileFields.transport_mode));
 
-  const questionnaireValues =
+  const sharedQuestionnaireValues =
     profile?.customFields && typeof profile.customFields === "object" && !Array.isArray(profile.customFields)
       ? profile.customFields
       : {};
+  // Transport answers persist only on a selected event with camp logistics, so hide them otherwise;
+  // a visible required question that cannot be saved would come back forever.
+  const activeQuestionnaireDefinitions =
+    !selectedEvent || !eventReadiness?.campLogisticsEnabled
+      ? questionnaireDefinitions.filter((definition) => definition.target !== "campYear.transportMode")
+      : questionnaireDefinitions;
+  const eventTransportAnswers =
+    selectedEvent && eventReadiness?.campLogisticsEnabled
+      ? Object.fromEntries(
+          activeQuestionnaireDefinitions
+            .filter((definition) => definition.target === "campYear.transportMode")
+            .map((definition) => [definition.key, eventReadiness.campDetails?.transportMode ?? null]),
+        )
+      : {};
+  const questionnaireValues = { ...sharedQuestionnaireValues, ...eventTransportAnswers };
   const hasIncompleteQuestionnaire =
     !needsPasswordSetup &&
     !needsAttendanceConfirmation &&
     !hasUnsignedDocs &&
     !hasIncompleteProfile &&
-    !isNotAttendingThisYear &&
+    !isNotAttendingThisEvent &&
     profile?.role !== "applicant" &&
-    questionnaireDefinitions.length > 0 &&
-    validateCustomFieldAnswers(questionnaireDefinitions, questionnaireValues).errors.length > 0;
+    activeQuestionnaireDefinitions.length > 0 &&
+    validateCustomFieldAnswers(activeQuestionnaireDefinitions, questionnaireValues).errors.length > 0;
 
-  // Shelter wizard gate: shown after the profile gate when the member has no confirmed
-  // shelter assignment for the year (hasConfirmedShelter comes from the loader).
+  const attendingSelectedEvent = eventReadiness !== null && attendanceResponse === "attending";
+  const hasIncompleteEventRequirements =
+    attendingSelectedEvent &&
+    eventReadiness.participation.status === "confirmed" &&
+    profile?.role !== "applicant" &&
+    eventReadiness.requirements.some(
+      (requirement) => requirement.completionMode === "self_attest" && !requirement.completed,
+    );
+
+  // Shelter readiness is tied to this event participation and its event-scoped assignments.
   const needsShelterWizard =
+    attendingSelectedEvent &&
+    eventReadiness.participation.status === "confirmed" &&
+    eventReadiness.campLogisticsEnabled &&
     !needsPasswordSetup &&
     !needsAttendanceConfirmation &&
     !hasUnsignedDocs &&
     !hasIncompleteProfile &&
     !hasIncompleteQuestionnaire &&
-    !isNotAttendingThisYear &&
     profile?.role !== "applicant" &&
-    !campYear?.shelterWizardDone &&
-    !hasConfirmedShelter;
+    !eventReadiness.campDetails?.shelterWizardDone &&
+    !eventReadiness.hasConfirmedShelter;
 
   const isGateActive =
+    needsEventSelection ||
     needsPasswordSetup ||
     needsAttendanceConfirmation ||
     hasUnsignedDocs ||
     hasIncompleteProfile ||
     hasIncompleteQuestionnaire ||
+    hasIncompleteEventRequirements ||
     needsShelterWizard;
 
   // Onboarding gate order (password setup is no longer part of it, PLA-815+). Only the first unmet
   // gate renders, so its position tells the member where they are in the sequence.
-  const gateSequence = ["attendance", "documents", "profile", "questionnaire", "shelter"] as const;
+  const gateSequence = [
+    "attendance",
+    "documents",
+    "profile",
+    "questionnaire",
+    "event_requirements",
+    "shelter",
+  ] as const;
   const GATE_LABELS: Record<(typeof gateSequence)[number], string> = {
     attendance: "Confirm your attendance",
     documents: "Sign required documents",
     profile: "Complete your profile",
     questionnaire: "Answer the questionnaire",
+    event_requirements: "Complete event requirements",
     shelter: "Tell us about your shelter",
   };
-  const activeGate = !isGateActive
-    ? null
-    : needsAttendanceConfirmation
-      ? "attendance"
-      : hasUnsignedDocs
-        ? "documents"
-        : hasIncompleteProfile
-          ? "profile"
-          : hasIncompleteQuestionnaire
-            ? "questionnaire"
-            : "shelter";
+  const activeGate =
+    !isGateActive || needsEventSelection
+      ? null
+      : needsAttendanceConfirmation
+        ? "attendance"
+        : hasUnsignedDocs
+          ? "documents"
+          : hasIncompleteProfile
+            ? "profile"
+            : hasIncompleteQuestionnaire
+              ? "questionnaire"
+              : hasIncompleteEventRequirements
+                ? "event_requirements"
+                : "shelter";
   const gateStep =
     activeGate !== null
       ? { index: gateSequence.indexOf(activeGate) + 1, total: gateSequence.length, label: GATE_LABELS[activeGate] }
       : undefined;
 
   // Determine what to render in the main content area
+  // Fail closed without crashing the shell: when the selected event's readiness can't load, no
+  // gate can be evaluated, so hold the member on a retry card instead of rendering the portal.
+  const eventReadinessUnavailable = !!selectedEvent && !!errors.eventReadiness;
+
   let mainContent: React.ReactNode;
-  if (needsPasswordSetup) {
+  if (eventReadinessUnavailable) {
+    mainContent = (
+      <Card title="We couldn't load your event status">
+        <p className="text-base-content/60">Refresh the page to try again.</p>
+      </Card>
+    );
+  } else if (needsEventSelection) {
+    mainContent = (
+      <Card title="Choose an event">
+        <p className="text-base-content/60">Select an event above to continue to your member portal.</p>
+      </Card>
+    );
+  } else if (needsPasswordSetup) {
     mainContent = (
       <PasswordGate memberName={firstName} actions={{ setPasswordAndMarkDone, skipPasswordGate }} logoSrc={logo.src} />
     );
   } else if (needsAttendanceConfirmation) {
     mainContent = (
-      <AttendanceGate memberName={firstName} year={year} actions={{ setAttendanceResponse }} logoSrc={logo.src} />
+      <AttendanceGate
+        memberName={firstName}
+        eventName={selectedEvent?.name ?? "this event"}
+        actions={{ setAttendanceResponse: setAttendanceResponse.bind(null, renderedEventId) }}
+        logoSrc={logo.src}
+      />
     );
   } else if (hasUnsignedDocs) {
     mainContent = (
@@ -250,13 +307,29 @@ export default async function MemberLayout({ children }: { children: React.React
       />
     );
   } else if (hasIncompleteProfile) {
-    mainContent = <ProfileGate profile={profileFields} actions={{ updateRequiredFields }} logoSrc={logo.src} />;
+    mainContent = (
+      <ProfileGate
+        profile={profileFields}
+        requireTransportMode={requiresTransportMode}
+        eventName={selectedEvent?.name}
+        actions={{ updateRequiredFields: updateRequiredFields.bind(null, renderedEventId) }}
+        logoSrc={logo.src}
+      />
+    );
   } else if (hasIncompleteQuestionnaire) {
     mainContent = (
       <QuestionnaireGate
-        definitions={questionnaireDefinitions}
+        definitions={activeQuestionnaireDefinitions}
         values={questionnaireValues}
-        actions={{ updateQuestionnaire }}
+        actions={{ updateQuestionnaire: updateQuestionnaire.bind(null, renderedEventId) }}
+        logoSrc={logo.src}
+      />
+    );
+  } else if (hasIncompleteEventRequirements && eventReadiness) {
+    mainContent = (
+      <EventRequirementsGate
+        requirements={eventReadiness.requirements}
+        actions={{ completeRequirement: completeEventRequirement.bind(null, renderedEventId) }}
         logoSrc={logo.src}
       />
     );
@@ -266,10 +339,10 @@ export default async function MemberLayout({ children }: { children: React.React
         memberName={firstName}
         currentUserId={profileId}
         actions={{
-          markShelterWizardDone,
-          createShelterAndMarkWizardDone,
-          createRvShelterAndMarkWizardDone,
-          requestShelterJoin,
+          markShelterWizardDone: markShelterWizardDone.bind(null, renderedEventId),
+          createShelterAndMarkWizardDone: createShelterAndMarkWizardDone.bind(null, renderedEventId),
+          createRvShelterAndMarkWizardDone: createRvShelterAndMarkWizardDone.bind(null, renderedEventId),
+          requestShelterJoin: requestShelterJoin.bind(null, renderedEventId),
         }}
         logoSrc={logo.src}
       />

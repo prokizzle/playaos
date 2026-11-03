@@ -20,8 +20,8 @@ vi.mock("@playa-os/portal-infra/cache", () => ({
   invalidate: { documents: vi.fn() },
 }));
 
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
-  getActiveYear: vi.fn().mockResolvedValue({ year: 2030 }),
+vi.mock("@/lib/request-event-context", () => ({
+  resolveRenderedAdminEvent: vi.fn().mockResolvedValue({ id: "event-1", startDate: "2030-08-01" }),
 }));
 
 const txUpdateWhere = vi.fn();
@@ -45,10 +45,11 @@ vi.mock("@playa-os/db/client", () => ({
 }));
 
 import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import type { WaiverContent } from "@playa-os/portal-data/waivers/types";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ForbiddenError } from "@playa-os/portal-infra/errors/errors";
+
+import { resolveRenderedAdminEvent } from "@/lib/request-event-context";
 
 import { publishWaiver } from "./actions";
 
@@ -63,23 +64,25 @@ beforeEach(() => {
   txInsertReturning.mockResolvedValue([{ id: "doc-1", version: 3 }]);
   txExecute.mockResolvedValue([]);
   txUpdateWhere.mockResolvedValue(undefined);
-  vi.mocked(getActiveYear).mockResolvedValue({ year: 2030 });
+  vi.mocked(resolveRenderedAdminEvent).mockResolvedValue({ id: "event-1", startDate: "2030-08-01" } as never);
 });
 
 describe("publishWaiver", () => {
   it("runs in a transaction: deactivates prior active waiver, computes next version, inserts active row", async () => {
-    const result = await publishWaiver({ content: VALID_CONTENT });
+    const result = await publishWaiver("event-1", { content: VALID_CONTENT });
 
+    // The rendered event is reauthorized, never reread from the shared preference.
+    expect(resolveRenderedAdminEvent).toHaveBeenCalledWith(expect.anything(), "event-1", "manage");
     expect(transaction).toHaveBeenCalledTimes(1);
     expect(txExecute).toHaveBeenCalledTimes(1);
     expect(txUpdate).toHaveBeenCalled();
     expect(txSelect).toHaveBeenCalled();
-    expect(getActiveYear).toHaveBeenCalledWith("org-1");
     expect(txInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({
         orgId: "org-1",
         name: "2026 Camp Waiver",
         documentType: "waiver",
+        eventId: "event-1",
         year: 2030,
         isActive: true,
         publishedAt: expect.any(String),
@@ -97,7 +100,7 @@ describe("publishWaiver", () => {
     txSelectWhere.mockResolvedValueOnce([{ next: 1 }]);
     txInsertReturning.mockResolvedValueOnce([{ id: "doc-2", version: 1 }]);
 
-    const result = await publishWaiver({ content: VALID_CONTENT });
+    const result = await publishWaiver("event-1", { content: VALID_CONTENT });
 
     expect(txInsertValues).toHaveBeenCalledWith(expect.objectContaining({ version: 1 }));
     expect(result).toEqual({ success: true, data: { id: "doc-2", version: 1 } });
@@ -106,7 +109,7 @@ describe("publishWaiver", () => {
   it("returns FORBIDDEN when requireAdminContext rejects", async () => {
     vi.mocked(requireAdminContext).mockRejectedValueOnce(new ForbiddenError("Admin role required"));
 
-    const result = await publishWaiver({ content: VALID_CONTENT });
+    const result = await publishWaiver("event-1", { content: VALID_CONTENT });
 
     expect(result).toEqual({ success: false, error: "Admin role required", code: "FORBIDDEN" });
     expect(transaction).not.toHaveBeenCalled();
@@ -114,7 +117,7 @@ describe("publishWaiver", () => {
   });
 
   it("returns VALIDATION when content has no title", async () => {
-    const result = await publishWaiver({ content: { title: "", sections: VALID_CONTENT.sections } });
+    const result = await publishWaiver("event-1", { content: { title: "", sections: VALID_CONTENT.sections } });
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.code).toBe("VALIDATION");
@@ -122,21 +125,21 @@ describe("publishWaiver", () => {
   });
 
   it("returns VALIDATION when content has no sections", async () => {
-    const result = await publishWaiver({ content: { title: "T", sections: [] } });
+    const result = await publishWaiver("event-1", { content: { title: "T", sections: [] } });
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.code).toBe("VALIDATION");
     expect(transaction).not.toHaveBeenCalled();
   });
 
-  it("returns VALIDATION when no active year is configured", async () => {
-    vi.mocked(getActiveYear).mockResolvedValueOnce(null);
+  it("returns VALIDATION when no event is selected", async () => {
+    vi.mocked(resolveRenderedAdminEvent).mockResolvedValueOnce(undefined as never);
 
-    const result = await publishWaiver({ content: VALID_CONTENT });
+    const result = await publishWaiver("event-1", { content: VALID_CONTENT });
 
     expect(result).toEqual({
       success: false,
-      error: "No active year configured for this organization",
+      error: "Select an event before publishing a waiver.",
       code: "VALIDATION",
     });
     expect(transaction).not.toHaveBeenCalled();
@@ -146,7 +149,7 @@ describe("publishWaiver", () => {
   it("returns VALIDATION when the insert does not return a row", async () => {
     txInsertReturning.mockResolvedValueOnce([]);
 
-    const result = await publishWaiver({ content: VALID_CONTENT });
+    const result = await publishWaiver("event-1", { content: VALID_CONTENT });
 
     expect(result).toEqual({ success: false, error: "Failed to publish waiver", code: "VALIDATION" });
     expect(invalidate.documents).not.toHaveBeenCalled();

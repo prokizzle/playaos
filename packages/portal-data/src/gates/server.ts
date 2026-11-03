@@ -2,15 +2,19 @@ import { dbAdmin } from "@playa-os/db/client";
 import { formatAdminTeamLabel, getAdminTeamNamesByProfile } from "@playa-os/db/queries";
 import {
   adminGoogleTokens,
+  campParticipationDetails,
   documentSignatures,
   documents,
+  duesPayments,
+  eventParticipations,
   interviewers,
   memberCampYears,
   memberDuesStatus,
+  payments,
   profiles,
   shelters,
 } from "@playa-os/db/schema";
-import { and, eq, ilike, inArray, isNotNull, or } from "drizzle-orm";
+import { and, eq, ilike, inArray, isNotNull, isNull, or } from "drizzle-orm";
 
 import { isAdminRole } from "../contracts/profile-role";
 import { RV_SHELTER_TYPES } from "../contracts/shelters";
@@ -20,7 +24,7 @@ import { checkActiveGate, checkAllGates, checkShelterGate, checkShiftGate, type 
 /**
  * Fetch gate check input data from database
  */
-export async function fetchGateCheckInput(profileId: string, orgId: string): Promise<GateCheckInput> {
+export async function fetchGateCheckInput(profileId: string, orgId: string, eventId?: string): Promise<GateCheckInput> {
   const activeYear = await getActiveYear(orgId);
   const year = activeYear?.year ?? new Date().getFullYear();
 
@@ -43,26 +47,77 @@ export async function fetchGateCheckInput(profileId: string, orgId: string): Pro
   const adminTeamNames = await getAdminTeamNamesByProfile(orgId, year, [profileId]);
 
   // Fetch year-scoped fields from member_camp_years
-  const campYear = await dbAdmin
-    .select({
-      arrivalDate: memberCampYears.arrivalDate,
-      departureDate: memberCampYears.departureDate,
-      transportMode: memberCampYears.transportMode,
-    })
-    .from(memberCampYears)
-    .where(and(eq(memberCampYears.userId, profileId), eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId)))
-    .limit(1)
-    .then((rows) => rows[0] ?? null);
+  const campYear = eventId
+    ? await dbAdmin.query.eventParticipations
+        .findFirst({
+          where: and(
+            eq(eventParticipations.profileId, profileId),
+            eq(eventParticipations.orgId, orgId),
+            eq(eventParticipations.eventId, eventId),
+          ),
+          columns: { id: true, arrivalDate: true, departureDate: true },
+        })
+        .then(async (participation) => {
+          if (!participation) return null;
+          const details = await dbAdmin.query.campParticipationDetails.findFirst({
+            where: and(
+              eq(campParticipationDetails.orgId, orgId),
+              eq(campParticipationDetails.eventId, eventId),
+              eq(campParticipationDetails.participationId, participation.id),
+            ),
+            columns: { transportMode: true },
+          });
+          return { ...participation, transportMode: details?.transportMode ?? null };
+        })
+    : await dbAdmin
+        .select({
+          arrivalDate: memberCampYears.arrivalDate,
+          departureDate: memberCampYears.departureDate,
+          transportMode: memberCampYears.transportMode,
+        })
+        .from(memberCampYears)
+        .where(
+          and(eq(memberCampYears.userId, profileId), eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId)),
+        )
+        .limit(1)
+        .then((rows) => rows[0] ?? null);
 
   // Fetch dues status from the member_dues_status view
-  const duesStatus = await dbAdmin
-    .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues, hasPaidRvDues: memberDuesStatus.hasPaidRvDues })
-    .from(memberDuesStatus)
-    .where(
-      and(eq(memberDuesStatus.userId, profileId), eq(memberDuesStatus.orgId, orgId), eq(memberDuesStatus.year, year)),
-    )
-    .limit(1)
-    .then((rows) => rows[0] ?? null);
+  const duesStatus = eventId
+    ? {
+        hasPaidBaseDues: false,
+        hasPaidRvDues:
+          (
+            await dbAdmin
+              .select({ id: duesPayments.id })
+              .from(duesPayments)
+              .innerJoin(payments, and(eq(payments.id, duesPayments.paymentId), eq(payments.orgId, duesPayments.orgId)))
+              .where(
+                and(
+                  eq(duesPayments.userId, profileId),
+                  eq(duesPayments.orgId, orgId),
+                  eq(duesPayments.eventId, eventId),
+                  inArray(duesPayments.duesType, ["rv_30amp", "rv_50amp"]),
+                  eq(duesPayments.refunded, false),
+                  eq(payments.paymentStatus, "succeeded"),
+                  isNull(payments.refundedAt),
+                ),
+              )
+              .limit(1)
+          ).length > 0,
+      }
+    : await dbAdmin
+        .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues, hasPaidRvDues: memberDuesStatus.hasPaidRvDues })
+        .from(memberDuesStatus)
+        .where(
+          and(
+            eq(memberDuesStatus.userId, profileId),
+            eq(memberDuesStatus.orgId, orgId),
+            eq(memberDuesStatus.year, year),
+          ),
+        )
+        .limit(1)
+        .then((rows) => rows[0] ?? null);
 
   // Check for signed waiver (legacy required docs or generated waiver docs)
   const signedWaiver = await dbAdmin
@@ -99,7 +154,7 @@ export async function fetchGateCheckInput(profileId: string, orgId: string): Pro
       and(
         eq(shelters.ownerUserId, profileId),
         inArray(shelters.shelterType, RV_SHELTER_TYPES),
-        eq(shelters.year, year),
+        eventId ? eq(shelters.eventId, eventId) : eq(shelters.year, year),
         eq(shelters.orgId, orgId),
       ),
     )
@@ -176,8 +231,9 @@ export async function fetchGateCheckInput(profileId: string, orgId: string): Pro
 /**
  * Get all gate statuses for a user
  */
-export async function getGateStatuses(profileId: string, orgId: string) {
-  const input = await fetchGateCheckInput(profileId, orgId);
+/** Gate statuses for one event, or the legacy annual (member_camp_years) view when no event is selected. */
+export async function getGateStatuses(profileId: string, orgId: string, eventId?: string) {
+  const input = await fetchGateCheckInput(profileId, orgId, eventId);
   return checkAllGates(input);
 }
 

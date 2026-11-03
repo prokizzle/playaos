@@ -27,12 +27,12 @@ function getAttendanceErrorMessage(result: Result<void>) {
 
 export function AttendanceGate({
   memberName,
-  year,
+  eventName,
   actions,
   logoSrc,
 }: {
   memberName: string;
-  year: number;
+  eventName: string;
   actions: AttendanceGateActions;
   logoSrc?: string;
 }) {
@@ -81,7 +81,7 @@ export function AttendanceGate({
         <div>
           <h1 className="font-bold text-2xl">Welcome back{memberName ? `, ${memberName}` : ""}!</h1>
           <p className="mt-2 text-base-content/60">
-            Before we get started, we need to know — are you joining us for camp {year}?
+            Before we get started, we need to know — are you joining us for {eventName}?
           </p>
         </div>
 
@@ -118,7 +118,7 @@ export function AttendanceGate({
             onClick={() => handleResponse("not_attending")}
             disabled={isSubmitting}
           >
-            Not this year
+            Not this event
           </Button>
 
           <Button

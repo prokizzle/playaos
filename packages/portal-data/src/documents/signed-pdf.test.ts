@@ -114,7 +114,7 @@ describe("buildSignedPdf — generated source", () => {
     };
     await buildSignedPdf({ document: doc, signature: SIGNATURE_TYPED });
 
-    expect(getWaiverVars).toHaveBeenCalledWith("org-1");
+    expect(getWaiverVars).toHaveBeenCalledWith("org-1", undefined);
     expect(generateWaiverPdf).toHaveBeenCalledWith({
       title: "Waiver — Camp Waffle 2026",
       sections: [{ id: "s1", heading: "Camp Waffle risk", body: "I join Camp Waffle at 2026.", required: true }],

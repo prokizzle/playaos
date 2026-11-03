@@ -1,3 +1,4 @@
+import type { WidgetScope } from "./actions";
 import type { WidgetSection } from "./build-widget-sections";
 import { DuesTiersZeroState } from "./dues-tiers-zero-state";
 import { WidgetForm } from "./widget-form";
@@ -5,9 +6,10 @@ import { WidgetTable } from "./widget-table";
 
 interface WidgetCategorySectionProps {
   section: WidgetSection;
+  scope: WidgetScope;
 }
 
-export function WidgetCategorySection({ section }: WidgetCategorySectionProps) {
+export function WidgetCategorySection({ section, scope }: WidgetCategorySectionProps) {
   return (
     <div className="card bg-base-100 shadow">
       <div className="card-body space-y-4">
@@ -19,7 +21,7 @@ export function WidgetCategorySection({ section }: WidgetCategorySectionProps) {
         ) : (
           <>
             {section.rows.length > 0 && <WidgetTable rows={section.rows} />}
-            <WidgetForm section={section} />
+            <WidgetForm section={section} scope={scope} />
           </>
         )}
       </div>

@@ -36,6 +36,7 @@ import {
   resolveGivebutterCampaignAttribution,
   resolveTierDues,
 } from "./dues-helpers";
+import { flagUnresolvedAttribution } from "./event-attribution";
 import { activateTicketAttendees } from "./ticket-activation";
 import { lockGivebutterTransaction, lockPaymentRow } from "./transaction-lock";
 
@@ -285,6 +286,11 @@ export async function processGivebutterPayment(
       }
 
       if (campaignAttribution.unresolved) {
+        await flagUnresolvedAttribution(tx, {
+          orgId,
+          paymentId: payment.id,
+          campaignId: campaignId ?? payment.givebutterCampaignId ?? null,
+        });
         return { success: true, userId: payerId, ...unattributed };
       }
 

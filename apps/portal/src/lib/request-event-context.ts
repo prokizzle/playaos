@@ -7,6 +7,7 @@ import {
   type EventContextSource,
   resolveEventContextSelection,
 } from "@playa-os/portal-auth";
+import { ForbiddenError } from "@playa-os/portal-infra/errors";
 
 type ResolvedEvent = NonNullable<Awaited<ReturnType<typeof resolveEventContextSelection>>>;
 
@@ -30,4 +31,39 @@ export async function getRequestEventContext(
   const selectedEvent = event && (!options.allowEvent || options.allowEvent(event)) ? event : undefined;
   if (!selectedEvent && contextSource === "url") notFound();
   return selectedEvent;
+}
+
+/**
+ * Reauthorize the event a member form was rendered for. Writes must not reread the shared
+ * event-preference cookie: another tab may have switched events since the form rendered.
+ * A missing rendered event stays a no-event write.
+ *
+ * TODO(playa-0i3qp.11.6): fold into the portal-data submitted-event scope helper from #2235
+ * once it lands, so member writes share one rendered-event authorization path.
+ */
+export async function resolveRenderedEvent(
+  actor: EventAccessActor,
+  renderedEventId: string | null | undefined,
+  operation: EventAccessOperation,
+) {
+  if (!renderedEventId) return undefined;
+  const event = await resolveEventContextSelection(actor, { eventId: renderedEventId, source: "url" }, operation);
+  if (event?.status !== "published") throw new ForbiddenError("Event is not editable");
+  return event;
+}
+
+/**
+ * Admin counterpart of resolveRenderedEvent. Admins manage draft events too, so only the
+ * operation is reauthorized; an event the actor can no longer reach is refused, never
+ * swapped for the current preference.
+ */
+export async function resolveRenderedAdminEvent(
+  actor: EventAccessActor,
+  renderedEventId: string | null | undefined,
+  operation: EventAccessOperation,
+) {
+  if (!renderedEventId) return undefined;
+  const event = await resolveEventContextSelection(actor, { eventId: renderedEventId, source: "url" }, operation);
+  if (!event) throw new ForbiddenError("Event is not available");
+  return event;
 }

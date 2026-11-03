@@ -21,7 +21,9 @@ const {
   mockListMemberEvents: vi.fn(),
 }));
 
-vi.mock("next/headers", () => ({ headers: vi.fn(async () => new Headers({ "x-pathname": "/member/dashboard" })) }));
+vi.mock("next/headers", () => ({
+  headers: vi.fn(async () => new Headers({ "x-pathname": "/member/dashboard", "x-playaos-event-id": "event-1" })),
+}));
 vi.mock("next/navigation", () => ({
   redirect: vi.fn(),
   usePathname: () => "/member/dashboard",
@@ -33,6 +35,9 @@ vi.mock("next/link", () => ({ default: ({ children }: { children?: ReactNode }) 
 
 vi.mock("@playa-os/portal-auth/context", () => ({ requireOrgContext: mockRequireOrgContext }));
 vi.mock("@playa-os/db/queries", () => ({ listMemberEvents: mockListMemberEvents }));
+vi.mock("@/lib/request-event-context", () => ({
+  getRequestEventContext: vi.fn().mockResolvedValue({ id: "event-1", name: "Sample Event", status: "published" }),
+}));
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: mockGetActiveYear }));
 vi.mock("@playa-os/portal-data/queries/camp-years", () => ({ upsertCampYear: mockUpsertCampYear }));
 // The layout resolves group leadership for the leader-only "My Group" nav item (PLA-970).
@@ -60,10 +65,12 @@ vi.mock("@playaos/ui-kit", () => ({
   Card: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   MemberShellLayout: ({ children }: { children?: ReactNode }) => <div data-shell="member">{children}</div>,
 }));
+vi.mock("@playa-os/db/queries", () => ({ listMemberEvents: vi.fn().mockResolvedValue([]) }));
 vi.mock("@/components/gate-shell-layout", () => ({
   GateShellLayout: ({ children }: { children?: ReactNode }) => <div data-shell="gate">{children}</div>,
 }));
 vi.mock("@/components/member-nav", () => ({ MemberNav: () => null }));
+vi.mock("@/components/member-event-picker", () => ({ MemberEventPicker: () => null }));
 vi.mock("@/components/notification-toast-listener", () => ({ NotificationToastListener: () => null }));
 vi.mock("@/components/user-menu", () => ({ UserMenu: () => null }));
 vi.mock("@/lib/auth/no-access", () => ({ redirectMissingProfileToNoAccess: vi.fn() }));
@@ -72,6 +79,7 @@ vi.mock("@/lib/gravatar", () => ({ getGravatarUrl: () => "https://gravatar/x" })
 vi.mock("./documents/actions", () => ({ signDocument: vi.fn() }));
 vi.mock("./member-providers", () => ({ MemberProviders: ({ children }: { children?: ReactNode }) => children }));
 vi.mock("./onboarding/actions", () => ({
+  completeEventRequirement: vi.fn(),
   createRvShelterAndMarkWizardDone: vi.fn(),
   createShelterAndMarkWizardDone: vi.fn(),
   markShelterWizardDone: vi.fn(),
@@ -84,6 +92,9 @@ vi.mock("./onboarding/actions", () => ({
 }));
 vi.mock("./onboarding/attendance-gate", () => ({ AttendanceGate: () => <div>ATTENDANCE_GATE</div> }));
 vi.mock("./onboarding/document-signing-gate", () => ({ DocumentSigningGate: () => <div>DOC_GATE</div> }));
+vi.mock("./onboarding/event-requirements-gate", () => ({
+  EventRequirementsGate: () => <div>EVENT_REQUIREMENTS_GATE</div>,
+}));
 vi.mock("./onboarding/password-gate", () => ({ PasswordGate: () => <div>PASSWORD_GATE</div> }));
 vi.mock("./onboarding/profile-gate", () => ({ ProfileGate: () => <div>PROFILE_GATE</div> }));
 vi.mock("./onboarding/questionnaire-gate", () => ({ QuestionnaireGate: () => <div>QUESTIONNAIRE_GATE</div> }));
@@ -121,23 +132,34 @@ const COMPLETE_PROFILE = {
 function ctx(attendanceResponse: string) {
   return {
     profile: INCOMPLETE_PROFILE,
-    campYear: { attendanceResponse, shelterWizardDone: false, transportMode: null },
+    eventReadiness: {
+      participation: { attendanceResponse },
+      campDetails: { shelterWizardDone: false, transportMode: null },
+      campLogisticsEnabled: false,
+      requirements: [],
+      hasConfirmedShelter: false,
+    },
     org: { name: "Camp", logoUrl: null, heroUrl: null },
     unsignedDocs: [],
-    hasConfirmedShelter: false,
-    errors: { profile: null, campYear: null, org: null, shelter: null },
+    questionnaireDefinitions: [],
+    errors: { profile: null, eventReadiness: null, org: null, questionnaire: null },
   };
 }
 
 function completeCtx(questionnaireDefinitions: object[], customFields: Record<string, unknown>) {
   return {
     profile: { ...COMPLETE_PROFILE, customFields },
-    campYear: { attendanceResponse: "attending", shelterWizardDone: true, transportMode: "personal_vehicle" },
+    eventReadiness: {
+      participation: { attendanceResponse: "attending" },
+      campDetails: { shelterWizardDone: true, transportMode: "personal_vehicle" },
+      campLogisticsEnabled: false,
+      requirements: [],
+      hasConfirmedShelter: true,
+    },
     org: { name: "Camp", logoUrl: null, heroUrl: null },
     unsignedDocs: [],
-    hasConfirmedShelter: true,
     questionnaireDefinitions,
-    errors: { profile: null, campYear: null, org: null, shelter: null, questionnaire: null },
+    errors: { profile: null, eventReadiness: null, org: null, questionnaire: null },
   };
 }
 
@@ -147,7 +169,7 @@ describe("MemberLayout not-attending gate skip", () => {
     mockRequireOrgContext.mockResolvedValue({ profileId: "user-1", orgId: "org-1" });
     mockGetActiveYear.mockResolvedValue({ year: 2026 });
     mockGetFeatureAccess.mockResolvedValue({});
-    mockListMemberEvents.mockResolvedValue([]);
+    mockListMemberEvents.mockResolvedValue([{ id: "event-1", name: "Sample Event" }]);
   });
 
   it("shows the profile gate for an attending member with an incomplete profile", async () => {
@@ -168,16 +190,18 @@ describe("MemberLayout not-attending gate skip", () => {
     expect(view.container.textContent).not.toContain("PROFILE_GATE");
   });
 
-  it("does not upsert a camp year when the camp-year read failed (vs. a genuinely missing row)", async () => {
+  it("does not upsert a camp year when event readiness is unavailable", async () => {
     mockLoadMemberContext.mockResolvedValue({
       ...ctx("attending"),
-      campYear: null,
-      errors: { profile: null, campYear: new Error("read failed"), org: null, shelter: null },
+      eventReadiness: null,
+      errors: { profile: null, eventReadiness: new Error("read failed"), org: null, questionnaire: null },
     });
 
-    await renderServerComponent(MemberLayout({ children: <div>CHILDREN</div> }));
+    const view = await renderServerComponent(MemberLayout({ children: <div>CHILDREN</div> }));
 
     expect(mockUpsertCampYear).not.toHaveBeenCalled();
+    expect(view.container.textContent).toContain("Refresh the page to try again.");
+    expect(view.container.textContent).not.toContain("CHILDREN");
   });
 
   it("shows the questionnaire gate when a required answer is missing", async () => {
@@ -189,6 +213,42 @@ describe("MemberLayout not-attending gate skip", () => {
 
     expect(view.container.textContent).toContain("QUESTIONNAIRE_GATE");
     expect(view.container.textContent).not.toContain("CHILDREN");
+  });
+
+  it.each([
+    ["a pending participation", { status: "pending" }, "member"],
+    ["an applicant", { status: "confirmed" }, "applicant"],
+  ])("does not gate %s on event requirements", async (_label, participation, role) => {
+    const base = completeCtx([], {});
+    mockLoadMemberContext.mockResolvedValue({
+      ...base,
+      profile: { ...base.profile, role },
+      eventReadiness: {
+        ...base.eventReadiness,
+        participation: { ...base.eventReadiness.participation, ...participation },
+        requirements: [{ id: "r1", completionMode: "self_attest", completed: false }],
+      },
+    });
+
+    const view = await renderServerComponent(MemberLayout({ children: <div>CHILDREN</div> }));
+
+    expect(view.container.textContent).not.toContain("EVENT_REQUIREMENTS_GATE");
+  });
+
+  it("gates a confirmed attending member on an incomplete self-attested requirement", async () => {
+    const base = completeCtx([], {});
+    mockLoadMemberContext.mockResolvedValue({
+      ...base,
+      eventReadiness: {
+        ...base.eventReadiness,
+        participation: { ...base.eventReadiness.participation, status: "confirmed" },
+        requirements: [{ id: "r1", completionMode: "self_attest", completed: false }],
+      },
+    });
+
+    const view = await renderServerComponent(MemberLayout({ children: <div>CHILDREN</div> }));
+
+    expect(view.container.textContent).toContain("EVENT_REQUIREMENTS_GATE");
   });
 
   it("renders the portal when the questionnaire is complete", async () => {

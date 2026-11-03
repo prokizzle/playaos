@@ -4,16 +4,25 @@ import { Card } from "@playaos/ui-kit";
 import { ExternalLink } from "lucide-react";
 
 import { DocumentList, type DocumentListActions } from "@/components/documents/document-list";
+import { getRequestEventContext } from "@/lib/request-event-context";
 
 import { getDocumentDownloadUrl, signDocument } from "./actions";
 import { getMemberDocumentsData } from "./load-member-documents";
 
 export default async function MemberDocumentsPage() {
-  const { profileId, orgId } = await requireOrgContext();
+  const context = await requireOrgContext();
+  const { profileId, orgId } = context;
+  const selectedEvent = await getRequestEventContext(context, "read_member_event");
 
   const { requiredDocuments, resourceDocuments, pastYearGroups, signerName, year } = await getMemberDocumentsData(
     orgId,
     profileId,
+    selectedEvent
+      ? {
+          id: selectedEvent.id,
+          year: selectedEvent.startDate ? Number(selectedEvent.startDate.slice(0, 4)) : undefined,
+        }
+      : undefined,
   );
   const waiverVars = await getWaiverVars(orgId, year);
 

@@ -2,13 +2,17 @@ import type { ReactNode } from "react";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockRequireOrgContext, mockSelectCall } = vi.hoisted(() => ({
-  mockRequireOrgContext: vi.fn(),
+const { mockRequireAdminContext, mockSelectCall } = vi.hoisted(() => ({
+  mockRequireAdminContext: vi.fn(),
   mockSelectCall: { value: 0 },
 }));
 
 vi.mock("@playa-os/portal-auth/context", () => ({
-  requireOrgContext: mockRequireOrgContext,
+  requireAdminContext: mockRequireAdminContext,
+}));
+
+vi.mock("@/lib/request-event-context", () => ({
+  getRequestEventContext: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("./actions", () => ({
@@ -56,11 +60,11 @@ describe("admin documents page gates", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockSelectCall.value = 0;
-    mockRequireOrgContext.mockResolvedValue({ orgId: "org-1", userId: "user-1" });
+    mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", userId: "user-1" });
   });
 
-  it("gates entry with requireOrgContext", async () => {
+  it("gates entry with requireAdminContext", async () => {
     await AdminDocumentsPage();
-    expect(mockRequireOrgContext).toHaveBeenCalledTimes(1);
+    expect(mockRequireAdminContext).toHaveBeenCalledTimes(1);
   });
 });

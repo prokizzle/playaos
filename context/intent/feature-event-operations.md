@@ -24,6 +24,7 @@ A calendar year does not identify an activity. Making organizers create another 
 - A fictional demonstration uses the same working event behavior as camps, with repeatable setup/reset and no external side effects.
 - Organizers can explicitly choose an organization's event in an event workspace and see that event's participation and finance without mixing same-year festivals.
 - Members can choose only published events where their profile has a participation; a remembered choice is revalidated on every request and does not grant access by itself.
+- Member onboarding reads and writes the selected event's participation, versioned requirement completions, camp details, event documents and event shelter assignments. It does not use year-derived identity or operational fallbacks.
 
 ## Implementation boundary
 
