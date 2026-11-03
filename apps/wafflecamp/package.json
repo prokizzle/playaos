@@ -71,7 +71,7 @@
     "@dnd-kit/utilities": "^3.2.2",
     "@headlessui/react": "^2.2.10",
     "@heroicons/react": "^2.2.0",
-    "@modelcontextprotocol/sdk": "^1.29.0",
+    "@modelcontextprotocol/sdk": "^1.32.0",
     "@pipedream/sdk": "^2.3.7",
     "@playaos/api-client": "workspace:*",
     "@playaos/ui": "workspace:*",
