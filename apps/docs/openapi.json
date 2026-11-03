@@ -2508,11 +2508,20 @@
             "nullable": true
           },
           "activeCampYear": {
-            "type": "integer"
+            "type": "integer",
+            "deprecated": true,
+            "description": "Display and legacy use only: the configured active camp year, else the current calendar year. Not an event scope (ADR-132); send eventId or an explicit year."
           },
           "configuredActiveCampYear": {
             "type": "integer",
             "nullable": true
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrgEvent"
+            },
+            "description": "The organization's events, ordered by start date"
           }
         },
         "required": [
@@ -2528,8 +2537,37 @@
           "tagline",
           "description",
           "activeCampYear",
-          "configuredActiveCampYear"
+          "configuredActiveCampYear",
+          "events"
         ]
+      },
+      "OrgEvent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["draft", "published", "archived"]
+          },
+          "startDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "endDate": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": ["id", "name", "slug", "status", "startDate", "endDate"]
       },
       "OrgError": {
         "type": "object",
@@ -5473,7 +5511,7 @@
           },
           "year": {
             "type": "integer",
-            "description": "Legacy camp year; defaults to the current calendar year"
+            "description": "Legacy camp year. Without year or eventId the camp's configured active year is used; the request fails with 400 when none is configured."
           },
           "eventId": {
             "type": "string",

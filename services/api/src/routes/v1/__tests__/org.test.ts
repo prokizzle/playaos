@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const validateApiKeyMock = vi.fn();
 const getOrgConfigMock = vi.fn();
 const getActiveYearMock = vi.fn();
+const listEventsMock = vi.fn();
 
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({
   getActiveYear: (...args: unknown[]) => getActiveYearMock(...args),
@@ -15,6 +16,7 @@ vi.mock("@playa-os/db", async () => {
     validateApiKey: validateApiKeyMock,
     checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
     getOrgConfig: getOrgConfigMock,
+    listEvents: listEventsMock,
   };
 });
 
@@ -29,6 +31,7 @@ const AUTH_HEADER = { Authorization: "Bearer pk_live_test" };
 beforeEach(() => {
   vi.clearAllMocks();
   getActiveYearMock.mockResolvedValue({ year: 2027 });
+  listEventsMock.mockResolvedValue([]);
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
@@ -116,5 +119,55 @@ describe("GET /org (PLA-1109 settings confirm)", () => {
     const res = await orgRouter.request("/org", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
     expect(getOrgConfigMock).not.toHaveBeenCalled();
+  });
+
+  it("lists the org's events with only contract fields (ADR-132)", async () => {
+    getOrgConfigMock.mockResolvedValueOnce({
+      id: ORG,
+      name: "Camp Example",
+      slug: "example",
+      preset: null,
+      customDomain: null,
+      settings: null,
+      features: null,
+      plan: null,
+      logoUrl: null,
+    });
+    const regional = {
+      id: "33333333-3333-4333-8333-333333333333",
+      orgId: ORG,
+      name: "Regional",
+      slug: "regional",
+      status: "draft",
+      startDate: "2027-05-01",
+      endDate: "2027-05-03",
+      capacity: 40,
+      featureOverrides: {},
+    };
+    const main = {
+      ...regional,
+      id: "44444444-4444-4444-8444-444444444444",
+      name: "Main",
+      slug: "main",
+      status: "published",
+    };
+    listEventsMock.mockResolvedValueOnce([regional, main]);
+
+    const res = await orgRouter.request("/org", { headers: AUTH_HEADER });
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { events: unknown[] };
+    expect(body.events).toEqual([
+      {
+        id: regional.id,
+        name: "Regional",
+        slug: "regional",
+        status: "draft",
+        startDate: "2027-05-01",
+        endDate: "2027-05-03",
+      },
+      { id: main.id, name: "Main", slug: "main", status: "published", startDate: "2027-05-01", endDate: "2027-05-03" },
+    ]);
+    expect(listEventsMock).toHaveBeenCalledWith(ORG);
   });
 });

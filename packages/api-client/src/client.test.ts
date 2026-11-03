@@ -1284,6 +1284,43 @@ describe("onboarding (PLA-1259)", () => {
   });
 });
 
+describe("event scope params (ADR-132)", () => {
+  const EVENT = "88888888-8888-4888-8888-888888888888";
+  const json = (body: unknown) =>
+    new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+
+  it("sends eventId on scholarship and onboarding reads", async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => json({ data: [], nextCursor: null }));
+    vi.stubGlobal("fetch", fetchMock);
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk" });
+
+    await c.scholarships.stats({ eventId: EVENT });
+    await c.scholarships.adminPage({ eventId: EVENT });
+    await c.onboarding.progress({ eventId: EVENT, limit: 10 });
+    await c.onboarding.customItems({ eventId: EVENT });
+
+    const urls = fetchMock.mock.calls.map(([url]) => new URL(url as string));
+    expect(urls.map((url) => url.pathname)).toEqual([
+      "/api/v1/scholarships/stats",
+      "/api/v1/scholarships/admin-page",
+      "/api/v1/onboarding/progress",
+      "/api/v1/onboarding/custom-items",
+    ]);
+    for (const url of urls) expect(url.searchParams.get("eventId")).toBe(EVENT);
+    expect(urls[2]?.searchParams.get("limit")).toBe("10");
+  });
+
+  it("sends eventId in the checklist progress body", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(json({ id: "p1" }));
+    vi.stubGlobal("fetch", fetchMock);
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk" });
+
+    await c.onboarding.setProgress("item-1", { completed: true, eventId: EVENT });
+
+    expect(JSON.parse(fetchMock.mock.calls[0]?.[1].body)).toEqual({ completed: true, eventId: EVENT });
+  });
+});
+
 describe("emails (PLA-1265)", () => {
   it("lists templates", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
