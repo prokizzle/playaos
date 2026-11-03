@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-02 — Event replacements for remaining annual reports (playa-0i3qp.11.1.5)
+
+- Added server-only, event-keyed projections for ticket gaps, per-participant dues breakdown and payment status, vehicle-pass capacity, and build- and strike-window headcounts. None of them infers an event from a year, the current date or an active camp year.
+- Build and strike windows use the selected event's own start and end dates instead of year-based bounds. Payment status keeps the existing paid/partial/unpaid thresholds over event-keyed fees and non-refunded dues lines.
+- Recorded `member_current_year` and the organization-owned inventory views as justified exceptions. Every view declaration now has an inventory row with its event treatment, which completes the `.11.1` view inventory.
+- Annual views and their consumers are unchanged. See [event operations intent](../intent/feature-event-operations.md) and [ADR-128](../../docs/decisions/128-canonical-organization-events-and-participation.md).
+
 ## 2026-11-01 — Hardened event navigation context (playa-0i3qp.11.2.1)
 
 - Middleware replaces malformed event IDs with a UUID-shaped miss before forwarding headers, avoiding ByteString exceptions; malformed IDs are not persisted as navigation preferences.
