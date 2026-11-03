@@ -107,7 +107,7 @@ describe("emitWebhookEvent", () => {
         endpointId: "ep-1",
         orgId: "org-1",
         eventType: "application.status_changed",
-        eventId: baseArgs.eventId,
+        deliveryKey: baseArgs.eventId,
         retryCount: 0,
       }),
     );

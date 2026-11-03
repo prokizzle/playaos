@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   buildMemberCsv,
@@ -119,6 +119,16 @@ describe("processPhotoExportMessage", () => {
 
     expect(rec.updates).toHaveLength(0);
     expect(rec.uploads).toHaveLength(0);
+  });
+
+  it("rejects a malformed eventId before touching the job", async () => {
+    const getJob = vi.fn(async () => null);
+    const { deps } = fakeDeps([], { getJob });
+
+    await expect(
+      processPhotoExportMessage({ type: "photo_export", jobId: JOB_ID, orgId: ORG_ID, eventId: "2026", retryCount: 0 }, deps),
+    ).rejects.toThrow(/Invalid eventId/);
+    expect(getJob).not.toHaveBeenCalled();
   });
 
   it("drops (does not throw) when the job is gone", async () => {

@@ -12,6 +12,8 @@
  * need Deno's `https://esm.sh` imports.
  */
 
+import { readEventId, withEventId } from "./event-scope.ts";
+
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 const EXPO_BATCH_SIZE = 100;
 const REST_IN_CHUNK = 100;
@@ -52,6 +54,8 @@ export interface PushMessage {
   userIds?: string[];
   role?: string;
   data?: Record<string, string>;
+  /** Canonical event the push belongs to; also copied into `data` for deep links. */
+  eventId?: string;
   retryCount?: number;
 }
 
@@ -90,7 +94,7 @@ export function parsePushMessage(message: Record<string, unknown>): PushMessage 
     throw new Error("Push message userIds contained no valid UUIDs");
   }
   const role = typeof message.role === "string" ? message.role : undefined;
-  const data =
+  const rawData =
     message.data && typeof message.data === "object" && !Array.isArray(message.data)
       ? (message.data as Record<string, string>)
       : undefined;
@@ -100,7 +104,15 @@ export function parsePushMessage(message: Record<string, unknown>): PushMessage 
     throw new Error("Push message requires userIds and/or role");
   }
 
-  return { orgId, title, body, category, userIds, role, data, retryCount };
+  // Legacy messages without eventId stay org-wide. An event-scoped push must name its
+  // recipients: roles are org-wide, so a role cannot be narrowed to one event here.
+  const eventId = readEventId(message);
+  if (eventId && (role || !userIds || userIds.length === 0)) {
+    throw new Error("Event-scoped push requires userIds and no role; role targeting is org-wide");
+  }
+  const data = eventId ? withEventId(eventId, rawData) : rawData;
+
+  return { orgId, title, body, category, userIds, role, data, eventId, retryCount };
 }
 
 export function chunkTokens<T>(items: T[], size: number): T[][] {
@@ -320,6 +332,7 @@ async function requeueRemainingRecipients(
         body: msg.body,
         category: msg.category,
         data: msg.data,
+        ...(msg.eventId ? { eventId: msg.eventId } : {}),
         userIds: remainingUserIds,
         retryCount: nextRetry,
       },

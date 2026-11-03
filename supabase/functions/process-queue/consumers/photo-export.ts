@@ -16,6 +16,8 @@
  * import would break the Node vitest run, which only supports `file:`/`data:`).
  */
 
+import { readEventId } from "./event-scope.ts";
+
 export const PHOTO_EXPORT_BUCKET = "photo-exports";
 /** Cap so a huge camp cannot OOM the isolate (fflate builds the archive in memory). */
 export const MAX_ARCHIVE_BYTES = 200 * 1024 * 1024;
@@ -265,6 +267,9 @@ export async function processPhotoExportMessage(
   message: Record<string, unknown>,
   deps?: PhotoExportDeps,
 ): Promise<void> {
+  // Validate event identity first: a malformed eventId must fail and retry to the DLQ, not
+  // build an archive. Event-aware roster selection lands in playa-0i3qp.11.4.5.
+  readEventId(message);
   const resolved = deps ?? (await createDefaultDeps());
   const msg = message as unknown as PhotoExportMessage;
   const job = await resolved.getJob(msg.jobId, msg.orgId);
