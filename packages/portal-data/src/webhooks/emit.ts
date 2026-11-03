@@ -88,7 +88,7 @@ export async function emitWebhookEvent(args: {
       endpointId: endpoint.id,
       orgId,
       eventType,
-      eventId,
+      deliveryKey: eventId,
       body,
       retryCount: 0,
     };

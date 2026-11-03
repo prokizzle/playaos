@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-03 — Event identity on queue payloads (playa-0i3qp.11.4.1)
+
+- `push`, `admin_notification` and `photo_export` queue payloads accept an optional canonical `eventId` (`events.id`). Consumers copy it into notification data for deep links. A message without it is treated as org-wide, and no consumer infers an event from a year or the current date. A malformed `eventId` fails the message rather than being guessed.
+- An event-scoped push must name its recipients (`userIds`): roles are org-wide, so a role cannot be narrowed to one event in the consumer. The schema and the consumer both reject the combination.
+- The outbound webhook queue field that holds the delivery idempotency key is renamed from `eventId` to `deliveryKey`, so it cannot be mistaken for a canonical event. The consumer type still accepts the old name for messages enqueued before the rename. The customer-facing webhook body keeps its `eventId` field unchanged.
+- Event-scoped producers, reminders and photo export follow in `playa-0i3qp.11.4.4` and `.11.4.5`. See [event operations intent](../intent/feature-event-operations.md).
+
 ## 2026-11-03 — Camp CI suites run only for their own dependencies
 
 - `scripts/ci/camp-scope.mjs` no longer runs every camp suite for any non-camp path. A camp suite runs for its own app, the published `@playaos/*` packages it consumes (wafflecamp: api-client, ui, ui-default, ui-kit; brc: those plus react; mobile: none), the `services/api` and `apps/auth` HTTP contracts (camps call `auth.playaos.app` OAuth), root config files, `.github/` and `scripts/ci/`. Core runs for every other non-documentation path.
@@ -169,13 +176,11 @@ unchanged: existing camp boundaries remain mandatory. See
 - Added real PostgreSQL constraint/session-policy tests, RLS snapshot entries and test-runner registration. Added a client-safe CASL registry subpath for shared validation and a specific root-runner alias so the package-root alias does not intercept it.
 - Full database validation exposed stale SES array fixture binding and a rate-limit test expecting the retired finite-plan policy; corrected the tests without changing production policy (`playa-0i3qp.14`).
 
-
 ## 2026-10-28 — Canonical event domain and migration design
 
 - Recorded [ADR-128](../../docs/decisions/128-canonical-organization-events-and-participation.md), the [event intent](../intent/feature-event-operations.md) and [decision index](../decisions/065-canonical-event-operations.md): an enduring camp can operate at Burning Man and regionals through separate org-owned events, using the same model as nonprofit events.
 - Added a source-pinned [migration inventory](../../docs/plans/canonical-event-migration-inventory.md) covering 162 table declarations, 38 views, conservative consumer candidates and historical SQL references, plus a deterministic [sales-demo specification](../../docs/plans/canonical-event-demo-spec.md).
 - Defined canonical field ownership, historical mapping/ambiguity handling, tenant/event authorization, phased writer cutover, public-client/job compatibility and recovery. Existing feature behavior is unchanged; this is accepted design with implementation pending. Beads `playa-0i3qp.1`.
-
 
 ## 2026-10-26 — Portal administrator member photos
 
@@ -237,12 +242,10 @@ Authenticated BRC rollout remains separately blocked on access/configuration.
 - Statistics preserve event results when optional resources fail; unavailable totals are null with explicit status and partial-result warnings.
 - External API reads now declare open-world annotations. ADR-119 records the expanded contract; no background sync or database changes.
 
-
 ## 2026-10-21 — Member payment overview
 
 - Added an authenticated own-member overview for connected camp websites: active-year dues, payment history and donation configuration.
 - Identity is derived from the verified member token; all reads are scoped to the camp. Responses are not cached.
-
 
 ## 2026-10-20 — Configurable receiving and sending adapters
 
@@ -282,17 +285,14 @@ Authenticated BRC rollout remains separately blocked on access/configuration.
 - Cleanup compares replaced keys with both committed photo references, preserving a shared object when only one reference changes. Both replacement directions have regressions.
 - Document the bounded preparation transaction’s connection tradeoff in ADR-112.
 
-
 ## 2026-10-13 — Bound broadcast snapshots and normalize dispatch config
 
 - Limit custom audience reads to cap plus one and reject oversized submissions without truncating or queuing.
 - Normalize surrounding spaces, tabs and line breaks on all dispatch URL/key reads.
 
-
 ## 2026-10-13 — Broadcast dispatch readiness
 
 - Refuse custom submissions before any writes when dispatch is disabled or unconfigured. Preserve bounded preselected-segment sending.
-
 
 ## 2026-10-13 — Final cutover review corrections
 
@@ -301,27 +301,22 @@ Authenticated BRC rollout remains separately blocked on access/configuration.
 - Refresh affected Supabase table/RPC definitions from the isolated migrated schema and model the preparation checks in Drizzle.
 - Resolve static import-order findings in job regressions.
 
-
 ## 2026-10-13 — Broadcast migration lock safety
 
 - Split check validation from nullable column creation, releasing the initial table lock before validation. Reuse the existing broadcast recipient index instead of adding a blocking index.
-
 
 ## 2026-10-13 — Reconcile queued provider acceptance
 
 - Treat an existing provider broadcast reported as queued as accepted after an ambiguous send response, preserving the same provider identifier without sending again.
 
-
 ## 2026-10-13 — Native broadcast history accuracy
 
 - Exclude pending audiences from Total Sent and show preparation state in compact native portal history rows. The same behavior is covered in the Waffles frontend.
-
 
 ## 2026-10-13 — Repeat application submission feedback
 
 - Serialize draft saves under the same profile lock and reject submitted applications before any draft/contact writes; export the public photo payload type.
 - Preserve the friendly duplicate-application response for pending members while locking the profile and validating new transitions before any writes.
-
 
 ## 2026-10-13 — Cutover workflow review corrections
 
@@ -352,7 +347,6 @@ Authenticated BRC rollout remains separately blocked on access/configuration.
 - Resume bounded contact preparation and reconcile ambiguous provider sends without automatic resending.
 - Expose queued/progress/error state; existing broadcasts remain outside the worker.
 - Document [ADR-112](../../docs/decisions/112-durable-broadcast-preparation.md). The queue cron entry is registered disabled; no jobs or credential values are activated.
-
 
 ## 2026-10-12 — Restore docs-only CI detection (PLA-1419)
 
@@ -731,7 +725,6 @@ ever resolve their own id (`resolveMemberTarget`), keeps the curated `Member` sh
 excluded from both: `calendarFeedToken`, `referralCode`, Expo push tokens and the
 notification-preference blobs — response fields with no editor use are a leak surface. `Member` in
 `@playaos/api-client` gains the fields as optional, and `apps/docs/openapi.json` is regenerated.
-
 
 ## [Dusk sidebar light mode] - 2026-10-04
 
@@ -2400,7 +2393,6 @@ doc, plus the CI step that kept it compiling.
 ### Updated
 - [Pattern: Background Queue Work](../knowledge/patterns/background-queue-work.md)
 
-
 ## [PLA-924: Audit RLS from a database snapshot] - 2026-08-19
 
 The RLS audit reads `supabase/rls-snapshot.json`, generated from the database, instead of
@@ -2421,7 +2413,6 @@ admin-only while governed by an org-wide policy (latent, unreachable today — P
 - [Feature: Multi-Tenancy and Org Context](../intent/feature-multi-tenancy.md)
 - [Decision: Browser-Reachable RLS Keys on sub](../decisions/015-browser-session-rls.md)
 
-
 ## [PLA-1130: Verify Givebutter refunds before recording them locally] - 2026-08-18
 
 The portal refund dialog cannot write a local refund against a Givebutter
@@ -2435,7 +2426,6 @@ auto-correcting.
 ### Updated
 - [Feature: Dues and Payments](../intent/feature-dues-and-payments.md)
 - [Decision: Payments and Dues Approach](../decisions/006-payments-and-dues.md)
-
 
 ## [PLA-1071: Portal packing uses the composed list] - 2026-08-18
 
@@ -2452,7 +2442,6 @@ status writes reject slugs that are not on the composed list.
 - [Feature: Camp Logistics](../intent/feature-camp-logistics.md)
 - [Decision: Packing status includes camp_has](../decisions/016-packing-status-camp-has.md)
 
-
 ## [PLA-1032: Camp services are a real org-scoped table] - 2026-08-18
 
 Configurable camp services existed as a settings page over a table that was never
@@ -2466,7 +2455,6 @@ be linked to a service. Feature intents updated (logistics + shifts).
 - [Feature: Camp Logistics](../intent/feature-camp-logistics.md)
 - [Feature: Shifts and Labor](../intent/feature-shifts-and-labor.md)
 
-
 ## [PLA-1079: Keep admin meetings usable if the list stream aborts] - 2026-08-18
 
 `/admin/meetings` with an active camp year could briefly show Create Meeting and
@@ -2478,7 +2466,6 @@ specified).
 ### Updated
 
 - [Feature: Shifts and Labor](../intent/feature-shifts-and-labor.md) — unchanged (reliability, not a new capability)
-
 
 ## [PLA-1065: Drop in-app-browser webkit.messageHandlers Sentry noise] - 2026-08-18
 
@@ -3379,14 +3366,12 @@ Each is drawn from a defect that actually occurred in this repository, not a hyp
 - Added scheduling prerequisite, cancellation/booking failure, authorization, notification fallback, and webhook failure tests, plus 100 generated nonpositive-duration cases with a reproducible seed.
 - Removed the unreachable empty interviewer-name lookup branch: null-to-null assignment returns before reaching it. Membership lifecycle intent is unchanged; this preserves existing behavior.
 
-
 ## 2026-10-05 — Developer docs and prompt drift (PLA-1323)
 
 - Generate all REST reference pages, navigation, resource links and canonical scopes; CI checks drift and validates Mintlify.
 - Share developer instructions across marketing, platform, quickstart and public agent guide. Distinguish REST/embed hosts and keys, and legacy SDK identity tokens from Supabase member JWTs.
 - Populate newly created API keys and matching OAuth client credentials in the same page's setup prompt without storing secrets outside component memory. Align personal agent prompts and hosted MCP onboarding.
 - ADR-099 records the generation boundary and source of truth. Patch Mintlify's front-matter parser for the security-pinned js-yaml 4 API.
-
 
 ## 2026-10-10 — Member-safe directory contract
 
@@ -3477,7 +3462,6 @@ Verification: 242 isolated runtime tests (including actual payload checks), 11,0
 
 Review correction: role-and-database defaults take precedence over existing generic overrides. The health SQL now raises on drift rather than returning successful rows with incorrect values; runtime coverage exercises conflicting overrides and rollback.
 
-
 ## [Scheduled-job ping verified with transaction-local fixtures] - 2026-10-12
 
 PLA-1314: verified the Postgres → pg_net → API → ledger no-send ping with HTTP 200
@@ -3495,7 +3479,6 @@ are unchanged. Existing route/key-guard tests: 31 pass. Job arming remains separ
 - [Anti-pattern: Shared secrets implicitly arm scheduled jobs](../knowledge/anti-patterns/shared-secrets-implicitly-arm-jobs.md)
 - [Operator evidence: PLA-1314](https://linear.app/feelingmindful/issue/PLA-1314)
 
-
 ## 2026-10-13 — Photo upload transport documentation
 
 Clarified the multipart compatibility route’s supported total request budget and documented the existing signed original-photo upload flow in the [photo runbook](../../docs/runbooks/profile-photo-image-transforms.md#original-photo-uploads-and-request-limits). Storage object limits are separate from the deployment request-body limit; no runtime behavior changed.
@@ -3509,7 +3492,6 @@ ADR-112 and the broadcast recovery runbook now explicitly record the existing wh
 Recorded the accepted unused-segment risk after lost provider creation responses and a scoped cleanup procedure that preserves recorded and provider-referenced segments. The send reservation/reconciliation boundary is unchanged; no exactly-once segment-creation claim is made.
 
 Day-copy deduplication now also reserves each accepted source slot within the batch, so duplicate legacy source rows cannot be republished. Regressions cover empty and partially populated target days with correct copied/skipped counts and portal publication.
-
 
 ## 2026-10-14 — Imported photo rendering
 
@@ -3528,7 +3510,6 @@ Review correction: interviewer replies use the validated applicant sender addres
 
 Coordinated rollout gate: inbound reply processing defaults off until the reviewed worker, receiving configuration and provider event ownership are verified; outgoing delivery tracking is unchanged.
 
-
 ## 2026-10-16 — Repair AI waiver editing through the actual SDK transport
 
 - Correct the SDK tool input adapter, include current clause bodies in requests, and return applied draft results to the conversation.
@@ -3540,11 +3521,9 @@ Coordinated rollout gate: inbound reply processing defaults off until the review
 - TDD: observed failures before implementation for SDK input, full clause context, scratch publishing, pending generation, missing targets, malformed additions, tool confirmation, failed-edit retries, and continuation bounds. Integration tests use the installed SDK hook/parser with synthetic SSE responses, not mocked chat.
 - Remaining product work: document-purpose separation, save/resume/manual editing, and purpose-appropriate signing copy. Existing publication still replaces the camp/year active waiver.
 
-
 ## 2026-10-17 — Apple webhook durable-session cleanup (PLA-1437)
 
 Corrected the user-ID/JWT mismatch in Apple revocation. The webhook now uses a service-only cleanup after banning the account and attempts all independent account/API-key revocations even on earlier failures, then propagates failures for retry. PostgreSQL checks cover user isolation, refresh-token cascade, duplicate cleanup, the banned-user precondition and browser-role denial. See [Authentication](../intent/feature-authentication.md) and [ADR-114 index](../decisions/054-apple-session-revocation.md). Issued stateless token expiry and production provider acceptance remain separate gates. Deploy the migration before the Edge Function.
-
 
 ## 2026-10-17 — Camp SES sender identity
 
@@ -3685,7 +3664,6 @@ and the [three-tier pattern](../knowledge/patterns/ui-kit-three-tier.md).
 Validation evidence is tracked in Beads; staged authenticated acceptance remains
 separate from source adoption.
 
-
 ## 2026-10-24 — Shared member shifts (playa-3nz.5)
 
 Wafflecamp adopts the public assigned-schedule presentation while retaining its
@@ -3734,7 +3712,6 @@ focus through a stable fallback, and lets optimistic pending state end with its
 React action scope. Regression coverage includes independently pending rows and
 pointer recovery without Escape.
 
-
 ## 2026-10-24 — BRC member API adoption (playa-j7g.3)
 
 BRC member home, dues/history, profile/photo/preferences, documents/waivers and
@@ -3750,7 +3727,6 @@ Admin adoption and staged deployment/rollback acceptance remain pending. See
 [ADR-121](../../docs/decisions/121-brc-current-oauth-and-member-identity.md),
 [ADR-122](../../docs/decisions/122-shared-camp-portal-components.md), and
 [BRC member intent](../../apps/brc-pickleball-club/context/intent/feature-member-portal.md).
-
 
 ## 2026-10-24 — BRC administrator API adoption (playa-j7g.4)
 
@@ -3772,14 +3748,12 @@ read model, rather than fabricating a dues row after a pending-payment insert.
 See [canonical retry](../knowledge/anti-patterns/canonical-retry-via-server-page-refresh.md)
 and [manual payment compatibility](../knowledge/anti-patterns/manual-payment-via-pending-record.md).
 
-
 ## 2026-10-25 — BRC application receipts and read-only reconciliation (playa-j7g.5)
 
 - Added opt-in immutable public application receipts with private server-only persistence, configured-year fresh writes and transactional race recovery; existing browser grants and strict wizard questions remain intact.
 - BRC preserves typed original answers, omits fabricated identity/consent values, saves before optional mail/mirroring and never replays side effects on receipt recovery. Failure telemetry contains bounded metadata only.
 - Added a guarded duplicate-preserving historical comparison report. Unknown years and ambiguous matches remain visible; SheetDB is retained and no historical import or notification replay is activated.
 - [ADR-123](../../docs/decisions/123-brc-application-receipts-and-reconciliation.md), [decision index](../decisions/059-public-application-receipts.md), [public application intent](../../apps/brc-pickleball-club/context/intent/feature-public-applications.md) and [fabricated-answer anti-pattern](../knowledge/anti-patterns/fabricated-application-answers.md) record the boundary. Authenticated staged delivery/release acceptance remains separate.
-
 
 ## 2026-10-27 — Sentry audit and Waffles reliability (playa-1zhnc)
 
@@ -3788,7 +3762,6 @@ and [manual payment compatibility](../knowledge/anti-patterns/manual-payment-via
 - The browser error filter identifies the WAFFLES-ADMIN-A0 injected Vercel-toolbar storage exception while preserving application and mixed-stack errors. See [Wafflecamp auth/access intent](../../apps/wafflecamp/context/intent/feature-auth-access.md).
 - Dues, shifts and authentication product contracts are unchanged: the portal timeout lacks a failing query in its event, and the mobile callback identifies an upstream OAuth server error rather than a token-parsing defect. No speculative query, provider or session changes were made.
 - Waffles recognizes the API’s explicit disabled DustJunkie integration response and shows a disabled-rentals state without logging three expected errors. Other 403 responses and vendor outages remain failures (WAFFLES-ADMIN-A5).
-
 
 ## 2026-10-27 — Contain driver startup timeouts (playa-4bp9x)
 
@@ -3810,7 +3783,6 @@ and [manual payment compatibility](../knowledge/anti-patterns/manual-payment-via
 ## 2026-10-28 — PLA-1069: evidence-based auth/widget diagnostics
 
 Successful OAuth verifier checks now use breadcrumbs; absent-verifier warnings still flush before redirect. Genuine authentication failures remain reportable. Wafflecamp regression fixtures preserve ambiguous raw widget/app stacks; the first-party guard remains unchanged because source mapping identifies the SDK wrapper only after ingestion. Both vendor-only widget groups (six events checked) are archived with automatic spike reopening. Portal database errors remain reportable. Product authentication/payment flows are unchanged; their intents record diagnostic visibility guarantees.
-
 
 ## 2026-10-30 — Event finance review hardening (PLA-2198 / PR #2202)
 

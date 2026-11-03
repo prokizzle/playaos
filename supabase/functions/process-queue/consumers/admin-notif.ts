@@ -1,5 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
+import { eventScopedData } from "./event-scope.ts";
+
 /**
  * Process an admin notification queue message.
  * Looks up opted-in admins and records an in-app notification (PLA-532: OneSignal removed).
@@ -12,6 +14,10 @@ export async function processAdminNotifMessage(message: Record<string, unknown>)
     changeDetails: string[];
     orgId: string;
   };
+
+  // Validate before any early return, so a malformed eventId fails (and retries to the DLQ)
+  // even when no admin is opted in. Legacy messages without eventId get org-wide `data: {}`.
+  const data = eventScopedData(message);
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -45,7 +51,7 @@ export async function processAdminNotifMessage(message: Record<string, unknown>)
     category: "member_logistics_notification",
     title: "Member Update",
     body: `${memberName} updated their ${changeType.toLowerCase()}`,
-    data: {},
+    data,
     status: "sent",
     sent_at: new Date().toISOString(),
     org_id: orgId,

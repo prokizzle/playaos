@@ -25,7 +25,10 @@ interface OutboundWebhookMessage {
   endpointId: string;
   orgId: string;
   eventType: string;
-  eventId: string;
+  /** Delivery idempotency key. Messages enqueued before playa-0i3qp.11.4.1 name it `eventId`. */
+  deliveryKey?: string;
+  /** @deprecated legacy name for `deliveryKey`; not a canonical event id. */
+  eventId?: string;
   body: string;
 }
 

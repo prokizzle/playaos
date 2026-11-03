@@ -41,6 +41,48 @@ describe("parsePushMessage", () => {
     ).toThrow(/no valid UUIDs/);
   });
 
+  it("carries an event-scoped push's eventId into the notification data", () => {
+    const EVENT = "33333333-3333-4333-8333-333333333333";
+    const parsed = parsePushMessage({
+      orgId: ORG,
+      title: "Hi",
+      body: "There",
+      category: "test",
+      userIds: [USER],
+      data: { screen: "shifts" },
+      eventId: EVENT,
+    });
+    expect(parsed.eventId).toBe(EVENT);
+    expect(parsed.data).toEqual({ screen: "shifts", eventId: EVENT });
+  });
+
+  it("rejects an event-scoped push that targets an org-wide role", () => {
+    expect(() =>
+      parsePushMessage({
+        orgId: ORG,
+        title: "Hi",
+        body: "There",
+        category: "test",
+        role: "member",
+        eventId: "33333333-3333-4333-8333-333333333333",
+      }),
+    ).toThrow(/role targeting is org-wide/);
+  });
+
+  it("rejects an event-scoped push that adds an org-wide role to its userIds", () => {
+    expect(() =>
+      parsePushMessage({
+        orgId: ORG,
+        title: "Hi",
+        body: "There",
+        category: "test",
+        userIds: [USER],
+        role: "member",
+        eventId: "33333333-3333-4333-8333-333333333333",
+      }),
+    ).toThrow(/role targeting is org-wide/);
+  });
+
   it("accepts a valid payload", () => {
     expect(parsePushMessage({ orgId: ORG, title: "Hi", body: "There", category: "test", userIds: [USER] })).toEqual({
       orgId: ORG,
@@ -50,6 +92,7 @@ describe("parsePushMessage", () => {
       userIds: [USER],
       role: undefined,
       data: undefined,
+      eventId: undefined,
       retryCount: undefined,
     });
   });
