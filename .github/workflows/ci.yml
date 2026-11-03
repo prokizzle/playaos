@@ -355,14 +355,19 @@ jobs:
       WAFFLECAMP: ${{ needs.ci_gate.outputs.wafflecamp }}
       BRC: ${{ needs.ci_gate.outputs.brc }}
       MOBILE: ${{ needs.ci_gate.outputs.mobile }}
+      EVENT_NAME: ${{ github.event_name }}
     steps:
       - name: Docs-only short-circuit
         if: env.DOCS_ONLY == 'true'
         run: echo "Docs-only PR — Unit Tests not required (required check reports success)."
 
+      # Depth 2 keeps the pull_request merge commit's first parent (the base tip it merged
+      # onto), which the changed-test selection below diffs against.
       - name: Checkout
         if: env.DOCS_ONLY != 'true'
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
 
       - name: Setup pnpm
         if: env.DOCS_ONLY != 'true'
@@ -399,10 +404,41 @@ jobs:
         if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
         run: pnpm --filter @playa-os/docs build
 
-      # PLA-210: same suite as before, plus v8 coverage with the 80% floor from
+      # Pull requests run only the tests whose import graph reaches a changed file, without
+      # coverage. HEAD is the merge commit, so HEAD^1 is the base it merged onto and the diff is
+      # exactly the PR. forceRerunTriggers in vitest.config.ts widen this to the full suite for
+      # config, lockfile, tsconfig and setup changes. A break outside the selection can first
+      # appear on main, where the full suite runs.
+      - name: Run unit tests affected by the change
+        if: env.DOCS_ONLY != 'true' && env.CORE == 'true' && env.EVENT_NAME == 'pull_request'
+        run: |
+          if git rev-parse --verify --quiet HEAD^2 >/dev/null; then
+            pnpm test --changed=HEAD^1 --passWithNoTests --pool=forks --maxWorkers=2
+          else
+            echo "::warning::HEAD is not a PR merge commit; running the full suite."
+            pnpm test --pool=forks --maxWorkers=2
+          fi
+
+      # --changed cannot see a test whose targets are read from disk rather than imported
+      # (auth guards, namespace and migration checks), so pull requests always run those too.
+      # scripts/ci/scanner-tests.mjs selects them by a text heuristic; see its header.
+      - name: Run tests that read source files from disk
+        if: env.DOCS_ONLY != 'true' && env.CORE == 'true' && env.EVENT_NAME == 'pull_request'
+        run: |
+          # Capture first so a selector failure fails the step; an empty list would run everything.
+          list=$(node scripts/ci/scanner-tests.mjs)
+          mapfile -t files <<< "$list"
+          if [ "${#files[@]}" -eq 0 ] || [ -z "${files[0]}" ]; then
+            echo "::error::No scanner tests selected."
+            exit 1
+          fi
+          # The ./ prefix keeps any path from being parsed as a Vitest option.
+          pnpm test --pool=forks --maxWorkers=2 "${files[@]/#/./}"
+
+      # PLA-210: on main, the full suite plus v8 coverage with the 80% floor from
       # vitest.config.ts. Thresholds fail the job when gated packages regress.
       - name: Run unit tests with coverage
-        if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
+        if: env.DOCS_ONLY != 'true' && env.CORE == 'true' && env.EVENT_NAME != 'pull_request'
         run: pnpm test:coverage --pool=forks --maxWorkers=2
 
       - name: Enforce application action coverage

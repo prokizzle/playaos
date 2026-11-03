@@ -43,9 +43,10 @@ for (const [app, directories] of [
 }
 
 // Exercise the actual job conditions: a different job's build cannot supply dist.
-function activeUnitSteps(scope, docsOnly = false) {
+function activeUnitSteps(scope, docsOnly = false, eventName = "push") {
   const workflow = parse(readFileSync(resolve(root, ".github/workflows/ci.yml"), "utf8"));
   const env = {
+    EVENT_NAME: eventName,
     DOCS_ONLY: String(docsOnly),
     CORE: String(scope.core),
     WAFFLECAMP: String(scope.wafflecamp),
@@ -122,6 +123,27 @@ test("core Vitest scripts receive bounded worker flags without an argument termi
     assert.ok(args.includes("--pool=forks"));
     assert.ok(args.includes("--maxWorkers=2"));
   }
+});
+
+test("pull requests run only affected tests without coverage; main runs the full suite with coverage", () => {
+  const scope = selectScope(["packages/db/src/index.ts"]);
+  const pr = activeUnitSteps(scope, false, "pull_request");
+  const changed = pr.filter((step) => step.run?.includes("pnpm test --changed=HEAD^1"));
+  assert.equal(changed.length, 1);
+  assert.match(changed[0].run, /--passWithNoTests --pool=forks --maxWorkers=2/);
+  assert.ok(!pr.some((step) => step.run?.startsWith("pnpm test:coverage")), "PRs skip full coverage");
+  assert.ok(pr.some((step) => step.run?.startsWith("pnpm test:application-actions")));
+  const scanners = pr.findIndex((step) => step.run?.includes("node scripts/ci/scanner-tests.mjs"));
+  assert.ok(scanners > pr.indexOf(changed[0]), "PRs also run tests that read source files from disk");
+
+  const main = activeUnitSteps(scope, false, "push");
+  assert.ok(main.some((step) => step.run?.startsWith("pnpm test:coverage")));
+  assert.ok(!main.some((step) => step.run?.includes("--changed")), "main never narrows the suite");
+
+  const workflow = parse(readFileSync(resolve(root, ".github/workflows/ci.yml"), "utf8"));
+  const checkout = workflow.jobs.test.steps.find((step) => step.name === "Checkout");
+  assert.ok(checkout.with?.["fetch-depth"] >= 2, "HEAD^1 must be present for --changed");
+  assert.deepEqual(workflow.on.push?.branches, ["main"]);
 });
 
 test("mobile release and native smoke remain explicit manual operations", () => {
