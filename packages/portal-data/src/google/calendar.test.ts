@@ -65,7 +65,7 @@ describe("google calendar client", () => {
   });
 
   describe("createCalendarEvent", () => {
-    it("returns eventId and meet link from video entry point", async () => {
+    it("returns googleEventId and meet link from video entry point", async () => {
       vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
         jsonResponse({
           id: "evt-1",
@@ -89,14 +89,14 @@ describe("google calendar client", () => {
         timeZone: "America/Los_Angeles",
       });
 
-      expect(result).toEqual({ eventId: "evt-1", meetLink: "https://meet.google.com/abc-defg-hij" });
+      expect(result).toEqual({ googleEventId: "evt-1", meetLink: "https://meet.google.com/abc-defg-hij" });
       expect(fetch).toHaveBeenCalledWith(
         `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent("cal@example.com")}/events?conferenceDataVersion=1`,
         expect.objectContaining({ method: "POST" }),
       );
     });
 
-    it("returns eventId without meet link when no video entry", async () => {
+    it("returns googleEventId without meet link when no video entry", async () => {
       vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(jsonResponse({ id: "evt-plain", conferenceData: {} }));
 
       const result = await createCalendarEvent("tok", "cal@example.com", {
@@ -108,7 +108,7 @@ describe("google calendar client", () => {
         timeZone: "UTC",
       });
 
-      expect(result).toEqual({ eventId: "evt-plain", meetLink: undefined });
+      expect(result).toEqual({ googleEventId: "evt-plain", meetLink: undefined });
     });
 
     it("throws when API fails", async () => {
@@ -326,7 +326,7 @@ describe("google calendar client", () => {
       const start = new Date("2026-08-01T20:00:00Z");
       const end = new Date("2026-08-01T21:00:00Z");
       const out = await createCampEvent("tok", "cal@example.com", { summary: "Campfire", start, end });
-      expect(out).toEqual({ eventId: "camp-evt", htmlLink: "https://g.co/e" });
+      expect(out).toEqual({ googleEventId: "camp-evt", htmlLink: "https://g.co/e" });
     });
 
     it("uses all-day date objects when allDay true", async () => {

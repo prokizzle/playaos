@@ -101,7 +101,7 @@ export async function createCalendarEvent(
     attendeeEmail: string;
     timeZone: string;
   },
-): Promise<{ eventId: string; meetLink?: string }> {
+): Promise<{ googleEventId: string; meetLink?: string }> {
   const response = await fetch(
     `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events?conferenceDataVersion=1`,
     {
@@ -148,7 +148,7 @@ export async function createCalendarEvent(
   const meetLink = createdEvent.conferenceData?.entryPoints?.find((ep) => ep.entryPointType === "video")?.uri;
 
   return {
-    eventId: createdEvent.id,
+    googleEventId: createdEvent.id,
     meetLink,
   };
 }
@@ -156,9 +156,13 @@ export async function createCalendarEvent(
 /**
  * Cancel (delete) a calendar event
  */
-export async function cancelCalendarEvent(accessToken: string, calendarId: string, eventId: string): Promise<void> {
+export async function cancelCalendarEvent(
+  accessToken: string,
+  calendarId: string,
+  googleEventId: string,
+): Promise<void> {
   const response = await fetch(
-    `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`,
+    `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(googleEventId)}`,
     {
       method: "DELETE",
       headers: {
@@ -265,7 +269,7 @@ export async function listEvents(
 export async function updateCalendarEvent(
   accessToken: string,
   calendarId: string,
-  eventId: string,
+  googleEventId: string,
   event: {
     summary?: string;
     description?: string;
@@ -287,7 +291,7 @@ export async function updateCalendarEvent(
   }
 
   const response = await fetch(
-    `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`,
+    `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(googleEventId)}`,
     {
       method: "PATCH",
       headers: {
@@ -319,7 +323,7 @@ export async function createCampEvent(
     timeZone?: string;
     allDay?: boolean;
   },
-): Promise<{ eventId: string; htmlLink?: string }> {
+): Promise<{ googleEventId: string; htmlLink?: string }> {
   const tz = event.timeZone ?? "America/Los_Angeles";
   // For all-day events, Google Calendar requires `YYYY-MM-DD` in the calendar's
   // local date — not the UTC date. Date.toISOString() returns UTC, which can
@@ -355,5 +359,5 @@ export async function createCampEvent(
   }
 
   const created: CalendarEvent = await response.json();
-  return { eventId: created.id, htmlLink: created.htmlLink };
+  return { googleEventId: created.id, htmlLink: created.htmlLink };
 }

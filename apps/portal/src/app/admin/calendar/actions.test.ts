@@ -159,7 +159,7 @@ describe("admin calendar actions", () => {
     h.mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", userId: "admin-1", profileId: "admin-1" });
     h.mockGetToken.mockResolvedValue("token-1");
     h.mockGetActiveYear.mockResolvedValue({ year: 2026 });
-    h.mockCreateCampEvent.mockResolvedValue({ eventId: "evt-1" });
+    h.mockCreateCampEvent.mockResolvedValue({ googleEventId: "evt-1" });
     h.mockListCalendars.mockResolvedValue([{ id: "cal-1" }]);
     h.mockListEvents.mockResolvedValue([]);
   });
