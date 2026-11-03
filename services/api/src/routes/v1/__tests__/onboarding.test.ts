@@ -8,6 +8,7 @@ const upsertOnboardingProgressMock = vi.fn();
 const createCustomMock = vi.fn();
 const updateCustomMock = vi.fn();
 const deleteCustomMock = vi.fn();
+const getActiveYearMock = vi.fn();
 const eventParticipationFindFirstMock = vi.fn().mockResolvedValue({ id: "participation-1" });
 
 vi.mock("@playa-os/db", async () => {
@@ -34,6 +35,10 @@ vi.mock("@playa-os/auth", async () => ({
   verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
 }));
 
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+  getActiveYear: (...args: unknown[]) => getActiveYearMock(...args),
+}));
+
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
     query: { eventParticipations: { findFirst: (...args: unknown[]) => eventParticipationFindFirstMock(...args) } },
@@ -54,6 +59,8 @@ const AUTH_HEADER = { ...ORG_KEY_ONLY, ...MEMBER_HEADER };
 
 beforeEach(() => {
   vi.clearAllMocks();
+  getActiveYearMock.mockReset();
+  getActiveYearMock.mockResolvedValue({ year: 2026 });
   asAdmin();
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG,
@@ -170,7 +177,8 @@ describe("PUT /onboarding/progress/{itemId} (PLA-1259)", () => {
     );
   });
 
-  it("defaults the year to the current calendar year", async () => {
+  it("defaults the year to the camp's configured active year, never the clock", async () => {
+    getActiveYearMock.mockResolvedValueOnce({ year: 2031 });
     upsertOnboardingProgressMock.mockResolvedValue({
       ok: true,
       value: {
@@ -179,18 +187,52 @@ describe("PUT /onboarding/progress/{itemId} (PLA-1259)", () => {
         userId: SELF_PROFILE_ID,
         itemId: ITEM,
         eventId: null,
-        year: 2026,
+        year: 2031,
         completed: false,
+      },
+    });
+    const res = await onboardingRouter.request(`/onboarding/progress/${ITEM}`, {
+      method: "PUT",
+      headers: { ...AUTH_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify({ completed: false }),
+    });
+    expect(res.status).toBe(200);
+    expect(getActiveYearMock).toHaveBeenCalledWith(ORG);
+    expect(upsertOnboardingProgressMock).toHaveBeenCalledWith(expect.objectContaining({ year: 2031 }));
+  });
+
+  it("returns 400 without writing when neither year nor eventId is sent and no year is configured", async () => {
+    getActiveYearMock.mockResolvedValueOnce(null);
+    const res = await onboardingRouter.request(`/onboarding/progress/${ITEM}`, {
+      method: "PUT",
+      headers: { ...AUTH_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify({ completed: true }),
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: "VALIDATION" });
+    expect(upsertOnboardingProgressMock).not.toHaveBeenCalled();
+  });
+
+  it("uses an explicit year without reading the configured year", async () => {
+    upsertOnboardingProgressMock.mockResolvedValue({
+      ok: true,
+      value: {
+        id: "p1",
+        orgId: ORG,
+        userId: SELF_PROFILE_ID,
+        itemId: ITEM,
+        eventId: null,
+        year: 2025,
+        completed: true,
       },
     });
     await onboardingRouter.request(`/onboarding/progress/${ITEM}`, {
       method: "PUT",
       headers: { ...AUTH_HEADER, "Content-Type": "application/json" },
-      body: JSON.stringify({ completed: false }),
+      body: JSON.stringify({ completed: true, year: 2025 }),
     });
-    expect(upsertOnboardingProgressMock).toHaveBeenCalledWith(
-      expect.objectContaining({ year: new Date().getFullYear() }),
-    );
+    expect(getActiveYearMock).not.toHaveBeenCalled();
+    expect(upsertOnboardingProgressMock).toHaveBeenCalledWith(expect.objectContaining({ year: 2025 }));
   });
 
   it("writes progress to an event without assigning an annual year", async () => {

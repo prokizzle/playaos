@@ -19,6 +19,20 @@ export type PaginationParams = {
   cursor?: string;
 };
 
+/**
+ * Event scope for event-scoped reads and writes (ADR-132). Send `eventId` for a canonical event.
+ * Year handling is endpoint-specific during the ADR-132 rollout (`playa-0i3qp.11.3.x`): endpoints
+ * that have adopted the contract resolve a `year` alone to at most one event and answer
+ * 409 `EVENT_REQUIRED` with the candidate events when it matches several; endpoints that have
+ * not adopted it yet still treat `year` as the legacy annual filter.
+ */
+export type EventScopeParams = {
+  /** Legacy camp year. */
+  year?: number;
+  /** Canonical event ID. */
+  eventId?: string;
+};
+
 export interface Member {
   id: string;
   firstName: string;
@@ -614,13 +628,29 @@ export interface AdminShelter {
   }>;
 }
 
+/** An organization-owned event, as listed on `GET /org` (ADR-132). */
+export interface OrgEvent {
+  id: string;
+  name: string;
+  slug: string;
+  status: "draft" | "published" | "archived";
+  startDate: string | null;
+  endDate: string | null;
+}
+
 export interface OrgConfig {
   /** Canonical branding fields; absent on older API deployments. */
   tagline?: string | null;
   description?: string | null;
+  /**
+   * @deprecated Display and legacy use only: the configured active camp year, else the current
+   * calendar year. Not an event scope (ADR-132); send `eventId` or an explicit `year` instead.
+   */
   activeCampYear: number;
   /** Actual configured active camp year; absent on older API deployments. Never a calendar fallback. */
   configuredActiveCampYear?: number | null;
+  /** The organization's events, ordered by start date; absent on older API deployments (ADR-132). */
+  events?: OrgEvent[];
   id: string;
   name: string;
   slug: string;

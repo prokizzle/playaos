@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-03 — Org events and event-aware client params (playa-0i3qp.11.3.2)
+
+- `GET /api/v1/org` lists the organization's `events` (id, name, slug, status, startDate, endDate). There is no "active event": a client picks one and sends `eventId` (ADR-132, PR #2249).
+- `activeCampYear` is deprecated in OpenAPI and the `@playaos/api-client` type: display and legacy use only, never an event scope. Its calendar-year fallback stays until the coordinated release (`playa-0i3qp.11.3.14`), which also moves wafflecamp off it.
+- `PUT /onboarding/progress/{itemId}` without `year` or `eventId` uses the camp's configured active camp year, and fails with 400 when none is configured. It no longer falls back to the server's calendar year.
+- `@playaos/api-client` sends `eventId` for `scholarships.stats` / `adminPage` and `onboarding.progress` / `customItems` / `setProgress`, which the server already accepted. New exported types: `EventScopeParams`, `OrgEvent`. No version bump yet (release bead `.11.3.14`).
+
 ## 2026-11-03 — PR CI runs only affected unit tests
 
 - On `pull_request`, the Unit Tests job runs `vitest run --changed=HEAD^1` (the PR merge commit's base) without coverage. Push to `main` still runs the full suite with the 80% coverage gate.
