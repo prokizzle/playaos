@@ -243,7 +243,7 @@ describe("POST /api/admin/notifications", () => {
       makePostRequest({
         title: "Direct Message",
         body: "You have a new task",
-        userIds: ["00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002"],
+        userIds: ["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"],
       }),
     );
     expect(res.status).toBe(201);

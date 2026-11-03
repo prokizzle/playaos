@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const validated = leaveShelterSchema.safeParse(body);
-    if (!validated.success) return apiError(validated.error.errors[0].message, 400);
+    if (!validated.success) return apiError(validated.error.issues[0].message, 400);
 
     const { assignmentId } = validated.data;
     if (resolveBackend("shelters") === "playaos") {

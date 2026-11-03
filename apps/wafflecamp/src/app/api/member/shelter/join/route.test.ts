@@ -44,7 +44,7 @@ describe("POST /api/member/shelter/join", () => {
 
   it("returns 401 if not authenticated", async () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: "Unauthorized" });
-    const res = await POST(makeRequest({ shelterId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makeRequest({ shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(401);
   });
 
@@ -63,7 +63,7 @@ describe("POST /api/member/shelter/join", () => {
         }),
       }),
     });
-    const res = await POST(makeRequest({ shelterId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makeRequest({ shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(404);
   });
 
@@ -79,7 +79,7 @@ describe("POST /api/member/shelter/join", () => {
         }),
       }),
     });
-    const res = await POST(makeRequest({ shelterId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makeRequest({ shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(409);
   });
 
@@ -110,7 +110,7 @@ describe("POST /api/member/shelter/join", () => {
         }),
       };
     });
-    const res = await POST(makeRequest({ shelterId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makeRequest({ shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(409);
   });
 
@@ -144,7 +144,7 @@ describe("POST /api/member/shelter/join", () => {
       }
       return { insert: () => ({ error: new Error("Insert failed") }) };
     });
-    const res = await POST(makeRequest({ shelterId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makeRequest({ shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(500);
     const body = await res.json();
     expect(body.error).toBe("Insert failed");
@@ -180,7 +180,7 @@ describe("POST /api/member/shelter/join", () => {
       }
       return { insert: () => ({ error: "plain string error" }) };
     });
-    const res = await POST(makeRequest({ shelterId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makeRequest({ shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(500);
     const body = await res.json();
     expect(body.error).toBe("Failed to join shelter");
@@ -189,7 +189,7 @@ describe("POST /api/member/shelter/join", () => {
   // --- Branch coverage: line 19 `error || "Unauthorized"` right side ---
   it("returns 401 'Unauthorized' when user and error are both null (line 19 || branch)", async () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
-    const res = await POST(makeRequest({ shelterId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makeRequest({ shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(401);
     await expect(res.json()).resolves.toEqual({ error: "Unauthorized" });
   });
@@ -220,7 +220,7 @@ describe("POST /api/member/shelter/join", () => {
       return { insert: () => ({ error: null }) };
     });
 
-    const res = await POST(makeRequest({ shelterId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makeRequest({ shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(201);
   });
 
@@ -238,7 +238,7 @@ describe("POST /api/member/shelter/join", () => {
       }),
     });
 
-    const res = await POST(makeRequest({ shelterId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makeRequest({ shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(409);
     await expect(res.json()).resolves.toEqual({ error: "Shelter is at capacity" });
   });
@@ -274,7 +274,7 @@ describe("POST /api/member/shelter/join", () => {
       return { insert: () => ({ error: null }) };
     });
 
-    const res = await POST(makeRequest({ shelterId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makeRequest({ shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(201);
   });
 });

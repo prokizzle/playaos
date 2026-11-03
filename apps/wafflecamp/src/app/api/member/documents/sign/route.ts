@@ -35,7 +35,7 @@ export async function POST(request: NextRequest) {
     if (auth instanceof Response) return auth;
     try {
       const parsed = signDocumentSchema.safeParse(await request.json());
-      if (!parsed.success) return apiError(parsed.error.errors[0].message, 400);
+      if (!parsed.success) return apiError(parsed.error.issues[0].message, 400);
       const { documentId, signatureDataUrl, legalName } = parsed.data;
       const signatureId = await auth.domains.documents.sign(documentId, signatureDataUrl, legalName, auth.member.id, {
         ipAddress: (request.headers.get("x-forwarded-for") || request.headers.get("x-real-ip") || "unknown")
@@ -62,7 +62,7 @@ export async function POST(request: NextRequest) {
     const validated = signDocumentSchema.safeParse(body);
 
     if (!validated.success) {
-      return apiError(validated.error.errors[0].message, 400);
+      return apiError(validated.error.issues[0].message, 400);
     }
 
     const { documentId, signatureDataUrl, legalName } = validated.data;

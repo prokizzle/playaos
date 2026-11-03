@@ -144,7 +144,7 @@ export async function submitApplication(data: ApplicationFormData) {
   try {
     const validated = applicationSchema.safeParse(data);
     if (!validated.success) {
-      return { error: validated.error.errors[0].message };
+      return { error: validated.error.issues[0].message };
     }
 
     const currentYear = new Date().getFullYear();

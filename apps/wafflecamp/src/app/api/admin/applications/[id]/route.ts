@@ -147,7 +147,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const validated = actionSchema.safeParse(body);
 
     if (!validated.success) {
-      return apiError(validated.error.errors[0].message, 400);
+      return apiError(validated.error.issues[0].message, 400);
     }
 
     const { action, note, rejectionReason } = validated.data;

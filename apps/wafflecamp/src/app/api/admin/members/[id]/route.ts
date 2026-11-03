@@ -206,7 +206,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       if (!isAdmin || !member) return apiError("Admin access required", 403);
       const { id } = await params;
       const parsed = actionSchema.safeParse(await request.json());
-      if (!parsed.success) return apiError(parsed.error.errors[0].message, 400);
+      if (!parsed.success) return apiError(parsed.error.issues[0].message, 400);
       const action = parsed.data;
       switch (action.action) {
         case "update_role":
@@ -261,7 +261,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const validated = actionSchema.safeParse(body);
 
     if (!validated.success) {
-      return apiError(validated.error.errors[0].message, 400);
+      return apiError(validated.error.issues[0].message, 400);
     }
 
     const serviceClient = createServiceClient();

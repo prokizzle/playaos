@@ -35,7 +35,7 @@ export async function submitBikeInterest(input: BikeInterestInput): Promise<Resu
     async () => {
       const parsed = bikeInterestSchema.safeParse(input);
       if (!parsed.success) {
-        throw new ActionError(parsed.error.errors[0]?.message ?? "Invalid input", "VALIDATION");
+        throw new ActionError(parsed.error.issues[0]?.message ?? "Invalid input", "VALIDATION");
       }
 
       if (globalBackend() === "playaos") {

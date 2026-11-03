@@ -76,7 +76,7 @@ export async function PATCH(request: NextRequest) {
     const validated = updatePrefsSchema.safeParse(body);
 
     if (!validated.success) {
-      return apiError(validated.error.errors[0].message, 400);
+      return apiError(validated.error.issues[0].message, 400);
     }
 
     const updates = validated.data;

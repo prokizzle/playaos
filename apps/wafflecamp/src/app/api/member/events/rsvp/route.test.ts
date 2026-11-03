@@ -34,7 +34,7 @@ function makeRequest(body: Record<string, unknown>): NextRequest {
 }
 
 const validBody = {
-  eventId: "00000000-0000-0000-0000-000000000001",
+  eventId: "00000000-0000-4000-8000-000000000001",
   nightsAttending: ["2026-08-28"],
   isDayTripOnly: false,
 };

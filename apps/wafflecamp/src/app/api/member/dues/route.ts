@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
     const validated = selectTierSchema.safeParse(body);
 
     if (!validated.success) {
-      return apiError(validated.error.errors[0].message, 400);
+      return apiError(validated.error.issues[0].message, 400);
     }
 
     if (validated.data.expectedUserId && validated.data.expectedUserId !== user.id) {

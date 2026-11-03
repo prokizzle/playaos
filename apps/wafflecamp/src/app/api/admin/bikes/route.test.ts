@@ -358,7 +358,7 @@ describe("POST /api/admin/bikes", () => {
       user: null,
       error: "Missing or invalid authorization header",
     });
-    const res = await POST(makePostRequest({ bikeId: "B-201", typeId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makePostRequest({ bikeId: "B-201", typeId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(401);
   });
 
@@ -381,7 +381,7 @@ describe("POST /api/admin/bikes", () => {
       }),
     });
 
-    const res = await POST(makePostRequest({ bikeId: "B-101", typeId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makePostRequest({ bikeId: "B-101", typeId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(409);
   });
 
@@ -398,7 +398,7 @@ describe("POST /api/admin/bikes", () => {
       }),
     });
 
-    const res = await POST(makePostRequest({ bikeId: "B-201", typeId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makePostRequest({ bikeId: "B-201", typeId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(201);
     const body = await res.json();
     expect(body.bikeId).toBe("B-201");
@@ -413,7 +413,7 @@ describe("POST /api/admin/bikes", () => {
       supabase: { from: mockUserFrom } as never,
       error: null,
     });
-    const res = await POST(makePostRequest({ bikeId: "B-999", typeId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makePostRequest({ bikeId: "B-999", typeId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(403);
   });
 
@@ -426,7 +426,7 @@ describe("POST /api/admin/bikes", () => {
         }),
       }),
     });
-    const res = await POST(makePostRequest({ bikeId: "B-999", typeId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makePostRequest({ bikeId: "B-999", typeId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(500);
   });
 
@@ -435,7 +435,7 @@ describe("POST /api/admin/bikes", () => {
     mockServiceFrom.mockReturnValue({
       insert: () => ({ select: () => ({ single: () => ({ data: null, error: null }) }) }),
     });
-    const res = await POST(makePostRequest({ bikeId: "B-999", typeId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makePostRequest({ bikeId: "B-999", typeId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(500);
     const body = await res.json();
     expect(body.error).toContain("Failed to add bike");
@@ -453,7 +453,7 @@ describe("POST /api/admin/bikes", () => {
     await POST(
       makePostRequest({
         bikeId: "B-301",
-        typeId: "00000000-0000-0000-0000-000000000001",
+        typeId: "00000000-0000-4000-8000-000000000001",
         notes: "Handle bar scratched",
       }),
     );
@@ -494,7 +494,7 @@ describe("POST /api/admin/bikes — branch coverage", () => {
   // Branch: line 109 `error || "Unauthorized"` right side
   it("returns 401 'Unauthorized' when user and error are both null", async () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null, supabase: null });
-    const res = await POST(makePostRequest({ bikeId: "B-1", typeId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makePostRequest({ bikeId: "B-1", typeId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(401);
     const body = await res.json();
     expect(body.error).toBe("Unauthorized");
@@ -509,7 +509,7 @@ describe("POST /api/admin/bikes — branch coverage", () => {
         throw "plain string error" as any;
       },
     });
-    const res = await POST(makePostRequest({ bikeId: "B-1", typeId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makePostRequest({ bikeId: "B-1", typeId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(500);
     const body = await res.json();
     expect(body.error).toBe("Failed to add bike");

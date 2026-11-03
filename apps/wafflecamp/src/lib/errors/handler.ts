@@ -93,7 +93,7 @@ export async function withErrorHandling<T>(fn: () => Promise<T>, ctx: ActionCont
     // Zod validation errors are expected user-facing conditions — extract clean messages,
     // log as warning (not Sentry), and return as VALIDATION errors.
     if (isZodError(error)) {
-      const zodMessage = error.errors.map((e) => e.message).join("; ");
+      const zodMessage = error.issues.map((e) => e.message).join("; ");
       logWarning(zodMessage, ctx);
       return err(zodMessage, "VALIDATION");
     }

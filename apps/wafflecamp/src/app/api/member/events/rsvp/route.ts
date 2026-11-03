@@ -41,7 +41,7 @@ export async function POST(request: NextRequest) {
     const validated = rsvpSchema.safeParse(body);
 
     if (!validated.success) {
-      return apiError(validated.error.errors[0].message, 400);
+      return apiError(validated.error.issues[0].message, 400);
     }
 
     const { eventId, nightsAttending, isDayTripOnly, dietaryRestrictions, notes } = validated.data;

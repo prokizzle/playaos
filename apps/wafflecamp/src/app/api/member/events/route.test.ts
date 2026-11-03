@@ -176,7 +176,7 @@ describe("POST /api/member/events/rsvp", () => {
     const { POST } = await import("./rsvp/route");
     const res = await POST(
       jsonRequest({
-        eventId: "11111111-1111-1111-1111-111111111111",
+        eventId: "11111111-1111-4111-8111-111111111111",
         nightsAttending: ["fri", "sat"],
       }),
     );
@@ -238,7 +238,7 @@ describe("POST /api/member/events/rsvp", () => {
     const { POST } = await import("./rsvp/route");
     const res = await POST(
       jsonRequest({
-        eventId: "11111111-1111-1111-1111-111111111111",
+        eventId: "11111111-1111-4111-8111-111111111111",
         nightsAttending: ["fri"],
         isDayTripOnly: false,
       }),
@@ -418,7 +418,7 @@ describe("POST /api/member/events/rsvp – branch coverage", () => {
   it("returns 401 when unauthenticated (line 27 if true branch)", async () => {
     (getAuthenticatedUser as ReturnType<typeof vi.fn>).mockResolvedValue({ user: null, supabase: null, error: null });
     const { POST } = await import("./rsvp/route");
-    const res = await POST(jsonRequest({ eventId: "11111111-1111-1111-1111-111111111111" }));
+    const res = await POST(jsonRequest({ eventId: "11111111-1111-4111-8111-111111111111" }));
     expect(res.status).toBe(401);
     const json = await res.json();
     expect(json.error).toBe("Unauthorized");
@@ -439,7 +439,7 @@ describe("POST /api/member/events/rsvp – branch coverage", () => {
     const { POST } = await import("./rsvp/route");
     const res = await POST(
       jsonRequest({
-        eventId: "11111111-1111-1111-1111-111111111111",
+        eventId: "11111111-1111-4111-8111-111111111111",
         nightsAttending: ["fri"],
       }),
     );
@@ -463,7 +463,7 @@ describe("POST /api/member/events/rsvp – branch coverage", () => {
       return { select: () => ({ eq: () => ({ eq: () => ({ count: 0, error: null }) }) }) };
     });
     const { POST } = await import("./rsvp/route");
-    const res = await POST(jsonRequest({ eventId: "11111111-1111-1111-1111-111111111111" }));
+    const res = await POST(jsonRequest({ eventId: "11111111-1111-4111-8111-111111111111" }));
     expect(res.status).toBe(404);
   });
 
@@ -489,7 +489,7 @@ describe("POST /api/member/events/rsvp – branch coverage", () => {
       };
     });
     const { POST } = await import("./rsvp/route");
-    const res = await POST(jsonRequest({ eventId: "11111111-1111-1111-1111-111111111111", nightsAttending: ["fri"] }));
+    const res = await POST(jsonRequest({ eventId: "11111111-1111-4111-8111-111111111111", nightsAttending: ["fri"] }));
     expect(res.status).toBe(500);
   });
 
@@ -520,7 +520,7 @@ describe("POST /api/member/events/rsvp – branch coverage", () => {
       return { update: () => ({ eq: () => ({ error: { message: "update failed" } }) }) };
     });
     const { POST } = await import("./rsvp/route");
-    const res = await POST(jsonRequest({ eventId: "11111111-1111-1111-1111-111111111111" }));
+    const res = await POST(jsonRequest({ eventId: "11111111-1111-4111-8111-111111111111" }));
     expect(res.status).toBe(500);
   });
 
@@ -544,7 +544,7 @@ describe("POST /api/member/events/rsvp – branch coverage", () => {
     const { POST } = await import("./rsvp/route");
     const res = await POST(
       jsonRequest({
-        eventId: "11111111-1111-1111-1111-111111111111",
+        eventId: "11111111-1111-4111-8111-111111111111",
         dietaryRestrictions: "vegan",
         notes: "No dairy",
       }),

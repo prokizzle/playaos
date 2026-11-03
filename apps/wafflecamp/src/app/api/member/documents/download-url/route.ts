@@ -11,7 +11,7 @@ import { globalBackend } from "@/lib/playaos/flag";
 
 const downloadUrlSchema = z.object({
   filePath: z
-    .string({ required_error: "filePath is required", invalid_type_error: "filePath must be a string" })
+    .string({ error: (issue) => (issue.input === undefined ? "filePath is required" : "filePath must be a string") })
     .min(1, "filePath is required"),
 });
 
@@ -26,7 +26,7 @@ export const POST = async (request: NextRequest) => {
     if (auth instanceof Response) return auth;
     try {
       const parsed = downloadUrlSchema.safeParse(await request.json());
-      if (!parsed.success) return apiError(parsed.error.errors[0].message, 400);
+      if (!parsed.success) return apiError(parsed.error.issues[0].message, 400);
       const { filePath } = parsed.data;
       if (filePath.includes("..") || filePath.startsWith("/") || filePath.startsWith("\\"))
         return apiError("Invalid file path", 400);
@@ -53,7 +53,7 @@ export const POST = async (request: NextRequest) => {
 
   const validated = downloadUrlSchema.safeParse(body);
   if (!validated.success) {
-    return apiError(validated.error.errors[0].message, 400);
+    return apiError(validated.error.issues[0].message, 400);
   }
 
   const { filePath } = validated.data;

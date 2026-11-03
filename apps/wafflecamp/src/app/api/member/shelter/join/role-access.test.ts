@@ -19,7 +19,7 @@ function request(): NextRequest {
   return new Request("https://camp.test/api/member/shelter/join", {
     method: "POST",
     headers: { authorization: "Bearer verified-profile", "content-type": "application/json" },
-    body: JSON.stringify({ shelterId: "00000000-0000-0000-0000-000000000001" }),
+    body: JSON.stringify({ shelterId: "00000000-0000-4000-8000-000000000001" }),
   }) as NextRequest;
 }
 it.each(["applicant", "unknown"])("denies a verified %s token before shelter side effects", async (role) => {
@@ -32,6 +32,6 @@ it.each(["applicant", "unknown"])("denies a verified %s token before shelter sid
 it.each(["member", "admin", "super_admin"])("preserves shelter access for %s", async (role) => {
   mocks.bearer.mockResolvedValue({ member: { id: "profile-1", role }, domains: { shelters: { join: mocks.join } } });
   expect((await POST(request())).status).toBe(201);
-  expect(mocks.join).toHaveBeenCalledWith("profile-1", "00000000-0000-0000-0000-000000000001");
+  expect(mocks.join).toHaveBeenCalledWith("profile-1", "00000000-0000-4000-8000-000000000001");
   expect(mocks.service).not.toHaveBeenCalled();
 });

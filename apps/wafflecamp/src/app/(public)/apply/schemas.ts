@@ -89,7 +89,7 @@ const validateBirthday = (data: BirthdayFields, ctx: z.RefinementCtx): void => {
 // Per-step validation schemas
 export const step0Schema = z.object({
   acknowledged_expectations: z.literal(true, {
-    errorMap: () => ({ message: "Please acknowledge the expectations to continue" }),
+    error: "Please acknowledge the expectations to continue",
   }),
 });
 
@@ -119,16 +119,20 @@ export const step1Schema = step1Base
 
 export const step2Schema = z.object({
   how_heard: z.string().min(1, "Please tell us how you heard about us"),
-  burning_man_before: z.enum(["yes", "no"], { required_error: "Please select an option" }),
+  burning_man_before: z.enum(["yes", "no"], {
+    error: (issue) => (issue.input === undefined ? "Please select an option" : undefined),
+  }),
   burning_man_years: z.string().optional(),
 });
 
 export const step3Schema = z.object({
   shelter_type: z.enum(["joining_rv", "bringing_rv", "shiftpod_tent", "car", "truck", "van", "unsure"], {
-    required_error: "Please select a shelter type",
+    error: (issue) => (issue.input === undefined ? "Please select a shelter type" : undefined),
   }),
   shelter_mates: z.string().optional(),
-  ticket_status: z.enum(["looking", "have_ticket", "unsure"], { required_error: "Please select your ticket status" }),
+  ticket_status: z.enum(["looking", "have_ticket", "unsure"], {
+    error: (issue) => (issue.input === undefined ? "Please select your ticket status" : undefined),
+  }),
 });
 
 export const step4Schema = z
@@ -161,7 +165,7 @@ export const step5Schema = z.object({
       },
       { message: "Please write at least a few sentences in each field (50 characters minimum)" },
     ),
-  agrees_to_principles: z.literal(true, { errorMap: () => ({ message: "You must agree to the 10 Principles" }) }),
+  agrees_to_principles: z.literal(true, { error: "You must agree to the 10 Principles" }),
 });
 
 // Combined schema for full submission

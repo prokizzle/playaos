@@ -19,7 +19,7 @@ const sendNotificationSchema = z
     userIds: z.array(z.string().uuid()).optional(),
     role: z.enum(["member", "admin", "all"]).optional(),
     category: z.string().default("admin_broadcast"),
-    data: z.record(z.unknown()).optional(),
+    data: z.record(z.string(), z.unknown()).optional(),
   })
   .refine((d) => d.userIds?.length || d.role, {
     message: "Must specify at least one of: userIds or role",
@@ -116,7 +116,7 @@ export async function POST(request: NextRequest) {
 
     const reqBody = await request.json();
     const validated = sendNotificationSchema.safeParse(reqBody);
-    if (!validated.success) return apiError(validated.error.errors[0].message, 400);
+    if (!validated.success) return apiError(validated.error.issues[0].message, 400);
 
     const { title, body, userIds, role, category, data: extraData } = validated.data;
 

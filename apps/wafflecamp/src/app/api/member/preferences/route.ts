@@ -61,7 +61,7 @@ export async function PATCH(request: NextRequest) {
   if (error || !user) return apiError(error || "Unauthorized", 401);
   try {
     const validated = communicationPrefsSchema.safeParse(await request.json());
-    if (!validated.success) return apiError(validated.error.errors[0].message, 400);
+    if (!validated.success) return apiError(validated.error.issues[0].message, 400);
     await (playaosAuth?.domains ?? getPlayaos(request.headers.get("authorization")?.slice(7) ?? "")).preferences.update(
       user.id,
       validated.data,

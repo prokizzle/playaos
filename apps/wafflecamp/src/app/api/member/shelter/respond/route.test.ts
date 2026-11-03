@@ -44,7 +44,7 @@ describe("POST /api/member/shelter/respond", () => {
 
   it("returns 401 if not authenticated", async () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: "Unauthorized" });
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-0000-0000-000000000001", accept: true }));
+    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001", accept: true }));
     expect(res.status).toBe(401);
   });
 
@@ -59,7 +59,7 @@ describe("POST /api/member/shelter/respond", () => {
         }),
       }),
     });
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-0000-0000-000000000001", accept: true }));
+    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001", accept: true }));
     expect(res.status).toBe(404);
   });
 
@@ -77,7 +77,7 @@ describe("POST /api/member/shelter/respond", () => {
         }),
       }),
     });
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-0000-0000-000000000001", accept: true }));
+    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001", accept: true }));
     expect(res.status).toBe(400);
   });
 
@@ -107,7 +107,7 @@ describe("POST /api/member/shelter/respond", () => {
       };
     });
 
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-0000-0000-000000000001", accept: true }));
+    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001", accept: true }));
     expect(res.status).toBe(200);
   });
 
@@ -136,7 +136,7 @@ describe("POST /api/member/shelter/respond", () => {
         }),
       };
     });
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-0000-0000-000000000001", accept: true }));
+    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001", accept: true }));
     expect(res.status).toBe(500);
     const body = await res.json();
     expect(body.error).toBe("Update failed");
@@ -167,7 +167,7 @@ describe("POST /api/member/shelter/respond", () => {
         }),
       };
     });
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-0000-0000-000000000001", accept: true }));
+    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001", accept: true }));
     expect(res.status).toBe(500);
     const body = await res.json();
     expect(body.error).toBe("Failed to respond to invitation");
@@ -198,7 +198,7 @@ describe("POST /api/member/shelter/respond", () => {
       return { delete: mockDelete };
     });
 
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-0000-0000-000000000001", accept: false }));
+    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001", accept: false }));
     expect(res.status).toBe(200);
     expect(mockDelete).toHaveBeenCalled();
   });
@@ -206,7 +206,7 @@ describe("POST /api/member/shelter/respond", () => {
   // --- Branch coverage: line 20 `error || "Unauthorized"` right side ---
   it("returns 401 'Unauthorized' when user and error are both null (line 20 || branch)", async () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-0000-0000-000000000001", accept: true }));
+    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001", accept: true }));
     expect(res.status).toBe(401);
     await expect(res.json()).resolves.toEqual({ error: "Unauthorized" });
   });
@@ -243,7 +243,7 @@ describe("POST /api/member/shelter/respond", () => {
       };
     });
 
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-0000-0000-000000000001", accept: false }));
+    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001", accept: false }));
     expect(res.status).toBe(500);
     const body = await res.json();
     expect(body.error).toBe("Delete failed");

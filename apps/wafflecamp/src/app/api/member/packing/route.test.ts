@@ -363,7 +363,7 @@ describe("POST /api/member/packing – branch coverage", () => {
 
   it("returns 401 with 'Unauthorized' when user is null and error is null (line 111 || branch)", async () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null, supabase: null });
-    const res = await POST(makePostRequest({ name: "Tent", categoryId: "11111111-1111-1111-1111-111111111111" }));
+    const res = await POST(makePostRequest({ name: "Tent", categoryId: "11111111-1111-4111-8111-111111111111" }));
     expect(res.status).toBe(401);
   });
 
@@ -378,7 +378,7 @@ describe("POST /api/member/packing – branch coverage", () => {
       error: null,
     });
 
-    const res = await POST(makePostRequest({ name: "Tent", categoryId: "11111111-1111-1111-1111-111111111111" }));
+    const res = await POST(makePostRequest({ name: "Tent", categoryId: "11111111-1111-4111-8111-111111111111" }));
     expect(res.status).toBe(201);
     // notes was not provided → notes ?? null → null
     expect(insertSpy).toHaveBeenCalledWith(expect.objectContaining({ notes: null }));

@@ -137,7 +137,7 @@ export async function sendBroadcast(formData: FormData) {
     }
     const result = filterCriteriaSchema.safeParse(parsed);
     if (!result.success) {
-      return { error: result.error.errors[0]?.message ?? "Invalid filter criteria" };
+      return { error: result.error.issues[0]?.message ?? "Invalid filter criteria" };
     }
     filter = result.data;
   }

@@ -18,7 +18,7 @@ vi.mock("@/lib/api/auth", async (original) => ({
 
 import { GET } from "./route";
 
-const id = "12345678-1234-1234-1234-123456789abc";
+const id = "12345678-1234-4234-8234-123456789abc";
 beforeEach(() => {
   vi.clearAllMocks();
 });

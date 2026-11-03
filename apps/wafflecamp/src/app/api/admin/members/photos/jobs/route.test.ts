@@ -110,7 +110,7 @@ describe("POST /api/admin/members/photos/jobs", () => {
 
     expect(response.status).toBe(400);
     const body = await response.json();
-    expect(body.error).toContain("Invalid enum value");
+    expect(body.error).toContain("Invalid option");
     expect(body.error).toContain("true");
     expect(mockServiceFrom).not.toHaveBeenCalled();
     expect(mockServiceRpc).not.toHaveBeenCalled();

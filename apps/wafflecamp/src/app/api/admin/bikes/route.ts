@@ -127,7 +127,7 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
     const validated = addBikeSchema.safeParse(body);
-    if (!validated.success) return apiError(validated.error.errors[0].message, 400);
+    if (!validated.success) return apiError(validated.error.issues[0].message, 400);
 
     const { bikeId, typeId, notes } = validated.data;
     const serviceClient = createServiceClient();

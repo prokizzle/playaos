@@ -30,7 +30,7 @@ const legacyRows = z.array(
     category: z.string(),
     title: z.string(),
     body: z.string(),
-    data: z.record(z.unknown()).nullable(),
+    data: z.record(z.string(), z.unknown()).nullable(),
     sent_at: z.string().nullable(),
     created_at: z.string(),
     read_at: z.string().nullable(),

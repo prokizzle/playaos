@@ -6,10 +6,10 @@ const ticketValues = TICKET_STATUS_OPTIONS.map((o) => o.value) as [string, ...st
 
 export const stepCampSchema = z.object({
   shelterType: z.enum(shelterValues, {
-    errorMap: () => ({ message: 'Pick a shelter type' }),
+    error: 'Pick a shelter type',
   }),
   ticketStatus: z.enum(ticketValues, {
-    errorMap: () => ({ message: 'Pick a ticket status' }),
+    error: 'Pick a ticket status',
   }),
   shelterMates: z.string().optional(),
 });

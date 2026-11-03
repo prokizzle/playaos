@@ -714,7 +714,7 @@ export async function adminSetBikeInterest(
       if (resolveBackend("members") === "playaos") {
         const domains = await requirePlayaosAdmin();
         const parsed = bikeInterestSchema.safeParse(input);
-        if (!parsed.success) throw new ActionError(parsed.error.errors[0]?.message ?? "Invalid input", "VALIDATION");
+        if (!parsed.success) throw new ActionError(parsed.error.issues[0]?.message ?? "Invalid input", "VALIDATION");
         const year = await domains.members.getSelfProfileYear();
         await domains.members.adminOperation({
           action: "bike_interest",
@@ -732,7 +732,7 @@ export async function adminSetBikeInterest(
       const { supabase } = await requireAdminCaller();
       const parsed = bikeInterestSchema.safeParse(input);
       if (!parsed.success) {
-        throw new ActionError(parsed.error.errors[0]?.message ?? "Invalid input", "VALIDATION");
+        throw new ActionError(parsed.error.issues[0]?.message ?? "Invalid input", "VALIDATION");
       }
 
       const year = new Date().getFullYear();

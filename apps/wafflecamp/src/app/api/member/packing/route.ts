@@ -60,7 +60,7 @@ async function addPlayaosPackingItem(request: NextRequest) {
     if (!auth) return apiError("Unauthorized", 401);
     const validated = addPlayaosItemSchema.safeParse(await request.json());
     if (!validated.success) {
-      return apiError(validated.error.errors[0].message, 400);
+      return apiError(validated.error.issues[0].message, 400);
     }
     if (validated.data.writeContext) {
       const { year } = await auth.domains.memberPacking.getList();
@@ -190,7 +190,7 @@ export async function POST(request: NextRequest) {
     const validated = addCustomItemSchema.safeParse(body);
 
     if (!validated.success) {
-      return apiError(validated.error.errors[0].message, 400);
+      return apiError(validated.error.issues[0].message, 400);
     }
 
     const { name, categoryId, priority, notes } = validated.data;

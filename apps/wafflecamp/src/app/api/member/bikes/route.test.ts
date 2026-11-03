@@ -374,7 +374,7 @@ describe("POST /api/member/bikes – branch coverage", () => {
 
   it("returns 401 with 'Unauthorized' when user and error are null (line 93 || branch)", async () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null, supabase: null });
-    const res = await POST(makePostRequest({ bikeTypeId: "11111111-1111-1111-1111-111111111111" }));
+    const res = await POST(makePostRequest({ bikeTypeId: "11111111-1111-4111-8111-111111111111" }));
     expect(res.status).toBe(401);
   });
 
@@ -388,7 +388,7 @@ describe("POST /api/member/bikes – branch coverage", () => {
       }
       return chainResult(null);
     });
-    const res = await POST(makePostRequest({ bikeTypeId: "11111111-1111-1111-1111-111111111111" }));
+    const res = await POST(makePostRequest({ bikeTypeId: "11111111-1111-4111-8111-111111111111" }));
     expect(res.status).toBe(404);
   });
 
@@ -417,7 +417,7 @@ describe("POST /api/member/bikes – branch coverage", () => {
         }),
       };
     });
-    const res = await POST(makePostRequest({ bikeTypeId: "11111111-1111-1111-1111-111111111111" }));
+    const res = await POST(makePostRequest({ bikeTypeId: "11111111-1111-4111-8111-111111111111" }));
     expect(res.status).toBe(500);
     const body = await res.json();
     expect(body.error).toBe("Failed to create reservation");

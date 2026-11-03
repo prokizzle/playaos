@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 export const stepReviewSchema = z.object({
   agreesToPrinciples: z.literal(true, {
-    errorMap: () => ({ message: 'Agree to the 10 Principles to send' }),
+    error: 'Agree to the 10 Principles to send',
   }),
 });
 

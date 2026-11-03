@@ -77,7 +77,7 @@ export function buildCommunicationsDomain(
         }
         const { filterCriteriaSchema } = await import("./communications-inputs");
         const parsed = filterCriteriaSchema.safeParse(filter);
-        if (!parsed.success) return { error: parsed.error.errors[0]?.message ?? "Invalid filter criteria" };
+        if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid filter criteria" };
         const member = await getClient().members.get("me");
         const subject = String(data.get("subject") ?? "");
         const result = await getClient().emails.broadcast({

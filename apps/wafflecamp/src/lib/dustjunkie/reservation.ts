@@ -47,7 +47,7 @@ export const myBikeReservationSchema = z.object({
   billingPostalCode: z.string().trim().min(1, "Billing ZIP / postal code is required").max(20),
   billingCountry: z.string().trim().min(1, "Billing country is required").max(100),
   agreementConfirmed: z.literal(true, {
-    errorMap: () => ({ message: "You must accept the rental agreement and waiver" }),
+    error: "You must accept the rental agreement and waiver",
   }),
 });
 

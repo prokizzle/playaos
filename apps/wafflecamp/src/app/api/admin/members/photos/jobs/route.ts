@@ -39,7 +39,7 @@ export async function POST(request: NextRequest) {
     }
 
     const parsed = createPhotoExportJobSchema.safeParse(body);
-    if (!parsed.success) return apiError(parsed.error.errors[0].message, 400);
+    if (!parsed.success) return apiError(parsed.error.issues[0].message, 400);
 
     const filters: import("@/lib/playaos/domains/photo-exports").PhotoExportFilters = {
       role: parsed.data.role || "all",
