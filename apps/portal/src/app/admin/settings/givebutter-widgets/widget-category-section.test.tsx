@@ -42,13 +42,18 @@ const tableRow: WidgetTableRow = {
 
 describe("WidgetCategorySection", () => {
   it("renders the heading and description", () => {
-    render(<WidgetCategorySection section={section()} />);
+    render(<WidgetCategorySection scope={{ eventId: null, year: 2026 }} section={section()} />);
     expect(screen.getByRole("heading", { name: "Dues Widgets" })).toBeTruthy();
     expect(screen.getByText("Assign a different Givebutter widget per dues tier.")).toBeTruthy();
   });
 
   it("renders the dues zero state (and no form) when duesZeroState is set", () => {
-    render(<WidgetCategorySection section={section({ tierOptions: [], duesZeroState: true })} />);
+    render(
+      <WidgetCategorySection
+        scope={{ eventId: null, year: 2026 }}
+        section={section({ tierOptions: [], duesZeroState: true })}
+      />,
+    );
     expect(screen.getByText("No dues tiers are configured for this camp yet.")).toBeTruthy();
     const link = screen.getByRole("link", { name: /Set up dues tiers first/ }) as HTMLAnchorElement;
     expect(link.getAttribute("href")).toBe("/admin/settings/fees");
@@ -56,14 +61,19 @@ describe("WidgetCategorySection", () => {
   });
 
   it("renders the form but no table when there are no configured rows", () => {
-    render(<WidgetCategorySection section={section()} />);
+    render(<WidgetCategorySection scope={{ eventId: null, year: 2026 }} section={section()} />);
     expect(screen.queryByRole("table")).toBeNull();
     expect(screen.getByLabelText("Widget ID")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Add Widget" })).toBeTruthy();
   });
 
   it("renders the table and form when rows are present", () => {
-    render(<WidgetCategorySection section={section({ rows: [tableRow], configuredKeys: new Set(["base"]) })} />);
+    render(
+      <WidgetCategorySection
+        scope={{ eventId: null, year: 2026 }}
+        section={section({ rows: [tableRow], configuredKeys: new Set(["base"]) })}
+      />,
+    );
     expect(screen.getByRole("table")).toBeTruthy();
     expect(screen.getByText("abc123")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Add or Update Widget" })).toBeTruthy();

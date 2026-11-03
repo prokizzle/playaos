@@ -16,6 +16,10 @@ vi.mock("@playa-os/portal-auth/context", () => ({
   requireAdminContext: mockRequireAdminContext,
 }));
 
+vi.mock("@/lib/request-event-context", () => ({
+  resolveRenderedAdminEvent: vi.fn().mockResolvedValue({ id: "event-1", startDate: "2030-08-01" }),
+}));
+
 const mockDeleteFile = vi.fn();
 const mockGetSignedDownloadUrl = vi.fn();
 vi.mock("@playa-os/portal-infra/storage/client", () => ({
@@ -51,6 +55,8 @@ vi.mock("@playa-os/portal-infra/cache", () => ({
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logError: vi.fn(),
 }));
+
+import { resolveRenderedAdminEvent } from "@/lib/request-event-context";
 
 import { createDocument, deleteDocument, getDocumentDownloadUrl, toggleDocumentActive } from "./actions";
 
@@ -158,10 +164,11 @@ describe("deleteDocument", () => {
 
 describe("document publication", () => {
   it("publishes an admin-created active document immediately", async () => {
-    await createDocument({ name: "Camp guide", document_type: "resource", file_path: "org-1/guide.pdf" });
+    await createDocument("event-1", { name: "Camp guide", document_type: "resource", file_path: "org-1/guide.pdf" });
     expect(mockInsertValues).toHaveBeenCalledWith(
-      expect.objectContaining({ isActive: true, publishedAt: expect.any(String) }),
+      expect.objectContaining({ eventId: "event-1", year: 2030, isActive: true, publishedAt: expect.any(String) }),
     );
+    expect(resolveRenderedAdminEvent).toHaveBeenCalledWith(expect.anything(), "event-1", "manage");
   });
   it("establishes publication when activating a document", async () => {
     await toggleDocumentActive("doc-1", true);

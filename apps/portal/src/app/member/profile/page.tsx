@@ -6,14 +6,21 @@ import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { Card, PageHeader } from "@playaos/ui-kit";
 
 import { getGravatarUrl } from "@/lib/gravatar";
+import { getRequestEventContext } from "@/lib/request-event-context";
 
 import { getMember, getReferrerById } from "./actions";
 import { PhotoUpload } from "./photo-upload";
 import { ProfileForm } from "./profile-form";
 
 export default async function ProfilePage() {
-  const { orgId } = await requireOrgContext();
-  const [member, activeYear] = await Promise.all([getMember(), getActiveYear(orgId)]);
+  const { orgId, profileId, role } = await requireOrgContext();
+  const [member, activeYear, selectedEvent] = await Promise.all([
+    getMember(),
+    getActiveYear(orgId),
+    getRequestEventContext({ orgId, profileId, role }, "read_member_event", {
+      allowEvent: (event) => event.status === "published",
+    }),
+  ]);
 
   if (!member) {
     redirect("/login");
@@ -47,11 +54,16 @@ export default async function ProfilePage() {
         </div>
       </Card>
 
+      {/* Keyed by event: a soft event switch must remount the form, not keep event A's dirty values. */}
       <ProfileForm
+        key={selectedEvent?.id ?? "no-event"}
         member={member}
+        selectedEventId={selectedEvent?.id ?? null}
         initialReferrer={referrer}
         gravatarUrl={gravatarUrl}
-        year={activeYear?.year}
+        year={member.event_year ?? activeYear?.year}
+        eventName={member.event_name}
+        campLogisticsEnabled={member.camp_logistics_enabled ?? true}
         adminTeamLabel={formatAdminTeamLabel(teamNames.get(member.id))}
       />
     </div>

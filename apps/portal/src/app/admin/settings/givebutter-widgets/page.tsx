@@ -4,6 +4,8 @@ import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 
+import { getRequestEventContext } from "@/lib/request-event-context";
+
 import { loadWidgetSettings } from "./data";
 import { WidgetCategorySection } from "./widget-category-section";
 
@@ -13,9 +15,11 @@ export default async function AdminGivebutterWidgetsPage() {
     redirect("/admin");
   }
 
-  const { orgId } = await requireOrgContext();
-  const year = await getActiveCampYear(orgId);
-  const sections = await loadWidgetSettings(orgId, year);
+  const { orgId, profileId, role } = await requireOrgContext();
+  const selectedEvent = await getRequestEventContext({ orgId, profileId, role }, "manage");
+  const year = selectedEvent?.startDate ? Number(selectedEvent.startDate.slice(0, 4)) : await getActiveCampYear(orgId);
+  const sections = await loadWidgetSettings(orgId, year, selectedEvent?.id);
+  const scope = { eventId: selectedEvent?.id ?? null, year };
 
   return (
     <div className="space-y-8">
@@ -24,11 +28,14 @@ export default async function AdminGivebutterWidgetsPage() {
         <p className="text-base-content/60">
           Configure which Givebutter payment widget is shown for each dues tier, RV add-on, and donation. Only the
           widget ID is needed (the short alphanumeric code from Givebutter).
+          {selectedEvent
+            ? ` These settings apply to ${selectedEvent.name}.`
+            : " These settings apply to the active camp year."}
         </p>
       </div>
 
       {sections.map((section) => (
-        <WidgetCategorySection key={section.category} section={section} />
+        <WidgetCategorySection key={section.category} section={section} scope={scope} />
       ))}
     </div>
   );

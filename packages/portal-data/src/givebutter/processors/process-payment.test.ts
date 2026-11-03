@@ -6,6 +6,11 @@ interface Condition {
 }
 
 const schemaMock = vi.hoisted(() => ({
+  givebutterTierMappings: {
+    orgId: "givebutterTierMappings.orgId",
+    campaignId: "givebutterTierMappings.campaignId",
+    feeTierId: "givebutterTierMappings.feeTierId",
+  },
   profiles: { id: "profiles.id", email: "profiles.email", orgId: "profiles.orgId", status: "profiles.status" },
   payments: {
     id: "payments.id",
@@ -90,6 +95,9 @@ vi.mock("./dues-helpers", async (importActual) => ({
   ...(await importActual<typeof import("./dues-helpers")>()),
   resolveGivebutterCampaignAttribution: resolveAttribution,
 }));
+
+const flagUnresolved = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("./event-attribution", () => ({ flagUnresolvedAttribution: flagUnresolved }));
 
 import {
   INVALID_PAYLOAD_ERROR,
@@ -684,5 +692,65 @@ describe("processGivebutterPayment", () => {
     expect(updates.some((u) => u.table === schemaMock.payments)).toBe(false);
     expect(inserts.some((i) => i.table === schemaMock.memberAddOns)).toBe(false);
     expect(inserts.some((i) => i.table === schemaMock.duesPayments)).toBe(false);
+  });
+
+  describe("unresolved campaign attribution (playa-0i3qp.11.4.2)", () => {
+    const payment = { id: "payment-1", orgId: "org-1", paymentStatus: "pending", givebutterCampaignId: null };
+    const duesPayload = {
+      ...PAYMENT,
+      data: {
+        ...PAYMENT.data,
+        campaign_id: "camp-x",
+        transactions: [
+          {
+            ...PAYMENT.data.transactions[0],
+            line_items: [
+              { type: "item", description: "Base Dues 2026", price: 250, discount: 0, total: 250, quantity: 1 },
+            ],
+          },
+        ],
+      },
+    };
+
+    /** Run main's real classifier against the campaign's mapped tiers. */
+    async function attributeFrom(tiers: { eventId: string | null }[]) {
+      const actual = await vi.importActual<typeof import("./dues-helpers")>("./dues-helpers");
+      const tierTx = { select: () => ({ from: () => ({ innerJoin: () => ({ where: async () => tiers }) }) }) };
+      resolveAttribution.mockImplementationOnce((_tx, campaignId, orgId) =>
+        actual.resolveGivebutterCampaignAttribution(tierTx as never, campaignId as string, orgId as string),
+      );
+    }
+
+    it.each([
+      ["an unmapped campaign", []],
+      ["a campaign mapped to two events", [{ eventId: "event-1" }, { eventId: "event-2" }]],
+      ["a campaign mixing event and annual tiers", [{ eventId: "event-1" }, { eventId: null }]],
+    ])("records %s with no event, tier or year and flags it for an admin", async (_label, tiers) => {
+      await attributeFrom(tiers);
+      const { db, inserts } = createDbMock({ payer: { id: "profile-1" }, existingPayment: payment });
+
+      await processGivebutterPayment({ db }, duesPayload, "org-1");
+
+      expect(flagUnresolved).toHaveBeenCalledTimes(1);
+      expect(flagUnresolved).toHaveBeenCalledWith(expect.anything(), {
+        orgId: "org-1",
+        paymentId: "payment-1",
+        campaignId: "camp-x",
+      });
+      const dues = inserts.filter((insert) => insert.table === schemaMock.duesPayments);
+      expect(dues).toHaveLength(1);
+      expect(dues[0].values.year).toBeNull();
+      expect(dues[0].values.eventId ?? null).toBeNull();
+      expect(dues[0].values.feeTierId ?? null).toBeNull();
+    });
+
+    it("does not flag a campaign mapped to exactly one event", async () => {
+      await attributeFrom([{ eventId: "event-1" }]);
+      const { db } = createDbMock({ payer: { id: "profile-1" }, existingPayment: payment });
+
+      await processGivebutterPayment({ db }, duesPayload, "org-1");
+
+      expect(flagUnresolved).not.toHaveBeenCalled();
+    });
   });
 });

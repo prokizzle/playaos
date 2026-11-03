@@ -2,15 +2,16 @@
 
 ## What
 
-The path a person takes from interested outsider to prepared camp member: applying, being
-reviewed, being accepted, and completing onboarding for the year.
+The path a person takes from interested outsider to prepared organization member: applying,
+being reviewed and accepted, then completing onboarding for each event they attend. Organization
+membership is shared across events; attendance, readiness, and event logistics are event-specific.
 
 Camps define their own application questions and onboarding questionnaires, including questions
 that only appear based on earlier answers. Applicants can be accepted, rejected, or waitlisted,
 and existing members can refer newcomers.
 
-Membership is per year — returning members re-confirm attendance and refresh their details each
-season.
+Returning members confirm attendance and refresh event-specific details independently for each
+event.
 
 Camp organizers can draft and customize agreements before publishing them for members to read and sign.
 
@@ -52,7 +53,8 @@ details is the only approach that scales.
 - [ ] Administrators can accept, reject, or waitlist applicants
 - [ ] Accepted members are guided through onboarding before being considered ready
 - [x] Accepted members receive payment guidance only when the configured payment path can identify them reliably
-- [ ] Members confirm attendance and refresh their details each camp year
+- [ ] Members confirm attendance and refresh their details for each event they attend
+- [ ] A member can update attendance and logistics for one event without changing another event, including when multiple events occur in the same calendar year
 - [ ] Existing members can refer newcomers
 - [x] Anonymous apply cannot mutate established camp profiles (member/admin/super_admin or non-submittable status) via email alone (PLA-1075)
 - [x] Admins see free-text applicant socials as clickable platform buttons when URLs or handles are recognized (PLA-1087)
@@ -111,6 +113,7 @@ details is the only approach that scales.
 - [Decision: Configurable Questionnaires](../decisions/005-configurable-questionnaires.md)
 - [Crowded integration developer guide](../../docs/guides/crowded-integration.md)
 - [Feature: Member Groups](feature-member-groups.md)
+- [Feature: Dues and Payments](feature-dues-and-payments.md) — event dues selection is a separate event-scoped contract
 - [Feature: Public API and Embeds](feature-public-api-and-embeds.md)
 - [Pattern: Camp Year Derivation](../knowledge/patterns/camp-year-derivation.md)
 - [Anti-Pattern: Server Clock As Camp Year](../knowledge/anti-patterns/server-clock-as-camp-year.md)
@@ -155,6 +158,7 @@ and [BRC identity decision](../decisions/047-brc-api-identity.md).
 - **Updated**: 2026-09-17 (PLA-1220 retire silent-skip member-status pg_net webhook)
 - **Updated**: 2026-09-30 (PLA-1217 admin member-photo export: private bucket + pgmq job)
 - **Updated**: 2026-09-30 (PLA-1272 phone verification: Twilio OTP + server-only RLS)
+- **Updated**: 2026-11-02 (event attendance and readiness are independent per event; profile saves bind to the rendered event)
 - **Updated**: 2026-10-07 (Waffles cutover: invitation delivery-claim release, active-year default for member operations, profile-delete FK guard)
 - **Updated**: 2026-10-09 (WAF-380 nondestructive attendance history)
 - **Status**: Active (already implemented)

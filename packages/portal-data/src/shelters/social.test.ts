@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   upsert: vi.fn(),
   verify: vi.fn(),
   sign: vi.fn(),
+  eligible: vi.fn(),
 }));
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
@@ -26,6 +27,7 @@ vi.mock("@playa-os/db/client", () => ({
 vi.mock("../email/client", () => ({ sendEmail: mocks.email }));
 vi.mock("../queries/camp-years", () => ({ upsertCampYear: mocks.upsert }));
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
+vi.mock("./event-eligibility", () => ({ hasEventShelterEligibility: mocks.eligible }));
 vi.mock("./join-token", () => ({ verifyShelterJoinToken: mocks.verify, signShelterJoinToken: mocks.sign }));
 
 import { decideShelterJoin, listShelterInviteCandidates, previewShelterJoin, requestShelterJoin } from "./social";
@@ -62,6 +64,7 @@ beforeEach(() => {
     shelterId: actor.shelterId,
     ownerUserId: "owner-1",
   });
+  mocks.shelter.mockResolvedValue(shelter);
   mocks.sign.mockReturnValue("signed-token");
   mocks.email.mockResolvedValue({ success: true });
   mocks.profile.mockResolvedValue({ id: "profile", email: "owner@example.com", firstName: "Owner", name: "Member" });
@@ -159,6 +162,27 @@ describe("shelter social workflows", () => {
     );
     expect(mocks.update).not.toHaveBeenCalled();
     expect(mocks.remove).not.toHaveBeenCalled();
+  });
+  it("rejects approving an event request after the requester is no longer eligible", async () => {
+    mocks.verify.mockReturnValue({
+      orgId: actor.orgId,
+      assignmentId: "assignment-1",
+      shelterId: actor.shelterId,
+      ownerUserId: "owner-1",
+      eventId: "event-1",
+    });
+    selections = [[shelter]];
+    mocks.assignment.mockResolvedValue({ id: "assignment-1", status: "pending", userId: "requester-1" });
+    mocks.eligible.mockResolvedValue(false);
+    await expect(decideShelterJoin({ orgId: actor.orgId, token: "token", approved: true })).rejects.toThrow(
+      "confirmed participation",
+    );
+    expect(mocks.eligible).toHaveBeenCalledWith(tx, {
+      orgId: actor.orgId,
+      eventId: "event-1",
+      profileId: "requester-1",
+    });
+    expect(mocks.update).not.toHaveBeenCalled();
   });
   it("decline frees reservation instead of leaving capacity-consuming declined row", async () => {
     selections = [[shelter]];

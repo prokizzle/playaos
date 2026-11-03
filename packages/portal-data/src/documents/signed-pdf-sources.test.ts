@@ -40,10 +40,16 @@ beforeEach(() => {
 });
 
 describe("fetchSourcePdfBytes — generated source", () => {
+  it("interpolates {{eventYear}} from the document's own year, matching the member preview", async () => {
+    await fetchSourcePdfBytes({ ...GENERATED_DOC, year: 2030 });
+
+    expect(getWaiverVars).toHaveBeenCalledWith("org-1", 2030);
+  });
+
   it("interpolates {{campName}}/{{eventYear}} before generating the PDF", async () => {
     const bytes = await fetchSourcePdfBytes(GENERATED_DOC);
 
-    expect(getWaiverVars).toHaveBeenCalledWith("org-1");
+    expect(getWaiverVars).toHaveBeenCalledWith("org-1", undefined);
     expect(generateWaiverPdf).toHaveBeenCalledWith({
       title: "Waiver — Camp Waffle 2026",
       sections: [{ id: "s1", heading: "Camp Waffle risk", body: "I join Camp Waffle at 2026.", required: true }],

@@ -14,7 +14,7 @@ export async function fetchSourcePdfBytes(document: SignedPdfDocument): Promise<
     }
     // Substitute {{campName}}/{{eventYear}} with the org's real values before
     // baking the PDF, so the signed output matches what the member previewed.
-    const vars = await getWaiverVars(document.orgId);
+    const vars = await getWaiverVars(document.orgId, document.year ?? undefined);
     const interpolated = interpolateWaiverContent(
       { title: document.content.title, sections: document.content.sections },
       vars,

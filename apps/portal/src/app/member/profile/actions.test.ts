@@ -53,6 +53,23 @@ vi.mock("@playa-os/portal-data/queries/active-year", () => ({
   getActiveCampYear: vi.fn().mockResolvedValue(2026),
 }));
 
+const mockGetRequestEventContext = vi.fn();
+const mockGetMemberEventReadiness = vi.fn();
+const mockSetMemberEventAttendance = vi.fn();
+const mockUpdateMemberCampParticipationDetails = vi.fn();
+const mockUpdateMemberEventAttendanceWindow = vi.fn();
+vi.mock("@/lib/request-event-context", () => ({
+  getRequestEventContext: (...args: unknown[]) => mockGetRequestEventContext(...args),
+  resolveRenderedEvent: (_actor: unknown, renderedEventId: string | null | undefined) =>
+    Promise.resolve(renderedEventId ? { id: renderedEventId, status: "published" } : undefined),
+}));
+vi.mock("@playa-os/portal-data/members/event-readiness", () => ({
+  getMemberEventReadiness: (...args: unknown[]) => mockGetMemberEventReadiness(...args),
+  setMemberEventAttendance: (...args: unknown[]) => mockSetMemberEventAttendance(...args),
+  updateMemberCampParticipationDetails: (...args: unknown[]) => mockUpdateMemberCampParticipationDetails(...args),
+  updateMemberEventAttendanceWindow: (...args: unknown[]) => mockUpdateMemberEventAttendanceWindow(...args),
+}));
+
 // Mock Supabase storage
 const mockUploadFile = vi.fn();
 const mockGetPublicUrl = vi.fn();
@@ -138,6 +155,10 @@ const DEFAULT_ORG_CONTEXT = {
 describe("updateProfile", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockGetRequestEventContext.mockResolvedValue(undefined);
+    mockGetMemberEventReadiness.mockResolvedValue(null);
+    mockUpdateMemberCampParticipationDetails.mockResolvedValue(undefined);
+    mockUpdateMemberEventAttendanceWindow.mockResolvedValue(undefined);
     mockRequireOrgContext.mockResolvedValue(DEFAULT_ORG_CONTEXT);
     mockFindFirst.mockResolvedValue(null); // old profile fetch
     mockGetCampYear.mockResolvedValue(null);
@@ -345,21 +366,32 @@ describe("updateProfile", () => {
     );
   });
 
-  it("passes attendance_response through to upsertCampYear", async () => {
-    await updateProfile({
-      first_name: "Test",
-      last_name: "User",
-      attendance_response: "attending",
-    });
+  it("does not adopt another tab's selected event when the form rendered without one", async () => {
+    mockGetRequestEventContext.mockResolvedValue({ id: "event-2", status: "published" });
 
-    expect(mockUpsertCampYear).toHaveBeenCalledWith(
-      "user-123",
-      new Date().getFullYear(),
-      "org-1",
-      expect.objectContaining({
-        attendanceResponse: "attending",
-      }),
+    const result = await updateProfile({ first_name: "Test", last_name: "User", attendance_response: "attending" });
+
+    expect(result.success).toBe(false);
+    expect(mockSetMemberEventAttendance).not.toHaveBeenCalled();
+    expect(mockUpdateMemberEventAttendanceWindow).not.toHaveBeenCalled();
+  });
+
+  it("updates attendance for the rendered event", async () => {
+    await updateProfile(
+      {
+        first_name: "Test",
+        last_name: "User",
+        attendance_response: "attending",
+      },
+      "event-1",
     );
+
+    expect(mockSetMemberEventAttendance).toHaveBeenCalledWith({
+      orgId: "org-1",
+      eventId: "event-1",
+      profileId: "user-123",
+      attendanceResponse: "attending",
+    });
   });
 
   it("notifies admins when logistics fields change", async () => {
@@ -637,6 +669,8 @@ describe("updateProfile", () => {
 describe("getMember", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockGetRequestEventContext.mockResolvedValue(undefined);
+    mockGetMemberEventReadiness.mockResolvedValue(null);
     mockRequireOrgContext.mockResolvedValue(DEFAULT_ORG_CONTEXT);
     mockGetCampYear.mockResolvedValue(null);
     mockGetYearsAttended.mockResolvedValue([]);
@@ -868,6 +902,7 @@ describe("getProfile", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockRequireOrgContext.mockResolvedValue(DEFAULT_ORG_CONTEXT);
+    mockGetRequestEventContext.mockResolvedValue(undefined);
     mockGetCampYear.mockResolvedValue(null);
     mockGetYearsAttended.mockResolvedValue([]);
   });
@@ -898,7 +933,12 @@ describe("getProfile", () => {
 
   it("returns is_attending_this_year true when attendanceResponse is attending", async () => {
     mockFindFirst.mockResolvedValueOnce({ id: "user-123", name: "Jane Doe" });
-    mockGetCampYear.mockResolvedValueOnce({ attendanceResponse: "attending" });
+    mockGetRequestEventContext.mockResolvedValue({ id: "event-1" });
+    mockGetMemberEventReadiness.mockResolvedValueOnce({
+      participation: { attendanceResponse: "attending", arrivalDate: "2026-08-24" },
+      campDetails: { wantsBikeRental: true, bikeTypePreference: "ebike" },
+      campLogisticsEnabled: true,
+    });
 
     const result = await getProfile();
 
@@ -912,7 +952,8 @@ describe("getProfile", () => {
 
   it("returns is_attending_this_year false when attendanceResponse is not_attending", async () => {
     mockFindFirst.mockResolvedValueOnce({ id: "user-123", name: "Jane Doe" });
-    mockGetCampYear.mockResolvedValueOnce({ attendanceResponse: "not_attending" });
+    mockGetRequestEventContext.mockResolvedValue({ id: "event-1" });
+    mockGetMemberEventReadiness.mockResolvedValueOnce({ participation: { attendanceResponse: "not_attending" } });
 
     const result = await getProfile();
 
@@ -926,7 +967,8 @@ describe("getProfile", () => {
 
   it("returns is_attending_this_year false when attendanceResponse is undecided", async () => {
     mockFindFirst.mockResolvedValueOnce({ id: "user-123", name: "Jane Doe" });
-    mockGetCampYear.mockResolvedValueOnce({ attendanceResponse: "undecided" });
+    mockGetRequestEventContext.mockResolvedValue({ id: "event-1" });
+    mockGetMemberEventReadiness.mockResolvedValueOnce({ participation: { attendanceResponse: "undecided" } });
 
     const result = await getProfile();
 
@@ -968,6 +1010,12 @@ describe("getProfile", () => {
       arrivalDate: "2026-08-24",
       bikeTypePreference: "ebike",
       attendanceResponse: "attending",
+    });
+    mockGetRequestEventContext.mockResolvedValue({ id: "event-1" });
+    mockGetMemberEventReadiness.mockResolvedValueOnce({
+      participation: { attendanceResponse: "attending", arrivalDate: "2026-08-24" },
+      campLogisticsEnabled: true,
+      campDetails: { wantsBikeRental: true, bikeTypePreference: "ebike" },
     });
 
     const profile = await getProfile();

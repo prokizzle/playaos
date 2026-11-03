@@ -81,7 +81,7 @@ export async function POST(request: NextRequest) {
 
     // Fetch the fields buildSignedPdf needs (the duplicate-check above only loaded id/type/isActive).
     const fullDocument = await dbAdmin.query.documents.findFirst({
-      columns: { id: true, orgId: true, source: true, filePath: true, content: true },
+      columns: { id: true, orgId: true, source: true, filePath: true, content: true, year: true },
       where: and(eq(documents.id, documentId), eq(documents.orgId, orgId)),
     });
 
@@ -94,6 +94,7 @@ export async function POST(request: NextRequest) {
             source: (fullDocument.source ?? "uploaded") as "generated" | "uploaded",
             filePath: fullDocument.filePath ?? null,
             content: (fullDocument.content ?? null) as WaiverContent | null,
+            year: fullDocument.year,
           },
           signature: {
             id: inserted.id,

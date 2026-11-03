@@ -17,6 +17,8 @@ const {
   updateReturning: vi.fn(),
   deleteReturning: vi.fn(),
 }));
+const { eligible } = vi.hoisted(() => ({ eligible: vi.fn() }));
+vi.mock("./event-eligibility", () => ({ hasEventShelterEligibility: eligible }));
 
 import { profiles, shelters } from "@playa-os/db/schema";
 
@@ -54,6 +56,7 @@ beforeEach(() => {
   insertReturning.mockResolvedValue([{ id: "a1" }]);
   updateReturning.mockResolvedValue([{ id: "a1" }]);
   deleteReturning.mockResolvedValue([{ id: "a1" }]);
+  eligible.mockResolvedValue(true);
 });
 
 describe("joinShelter", () => {
@@ -136,6 +139,20 @@ describe("respondToInvite", () => {
     const res = await respondToInvite({ db: makeDb(), orgId: ORG, userId: USER, assignmentId: "a1", accept: false });
     expect(res).toEqual({ ok: true, value: { id: "a1", status: "declined" } });
     expect(deleteReturning).toHaveBeenCalled();
+  });
+  it("rejects accepting an event invitation after the invitee is no longer eligible", async () => {
+    assignmentFindFirst.mockResolvedValue({ id: "a1", status: "invited", eventId: "e1" });
+    eligible.mockResolvedValue(false);
+    const res = await respondToInvite({ db: makeDb(), orgId: ORG, userId: USER, assignmentId: "a1", accept: true });
+    expect(res).toEqual({ ok: false, code: "forbidden", error: "Confirmed event participation is required" });
+    expect(eligible).toHaveBeenCalledWith(expect.anything(), { orgId: ORG, eventId: "e1", profileId: USER });
+    expect(updateReturning).not.toHaveBeenCalled();
+  });
+  it("still lets an ineligible invitee decline an event invitation", async () => {
+    assignmentFindFirst.mockResolvedValue({ id: "a1", status: "invited", eventId: "e1" });
+    eligible.mockResolvedValue(false);
+    const res = await respondToInvite({ db: makeDb(), orgId: ORG, userId: USER, assignmentId: "a1", accept: false });
+    expect(res).toEqual({ ok: true, value: { id: "a1", status: "declined" } });
   });
   it("conflicts when not pending", async () => {
     assignmentFindFirst.mockResolvedValue({ id: "a1", status: "confirmed" });

@@ -4,11 +4,13 @@ import { dbAdmin } from "@playa-os/db/client";
 import { documentReminders, documentSignatures, documents } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { invalidate } from "@playa-os/portal-infra/cache";
-import { NotFoundError } from "@playa-os/portal-infra/errors/errors";
+import { NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { deleteFile, getSignedDownloadUrl } from "@playa-os/portal-infra/storage/client";
 import { and, eq, sql } from "drizzle-orm";
+
+import { resolveRenderedAdminEvent } from "@/lib/request-event-context";
 
 interface CreateDocumentData {
   name: string;
@@ -19,14 +21,18 @@ interface CreateDocumentData {
   requires_esignature?: boolean;
 }
 
-export async function createDocument(data: CreateDocumentData) {
+export async function createDocument(renderedEventId: string | null, data: CreateDocumentData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
-      const year = new Date().getFullYear();
+      const context = await requireAdminContext();
+      const { orgId } = context;
+      const selectedEvent = await resolveRenderedAdminEvent({ ...context, role: "admin" }, renderedEventId, "manage");
+      if (!selectedEvent) throw new ValidationError("Select an event before publishing a document.");
+      const year = selectedEvent.startDate ? Number(selectedEvent.startDate.slice(0, 4)) : new Date().getFullYear();
 
       await dbAdmin.insert(documents).values({
         name: data.name,
+        eventId: selectedEvent.id,
         description: data.description || null,
         documentType: data.document_type,
         deadline: data.deadline || null,

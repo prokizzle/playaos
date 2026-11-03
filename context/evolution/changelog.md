@@ -44,6 +44,14 @@ unchanged: existing camp boundaries remain mandatory. See
 - Recorded `member_current_year` and the organization-owned inventory views as justified exceptions. Every view declaration now has an inventory row with its event treatment, which completes the `.11.1` view inventory.
 - Annual views and their consumers are unchanged. See [event operations intent](../intent/feature-event-operations.md) and [ADR-128](../../docs/decisions/128-canonical-organization-events-and-participation.md).
 
+## 2026-11-02 — Bind event profile saves to the rendered event
+
+The member profile form carries the selected event ID it was rendered for. The update action reauthorizes that exact event before writing attendance, travel dates, and camp logistics, preventing a preference change in another tab from redirecting the write to a different event. Member lifecycle intent now describes organization membership separately from event participation. Event dues checkout remains tracked in Beads issue `playa-0i3qp.11.6` for a schema-backed cutover.
+
+Event fee-tier resolution now scopes to the event instead of also requiring a matching calendar year; annual fee-tier resolution continues to require the year. Profile attendance submissions without a selected event now fail validation instead of being silently discarded.
+
+Approval of a pending shelter join request now rechecks that the same organization-owned event is still published. Existing confirmed retries and declines keep their prior behavior.
+
 ## 2026-11-01 — Hardened event navigation context (playa-0i3qp.11.2.1)
 
 - Middleware replaces malformed event IDs with a UUID-shaped miss before forwarding headers, avoiding ByteString exceptions; malformed IDs are not persisted as navigation preferences.
@@ -3939,3 +3947,13 @@ Added event-keyed eligibility pool, per-user eligibility, and no-assignment gap 
 - The member event selector and URL/preference event selection share `MEMBER_VISIBLE_PARTICIPATION_STATUSES` (`@playa-os/db/schema/event-participation`): pending, confirmed, waitlisted and legacy_unknown.
 - A declined or cancelled participation now behaves like no participation: the event is not listed, and selecting it by URL or a stale preference resolves to no event.
 
+## 2026-11-03 — Flag unattributed Givebutter payments for admins
+
+`resolveGivebutterCampaignAttribution` stays the only campaign classifier. When it returns unresolved (a campaign with no mappings, mapped to several events, or mixing event and annual tiers), `processGivebutterPayment` now also writes a `transaction_reconciliation_skipped` marker keyed `event-attribution:<paymentId>` (a redelivery only bumps `last_seen_at`) and raises a warning plus a Sentry event. This is the same treatment the ticket path already gives `ticket-activation:<paymentId>`. The payment's dues lines still keep no event, tier or year.
+
+## 2026-11-02 — Event-scoped member readiness (`playa-0i3qp.11.2.5`)
+
+- Member onboarding now resolves attendance, required versioned checklists, signed documents, camp logistics, and shelter assignments from the selected event participation.
+- Profile identity remains organization-scoped. Transport and shelter readiness, shelters, assignments, and RV add-on fees are written against the selected event; event join links preserve that event context.
+- First-timer requirements are limited to members with no previously attended event. Events without camp logistics do not require transport or shelter setup.
+- This slice uses the canonical event participation, camp detail, event requirement, fee and shelter schema; no migration was required.

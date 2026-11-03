@@ -42,7 +42,7 @@ export async function signMemberDocument(input: {
 > {
   try {
     const document = await dbAdmin.query.documents.findFirst({
-      columns: { id: true, orgId: true, source: true, filePath: true, content: true },
+      columns: { id: true, orgId: true, source: true, filePath: true, content: true, year: true },
       // Members may only sign published (member-visible) documents.
       where: and(
         eq(documents.id, input.documentId),
@@ -104,6 +104,7 @@ export async function signMemberDocument(input: {
           source: (document.source ?? "uploaded") as "generated" | "uploaded",
           filePath: document.filePath ?? null,
           content: (document.content ?? null) as WaiverContent | null,
+          year: document.year,
         },
         signature: {
           id: row.id,

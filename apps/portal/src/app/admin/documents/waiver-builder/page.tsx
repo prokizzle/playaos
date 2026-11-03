@@ -2,6 +2,7 @@ import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getWaiverVars } from "@playa-os/portal-data/waivers/vars";
 import type { Metadata } from "next";
 
+import { getRequestEventContext } from "@/lib/request-event-context";
 import { WAIVER_TEMPLATES } from "@/lib/waivers/templates";
 
 import { publishWaiver } from "./actions";
@@ -13,8 +14,16 @@ export const metadata: Metadata = {
 };
 
 export default async function WaiverBuilderPage() {
-  const { orgId } = await requireAdminContext();
-  const waiverVars = await getWaiverVars(orgId);
+  const context = await requireAdminContext();
+  const { orgId } = context;
+  // Preview with the same year publishWaiver stamps on the document, so it matches members' view.
+  const selectedEvent = await getRequestEventContext({ ...context, role: "admin" }, "manage");
+  const eventYear = selectedEvent
+    ? selectedEvent.startDate
+      ? Number(selectedEvent.startDate.slice(0, 4))
+      : new Date().getFullYear()
+    : undefined;
+  const waiverVars = await getWaiverVars(orgId, eventYear);
 
   return (
     <div className="space-y-6">
@@ -32,7 +41,7 @@ export default async function WaiverBuilderPage() {
           content: t.content,
         }))}
         vars={waiverVars}
-        actions={{ publishWaiver }}
+        actions={{ publishWaiver: publishWaiver.bind(null, selectedEvent?.id ?? null) }}
       />
     </div>
   );

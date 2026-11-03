@@ -8,6 +8,11 @@ export interface SignedPdfDocument {
   filePath: string | null;
   /** Required when source='generated'. */
   content: WaiverContent | null;
+  /**
+   * The document's year, used for {{eventYear}} so the signed copy matches the member preview of an
+   * event-scoped document. Omitted: the org's active camp year.
+   */
+  year?: number | null;
 }
 
 export interface SignedPdfSignature {

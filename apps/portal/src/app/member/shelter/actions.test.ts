@@ -100,6 +100,16 @@ vi.mock("@playa-os/portal-auth/context", () => ({
   }),
 }));
 
+vi.mock("@/lib/request-event-context", () => ({
+  resolveRenderedEvent: vi.fn().mockResolvedValue({
+    id: "event-1",
+    name: "Burning Man 2027",
+    status: "published",
+    timezone: "America/Los_Angeles",
+    startDate: "2027-08-25",
+  }),
+}));
+
 // Drizzle mock helpers
 const mockFindFirst = vi.fn();
 const mockInsertValues = vi.fn();
@@ -127,7 +137,10 @@ vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
     query: {
       shelters: {
-        findFirst: (...args: unknown[]) => mockFindFirst(...args),
+        findFirst: (...args: unknown[]) =>
+          mockFindFirst(...args).then((row: Record<string, unknown> | null) =>
+            row ? { eventId: "event-1", ...row } : row,
+          ),
       },
       shelterAssignments: {
         findFirst: (...args: unknown[]) => mockFindFirst(...args),
@@ -135,11 +148,25 @@ vi.mock("@playa-os/db/client", () => ({
       profiles: {
         findFirst: (...args: unknown[]) => mockFindFirst(...args),
       },
+      feeTiers: { findFirst: vi.fn().mockResolvedValue({ id: "tier-1" }) },
+      feeAssignments: { findFirst: (...args: unknown[]) => mockFindFirst(...args) },
     },
+    transaction: (callback: (tx: unknown) => Promise<unknown>) =>
+      callback({
+        query: {
+          feeAssignments: { findFirst: (...args: unknown[]) => mockFindFirst(...args) },
+        },
+        insert: () => ({
+          values: (...args: unknown[]) => {
+            mockInsertValues(...args);
+            return { returning: mockInsertReturning, onConflictDoNothing: vi.fn() };
+          },
+        }),
+      }),
     insert: () => ({
       values: (...args: unknown[]) => {
         mockInsertValues(...args);
-        return { returning: mockInsertReturning };
+        return { returning: mockInsertReturning, onConflictDoNothing: vi.fn() };
       },
     }),
     update: () => ({
@@ -171,8 +198,10 @@ vi.mock("@playa-os/portal-data/shelters/membership", () => ({
 }));
 
 import { notifyAdminsOfMemberChange } from "@playa-os/portal-data/notifications/logistics";
-import { calculateMemberFees, updateMemberFees } from "@playa-os/portal-data/services/fee-calculator";
+import { calculateMemberFees } from "@playa-os/portal-data/services/fee-calculator";
 import { invalidate } from "@playa-os/portal-infra/cache";
+
+import { resolveRenderedEvent } from "@/lib/request-event-context";
 
 import {
   createShelter,
@@ -221,7 +250,7 @@ describe("createShelter", () => {
       .mockResolvedValueOnce(null) // existing shelter check
       .mockResolvedValueOnce({ name: "Test User" }); // profile lookup
 
-    const result = await createShelter(makeShelterFormData());
+    const result = await createShelter("event-1", makeShelterFormData());
 
     expect(result).toEqual({
       success: true,
@@ -229,25 +258,29 @@ describe("createShelter", () => {
     });
     expect(invalidate.memberShelter).toHaveBeenCalled();
     expect(notifyAdminsOfMemberChange).toHaveBeenCalled();
+    // The event the form was rendered for is reauthorized, never reread from the preference.
+    expect(resolveRenderedEvent).toHaveBeenCalledWith(expect.anything(), "event-1", "mutate_confirmed_own");
   });
 
-  it("returns error when user already has a shelter this year", async () => {
+  it("returns error when user already has a shelter for this event", async () => {
     mockFindFirst.mockResolvedValueOnce({ id: "existing-shelter" }); // existing shelter found
 
-    const result = await createShelter(makeShelterFormData());
+    const result = await createShelter("event-1", makeShelterFormData());
 
     expect(result).toEqual({
       success: false,
-      error: "You already have a shelter registered for this year",
+      error: "You already have a shelter registered for this event",
     });
   });
 
   it("calculates RV fees when creating an RV shelter with amperage", async () => {
     mockFindFirst
       .mockResolvedValueOnce(null) // no existing shelter
+      .mockResolvedValueOnce(null) // no conflicting event fee assignment
       .mockResolvedValueOnce({ name: "RV Owner" }); // profile
 
     const result = await createShelter(
+      "event-1",
       makeShelterFormData({
         shelter_type: "rv",
         rv_length_ft: "30",
@@ -259,8 +292,9 @@ describe("createShelter", () => {
       success: true,
       data: { shelterId: "shelter-1" },
     });
-    expect(calculateMemberFees).toHaveBeenCalledWith("user-123", "rv", 30, null, undefined, { orgId: "org-1" });
-    expect(updateMemberFees).toHaveBeenCalled();
+    expect(mockInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({ eventId: "event-1", userId: "user-123", feeTierId: "tier-1", feeType: "addon" }),
+    );
   });
 });
 
@@ -277,7 +311,7 @@ describe("shelter social actions (delegate to membership)", () => {
   });
 
   it("joinShelter delegates and invalidates", async () => {
-    const result = await joinShelter("shelter-1");
+    const result = await joinShelter("event-1", "shelter-1");
     expect(result).toEqual({ success: true, data: undefined });
     expect(mockJoinShelter).toHaveBeenCalledWith(expect.objectContaining({ shelterId: "shelter-1" }));
     expect(invalidate.memberShelter).toHaveBeenCalled();
@@ -285,16 +319,16 @@ describe("shelter social actions (delegate to membership)", () => {
 
   it("joinShelter surfaces a conflict", async () => {
     mockJoinShelter.mockResolvedValue({ ok: false, code: "conflict", error: "Shelter is at capacity" });
-    expect(await joinShelter("shelter-1")).toEqual({ success: false, error: "Shelter is at capacity" });
+    expect(await joinShelter("event-1", "shelter-1")).toEqual({ success: false, error: "Shelter is at capacity" });
   });
 
   it("joinShelter surfaces a not_found as '<noun> not found'", async () => {
     mockJoinShelter.mockResolvedValue({ ok: false, code: "not_found", error: "Shelter" });
-    expect(await joinShelter("shelter-1")).toEqual({ success: false, error: "Shelter not found" });
+    expect(await joinShelter("event-1", "shelter-1")).toEqual({ success: false, error: "Shelter not found" });
   });
 
   it("inviteToShelter delegates", async () => {
-    await inviteToShelter("shelter-1", "invitee-1");
+    await inviteToShelter("event-1", "shelter-1", "invitee-1");
     expect(mockInviteToShelter).toHaveBeenCalledWith(
       expect.objectContaining({ shelterId: "shelter-1", inviteeUserId: "invitee-1" }),
     );
@@ -306,34 +340,53 @@ describe("shelter social actions (delegate to membership)", () => {
       code: "forbidden",
       error: "Only the shelter owner can send invitations",
     });
-    expect(await inviteToShelter("shelter-1", "u2")).toEqual({
+    expect(await inviteToShelter("event-1", "shelter-1", "u2")).toEqual({
       success: false,
       error: "Only the shelter owner can send invitations",
     });
   });
 
   it("leaveShelter delegates", async () => {
-    const result = await leaveShelter("assign-1");
+    const result = await leaveShelter("event-1", "assign-1");
     expect(result).toEqual({ success: true, data: undefined });
     expect(mockLeaveShelter).toHaveBeenCalledWith(expect.objectContaining({ assignmentId: "assign-1" }));
   });
 
   it("leaveShelter surfaces an owner conflict", async () => {
     mockLeaveShelter.mockResolvedValue({ ok: false, code: "conflict", error: "Owners cannot leave their shelter" });
-    expect(await leaveShelter("assign-1")).toEqual({ success: false, error: "Owners cannot leave their shelter" });
+    expect(await leaveShelter("event-1", "assign-1")).toEqual({
+      success: false,
+      error: "Owners cannot leave their shelter",
+    });
   });
 
   it("respondToInvite delegates", async () => {
-    const result = await respondToInvite("assign-1", true);
+    const result = await respondToInvite("event-1", "assign-1", true);
     expect(result).toEqual({ success: true, data: undefined });
     expect(mockRespondToInvite).toHaveBeenCalledWith(
       expect.objectContaining({ assignmentId: "assign-1", accept: true }),
     );
   });
 
+  it("lets an unconfirmed member clean up: leave, decline and delete need only mutate_own", async () => {
+    await leaveShelter("event-1", "assign-1");
+    await respondToInvite("event-1", "assign-1", false);
+    mockFindFirst.mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", eventId: "event-1" });
+    await deleteShelter("event-1", "shelter-1");
+
+    const operations = vi.mocked(resolveRenderedEvent).mock.calls.map((call) => call[2]);
+    expect(operations).toEqual(["mutate_own", "mutate_own", "mutate_own"]);
+  });
+
+  it("still requires confirmed participation to accept an invitation", async () => {
+    vi.mocked(resolveRenderedEvent).mockClear();
+    await respondToInvite("event-1", "assign-1", true);
+    expect(resolveRenderedEvent).toHaveBeenCalledWith(expect.anything(), "event-1", "mutate_confirmed_own");
+  });
+
   it("respondToInvite surfaces a not-pending conflict", async () => {
     mockRespondToInvite.mockResolvedValue({ ok: false, code: "conflict", error: "This is not a pending invitation" });
-    expect(await respondToInvite("assign-1", true)).toEqual({
+    expect(await respondToInvite("event-1", "assign-1", true)).toEqual({
       success: false,
       error: "This is not a pending invitation",
     });
@@ -351,7 +404,7 @@ describe("updateShelter", () => {
       .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "tent" })
       .mockResolvedValueOnce({ name: "Test User" }); // profile
 
-    const result = await updateShelter("shelter-1", {
+    const result = await updateShelter("event-1", "shelter-1", {
       name: "Updated Tent",
       max_occupants: 3,
     });
@@ -368,7 +421,7 @@ describe("updateShelter", () => {
       shelterType: "tent",
     });
 
-    const result = await updateShelter("shelter-1", {
+    const result = await updateShelter("event-1", "shelter-1", {
       name: "Hacked",
     });
 
@@ -381,7 +434,7 @@ describe("updateShelter", () => {
   it("returns error when shelter not found", async () => {
     mockFindFirst.mockResolvedValueOnce(null);
 
-    const result = await updateShelter("shelter-1", {
+    const result = await updateShelter("event-1", "shelter-1", {
       name: "X",
     });
 
@@ -391,18 +444,34 @@ describe("updateShelter", () => {
     });
   });
 
+  it("edits an RV without touching the fee when the amperage is unchanged", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "rv", rvAmperage: 30 })
+      .mockResolvedValueOnce({ name: "RV Owner" }); // profile
+    const { dbAdmin } = await import("@playa-os/db/client");
+    vi.mocked(dbAdmin.query.feeTiers.findFirst).mockClear();
+
+    const result = await updateShelter("event-1", "shelter-1", { name: "Renamed", rv_amperage: 30, rv_length_ft: 35 });
+
+    expect(result).toEqual({ success: true, data: undefined });
+    // An unconfigured RV tier must not block a name edit.
+    expect(dbAdmin.query.feeTiers.findFirst).not.toHaveBeenCalled();
+    expect(mockInsertValues).not.toHaveBeenCalledWith(expect.objectContaining({ feeType: "addon" }));
+  });
+
   it("recalculates fees when updating RV amperage", async () => {
     mockFindFirst
       .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "rv" })
       .mockResolvedValueOnce({ name: "RV Owner" }); // profile
 
-    await updateShelter("shelter-1", {
+    await updateShelter("event-1", "shelter-1", {
       rv_amperage: 50,
       rv_length_ft: 35,
     });
 
-    expect(calculateMemberFees).toHaveBeenCalledWith("user-123", "rv", 50, null, undefined, { orgId: "org-1" });
-    expect(updateMemberFees).toHaveBeenCalled();
+    expect(mockInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({ eventId: "event-1", userId: "user-123", feeTierId: "tier-1", feeType: "addon" }),
+    );
   });
 });
 
@@ -426,7 +495,7 @@ describe("deleteShelter", () => {
       })
       .mockResolvedValueOnce({ name: "Test User" }); // profile
 
-    const result = await deleteShelter("shelter-1");
+    const result = await deleteShelter("event-1", "shelter-1");
 
     expect(result).toEqual({ success: true, data: undefined });
     expect(invalidate.memberShelter).toHaveBeenCalled();
@@ -441,7 +510,7 @@ describe("deleteShelter", () => {
   it("returns error when shelter not found", async () => {
     mockFindFirst.mockResolvedValueOnce(null);
 
-    const result = await deleteShelter("shelter-1");
+    const result = await deleteShelter("event-1", "shelter-1");
 
     expect(result).toEqual({
       success: false,
@@ -458,7 +527,7 @@ describe("deleteShelter", () => {
       name: "Not Mine",
     });
 
-    const result = await deleteShelter("shelter-1");
+    const result = await deleteShelter("event-1", "shelter-1");
 
     expect(result).toEqual({
       success: false,
@@ -477,7 +546,7 @@ describe("deleteShelter", () => {
       })
       .mockResolvedValueOnce({ name: "RV Owner" }); // profile
 
-    const result = await deleteShelter("shelter-1");
+    const result = await deleteShelter("event-1", "shelter-1");
 
     expect(result).toEqual({ success: true, data: undefined });
     // delete was called (for fee cleanup + shelter)
@@ -501,7 +570,7 @@ describe("createShelter — additional branches", () => {
     mockFindFirst.mockResolvedValueOnce(null); // no existing shelter
     mockInsertReturning.mockResolvedValue([]); // insert returns empty
 
-    const result = await createShelter(makeShelterFormData());
+    const result = await createShelter("event-1", makeShelterFormData());
 
     expect(result).toEqual({
       success: false,
@@ -515,6 +584,7 @@ describe("createShelter — additional branches", () => {
       .mockResolvedValueOnce({ name: "User" }); // profile
 
     const result = await createShelter(
+      "event-1",
       makeShelterFormData({
         shelter_type: "tent",
         shelter_length_ft: "10",
@@ -533,7 +603,7 @@ describe("createShelter — additional branches", () => {
       .mockResolvedValueOnce(null) // no existing shelter
       .mockResolvedValueOnce({ name: "User" }); // profile
 
-    const result = await createShelter(makeShelterFormData({ shelter_type: "other" }));
+    const result = await createShelter("event-1", makeShelterFormData({ shelter_type: "other" }));
 
     expect(result).toEqual({ success: true, data: { shelterId: "shelter-1" } });
   });
@@ -544,6 +614,7 @@ describe("createShelter — additional branches", () => {
       .mockResolvedValueOnce({ name: "RV Owner" }); // profile
 
     const result = await createShelter(
+      "event-1",
       makeShelterFormData({
         shelter_type: "rv",
         rv_length_ft: "30",
@@ -558,9 +629,11 @@ describe("createShelter — additional branches", () => {
   it("creates trailer shelter with amperage — calculates fees", async () => {
     mockFindFirst
       .mockResolvedValueOnce(null) // no existing shelter
+      .mockResolvedValueOnce(null) // no conflicting event fee assignment
       .mockResolvedValueOnce({ name: "Trailer Owner" }); // profile
 
     const result = await createShelter(
+      "event-1",
       makeShelterFormData({
         shelter_type: "trailer",
         rv_length_ft: "25",
@@ -569,8 +642,9 @@ describe("createShelter — additional branches", () => {
     );
 
     expect(result).toEqual({ success: true, data: { shelterId: "shelter-1" } });
-    expect(calculateMemberFees).toHaveBeenCalledWith("user-123", "trailer", 50, null, undefined, { orgId: "org-1" });
-    expect(updateMemberFees).toHaveBeenCalled();
+    expect(mockInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({ eventId: "event-1", userId: "user-123", feeTierId: "tier-1", feeType: "addon" }),
+    );
   });
 
   it("uses 'A member' when profile has no name", async () => {
@@ -578,7 +652,7 @@ describe("createShelter — additional branches", () => {
       .mockResolvedValueOnce(null) // no existing shelter
       .mockResolvedValueOnce({ name: null }); // profile with no name
 
-    await createShelter(makeShelterFormData());
+    await createShelter("event-1", makeShelterFormData());
 
     expect(notifyAdminsOfMemberChange).toHaveBeenCalledWith(expect.objectContaining({ memberName: "A member" }));
   });
@@ -588,7 +662,7 @@ describe("createShelter — additional branches", () => {
       .mockResolvedValueOnce(null) // no existing shelter
       .mockResolvedValueOnce(null); // no profile found
 
-    await createShelter(makeShelterFormData());
+    await createShelter("event-1", makeShelterFormData());
 
     expect(notifyAdminsOfMemberChange).toHaveBeenCalledWith(expect.objectContaining({ memberName: "A member" }));
   });
@@ -599,6 +673,7 @@ describe("createShelter — additional branches", () => {
       .mockResolvedValueOnce({ name: "User" }); // profile
 
     const result = await createShelter(
+      "event-1",
       makeShelterFormData({
         shelter_type: "other",
         shelter_description: "Custom structure",
@@ -612,6 +687,7 @@ describe("createShelter — additional branches", () => {
     mockFindFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ name: "User" });
 
     const result = await createShelter(
+      "event-1",
       makeShelterFormData({
         needs_power: "true",
         needs_pumping: "true",
@@ -624,7 +700,7 @@ describe("createShelter — additional branches", () => {
   it("parses max_occupants as 1 when value is not a number", async () => {
     mockFindFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ name: "User" });
 
-    const result = await createShelter(makeShelterFormData({ max_occupants: "invalid" }));
+    const result = await createShelter("event-1", makeShelterFormData({ max_occupants: "invalid" }));
 
     expect(result).toEqual({ success: true, data: { shelterId: "shelter-1" } });
   });
@@ -637,12 +713,12 @@ describe("shelter social actions — failure branches", () => {
 
   it("joinShelter surfaces an internal failure", async () => {
     mockJoinShelter.mockResolvedValue({ ok: false, code: "internal", error: "Failed to join shelter" });
-    expect(await joinShelter("s1")).toEqual({ success: false, error: "Failed to join shelter" });
+    expect(await joinShelter("event-1", "s1")).toEqual({ success: false, error: "Failed to join shelter" });
   });
 
   it("inviteToShelter surfaces a not_found member", async () => {
     mockInviteToShelter.mockResolvedValue({ ok: false, code: "not_found", error: "Member" });
-    expect(await inviteToShelter("s1", "u2")).toEqual({ success: false, error: "Member not found" });
+    expect(await inviteToShelter("event-1", "s1", "u2")).toEqual({ success: false, error: "Member not found" });
   });
 });
 
@@ -657,7 +733,7 @@ describe("updateShelter — additional branches", () => {
       .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "shiftpod" })
       .mockResolvedValueOnce({ name: "User" }); // profile
 
-    const result = await updateShelter("shelter-1", {
+    const result = await updateShelter("event-1", "shelter-1", {
       shelter_length_ft: 10,
       shelter_width_ft: 8,
       shelter_height_ft: 6,
@@ -671,7 +747,7 @@ describe("updateShelter — additional branches", () => {
       .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "tent" })
       .mockResolvedValueOnce({ name: "User" }); // profile
 
-    const result = await updateShelter("shelter-1", {
+    const result = await updateShelter("event-1", "shelter-1", {
       shelter_length_ft: null,
       shelter_width_ft: null,
       shelter_height_ft: null,
@@ -685,7 +761,7 @@ describe("updateShelter — additional branches", () => {
       .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "car" })
       .mockResolvedValueOnce({ name: "User" }); // profile
 
-    const result = await updateShelter("shelter-1", {
+    const result = await updateShelter("event-1", "shelter-1", {
       needs_power: true,
       needs_pumping: true,
     });
@@ -698,7 +774,7 @@ describe("updateShelter — additional branches", () => {
       .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "truck" })
       .mockResolvedValueOnce({ name: "User" }); // profile
 
-    const result = await updateShelter("shelter-1", {
+    const result = await updateShelter("event-1", "shelter-1", {
       needs_power: false,
       needs_pumping: false,
     });
@@ -711,7 +787,7 @@ describe("updateShelter — additional branches", () => {
       .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "van" })
       .mockResolvedValueOnce({ name: "User" }); // profile
 
-    const result = await updateShelter("shelter-1", {});
+    const result = await updateShelter("event-1", "shelter-1", {});
 
     expect(result).toEqual({ success: true, data: undefined });
   });
@@ -721,7 +797,7 @@ describe("updateShelter — additional branches", () => {
       .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "other" })
       .mockResolvedValueOnce({ name: "User" }); // profile
 
-    const result = await updateShelter("shelter-1", {
+    const result = await updateShelter("event-1", "shelter-1", {
       shelter_description: "A yurt",
     });
 
@@ -733,7 +809,7 @@ describe("updateShelter — additional branches", () => {
       .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "other" })
       .mockResolvedValueOnce({ name: "User" }); // profile
 
-    const result = await updateShelter("shelter-1", {
+    const result = await updateShelter("event-1", "shelter-1", {
       shelter_description: null,
     });
 
@@ -745,7 +821,7 @@ describe("updateShelter — additional branches", () => {
       .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "tent" })
       .mockResolvedValueOnce({ name: "User" }); // profile
 
-    const result = await updateShelter("shelter-1", {
+    const result = await updateShelter("event-1", "shelter-1", {
       rv_amperage: 30,
       rv_length_ft: 25,
     });
@@ -759,7 +835,7 @@ describe("updateShelter — additional branches", () => {
       .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "rv" })
       .mockResolvedValueOnce({ name: "User" }); // profile
 
-    const result = await updateShelter("shelter-1", {
+    const result = await updateShelter("event-1", "shelter-1", {
       rv_length_ft: 30,
       rv_amperage: null,
     });
@@ -773,12 +849,14 @@ describe("updateShelter — additional branches", () => {
       .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "trailer" })
       .mockResolvedValueOnce({ name: "User" }); // profile
 
-    const result = await updateShelter("shelter-1", {
+    const result = await updateShelter("event-1", "shelter-1", {
       rv_amperage: 50,
     });
 
     expect(result).toEqual({ success: true, data: undefined });
-    expect(calculateMemberFees).toHaveBeenCalledWith("user-123", "rv", 50, null, undefined, { orgId: "org-1" });
+    expect(mockInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({ eventId: "event-1", userId: "user-123", feeTierId: "tier-1", feeType: "addon" }),
+    );
   });
 
   it("defaults name to null when falsy", async () => {
@@ -786,7 +864,7 @@ describe("updateShelter — additional branches", () => {
       .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "tent" })
       .mockResolvedValueOnce({ name: "User" }); // profile
 
-    const result = await updateShelter("shelter-1", {
+    const result = await updateShelter("event-1", "shelter-1", {
       name: "",
     });
 
@@ -798,7 +876,7 @@ describe("updateShelter — additional branches", () => {
       .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "tent" })
       .mockResolvedValueOnce({ name: "User" }); // profile
 
-    const result = await updateShelter("shelter-1", {
+    const result = await updateShelter("event-1", "shelter-1", {
       max_occupants: 0,
     });
 
@@ -810,7 +888,7 @@ describe("updateShelter — additional branches", () => {
       .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "tent" })
       .mockResolvedValueOnce({ name: null }); // profile with no name
 
-    await updateShelter("shelter-1", { name: "Updated" });
+    await updateShelter("event-1", "shelter-1", { name: "Updated" });
 
     expect(notifyAdminsOfMemberChange).toHaveBeenCalledWith(expect.objectContaining({ memberName: "A member" }));
   });
@@ -820,7 +898,7 @@ describe("updateShelter — additional branches", () => {
       .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "tent" })
       .mockResolvedValueOnce(null); // no profile found
 
-    await updateShelter("shelter-1", { name: "Updated" });
+    await updateShelter("event-1", "shelter-1", { name: "Updated" });
 
     expect(notifyAdminsOfMemberChange).toHaveBeenCalledWith(expect.objectContaining({ memberName: "A member" }));
   });
@@ -830,7 +908,7 @@ describe("updateShelter — additional branches", () => {
       .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "rv" })
       .mockResolvedValueOnce({ name: "User" }); // profile
 
-    const result = await updateShelter("shelter-1", {
+    const result = await updateShelter("event-1", "shelter-1", {
       shelter_length_ft: 10,
     });
 
@@ -842,7 +920,7 @@ describe("updateShelter — additional branches", () => {
       .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "hexayurt" })
       .mockResolvedValueOnce({ name: "User" }); // profile
 
-    const result = await updateShelter("shelter-1", {
+    const result = await updateShelter("event-1", "shelter-1", {
       needs_power: true,
     });
 
@@ -854,7 +932,7 @@ describe("updateShelter — additional branches", () => {
       .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "tent" })
       .mockResolvedValueOnce({ name: "User" }); // profile
 
-    const result = await updateShelter("shelter-1", {
+    const result = await updateShelter("event-1", "shelter-1", {
       shelter_description: "something",
     });
 
@@ -866,7 +944,7 @@ describe("updateShelter — additional branches", () => {
       .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "car" })
       .mockResolvedValueOnce({ name: "User" }); // profile
 
-    const result = await updateShelter("shelter-1", {
+    const result = await updateShelter("event-1", "shelter-1", {
       name: "My Car",
     });
 
@@ -878,7 +956,7 @@ describe("updateShelter — additional branches", () => {
       .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "other" })
       .mockResolvedValueOnce({ name: "User" }); // profile
 
-    const result = await updateShelter("shelter-1", { name: "Custom" });
+    const result = await updateShelter("event-1", "shelter-1", { name: "Custom" });
 
     expect(result).toEqual({ success: true, data: undefined });
   });
@@ -901,7 +979,7 @@ describe("deleteShelter — additional branches", () => {
       })
       .mockResolvedValueOnce({ name: "User" }); // profile
 
-    const result = await deleteShelter("shelter-1");
+    const result = await deleteShelter("event-1", "shelter-1");
 
     expect(result).toEqual({ success: true, data: undefined });
     // Two delete calls: fee cleanup + shelter deletion
@@ -919,7 +997,7 @@ describe("deleteShelter — additional branches", () => {
       })
       .mockResolvedValueOnce({ name: "User" }); // profile
 
-    const result = await deleteShelter("shelter-1");
+    const result = await deleteShelter("event-1", "shelter-1");
 
     expect(result).toEqual({ success: true, data: undefined });
     // Only one delete call: shelter deletion (no fee cleanup)
@@ -937,7 +1015,7 @@ describe("deleteShelter — additional branches", () => {
       })
       .mockResolvedValueOnce({ name: null }); // no name
 
-    await deleteShelter("shelter-1");
+    await deleteShelter("event-1", "shelter-1");
 
     expect(notifyAdminsOfMemberChange).toHaveBeenCalledWith(expect.objectContaining({ memberName: "A member" }));
   });
@@ -953,7 +1031,7 @@ describe("deleteShelter — additional branches", () => {
       })
       .mockResolvedValueOnce(null); // no profile
 
-    await deleteShelter("shelter-1");
+    await deleteShelter("event-1", "shelter-1");
 
     expect(notifyAdminsOfMemberChange).toHaveBeenCalledWith(expect.objectContaining({ memberName: "A member" }));
   });
@@ -969,7 +1047,7 @@ describe("deleteShelter — additional branches", () => {
       })
       .mockResolvedValueOnce({ name: "User" }); // profile
 
-    await deleteShelter("shelter-1");
+    await deleteShelter("event-1", "shelter-1");
 
     expect(notifyAdminsOfMemberChange).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -989,7 +1067,7 @@ describe("deleteShelter — additional branches", () => {
       })
       .mockResolvedValueOnce({ name: "User" }); // profile
 
-    await deleteShelter("shelter-1");
+    await deleteShelter("event-1", "shelter-1");
 
     expect(notifyAdminsOfMemberChange).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1028,7 +1106,7 @@ describe("getShelterInviteCandidates", () => {
         })),
       } as never);
 
-    const result = await getShelterInviteCandidates("shelter-1");
+    const result = await getShelterInviteCandidates("event-1", "shelter-1");
 
     expect(result).toEqual([{ id: "cand-1", firstName: "Cam", lastName: "Didate", email: "cam@example.com" }]);
   });
@@ -1036,7 +1114,7 @@ describe("getShelterInviteCandidates", () => {
   it("returns an empty array when the shelter isn't found for this org", async () => {
     mockFindFirst.mockResolvedValueOnce(null);
 
-    const result = await getShelterInviteCandidates("shelter-x");
+    const result = await getShelterInviteCandidates("event-1", "shelter-x");
 
     expect(result).toEqual([]);
   });
@@ -1045,7 +1123,7 @@ describe("getShelterInviteCandidates", () => {
     const { dbAdmin } = await import("@playa-os/db/client");
     mockFindFirst.mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "someone-else" });
 
-    const result = await getShelterInviteCandidates("shelter-1");
+    const result = await getShelterInviteCandidates("event-1", "shelter-1");
 
     expect(result).toEqual([]);
     expect(dbAdmin.select).not.toHaveBeenCalled();
@@ -1063,7 +1141,7 @@ describe("getShelterInviteCandidates", () => {
         from: vi.fn(() => ({ where: vi.fn().mockResolvedValue([{ userId: "owner-1" }]) })),
       } as never);
 
-    const result = await getShelterInviteCandidates("shelter-1");
+    const result = await getShelterInviteCandidates("event-1", "shelter-1");
 
     expect(result).toEqual([]);
   });
