@@ -17,7 +17,7 @@ vi.mock("@playa-os/portal-auth/context", () => ({
 }));
 
 import { feeTiers } from "@playa-os/db/schema";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 
 import { getDuesTiers } from "./dues-tiers";
 
@@ -95,7 +95,18 @@ describe("getDuesTiers", () => {
     // the isActive=true filter, otherwise the admin toggle has no member-side effect.
     const callArgs = mockFindMany.mock.calls[0]?.[0] as { where: unknown } | undefined;
     expect(callArgs?.where).toEqual(
-      and(eq(feeTiers.year, 2026), eq(feeTiers.isActive, true), eq(feeTiers.orgId, "org-1")),
+      and(isNull(feeTiers.eventId), eq(feeTiers.year, 2026), eq(feeTiers.isActive, true), eq(feeTiers.orgId, "org-1")),
+    );
+  });
+
+  it("scopes to the event instead of the year when an eventId is given", async () => {
+    mockFindMany.mockResolvedValueOnce([]);
+
+    await getDuesTiers(2026, "org-1", "event-1");
+
+    const callArgs = mockFindMany.mock.calls[0]?.[0] as { where: unknown } | undefined;
+    expect(callArgs?.where).toEqual(
+      and(eq(feeTiers.eventId, "event-1"), eq(feeTiers.isActive, true), eq(feeTiers.orgId, "org-1")),
     );
   });
 });

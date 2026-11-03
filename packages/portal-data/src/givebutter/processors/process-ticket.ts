@@ -18,12 +18,18 @@
  */
 
 import type { dbAdmin as DbType } from "@playa-os/db/client";
-import { duesPayments, memberDuesStatus, payments, profiles } from "@playa-os/db/schema";
+import { duesPayments, payments, profiles } from "@playa-os/db/schema";
 import { and, eq, isNull } from "drizzle-orm";
 
 import { matchByEmail } from "../../members/email-match";
 import { linkInboxRefundsToPayment } from "../../payments/refund-inbox";
-import { categorizeLineItem, determineDuesType, resolveTierDues } from "./dues-helpers";
+import {
+  categorizeLineItem,
+  determineDuesType,
+  resolveGivebutterCampaignAttribution,
+  resolveTierDues,
+} from "./dues-helpers";
+import { activateAttendeeIfDuesCovered } from "./ticket-activation";
 import { lockGivebutterTransaction, lockPaymentRow } from "./transaction-lock";
 
 /**
@@ -135,7 +141,7 @@ export async function processGivebutterTicket(
       const findPayment = () =>
         tx.query.payments.findFirst({
           where: (p, ops) => ops.eq(p.givebutterTransactionId, payload.data.transaction_id),
-          columns: { id: true, orgId: true },
+          columns: { id: true, orgId: true, givebutterCampaignId: true },
         });
 
       let payment = await findPayment();
@@ -153,7 +159,7 @@ export async function processGivebutterTicket(
             paymentDate: payload.data.created_at,
           })
           .onConflictDoNothing({ target: payments.givebutterTransactionId })
-          .returning({ id: payments.id, orgId: payments.orgId });
+          .returning({ id: payments.id, orgId: payments.orgId, givebutterCampaignId: payments.givebutterCampaignId });
 
         // A concurrent ticket/transaction insert won the global-unique race — re-read it.
         payment = inserted[0] ?? (await findPayment());
@@ -181,12 +187,26 @@ export async function processGivebutterTicket(
       }
       const paymentRefunded = locked.paymentStatus === "refunded";
 
+      // ticket.created carries no campaign id; the campaign arrives with transaction.succeeded.
+      // When the ticket wins the race the payment is still pending with no campaign identity,
+      // so the line stays unresolved: no tier, no year, no activation from unrelated dues.
+      // transaction.succeeded re-attributes it by payment + description once settled. A settled
+      // payment without a campaign is a genuine no-campaign transaction and stays legacy annual.
+      const awaitingCampaign = !payment.givebutterCampaignId && locked.paymentStatus === "pending";
+      const campaignAttribution = awaitingCampaign
+        ? { eventId: null, unresolved: true }
+        : await resolveGivebutterCampaignAttribution(tx, payment.givebutterCampaignId, orgId);
+      const eventId = campaignAttribution.eventId;
+
       // 3. Record the dues line. Derive the year from the ticket timestamp, not the
       //    server clock — a delayed or retried webhook must write the correct dues-year.
       const category = categorizeLineItem(payload.data.title);
       const rawDuesType = determineDuesType(payload.data.title);
       const year = new Date(payload.data.created_at).getUTCFullYear();
-      const { duesType, feeTierId } = await resolveTierDues(tx, rawDuesType, year, orgId);
+      const { duesType, feeTierId } = campaignAttribution.unresolved
+        ? { duesType: rawDuesType, feeTierId: null }
+        : await resolveTierDues(tx, rawDuesType, year, orgId, eventId);
+      const duesYear = eventId || campaignAttribution.unresolved ? null : year;
 
       const [existingByTicket] = await tx
         .select({ id: duesPayments.id })
@@ -197,7 +217,12 @@ export async function processGivebutterTicket(
         // Already recorded by ticket id — refresh the attendee in case it was a placeholder.
         await tx
           .update(duesPayments)
-          .set({ userId: attendee.id })
+          .set({
+            userId: attendee.id,
+            eventId,
+            feeTierId: feeTierId ?? null,
+            year: duesYear,
+          })
           .where(and(eq(duesPayments.id, existingByTicket.id), eq(duesPayments.orgId, orgId)));
       } else {
         // Atomically claim an UNLINKED placeholder (same payment + description, no ticket
@@ -206,7 +231,14 @@ export async function processGivebutterTicket(
         // the second matches zero rows and falls through to insert.
         const claimed = await tx
           .update(duesPayments)
-          .set({ userId: attendee.id, givebutterTicketId: payload.data.id, quantity: 1 })
+          .set({
+            userId: attendee.id,
+            givebutterTicketId: payload.data.id,
+            quantity: 1,
+            eventId,
+            feeTierId: feeTierId ?? null,
+            year: duesYear,
+          })
           .where(
             and(
               eq(duesPayments.paymentId, payment.id),
@@ -227,6 +259,7 @@ export async function processGivebutterTicket(
             .values({
               orgId,
               paymentId: payment.id,
+              eventId,
               userId: attendee.id,
               description: payload.data.title,
               itemType: "ticket",
@@ -238,38 +271,19 @@ export async function processGivebutterTicket(
               givebutterTicketId: payload.data.id,
               duesType,
               feeTierId: feeTierId ?? undefined,
-              year,
+              year: duesYear,
               refunded: paymentRefunded,
             })
             .onConflictDoNothing({ target: duesPayments.givebutterTicketId });
         }
       }
 
-      // 4. Auto-activate the attendee once base dues are covered. The view only reports
-      //    hasPaidBaseDues from succeeded payments, so this fires only when a prior
-      //    succeeded payment already covers base dues.
-      const [duesStatus] = await tx
-        .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
-        .from(memberDuesStatus)
-        .where(
-          and(
-            eq(memberDuesStatus.userId, attendee.id),
-            eq(memberDuesStatus.orgId, orgId),
-            eq(memberDuesStatus.year, year),
-          ),
-        );
-
-      // Only an approved applicant can be auto-activated (PLA-1068) — matches the guard in
-      // admin/payments/actions.ts. A prior `!== "active"` check activated ANY non-active
-      // status, including a still-pending applicant who happened to pay before approval.
-      if (attendee.status === "approved" && duesStatus?.hasPaidBaseDues === true) {
-        // Activate the profile only. We deliberately do NOT assert application↔profile sync
-        // here: this is a dues side-effect, and a postcondition throw would roll back the
-        // whole transaction — including the dues line just recorded (Cursor review on #1032).
-        await tx
-          .update(profiles)
-          .set({ status: "active", role: "member" })
-          .where(and(eq(profiles.id, attendee.id), eq(profiles.orgId, orgId)));
+      // 4. Auto-activate the attendee once base dues are covered (ticket-activation.ts).
+      //    Event tickets read the event's dues status; annual tickets keep the annual view.
+      //    An unresolved campaign line belongs to no dues scope, so it never activates anyone;
+      //    transaction.succeeded re-checks this attendee once it attributes the payment.
+      if (!campaignAttribution.unresolved) {
+        await activateAttendeeIfDuesCovered(tx, { orgId, eventId, year }, attendee, payment.id);
       }
 
       return { success: true, userId: attendee.id, category };

@@ -93,6 +93,14 @@ annual compatibility surfaces until their consumers are cut over. The event
 view is a server-side finance read and grants no `anon` or `authenticated`
 SELECT access.
 
+Event dues selection belongs to the `(org, event, profile)` participation, not
+the organization-wide `profiles.selected_dues_tier` field. Event checkout,
+widgets, payment lines, and status use the explicitly authorized event. A
+Givebutter transaction remains organization-wide and may contain lines for
+multiple events; campaign/item mappings attribute those lines. Missing or
+ambiguous mappings are reconciled without guessing from year or attendance.
+See [event-scoped dues decision](../decisions/066-event-scoped-dues-selection.md).
+
 
 Application, payment configuration, webhook and database failures remain visible to operators. Third-party issue triage preserves escalation detection and does not weaken application error reporting.
 
