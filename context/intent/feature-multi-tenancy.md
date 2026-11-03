@@ -59,6 +59,7 @@ pending cleanup rejects stale sessions and remains retryable outside the camp po
 
 ## Related
 
+- [Decision: Consistent member-name search](../decisions/063-consistent-member-name-search.md)
 - [Planned event operations](feature-event-operations.md) — approved target; existing annual behavior remains until migration and cutover
 
 - [Anti-pattern: Unhandled driver type discovery](../knowledge/anti-patterns/unhandled-driver-type-discovery.md)

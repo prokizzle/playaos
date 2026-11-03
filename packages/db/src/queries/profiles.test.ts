@@ -36,6 +36,7 @@ vi.mock("../client", () => ({
 }));
 
 import {
+  countProfiles,
   countProfilesByRoleAndStatus,
   directoryDisplayName,
   getDirectoryMemberDetail,
@@ -80,6 +81,26 @@ describe("profile queries", () => {
     mockSelect.mockReturnValue({ from: (...a: unknown[]) => mockFrom(...a) });
   });
 
+  it("uses exactly the same trimmed name/email predicate for list and count", async () => {
+    mockFindMany.mockResolvedValue([]);
+    await listProfiles("org-1", { search: "  José%_  ", role: "member" });
+    const listed = rendered(mockFindMany.mock.calls[0][0].where);
+    mockWhere.mockResolvedValueOnce([{ count: 2 }]);
+    expect(await countProfiles("org-1", { search: "  José%_  ", role: "member" })).toBe(2);
+    expect(rendered(mockWhere.mock.calls[0][0])).toEqual(listed);
+    expect(listed.sql).toContain("public.word_similarity");
+    expect(listed.sql).toContain('"profiles"."email" ilike');
+    expect(listed.params).toEqual(["org-1", "member", "José%_", "José%_", "%José\\%\\_%"]);
+  });
+
+  it("omits blank name search in list and keeps the tenant predicate", async () => {
+    mockFindMany.mockResolvedValue([]);
+    await listProfiles("org-1", { search: "  " });
+    const query = rendered(mockFindMany.mock.calls[0][0].where);
+    expect(query.params).toEqual(["org-1"]);
+    expect(query.sql).not.toContain("word_similarity");
+  });
+
   it("directory predicates use literal name/playa-name/city search and scoped membership", async () => {
     mockFindMany.mockResolvedValue([]);
     await listProfiles("org-1", {
@@ -95,6 +116,7 @@ describe("profile queries", () => {
     const where = rendered(query.where);
     expect(where.sql).toContain('"profiles"."org_id"');
     expect(where.sql).toContain('"profiles"."playa_name"');
+    expect(where.sql).toContain("public.word_similarity");
     expect(where.sql).not.toContain('"profiles"."email"');
     expect(where.sql).toContain('"profiles"."is_test_account"');
     expect(where.params).toEqual(
@@ -193,6 +215,7 @@ describe("listDirectoryProfiles", () => {
   beforeEach(() => {
     // This describe is outside "profile queries", so reset the leaf mocks it
     // asserts call counts on between its own tests.
+    mockWhere.mockClear();
     mockCampYearFindFirst.mockReset();
     mockOrderBy.mockReset();
     mockInnerJoin.mockReset();
@@ -223,6 +246,11 @@ describe("listDirectoryProfiles", () => {
     mockCampYearFindFirst.mockResolvedValue({ year: 2026 });
     mockOrderBy.mockResolvedValueOnce([{ id: "p1", name: "Ada" }]).mockResolvedValueOnce([]);
     const rows = await listDirectoryProfiles("org-1", { search: "ada" });
+    const predicate = rendered(mockWhere.mock.calls[0][0]);
+    expect(predicate.sql).toContain("public.word_similarity");
+    expect(predicate.sql).not.toContain('"profiles"."email"');
+    expect(predicate.sql).not.toContain('"profiles"."playa_name"');
+    expect(predicate.params).toContain("ada");
     expect(rows).toEqual([{ id: "p1", name: "Ada", adminTitle: null }]);
     expect(mockWhere).toHaveBeenCalled();
     // Active-year lookup now always runs — the admin-teams label join needs it

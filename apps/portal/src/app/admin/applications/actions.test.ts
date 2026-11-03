@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+// Load the real pure predicate without initializing unrelated query modules against this legacy schema mock.
+vi.mock("@playa-os/db/queries", () => import("../../../../../../packages/db/src/queries/member-name-search"));
+
 vi.mock("@playa-os/portal-data/email/reply-routing", () => ({
   getOrgApplicationReplyAddress: vi.fn().mockResolvedValue(null),
 }));
