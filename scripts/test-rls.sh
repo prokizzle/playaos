@@ -66,6 +66,7 @@ export REQUIRE_EVENT_DAILY_HEADCOUNT_TESTS=1
 export REQUIRE_EVENT_LOGISTICS_REPORT_TESTS=1
 export REQUIRE_EVENT_LIABILITY_ALERT_TESTS=1
 export REQUIRE_EVENT_TASK_REPORT_TESTS=1
+export REQUIRE_EVENT_ANNUAL_REPORT_TESTS=1
 
 if ! docker info >/dev/null 2>&1; then
   red "Docker is not running — the local Supabase stack needs it."
@@ -115,6 +116,7 @@ pnpm --filter @playa-os/db exec vitest run \
   src/__tests__/event-logistics-reports.integration.test.ts \
   src/__tests__/event-liability-alerts.integration.test.ts \
   src/__tests__/event-task-reports.integration.test.ts \
+  src/__tests__/event-annual-reports.integration.test.ts \
   src/__tests__/event-finances-backfill.integration.test.ts \
   src/__tests__/event-requirements.integration.test.ts \
   src/apply-ses-event-retries.integration.test.ts \
