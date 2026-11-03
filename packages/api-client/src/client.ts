@@ -102,6 +102,7 @@ import type {
   EmailRetryListResponse,
   EmailSegmentKey,
   EmailTemplate,
+  EventScopeParams,
   GetAvailabilityResponse,
   GoogleCalendar,
   ImportantDate,
@@ -1253,14 +1254,14 @@ export class PlayaOSClient {
   };
 
   readonly scholarships = {
-    adminPage: (params?: { year?: number }, opts?: { signal?: AbortSignal }): Promise<AdminScholarshipsPage> =>
+    adminPage: (params?: EventScopeParams, opts?: { signal?: AbortSignal }): Promise<AdminScholarshipsPage> =>
       request(buildUrl(this.baseUrl, "/scholarships/admin-page", params), this.auth, opts?.signal),
     refresh: (
       id: string,
       opts?: { signal?: AbortSignal },
     ): Promise<{ givebutterActive: boolean; givebutterUsed: number }> =>
       post(buildUrl(this.baseUrl, `/scholarships/${encodeURIComponent(id)}/refresh`), this.auth, {}, opts?.signal),
-    stats: (params?: { year?: number }, opts?: { signal?: AbortSignal }): Promise<ScholarshipStats> =>
+    stats: (params?: EventScopeParams, opts?: { signal?: AbortSignal }): Promise<ScholarshipStats> =>
       request(buildUrl(this.baseUrl, "/scholarships/stats", params), this.auth, opts?.signal),
     /** Create a scholarship (code + Givebutter sync). Admin-only (PLA-1266). */
     create: (payload: CreateScholarshipInput, opts?: { signal?: AbortSignal }): Promise<Scholarship> =>
@@ -2017,20 +2018,20 @@ export class PlayaOSClient {
       request(buildUrl(this.baseUrl, "/onboarding/checklist", params), this.auth, opts?.signal),
     /** Per-member checklist completion; non-admins are pinned to themselves. */
     progress: (
-      params?: { userId?: string; year?: number } & PaginationParams,
+      params?: { userId?: string } & EventScopeParams & PaginationParams,
       opts?: { signal?: AbortSignal },
     ): Promise<Paginated<OnboardingProgress>> =>
       request(buildUrl(this.baseUrl, "/onboarding/progress", params), this.auth, opts?.signal),
     /** The acting member's own custom checklist items for a year (PLA-1340). */
     customItems: (
-      params?: { userId?: string; year?: number } & PaginationParams,
+      params?: { userId?: string } & EventScopeParams & PaginationParams,
       opts?: { signal?: AbortSignal },
     ): Promise<Paginated<MemberCustomChecklistItem>> =>
       request(buildUrl(this.baseUrl, "/onboarding/custom-items", params), this.auth, opts?.signal),
     /** Tick a checklist item for the acting member (PLA-1259). */
     setProgress: (
       itemId: string,
-      payload: { completed: boolean; year?: number },
+      payload: { completed: boolean } & EventScopeParams,
       opts?: { signal?: AbortSignal },
     ): Promise<OnboardingProgress> =>
       sendV1(

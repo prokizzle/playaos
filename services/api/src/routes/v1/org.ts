@@ -1,5 +1,5 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { getOrgConfig } from "@playa-os/db";
+import { getOrgConfig, listEvents } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { updateOrg } from "@playa-os/portal-data/org/admin";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
@@ -8,6 +8,7 @@ import { ApiError, NotFoundError } from "../../lib/errors";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
+import { OrgEventSchema, toOrgEvents } from "./org-presenter";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
 const OrgSchema = z
@@ -23,8 +24,13 @@ const OrgSchema = z
     logoUrl: z.string().nullable(),
     tagline: z.string().nullable(),
     description: z.string().nullable(),
-    activeCampYear: z.number().int(),
+    activeCampYear: z.number().int().openapi({
+      deprecated: true,
+      description:
+        "Display and legacy use only: the configured active camp year, else the current calendar year. Not an event scope (ADR-132); send eventId or an explicit year.",
+    }),
     configuredActiveCampYear: z.number().int().nullable(),
+    events: z.array(OrgEventSchema).openapi({ description: "The organization's events, ordered by start date" }),
   })
   .openapi("Org");
 
@@ -89,7 +95,7 @@ orgRouter.openapi(getRoute, async (c) => {
   if (!org) {
     return c.json({ error: "Organization not found", code: "NOT_FOUND" }, 404);
   }
-  const activeYear = await getActiveYear(orgId);
+  const [activeYear, orgEvents] = await Promise.all([getActiveYear(orgId), listEvents(orgId)]);
   return c.json(
     {
       id: org.id,
@@ -105,6 +111,7 @@ orgRouter.openapi(getRoute, async (c) => {
       description: org.description,
       activeCampYear: activeYear?.year ?? new Date().getFullYear(),
       configuredActiveCampYear: activeYear?.year ?? null,
+      events: toOrgEvents(orgEvents),
     },
     200,
   );
