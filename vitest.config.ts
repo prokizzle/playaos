@@ -108,6 +108,20 @@ export default defineConfig({
     globals: true,
     testTimeout: 10000,
     setupFiles: ["./src/test/setup.ts"],
+    // `vitest run --changed <ref>` (PR CI) runs only tests whose import graph reaches a changed
+    // file. A change to any of these files can alter every test, so it forces the full suite.
+    // Setting this option replaces Vitest's defaults, so package.json and configs are restated.
+    // Plain globs on purpose: picomatch never matches a `*/**` tail against a file, so Vitest's
+    // own default `**/{vitest,vite}.config.*/**` silently matches no config file.
+    forceRerunTriggers: [
+      "**/package.json",
+      "**/pnpm-lock.yaml",
+      "**/tsconfig*.json",
+      "**/vitest.config.*",
+      "**/vite.config.*",
+      "**/vitest.setup.*",
+      "**/src/test/setup.*",
+    ],
     exclude: [
       "**/node_modules/**",
       "**/dist/**",

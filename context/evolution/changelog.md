@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-03 — PR CI runs only affected unit tests
+
+- On `pull_request`, the Unit Tests job runs `vitest run --changed=HEAD^1` (the PR merge commit's base) without coverage. Push to `main` still runs the full suite with the 80% coverage gate.
+- `forceRerunTriggers` in `vitest.config.ts` force the full suite for `package.json`, `pnpm-lock.yaml`, `tsconfig*.json`, Vitest configs and setup files. Vitest's own default config trigger (`**/{vitest,vite}.config.*/**`) never matches a file, so the triggers use plain globs, guarded by `src/__tests__/vitest-force-rerun-triggers.test.ts`.
+- Tests that read source from disk instead of importing it (auth guards, namespace and migration checks) are invisible to `--changed`, so PRs also run every root test matching `readdirSync|globSync|readFileSync|statSync|import\.meta\.glob`, selected by `scripts/ci/scanner-tests.mjs` (75 files, ~41 s locally). The match is a text heuristic: a test reading files through another API is not selected.
+- Trade-off: a break outside both selections can first appear on `main`.
+
 ## 2026-11-03 — Event scope rule for published contracts (playa-0i3qp.11.3.1)
 
 - [ADR-132](../../docs/decisions/132-event-scope-on-published-contracts.md) sets one event-scope contract for `/api/v1`, embed and MCP: explicit `eventId` (`event_id` on embed), with legacy `year` still accepted.
