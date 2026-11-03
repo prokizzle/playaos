@@ -67,7 +67,7 @@ async function syncBookingToCalendar(
     if (interviewer.googleCalendarId === "primary") return; // not configured for calendar sync
 
     const accessToken = await getValidGoogleAccessToken(interviewer.userId);
-    const { eventId } = await createCalendarEvent(accessToken, interviewer.googleCalendarId, {
+    const { googleEventId } = await createCalendarEvent(accessToken, interviewer.googleCalendarId, {
       summary: `Interview: ${candidateName}`,
       description: `Interview with ${candidateName} (${candidateEmail})`,
       start: new Date(startsAt),
@@ -77,7 +77,7 @@ async function syncBookingToCalendar(
     });
 
     // Store the Google event ID on the booking for future cancel/update
-    await dbAdmin.update(interviewBookings).set({ googleEventId: eventId }).where(eq(interviewBookings.id, bookingId));
+    await dbAdmin.update(interviewBookings).set({ googleEventId }).where(eq(interviewBookings.id, bookingId));
   } catch (err) {
     logError(err, { action: "syncBookingToCalendar", extra: { bookingId, interviewerId } });
   }

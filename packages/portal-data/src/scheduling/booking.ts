@@ -213,7 +213,7 @@ export async function createInterviewBooking(
         attendeeEmail: candidateEmail,
         timeZone: DEFAULT_INTERVIEWER_TIMEZONE,
       });
-      googleEventId = event.eventId;
+      googleEventId = event.googleEventId;
       meetLink = event.meetLink;
 
       await dbAdmin
