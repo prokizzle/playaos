@@ -5,8 +5,8 @@
  */
 
 import type { dbAdmin as DbType } from "@playa-os/db/client";
-import { feeTiers } from "@playa-os/db/schema";
-import { and, eq } from "drizzle-orm";
+import { feeTiers, givebutterTierMappings } from "@playa-os/db/schema";
+import { and, eq, isNull } from "drizzle-orm";
 
 type Tx = Parameters<Parameters<(typeof DbType)["transaction"]>[0]>[0];
 
@@ -64,6 +64,7 @@ export async function resolveTierDues(
   duesType: DuesType,
   year: number,
   orgId: string,
+  eventId?: string | null,
 ): Promise<{ duesType: DuesType; feeTierId: string | null }> {
   if (!TIER_DUES_SLUGS.includes(duesType as (typeof TIER_DUES_SLUGS)[number])) {
     return { duesType, feeTierId: null };
@@ -73,7 +74,55 @@ export async function resolveTierDues(
   const [ft] = await tx
     .select({ id: feeTiers.id })
     .from(feeTiers)
-    .where(and(eq(feeTiers.name, slug), eq(feeTiers.year, year), eq(feeTiers.orgId, orgId)))
+    .where(
+      and(
+        eq(feeTiers.name, slug),
+        eq(feeTiers.orgId, orgId),
+        eventId ? eq(feeTiers.eventId, eventId) : and(isNull(feeTiers.eventId), eq(feeTiers.year, year)),
+      ),
+    )
     .limit(1);
   return { duesType, feeTierId: ft?.id ?? null };
+}
+
+/**
+ * Resolve a campaign only when every tier it maps to belongs to one explicit event (ADR-129).
+ *
+ * - No campaign on the transaction: legacy annual activity (`eventId: null, unresolved: false`).
+ * - Campaign mapped only to annual tiers: annual (`eventId: null, unresolved: false`).
+ * - Campaign mapped to exactly one event: that event.
+ * - Campaign unmapped, or mapped to several events / mixed annual+event: `unresolved: true`.
+ *   Callers must then skip every annual fallback (tier-by-year, dues year, add-on credit) so
+ *   unmapped event activity stays unattributed for reconciliation instead of paying annual dues.
+ */
+export interface GivebutterCampaignAttribution {
+  eventId: string | null;
+  unresolved: boolean;
+}
+
+export async function resolveGivebutterCampaignAttribution(
+  tx: Tx,
+  campaignId: string | null | undefined,
+  orgId: string,
+): Promise<GivebutterCampaignAttribution> {
+  if (!campaignId) return { eventId: null, unresolved: false };
+  const tiers = await tx
+    .select({ eventId: feeTiers.eventId })
+    .from(givebutterTierMappings)
+    .innerJoin(
+      feeTiers,
+      and(eq(givebutterTierMappings.orgId, feeTiers.orgId), eq(givebutterTierMappings.feeTierId, feeTiers.id)),
+    )
+    .where(and(eq(givebutterTierMappings.orgId, orgId), eq(givebutterTierMappings.campaignId, campaignId)));
+  if (tiers.length === 0) return { eventId: null, unresolved: true };
+  if (tiers.some((tier) => tier.eventId === null)) {
+    return {
+      eventId: null,
+      unresolved: tiers.some((tier) => tier.eventId !== null),
+    };
+  }
+  const eventIds = new Set(tiers.map((tier) => tier.eventId));
+  return eventIds.size === 1
+    ? { eventId: tiers[0]?.eventId ?? null, unresolved: false }
+    : { eventId: null, unresolved: true };
 }

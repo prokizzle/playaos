@@ -23,13 +23,20 @@
  */
 
 import type { dbAdmin as DbType } from "@playa-os/db/client";
-import { addOns, duesPayments, memberAddOns, payments, profiles } from "@playa-os/db/schema";
-import { and, eq, isNull, ne } from "drizzle-orm";
+import { addOns, duesPayments, eventParticipations, memberAddOns, payments, profiles } from "@playa-os/db/schema";
+import { and, eq, isNotNull, isNull, ne } from "drizzle-orm";
 
 import { PAYMENT_STATUSES } from "../../contracts/dues";
+import { definitionScope } from "../../dues/definition-scope";
 import { matchByEmail } from "../../members/email-match";
 import { linkInboxRefundsToPayment } from "../../payments/refund-inbox";
-import { categorizeLineItem, determineDuesType, resolveTierDues } from "./dues-helpers";
+import {
+  categorizeLineItem,
+  determineDuesType,
+  resolveGivebutterCampaignAttribution,
+  resolveTierDues,
+} from "./dues-helpers";
+import { activateTicketAttendees } from "./ticket-activation";
 import { lockGivebutterTransaction, lockPaymentRow } from "./transaction-lock";
 
 /** Returned when the payer email matches no profile in the org — won't resolve on retry, so acked. */
@@ -92,6 +99,7 @@ export interface GivebutterPaymentPayload {
     payment_method: string;
     status: string;
     created_at: string;
+    campaign_id?: string | number | null;
     custom_fields?: Record<string, string>;
     transactions?: GivebutterTransaction[];
   };
@@ -118,6 +126,7 @@ export async function processGivebutterPayment(
       return { success: false, error: INVALID_PAYLOAD_ERROR };
     }
     const transaction = payload.data.transactions?.[0];
+    const campaignId = payload.data.campaign_id == null ? null : String(payload.data.campaign_id);
 
     // --- Record the successful payment --------------------------------------
     // An unrecognized status won't become valid on retry — ack it (non-retryable) rather than
@@ -161,21 +170,37 @@ export async function processGivebutterPayment(
       const findPayment = () =>
         tx.query.payments.findFirst({
           where: (p, ops) => ops.eq(p.givebutterTransactionId, payload.data.id),
-          columns: { id: true, orgId: true },
+          columns: { id: true, orgId: true, givebutterCampaignId: true },
         });
 
       let payment = await findPayment();
       if (!payment) {
         const inserted = await tx
           .insert(payments)
-          .values({ orgId, givebutterTransactionId: payload.data.id, userId: payerId, ...paymentFields })
+          .values({
+            orgId,
+            givebutterTransactionId: payload.data.id,
+            userId: payerId,
+            ...(campaignId ? { givebutterCampaignId: campaignId } : {}),
+            ...paymentFields,
+          })
           .onConflictDoNothing({ target: payments.givebutterTransactionId })
-          .returning({ id: payments.id, orgId: payments.orgId });
+          .returning({ id: payments.id, orgId: payments.orgId, givebutterCampaignId: payments.givebutterCampaignId });
         payment = inserted[0] ?? (await findPayment());
       }
 
       if (!payment) return { success: false, error: "Failed to find or create payment for transaction" };
       if (payment.orgId !== orgId) return { success: false, error: PAYMENT_ORG_MISMATCH_ERROR };
+      // Attribute from the incoming campaign, else the one already stored on this org's payment:
+      // the update below keeps a stored campaign when a replay omits it, so attribution must too,
+      // or a replay would rewrite trusted event dues lines as annual.
+      const campaignAttribution = await resolveGivebutterCampaignAttribution(
+        tx,
+        campaignId ?? payment.givebutterCampaignId,
+        orgId,
+      );
+      const eventId = campaignAttribution.eventId;
+      const duesYear = eventId || campaignAttribution.unresolved ? null : currentYear;
       await linkInboxRefundsToPayment(tx, orgId, String(payload.data.id), payment.id);
 
       // Read the status under the row lock the refund RPC also takes. An unlocked read could
@@ -194,16 +219,22 @@ export async function processGivebutterPayment(
       // public-payer replay cannot unlink a previously matched member.
       await tx
         .update(payments)
-        .set(payerId !== null ? { userId: payerId, ...paymentFields } : paymentFields)
+        .set({
+          ...(payerId !== null ? { userId: payerId } : {}),
+          ...(campaignId ? { givebutterCampaignId: campaignId } : {}),
+          ...paymentFields,
+        })
         .where(eq(payments.id, payment.id));
-
-      if (!payerId) return { success: true, userId: null, ...unattributed };
 
       const lineItems = transaction?.line_items ?? [];
 
       // Record/refresh dues line items for this payment. paidByUserId is set to the payer so a
       // later ticket.created that rewrites userId (payer→attendee) doesn't lose who actually paid.
       for (const item of lineItems) {
+        const rawDuesType = determineDuesType(item.description);
+        const { duesType, feeTierId } = campaignAttribution.unresolved
+          ? { duesType: rawDuesType, feeTierId: null }
+          : await resolveTierDues(tx, rawDuesType, currentYear, orgId, eventId);
         const existingDues = await tx
           .select({ id: duesPayments.id })
           .from(duesPayments)
@@ -223,22 +254,22 @@ export async function processGivebutterPayment(
                 price: String(item.price),
                 discount: String(item.discount),
                 total: String(item.total),
-                paidByUserId: payerId,
+                ...(payerId ? { paidByUserId: payerId } : {}),
+                eventId,
+                duesType,
+                feeTierId,
+                year: duesYear,
               })
               .where(eq(duesPayments.id, record.id));
           }
         } else {
-          const { duesType, feeTierId } = await resolveTierDues(
-            tx,
-            determineDuesType(item.description),
-            currentYear,
-            orgId,
-          );
+          if (!payerId) continue;
           await tx.insert(duesPayments).values({
             orgId,
             paymentId: payment.id,
             userId: payerId,
             paidByUserId: payerId,
+            eventId,
             description: item.description,
             itemType: item.subtype || item.type,
             price: String(item.price),
@@ -248,9 +279,52 @@ export async function processGivebutterPayment(
             category: categorizeLineItem(item.description),
             duesType,
             feeTierId: feeTierId ?? undefined,
-            year: currentYear,
+            year: duesYear,
           });
         }
+      }
+
+      if (campaignAttribution.unresolved) {
+        return { success: true, userId: payerId, ...unattributed };
+      }
+
+      // A ticket that arrived first left its line unresolved: no event, no year. The loop above
+      // only re-attributes lines named in this payload, so a settlement without that line item
+      // would leave it unscoped forever. Attribute every still-unresolved ticket line here.
+      const unresolvedTicketLines = await tx
+        .select({ id: duesPayments.id, description: duesPayments.description })
+        .from(duesPayments)
+        .where(
+          and(
+            eq(duesPayments.paymentId, payment.id),
+            eq(duesPayments.orgId, orgId),
+            isNotNull(duesPayments.givebutterTicketId),
+            isNull(duesPayments.eventId),
+            isNull(duesPayments.year),
+          ),
+        );
+      for (const line of unresolvedTicketLines) {
+        const { duesType, feeTierId } = await resolveTierDues(
+          tx,
+          determineDuesType(line.description),
+          currentYear,
+          orgId,
+          eventId,
+        );
+        await tx
+          .update(duesPayments)
+          .set({ eventId, duesType, feeTierId, year: duesYear })
+          .where(and(eq(duesPayments.id, line.id), eq(duesPayments.orgId, orgId)));
+      }
+
+      // A ticket that arrived before this transaction could not activate its attendee: the
+      // payment was still pending and unattributed. Re-check every ticket-linked attendee now
+      // that it is settled and attributed — even for a nonmember payer — so both delivery
+      // orders converge (ticket-activation.ts).
+      await activateTicketAttendees(tx, { orgId, eventId, year: currentYear }, payment.id);
+
+      if (!payerId) {
+        return { success: true, userId: payerId, ...unattributed };
       }
 
       // Add-on purchase verification: match line-item descriptions against add_ons configured
@@ -259,6 +333,22 @@ export async function processGivebutterPayment(
       // resurrecting an add-on a refund already marked refunded.
       const externalRefs = new Set(lineItems.map((item) => item.description));
       if (externalRefs.size > 0 && transaction) {
+        let canCreditEventAddOns = true;
+        if (eventId) {
+          const [participation] = await tx
+            .select({ profileId: eventParticipations.profileId })
+            .from(eventParticipations)
+            .where(
+              and(
+                eq(eventParticipations.orgId, orgId),
+                eq(eventParticipations.eventId, eventId),
+                eq(eventParticipations.profileId, payerId),
+              ),
+            )
+            .limit(1);
+          canCreditEventAddOns = Boolean(participation);
+        }
+        if (!canCreditEventAddOns) return { success: true, userId: payerId, ...unattributed };
         const purchasedAt = transaction.captured_at ?? payload.data.created_at;
         const candidates = await tx
           .select({ id: addOns.id, externalRef: addOns.externalRef })
@@ -266,7 +356,7 @@ export async function processGivebutterPayment(
           .where(
             and(
               eq(addOns.orgId, orgId),
-              eq(addOns.year, currentYear),
+              definitionScope(addOns, { eventId, year: currentYear }),
               eq(addOns.purchaseMethod, "givebutter"),
               eq(addOns.isActive, true),
             ),
@@ -280,15 +370,18 @@ export async function processGivebutterPayment(
                 orgId,
                 memberId: payerId,
                 addOnId: addOn.id,
+                eventId,
                 status: "purchased",
                 purchasedAt,
                 externalTransactionRef: payload.data.id,
                 source: "webhook",
-                year: currentYear,
+                year: eventId ? null : currentYear,
               })
               .onConflictDoUpdate({
-                target: [memberAddOns.orgId, memberAddOns.memberId, memberAddOns.addOnId, memberAddOns.year],
-                targetWhere: isNull(memberAddOns.eventId),
+                target: eventId
+                  ? [memberAddOns.orgId, memberAddOns.eventId, memberAddOns.memberId, memberAddOns.addOnId]
+                  : [memberAddOns.orgId, memberAddOns.memberId, memberAddOns.addOnId, memberAddOns.year],
+                targetWhere: eventId ? isNotNull(memberAddOns.eventId) : isNull(memberAddOns.eventId),
                 set: {
                   status: "purchased",
                   purchasedAt,

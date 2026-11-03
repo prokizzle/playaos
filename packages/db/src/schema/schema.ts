@@ -125,6 +125,7 @@ export {
   discountsApplied,
   duesCollections,
   duesPayments,
+  eventDuesPreferences,
   feeAssignments,
   feeTiers,
   payments,

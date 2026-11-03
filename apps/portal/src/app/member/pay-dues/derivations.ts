@@ -5,6 +5,7 @@ import type { DuesTierInfo } from "@/lib/content";
 export interface CommitmentDefRow {
   id: string;
   name: string;
+  eventId: string | null;
   displayName: string;
   description: string | null;
   dataType: string;

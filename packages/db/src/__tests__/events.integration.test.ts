@@ -1832,6 +1832,109 @@ describe.skipIf(!required)("canonical events in PostgreSQL", () => {
     });
   });
 
+  it("limits event commitment and add-on selections to the event's own or reusable definitions", async () => {
+    await fixture(async (tx) => {
+      const def = { reusable: randomUUID(), sameEvent: randomUUID(), otherEvent: randomUUID(), otherOrg: randomUUID() };
+      const addOn = {
+        reusable: randomUUID(),
+        sameEvent: randomUUID(),
+        otherEvent: randomUUID(),
+        otherOrg: randomUUID(),
+      };
+      await tx`INSERT INTO event_participations (org_id, event_id, profile_id, status)
+        VALUES (${ids.orgA}, ${ids.main}, ${ids.memberA}, 'confirmed')`;
+      await tx`INSERT INTO commitments (id, org_id, event_id, name, display_name, data_type, year) VALUES
+        (${def.reusable}, ${ids.orgA}, NULL, 'scope-reusable', 'Reusable', 'integer', NULL),
+        (${def.sameEvent}, ${ids.orgA}, ${ids.main}, 'scope-main', 'Main only', 'integer', NULL),
+        (${def.otherEvent}, ${ids.orgA}, ${ids.regional}, 'scope-regional', 'Regional only', 'integer', NULL),
+        (${def.otherOrg}, ${ids.orgB}, NULL, 'scope-foreign', 'Other org', 'integer', NULL)`;
+      await tx`INSERT INTO add_ons (id, org_id, event_id, name, display_name, purchase_method, year) VALUES
+        (${addOn.reusable}, ${ids.orgA}, NULL, 'scope-reusable', 'Reusable', 'none', NULL),
+        (${addOn.sameEvent}, ${ids.orgA}, ${ids.main}, 'scope-main', 'Main only', 'none', NULL),
+        (${addOn.otherEvent}, ${ids.orgA}, ${ids.regional}, 'scope-regional', 'Regional only', 'none', NULL),
+        (${addOn.otherOrg}, ${ids.orgB}, NULL, 'scope-foreign', 'Other org', 'none', NULL)`;
+      const selectCommitment = (sql: postgres.TransactionSql, commitmentId: string) =>
+        sql`INSERT INTO member_commitments (org_id, event_id, member_id, commitment_id, value, year)
+          VALUES (${ids.orgA}, ${ids.main}, ${ids.memberA}, ${commitmentId}, '1'::jsonb, NULL)`;
+      const selectAddOn = (sql: postgres.TransactionSql, addOnId: string) =>
+        sql`INSERT INTO member_add_ons (org_id, event_id, member_id, add_on_id, status, source, year)
+          VALUES (${ids.orgA}, ${ids.main}, ${ids.memberA}, ${addOnId}, 'pending', 'admin_attestation', NULL)`;
+
+      // (a) reusable organization definition and (b) the event's own definition are accepted.
+      await selectCommitment(tx, def.reusable);
+      await selectCommitment(tx, def.sameEvent);
+      await selectAddOn(tx, addOn.reusable);
+      await selectAddOn(tx, addOn.sameEvent);
+      expect(await tx`SELECT 1 FROM member_commitments WHERE member_id = ${ids.memberA}`).toHaveLength(2);
+      expect(await tx`SELECT 1 FROM member_add_ons WHERE member_id = ${ids.memberA}`).toHaveLength(2);
+
+      // (c) another event's definition and (d) another org's definition are rejected.
+      for (const commitmentId of [def.otherEvent, def.otherOrg]) {
+        await expect(tx.savepoint((sp) => selectCommitment(sp, commitmentId))).rejects.toMatchObject({
+          code: "23503",
+          constraint_name: "member_commitments_commitment_same_event_fkey",
+        });
+      }
+      for (const addOnId of [addOn.otherEvent, addOn.otherOrg]) {
+        await expect(tx.savepoint((sp) => selectAddOn(sp, addOnId))).rejects.toMatchObject({
+          code: "23503",
+          constraint_name: "member_add_ons_add_on_same_event_fkey",
+        });
+      }
+
+      // Re-pointing an accepted selection at another event's definition is rejected too.
+      await expect(
+        tx.savepoint(
+          (sp) => sp`UPDATE member_commitments SET commitment_id = ${def.otherEvent}
+            WHERE member_id = ${ids.memberA} AND commitment_id = ${def.reusable}`,
+        ),
+      ).rejects.toMatchObject({ code: "23503" });
+    });
+  });
+
+  it("freezes a definition's event and year while member selections reference it", async () => {
+    await fixture(async (tx) => {
+      const referenced = { commitment: randomUUID(), addOn: randomUUID() };
+      const unreferenced = { commitment: randomUUID(), addOn: randomUUID() };
+      await tx`INSERT INTO event_participations (org_id, event_id, profile_id, status)
+        VALUES (${ids.orgA}, ${ids.main}, ${ids.memberA}, 'confirmed')`;
+      await tx`INSERT INTO commitments (id, org_id, event_id, name, display_name, data_type, year) VALUES
+        (${referenced.commitment}, ${ids.orgA}, NULL, 'frozen-reusable', 'Referenced', 'integer', NULL),
+        (${unreferenced.commitment}, ${ids.orgA}, NULL, 'free-reusable', 'Unreferenced', 'integer', NULL)`;
+      await tx`INSERT INTO add_ons (id, org_id, event_id, name, display_name, purchase_method, year) VALUES
+        (${referenced.addOn}, ${ids.orgA}, NULL, 'frozen-reusable', 'Referenced', 'none', NULL),
+        (${unreferenced.addOn}, ${ids.orgA}, NULL, 'free-reusable', 'Unreferenced', 'none', NULL)`;
+      await tx`INSERT INTO member_commitments (org_id, event_id, member_id, commitment_id, value, year)
+        VALUES (${ids.orgA}, ${ids.main}, ${ids.memberA}, ${referenced.commitment}, '1'::jsonb, NULL)`;
+      await tx`INSERT INTO member_add_ons (org_id, event_id, member_id, add_on_id, status, source, year)
+        VALUES (${ids.orgA}, ${ids.main}, ${ids.memberA}, ${referenced.addOn}, 'pending', 'admin_attestation', NULL)`;
+
+      // A referenced reusable definition cannot move to another event or to an annual year.
+      for (const assignment of [{ event_id: ids.regional }, { year: 2028 }]) {
+        await expect(
+          tx.savepoint((sp) => sp`UPDATE commitments SET ${sp(assignment)} WHERE id = ${referenced.commitment}`),
+        ).rejects.toMatchObject({ code: "23503", constraint_name: "member_commitments_commitment_same_event_fkey" });
+        await expect(
+          tx.savepoint((sp) => sp`UPDATE add_ons SET ${sp(assignment)} WHERE id = ${referenced.addOn}`),
+        ).rejects.toMatchObject({ code: "23503", constraint_name: "member_add_ons_add_on_same_event_fkey" });
+      }
+
+      // Edits that keep the scope stay allowed on a referenced definition.
+      await tx`UPDATE commitments SET display_name = 'Renamed' WHERE id = ${referenced.commitment}`;
+      await tx`UPDATE add_ons SET display_name = 'Renamed' WHERE id = ${referenced.addOn}`;
+
+      // An unreferenced definition may still be re-scoped.
+      await tx`UPDATE commitments SET event_id = ${ids.regional} WHERE id = ${unreferenced.commitment}`;
+      await tx`UPDATE add_ons SET event_id = ${ids.regional} WHERE id = ${unreferenced.addOn}`;
+      expect(await tx`SELECT event_id FROM commitments WHERE id = ${unreferenced.commitment}`).toEqual([
+        { event_id: ids.regional },
+      ]);
+      expect(await tx`SELECT event_id FROM add_ons WHERE id = ${unreferenced.addOn}`).toEqual([
+        { event_id: ids.regional },
+      ]);
+    });
+  });
+
   it("keeps task comments attached to their exact event task", async () => {
     await fixture(async (tx) => {
       const mainTaskId = randomUUID();

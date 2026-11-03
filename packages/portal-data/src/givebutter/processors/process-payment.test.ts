@@ -6,7 +6,7 @@ interface Condition {
 }
 
 const schemaMock = vi.hoisted(() => ({
-  profiles: { id: "profiles.id", email: "profiles.email", orgId: "profiles.orgId" },
+  profiles: { id: "profiles.id", email: "profiles.email", orgId: "profiles.orgId", status: "profiles.status" },
   payments: {
     id: "payments.id",
     orgId: "payments.orgId",
@@ -19,10 +19,26 @@ const schemaMock = vi.hoisted(() => ({
     description: "duesPayments.description",
     userId: "duesPayments.userId",
     orgId: "duesPayments.orgId",
+    givebutterTicketId: "duesPayments.givebutterTicketId",
+    eventId: "duesPayments.eventId",
+    year: "duesPayments.year",
+  },
+  memberDuesStatus: {
+    userId: "memberDuesStatus.userId",
+    orgId: "memberDuesStatus.orgId",
+    year: "memberDuesStatus.year",
+    hasPaidBaseDues: "memberDuesStatus.hasPaidBaseDues",
+  },
+  eventMemberDuesStatus: {
+    orgId: "eventMemberDuesStatus.orgId",
+    eventId: "eventMemberDuesStatus.eventId",
+    userId: "eventMemberDuesStatus.userId",
+    hasPaidBaseDues: "eventMemberDuesStatus.hasPaidBaseDues",
   },
   addOns: {
     id: "addOns.id",
     orgId: "addOns.orgId",
+    eventId: "addOns.eventId",
     year: "addOns.year",
     purchaseMethod: "addOns.purchaseMethod",
     isActive: "addOns.isActive",
@@ -38,6 +54,11 @@ const schemaMock = vi.hoisted(() => ({
     externalTransactionRef: "memberAddOns.externalTransactionRef",
   },
   feeTiers: { id: "feeTiers.id", name: "feeTiers.name", year: "feeTiers.year", orgId: "feeTiers.orgId" },
+  eventParticipations: {
+    orgId: "eventParticipations.orgId",
+    eventId: "eventParticipations.eventId",
+    profileId: "eventParticipations.profileId",
+  },
 }));
 
 const drizzleMock = vi.hoisted(() => ({
@@ -45,6 +66,8 @@ const drizzleMock = vi.hoisted(() => ({
   eq: vi.fn((left: unknown, right: unknown): Condition => ({ type: "eq", left, right })),
   ne: vi.fn((left: unknown, right: unknown): Condition => ({ type: "ne", left, right })),
   isNull: vi.fn((left: unknown): Condition => ({ type: "isNull", left })),
+  isNotNull: vi.fn((left: unknown): Condition => ({ type: "isNotNull", left })),
+  or: vi.fn((...conditions: Condition[]): Condition => ({ type: "or", conditions })),
   sql: vi.fn((strings: TemplateStringsArray, ...values: unknown[]) => ({
     type: "sql",
     text: strings.join("?"),
@@ -60,6 +83,13 @@ const linkInboxRefunds = vi.hoisted(() => vi.fn());
 vi.mock("../../payments/refund-inbox", () => ({ linkInboxRefundsToPayment: linkInboxRefunds }));
 vi.mock("drizzle-orm", () => drizzleMock);
 vi.mock("../../contracts/dues", () => ({ PAYMENT_STATUSES: ["pending", "succeeded", "failed", "refunded"] }));
+// Campaign attribution is unit-tested in dues-helpers.test.ts; here it is controlled per test.
+// Default: no campaign, i.e. legacy annual activity.
+const resolveAttribution = vi.hoisted(() => vi.fn(async () => ({ eventId: null as string | null, unresolved: false })));
+vi.mock("./dues-helpers", async (importActual) => ({
+  ...(await importActual<typeof import("./dues-helpers")>()),
+  resolveGivebutterCampaignAttribution: resolveAttribution,
+}));
 
 import {
   INVALID_PAYLOAD_ERROR,
@@ -72,6 +102,7 @@ interface PaymentRow {
   id: string;
   orgId: string;
   paymentStatus?: string;
+  givebutterCampaignId?: string | null;
 }
 
 interface MockConfig {
@@ -87,7 +118,20 @@ interface MockConfig {
   lockedPayment?: PaymentRow;
   existingDues?: { id: string }[];
   addOnCandidates?: { id: string; externalRef: string | null }[];
+  /** Returned by the payer's event participation lookup (event add-on credit). */
+  participation?: { profileId: string };
+  /** Ticket-linked dues lines on this payment (attendee re-check after settlement). */
+  ticketLines?: { userId: string | null }[];
+  /** Ticket lines still unresolved (no event, no year) — e.g. a ticket that beat its transaction. */
+  unresolvedTicketLines?: { id: string; description: string }[];
+  /** Returned by the attendee lookup by profile id. */
+  attendee?: { id: string; status: string };
+  /** Annual and event dues-status view rows for the attendee. */
+  duesStatus?: { hasPaidBaseDues: boolean };
+  eventDuesStatus?: { hasPaidBaseDues: boolean };
 }
+
+const mentions = (condition: unknown, column: string): boolean => JSON.stringify(condition).includes(`"${column}"`);
 
 function createDbMock(config: MockConfig) {
   const inserts: { table: unknown; values: Record<string, unknown> }[] = [];
@@ -95,6 +139,7 @@ function createDbMock(config: MockConfig) {
 
   const selectRowsFor = (table: unknown, condition: unknown): Record<string, unknown>[] => {
     if (table === schemaMock.profiles) {
+      if (mentions(condition, schemaMock.profiles.id)) return config.attendee ? [config.attendee] : [];
       if (isVariantQuery(condition)) return config.payerVariants ?? [];
       return config.payer ? [config.payer] : [];
     }
@@ -103,13 +148,26 @@ function createDbMock(config: MockConfig) {
       const row = config.lockedPayment ?? config.existingPayment ?? config.insertedPayment;
       return row ? [row] : [];
     }
-    if (table === schemaMock.duesPayments) return config.existingDues ?? [];
+    if (table === schemaMock.duesPayments) {
+      if (JSON.stringify(condition).includes('{"type":"isNull","left":"duesPayments.year"}')) {
+        return config.unresolvedTicketLines ?? [];
+      }
+      if (mentions(condition, schemaMock.duesPayments.givebutterTicketId)) {
+        ticketLineConditions.push(condition);
+        return config.ticketLines ?? [];
+      }
+      return config.existingDues ?? [];
+    }
+    if (table === schemaMock.memberDuesStatus) return config.duesStatus ? [config.duesStatus] : [];
+    if (table === schemaMock.eventMemberDuesStatus) return config.eventDuesStatus ? [config.eventDuesStatus] : [];
     if (table === schemaMock.addOns) return config.addOnCandidates ?? [];
     if (table === schemaMock.feeTiers) return [];
+    if (table === schemaMock.eventParticipations) return config.participation ? [config.participation] : [];
     return [];
   };
 
   const rowLocks: string[] = [];
+  const ticketLineConditions: unknown[] = [];
 
   // Awaitable rows that also support `.limit()` (resolveTierDues chains `.limit(1)`) and
   // `.for()` (lockPaymentRow chains `.for("update")`).
@@ -160,7 +218,7 @@ function createDbMock(config: MockConfig) {
     transaction: vi.fn(async (cb: (tx: typeof builder) => Promise<unknown>) => cb(builder)),
   });
 
-  return { db: db as never, tx: builder, inserts, updates, rowLocks };
+  return { db: db as never, tx: builder, inserts, updates, rowLocks, ticketLineConditions };
 }
 
 const PAYMENT = {
@@ -189,6 +247,217 @@ const PAYMENT = {
 
 describe("processGivebutterPayment", () => {
   afterEach(() => vi.clearAllMocks());
+
+  describe("ticket-attendee activation after settlement (both delivery orders)", () => {
+    const pendingPayment = { id: "payment-1", orgId: "org-1", paymentStatus: "pending", givebutterCampaignId: null };
+    const eventCampaign = { ...PAYMENT, data: { ...PAYMENT.data, campaign_id: "camp-event" } };
+    const activations = (updates: { table: unknown; values: Record<string, unknown> }[]) =>
+      updates.filter((u) => u.table === schemaMock.profiles);
+
+    it("activates an approved attendee whose ticket arrived before the transaction", async () => {
+      resolveAttribution.mockResolvedValueOnce({ eventId: "event-1", unresolved: false });
+      const { db, updates } = createDbMock({
+        payer: { id: "profile-1" },
+        existingPayment: pendingPayment,
+        existingDues: [{ id: "dues-1" }],
+        ticketLines: [{ userId: "attendee-1" }],
+        attendee: { id: "attendee-1", status: "approved" },
+        eventDuesStatus: { hasPaidBaseDues: true },
+      });
+
+      const result = await processGivebutterPayment({ db }, eventCampaign, "org-1");
+
+      expect(result).toMatchObject({ success: true, userId: "profile-1" });
+      expect(updates.find((u) => u.table === schemaMock.duesPayments)?.values).toMatchObject({ eventId: "event-1" });
+      expect(activations(updates)).toEqual([
+        { table: schemaMock.profiles, values: { status: "active", role: "member" } },
+      ]);
+    });
+
+    it("is idempotent when the transaction arrives first or replays after activation", async () => {
+      const settled = { id: "payment-1", orgId: "org-1", paymentStatus: "succeeded" };
+      // Transaction first: no ticket line yet, so nothing to activate (the ticket processor will).
+      resolveAttribution.mockResolvedValueOnce({ eventId: "event-1", unresolved: false });
+      const first = createDbMock({
+        payer: { id: "profile-1" },
+        insertedPayment: settled,
+        eventDuesStatus: { hasPaidBaseDues: true },
+      });
+      await processGivebutterPayment({ db: first.db }, eventCampaign, "org-1");
+      expect(activations(first.updates)).toEqual([]);
+
+      // Replay after the ticket activated the attendee: already active, so no second write.
+      resolveAttribution.mockResolvedValueOnce({ eventId: "event-1", unresolved: false });
+      const replay = createDbMock({
+        payer: { id: "profile-1" },
+        existingPayment: settled,
+        existingDues: [{ id: "dues-1" }],
+        ticketLines: [{ userId: "attendee-1" }],
+        attendee: { id: "attendee-1", status: "active" },
+        eventDuesStatus: { hasPaidBaseDues: true },
+      });
+      await processGivebutterPayment({ db: replay.db }, eventCampaign, "org-1");
+      expect(activations(replay.updates)).toEqual([]);
+    });
+
+    it("never activates a ticket attendee on an unresolved campaign", async () => {
+      resolveAttribution.mockResolvedValueOnce({ eventId: null, unresolved: true });
+      const { db, updates } = createDbMock({
+        payer: { id: "profile-1" },
+        existingPayment: pendingPayment,
+        existingDues: [{ id: "dues-1" }],
+        ticketLines: [{ userId: "attendee-1" }],
+        attendee: { id: "attendee-1", status: "approved" },
+        duesStatus: { hasPaidBaseDues: true },
+        eventDuesStatus: { hasPaidBaseDues: true },
+      });
+
+      await processGivebutterPayment({ db }, eventCampaign, "org-1");
+
+      expect(activations(updates)).toEqual([]);
+    });
+
+    it("attributes a ticket line the settlement payload does not list before activating", async () => {
+      resolveAttribution.mockResolvedValueOnce({ eventId: "event-1", unresolved: false });
+      const noLineItems = {
+        ...eventCampaign,
+        data: { ...eventCampaign.data, transactions: [{ ...PAYMENT.data.transactions[0], line_items: [] }] },
+      };
+      const { db, updates } = createDbMock({
+        payer: { id: "profile-1" },
+        existingPayment: pendingPayment,
+        unresolvedTicketLines: [{ id: "dues-ticket-1", description: "Camp Dues" }],
+        ticketLines: [{ userId: "attendee-1" }],
+        attendee: { id: "attendee-1", status: "approved" },
+        eventDuesStatus: { hasPaidBaseDues: true },
+      });
+
+      await processGivebutterPayment({ db }, noLineItems, "org-1");
+
+      const duesUpdates = updates.filter((u) => u.table === schemaMock.duesPayments);
+      expect(duesUpdates).toEqual([
+        { table: schemaMock.duesPayments, values: expect.objectContaining({ eventId: "event-1", year: null }) },
+      ]);
+      expect(activations(updates)).toHaveLength(1);
+    });
+
+    it("re-checks only ticket lines inside the settled scope", async () => {
+      resolveAttribution.mockResolvedValueOnce({ eventId: "event-1", unresolved: false });
+      const event = createDbMock({ payer: { id: "profile-1" }, existingPayment: pendingPayment });
+      await processGivebutterPayment({ db: event.db }, eventCampaign, "org-1");
+      expect(JSON.stringify(event.ticketLineConditions)).toContain(
+        '{"type":"eq","left":"duesPayments.eventId","right":"event-1"}',
+      );
+
+      const annual = createDbMock({ payer: { id: "profile-1" }, existingPayment: pendingPayment });
+      await processGivebutterPayment({ db: annual.db }, PAYMENT, "org-1");
+      const annualCondition = JSON.stringify(annual.ticketLineConditions);
+      expect(annualCondition).toContain('{"type":"isNull","left":"duesPayments.eventId"}');
+      expect(annualCondition).toContain('{"type":"eq","left":"duesPayments.year","right":2026}');
+    });
+
+    it("activates a member attendee when a nonmember paid (annual scope)", async () => {
+      const { db, updates } = createDbMock({
+        existingPayment: pendingPayment,
+        existingDues: [{ id: "dues-1" }],
+        ticketLines: [{ userId: "attendee-1" }, { userId: "attendee-1" }, { userId: null }],
+        attendee: { id: "attendee-1", status: "approved" },
+        duesStatus: { hasPaidBaseDues: true },
+      });
+
+      const result = await processGivebutterPayment({ db }, PAYMENT, "org-1");
+
+      expect(result).toMatchObject({ success: true, userId: null });
+      expect(activations(updates)).toEqual([
+        { table: schemaMock.profiles, values: { status: "active", role: "member" } },
+      ]);
+    });
+  });
+
+  describe("campaign attribution (ADR-129)", () => {
+    const succeeded = { id: "payment-1", orgId: "org-1", paymentStatus: "succeeded" };
+    const withCampaign = (campaignId?: string) => ({
+      ...PAYMENT,
+      data: { ...PAYMENT.data, ...(campaignId ? { campaign_id: campaignId } : {}) },
+    });
+
+    it("leaves an unmapped campaign unattributed: no annual dues year, tier, or add-on credit", async () => {
+      resolveAttribution.mockResolvedValueOnce({ eventId: null, unresolved: true });
+      const { db, inserts } = createDbMock({
+        payer: { id: "profile-1" },
+        insertedPayment: succeeded,
+        addOnCandidates: [{ id: "addon-1", externalRef: "Swag Pack 2026" }],
+      });
+
+      await processGivebutterPayment({ db }, withCampaign("camp-unmapped"), "org-1");
+
+      const duesInsert = inserts.find((i) => i.table === schemaMock.duesPayments);
+      expect(duesInsert?.values).toMatchObject({ eventId: null, year: null });
+      expect(duesInsert?.values.feeTierId ?? null).toBeNull();
+      expect(inserts.some((i) => i.table === schemaMock.memberAddOns)).toBe(false);
+    });
+
+    it("attributes a replay that omits campaign_id from the campaign already stored on the payment", async () => {
+      resolveAttribution.mockResolvedValueOnce({ eventId: "event-1", unresolved: false });
+      const stored = { ...succeeded, givebutterCampaignId: "camp-stored" };
+      const { db, tx, inserts } = createDbMock({
+        payer: { id: "profile-1" },
+        existingPayment: stored,
+        participation: { profileId: "profile-1" },
+        addOnCandidates: [{ id: "addon-1", externalRef: "Swag Pack 2026" }],
+      });
+
+      const result = await processGivebutterPayment({ db }, withCampaign(), "org-1");
+
+      // Captured mock writes survive a thrown processor; a real transaction would roll them back.
+      expect(result).toEqual({ success: true, userId: "profile-1" });
+      expect(resolveAttribution).toHaveBeenCalledWith(tx, "camp-stored", "org-1");
+      const duesInsert = inserts.find((i) => i.table === schemaMock.duesPayments);
+      expect(duesInsert?.values).toMatchObject({ eventId: "event-1", year: null });
+      const addOnCredit = inserts.find((i) => i.table === schemaMock.memberAddOns);
+      expect(addOnCredit?.values).toMatchObject({
+        memberId: "profile-1",
+        addOnId: "addon-1",
+        eventId: "event-1",
+        year: null,
+        status: "purchased",
+      });
+    });
+
+    it("credits no event add-on when the payer has no participation in the attributed event", async () => {
+      resolveAttribution.mockResolvedValueOnce({ eventId: "event-1", unresolved: false });
+      const { db, inserts } = createDbMock({
+        payer: { id: "profile-1" },
+        existingPayment: { ...succeeded, givebutterCampaignId: "camp-stored" },
+        addOnCandidates: [{ id: "addon-1", externalRef: "Swag Pack 2026" }],
+      });
+
+      const result = await processGivebutterPayment({ db }, withCampaign(), "org-1");
+
+      expect(result).toMatchObject({ success: true, userId: "profile-1" });
+      expect(inserts.some((i) => i.table === schemaMock.memberAddOns)).toBe(false);
+    });
+
+    it("prefers the incoming campaign over the stored one", async () => {
+      const stored = { ...succeeded, givebutterCampaignId: "camp-stored" };
+      const { db, tx } = createDbMock({ payer: { id: "profile-1" }, existingPayment: stored });
+
+      await processGivebutterPayment({ db }, withCampaign("camp-new"), "org-1");
+
+      expect(resolveAttribution).toHaveBeenCalledWith(tx, "camp-new", "org-1");
+    });
+
+    it("resolves attribution only after the org ownership check", async () => {
+      const foreign = { id: "payment-1", orgId: "org-2", paymentStatus: "succeeded", givebutterCampaignId: "camp-x" };
+      const { db } = createDbMock({ payer: { id: "profile-1" }, existingPayment: foreign });
+
+      await expect(processGivebutterPayment({ db }, withCampaign(), "org-1")).resolves.toMatchObject({
+        success: false,
+        error: PAYMENT_ORG_MISMATCH_ERROR,
+      });
+      expect(resolveAttribution).not.toHaveBeenCalled();
+    });
+  });
 
   it("records the dues line item (with paidByUserId) and credits a matching add-on purchase", async () => {
     const { db, inserts } = createDbMock({

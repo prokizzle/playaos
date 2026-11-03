@@ -1074,6 +1074,23 @@
       ]
     },
     {
+      "table": "event_dues_preferences",
+      "rls_enabled": true,
+      "realtime_published": false,
+      "policies": [
+        {
+          "name": "event_dues_preferences_select_self_or_admin",
+          "cmd": "SELECT",
+          "permissive": "PERMISSIVE",
+          "roles": [
+            "authenticated"
+          ],
+          "using": "((profile_id = ANY (current_profile_ids_in_org(org_id))) OR current_is_org_admin(org_id))",
+          "with_check": null
+        }
+      ]
+    },
+    {
       "table": "event_migration_mappings",
       "rls_enabled": true,
       "realtime_published": false,

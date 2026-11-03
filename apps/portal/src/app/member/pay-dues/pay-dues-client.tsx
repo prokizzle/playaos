@@ -12,7 +12,6 @@ import { GivebutterWidget } from "@/components/payments/givebutter-widget";
 import { RichText } from "@/components/richtext-html";
 import type { DuesTier, DuesTierInfo } from "@/lib/content";
 
-import { saveDuesTier } from "./actions";
 import { selectDuesWidgetId } from "./select-dues-widget-id";
 import { useDuesTierSelection } from "./use-dues-tier-selection";
 
@@ -26,6 +25,8 @@ interface PayDuesClientProps {
   blockedTiers: Record<string, { reasons: string[] }>;
   commitments: CommitmentDef[];
   commitmentValues: Record<string, number | boolean>;
+  /** `saveDuesTier` bound by the page to the scope it rendered. */
+  saveDuesTierAction: (tier: DuesTier) => Promise<{ error?: string } | undefined>;
   saveCommitmentsAction: (values: Record<string, number | boolean>) => Promise<{ success: boolean; error?: string }>;
   nonprofitNoteHtml: string;
   chooseTierTitle?: string;
@@ -41,6 +42,7 @@ export function PayDuesClient({
   blockedTiers,
   commitments,
   commitmentValues,
+  saveDuesTierAction,
   saveCommitmentsAction,
   nonprofitNoteHtml,
   chooseTierTitle = "Choose Your Tier",
@@ -50,7 +52,7 @@ export function PayDuesClient({
   const router = useRouter();
   const { selectedTier, handleSelect, saveError, pickerDisabled, handleCommitmentsSavingChange } = useDuesTierSelection(
     initialTier,
-    saveDuesTier,
+    saveDuesTierAction,
   );
 
   const widgetId = useMemo(() => selectDuesWidgetId(widgets, selectedTier), [widgets, selectedTier]);
