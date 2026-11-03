@@ -17,6 +17,11 @@ const supabaseHost = (() => {
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // Vercel's 8 GB build machine OOMs (exit 137) during next build's built-in
+  // type check. CI's Type Check job already runs `tsc --noEmit` for this
+  // package on every PR, so skip the duplicate pass on Vercel only. Local and
+  // CI builds still type-check.
+  typescript: { ignoreBuildErrors: Boolean(process.env.VERCEL) },
   transpilePackages: [
     "@playaos/ui",
     "@playaos/ui-default",
