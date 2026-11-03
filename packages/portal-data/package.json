@@ -265,7 +265,7 @@
     "html-to-text": "^9.0.5",
     "jose": "^6.2.12",
     "mailparser": "^3.10.0",
-    "nodemailer": "^10.0.14",
+    "nodemailer": "^10.1.4",
     "p-queue": "^9.3.3",
     "pdf-lib": "^1.17.1",
     "react": "19.3.0",
