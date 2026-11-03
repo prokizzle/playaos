@@ -22,7 +22,25 @@ import { events } from "./events";
 import { organizations } from "./organizations";
 import { profiles } from "./profiles";
 
-type EventParticipationStatus = "pending" | "confirmed" | "waitlisted" | "declined" | "cancelled" | "legacy_unknown";
+export type EventParticipationStatus =
+  | "pending"
+  | "confirmed"
+  | "waitlisted"
+  | "declined"
+  | "cancelled"
+  | "legacy_unknown";
+
+/**
+ * Participation statuses that let a member see and select an event in the member portal.
+ * Pending and waitlisted members still need the event to finish onboarding; legacy_unknown rows
+ * are backfilled history. Declined and cancelled participations behave as if no row existed.
+ */
+export const MEMBER_VISIBLE_PARTICIPATION_STATUSES = [
+  "pending",
+  "confirmed",
+  "waitlisted",
+  "legacy_unknown",
+] as const satisfies readonly EventParticipationStatus[];
 type EventAttendanceResponse = "attending" | "not_attending" | "undecided";
 
 /** Event registration and attendance intent; organization membership remains on profiles. */

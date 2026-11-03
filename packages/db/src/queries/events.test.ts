@@ -107,6 +107,10 @@ describe("canonical event queries", () => {
     expect(join.sql).toMatch(/"event_participations"\."profile_id" = \$\d/);
     expect(join.params).toContain("org-1");
     expect(join.params).toContain("profile-1");
+    expect(join.sql).toMatch(/"event_participations"\."status" in \(/);
+    for (const status of ["pending", "confirmed", "waitlisted", "legacy_unknown"])
+      expect(join.params).toContain(status);
+    for (const status of ["declined", "cancelled"]) expect(join.params).not.toContain(status);
     expect(whereQuery().sql).toContain('"events"."status" = $2');
     expect(whereQuery().params).toEqual(["org-1", "published"]);
     expect(testDb.mockOrderBy).toHaveBeenCalledOnce();

@@ -1,15 +1,20 @@
+import { MEMBER_VISIBLE_PARTICIPATION_STATUSES } from "@playa-os/db/schema/event-participation";
 import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const testDb = vi.hoisted(() => {
-  const state: { event: Record<string, unknown> | undefined; participation: { profileId: string } | undefined } = {
+  const state: {
+    event: Record<string, unknown> | undefined;
+    participation: { profileId: string; status?: string } | undefined;
+  } = {
     event: undefined,
     participation: undefined,
   };
   const mockGetEventById = vi.fn();
   const mockWhere = vi.fn();
   const mockLimit = vi.fn();
+  const whereParams: unknown[] = [];
   const query: Record<string, unknown> = {};
   Object.assign(query, {
     from: () => query,
@@ -19,16 +24,24 @@ const testDb = vi.hoisted(() => {
     },
     limit: (...args: unknown[]) => {
       mockLimit(...args);
-      return Promise.resolve(state.participation ? [state.participation] : []);
+      const row = state.participation;
+      const admitted = row && whereParams.includes(row.status ?? "confirmed");
+      return Promise.resolve(admitted ? [row] : []);
     },
   });
-  return { state, mockGetEventById, mockWhere, mockLimit, query };
+  return { state, mockGetEventById, mockWhere, mockLimit, whereParams, query };
 });
 
 vi.mock("@playa-os/db", () => ({ getEventById: testDb.mockGetEventById }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: { select: () => testDb.query } }));
 
+import { PgDialect as Dialect } from "drizzle-orm/pg-core";
+
 import { resolveEventContextSelection } from "./event-context";
+
+testDb.mockWhere.mockImplementation((condition: SQL) => {
+  testDb.whereParams.splice(0, testDb.whereParams.length, ...new Dialect().sqlToQuery(condition).params);
+});
 
 const member = { orgId: "00000000-0000-4000-8000-000000000001", profileId: "profile-1", role: "member" };
 const eventId = "00000000-0000-4000-8000-000000000002";
@@ -43,6 +56,29 @@ describe("resolveEventContextSelection", () => {
     });
     testDb.mockWhere.mockClear();
     testDb.mockLimit.mockClear();
+    testDb.whereParams.length = 0;
+  });
+
+  it.each(["pending", "confirmed", "waitlisted", "legacy_unknown"])(
+    "resolves an event for a %s participation",
+    async (status) => {
+      testDb.state.participation = { profileId: member.profileId, status };
+
+      await expect(
+        resolveEventContextSelection(member, { eventId, source: "url" }, "read_member_event"),
+      ).resolves.toEqual(testDb.state.event);
+    },
+  );
+
+  it.each(["declined", "cancelled"])("treats a %s participation as not found", async (status) => {
+    testDb.state.participation = { profileId: member.profileId, status };
+
+    await expect(
+      resolveEventContextSelection(member, { eventId, source: "url" }, "read_member_event"),
+    ).resolves.toBeUndefined();
+    await expect(
+      resolveEventContextSelection(member, { eventId, source: "preference" }, "read_member_event"),
+    ).resolves.toBeUndefined();
   });
 
   it("resolves a published event only through the current org and participant scope", async () => {
@@ -55,7 +91,8 @@ describe("resolveEventContextSelection", () => {
     expect(query.sql).toContain('"event_participations"."org_id"');
     expect(query.sql).toContain('"event_participations"."event_id"');
     expect(query.sql).toContain('"event_participations"."profile_id"');
-    expect(query.params).toEqual([member.orgId, eventId, member.profileId]);
+    expect(query.sql).toContain('"event_participations"."status" in');
+    expect(query.params).toEqual([member.orgId, eventId, member.profileId, ...MEMBER_VISIBLE_PARTICIPATION_STATUSES]);
     expect(testDb.mockLimit).toHaveBeenCalledWith(1);
   });
 

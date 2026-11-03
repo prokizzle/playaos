@@ -2,7 +2,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
 import { legacyCampYearDetails } from "../schema/event-migration";
-import { eventParticipations } from "../schema/event-participation";
+import { eventParticipations, MEMBER_VISIBLE_PARTICIPATION_STATUSES } from "../schema/event-participation";
 import { events } from "../schema/events";
 
 /** List an organization's operational events. Tenant ownership is always part of the query. */
@@ -37,7 +37,7 @@ export async function listEventParticipations(
     .orderBy(asc(eventParticipations.createdAt), asc(eventParticipations.id));
 }
 
-/** List published events for which this org-scoped profile has a participation record. */
+/** List published events for which this org-scoped profile has a member-visible participation record. */
 export async function listMemberEvents(orgId: string, profileId: string) {
   return dbAdmin
     .select({ id: events.id, name: events.name, startDate: events.startDate, endDate: events.endDate })
@@ -49,6 +49,7 @@ export async function listMemberEvents(orgId: string, profileId: string) {
         eq(eventParticipations.eventId, events.id),
         eq(eventParticipations.orgId, orgId),
         eq(eventParticipations.profileId, profileId),
+        inArray(eventParticipations.status, [...MEMBER_VISIBLE_PARTICIPATION_STATUSES]),
       ),
     )
     .where(and(eq(events.orgId, orgId), eq(events.status, "published")))
