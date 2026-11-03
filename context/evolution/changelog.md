@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-03 — Portal event cache isolation guard and googleEventId rename (playa-0i3qp.11.4.3)
+
+- Added a regression test that keeps portal routes reading event context out of static and ISR caching, and limits data caches to reviewed event-agnostic sites. A new cache or a reviewed cache that starts touching events fails the test until it is keyed by event. It also proves two requests on one path each resolve their own event.
+- Renamed the Google Calendar helpers' event identifier from `eventId` to `googleEventId` in `@playa-os/portal-data/google/calendar`, so it cannot be mistaken for a canonical organization event id.
+- Event-aware mobile offline mutations moved to playa-0i3qp.11.4.7, blocked by the event-aware member API contracts in playa-0i3qp.11.3.
+
 ## 2026-11-03 — Org events and event-aware client params (playa-0i3qp.11.3.2)
 
 - `GET /api/v1/org` lists the organization's `events` (id, name, slug, status, startDate, endDate). There is no "active event": a client picks one and sends `eventId` (ADR-132, PR #2249).
