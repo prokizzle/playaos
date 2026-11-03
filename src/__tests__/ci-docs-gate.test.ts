@@ -78,7 +78,8 @@ describe("docs-only CI gate", () => {
     const renamed = await detect([
       [{ filename: "apps/wafflecamp/src/page.tsx", previous_filename: "packages/ui/src/page.tsx" }],
     ]);
-    expect(renamed.scope).toEqual({ core: true, wafflecamp: true, brc: true, mobile: true });
+    // packages/ui is consumed by wafflecamp and brc, not the mobile app.
+    expect(renamed.scope).toEqual({ core: true, wafflecamp: true, brc: true, mobile: false });
     const failed = await detect([[file("apps/wafflecamp/src/page.tsx")]], true);
     expect(failed.docsOnly).toBe(false);
     expect(failed.scope).toEqual({ core: true, wafflecamp: true, brc: true, mobile: true });

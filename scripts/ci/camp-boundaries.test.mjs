@@ -104,7 +104,7 @@ test("core unit jobs supply compiled packages while docs-only jobs skip builds a
 test("mobile-only checks use the native runner and shared changes include it", () => {
   for (const scope of [
     selectScope(["apps/wafflecamp-mobile/app/index.tsx"]),
-    selectScope(["packages/api-client/src/index.ts"]),
+    selectScope(["services/api/src/index.ts"]),
   ]) {
     const steps = activeUnitSteps(scope);
     assert.ok(steps.some((step) => step.run?.includes("--filter @playa-os/wafflecamp-mobile run test")));
