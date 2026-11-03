@@ -1,8 +1,8 @@
 import { getEventById } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import { eventParticipations } from "@playa-os/db/schema/event-participation";
+import { eventParticipations, MEMBER_VISIBLE_PARTICIPATION_STATUSES } from "@playa-os/db/schema/event-participation";
 import { ForbiddenError } from "@playa-os/portal-infra/errors/errors";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
 import { assertEventAccess, type EventAccessActor, type EventAccessOperation } from "./event-access";
 
@@ -41,6 +41,7 @@ export async function resolveEventContextSelection(
           eq(eventParticipations.orgId, actor.orgId),
           eq(eventParticipations.eventId, event.id),
           eq(eventParticipations.profileId, actor.profileId),
+          inArray(eventParticipations.status, [...MEMBER_VISIBLE_PARTICIPATION_STATUSES]),
         ),
       )
       .limit(1);

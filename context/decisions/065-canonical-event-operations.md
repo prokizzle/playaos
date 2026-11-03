@@ -39,7 +39,7 @@ The `playa-0i3qp.11.2.2` admin workspace lists only the authenticated organizati
 
 The `playa-0i3qp.11.2.4` member shift route revalidates the selected event against the authenticated profile's participation for both reads and writes. Published event shifts, signup counts, coworkers and commitments use `(org_id, event_id)`; self-signup records that event and uses its participation dates and timezone. Cancellation rechecks the event before deleting the member-owned signup and preserves the existing parent-lock, capacity and waitlist protocol. No selected event means no annual active-year fallback. Shared signup helpers retain their legacy behavior for callers without an event ID.
 
-The `playa-0i3qp.11.2.4` member shift route revalidates the selected event against the authenticated profile's participation for both reads and writes. Published event shifts, signup counts, coworkers and commitments use `(org_id, event_id)`; self-signup records that event and uses its participation dates and timezone. Cancellation rechecks the event before deleting the member-owned signup and preserves the existing parent-lock, capacity and waitlist protocol. No selected event means no annual active-year fallback. Shared signup helpers retain their legacy behavior for callers without an event ID.
+The `playa-0i3qp.11.8` member event selector and URL/preference selection admit only `MEMBER_VISIBLE_PARTICIPATION_STATUSES` (pending, confirmed, waitlisted, legacy_unknown). Declined and cancelled participations grant no member event context.
 
 ## Related
 
