@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-03 — Camp CI suites run only for their own dependencies
+
+- `scripts/ci/camp-scope.mjs` no longer runs every camp suite for any non-camp path. A camp suite runs for its own app, the published `@playaos/*` packages it consumes (wafflecamp: api-client, ui, ui-default, ui-kit; brc: those plus react; mobile: none), the `services/api` and `apps/auth` HTTP contracts (camps call `auth.playaos.app` OAuth), root config files, `.github/` and `scripts/ci/`. Core runs for every other non-documentation path.
+- Unrecognised top-level paths and malformed input still select everything. A test fails if the encoded package-to-camp map drifts from the camps' `package.json` dependencies.
+- Type Check and Build `timeout-minutes` rise from 20 to 30: job time scales with concurrent PRs on the self-hosted runners.
+
 ## 2026-10-26 — Consistent member-name search
 
 Directory, administrator member/application and contact searches share accent-insensitive

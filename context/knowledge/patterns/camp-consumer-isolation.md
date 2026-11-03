@@ -106,7 +106,7 @@ pnpm --filter @playa-os/wafflecamp run test
 ## Files Using This Pattern
 - [Wafflecamp manifest](../../../apps/wafflecamp/package.json) — public workspace contracts and independent app scripts.
 - [BRC manifest](../../../apps/brc-pickleball-club/package.json) — separate deployment with the same contract boundary.
-- [CI selector](../../../scripts/ci/camp-scope.mjs) — conservative change selection.
+- [CI selector](../../../scripts/ci/camp-scope.mjs) — a camp suite runs only for its own app, the published `@playaos/*` packages it consumes (checked against `package.json` by test), the `services/api` and `apps/auth` HTTP contracts, root config, `.github/` and `scripts/ci/`. Unrecognised paths select everything.
 - [Boundary guards](../../../scripts/ci/camp-boundaries.test.mjs) — prevent internal package imports.
 
 ## Related
