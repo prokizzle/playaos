@@ -1,3 +1,5 @@
+import { dbAdmin } from "@playa-os/db/client";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Mock next/cache
@@ -1613,4 +1615,21 @@ describe("deleteProfile", () => {
 
     expect(result.success).toBe(true);
   });
+});
+
+it("shares normalized literal search SQL between member rows and count", async () => {
+  vi.clearAllMocks();
+  setupOrgContext();
+  const countWhere = vi.fn().mockResolvedValue([{ count: 0 }]);
+  vi.mocked(dbAdmin.select).mockReturnValue({ from: () => ({ where: countWhere }) } as never);
+  mockFindMany.mockResolvedValue([]);
+  await getProfiles({ search: "  Jo%_  ", role: "admin", status: "active", page: 2, pageSize: 10 });
+  const args = mockFindMany.mock.calls.at(-1)?.[0];
+  const query = new PgDialect().sqlToQuery(args.where);
+  expect(query.sql).toContain("word_similarity");
+  expect(query.sql).toContain('"profiles"."org_id"');
+  expect(query.params).toContain("%Jo\\%\\_%");
+  expect(args.limit).toBe(10);
+  expect(args.offset).toBe(20);
+  expect(countWhere.mock.calls[0][0]).toBe(args.where);
 });

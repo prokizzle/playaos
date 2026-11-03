@@ -17,6 +17,8 @@ automate the parts specific to them.
 
 ## Acceptance Criteria
 
+- Camp directory and contact integrations match names consistently despite missing accents or small spelling mistakes, retain short literal matches, and preserve their existing private-contact boundaries.
+
 - Members can retrieve their own original photo for recropping without administrator access. Missing originals remain visible failures, and recropping the avatar preserves the original photograph.
 
 - External applications can recover an exact accepted submission using a camp-scoped receipt; changed answers conflict, and fresh submissions use the configured camp year.
@@ -152,6 +154,9 @@ separate from passing adapter tests.
 - An explicit annual attendance choice takes precedence when supplied with a history update.
 
 ## Related
+
+- [Decision: Consistent member-name search](../decisions/063-consistent-member-name-search.md)
+- [Pattern: Member-name search](../knowledge/patterns/member-name-search.md)
 
 - [Pattern: Three-tier UI](../knowledge/patterns/ui-kit-three-tier.md)
 - [Anti-pattern: Downloaded original as replacement](../knowledge/anti-patterns/downloaded-original-as-replacement-file.md)

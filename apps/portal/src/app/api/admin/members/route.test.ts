@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // --- Mocks ---
@@ -860,4 +861,21 @@ describe("POST /api/admin/members", () => {
     const res = await POST(makePostRequest({ firstName: "New", lastName: "Member", email: "new-sa@example.com" }));
     expect(res.status).toBe(201);
   });
+});
+
+it("uses the same escaped name/email search for paginated rows and totals", async () => {
+  vi.clearAllMocks();
+  mockAdminAuth();
+  mockQueryProfilesFindMany.mockResolvedValue([]);
+  mockCountQuery(0);
+  await GET(makeGetRequest({ q: "  Jo%_  ", offset: "2", limit: "7" }));
+  const args = mockQueryProfilesFindMany.mock.calls.at(-1)?.[0];
+  const query = new PgDialect().sqlToQuery(args.where);
+  expect(query.sql).toContain("word_similarity");
+  expect(query.params).toContain("%Jo\\%\\_%");
+  expect(query.params).toContain("org-1");
+  expect(args.limit).toBe(7);
+  expect(args.offset).toBe(2);
+  const chain = mockSelectFrom.mock.results[0].value;
+  expect(new PgDialect().sqlToQuery(chain.from().where.mock.calls[0][0])).toEqual(query);
 });

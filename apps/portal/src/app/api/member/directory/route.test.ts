@@ -1,5 +1,7 @@
 import { NextRequest } from "next/server";
 
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({
@@ -23,6 +25,7 @@ vi.mock("@playa-os/portal-infra/api/auth", () => ({
 // We mock dbAdmin.select to be a function that returns a chainable builder
 // and resolves to the data we configure per call.
 const mockSelectCall = vi.fn();
+const whereCalls: SQL[] = [];
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
@@ -73,7 +76,10 @@ function buildSelectChain(data: unknown): unknown {
   const _resolve = () => Promise.resolve(data);
   // Make the chain thenable at any point and chainable through all typical Drizzle methods
   for (const method of ["from", "where", "orderBy", "limit", "offset", "groupBy", "innerJoin", "$dynamic"]) {
-    chain[method] = vi.fn(() => chain);
+    chain[method] = vi.fn((...args: unknown[]) => {
+      if (method === "where") whereCalls.push(args[0] as SQL);
+      return chain;
+    });
   }
   // biome-ignore lint/suspicious/noThenProperty: Drizzle query builder is thenable
   chain.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
@@ -108,6 +114,7 @@ function mockSelectSequence(opts: {
 describe("GET /api/member/directory", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    whereCalls.length = 0;
   });
 
   it("returns members with attendance data", async () => {
@@ -289,6 +296,40 @@ describe("GET /api/member/directory", () => {
 
     expect(res.status).toBe(200);
     expect(body.members[0].name).toBe("Eve A.");
+    const predicates = whereCalls
+      .map((where) => new PgDialect().sqlToQuery(where))
+      .filter(({ sql }) => sql.includes("word_similarity"));
+    expect(predicates).toHaveLength(2);
+    expect(predicates[0]).toEqual(predicates[1]);
+    expect(predicates[0].sql).toContain('"profiles"."org_id"');
+    expect(predicates[0].sql).not.toContain('"profiles"."email"');
+    expect(predicates[0].params).toContain("Eve");
+    expect(predicates[0].params.filter((value) => value === "Eve")).toHaveLength(2);
+  });
+
+  it("omits whitespace-only search without widening the directory projection", async () => {
+    mockAuth();
+    mockSelectSequence({ profiles: [], count: [{ count: 0 }] });
+    expect((await GET(makeRequest({ q: "   " }))).status).toBe(200);
+    for (const where of whereCalls) {
+      const query = new PgDialect().sqlToQuery(where);
+      expect(query.sql).not.toContain("word_similarity");
+      expect(query.sql).not.toContain('"profiles"."email"');
+    }
+  });
+
+  it("binds literal search metacharacters for both list and count", async () => {
+    mockAuth();
+    mockSelectSequence({ profiles: [], count: [{ count: 0 }] });
+    expect((await GET(makeRequest({ q: "  José%_  " }))).status).toBe(200);
+    const searches = whereCalls
+      .map((where) => new PgDialect().sqlToQuery(where))
+      .filter(({ sql }) => sql.includes("word_similarity"));
+    expect(searches).toHaveLength(2);
+    expect(searches[0]).toEqual(searches[1]);
+    expect(searches[0].params).toContain("José%_");
+    expect(searches[0].params.filter((value) => value === "José%_")).toHaveLength(2);
+    expect(searches[0].sql).not.toContain("José");
   });
 
   it("handles filter=attending with no attending members (empty join result)", async () => {

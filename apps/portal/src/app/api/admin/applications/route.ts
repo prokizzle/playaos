@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
+import { escapeLikePattern, memberNameSearch } from "@playa-os/db/queries";
 import { applications, profiles } from "@playa-os/db/schema";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -34,7 +35,7 @@ export async function GET(request: NextRequest) {
     const orgId = user.orgId;
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status");
-    const searchQuery = searchParams.get("q");
+    const searchQuery = searchParams.get("q")?.trim();
     const parsedLimit = Number.parseInt(searchParams.get("limit") || "50", 10);
     const parsedOffset = Number.parseInt(searchParams.get("offset") || "0", 10);
     const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 100) : 50;
@@ -52,9 +53,11 @@ export async function GET(request: NextRequest) {
     // Use aliases for multiple profile joins to avoid the `with:` recursion issue
     const applicantProfile = alias(profiles, "applicant_profile");
     const referrerProfile = alias(profiles, "referrer_profile");
-    const searchPattern = searchQuery ? `%${searchQuery}%` : null;
-    const searchCondition = searchPattern
-      ? or(ilike(applicantProfile.name, searchPattern), ilike(applicantProfile.email, searchPattern))
+    const searchCondition = searchQuery
+      ? or(
+          memberNameSearch(applicantProfile.name, searchQuery),
+          ilike(applicantProfile.email, `%${escapeLikePattern(searchQuery)}%`),
+        )
       : undefined;
     const whereCondition = searchCondition ? and(...conditions, searchCondition) : and(...conditions);
 
@@ -80,8 +83,11 @@ export async function GET(request: NextRequest) {
         referrerName: referrerProfile.name,
       })
       .from(applications)
-      .leftJoin(applicantProfile, eq(applications.userId, applicantProfile.id))
-      .leftJoin(referrerProfile, eq(applications.referredByUserId, referrerProfile.id))
+      .leftJoin(applicantProfile, and(eq(applications.userId, applicantProfile.id), eq(applicantProfile.orgId, orgId)))
+      .leftJoin(
+        referrerProfile,
+        and(eq(applications.referredByUserId, referrerProfile.id), eq(referrerProfile.orgId, orgId)),
+      )
       .where(whereCondition)
       .orderBy(desc(applications.submittedAt))
       .limit(limit)
@@ -91,7 +97,7 @@ export async function GET(request: NextRequest) {
     const countResult = await dbAdmin
       .select({ count: sql<number>`count(*)` })
       .from(applications)
-      .leftJoin(applicantProfile, eq(applications.userId, applicantProfile.id))
+      .leftJoin(applicantProfile, and(eq(applications.userId, applicantProfile.id), eq(applicantProfile.orgId, orgId)))
       .where(whereCondition);
     const total = Number(countResult[0]?.count ?? 0);
 

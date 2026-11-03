@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
-import { formatAdminTeamLabel, getAdminTeamNamesByProfile } from "@playa-os/db/queries";
+import { formatAdminTeamLabel, getAdminTeamNamesByProfile, memberNameSearch } from "@playa-os/db/queries";
 import { memberCampYears, profiles } from "@playa-os/db/schema";
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
 
   try {
     const { searchParams } = new URL(request.url);
-    const searchQuery = searchParams.get("q");
+    const searchQuery = searchParams.get("q")?.trim();
     const filter = searchParams.get("filter");
     const limit = Math.min(parseInt(searchParams.get("limit") || "50", 10), 100);
     const offset = parseInt(searchParams.get("offset") || "0", 10);
@@ -42,9 +42,7 @@ export async function GET(request: NextRequest) {
     ];
 
     if (searchQuery) {
-      conditions.push(
-        sql`word_similarity(lower(immutable_unaccent(${profiles.name})), lower(immutable_unaccent(${searchQuery}))) > 0.3`,
-      );
+      conditions.push(memberNameSearch(profiles.name, searchQuery));
     }
 
     // When filtering by attendance, join member_camp_years server-side instead of

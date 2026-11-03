@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
+import { escapeLikePattern, memberNameSearch } from "@playa-os/db/queries";
 import { memberCampYears, profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { isAdminRole } from "@playa-os/portal-data/contracts";
@@ -45,7 +46,7 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const role = searchParams.get("role");
     const status = searchParams.get("status");
-    const searchQuery = searchParams.get("q");
+    const searchQuery = searchParams.get("q")?.trim();
     const attending = searchParams.get("attending");
     const sortByParam = searchParams.get("sortBy");
     const sortOrder = searchParams.get("sortOrder") === "asc" ? "asc" : "desc";
@@ -111,8 +112,8 @@ export async function GET(request: NextRequest) {
 
     if (searchQuery) {
       const searchCondition = or(
-        sql`word_similarity(lower(immutable_unaccent(${profiles.name})), lower(immutable_unaccent(${searchQuery}))) > 0.3`,
-        ilike(profiles.email, `%${searchQuery}%`),
+        memberNameSearch(profiles.name, searchQuery),
+        ilike(profiles.email, `%${escapeLikePattern(searchQuery)}%`),
       );
       if (searchCondition) {
         conditions.push(searchCondition);

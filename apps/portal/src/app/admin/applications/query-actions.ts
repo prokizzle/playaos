@@ -1,11 +1,12 @@
 "use server";
 
 import { dbAdmin } from "@playa-os/db/client";
+import { escapeLikePattern, memberNameSearch } from "@playa-os/db/queries";
 import { applications, interviewers, interviewerWorkload, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getApplicationCapacityForOrg, getApprovedApplicationCount } from "@playa-os/portal-data/applications/capacity";
 import { adminReadOrFallback } from "@playa-os/portal-infra/errors";
-import { and, desc, eq, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, isNotNull, isNull, or, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 interface ApplicationFilters {
@@ -62,6 +63,13 @@ export async function getApplications(statusOrFilters?: string | ApplicationFilt
       }
     }
 
+    const search = filters.search?.trim();
+    if (search) {
+      conditions.push(
+        or(memberNameSearch(profiles.name, search), ilike(profiles.email, `%${escapeLikePattern(search)}%`)) as SQL,
+      );
+    }
+
     const rows = await dbAdmin
       .select({
         application: applications,
@@ -91,17 +99,6 @@ export async function getApplications(statusOrFilters?: string | ApplicationFilt
       profile: row.profile,
       referred_by: row.referred_by,
     }));
-
-    // Client-side search filter (for name/email)
-    if (filters.search && data) {
-      const searchLower = filters.search.toLowerCase();
-      return data.filter((app) => {
-        const profile = app.profile as { name?: string | null; email?: string } | null;
-        return (
-          profile?.name?.toLowerCase().includes(searchLower) || profile?.email?.toLowerCase().includes(searchLower)
-        );
-      });
-    }
 
     return data;
   }, []);

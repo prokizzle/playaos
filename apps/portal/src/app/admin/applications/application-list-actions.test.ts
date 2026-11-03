@@ -1,3 +1,4 @@
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Side-effect import first: register vi.mock factories before ./actions loads.
@@ -45,27 +46,6 @@ describe("getApplications", () => {
     const result = await getApplications();
 
     expect(result).toEqual([]);
-  });
-
-  it("filters by search when provided", async () => {
-    const mockApps = [
-      {
-        application: { id: "app-1", status: "pending" },
-        profile: { id: "user-1", name: "Test User", email: "test@example.com", phone: null },
-        referred_by: null,
-      },
-      {
-        application: { id: "app-2", status: "pending" },
-        profile: { id: "user-2", name: "Other User", email: "other@example.com", phone: null },
-        referred_by: null,
-      },
-    ];
-    drizzleSelectQueue.push(mockApps);
-
-    const result = await getApplications({ search: "test" });
-
-    expect(result).toHaveLength(1);
-    expect(result[0].profile?.name).toBe("Test User");
   });
 });
 
@@ -119,57 +99,6 @@ describe("getApplications - additional filters", () => {
     const result = await getApplications({ hasReferral: false });
 
     expect(result).toEqual([]);
-  });
-
-  it("search matches by email when name does not match", async () => {
-    const mockApps = [
-      {
-        application: { id: "app-1", status: "pending" },
-        profile: { id: "user-1", name: "Alice Jones", email: "alice-special@example.com", phone: null },
-        referred_by: null,
-      },
-      {
-        application: { id: "app-2", status: "pending" },
-        profile: { id: "user-2", name: "Bob Smith", email: "bob@example.com", phone: null },
-        referred_by: null,
-      },
-    ];
-    drizzleSelectQueue.push(mockApps);
-
-    const result = await getApplications({ search: "alice-special" });
-
-    expect(result).toHaveLength(1);
-    expect(result[0].profile?.email).toBe("alice-special@example.com");
-  });
-
-  it("search filters out apps with null profile", async () => {
-    const mockApps = [
-      {
-        application: { id: "app-1", status: "pending" },
-        profile: null,
-        referred_by: null,
-      },
-    ];
-    drizzleSelectQueue.push(mockApps);
-
-    const result = await getApplications({ search: "test" });
-
-    expect(result).toHaveLength(0);
-  });
-
-  it("search filters out apps with null name and null email", async () => {
-    const mockApps = [
-      {
-        application: { id: "app-1", status: "pending" },
-        profile: { id: "user-1", name: null, email: undefined, phone: null },
-        referred_by: null,
-      },
-    ];
-    drizzleSelectQueue.push(mockApps);
-
-    const result = await getApplications({ search: "test" });
-
-    expect(result).toHaveLength(0);
   });
 
   it("returns all when called with no arguments", async () => {
@@ -241,4 +170,32 @@ describe("getInterviewerWorkload", () => {
 
     expect(result).toEqual([]);
   });
+});
+
+it("applies name/email search before fetching while retaining tenant/year/referral filters and row shape", async () => {
+  resetDrizzleMock();
+  const row = {
+    application: { id: "app-1", status: "pending" },
+    profile: { id: "p", name: "José Longname", email: "private@example.com", phone: null },
+    referred_by: null,
+  };
+  drizzleSelectQueue.push([row]);
+  const result = await getApplications({
+    search: "  Jo%_  ",
+    status: "pending",
+    virginBurner: true,
+    hasReferral: true,
+  });
+  const { dbAdmin } = await import("@playa-os/db/client");
+  const chain = vi.mocked(dbAdmin.select).mock.results.at(-1)?.value as { where: ReturnType<typeof vi.fn> };
+  const query = new PgDialect().sqlToQuery(chain.where.mock.calls[0][0]);
+  expect(query.sql).toContain("word_similarity");
+  expect(query.sql).toContain('"profiles"."email" ilike');
+  expect(query.sql).toContain('"applications"."org_id"');
+  expect(query.sql).toContain('"applications"."year"');
+  expect(query.sql).toContain('"applications"."referred_by_user_id" is not null');
+  expect(query.params).toContain("pending");
+  expect(query.params).toContain(false);
+  expect(query.params).toContain("%Jo\\%\\_%");
+  expect(result).toEqual([{ ...row.application, profile: row.profile, referred_by: null }]);
 });
