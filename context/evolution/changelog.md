@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-03 — CI no longer restores the pnpm store cache
+
+- `actions/setup-node` in `ci.yml` no longer sets `cache: pnpm`. On the ephemeral self-hosted pods every job restored a ~1.3 GB gzip pnpm store from the Actions cache (~110 s download plus ~80 s single-threaded extract), so "Setup Node.js" took 134–293 s. `pnpm install` now fetches from the registry instead; Setup Node.js plus install dropped to 52–112 s per job.
+
 ## 2026-11-02 — Event replacements for remaining annual reports (playa-0i3qp.11.1.5)
 
 - Added server-only, event-keyed projections for ticket gaps, per-participant dues breakdown and payment status, vehicle-pass capacity, and build- and strike-window headcounts. None of them infers an event from a year, the current date or an active camp year.

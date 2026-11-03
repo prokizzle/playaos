@@ -112,7 +112,9 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: "pnpm"
+          # No `cache: pnpm`: on the ephemeral self-hosted pods, restoring the ~1.3 GB gzip
+          # pnpm store from the Actions cache took ~190 s per job, longer than a cold
+          # registry install.
 
       - name: Install dependencies
         if: env.DOCS_ONLY != 'true'
@@ -276,7 +278,9 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: "pnpm"
+          # No `cache: pnpm`: on the ephemeral self-hosted pods, restoring the ~1.3 GB gzip
+          # pnpm store from the Actions cache took ~190 s per job, longer than a cold
+          # registry install.
 
       - name: Install dependencies
         if: env.DOCS_ONLY != 'true'
@@ -371,7 +375,9 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: "pnpm"
+          # No `cache: pnpm`: on the ephemeral self-hosted pods, restoring the ~1.3 GB gzip
+          # pnpm store from the Actions cache took ~190 s per job, longer than a cold
+          # registry install.
 
       - name: Install dependencies
         if: env.DOCS_ONLY != 'true'
@@ -454,7 +460,9 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: "pnpm"
+          # No `cache: pnpm`: on the ephemeral self-hosted pods, restoring the ~1.3 GB gzip
+          # pnpm store from the Actions cache took ~190 s per job, longer than a cold
+          # registry install.
 
       - name: Install dependencies
         if: env.DOCS_ONLY != 'true'
