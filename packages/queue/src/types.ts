@@ -27,6 +27,13 @@ export function pgmqDlqName(queue: QueueName): string {
   return `playaos_${queue}_dlq`;
 }
 
+/**
+ * Canonical event (`events.id`) a message belongs to (playa-0i3qp.11.4.1). Optional so
+ * in-flight legacy messages stay valid; consumers treat its absence as org-wide and never
+ * infer an event from a year or the current date.
+ */
+const canonicalEventId = z.string().uuid().optional();
+
 // ---------------------------------------------------------------------------
 // Payload schemas — one per queue (PLA-330). Zod is the single source of truth:
 // the exported interfaces are `z.infer`red from these, and `enqueue()` validates
@@ -60,10 +67,16 @@ export const pushQueuePayloadSchema = z
     body: z.string(),
     category: z.string(),
     data: z.record(z.string(), z.string()).optional(),
+    eventId: canonicalEventId,
     retryCount: z.number(),
   })
   .refine((p) => (p.userIds !== undefined && p.userIds.length > 0) || p.role !== undefined, {
     message: "Push payload requires role or a non-empty userIds array",
+  })
+  // Roles are org-wide: an event audience must be resolved to userIds by the producer, and a role
+  // alongside it would widen the push to the whole org while still being logged as event-scoped.
+  .refine((p) => p.eventId === undefined || (p.role === undefined && p.userIds !== undefined && p.userIds.length > 0), {
+    message: "Event-scoped push payload requires userIds and no role; role targeting is org-wide",
   });
 
 export const webhookSideEffectsPayloadSchema = z.object({
@@ -87,6 +100,7 @@ export const adminNotificationPayloadSchema = z.object({
   changeType: z.string(),
   changeDetails: z.array(z.string()),
   orgId: z.string(),
+  eventId: canonicalEventId,
   retryCount: z.number(),
 });
 
@@ -108,8 +122,12 @@ export const outboundWebhookQueuePayloadSchema = z.object({
   orgId: z.string(),
   /** dotted event type, e.g. "application.status_changed" */
   eventType: z.string(),
-  /** stable idempotency key for this (endpoint, event) delivery */
-  eventId: z.string(),
+  /**
+   * Stable idempotency key for this (endpoint, webhook event) delivery. Not a canonical
+   * event id: it was named `eventId` before canonical events existed. The consumer still
+   * reads the legacy name for messages enqueued before the rename.
+   */
+  deliveryKey: z.string(),
   /** serialized event JSON body that is HMAC-signed and POSTed verbatim */
   body: z.string(),
   retryCount: z.number(),
@@ -149,6 +167,7 @@ export const photoExportPayloadSchema = z.object({
   type: z.literal("photo_export"),
   jobId: z.string().uuid(),
   orgId: z.string().uuid(),
+  eventId: canonicalEventId,
   retryCount: z.number(),
 });
 

@@ -106,3 +106,54 @@ describe("queue payload schemas", () => {
     expect(queuePayloadSchema.safeParse({ type: "nope", retryCount: 0 }).success).toBe(false);
   });
 });
+
+describe("canonical event identity on queue payloads (playa-0i3qp.11.4.1)", () => {
+  const ORG = "11111111-1111-4111-8111-111111111111";
+  const EVENT = "33333333-3333-4333-8333-333333333333";
+  const USER = "44444444-4444-4444-8444-444444444444";
+
+  const push = { type: "push", orgId: ORG, userIds: [USER], title: "T", body: "B", category: "c", retryCount: 0 };
+  const adminNotification = {
+    type: "admin_notification",
+    memberName: "M",
+    memberId: USER,
+    changeType: "Arrival",
+    changeDetails: [],
+    orgId: ORG,
+    retryCount: 0,
+  };
+  const photoExport = { type: "photo_export", jobId: USER, orgId: ORG, retryCount: 0 };
+
+  it.each([
+    ["push", push],
+    ["admin_notification", adminNotification],
+    ["photo_export", photoExport],
+  ] as const)("%s accepts an optional canonical eventId", (queue, payload) => {
+    const schema = QUEUE_PAYLOAD_SCHEMAS[queue];
+    expect(schema.safeParse(payload).success).toBe(true);
+    expect(schema.parse({ ...payload, eventId: EVENT })).toMatchObject({ eventId: EVENT });
+    expect(schema.safeParse({ ...payload, eventId: "2026" }).success).toBe(false);
+  });
+
+  it("rejects an event-scoped push that targets an org-wide role", () => {
+    const { userIds: _userIds, ...roleOnly } = push;
+    expect(QUEUE_PAYLOAD_SCHEMAS.push.safeParse({ ...roleOnly, role: "member", eventId: EVENT }).success).toBe(false);
+    expect(QUEUE_PAYLOAD_SCHEMAS.push.safeParse({ ...push, role: "member", eventId: EVENT }).success).toBe(false);
+  });
+
+  it("names the outbound webhook idempotency key deliveryKey, not eventId", () => {
+    const outbound = {
+      type: "outbound_webhook",
+      deliveryId: "d-1",
+      endpointId: "ep-1",
+      orgId: ORG,
+      eventType: "application.status_changed",
+      deliveryKey: "appl_1_approved",
+      body: "{}",
+      retryCount: 0,
+    };
+    expect(QUEUE_PAYLOAD_SCHEMAS.outbound_webhook.safeParse(outbound).success).toBe(true);
+    const { deliveryKey, ...legacy } = outbound;
+    expect(QUEUE_PAYLOAD_SCHEMAS.outbound_webhook.safeParse({ ...legacy, eventId: deliveryKey }).success).toBe(false);
+  });
+});
