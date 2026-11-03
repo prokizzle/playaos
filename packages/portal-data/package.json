@@ -262,7 +262,7 @@
     "date-fns-tz": "^3.2.0",
     "drizzle-orm": "^0.45.3",
     "firebase": "^12.19.0",
-    "html-to-text": "^9.0.5",
+    "html-to-text": "^10.0.1",
     "jose": "^6.2.12",
     "mailparser": "^3.10.0",
     "nodemailer": "^10.1.4",
