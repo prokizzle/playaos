@@ -5,6 +5,7 @@ import { buildRlsToken } from "../rls";
 import { campYears, memberCampYears, memberDuesStatus, profiles, shelterAssignments, shelters } from "../schema/schema";
 import { shiftSignups, shifts } from "../schema/shifts";
 import { formatAdminTeamLabel, getAdminTeamNamesByProfile } from "./admin-teams";
+import { escapeLikePattern, memberNameSearch } from "./member-name-search";
 
 export type ProfileSortColumn = "name" | "email" | "role" | "status" | "createdAt";
 
@@ -15,7 +16,7 @@ type ProfileFilters = {
   roles?: string[];
   /** Multi-value status filter — "all" means active+inactive. Wins over `status`. */
   statuses?: string[];
-  /** Case-insensitive substring match on name or email (admin member search). */
+  /** Normalized literal/fuzzy name search or literal email substring (admin member search). */
   search?: string;
   /** Sort column; defaults to `createdAt` (the stable newest-first order). */
   sortBy?: ProfileSortColumn;
@@ -34,11 +35,6 @@ type ProfileFilters = {
   offset?: number;
 };
 
-/** Treat member directory input as literal text, not SQL LIKE wildcards. */
-function escapeDirectoryLike(value: string): string {
-  return value.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
-}
-
 /** Shared WHERE for list/count so the two can never drift apart. */
 function profileWhere(orgId: string, filters: ProfileFilters): SQL {
   const conditions: SQL[] = [eq(profiles.orgId, orgId)];
@@ -51,7 +47,7 @@ function profileWhere(orgId: string, filters: ProfileFilters): SQL {
   if (filters.directory) {
     conditions.push(inArray(profiles.role, ["member", "admin"]), eq(profiles.isTestAccount, false));
     if (filters.id) conditions.push(eq(profiles.id, filters.id));
-    if (filters.homeCity) conditions.push(ilike(profiles.homeCity, `%${escapeDirectoryLike(filters.homeCity)}%`));
+    if (filters.homeCity) conditions.push(ilike(profiles.homeCity, `%${escapeLikePattern(filters.homeCity)}%`));
     if (filters.shelterId) {
       const assignedIds = dbAdmin
         .select({ userId: shelterAssignments.userId })
@@ -90,9 +86,12 @@ function profileWhere(orgId: string, filters: ProfileFilters): SQL {
 
   const search = filters.search?.trim();
   if (search) {
-    const like = `%${filters.directory ? escapeDirectoryLike(search) : search}%`;
+    const like = `%${escapeLikePattern(search)}%`;
     conditions.push(
-      or(ilike(profiles.name, like), ilike(filters.directory ? profiles.playaName : profiles.email, like)) as SQL,
+      or(
+        memberNameSearch(profiles.name, search),
+        ilike(filters.directory ? profiles.playaName : profiles.email, like),
+      ) as SQL,
     );
   }
 
@@ -387,7 +386,7 @@ export async function listDirectoryProfiles(
 
   const search = filters.search?.trim();
   if (search) {
-    conditions.push(ilike(profiles.name, `%${search}%`));
+    conditions.push(memberNameSearch(profiles.name, search));
   }
 
   const selection = {

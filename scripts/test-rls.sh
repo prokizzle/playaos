@@ -143,6 +143,7 @@ pnpm --filter @playa-os/db exec vitest run \
   src/__tests__/pla1185-scheduled-job-path.integration.test.ts \
   src/__tests__/pla1295-org-scope-rollover-year.integration.test.ts \
   src/__tests__/member-tags-count.integration.test.ts \
+  src/__tests__/member-name-search.integration.test.ts \
   src/__tests__/dues-summary-discount-codes-rls.integration.test.ts \
   src/__tests__/refund-events-rls.integration.test.ts \
   src/__tests__/shelter-payer-requests-rls.integration.test.ts \

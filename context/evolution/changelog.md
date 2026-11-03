@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-10-26 — Consistent member-name search
+
+Directory, administrator member/application and contact searches share accent-insensitive
+literal and typo-tolerant name matching. Application search runs before rows are
+fetched; list/count and tenant/privacy rules stay aligned. Query-first similarity
+keeps long names searchable by shorter queries. Normalized name substrings stay
+literal even when the dictionary converts full-width punctuation to ASCII. Email remains a separate literal
+match only on surfaces already allowed to search it. Multi-tenancy intent is
+unchanged: existing camp boundaries remain mandatory. See
+[ADR-130](../../docs/decisions/130-consistent-member-name-search.md).
 ## 2026-11-03 — CI no longer restores the pnpm store cache
 
 - `actions/setup-node` in `ci.yml` no longer sets `cache: pnpm`. On the ephemeral self-hosted pods every job restored a ~1.3 GB gzip pnpm store from the Actions cache (~110 s download plus ~80 s single-threaded extract), so "Setup Node.js" took 134–293 s. `pnpm install` now fetches from the registry instead; Setup Node.js plus install dropped to 52–112 s per job.
@@ -3786,7 +3796,7 @@ and [manual payment compatibility](../knowledge/anti-patterns/manual-payment-via
 - Imported current remote main 9f1da34 with filtered path history and file provenance. The initial stale local snapshot was discarded before publication; the original checkout/untracked files stay untouched.
 - Preserved current member API migration, guarded offline writes, maintenance handoff, Burn retirement, native OAuth scaffolding, assets and Expo/store identity. Backend/auth activation and releases remain separate.
 - Added app-local pnpm/CI validation, calendar patch ownership, manual release/Detox workflows and root EAS exclusions. Native React stays at 19.2.3 while existing web consumers retain 19.3.0.
-- [ADR-127](../../docs/decisions/127-wafflecamp-mobile-workspace.md) records compatibility and rollback; [companion intent](../intent/feature-camp-websites.md) records preservation boundaries. Validation is against the current source snapshot, not the discarded local import.
+- [ADR-130](../../docs/decisions/127-wafflecamp-mobile-workspace.md) records compatibility and rollback; [companion intent](../intent/feature-camp-websites.md) records preservation boundaries. Validation is against the current source snapshot, not the discarded local import.
 - Verified current source: 1,448 tests in 140 files with coverage thresholds intact; lint, typecheck, online Expo compatibility, frozen workspace install, iOS/Android prebuild and all-platform exports pass. Workspace namespace/typecheck guards (7 tests) and CI/boundary guards (16 tests) pass. All 699 provenance entries are accounted for; runtime/config identity files match source. Signed native builds and device acceptance have not run.
 - Pre-push validation added native pagination/rename coverage to the real workflow-selector harness. Corrected pnpm/Vitest argument forwarding in CI and guidance so the two-worker resource limit reaches Vitest; a regression guard rejects the extra argument terminator.
 - PR review hardening awaits push-token cleanup before provider sign-out, corrects the native smoke flows and explicitly prepares Detox/simulator prerequisites. Source hashes remain historical provenance; intentional review adaptations are labeled.

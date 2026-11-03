@@ -2,6 +2,7 @@ import { and, asc, eq, ilike, or, type SQL } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
 import { profiles } from "../schema/schema";
+import { escapeLikePattern, memberNameSearch } from "./member-name-search";
 
 type ContactFilters = {
   role?: "applicant" | "member" | "admin" | "super_admin";
@@ -48,9 +49,10 @@ export async function listContacts(
   if (filters.status) {
     conditions.push(eq(profiles.status, filters.status));
   }
-  if (filters.search) {
-    const term = `%${filters.search}%`;
-    conditions.push(or(ilike(profiles.name, term), ilike(profiles.email, term)) as SQL);
+  const search = filters.search?.trim();
+  if (search) {
+    const term = `%${escapeLikePattern(search)}%`;
+    conditions.push(or(memberNameSearch(profiles.name, search), ilike(profiles.email, term)) as SQL);
   }
 
   return dbAdmin

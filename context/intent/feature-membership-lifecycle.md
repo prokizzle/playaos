@@ -25,6 +25,8 @@ details is the only approach that scales.
 
 ## Acceptance Criteria
 
+- Administrators find members, applicants and contacts with consistent name matching despite missing accents or small spelling mistakes; lists and totals agree within the current camp.
+
 - Full camp administrators can replace a member’s directory photo from that member’s detail page. The target stays within their camp, failed saves remain retryable, and the retained original photograph is preserved.
 
 - Members can retrieve their own original photo for recropping without administrator access. Missing originals remain visible failures, and recropping the avatar preserves the original photograph.
@@ -81,6 +83,8 @@ details is the only approach that scales.
 
 ## Related
 
+- [Decision: Consistent member-name search](../decisions/063-consistent-member-name-search.md)
+- [Pattern: Member-name search](../knowledge/patterns/member-name-search.md)
 - [Planned event operations](feature-event-operations.md) — approved target; existing annual behavior remains until migration and cutover
 
 - [Pattern: Server Action authorization](../knowledge/patterns/server-action-authorization.md)

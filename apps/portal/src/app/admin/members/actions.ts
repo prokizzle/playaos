@@ -1,6 +1,7 @@
 "use server";
 
 import { dbAdmin } from "@playa-os/db/client";
+import { escapeLikePattern, memberNameSearch } from "@playa-os/db/queries";
 import { applications, profileEditLogs, profiles, shiftSignups } from "@playa-os/db/schema";
 import { requireAdminContext, requireFullAdminContext } from "@playa-os/portal-auth/context";
 import { normalizeAdminRoles } from "@playa-os/portal-auth/roles";
@@ -131,14 +132,13 @@ export async function getProfiles(filters?: {
       conditions.push(eq(profiles.status, filters.status));
     }
 
-    if (filters?.search) {
+    const search = filters?.search?.trim();
+    if (search) {
       const searchCondition = or(
-        ilike(profiles.name, `%${filters.search}%`),
-        ilike(profiles.email, `%${filters.search}%`),
+        memberNameSearch(profiles.name, search),
+        ilike(profiles.email, `%${escapeLikePattern(search)}%`),
       );
-      if (searchCondition) {
-        conditions.push(searchCondition);
-      }
+      if (searchCondition) conditions.push(searchCondition);
     }
 
     const where = and(...conditions);

@@ -21,6 +21,8 @@ have never met, and putting names to faces before arrival makes the camp cohere 
 
 ## Acceptance Criteria
 
+- Members can find campmates by names despite missing accents or small spelling mistakes, while short literal searches keep working. Search never reveals private contact information.
+
 - [x] Members can choose their confirmed current shelter or camp shift category as directory filters.
 
 - [x] Filtering campmates by shelter includes only confirmed shelter members.
@@ -37,6 +39,9 @@ have never met, and putting names to faces before arrival makes the camp cohere 
 - [x] Public browsing survives a brief database pool rejection instead of erroring (PLAYA-OS-15)
 
 ## Related
+
+- [Decision: Consistent member-name search](../decisions/063-consistent-member-name-search.md)
+- [Pattern: Member-name search](../knowledge/patterns/member-name-search.md)
 
 - [Decision: Member-safe mobile directory](../decisions/047-mobile-directory.md)
 

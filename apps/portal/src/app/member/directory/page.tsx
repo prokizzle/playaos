@@ -1,13 +1,13 @@
 import Link from "next/link";
 
 import { dbAdmin } from "@playa-os/db/client";
-import { formatAdminTeamLabel, getAdminTeamNamesByProfile } from "@playa-os/db/queries";
+import { formatAdminTeamLabel, getAdminTeamNamesByProfile, memberNameSearch } from "@playa-os/db/queries";
 import { memberCampYears, memberDuesStatus, profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { Avatar } from "@playa-os/portal-ui/ui/avatar";
 import { Button, Card } from "@playaos/ui-kit";
-import { and, asc, eq, ilike, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { MapPin, Plane } from "lucide-react";
 
 import { getGravatarUrl } from "@/lib/gravatar";
@@ -26,8 +26,12 @@ function getDirectoryDisplayName(name: string | null, playaName: string | null, 
   }
 }
 
-export default async function DirectoryPage(props: { searchParams: Promise<{ q?: string; filter?: string }> }) {
+export default async function DirectoryPage(props: {
+  searchParams: Promise<{ q?: string | string[]; filter?: string | string[] }>;
+}) {
   const searchParams = await props.searchParams;
+  // A repeated query parameter (?q=a&q=b) arrives as an array; use only a single string value.
+  const query = typeof searchParams.q === "string" ? searchParams.q : undefined;
   const { profileId, orgId } = await requireOrgContext();
 
   // Check if viewer has paid dues (admins always have access)
@@ -43,7 +47,13 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
     const [duesStatusRow] = await dbAdmin
       .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
       .from(memberDuesStatus)
-      .where(and(eq(memberDuesStatus.userId, profileId), eq(memberDuesStatus.year, currentYear)))
+      .where(
+        and(
+          eq(memberDuesStatus.userId, profileId),
+          eq(memberDuesStatus.orgId, orgId),
+          eq(memberDuesStatus.year, currentYear),
+        ),
+      )
       .limit(1);
     const duesStatus = duesStatusRow ?? null;
 
@@ -100,8 +110,9 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
   ];
 
   // Apply search filter
-  if (searchParams.q) {
-    conditions.push(ilike(profiles.name, `%${searchParams.q}%`));
+  const search = query?.trim();
+  if (search) {
+    conditions.push(memberNameSearch(profiles.name, search));
   }
 
   // Apply attending filter
@@ -140,7 +151,7 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
       </div>
 
       {/* Camp Leadership Section */}
-      {admins.length > 0 && !searchParams.q && (
+      {admins.length > 0 && !query && (
         <div className="card border border-base-300 bg-base-100 p-6 shadow-sm">
           <div className="grid gap-8 xl:grid-cols-3">
             <div className="max-w-xl">
@@ -189,7 +200,7 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
           <input
             name="q"
             placeholder="Search by name..."
-            defaultValue={searchParams.q}
+            defaultValue={query}
             className="input input-bordered w-full"
           />
         </form>
