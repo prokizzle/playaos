@@ -35,39 +35,51 @@ const testDb = vi.hoisted(() => {
 vi.mock("../client", () => ({ dbAdmin: { select: () => testDb.query, execute: testDb.execute } }));
 
 import {
+  eventBuildWeekHeadcount,
   eventBuildWeekTasksByDay,
   eventKitchenAllergyAlerts,
   eventLiabilityAlerts,
   eventMobRequiredTasks,
   eventOverdueTasks,
   eventRvAmperageTotals,
+  eventSapSummary,
   eventShelterTypeDistribution,
   eventShiftCoverageSummary,
   eventShiftDetails,
   eventShiftEligibilityPool,
   eventShiftGapMembers,
+  eventStrikeCrewHeadcount,
   eventTasksByPhase,
   eventTasksByTeam,
   eventTaskTree,
+  eventTicketGaps,
   eventTshirtSizeTotals,
+  eventUserPaymentBreakdown,
+  eventUserPaymentStatus,
   eventUserShiftEligibility,
 } from "../schema/views";
 import {
+  getEventBuildWeekHeadcount,
   getEventBuildWeekTasksByDay,
   getEventKitchenAllergyAlerts,
   getEventLiabilityAlerts,
   getEventMobRequiredTasks,
   getEventOverdueTasks,
   getEventRvAmperageTotals,
+  getEventSapSummary,
   getEventShelterTypeDistribution,
   getEventShiftCoverageSummary,
   getEventShiftDetails,
   getEventShiftEligibilityPool,
   getEventShiftGapMembers,
+  getEventStrikeCrewHeadcount,
   getEventTasksByPhase,
   getEventTasksByTeam,
   getEventTaskTree,
+  getEventTicketGaps,
   getEventTshirtSizeTotals,
+  getEventUserPaymentBreakdown,
+  getEventUserPaymentStatus,
   getEventUserShiftEligibility,
 } from "./event-reports";
 
@@ -125,6 +137,12 @@ describe("event report queries", () => {
     ["get_event_task_tree", getEventTaskTree],
     ["event_tasks_by_phase", getEventTasksByPhase],
     ["event_tasks_by_team", getEventTasksByTeam],
+    ["event_ticket_gaps", getEventTicketGaps],
+    ["event_user_payment_breakdown", getEventUserPaymentBreakdown],
+    ["event_user_payment_status", getEventUserPaymentStatus],
+    ["event_sap_summary", getEventSapSummary],
+    ["event_build_week_headcount", getEventBuildWeekHeadcount],
+    ["event_strike_crew_headcount", getEventStrikeCrewHeadcount],
   ])("scopes %s to both the organization and event", async (viewName, runQuery) => {
     await expectEventScope(runQuery, viewName);
   });
@@ -159,6 +177,12 @@ describe("event report queries", () => {
       eventTaskTree,
       eventTasksByPhase,
       eventTasksByTeam,
+      eventTicketGaps,
+      eventUserPaymentBreakdown,
+      eventUserPaymentStatus,
+      eventSapSummary,
+      eventBuildWeekHeadcount,
+      eventStrikeCrewHeadcount,
     ]).toBeDefined();
   });
 });

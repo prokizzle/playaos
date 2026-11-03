@@ -1,7 +1,7 @@
 view	source	decision
 bike_fleet_availability	packages/db/src/schema/views.ts	preserve-scope-audit-parent-filter
-budget_summary	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
-budget_totals	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
+budget_summary	packages/db/src/schema/views.ts	preserve-annual-compatibility; event consumers use event_budget_summary
+budget_totals	packages/db/src/schema/views.ts	preserve-annual-compatibility; event consumers use event_budget_totals
 event_budget_summary	packages/db/src/schema/views.ts	canonical-event-budget-projection
 event_budget_totals	packages/db/src/schema/views.ts	canonical-event-budget-projection
 event_vendor_payment_summary	packages/db/src/schema/views.ts	canonical-event-vendor-payment-projection
@@ -14,7 +14,7 @@ mob_required_tasks	packages/db/src/schema/views.ts	preserve-legacy-null-event-ye
 event_mob_required_tasks	packages/db/src/schema/views.ts	canonical-event-task-coordination-projection
 overdue_tasks	packages/db/src/schema/views.ts	preserve-legacy-null-event-year-report; event consumers use event_overdue_tasks
 event_overdue_tasks	packages/db/src/schema/views.ts	canonical-event-overdue-task-projection
-sap_summary	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
+sap_summary	packages/db/src/schema/views.ts	preserve-annual-compatibility; event consumers use event_sap_summary (legacy view has no org filter)
 shift_details	packages/db/src/schema/views.ts	canonical event schedule projection in event_shift_details; annual compatibility view includes null-event shifts only
 shift_eligibility_pool	packages/db/src/schema/views.ts	annual compatibility view includes null-event shifts only; event readers use event_shift_eligibility_pool and event_user_shift_eligibility
 task_tree	packages/db/src/schema/views.ts	preserve-null-event-task-hierarchy; event consumers use event_task_tree
@@ -24,14 +24,14 @@ event_tasks_by_phase	packages/db/src/schema/views.ts	canonical-event-task-phase-
 tasks_by_team	packages/db/src/schema/views.ts	preserve-null-event-task-counters; event consumers use event_tasks_by_team
 event_tasks_by_team	packages/db/src/schema/views.ts	canonical-event-task-team-projection
 user_shift_eligibility	packages/db/src/schema/views.ts	annual compatibility view includes null-event shifts only; event readers use event_user_shift_eligibility
-vendor_payment_summary	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
-container_manifest	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
-inventory_by_location	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
-inventory_shopping_list	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
-inventory_by_category	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
-dues_summary	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
+vendor_payment_summary	packages/db/src/schema/views.ts	preserve-annual-compatibility; event consumers use event_vendor_payment_summary
+container_manifest	packages/db/src/schema/views.ts	exception-org-owned-stock; inventory_items has no event identity and no event allocation table exists; event packing allocation is owned by .11.4/.11.5
+inventory_by_location	packages/db/src/schema/views.ts	exception-org-owned-stock; reusable asset catalog stays organization-wide
+inventory_shopping_list	packages/db/src/schema/views.ts	exception-org-owned-stock; event need/allocation records do not exist yet and are owned by .11.4/.11.5
+inventory_by_category	packages/db/src/schema/views.ts	exception-org-owned-stock; reusable asset catalog stays organization-wide
+dues_summary	packages/db/src/schema/views.ts	preserve-annual-compatibility; event consumers use event_dues_summary
 event_dues_summary	packages/db/src/schema/views.ts	canonical-event-finance-projection
-event_participation_summary	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
+event_participation_summary	packages/db/src/schema/views.ts	canonical-event-participation-projection
 event_daily_headcount	packages/db/src/schema/views.ts	canonical-event-attendance-projection
 event_kitchen_ingredient_needs	packages/db/src/schema/views.ts	canonical-event-logistics-projection
 event_shift_coverage_summary	packages/db/src/schema/views.ts	canonical event capacity projection; null-event signups resolve through their event-owned parent shift
@@ -41,20 +41,20 @@ event_user_shift_eligibility	packages/db/src/schema/views.ts	canonical per-user 
 event_shift_gap_members	packages/db/src/schema/views.ts	canonical event gap projection excludes canceled and waitlisted signups and matches legacy null-event signups through the selected event shift
 liability_alerts	packages/db/src/schema/views.ts	preserve-annual-compatibility; event consumers use event_liability_alerts
 event_liability_alerts	packages/db/src/schema/views.ts	canonical-event-arrival-liability-projection
-member_current_year	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
+member_current_year	packages/db/src/schema/views.ts	exception-no-event-view; event readers use listEventParticipations with camp_participation_details and profile reads; native companion cutover in .11.3/.11.4, retirement in .11.5
 shift_gap_members	packages/db/src/schema/views.ts	annual compatibility view counts null-event shifts only; event gap readers use event_shift_gap_members
-ticket_gaps	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
-user_payment_breakdown	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
-user_payment_status	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
+ticket_gaps	packages/db/src/schema/views.ts	preserve-annual-compatibility; event consumers use event_ticket_gaps (legacy view has no org filter)
+user_payment_breakdown	packages/db/src/schema/views.ts	preserve-annual-compatibility; event consumers use event_user_payment_breakdown
+user_payment_status	packages/db/src/schema/views.ts	preserve-annual-compatibility; event consumers use event_user_payment_status
 member_dues_status	packages/db/src/schema/views.ts	preserve-annual-compatibility; event consumers use event_member_dues_status
 event_member_dues_status	packages/db/src/schema/views.ts	canonical-event-member-finance-projection
 rv_amperage_totals	packages/db/src/schema/views.ts	preserve-annual-compatibility; event consumers use event_rv_amperage_totals
 shelter_type_distribution	packages/db/src/schema/views.ts	preserve-annual-compatibility; event consumers use event_shelter_type_distribution
-daily_headcount	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
-kitchen_ingredient_needs	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
+daily_headcount	packages/db/src/schema/views.ts	preserve-annual-compatibility; event consumers use event_daily_headcount
+kitchen_ingredient_needs	packages/db/src/schema/views.ts	preserve-annual-compatibility; event consumers use event_kitchen_ingredient_needs
 kitchen_allergy_alerts	packages/db/src/schema/views.ts	preserve-annual-compatibility; event consumers use event_kitchen_allergy_alerts
-build_week_headcount	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
-strike_crew_headcount	packages/db/src/schema/views.ts	explicit-event-projection-or-event-scoped-parent
+build_week_headcount	packages/db/src/schema/views.ts	preserve-annual-compatibility; event consumers use event_build_week_headcount
+strike_crew_headcount	packages/db/src/schema/views.ts	preserve-annual-compatibility; event consumers use event_strike_crew_headcount
 tshirt_size_totals	packages/db/src/schema/views.ts	preserve-annual-compatibility; event consumers use event_tshirt_size_totals
 shelter_occupancy	packages/db/src/schema/views.ts	preserve-annual-compatibility; event consumers use event_shelter_occupancy
 event_shelter_occupancy	packages/db/src/schema/views.ts	canonical-event-logistics-projection
@@ -62,3 +62,9 @@ event_rv_amperage_totals	packages/db/src/schema/views.ts	canonical-event-rv-powe
 event_shelter_type_distribution	packages/db/src/schema/views.ts	canonical-event-shelter-distribution-projection
 event_kitchen_allergy_alerts	packages/db/src/schema/views.ts	canonical-event-attendee-allergy-projection
 event_tshirt_size_totals	packages/db/src/schema/views.ts	canonical-event-shirt-count-projection
+event_ticket_gaps	packages/db/src/schema/views.ts	canonical-event-ticket-gap-projection
+event_user_payment_breakdown	packages/db/src/schema/views.ts	canonical-event-member-finance-projection
+event_user_payment_status	packages/db/src/schema/views.ts	canonical-event-member-finance-projection
+event_sap_summary	packages/db/src/schema/views.ts	canonical-event-vehicle-pass-projection
+event_build_week_headcount	packages/db/src/schema/views.ts	canonical-event-build-window-projection
+event_strike_crew_headcount	packages/db/src/schema/views.ts	canonical-event-strike-window-projection

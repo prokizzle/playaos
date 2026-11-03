@@ -2,6 +2,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
 import {
+  eventBuildWeekHeadcount,
   eventBuildWeekTasksByDay,
   eventDailyHeadcount,
   eventKitchenAllergyAlerts,
@@ -11,16 +12,21 @@ import {
   eventOverdueTasks,
   eventParticipationSummary,
   eventRvAmperageTotals,
+  eventSapSummary,
   eventShelterOccupancy,
   eventShelterTypeDistribution,
   eventShiftCoverageSummary,
   eventShiftDetails,
   eventShiftEligibilityPool,
   eventShiftGapMembers,
+  eventStrikeCrewHeadcount,
   eventTasksByPhase,
   eventTasksByTeam,
   type eventTaskTree,
+  eventTicketGaps,
   eventTshirtSizeTotals,
+  eventUserPaymentBreakdown,
+  eventUserPaymentStatus,
   eventUserShiftEligibility,
 } from "../schema/schema";
 
@@ -254,4 +260,73 @@ export async function getEventTasksByTeam(orgId: string, eventId: string) {
     .from(eventTasksByTeam)
     .where(and(eq(eventTasksByTeam.orgId, orgId), eq(eventTasksByTeam.eventId, eventId)))
     .orderBy(asc(eventTasksByTeam.team));
+}
+
+/**
+ * Read confirmed participants who still need a ticket for one event. This exposes contact data through dbAdmin, so
+ * server-side callers must authorize an org admin and pass the selected org/event context.
+ */
+export async function getEventTicketGaps(orgId: string, eventId: string) {
+  return dbAdmin
+    .select()
+    .from(eventTicketGaps)
+    .where(and(eq(eventTicketGaps.orgId, orgId), eq(eventTicketGaps.eventId, eventId)))
+    .orderBy(asc(eventTicketGaps.name), asc(eventTicketGaps.userId));
+}
+
+/**
+ * Read per-participant dues owed and paid by type for one event. Finance data is server-only; callers must authorize
+ * an org admin because dbAdmin bypasses RLS.
+ */
+export async function getEventUserPaymentBreakdown(orgId: string, eventId: string) {
+  return dbAdmin
+    .select()
+    .from(eventUserPaymentBreakdown)
+    .where(and(eq(eventUserPaymentBreakdown.orgId, orgId), eq(eventUserPaymentBreakdown.eventId, eventId)))
+    .orderBy(asc(eventUserPaymentBreakdown.name), asc(eventUserPaymentBreakdown.userId));
+}
+
+/**
+ * Read per-participant balances and payment status for one event. Finance data is server-only; callers must authorize
+ * an org admin because dbAdmin bypasses RLS.
+ */
+export async function getEventUserPaymentStatus(orgId: string, eventId: string) {
+  return dbAdmin
+    .select()
+    .from(eventUserPaymentStatus)
+    .where(and(eq(eventUserPaymentStatus.orgId, orgId), eq(eventUserPaymentStatus.eventId, eventId)))
+    .orderBy(asc(eventUserPaymentStatus.name), asc(eventUserPaymentStatus.userId));
+}
+
+/** Read one event's vehicle-pass capacity and assignees; callers must authorize an org admin because dbAdmin bypasses RLS. */
+export async function getEventSapSummary(orgId: string, eventId: string) {
+  const [summary] = await dbAdmin
+    .select()
+    .from(eventSapSummary)
+    .where(and(eq(eventSapSummary.orgId, orgId), eq(eventSapSummary.eventId, eventId)))
+    .limit(1);
+
+  return summary;
+}
+
+/** Read one event's build-window headcount; callers must authorize an org admin because dbAdmin bypasses RLS. */
+export async function getEventBuildWeekHeadcount(orgId: string, eventId: string) {
+  const [headcount] = await dbAdmin
+    .select()
+    .from(eventBuildWeekHeadcount)
+    .where(and(eq(eventBuildWeekHeadcount.orgId, orgId), eq(eventBuildWeekHeadcount.eventId, eventId)))
+    .limit(1);
+
+  return headcount;
+}
+
+/** Read one event's strike-window headcount; callers must authorize an org admin because dbAdmin bypasses RLS. */
+export async function getEventStrikeCrewHeadcount(orgId: string, eventId: string) {
+  const [headcount] = await dbAdmin
+    .select()
+    .from(eventStrikeCrewHeadcount)
+    .where(and(eq(eventStrikeCrewHeadcount.orgId, orgId), eq(eventStrikeCrewHeadcount.eventId, eventId)))
+    .limit(1);
+
+  return headcount;
 }
