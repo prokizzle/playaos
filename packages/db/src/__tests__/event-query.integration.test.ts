@@ -3,7 +3,14 @@
 import postgres from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { getEventById, listEventParticipations, listEvents, resolveLegacyCampYearEvent } from "../queries/events";
+import {
+  eventMatchesYear,
+  getEventById,
+  listEventParticipations,
+  listEvents,
+  resolveLegacyCampYearEvent,
+  resolveYearOnlyEvent,
+} from "../queries/events";
 import { randomUUID } from "node:crypto";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -31,6 +38,11 @@ const ids = {
 };
 const year = 2036;
 
+// One client serves both suites; close it after both have cleaned up.
+afterAll(async () => {
+  await client?.end();
+});
+
 describe.skipIf(!client)("canonical event query scoping", () => {
   afterAll(async () => {
     if (!client) return;
@@ -41,7 +53,6 @@ describe.skipIf(!client)("canonical event query scoping", () => {
       await tx`DELETE FROM public.events WHERE org_id IN (${ids.org}, ${ids.otherOrg})`;
       await tx`DELETE FROM public.organizations WHERE id IN (${ids.org}, ${ids.otherOrg})`;
     });
-    await client.end();
   });
 
   it("keeps a year-based legacy adapter on its exact main event and scopes event IDs by org", async () => {
@@ -76,5 +87,78 @@ describe.skipIf(!client)("canonical event query scoping", () => {
     await client`INSERT INTO public.legacy_camp_year_details (org_id, event_id, source_year, source_status)
       VALUES (${ids.org}, ${ids.regional}, ${year}, 'active')`;
     await expect(resolveLegacyCampYearEvent(ids.org, year)).resolves.toEqual({ status: "ambiguous" });
+  });
+});
+
+const yearIds = {
+  org: randomUUID(),
+  otherOrg: randomUUID(),
+  mappedAndDated: randomUUID(),
+  datedOnly: randomUUID(),
+  mappedInAmbiguousYear: randomUUID(),
+  unmappedInAmbiguousYear: randomUUID(),
+  mappedWithoutDates: randomUUID(),
+  foreign: randomUUID(),
+};
+
+describe.skipIf(!client)("year-only event resolution (ADR-132)", () => {
+  afterAll(async () => {
+    if (!client) return;
+    await client.begin(async (tx) => {
+      await tx`DELETE FROM public.legacy_camp_year_details WHERE org_id IN (${yearIds.org}, ${yearIds.otherOrg})`;
+      await tx`DELETE FROM public.events WHERE org_id IN (${yearIds.org}, ${yearIds.otherOrg})`;
+      await tx`DELETE FROM public.organizations WHERE id IN (${yearIds.org}, ${yearIds.otherOrg})`;
+    });
+  });
+
+  it("unions legacy provenance with start dates, per event, and never picks between two", async () => {
+    if (!client) throw new Error("DATABASE_URL must point at an isolated migration test database");
+    await client.begin(async (tx) => {
+      await tx`INSERT INTO public.organizations (id, name, slug) VALUES
+        (${yearIds.org}, 'Synthetic Year Org', ${`event-year-${yearIds.org}`}),
+        (${yearIds.otherOrg}, 'Synthetic Other Year Org', ${`event-year-${yearIds.otherOrg}`})`;
+      await tx`INSERT INTO public.events (id, org_id, slug, name, status, start_date, end_date, timezone) VALUES
+        (${yearIds.mappedAndDated}, ${yearIds.org}, 'main-2041', 'Main 2041', 'published', '2041-08-25', '2041-09-02', 'UTC'),
+        (${yearIds.datedOnly}, ${yearIds.org}, 'regional-2042', 'Regional 2042', 'published', '2042-06-01', '2042-06-03', 'UTC'),
+        (${yearIds.mappedInAmbiguousYear}, ${yearIds.org}, 'main-2043', 'Main 2043', 'published', '2043-08-24', '2043-09-01', 'UTC'),
+        (${yearIds.unmappedInAmbiguousYear}, ${yearIds.org}, 'regional-2043', 'Regional 2043', 'draft', '2043-05-01', '2043-05-03', NULL),
+        (${yearIds.mappedWithoutDates}, ${yearIds.org}, 'main-2044', 'Main 2044', 'draft', NULL, NULL, NULL),
+        (${yearIds.foreign}, ${yearIds.otherOrg}, 'foreign-2042', 'Foreign 2042', 'published', '2042-06-01', '2042-06-03', 'UTC')`;
+      await tx`INSERT INTO public.legacy_camp_year_details (org_id, event_id, source_year, source_status) VALUES
+        (${yearIds.org}, ${yearIds.mappedAndDated}, 2041, 'finalized'),
+        (${yearIds.org}, ${yearIds.mappedInAmbiguousYear}, 2043, 'active'),
+        (${yearIds.org}, ${yearIds.mappedWithoutDates}, 2044, 'planning')`;
+    });
+
+    // No event in the year: the caller keeps its annual path.
+    await expect(resolveYearOnlyEvent(yearIds.org, 2040)).resolves.toEqual({ status: "missing" });
+    // A mapping and a start date on the same event count once.
+    await expect(resolveYearOnlyEvent(yearIds.org, 2041)).resolves.toMatchObject({
+      status: "matched",
+      event: { id: yearIds.mappedAndDated },
+    });
+    // A single event found only by start date still matches; the other org's event is not a candidate.
+    await expect(resolveYearOnlyEvent(yearIds.org, 2042)).resolves.toMatchObject({
+      status: "matched",
+      event: { id: yearIds.datedOnly },
+    });
+    // A mapped legacy event plus an unmapped new event, even a draft, make the year ambiguous.
+    const ambiguous = await resolveYearOnlyEvent(yearIds.org, 2043);
+    expect(ambiguous.status).toBe("ambiguous");
+    if (ambiguous.status !== "ambiguous") return;
+    expect(ambiguous.candidates.map((event) => event.id)).toEqual([
+      yearIds.unmappedInAmbiguousYear,
+      yearIds.mappedInAmbiguousYear,
+    ]);
+    // A mapped event without dates still matches its provenance year.
+    await expect(resolveYearOnlyEvent(yearIds.org, 2044)).resolves.toMatchObject({
+      status: "matched",
+      event: { id: yearIds.mappedWithoutDates },
+    });
+
+    await expect(eventMatchesYear(yearIds.org, yearIds.mappedAndDated, 2041)).resolves.toBe(true);
+    await expect(eventMatchesYear(yearIds.org, yearIds.mappedAndDated, 2042)).resolves.toBe(false);
+    await expect(eventMatchesYear(yearIds.org, yearIds.mappedWithoutDates, 2044)).resolves.toBe(true);
+    await expect(eventMatchesYear(yearIds.org, yearIds.foreign, 2042)).resolves.toBe(false);
   });
 });

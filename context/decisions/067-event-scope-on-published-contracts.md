@@ -1,0 +1,18 @@
+# Decision: Event scope on published contracts
+
+## Decision
+
+[ADR-132](../../docs/decisions/132-event-scope-on-published-contracts.md) adds an explicit event to every event-scoped published operation (`eventId` on `/api/v1` and MCP, `event_id` / `event-id` on embed) while keeping the legacy `year`. One rule, `resolveEventScope` in `@playa-os/portal-data/org/event-scope`, serves REST, embed and MCP. A year-only request's candidates are the legacy provenance mapping plus events whose start date falls in the year, deduplicated by event id. With 0 candidates the request keeps the annual path unchanged, with 1 it uses that event, and with more than 1 it fails with 409 `EVENT_REQUIRED` listing the candidates. An `eventId` must belong to the organization (404) and agree with any `year` sent (400). The annual fallback has explicit retirement criteria: production backfill, a dual-read check, and a deprecation window.
+
+## Related
+
+- [Public API and embeds intent](../intent/feature-public-api-and-embeds.md)
+- [Canonical event operations](065-canonical-event-operations.md)
+- [Event-scoped dues selection](066-event-scoped-dues-selection.md)
+- [API paradigm](010-api-paradigm.md)
+- [MCP agent access](011-mcp-agent-access.md)
+
+## Status
+
+- **Created**: 2026-11-03 (Phase: Decision)
+- **Status**: Accepted. The shared resolver, error and schema helpers are implemented (`playa-0i3qp.11.3.1`); routes, clients, embed and MCP adopt it in `playa-0i3qp.11.3.2`–`.11.3.13`.
