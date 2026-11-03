@@ -5,6 +5,7 @@ export type ErrorCode =
   | "NOT_FOUND"
   | "VALIDATION"
   | "CONFLICT"
+  | "EVENT_REQUIRED"
   | "PLAN_LIMIT"
   | "PAYMENT_UNAVAILABLE"
   | "RATE_LIMIT"
@@ -59,6 +60,22 @@ export class ValidationError extends ApiError {
 export class ConflictError extends ApiError {
   constructor(message: string) {
     super(message, "CONFLICT", 409);
+  }
+}
+
+/** A candidate event an ambiguous year-only request could mean (ADR-132). */
+export interface EventCandidate {
+  id: string;
+  name: string;
+  slug: string;
+  startDate: string | null;
+  endDate: string | null;
+}
+
+/** A year-only request matched more than one org event; the caller must send an eventId (ADR-132). */
+export class EventRequiredError extends ApiError {
+  constructor(year: number, candidates: EventCandidate[]) {
+    super(`Year ${year} matches more than one event; specify eventId`, "EVENT_REQUIRED", 409, { year, candidates });
   }
 }
 

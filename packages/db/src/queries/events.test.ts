@@ -21,7 +21,8 @@ const testDb = vi.hoisted(() => {
     },
     orderBy: (...args: unknown[]) => {
       mockOrderBy(...args);
-      return Promise.resolve(state.rows);
+      // Awaitable directly, or narrowed further with .limit().
+      return Object.assign(Promise.resolve(state.rows), { limit: query.limit });
     },
     limit: (...args: unknown[]) => {
       mockLimit(...args);
@@ -34,11 +35,13 @@ const testDb = vi.hoisted(() => {
 vi.mock("../client", () => ({ dbAdmin: { select: () => testDb.query } }));
 
 import {
+  eventMatchesYear,
   getEventById,
   listEventParticipations,
   listEvents,
   listMemberEvents,
   resolveLegacyCampYearEvent,
+  resolveYearOnlyEvent,
 } from "./events";
 
 describe("canonical event queries", () => {
@@ -136,5 +139,69 @@ describe("canonical event queries", () => {
       { id: "event-2", orgId: "org-1", name: "Old camp event", slug: "old", sourceYear: 2026 },
     ];
     await expect(resolveLegacyCampYearEvent("org-1", 2026)).resolves.toEqual({ status: "ambiguous" });
+  });
+
+  it("finds year candidates by legacy provenance or start date within the org", async () => {
+    await expect(resolveYearOnlyEvent("org-1", 2027)).resolves.toEqual({ status: "missing" });
+
+    const where = whereQuery();
+    expect(where.sql).toMatch(/"events"\."org_id" = \$1/);
+    expect(where.sql).toMatch(/"events"\."start_date" >= \$\d+ and "events"\."start_date" <= \$\d+/);
+    expect(where.sql).toMatch(/EXISTS \(SELECT 1 FROM "legacy_camp_year_details"/);
+    expect(where.sql).toMatch(/"legacy_camp_year_details"\."event_id" = "events"\."id"/);
+    expect(where.params).toEqual(["org-1", "2027-01-01", "2027-12-31", 2027]);
+    // No limit: the ambiguous result must list every candidate (ADR-132).
+    expect(testDb.mockLimit).not.toHaveBeenCalled();
+  });
+
+  it("returns every candidate when more than 25 events share a year", async () => {
+    const candidates = Array.from({ length: 30 }, (_, i) => ({
+      id: `event-${i}`,
+      name: `Event ${i}`,
+      slug: `event-${i}`,
+      status: "published",
+      startDate: "2027-08-29",
+      endDate: null,
+    }));
+    testDb.state.rows = candidates;
+
+    await expect(resolveYearOnlyEvent("org-1", 2027)).resolves.toEqual({ status: "ambiguous", candidates });
+    expect(testDb.mockLimit).not.toHaveBeenCalled();
+  });
+
+  it("matches one candidate and reports every candidate when the year is ambiguous", async () => {
+    const main = {
+      id: "event-1",
+      name: "Main",
+      slug: "main",
+      status: "published",
+      startDate: "2027-08-29",
+      endDate: null,
+    };
+    const regional = { ...main, id: "event-2", slug: "regional", startDate: "2027-05-01" };
+
+    testDb.state.rows = [main];
+    await expect(resolveYearOnlyEvent("org-1", 2027)).resolves.toEqual({ status: "matched", event: main });
+
+    testDb.state.rows = [regional, main];
+    await expect(resolveYearOnlyEvent("org-1", 2027)).resolves.toEqual({
+      status: "ambiguous",
+      candidates: [regional, main],
+    });
+  });
+
+  it("rejects non-integer and out-of-range years before querying", async () => {
+    await expect(resolveYearOnlyEvent("org-1", Number.NaN)).rejects.toThrow(RangeError);
+    await expect(resolveYearOnlyEvent("org-1", 2027.5)).rejects.toThrow(RangeError);
+    await expect(resolveYearOnlyEvent("org-1", 1999)).rejects.toThrow(RangeError);
+    await expect(eventMatchesYear("org-1", "event-1", 2101)).rejects.toThrow(RangeError);
+  });
+
+  it("checks one event against a year by the same org-scoped rule", async () => {
+    await expect(eventMatchesYear("org-1", "event-1", 2027)).resolves.toBe(false);
+    expect(whereQuery().params).toEqual(["org-1", "event-1", "2027-01-01", "2027-12-31", 2027]);
+
+    testDb.state.rows = [{ id: "event-1" }];
+    await expect(eventMatchesYear("org-1", "event-1", 2027)).resolves.toBe(true);
   });
 });

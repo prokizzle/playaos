@@ -1,0 +1,83 @@
+# ADR-132: Event scope on published contracts
+
+**Status**: Accepted
+**Date**: 2026-11-03
+**Context**: [ADR-128](128-canonical-organization-events-and-participation.md) lets one organization run several events in one year and forbids inferring an event from a year or the clock. The published surfaces (`/api/v1`, `/api/embed/v1`, `@playaos/api-client`, `@playaos/react`, `@playaos/embed-sdk`, `@playaos/mcp`) still take a `year` on about 115 operations. Existing clients send only a year. A contract is needed that keeps those clients working, lets new clients name an event, and never silently picks one of two same-year events.
+
+Package scope follows the repo namespace rule: publishable packages are `@playaos/*` (no hyphen) — the client packages listed above. The shared resolver itself lives in the internal, unpublished `@playa-os/portal-data` (hyphenated, `private: true`); it is not a published package, and the `@playa-os/*` imports in the implementation are server-side only.
+
+## Decision
+
+Event-scoped operations accept an explicit event and keep accepting the legacy year:
+
+- `/api/v1`: `eventId` (query or JSON body), shared via `eventScopeQuery` / `eventScopeBody` in `services/api/src/lib/event-scope.ts`.
+- `/api/embed/v1`: `event_id`; custom elements take an `event-id` attribute.
+- MCP tools: `eventId`.
+
+One rule, `resolveEventScope` in `@playa-os/portal-data/org/event-scope`, decides the scope for every surface. REST and embed map its outcome to HTTP through `resolveRequestEventScope`; MCP tools call it directly.
+
+1. **`eventId` sent.** The event must belong to the organization, otherwise 404. When `year` is also sent it must agree with the event, otherwise 400. Member participation and lifecycle access stay with the route, as today.
+2. **Only `year` sent.** The candidate events for that year are the union, one row per event id, of:
+   - the explicit legacy provenance mapping (`legacy_camp_year_details.source_year`), and
+   - every organization event whose `start_date` falls in that calendar year.
+
+   Event status is not filtered: a draft or archived event in the year still counts.
+   - **0 candidates (`missing`)**: the annual path. The operation reads and writes the year-scoped (`event_id IS NULL`) rows exactly as before. This is not an error.
+   - **1 candidate (`matched`)**: that event, even when it was found only by start date. Compatible legacy call.
+   - **More than 1 candidate (`ambiguous`)**: 409 with code `EVENT_REQUIRED` and `details: { year, candidates: [{ id, name, slug, startDate, endDate }] }`. The candidate list is complete (no truncation limit), so a client can retry with any candidate's `eventId` without another lookup. Never aggregate, never choose.
+3. **Neither sent.** 400, unless the operation is documented as organization-wide.
+
+A `year` must be an integer from 2000 to 2100, otherwise 400, checked before any query.
+
+Annual-only surfaces stay year-based and do not take an event: the bookkeeping years list, close-year and rollover lifecycle, inventory, photo exports, the Burning Man reference catalog, personal packing, and directory `yearsAttended`.
+
+A caller decides which candidates it may disclose. `/api/v1` keys are organization-scoped, so the 409 lists every candidate. Public embed responses list only published events (implemented in the embed slice).
+
+### Production state at decision time
+
+A read-only check of production (project `exampleprojectrefaaa`, 2026-11-03) found 0 `events` rows, 0 `legacy_camp_year_details` rows, and 3 `camp_years` rows across 2 of 3 organizations with no duplicate organization-year. No organization has more than one event in a year. Because no events exist yet, every production year-only request resolves to `missing` and keeps the annual path, so deploying this contract changes no production response. Running the event backfill in production is tracked in Beads `playa-0i3qp.19`.
+
+### Retirement of the annual fallback
+
+The `missing` -> annual path is a compatibility bridge. Remove it, making a year without a candidate event an error, only when all of these hold:
+
+1. The canonical event backfill (ADR-128, Beads `playa-0i3qp.19`) has run in production and every `camp_years` row has a `legacy_camp_year_details` mapping.
+2. A dual-read check over the published year-scoped operations returns the same results through the annual path and through the mapped event for every mapped year.
+3. Year-only calls appear in API logs only for annual-only surfaces, or a deprecation window announced in the release notes has passed.
+
+## Rationale
+
+Counting start dates as well as the legacy mapping is what makes ambiguity detectable for new events. A regional event created after the backfill has no provenance row; with the mapping alone, its year would still resolve to the old main event and its data would be invisible to year-only clients without any signal.
+
+Treating `missing` as the annual path keeps every existing client's behavior until data exists to resolve it, which matters because production has no event rows yet. An error there would break all year-only clients on deploy.
+
+409 marks a request that is valid but conflicts with the organization's current state. It names the candidates so a client can retry without another lookup. `EVENT_REQUIRED` follows the API's existing upper-case `ErrorCode` convention.
+
+Putting the rule in `portal-data` keeps REST, embed and MCP identical. MCP tools query the database directly, so a rule in the HTTP layer alone would not reach them.
+
+## Consequences
+
+### Good
+- Existing year-only clients keep working whenever their year is unambiguous, including all production traffic today.
+- New clients can address two same-year events separately on every surface.
+- Adding a second event to a year turns silent mixing into an explicit, actionable error.
+
+### Bad
+- An organization that adds a second event to a year makes year-only calls for that year fail until clients send `eventId`. This is the intended behavior and is called out in release notes.
+- Year-only requests cost one extra indexed query.
+- The annual fallback must be retired deliberately; it does not expire by itself.
+
+## What we considered and rejected
+
+- **Legacy provenance mapping only** — misses events created after the backfill, so a second event in a year would never make the year ambiguous.
+- **`missing` is an error** — breaks every production year-only client until the backfill runs.
+- **Choose the main or earliest event when ambiguous** — silent selection is what ADR-128 forbids.
+- **Make `year` and `eventId` mutually exclusive** — a client migrating gradually may send both; requiring agreement is safer than rejecting the pair.
+
+## Related
+
+- [ADR-128: Canonical organization events and participation](128-canonical-organization-events-and-participation.md)
+- [ADR-129: Event-scoped dues selection and provider attribution](129-event-scoped-dues-selection-and-provider-attribution.md)
+- [ADR-054: REST /api/v1 is canonical](054-api-paradigm-rest-canonical-trpc-frozen.md)
+- [Event scope on published contracts index](../../context/decisions/067-event-scope-on-published-contracts.md)
+- [Public API and embeds intent](../../context/intent/feature-public-api-and-embeds.md)
