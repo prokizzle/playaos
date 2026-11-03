@@ -37,6 +37,9 @@ export interface CampYearFields {
   bike_type_preference?: string | null;
   cook_or_clean_preference?: string | null;
   years_attended?: number[] | null;
+  camp_logistics_enabled?: boolean;
+  event_name?: string;
+  event_year?: number | null;
 }
 
 /** Profile merged with camp year data (arrival_date, transport_mode, etc. come from member_camp_years). */

@@ -8,6 +8,7 @@ const payloadSchema = z
     shelterId: z.string().uuid(),
     ownerUserId: z.string().uuid(),
     orgId: z.string().uuid(),
+    eventId: z.string().uuid().optional(),
     exp: z.number().int(),
   })
   .strict();

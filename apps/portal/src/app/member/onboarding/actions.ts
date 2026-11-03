@@ -1,7 +1,14 @@
 "use server";
 
 import { dbAdmin } from "@playa-os/db/client";
-import { memberCampYears, profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
+import {
+  eventParticipations,
+  feeAssignments,
+  feeTiers,
+  profiles,
+  shelterAssignments,
+  shelters,
+} from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { assertValidAttendanceResponse } from "@playa-os/portal-data/contracts";
 import {
@@ -19,10 +26,14 @@ import {
   isRvType,
   type ShelterType,
 } from "@playa-os/portal-data/contracts/shelters";
-import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
+import {
+  completeMemberEventRequirement,
+  getMemberEventReadiness,
+  setMemberEventAttendance,
+  updateMemberCampParticipationDetails,
+} from "@playa-os/portal-data/members/event-readiness";
 import type { AttendanceResponse } from "@playa-os/portal-data/queries/camp-years";
-import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
-import { calculateMemberFees, updateMemberFees } from "@playa-os/portal-data/services/fee-calculator";
+import { selectFeeTierName } from "@playa-os/portal-data/services/fee-calculator-utils";
 import { getProfileQuestionnaireDefinitions } from "@playa-os/portal-data/settings/questionnaire";
 import {
   requestShelterJoin as requestShelterJoinData,
@@ -31,8 +42,9 @@ import {
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, ForbiddenError, NotFoundError, withErrorHandling } from "@playa-os/portal-infra/errors";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 
+import { resolveRenderedEvent } from "../../../lib/request-event-context";
 import { createServerSupabaseClient } from "../../../lib/supabase-server";
 
 type TransportMode = Exclude<(typeof CUSTOM_FIELD_TRANSPORT_VALUES)[number], "unsure">;
@@ -45,14 +57,25 @@ export interface RequiredProfileFields {
   emergency_contact_phone: string;
   dietary_restrictions: string[];
   tshirt_size: string;
-  transport_mode: string;
+  transport_mode?: string;
 }
 
-export async function updateRequiredFields(data: RequiredProfileFields) {
+export async function updateRequiredFields(renderedEventId: string | null, data: RequiredProfileFields) {
   return withErrorHandling(
     async () => {
-      const { orgId, userId } = await requireOrgContext();
-      const currentYear = new Date().getFullYear();
+      const { orgId, userId, role } = await requireOrgContext();
+      const selectedEvent = await resolveRenderedEvent(
+        { orgId, profileId: userId, role },
+        renderedEventId,
+        "mutate_own",
+      );
+      const transportMode = data.transport_mode && data.transport_mode !== "unsure" ? data.transport_mode : null;
+      if (
+        transportMode &&
+        !CUSTOM_FIELD_TRANSPORT_VALUES.includes(transportMode as (typeof CUSTOM_FIELD_TRANSPORT_VALUES)[number])
+      ) {
+        throw new ValidationError("Select a valid transport option");
+      }
 
       // Profile fields and year-scoped fields are written in parallel
       await Promise.all([
@@ -68,9 +91,16 @@ export async function updateRequiredFields(data: RequiredProfileFields) {
             tshirtSize: data.tshirt_size,
           })
           .where(and(eq(profiles.id, userId), eq(profiles.orgId, orgId))),
-        upsertCampYear(userId, currentYear, orgId, {
-          transportMode: data.transport_mode === "unsure" ? null : data.transport_mode || null,
-        }),
+        selectedEvent &&
+        data.transport_mode !== undefined &&
+        (await getMemberEventReadiness({ orgId, eventId: selectedEvent.id, profileId: userId }))?.campLogisticsEnabled
+          ? updateMemberCampParticipationDetails({
+              orgId,
+              eventId: selectedEvent.id,
+              profileId: userId,
+              details: { transportMode: transportMode as TransportMode | null },
+            })
+          : Promise.resolve(),
       ]);
 
       invalidate.memberProfile();
@@ -79,11 +109,24 @@ export async function updateRequiredFields(data: RequiredProfileFields) {
   );
 }
 
-export async function updateQuestionnaire(answers: Record<string, unknown>) {
+export async function updateQuestionnaire(renderedEventId: string | null, answers: Record<string, unknown>) {
   return withErrorHandling(
     async () => {
-      const { orgId, userId } = await requireOrgContext();
-      const definitions = await getProfileQuestionnaireDefinitions(orgId);
+      const { orgId, userId, role } = await requireOrgContext();
+      const selectedEvent = await resolveRenderedEvent(
+        { orgId, profileId: userId, role },
+        renderedEventId,
+        "mutate_own",
+      );
+      const allDefinitions = await getProfileQuestionnaireDefinitions(orgId);
+      const eventReadiness = selectedEvent
+        ? await getMemberEventReadiness({ orgId, eventId: selectedEvent.id, profileId: userId })
+        : null;
+      // Mirrors the member layout: transport is only collectable for a selected logistics event.
+      const definitions =
+        !selectedEvent || !eventReadiness?.campLogisticsEnabled
+          ? allDefinitions.filter((definition) => definition.target !== "campYear.transportMode")
+          : allDefinitions;
       const result = validateCustomFieldAnswers(definitions, answers);
       if (result.errors.length > 0) throw new ValidationError(result.errors.join(" "));
 
@@ -180,7 +223,8 @@ export async function updateQuestionnaire(answers: Record<string, unknown>) {
               break;
             }
             if (value === "unsure") {
-              transportMode = null;
+              // The event's transport column has no "unsure" value. Keep the concrete mode the profile
+              // gate collected; nulling it would send the member back through that gate.
               break;
             }
             if (
@@ -195,10 +239,13 @@ export async function updateQuestionnaire(answers: Record<string, unknown>) {
         }
       }
 
-      const activeYear = await getActiveCampYear(orgId);
       const visibleValues = Object.fromEntries(
         definitions
-          .filter((definition) => isCustomFieldVisible(definition, answers as CustomFieldsData))
+          .filter(
+            (definition) =>
+              definition.target !== "campYear.transportMode" &&
+              isCustomFieldVisible(definition, answers as CustomFieldsData),
+          )
           .map((definition) => [definition.key, result.values[definition.key]]),
       );
       await dbAdmin.transaction(async (tx) => {
@@ -208,22 +255,15 @@ export async function updateQuestionnaire(answers: Record<string, unknown>) {
             .set({ ...profilePatch, customFields: { ...existing, ...visibleValues } })
             .where(and(eq(profiles.id, userId), eq(profiles.orgId, orgId)));
         }
-        if (transportMode !== undefined) {
-          await tx
-            .insert(memberCampYears)
-            .values({
-              userId,
-              year: activeYear,
-              orgId,
-              transportMode,
-              updatedAt: new Date().toISOString(),
-            })
-            .onConflictDoUpdate({
-              target: [memberCampYears.userId, memberCampYears.year, memberCampYears.orgId],
-              set: { transportMode, updatedAt: new Date().toISOString() },
-            });
-        }
       });
+      if (transportMode !== undefined && selectedEvent && eventReadiness?.campLogisticsEnabled) {
+        await updateMemberCampParticipationDetails({
+          orgId,
+          eventId: selectedEvent.id,
+          profileId: userId,
+          details: { transportMode },
+        });
+      }
 
       invalidate.memberProfile();
     },
@@ -231,18 +271,54 @@ export async function updateQuestionnaire(answers: Record<string, unknown>) {
   );
 }
 
-export async function setAttendanceResponse(response: AttendanceResponse) {
+export async function setAttendanceResponse(renderedEventId: string | null, response: AttendanceResponse) {
   return withErrorHandling(
     async () => {
       assertValidAttendanceResponse(response);
-      const { orgId, userId } = await requireOrgContext();
-      const currentYear = new Date().getFullYear();
-
-      await upsertCampYear(userId, currentYear, orgId, { attendanceResponse: response });
+      const { orgId, userId, role } = await requireOrgContext();
+      const selectedEvent = await resolveRenderedEvent(
+        { orgId, profileId: userId, role },
+        renderedEventId,
+        "mutate_own",
+      );
+      if (!selectedEvent) throw new NotFoundError("Selected event");
+      await setMemberEventAttendance({
+        orgId,
+        eventId: selectedEvent.id,
+        profileId: userId,
+        attendanceResponse: response,
+      });
 
       invalidate.memberProfile();
     },
     { action: "setAttendanceResponse" },
+  );
+}
+
+export async function completeEventRequirement(
+  renderedEventId: string | null,
+  requirementId: string,
+  requirementVersion: number,
+) {
+  return withErrorHandling(
+    async () => {
+      const { orgId, userId, role } = await requireOrgContext();
+      const selectedEvent = await resolveRenderedEvent(
+        { orgId, profileId: userId, role },
+        renderedEventId,
+        "mutate_own",
+      );
+      if (!selectedEvent) throw new NotFoundError("Selected event");
+      await completeMemberEventRequirement({
+        orgId,
+        eventId: selectedEvent.id,
+        profileId: userId,
+        requirementId,
+        requirementVersion,
+      });
+      invalidate.memberProfile();
+    },
+    { action: "completeEventRequirement" },
   );
 }
 
@@ -295,11 +371,16 @@ export interface TentShelterData {
   shelterDescription?: string | null;
 }
 
-export async function createShelterAndMarkWizardDone(data: TentShelterData) {
+export async function createShelterAndMarkWizardDone(renderedEventId: string | null, data: TentShelterData) {
   return withErrorHandling(
     async () => {
-      const { orgId, userId } = await requireOrgContext();
-      const currentYear = new Date().getFullYear();
+      const { orgId, userId, role } = await requireOrgContext();
+      const selectedEvent = await resolveRenderedEvent(
+        { orgId, profileId: userId, role },
+        renderedEventId,
+        "mutate_confirmed_own",
+      );
+      if (!selectedEvent) throw new NotFoundError("Selected event");
 
       assertValidShelterType(data.shelterType);
       if (isRvType(data.shelterType as ShelterType)) {
@@ -310,12 +391,12 @@ export async function createShelterAndMarkWizardDone(data: TentShelterData) {
       assertShelterDescriptionIfOther(data.shelterType as ShelterType, data.shelterDescription ?? null);
 
       const existingShelter = await dbAdmin.query.shelters.findFirst({
-        where: and(eq(shelters.ownerUserId, userId), eq(shelters.year, currentYear), eq(shelters.orgId, orgId)),
+        where: and(eq(shelters.ownerUserId, userId), eq(shelters.eventId, selectedEvent.id), eq(shelters.orgId, orgId)),
         columns: { id: true },
       });
 
       if (existingShelter) {
-        throw new ConflictError("You already have a shelter registered for this year");
+        throw new ConflictError("You already have a shelter registered for this event");
       }
 
       await dbAdmin.transaction(async (tx) => {
@@ -323,10 +404,11 @@ export async function createShelterAndMarkWizardDone(data: TentShelterData) {
           .insert(shelters)
           .values({
             ownerUserId: userId,
+            eventId: selectedEvent.id,
             name: data.name || null,
             shelterType: data.shelterType,
             maxOccupants: data.maxOccupants,
-            year: currentYear,
+            year: null,
             orgId,
             shelterDescription: data.shelterDescription || null,
           })
@@ -336,6 +418,7 @@ export async function createShelterAndMarkWizardDone(data: TentShelterData) {
 
         await tx.insert(shelterAssignments).values({
           shelterId: shelter.id,
+          eventId: selectedEvent.id,
           userId,
           isOwner: true,
           status: "confirmed",
@@ -343,7 +426,12 @@ export async function createShelterAndMarkWizardDone(data: TentShelterData) {
         });
       });
 
-      await upsertCampYear(userId, currentYear, orgId, { shelterWizardDone: true });
+      await updateMemberCampParticipationDetails({
+        orgId,
+        eventId: selectedEvent.id,
+        profileId: userId,
+        details: { shelterWizardDone: true },
+      });
 
       invalidate.memberProfile();
       invalidate.memberShelter();
@@ -362,11 +450,16 @@ export interface RvShelterData {
   mateUserIds: string[];
 }
 
-export async function createRvShelterAndMarkWizardDone(data: RvShelterData) {
+export async function createRvShelterAndMarkWizardDone(renderedEventId: string | null, data: RvShelterData) {
   return withErrorHandling(
     async () => {
-      const { orgId, userId } = await requireOrgContext();
-      const currentYear = new Date().getFullYear();
+      const { orgId, userId, role } = await requireOrgContext();
+      const selectedEvent = await resolveRenderedEvent(
+        { orgId, profileId: userId, role },
+        renderedEventId,
+        "mutate_confirmed_own",
+      );
+      if (!selectedEvent) throw new NotFoundError("Selected event");
 
       assertValidShelterType(data.shelterType);
       if (!isRvType(data.shelterType)) {
@@ -385,14 +478,58 @@ export async function createRvShelterAndMarkWizardDone(data: RvShelterData) {
       if (totalOccupants > data.maxOccupants) {
         throw new ValidationError(`Too many occupants (${totalOccupants}) for max capacity of ${data.maxOccupants}`);
       }
+      if ((data.mateUserIds?.length ?? 0) > 0 || (data.rvDuesPayerUserId && data.rvDuesPayerUserId !== userId)) {
+        throw new ValidationError("Create your RV shelter first; members can join after they accept an invitation.");
+      }
+      if (additionalUserIds.size > 0) {
+        const participants = await dbAdmin
+          .select({ profileId: eventParticipations.profileId })
+          .from(eventParticipations)
+          .where(
+            and(
+              eq(eventParticipations.orgId, orgId),
+              eq(eventParticipations.eventId, selectedEvent.id),
+              inArray(eventParticipations.profileId, [...additionalUserIds]),
+              eq(eventParticipations.status, "confirmed"),
+              eq(eventParticipations.attendanceResponse, "attending"),
+            ),
+          );
+        if (participants.length !== additionalUserIds.size) {
+          throw new ValidationError("Every shelter member and fee payer must be registered for this event");
+        }
+      }
+      const feePayerId = data.rvDuesPayerUserId ?? userId;
+      const feeTier = await dbAdmin.query.feeTiers.findFirst({
+        where: and(
+          eq(feeTiers.orgId, orgId),
+          eq(feeTiers.eventId, selectedEvent.id),
+          eq(feeTiers.name, selectFeeTierName(data.shelterType, data.rvAmperage)),
+          eq(feeTiers.isActive, true),
+        ),
+        columns: { id: true },
+      });
+      if (!feeTier) throw new ValidationError("This event has not configured an RV fee tier");
+
+      const existingFeeAssignment = await dbAdmin.query.feeAssignments.findFirst({
+        where: and(
+          eq(feeAssignments.orgId, orgId),
+          eq(feeAssignments.eventId, selectedEvent.id),
+          eq(feeAssignments.userId, feePayerId),
+          eq(feeAssignments.feeType, "addon"),
+        ),
+        columns: { feeTierId: true },
+      });
+      if (existingFeeAssignment && existingFeeAssignment.feeTierId !== feeTier.id) {
+        throw new ConflictError("An RV add-on fee is already assigned for this event");
+      }
 
       const existingShelter = await dbAdmin.query.shelters.findFirst({
-        where: and(eq(shelters.ownerUserId, userId), eq(shelters.year, currentYear), eq(shelters.orgId, orgId)),
+        where: and(eq(shelters.ownerUserId, userId), eq(shelters.eventId, selectedEvent.id), eq(shelters.orgId, orgId)),
         columns: { id: true },
       });
 
       if (existingShelter) {
-        throw new ConflictError("You already have a shelter registered for this year");
+        throw new ConflictError("You already have a shelter registered for this event");
       }
 
       await dbAdmin.transaction(async (tx) => {
@@ -400,12 +537,13 @@ export async function createRvShelterAndMarkWizardDone(data: RvShelterData) {
           .insert(shelters)
           .values({
             ownerUserId: userId,
+            eventId: selectedEvent.id,
             name: data.name || null,
             shelterType: data.shelterType,
             rvLengthFt: data.rvLengthFt,
             rvAmperage: data.rvAmperage,
             maxOccupants: data.maxOccupants,
-            year: currentYear,
+            year: null,
             orgId,
             rvDuesPayerUserId: data.rvDuesPayerUserId,
           })
@@ -416,6 +554,7 @@ export async function createRvShelterAndMarkWizardDone(data: RvShelterData) {
         // Owner assignment
         await tx.insert(shelterAssignments).values({
           shelterId: shelter.id,
+          eventId: selectedEvent.id,
           userId,
           isOwner: true,
           status: "confirmed",
@@ -426,20 +565,30 @@ export async function createRvShelterAndMarkWizardDone(data: RvShelterData) {
         for (const mateId of additionalUserIds) {
           await tx.insert(shelterAssignments).values({
             shelterId: shelter.id,
+            eventId: selectedEvent.id,
             userId: mateId,
             isOwner: false,
             status: "confirmed",
             orgId,
           });
         }
+        if (!existingFeeAssignment) {
+          await tx
+            .insert(feeAssignments)
+            .values({ orgId, eventId: selectedEvent.id, userId: feePayerId, feeTierId: feeTier.id, feeType: "addon" })
+            .onConflictDoNothing({
+              target: [feeAssignments.orgId, feeAssignments.eventId, feeAssignments.userId, feeAssignments.feeType],
+              where: isNotNull(feeAssignments.eventId),
+            });
+        }
       });
 
-      // Calculate and assign RV placement fees to the payer
-      const feePayerId = data.rvDuesPayerUserId ?? userId;
-      const fees = await calculateMemberFees(feePayerId, data.shelterType, data.rvAmperage, null, undefined, { orgId });
-      await updateMemberFees(feePayerId, fees.feeTierId, fees.discountCodeId, "addon", { orgId });
-
-      await upsertCampYear(userId, currentYear, orgId, { shelterWizardDone: true });
+      await updateMemberCampParticipationDetails({
+        orgId,
+        eventId: selectedEvent.id,
+        profileId: userId,
+        details: { shelterWizardDone: true },
+      });
 
       invalidate.memberProfile();
       invalidate.memberShelter();
@@ -448,13 +597,22 @@ export async function createRvShelterAndMarkWizardDone(data: RvShelterData) {
   );
 }
 
-export async function markShelterWizardDone() {
+export async function markShelterWizardDone(renderedEventId: string | null) {
   return withErrorHandling(
     async () => {
-      const { orgId, userId } = await requireOrgContext();
-      const currentYear = new Date().getFullYear();
-
-      await upsertCampYear(userId, currentYear, orgId, { shelterWizardDone: true });
+      const { orgId, userId, role } = await requireOrgContext();
+      const selectedEvent = await resolveRenderedEvent(
+        { orgId, profileId: userId, role },
+        renderedEventId,
+        "mutate_own",
+      );
+      if (!selectedEvent) throw new NotFoundError("Selected event");
+      await updateMemberCampParticipationDetails({
+        orgId,
+        eventId: selectedEvent.id,
+        profileId: userId,
+        details: { shelterWizardDone: true },
+      });
 
       invalidate.memberProfile();
     },
@@ -483,12 +641,18 @@ function toActionError(error: unknown): unknown {
  * while the owner reviews the request. Thin adapter over portal-data, which
  * signs the join token the /confirm/shelter/[token] page verifies.
  */
-export async function requestShelterJoin(shelterId: string) {
+export async function requestShelterJoin(renderedEventId: string | null, shelterId: string) {
   return withErrorHandling(
     async () => {
-      const { orgId, userId } = await requireOrgContext();
+      const { orgId, userId, role } = await requireOrgContext();
+      const selectedEvent = await resolveRenderedEvent(
+        { orgId, profileId: userId, role },
+        renderedEventId,
+        "mutate_own",
+      );
+      if (!selectedEvent) throw new NotFoundError("Selected event");
       try {
-        await requestShelterJoinData({ orgId, userId, shelterId });
+        await requestShelterJoinData({ orgId, userId, shelterId, eventId: selectedEvent.id });
       } catch (error) {
         throw toActionError(error);
       }

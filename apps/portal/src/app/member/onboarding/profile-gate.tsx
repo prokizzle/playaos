@@ -37,29 +37,31 @@ interface ProfileGateProps {
     tshirt_size: string | null;
     transport_mode: string | null;
   };
+  requireTransportMode: boolean;
+  eventName?: string;
   actions: ProfileGateActions;
   logoSrc?: string;
 }
 
 type MissingField = "name" | "phone" | "emergency_contact" | "dietary_restrictions" | "tshirt_size" | "transport_mode";
 
-function getMissingFields(profile: ProfileGateProps["profile"]): MissingField[] {
+function getMissingFields(profile: ProfileGateProps["profile"], requireTransportMode: boolean): MissingField[] {
   const missing: MissingField[] = [];
   if (!profile.first_name || !profile.last_name) missing.push("name");
   if (!profile.phone) missing.push("phone");
   if (!profile.emergency_contact_name || !profile.emergency_contact_phone) missing.push("emergency_contact");
   if (!profile.dietary_restrictions || profile.dietary_restrictions.length === 0) missing.push("dietary_restrictions");
   if (!profile.tshirt_size) missing.push("tshirt_size");
-  if (!profile.transport_mode) missing.push("transport_mode");
+  if (requireTransportMode && !profile.transport_mode) missing.push("transport_mode");
   return missing;
 }
 
-export function ProfileGate({ profile, actions, logoSrc }: ProfileGateProps) {
+export function ProfileGate({ profile, actions, logoSrc, requireTransportMode, eventName }: ProfileGateProps) {
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const missingFields = getMissingFields(profile);
+  const missingFields = getMissingFields(profile, requireTransportMode);
 
   const [firstName, setFirstName] = useState(profile.first_name ?? "");
   const [lastName, setLastName] = useState(profile.last_name ?? "");
@@ -70,7 +72,7 @@ export function ProfileGate({ profile, actions, logoSrc }: ProfileGateProps) {
   const [tshirtSize, setTshirtSize] = useState(profile.tshirt_size ?? "");
   const [transportMode, setTransportMode] = useState(profile.transport_mode ?? "");
 
-  const totalFields = 6;
+  const totalFields = requireTransportMode ? 6 : 5;
   const completedFields = totalFields - missingFields.length;
 
   async function handleSubmit(e: FormEvent) {
@@ -259,7 +261,7 @@ export function ProfileGate({ profile, actions, logoSrc }: ProfileGateProps) {
           {showTransport && (
             <fieldset className="fieldset">
               <label className="fieldset-legend" htmlFor="transport_mode">
-                How are you getting to the playa?
+                How are you getting to {eventName ?? "the event"}?
               </label>
               <select
                 id="transport_mode"

@@ -5,6 +5,12 @@ import { dbAdmin } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { EVENTS, identifyFromDb, track } from "@playa-os/portal-data/analytics";
+import {
+  getMemberEventReadiness,
+  setMemberEventAttendance,
+  updateMemberCampParticipationDetails,
+  updateMemberEventAttendanceWindow,
+} from "@playa-os/portal-data/members/event-readiness";
 import { setProfilePhoto } from "@playa-os/portal-data/members/profile-photo";
 import { notifyAdminsOfMemberChange } from "@playa-os/portal-data/notifications/logistics";
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
@@ -16,6 +22,8 @@ import { logError } from "@playa-os/portal-infra/errors/logger";
 import { deleteFile, uploadFile } from "@playa-os/portal-infra/storage/client";
 import { and, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
+
+import { getRequestEventContext, resolveRenderedEvent } from "@/lib/request-event-context";
 
 import type { Profile } from "./profile.types";
 import { mergeProfileWithCampYear } from "./profile-transforms";
@@ -85,10 +93,10 @@ const profileSchema = z.object({
 
 export type ProfileFormData = z.infer<typeof profileSchema>;
 
-export async function updateProfile(data: ProfileFormData) {
+export async function updateProfile(data: ProfileFormData, renderedEventId?: string | null) {
   return withErrorHandling(
     async () => {
-      const { orgId, userId } = await requireOrgContext();
+      const { orgId, userId, role } = await requireOrgContext();
 
       const validated = profileSchema.safeParse(data);
       if (!validated.success) {
@@ -96,13 +104,23 @@ export async function updateProfile(data: ProfileFormData) {
       }
 
       const currentYear = await getActiveCampYear(orgId);
-
+      const selectedEvent = await resolveRenderedEvent(
+        { orgId, profileId: userId, role },
+        renderedEventId,
+        "mutate_own",
+      );
+      if (validated.data.attendance_response && !selectedEvent) {
+        throw new ValidationError("Select an event before updating attendance");
+      }
       // Fetch old profile and camp year to detect logistics field changes
-      const [oldProfile, oldCampYear] = await Promise.all([
+      const [oldProfile, oldCampYear, eventReadiness] = await Promise.all([
         dbAdmin.query.profiles.findFirst({
           where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
         }),
         getCampYear(userId, currentYear, orgId),
+        selectedEvent
+          ? getMemberEventReadiness({ orgId, eventId: selectedEvent.id, profileId: userId })
+          : Promise.resolve(null),
       ]);
 
       // Write profile-only fields and year-scoped fields in parallel
@@ -131,7 +149,7 @@ export async function updateProfile(data: ProfileFormData) {
         })
         .where(and(eq(profiles.id, userId), eq(profiles.orgId, orgId)));
 
-      const campYearUpdateResult = upsertCampYear(userId, currentYear, orgId, {
+      const campYearFields = {
         arrivalDate: validated.data.arrival_date || null,
         arrivalTime: validated.data.arrival_time || null,
         departureDate: validated.data.departure_date || null,
@@ -160,14 +178,111 @@ export async function updateProfile(data: ProfileFormData) {
         wantsBikeRental: validated.data.wants_bike_rental || false,
         bikeTypePreference: validated.data.bike_type_preference || null,
         cookOrCleanPreference: validated.data.cook_or_clean_preference || null,
-        attendanceResponse: validated.data.attendance_response,
-      });
+      };
 
-      await Promise.all([profileUpdateResult, campYearUpdateResult]);
+      const campYearUpdateResult = selectedEvent
+        ? Promise.resolve()
+        : upsertCampYear(userId, currentYear, orgId, campYearFields);
+      const eventAttendanceWindowUpdate = selectedEvent
+        ? updateMemberEventAttendanceWindow({
+            orgId,
+            eventId: selectedEvent.id,
+            profileId: userId,
+            arrivalDate: validated.data.arrival_date || null,
+            departureDate: validated.data.departure_date || null,
+          })
+        : Promise.resolve();
+      const eventCampDetailsUpdate =
+        selectedEvent && eventReadiness?.campLogisticsEnabled
+          ? updateMemberCampParticipationDetails({
+              orgId,
+              eventId: selectedEvent.id,
+              profileId: userId,
+              details: {
+                arrivalTime: validated.data.arrival_time || null,
+                departureTime: validated.data.departure_time || null,
+                isBuildCrew: validated.data.is_build_week || false,
+                buildArrivalDate: validated.data.build_arrival_date || null,
+                isStrikeCrew: validated.data.is_strike || false,
+                transportMode:
+                  validated.data.transport_mode === "unsure" ? null : validated.data.transport_mode || null,
+                burnerBusArrivalDate: validated.data.burner_bus_arrival_date || null,
+                burnerBusArrivalTime: validated.data.burner_bus_arrival_time || null,
+                burnerAirArrivalDate: validated.data.burner_air_arrival_date || null,
+                burnerAirArrivalTime: validated.data.burner_air_arrival_time || null,
+                privatePlaneArrivalDate: validated.data.private_plane_arrival_date || null,
+                privatePlaneArrivalTime: validated.data.private_plane_arrival_time || null,
+                departureTransportMode:
+                  validated.data.departure_transport_mode === "unsure"
+                    ? null
+                    : validated.data.departure_transport_mode || null,
+                burnerBusDepartureDate: validated.data.burner_bus_departure_date || null,
+                burnerBusDepartureTime: validated.data.burner_bus_departure_time || null,
+                burnerAirDepartureDate: validated.data.burner_air_departure_date || null,
+                burnerAirDepartureTime: validated.data.burner_air_departure_time || null,
+                privatePlaneDepartureDate: validated.data.private_plane_departure_date || null,
+                privatePlaneDepartureTime: validated.data.private_plane_departure_time || null,
+                containerService: validated.data.container_service || null,
+                containerItemCount: validated.data.container_item_count || 0,
+                containerShippingNotes: validated.data.container_shipping_notes || null,
+                wantsBikeRental: validated.data.wants_bike_rental || false,
+                bikeTypePreference: validated.data.bike_type_preference || null,
+                cookOrCleanPreference: validated.data.cook_or_clean_preference || null,
+              },
+            })
+          : Promise.resolve();
+
+      await Promise.all([
+        profileUpdateResult,
+        campYearUpdateResult,
+        eventAttendanceWindowUpdate,
+        eventCampDetailsUpdate,
+      ]);
+      if (selectedEvent && validated.data.attendance_response) {
+        await setMemberEventAttendance({
+          orgId,
+          eventId: selectedEvent.id,
+          profileId: userId,
+          attendanceResponse: validated.data.attendance_response,
+        });
+      }
 
       // Detect logistics field changes and notify admins
       if (oldProfile) {
-        const old = { ...oldProfile, ...(oldCampYear ?? {}) } as Record<string, unknown>;
+        const old = {
+          ...oldProfile,
+          ...(selectedEvent && eventReadiness
+            ? {
+                arrivalDate: eventReadiness.participation.arrivalDate,
+                arrivalTime: eventReadiness.campDetails?.arrivalTime,
+                departureDate: eventReadiness.participation.departureDate,
+                departureTime: eventReadiness.campDetails?.departureTime,
+                isBuildWeek: eventReadiness.campDetails?.isBuildCrew,
+                buildArrivalDate: eventReadiness.campDetails?.buildArrivalDate,
+                isStrike: eventReadiness.campDetails?.isStrikeCrew,
+                transportMode: eventReadiness.campDetails?.transportMode,
+                burnerBusArrivalDate: eventReadiness.campDetails?.burnerBusArrivalDate,
+                burnerBusArrivalTime: eventReadiness.campDetails?.burnerBusArrivalTime,
+                burnerAirArrivalDate: eventReadiness.campDetails?.burnerAirArrivalDate,
+                burnerAirArrivalTime: eventReadiness.campDetails?.burnerAirArrivalTime,
+                privatePlaneArrivalDate: eventReadiness.campDetails?.privatePlaneArrivalDate,
+                privatePlaneArrivalTime: eventReadiness.campDetails?.privatePlaneArrivalTime,
+                departureTransportMode: eventReadiness.campDetails?.departureTransportMode,
+                burnerBusDepartureDate: eventReadiness.campDetails?.burnerBusDepartureDate,
+                burnerBusDepartureTime: eventReadiness.campDetails?.burnerBusDepartureTime,
+                burnerAirDepartureDate: eventReadiness.campDetails?.burnerAirDepartureDate,
+                burnerAirDepartureTime: eventReadiness.campDetails?.burnerAirDepartureTime,
+                privatePlaneDepartureDate: eventReadiness.campDetails?.privatePlaneDepartureDate,
+                privatePlaneDepartureTime: eventReadiness.campDetails?.privatePlaneDepartureTime,
+                containerService: eventReadiness.campDetails?.containerService,
+                containerItemCount: eventReadiness.campDetails?.containerItemCount,
+                containerShippingNotes: eventReadiness.campDetails?.containerShippingNotes,
+                wantsBikeRental: eventReadiness.campDetails?.wantsBikeRental,
+                bikeTypePreference: eventReadiness.campDetails?.bikeTypePreference,
+                cookOrCleanPreference: eventReadiness.campDetails?.cookOrCleanPreference,
+              }
+            : (oldCampYear ?? {})),
+        } as Record<string, unknown>;
         const logisticsFields = [
           { key: "arrivalDate", label: "Arrival date" },
           { key: "arrivalTime", label: "Arrival time" },
@@ -250,19 +365,61 @@ export async function updateProfile(data: ProfileFormData) {
 }
 
 export async function getProfile(): Promise<Profile | null> {
-  const { orgId, userId } = await requireOrgContext();
+  const { orgId, userId, role } = await requireOrgContext();
 
   const currentYear = await getActiveCampYear(orgId);
-  const [profile, campYear, yearsAttended] = await Promise.all([
+  const selectedEvent = await getRequestEventContext({ orgId, profileId: userId, role }, "read_member_event");
+  const [profile, campYear, yearsAttended, eventReadiness] = await Promise.all([
     dbAdmin.query.profiles.findFirst({
       where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
     }),
     getCampYear(userId, currentYear, orgId),
     getYearsAttended(userId, orgId),
+    selectedEvent
+      ? getMemberEventReadiness({ orgId, eventId: selectedEvent.id, profileId: userId })
+      : Promise.resolve(null),
   ]);
 
   if (!profile) return null;
-  return mergeProfileWithCampYear(profile, campYear, yearsAttended) as Profile;
+  const mergedProfile = mergeProfileWithCampYear(profile, campYear, yearsAttended);
+  if (!selectedEvent) return mergedProfile as Profile;
+
+  const details = eventReadiness?.campDetails;
+  return {
+    ...mergedProfile,
+    attendance_response: eventReadiness?.participation.attendanceResponse ?? null,
+    is_attending_this_year: eventReadiness?.participation.attendanceResponse === "attending",
+    camp_logistics_enabled: eventReadiness?.campLogisticsEnabled ?? false,
+    event_name: selectedEvent.name,
+    event_year: selectedEvent.startDate ? Number(selectedEvent.startDate.slice(0, 4)) : null,
+    arrival_date: eventReadiness?.participation.arrivalDate ?? null,
+    arrival_time: details?.arrivalTime ?? null,
+    departure_date: eventReadiness?.participation.departureDate ?? null,
+    departure_time: details?.departureTime ?? null,
+    is_build_week: details?.isBuildCrew ?? false,
+    build_arrival_date: details?.buildArrivalDate ?? null,
+    is_strike: details?.isStrikeCrew ?? false,
+    transport_mode: details?.transportMode ?? null,
+    burner_bus_arrival_date: details?.burnerBusArrivalDate ?? null,
+    burner_bus_arrival_time: details?.burnerBusArrivalTime ?? null,
+    burner_air_arrival_date: details?.burnerAirArrivalDate ?? null,
+    burner_air_arrival_time: details?.burnerAirArrivalTime ?? null,
+    private_plane_arrival_date: details?.privatePlaneArrivalDate ?? null,
+    private_plane_arrival_time: details?.privatePlaneArrivalTime ?? null,
+    departure_transport_mode: details?.departureTransportMode ?? null,
+    burner_bus_departure_date: details?.burnerBusDepartureDate ?? null,
+    burner_bus_departure_time: details?.burnerBusDepartureTime ?? null,
+    burner_air_departure_date: details?.burnerAirDepartureDate ?? null,
+    burner_air_departure_time: details?.burnerAirDepartureTime ?? null,
+    private_plane_departure_date: details?.privatePlaneDepartureDate ?? null,
+    private_plane_departure_time: details?.privatePlaneDepartureTime ?? null,
+    container_service: details?.containerService ?? null,
+    container_item_count: details?.containerItemCount ?? 0,
+    container_shipping_notes: details?.containerShippingNotes ?? null,
+    wants_bike_rental: details?.wantsBikeRental ?? false,
+    bike_type_preference: details?.bikeTypePreference ?? null,
+    cook_or_clean_preference: details?.cookOrCleanPreference ?? null,
+  } as Profile;
 }
 
 // Alias for backward compatibility

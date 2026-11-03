@@ -20,30 +20,35 @@ describe("AttendanceGate", () => {
     mockRefresh.mockClear();
   });
 
-  it("uses the active camp year in the attendance prompt", () => {
+  it("uses the selected event name in the attendance prompt", () => {
     render(
       <AttendanceGate
         memberName="Jane"
-        year={2031}
+        eventName="Love Burn 2031"
         actions={{ setAttendanceResponse: vi.fn() }}
         logoSrc="/test-logo.png"
       />,
     );
 
     expect(
-      screen.getByText("Before we get started, we need to know — are you joining us for camp 2031?"),
+      screen.getByText("Before we get started, we need to know — are you joining us for Love Burn 2031?"),
     ).toBeInTheDocument();
   });
 
   it.each([
     ["Yes, I'm attending!", "attending"],
-    ["Not this year", "not_attending"],
+    ["Not this event", "not_attending"],
     ["I'm not sure yet", "undecided"],
   ] as const)("submits %s as %s", async (buttonName, response) => {
     const setAttendanceResponse = vi.fn().mockResolvedValue({ success: true });
 
     render(
-      <AttendanceGate memberName="Jane" year={2031} actions={{ setAttendanceResponse }} logoSrc="/test-logo.png" />,
+      <AttendanceGate
+        memberName="Jane"
+        eventName="Love Burn"
+        actions={{ setAttendanceResponse }}
+        logoSrc="/test-logo.png"
+      />,
     );
 
     fireEvent.click(screen.getByRole("button", { name: buttonName }));
@@ -58,7 +63,12 @@ describe("AttendanceGate", () => {
     const setAttendanceResponse = vi.fn().mockResolvedValue({ success: false, error: "Save failed" });
 
     render(
-      <AttendanceGate memberName="Jane" year={2031} actions={{ setAttendanceResponse }} logoSrc="/test-logo.png" />,
+      <AttendanceGate
+        memberName="Jane"
+        eventName="Love Burn"
+        actions={{ setAttendanceResponse }}
+        logoSrc="/test-logo.png"
+      />,
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Yes, I'm attending!" }));

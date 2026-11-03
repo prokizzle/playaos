@@ -132,7 +132,6 @@ export function ShelterWizard({
             markShelterWizardDone: actions.markShelterWizardDone,
           }}
           onBack={() => setStep("select")}
-          currentUserId={currentUserId}
         />
       </div>
     );

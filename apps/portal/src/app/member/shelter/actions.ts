@@ -1,7 +1,14 @@
 "use server";
 
 import { dbAdmin } from "@playa-os/db/client";
-import { feeAssignments, memberCampYears, profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
+import {
+  eventParticipations,
+  feeAssignments,
+  feeTiers,
+  profiles,
+  shelterAssignments,
+  shelters,
+} from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
 import {
@@ -12,8 +19,7 @@ import {
   type ShelterType,
 } from "@playa-os/portal-data/contracts/shelters";
 import { notifyAdminsOfMemberChange } from "@playa-os/portal-data/notifications/logistics";
-import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
-import { calculateMemberFees, updateMemberFees } from "@playa-os/portal-data/services/fee-calculator";
+import { selectFeeTierName } from "@playa-os/portal-data/services/fee-calculator-utils";
 import {
   inviteToShelter as inviteToShelterRecord,
   joinShelter as joinShelterRecord,
@@ -22,10 +28,17 @@ import {
   type ShelterMembershipErrorCode,
 } from "@playa-os/portal-data/shelters/membership";
 import { invalidate } from "@playa-os/portal-infra/cache";
-import { ConflictError, ForbiddenError, NotFoundError, withErrorHandling } from "@playa-os/portal-infra/errors";
-import { and, eq, inArray } from "drizzle-orm";
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  ValidationError,
+  withErrorHandling,
+} from "@playa-os/portal-infra/errors";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 
 import type { InviteCandidate } from "@/components/shelters/invite-candidate-match";
+import { resolveRenderedEvent } from "@/lib/request-event-context";
 
 function throwShelterMembershipError(code: ShelterMembershipErrorCode, error: string): never {
   if (code === "not_found") throw new NotFoundError(error);
@@ -34,10 +47,16 @@ function throwShelterMembershipError(code: ShelterMembershipErrorCode, error: st
   throw new Error(error);
 }
 
-export async function createShelter(formData: FormData) {
+export async function createShelter(renderedEventId: string | null, formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId, userId } = await requireOrgContext();
+      const { orgId, userId, role } = await requireOrgContext();
+      const selectedEvent = await resolveRenderedEvent(
+        { orgId, profileId: userId, role },
+        renderedEventId,
+        "mutate_confirmed_own",
+      );
+      if (!selectedEvent) throw new NotFoundError("Selected event");
 
       const shelterType = formData.get("shelter_type") as string;
       const name = formData.get("name") as string;
@@ -72,55 +91,90 @@ export async function createShelter(formData: FormData) {
         shelter_description: shelterDescription,
       });
 
-      const year = new Date().getFullYear();
-
-      // Check if user already owns a shelter this year
+      // Shelter identity and duplicates are scoped to the selected event.
       const existingShelter = await dbAdmin.query.shelters.findFirst({
-        where: and(eq(shelters.ownerUserId, userId), eq(shelters.year, year), eq(shelters.orgId, orgId)),
+        where: and(eq(shelters.ownerUserId, userId), eq(shelters.eventId, selectedEvent.id), eq(shelters.orgId, orgId)),
         columns: { id: true },
       });
 
       if (existingShelter) {
-        throw new ConflictError("You already have a shelter registered for this year");
+        throw new ConflictError("You already have a shelter registered for this event");
       }
 
-      // Create shelter
-      const [shelter] = await dbAdmin
-        .insert(shelters)
-        .values({
-          ownerUserId: userId,
-          name,
-          shelterType,
-          rvLengthFt,
-          rvAmperage,
-          shelterLengthFt: shelterLengthFt != null ? String(shelterLengthFt) : null,
-          shelterWidthFt: shelterWidthFt != null ? String(shelterWidthFt) : null,
-          shelterHeightFt: shelterHeightFt != null ? String(shelterHeightFt) : null,
-          needsPower,
-          needsPumping,
-          shelterDescription: shelterDescription || null,
-          maxOccupants,
-          year,
+      const rvFeeTier =
+        isRvType(shelterType as ShelterType) && rvAmperage
+          ? await dbAdmin.query.feeTiers.findFirst({
+              where: and(
+                eq(feeTiers.orgId, orgId),
+                eq(feeTiers.eventId, selectedEvent.id),
+                eq(feeTiers.name, selectFeeTierName(shelterType as ShelterType, rvAmperage)),
+                eq(feeTiers.isActive, true),
+              ),
+              columns: { id: true },
+            })
+          : null;
+      if (isRvType(shelterType as ShelterType) && rvAmperage && !rvFeeTier) {
+        throw new ValidationError("This event has not configured an RV fee tier");
+      }
+      if (rvFeeTier) {
+        const existingFeeAssignment = await dbAdmin.query.feeAssignments.findFirst({
+          where: and(
+            eq(feeAssignments.orgId, orgId),
+            eq(feeAssignments.eventId, selectedEvent.id),
+            eq(feeAssignments.userId, userId),
+            eq(feeAssignments.feeType, "addon"),
+          ),
+          columns: { feeTierId: true },
+        });
+        if (existingFeeAssignment && existingFeeAssignment.feeTierId !== rvFeeTier.id) {
+          throw new ConflictError("An RV add-on fee is already assigned for this event");
+        }
+      }
+
+      const shelter = await dbAdmin.transaction(async (tx) => {
+        const [createdShelter] = await tx
+          .insert(shelters)
+          .values({
+            ownerUserId: userId,
+            name,
+            shelterType,
+            rvLengthFt,
+            rvAmperage,
+            shelterLengthFt: shelterLengthFt != null ? String(shelterLengthFt) : null,
+            shelterWidthFt: shelterWidthFt != null ? String(shelterWidthFt) : null,
+            shelterHeightFt: shelterHeightFt != null ? String(shelterHeightFt) : null,
+            needsPower,
+            needsPumping,
+            shelterDescription: shelterDescription || null,
+            maxOccupants,
+            eventId: selectedEvent.id,
+            year: null,
+            orgId,
+          })
+          .returning();
+
+        if (!createdShelter) throw new NotFoundError("Shelter");
+
+        await tx.insert(shelterAssignments).values({
+          shelterId: createdShelter.id,
+          eventId: selectedEvent.id,
+          userId,
+          isOwner: true,
+          status: "confirmed",
           orgId,
-        })
-        .returning();
+        });
 
-      if (!shelter) throw new NotFoundError("Shelter");
-
-      // Create owner assignment
-      await dbAdmin.insert(shelterAssignments).values({
-        shelterId: shelter.id,
-        userId,
-        isOwner: true,
-        status: "confirmed",
-        orgId,
+        if (rvFeeTier) {
+          await tx
+            .insert(feeAssignments)
+            .values({ orgId, eventId: selectedEvent.id, userId, feeTierId: rvFeeTier.id, feeType: "addon" })
+            .onConflictDoNothing({
+              target: [feeAssignments.orgId, feeAssignments.eventId, feeAssignments.userId, feeAssignments.feeType],
+              where: isNotNull(feeAssignments.eventId),
+            });
+        }
+        return createdShelter;
       });
-
-      // Recalculate fees if RV/trailer - RV fees are add-ons (not base dues)
-      if (isRvType(shelterType as ShelterType) && rvAmperage) {
-        const fees = await calculateMemberFees(userId, shelterType, rvAmperage, null, undefined, { orgId });
-        await updateMemberFees(userId, fees.feeTierId, fees.discountCodeId, "addon", { orgId });
-      }
 
       // Notify admins opted into logistics notifications
       const profile = await dbAdmin.query.profiles.findFirst({
@@ -143,11 +197,17 @@ export async function createShelter(formData: FormData) {
   );
 }
 
-export async function joinShelter(shelterId: string) {
+export async function joinShelter(renderedEventId: string | null, shelterId: string) {
   return withErrorHandling(
     async () => {
-      const { orgId, userId } = await requireOrgContext();
-      const result = await joinShelterRecord({ db: dbAdmin, orgId, userId, shelterId });
+      const { orgId, userId, role } = await requireOrgContext();
+      const selectedEvent = await resolveRenderedEvent(
+        { orgId, profileId: userId, role },
+        renderedEventId,
+        "mutate_confirmed_own",
+      );
+      if (!selectedEvent) throw new NotFoundError("Selected event");
+      const result = await joinShelterRecord({ db: dbAdmin, orgId, userId, shelterId, eventId: selectedEvent.id });
       if (!result.ok) throwShelterMembershipError(result.code, result.error);
       invalidate.memberShelter();
       track(userId, EVENTS.SHELTER_JOINED, { shelterId });
@@ -156,11 +216,18 @@ export async function joinShelter(shelterId: string) {
   );
 }
 
-export async function leaveShelter(assignmentId: string) {
+export async function leaveShelter(renderedEventId: string | null, assignmentId: string) {
   return withErrorHandling(
     async () => {
-      const { orgId, userId } = await requireOrgContext();
-      const result = await leaveShelterRecord({ db: dbAdmin, orgId, userId, assignmentId });
+      const { orgId, userId, role } = await requireOrgContext();
+      // Leaving is cleanup: a cancelled or waitlisted member must still be able to release the spot.
+      const selectedEvent = await resolveRenderedEvent(
+        { orgId, profileId: userId, role },
+        renderedEventId,
+        "mutate_own",
+      );
+      if (!selectedEvent) throw new NotFoundError("Selected event");
+      const result = await leaveShelterRecord({ db: dbAdmin, orgId, userId, assignmentId, eventId: selectedEvent.id });
       if (!result.ok) throwShelterMembershipError(result.code, result.error);
       invalidate.memberShelter();
       track(userId, EVENTS.SHELTER_LEFT, { assignmentId });
@@ -176,19 +243,30 @@ export async function leaveShelter(assignmentId: string) {
  * prior free-text search that surfaced every active/pending member org-wide, including
  * non-attending members, by full name.
  */
-export async function getShelterInviteCandidates(shelterId: string): Promise<InviteCandidate[]> {
-  const { orgId, userId } = await requireOrgContext();
+export async function getShelterInviteCandidates(
+  renderedEventId: string | null,
+  shelterId: string,
+): Promise<InviteCandidate[]> {
+  const { orgId, userId, role } = await requireOrgContext();
+  // A read for an event that is no longer published lists nobody, as before; other errors propagate.
+  const selectedEvent = await resolveRenderedEvent(
+    { orgId, profileId: userId, role },
+    renderedEventId,
+    "read_member_event",
+  ).catch((error: unknown) => {
+    if (error instanceof ForbiddenError) return undefined;
+    throw error;
+  });
+  if (!selectedEvent) return [];
 
   // Only the shelter owner can see this — matches inviteToShelter's own ownership check.
   // Without it, any member could enumerate attending members (including emails) for a
   // shelter they don't own by calling this server action directly with its id.
   const shelter = await dbAdmin.query.shelters.findFirst({
-    where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
+    where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId), eq(shelters.eventId, selectedEvent.id)),
     columns: { id: true, ownerUserId: true },
   });
   if (!shelter || shelter.ownerUserId !== userId) return [];
-
-  const year = await getActiveCampYear(orgId);
 
   const excludedRows = await dbAdmin
     .select({ userId: shelterAssignments.userId })
@@ -197,13 +275,14 @@ export async function getShelterInviteCandidates(shelterId: string): Promise<Inv
   const excluded = new Set(excludedRows.map((r) => r.userId));
 
   const attendingRows = await dbAdmin
-    .select({ userId: memberCampYears.userId })
-    .from(memberCampYears)
+    .select({ userId: eventParticipations.profileId })
+    .from(eventParticipations)
     .where(
       and(
-        eq(memberCampYears.orgId, orgId),
-        eq(memberCampYears.year, year),
-        eq(memberCampYears.attendanceResponse, "attending"),
+        eq(eventParticipations.orgId, orgId),
+        eq(eventParticipations.eventId, selectedEvent.id),
+        eq(eventParticipations.status, "confirmed"),
+        eq(eventParticipations.attendanceResponse, "attending"),
       ),
     );
   const candidateIds = attendingRows.map((r) => r.userId).filter((id) => !excluded.has(id));
@@ -215,16 +294,23 @@ export async function getShelterInviteCandidates(shelterId: string): Promise<Inv
     .where(and(eq(profiles.orgId, orgId), inArray(profiles.id, candidateIds)));
 }
 
-export async function inviteToShelter(shelterId: string, inviteeUserId: string) {
+export async function inviteToShelter(renderedEventId: string | null, shelterId: string, inviteeUserId: string) {
   return withErrorHandling(
     async () => {
-      const { orgId, userId } = await requireOrgContext();
+      const { orgId, userId, role } = await requireOrgContext();
+      const selectedEvent = await resolveRenderedEvent(
+        { orgId, profileId: userId, role },
+        renderedEventId,
+        "mutate_confirmed_own",
+      );
+      if (!selectedEvent) throw new NotFoundError("Selected event");
       const result = await inviteToShelterRecord({
         db: dbAdmin,
         orgId,
         ownerUserId: userId,
         shelterId,
         inviteeUserId,
+        eventId: selectedEvent.id,
       });
       if (!result.ok) throwShelterMembershipError(result.code, result.error);
       invalidate.memberShelter();
@@ -234,11 +320,25 @@ export async function inviteToShelter(shelterId: string, inviteeUserId: string) 
   );
 }
 
-export async function respondToInvite(assignmentId: string, accept: boolean) {
+export async function respondToInvite(renderedEventId: string | null, assignmentId: string, accept: boolean) {
   return withErrorHandling(
     async () => {
-      const { orgId, userId } = await requireOrgContext();
-      const result = await respondToInviteRecord({ db: dbAdmin, orgId, userId, assignmentId, accept });
+      const { orgId, userId, role } = await requireOrgContext();
+      // Only accepting needs confirmed participation; declining is cleanup any member can do.
+      const selectedEvent = await resolveRenderedEvent(
+        { orgId, profileId: userId, role },
+        renderedEventId,
+        accept ? "mutate_confirmed_own" : "mutate_own",
+      );
+      if (!selectedEvent) throw new NotFoundError("Selected event");
+      const result = await respondToInviteRecord({
+        db: dbAdmin,
+        orgId,
+        userId,
+        assignmentId,
+        accept,
+        eventId: selectedEvent.id,
+      });
       if (!result.ok) throwShelterMembershipError(result.code, result.error);
       invalidate.memberShelter();
       track(userId, EVENTS.SHELTER_INVITE_RESPONDED, { assignmentId, accepted: accept });
@@ -248,6 +348,7 @@ export async function respondToInvite(assignmentId: string, accept: boolean) {
 }
 
 export async function updateShelter(
+  renderedEventId: string | null,
   shelterId: string,
   data: {
     name?: string | null;
@@ -264,16 +365,23 @@ export async function updateShelter(
 ) {
   return withErrorHandling(
     async () => {
-      const { orgId, userId } = await requireOrgContext();
+      const { orgId, userId, role } = await requireOrgContext();
+      const selectedEvent = await resolveRenderedEvent(
+        { orgId, profileId: userId, role },
+        renderedEventId,
+        "mutate_confirmed_own",
+      );
+      if (!selectedEvent) throw new NotFoundError("Selected event");
 
       // Verify user owns this shelter
       const shelter = await dbAdmin.query.shelters.findFirst({
         where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
-        columns: { id: true, ownerUserId: true, shelterType: true },
+        columns: { id: true, ownerUserId: true, shelterType: true, eventId: true, rvAmperage: true },
       });
 
       if (!shelter) throw new ConflictError("Shelter not found");
       if (shelter.ownerUserId !== userId) throw new ConflictError("You can only edit your own shelter");
+      if (shelter.eventId !== selectedEvent.id) throw new NotFoundError("Shelter");
 
       // Validate update data via DBC contract
       assertValidShelterUpdate(shelter.shelterType as ShelterType, data);
@@ -289,10 +397,37 @@ export async function updateShelter(
         updates.rvLengthFt = data.rv_length_ft;
         updates.rvAmperage = data.rv_amperage;
 
-        // Recalculate fees if amperage changed - RV fees are add-ons
-        if (data.rv_amperage) {
-          const fees = await calculateMemberFees(userId, "rv", data.rv_amperage, null, undefined, { orgId });
-          await updateMemberFees(userId, fees.feeTierId, fees.discountCodeId, "addon", { orgId });
+        // Keep the event-scoped add-on fee aligned with the RV's amperage. Only an amperage change
+        // touches the fee, so editing the name or length never depends on the tier being configured.
+        if (data.rv_amperage && data.rv_amperage !== shelter.rvAmperage) {
+          const feeTier = await dbAdmin.query.feeTiers.findFirst({
+            where: and(
+              eq(feeTiers.orgId, orgId),
+              eq(feeTiers.eventId, selectedEvent.id),
+              eq(feeTiers.name, selectFeeTierName("rv", data.rv_amperage)),
+              eq(feeTiers.isActive, true),
+            ),
+            columns: { id: true },
+          });
+          if (!feeTier) throw new ValidationError("This event has not configured an RV fee tier");
+          await dbAdmin
+            .insert(feeAssignments)
+            .values({ orgId, eventId: selectedEvent.id, userId, feeTierId: feeTier.id, feeType: "addon" })
+            .onConflictDoNothing({
+              target: [feeAssignments.orgId, feeAssignments.eventId, feeAssignments.userId, feeAssignments.feeType],
+              where: isNotNull(feeAssignments.eventId),
+            });
+          await dbAdmin
+            .update(feeAssignments)
+            .set({ feeTierId: feeTier.id, assignedAt: new Date().toISOString() })
+            .where(
+              and(
+                eq(feeAssignments.orgId, orgId),
+                eq(feeAssignments.eventId, selectedEvent.id),
+                eq(feeAssignments.userId, userId),
+                eq(feeAssignments.feeType, "addon"),
+              ),
+            );
         }
       }
 
@@ -340,19 +475,27 @@ export async function updateShelter(
   );
 }
 
-export async function deleteShelter(shelterId: string) {
+export async function deleteShelter(renderedEventId: string | null, shelterId: string) {
   return withErrorHandling(
     async () => {
-      const { orgId, userId } = await requireOrgContext();
+      const { orgId, userId, role } = await requireOrgContext();
+      // Deleting is cleanup: ownership is still checked below, but not confirmed participation.
+      const selectedEvent = await resolveRenderedEvent(
+        { orgId, profileId: userId, role },
+        renderedEventId,
+        "mutate_own",
+      );
+      if (!selectedEvent) throw new NotFoundError("Selected event");
 
       // Verify user owns this shelter
       const shelter = await dbAdmin.query.shelters.findFirst({
         where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
-        columns: { id: true, ownerUserId: true, shelterType: true, rvAmperage: true, name: true },
+        columns: { id: true, ownerUserId: true, shelterType: true, rvAmperage: true, name: true, eventId: true },
       });
 
       if (!shelter) throw new NotFoundError("Shelter");
       if (shelter.ownerUserId !== userId) throw new ConflictError("You can only delete your own shelter");
+      if (shelter.eventId !== selectedEvent.id) throw new NotFoundError("Shelter");
 
       // Clean up RV/trailer addon fee assignment
       if (isRvType(shelter.shelterType as ShelterType)) {
@@ -362,7 +505,7 @@ export async function deleteShelter(shelterId: string) {
             and(
               eq(feeAssignments.userId, userId),
               eq(feeAssignments.feeType, "addon"),
-              eq(feeAssignments.year, new Date().getFullYear()),
+              eq(feeAssignments.eventId, selectedEvent.id),
               eq(feeAssignments.orgId, orgId),
             ),
           );

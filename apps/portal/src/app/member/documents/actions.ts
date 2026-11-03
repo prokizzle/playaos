@@ -28,7 +28,7 @@ export async function signDocument(documentId: string, signatureData?: Signature
       const { orgId, profileId, email } = await requireOrgContext();
 
       const document = await dbAdmin.query.documents.findFirst({
-        columns: { id: true, orgId: true, source: true, filePath: true, content: true },
+        columns: { id: true, orgId: true, source: true, filePath: true, content: true, year: true },
         where: and(
           eq(documents.id, documentId),
           eq(documents.orgId, orgId),
@@ -85,6 +85,7 @@ export async function signDocument(documentId: string, signatureData?: Signature
             source: (document.source ?? "uploaded") as "generated" | "uploaded",
             filePath: document.filePath ?? null,
             content: (document.content ?? null) as WaiverContent | null,
+            year: document.year,
           },
           signature: {
             id: signatureRow.id,

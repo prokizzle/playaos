@@ -50,6 +50,8 @@ Production execution remains a separate, explicitly approved task. Before schedu
    ```
 
    Reconcile per-organization/event counts, financial totals/refunds, provider IDs, signature IDs/content/PDFs, participation and logistics before enabling consumer cutover. These production commands are documented for a future approved task and must not be run from the synthetic rehearsal.
+
+   The member document/waiver gate is event-only (PR #2233). Run the 10.2.1 documents backfill before publishing any event in an org that has legacy year-scoped documents, or members on that event will see no required documents.
 6. If an apply stage fails before canonical writes or any dependent writes exist, stop and assess whether restoring the verified backup is safe. After canonical events, finance or signature evidence has been written, prefer source correction and idempotent forward recovery. An older annual-only binary cannot represent multiple events; never downgrade, discard new financial/signature evidence, or silently restore a stale snapshot. Any restore after writes requires explicit owner/DBA approval and a reviewed reverse-export/reconciliation plan.
 
 No production connection or data migration was used to validate this runbook. The current rehearsal proves only synthetic local behavior; production schema drift, data-specific blockers and backup restorability remain unverified.

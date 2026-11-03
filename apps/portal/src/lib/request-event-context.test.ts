@@ -12,7 +12,7 @@ vi.mock("next/headers", () => ({ headers: mockHeaders }));
 vi.mock("next/navigation", () => ({ notFound: mockNotFound }));
 vi.mock("@playa-os/portal-auth", () => ({ resolveEventContextSelection: mockResolveEventContextSelection }));
 
-import { getRequestEventContext } from "./request-event-context";
+import { getRequestEventContext, resolveRenderedEvent } from "./request-event-context";
 
 const actor = { orgId: "org-1", profileId: "profile-1", role: "member" };
 
@@ -108,4 +108,41 @@ describe("getRequestEventContext", () => {
       "read_description",
     );
   });
+});
+
+describe("resolveRenderedEvent", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("keeps a write without a rendered event as a no-event write, even when a preference exists", async () => {
+    mockHeaders.mockResolvedValue(
+      new Headers({ "x-playaos-event-id": "other-tab-event", "x-playaos-event-context-source": "preference" }),
+    );
+
+    await expect(resolveRenderedEvent(actor, null, "mutate_own")).resolves.toBeUndefined();
+    expect(mockResolveEventContextSelection).not.toHaveBeenCalled();
+  });
+
+  it("reauthorizes exactly the rendered event instead of the shared preference", async () => {
+    mockResolveEventContextSelection.mockResolvedValueOnce({ id: "event-a", status: "published" });
+
+    await expect(resolveRenderedEvent(actor, "event-a", "mutate_own")).resolves.toEqual({
+      id: "event-a",
+      status: "published",
+    });
+    expect(mockHeaders).not.toHaveBeenCalled();
+    expect(mockResolveEventContextSelection).toHaveBeenCalledWith(
+      actor,
+      { eventId: "event-a", source: "url" },
+      "mutate_own",
+    );
+  });
+
+  it.each([undefined, { id: "event-a", status: "archived" }])(
+    "rejects a rendered event that is not editable (%o)",
+    async (event) => {
+      mockResolveEventContextSelection.mockResolvedValueOnce(event);
+
+      await expect(resolveRenderedEvent(actor, "event-a", "mutate_own")).rejects.toThrow("Event is not editable");
+    },
+  );
 });

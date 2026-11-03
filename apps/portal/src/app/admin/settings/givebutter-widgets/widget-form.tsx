@@ -1,20 +1,21 @@
 import { Button } from "@playaos/ui-kit";
 
-import { upsertWidget } from "./actions";
+import { upsertWidget, type WidgetScope } from "./actions";
 import type { WidgetSection } from "./build-widget-sections";
 
 interface WidgetFormProps {
   section: WidgetSection;
+  scope: WidgetScope;
 }
 
-export function WidgetForm({ section }: WidgetFormProps) {
+export function WidgetForm({ section, scope }: WidgetFormProps) {
   return (
     <div className="border-t pt-4">
       <h3 className="mb-3 font-medium text-sm">{section.rows.length > 0 ? "Add or Update Widget" : "Add Widget"}</h3>
       <form
         action={async (fd: FormData) => {
           "use server";
-          await upsertWidget(fd);
+          await upsertWidget(scope, fd);
         }}
         className="grid gap-4 lg:grid-cols-4"
       >

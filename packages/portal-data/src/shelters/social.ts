@@ -1,5 +1,5 @@
 import { dbAdmin } from "@playa-os/db/client";
-import { memberCampYears } from "@playa-os/db/schema/camp-years";
+import { eventParticipations, events, memberCampYears } from "@playa-os/db/schema";
 import { organizations } from "@playa-os/db/schema/organizations";
 import { profiles } from "@playa-os/db/schema/profiles";
 import { shelterAssignments, shelters } from "@playa-os/db/schema/shelters";
@@ -9,7 +9,9 @@ import { and, eq, ilike, inArray, isNull, ne, notInArray } from "drizzle-orm";
 
 import { sendEmail } from "../email/client";
 import { ShelterJoinRequestEmail } from "../email/templates/shelter-join-request";
+import { updateMemberCampParticipationDetails } from "../members/event-readiness";
 import { upsertCampYear } from "../queries/camp-years";
+import { hasEventShelterEligibility } from "./event-eligibility";
 import { signShelterJoinToken, verifyShelterJoinToken } from "./join-token";
 
 export class ShelterSocialError extends Error {
@@ -21,19 +23,36 @@ export class ShelterSocialError extends Error {
   }
 }
 
-export async function listShelterInviteCandidates(input: { orgId: string; userId: string; shelterId: string }) {
+export async function listShelterInviteCandidates(input: {
+  orgId: string;
+  userId: string;
+  shelterId: string;
+  eventId?: string;
+}) {
+  const existing = await dbAdmin.query.shelters.findFirst({
+    where: and(eq(shelters.id, input.shelterId), eq(shelters.orgId, input.orgId)),
+    columns: { id: true, eventId: true, year: true },
+  });
+  if (!existing || (input.eventId && existing.eventId !== input.eventId))
+    throw new ShelterSocialError("not_found", "Shelter not found");
+  const eventId = input.eventId ?? existing.eventId ?? undefined;
   const shelter = await dbAdmin.query.shelters.findFirst({
-    where: and(isNull(shelters.eventId), eq(shelters.id, input.shelterId), eq(shelters.orgId, input.orgId)),
+    where: and(
+      eventId ? eq(shelters.eventId, eventId) : isNull(shelters.eventId),
+      eq(shelters.id, input.shelterId),
+      eq(shelters.orgId, input.orgId),
+    ),
   });
   if (!shelter) throw new ShelterSocialError("not_found", "Shelter not found");
-  if (shelter.year === null) throw new ShelterSocialError("validation", "Legacy shelter is missing its year");
+  if (!eventId && shelter.year === null)
+    throw new ShelterSocialError("validation", "Legacy shelter is missing its year");
   if (shelter.ownerUserId !== input.userId)
     throw new ShelterSocialError("forbidden", "Only the owner can invite members");
   const assigned = await dbAdmin
     .select({ userId: shelterAssignments.userId })
     .from(shelterAssignments)
     .where(and(eq(shelterAssignments.shelterId, shelter.id), eq(shelterAssignments.orgId, input.orgId)));
-  return dbAdmin
+  const base = dbAdmin
     .select({
       id: profiles.id,
       firstName: profiles.firstName,
@@ -42,24 +61,41 @@ export async function listShelterInviteCandidates(input: { orgId: string; userId
       email: profiles.email,
       profilePhotoPath: profiles.profilePhotoPath,
     })
-    .from(profiles)
+    .from(profiles);
+  const memberFilter = and(
+    eq(profiles.orgId, input.orgId),
+    inArray(profiles.status, ["active", "pending"]),
+    eq(profiles.isTestAccount, false),
+    notInArray(profiles.id, [input.userId, ...assigned.map((a) => a.userId)]),
+  );
+  if (eventId) {
+    return base
+      .innerJoin(
+        eventParticipations,
+        and(
+          eq(eventParticipations.orgId, input.orgId),
+          eq(eventParticipations.eventId, eventId),
+          eq(eventParticipations.profileId, profiles.id),
+          eq(eventParticipations.status, "confirmed"),
+          eq(eventParticipations.attendanceResponse, "attending"),
+        ),
+      )
+      .where(memberFilter)
+      .orderBy(profiles.firstName, profiles.lastName, profiles.id);
+  }
+  const shelterYear = shelter.year;
+  if (shelterYear === null) throw new ShelterSocialError("validation", "Legacy shelter is missing its year");
+  return base
     .innerJoin(
       memberCampYears,
       and(
         eq(memberCampYears.userId, profiles.id),
         eq(memberCampYears.orgId, input.orgId),
-        eq(memberCampYears.year, shelter.year),
+        eq(memberCampYears.year, shelterYear),
         eq(memberCampYears.attendanceResponse, "attending"),
       ),
     )
-    .where(
-      and(
-        eq(profiles.orgId, input.orgId),
-        inArray(profiles.status, ["active", "pending"]),
-        eq(profiles.isTestAccount, false),
-        notInArray(profiles.id, [input.userId, ...assigned.map((a) => a.userId)]),
-      ),
-    )
+    .where(memberFilter)
     .orderBy(profiles.firstName, profiles.lastName, profiles.id);
 }
 
@@ -68,16 +104,55 @@ export async function listShelterInviteCandidates(input: { orgId: string; userId
  * the shelter row lock is held and the link never points at a rolled-back assignment. Email
  * failure deletes the still-pending reservation (compensation) so the member can retry.
  */
-export async function requestShelterJoin(input: { orgId: string; userId: string; shelterId: string }) {
+export async function requestShelterJoin(input: {
+  orgId: string;
+  userId: string;
+  shelterId: string;
+  eventId?: string;
+}) {
+  const existing = await dbAdmin.query.shelters.findFirst({
+    where: and(eq(shelters.id, input.shelterId), eq(shelters.orgId, input.orgId)),
+    columns: { id: true, eventId: true },
+  });
+  if (!existing || (input.eventId && existing.eventId !== input.eventId))
+    throw new ShelterSocialError("not_found", "Shelter not found");
+  const eventId = input.eventId ?? existing.eventId ?? undefined;
   const reserved = await dbAdmin.transaction(async (tx) => {
     const [shelter] = await tx
       .select()
       .from(shelters)
-      .where(and(isNull(shelters.eventId), eq(shelters.id, input.shelterId), eq(shelters.orgId, input.orgId)))
+      .where(
+        and(
+          eventId ? eq(shelters.eventId, eventId) : isNull(shelters.eventId),
+          eq(shelters.id, input.shelterId),
+          eq(shelters.orgId, input.orgId),
+        ),
+      )
       .for("update");
     if (!shelter?.ownerUserId) throw new ShelterSocialError("not_found", "Shelter owner not found");
-    if (shelter.eventId !== null || shelter.year === null)
-      throw new ShelterSocialError("validation", "Event-scoped shelters require event-specific join requests");
+    if (shelter.eventId !== (eventId ?? null))
+      throw new ShelterSocialError("validation", "Shelter does not belong to the selected event");
+    if (!eventId && shelter.year === null)
+      throw new ShelterSocialError("validation", "Legacy shelter is missing its year");
+    if (eventId) {
+      const event = await tx.query.events.findFirst({
+        where: and(eq(events.orgId, input.orgId), eq(events.id, eventId)),
+        columns: { status: true },
+      });
+      if (event?.status !== "published")
+        throw new ShelterSocialError("forbidden", "Shelter requests require a published event");
+      const participation = await tx.query.eventParticipations.findFirst({
+        where: and(
+          eq(eventParticipations.orgId, input.orgId),
+          eq(eventParticipations.eventId, eventId),
+          eq(eventParticipations.profileId, input.userId),
+          eq(eventParticipations.status, "confirmed"),
+          eq(eventParticipations.attendanceResponse, "attending"),
+        ),
+        columns: { id: true },
+      });
+      if (!participation) throw new ShelterSocialError("forbidden", "Confirmed event participation is required");
+    }
     if (shelter.ownerUserId === input.userId)
       throw new ShelterSocialError("validation", "Cannot join your own shelter");
     const assigned = await tx
@@ -98,7 +173,14 @@ export async function requestShelterJoin(input: { orgId: string; userId: string;
     if (!owner?.email || !requester || !org) throw new ShelterSocialError("not_found", "Member or camp not found");
     const [assignment] = await tx
       .insert(shelterAssignments)
-      .values({ orgId: input.orgId, shelterId: shelter.id, userId: input.userId, isOwner: false, status: "pending" })
+      .values({
+        orgId: input.orgId,
+        eventId: eventId ?? null,
+        shelterId: shelter.id,
+        userId: input.userId,
+        isOwner: false,
+        status: "pending",
+      })
       .returning({ id: shelterAssignments.id });
     if (!assignment) throw new Error("Failed to create shelter request");
     const token = signShelterJoinToken({
@@ -106,6 +188,7 @@ export async function requestShelterJoin(input: { orgId: string; userId: string;
       shelterId: shelter.id,
       ownerUserId: shelter.ownerUserId,
       orgId: input.orgId,
+      eventId,
     });
     const origin = org.customDomain && org.customDomainVerifiedAt ? `https://${org.customDomain}` : orgOrigin(org.slug);
     return { assignmentId: assignment.id, url: `${origin}/confirm/shelter/${token}`, shelter, owner, requester };
@@ -113,7 +196,8 @@ export async function requestShelterJoin(input: { orgId: string; userId: string;
   const { assignmentId, url, shelter, owner, requester } = reserved;
   if (!owner.email) throw new ShelterSocialError("not_found", "Member or camp not found");
   const shelterYear = shelter.year;
-  if (shelterYear === null) throw new ShelterSocialError("validation", "Legacy shelter is missing its year");
+  if (!eventId && shelterYear === null)
+    throw new ShelterSocialError("validation", "Legacy shelter is missing its year");
   const sent = await sendEmail({
     to: owner.email,
     subject: `${requester.name ?? "A member"} wants to join your shelter`,
@@ -142,11 +226,23 @@ export async function requestShelterJoin(input: { orgId: string; userId: string;
   }
   // The request is committed and the owner already has the link, so a failure to mark the wizard
   // done must not fail the request (a retry would hit "Already assigned") or undo the reservation.
-  await dbAdmin
-    .transaction((tx) => upsertCampYear(input.userId, shelterYear, input.orgId, { shelterWizardDone: true }, tx))
-    .catch((error: unknown) =>
-      logError(error, { action: "requestShelterJoin.wizardDone", extra: { orgId: input.orgId, assignmentId } }),
+  let wizardDone: Promise<unknown>;
+  if (eventId) {
+    wizardDone = updateMemberCampParticipationDetails({
+      orgId: input.orgId,
+      eventId,
+      profileId: input.userId,
+      details: { shelterWizardDone: true },
+    });
+  } else {
+    if (shelterYear === null) throw new ShelterSocialError("validation", "Legacy shelter is missing its year");
+    wizardDone = dbAdmin.transaction((tx) =>
+      upsertCampYear(input.userId, shelterYear, input.orgId, { shelterWizardDone: true }, tx),
     );
+  }
+  await wizardDone.catch((error: unknown) =>
+    logError(error, { action: "requestShelterJoin.wizardDone", extra: { orgId: input.orgId, assignmentId } }),
+  );
   return { id: assignmentId };
 }
 
@@ -162,7 +258,7 @@ export async function previewShelterJoin(input: { orgId: string; token: string }
         eq(shelters.id, shelterAssignments.shelterId),
         eq(shelters.orgId, input.orgId),
         eq(shelters.ownerUserId, payload.ownerUserId),
-        isNull(shelters.eventId),
+        payload.eventId ? eq(shelters.eventId, payload.eventId) : isNull(shelters.eventId),
       ),
     )
     .innerJoin(profiles, and(eq(profiles.id, shelterAssignments.userId), eq(profiles.orgId, input.orgId)))
@@ -171,6 +267,7 @@ export async function previewShelterJoin(input: { orgId: string; token: string }
         eq(shelterAssignments.id, payload.assignmentId),
         eq(shelterAssignments.shelterId, payload.shelterId),
         eq(shelterAssignments.orgId, input.orgId),
+        payload.eventId ? eq(shelterAssignments.eventId, payload.eventId) : isNull(shelterAssignments.eventId),
       ),
     );
   if (!row) throw new ShelterSocialError("not_found", "Shelter request not found");
@@ -184,7 +281,13 @@ export async function decideShelterJoin(input: { orgId: string; token: string; a
     const [shelter] = await tx
       .select()
       .from(shelters)
-      .where(and(isNull(shelters.eventId), eq(shelters.id, payload.shelterId), eq(shelters.orgId, input.orgId)))
+      .where(
+        and(
+          payload.eventId ? eq(shelters.eventId, payload.eventId) : isNull(shelters.eventId),
+          eq(shelters.id, payload.shelterId),
+          eq(shelters.orgId, input.orgId),
+        ),
+      )
       .for("update");
     if (!shelter || shelter.ownerUserId !== payload.ownerUserId)
       throw new ShelterSocialError("not_found", "Shelter request not found");
@@ -193,12 +296,28 @@ export async function decideShelterJoin(input: { orgId: string; token: string; a
         eq(shelterAssignments.id, payload.assignmentId),
         eq(shelterAssignments.shelterId, shelter.id),
         eq(shelterAssignments.orgId, input.orgId),
+        payload.eventId ? eq(shelterAssignments.eventId, payload.eventId) : isNull(shelterAssignments.eventId),
       ),
     });
     if (!assignment) throw new ShelterSocialError("not_found", "Shelter request not found");
     if (assignment.status === "confirmed" && input.approved)
       return { success: true as const, status: "confirmed" as const };
     if (assignment.status !== "pending") throw new ShelterSocialError("conflict", "Request already resolved");
+    // Recheck the requester at approval time: they may have opted out since requesting.
+    if (
+      input.approved &&
+      payload.eventId &&
+      !(await hasEventShelterEligibility(tx, {
+        orgId: input.orgId,
+        eventId: payload.eventId,
+        profileId: assignment.userId,
+      }))
+    ) {
+      throw new ShelterSocialError(
+        "forbidden",
+        "Shelter requests require confirmed participation in a published event",
+      );
+    }
     const condition = and(
       eq(shelterAssignments.id, assignment.id),
       eq(shelterAssignments.orgId, input.orgId),

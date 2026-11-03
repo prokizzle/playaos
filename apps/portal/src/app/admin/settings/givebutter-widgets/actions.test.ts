@@ -58,6 +58,7 @@ const h = vi.hoisted(() => {
 vi.mock("drizzle-orm", () => ({
   and: (...conditions: Condition[]): Condition => ({ type: "and", conditions }),
   eq: (left: unknown, right: unknown): Condition => ({ type: "eq", left, right }),
+  isNotNull: (left: unknown): Condition => ({ type: "isNotNull", left }),
   isNull: (left: unknown): Condition => ({ type: "isNull", left }),
 }));
 
@@ -84,6 +85,8 @@ vi.mock("@playa-os/db/client", () => ({
 }));
 
 vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: h.mockRequireAdminContext }));
+const mockResolveRenderedAdminEvent = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/request-event-context", () => ({ resolveRenderedAdminEvent: mockResolveRenderedAdminEvent }));
 vi.mock("@playa-os/portal-infra/cache", () => ({
   invalidate: { settingsGivebutterWidgets: h.mockSettingsGivebutterWidgets },
 }));
@@ -112,6 +115,8 @@ function hasEq(condition: unknown, left: string, right: unknown): boolean {
   return c.type === "eq" && c.left === left && c.right === right;
 }
 
+const ANNUAL = { eventId: null, year: 2024 };
+
 function form(overrides: Record<string, string> = {}): FormData {
   const fd = new FormData();
   fd.set("category", overrides.category ?? "donation");
@@ -127,11 +132,13 @@ beforeEach(() => {
   h.state.deleteWheres.length = 0;
   h.state.updateWheres.length = 0;
   h.mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "admin-1", role: "admin" });
+  mockResolveRenderedAdminEvent.mockReset();
+  mockResolveRenderedAdminEvent.mockResolvedValue(undefined);
 });
 
 describe("upsertWidget", () => {
   it("stamps orgId and upserts on the org-scoped unique key", async () => {
-    const result = await upsertWidget(form({ label: "  Give  " }));
+    const result = await upsertWidget(ANNUAL, form({ label: "  Give  " }));
 
     expect(result.success).toBe(true);
     expect(h.state.insertValues).toHaveBeenCalledWith(
@@ -158,8 +165,40 @@ describe("upsertWidget", () => {
     expect(h.mockSettingsGivebutterWidgets).toHaveBeenCalledOnce();
   });
 
+  it("keeps the rendered annual year instead of the server clock", async () => {
+    await upsertWidget(ANNUAL, form());
+
+    expect(h.state.insertValues).toHaveBeenCalledWith(expect.objectContaining({ eventId: null, year: 2024 }));
+  });
+
+  it("writes to the event the form was rendered for, reauthorized with manage", async () => {
+    mockResolveRenderedAdminEvent.mockResolvedValue({ id: "event-a" });
+
+    const result = await upsertWidget({ eventId: "event-a", year: 2026 }, form());
+
+    expect(result.success).toBe(true);
+    expect(mockResolveRenderedAdminEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ orgId: "org-1" }),
+      "event-a",
+      "manage",
+    );
+    expect(h.state.insertValues).toHaveBeenCalledWith(expect.objectContaining({ eventId: "event-a", year: null }));
+    expect(h.state.onConflict[0]).toEqual(
+      expect.objectContaining({ targetWhere: { type: "isNotNull", left: "givebutterWidgets.eventId" } }),
+    );
+  });
+
+  it("refuses an event the admin can no longer manage", async () => {
+    mockResolveRenderedAdminEvent.mockRejectedValue(new ForbiddenError());
+
+    const result = await upsertWidget({ eventId: "event-a", year: 2026 }, form());
+
+    expect(result.success).toBe(false);
+    expect(h.state.insertValues).not.toHaveBeenCalled();
+  });
+
   it("rejects an empty widget id via the contract", async () => {
-    const result = await upsertWidget(form({ widget_id: "" }));
+    const result = await upsertWidget(ANNUAL, form({ widget_id: "" }));
 
     expect(result.success).toBe(false);
     expect(assertValidWidgetId).toHaveBeenCalled();
@@ -168,7 +207,7 @@ describe("upsertWidget", () => {
 
   it("is admin-gated", async () => {
     h.mockRequireAdminContext.mockRejectedValueOnce(new ForbiddenError());
-    const result = await upsertWidget(form());
+    const result = await upsertWidget(ANNUAL, form());
     expect(result.success).toBe(false);
     expect(h.state.insertValues).not.toHaveBeenCalled();
   });

@@ -14,6 +14,7 @@ import { AlertTriangle, Mail } from "lucide-react";
 import { CreateShelterForm, type CreateShelterFormActions } from "@/components/shelters/create-shelter-form";
 import { PendingInviteCard } from "@/components/shelters/pending-invite-card";
 import { ShelterCard, type ShelterCardActions } from "@/components/shelters/shelter-card";
+import { getRequestEventContext } from "@/lib/request-event-context";
 
 import {
   createShelter,
@@ -27,10 +28,13 @@ import {
 } from "./actions";
 
 export default async function MemberShelterPage() {
-  const { profileId, orgId } = await requireOrgContext();
-
-  // Profile id = auth user id
-  const year = new Date().getFullYear();
+  const { profileId, orgId, role } = await requireOrgContext();
+  const selectedEvent = await getRequestEventContext({ orgId, profileId, role }, "read_member_event", {
+    allowEvent: (event) => event.status === "published",
+  });
+  if (!selectedEvent) {
+    return <div className="container py-6">Select an event to manage shelters.</div>;
+  }
 
   // Check if user has an assignment in the current year shelter
   let myShelterId: string | null = null;
@@ -40,7 +44,11 @@ export default async function MemberShelterPage() {
       .from(shelterAssignments)
       .leftJoin(shelters, eq(shelterAssignments.shelterId, shelters.id))
       .where(
-        and(eq(shelterAssignments.userId, profileId), eq(shelterAssignments.orgId, orgId), eq(shelters.year, year)),
+        and(
+          eq(shelterAssignments.userId, profileId),
+          eq(shelterAssignments.orgId, orgId),
+          eq(shelters.eventId, selectedEvent.id),
+        ),
       )
       .limit(1)
       .then((rows) => rows[0] ?? null);
@@ -67,7 +75,7 @@ export default async function MemberShelterPage() {
       createdAt: shelters.createdAt,
     })
     .from(shelters)
-    .where(and(eq(shelters.year, year), eq(shelters.orgId, orgId)))
+    .where(and(eq(shelters.eventId, selectedEvent.id), eq(shelters.orgId, orgId)))
     .orderBy(desc(shelters.createdAt));
 
   const shelterIds = sheltersData.map((s) => s.id);
@@ -121,6 +129,7 @@ export default async function MemberShelterPage() {
         eq(shelterAssignments.userId, profileId),
         eq(shelterAssignments.status, "invited"),
         eq(shelterAssignments.orgId, orgId),
+        eq(shelterAssignments.eventId, selectedEvent.id),
       ),
     );
 
@@ -148,24 +157,26 @@ export default async function MemberShelterPage() {
   });
 
   // Actions passed to ShelterCard components
+  // Bind the rendered event: writes must not reread the shared preference another tab can change.
+  const renderedEventId = selectedEvent.id;
   const shelterActions: ShelterCardActions = {
-    join: joinShelter,
-    leave: leaveShelter,
-    update: updateShelter,
-    delete: deleteShelter,
+    join: joinShelter.bind(null, renderedEventId),
+    leave: leaveShelter.bind(null, renderedEventId),
+    update: updateShelter.bind(null, renderedEventId),
+    delete: deleteShelter.bind(null, renderedEventId),
     invite: {
-      invite: inviteToShelter,
-      getCandidates: getShelterInviteCandidates,
+      invite: inviteToShelter.bind(null, renderedEventId),
+      getCandidates: getShelterInviteCandidates.bind(null, renderedEventId),
     },
   };
 
   // Actions passed to CreateShelterForm
   const createShelterActions: CreateShelterFormActions = {
-    create: createShelter,
+    create: createShelter.bind(null, renderedEventId),
   };
 
   // Check shelter gate for RV owners (uses centralized gate logic)
-  const gateInput = await fetchGateCheckInput(profileId, orgId);
+  const gateInput = await fetchGateCheckInput(profileId, orgId, selectedEvent.id);
   const shelterGate = checkShelterGate(gateInput);
 
   const hasRvRequirements = shelterGate.status === "locked" && shelterGate.requirements.length > 0;
@@ -219,7 +230,7 @@ export default async function MemberShelterPage() {
                 shelterName={invite.shelterName || `${invite.ownerProfileName}'s Shelter`}
                 shelterType={invite.shelterType ?? "tent"}
                 ownerName={invite.ownerProfileName || "Unknown"}
-                respond={respondToInvite}
+                respond={respondToInvite.bind(null, renderedEventId)}
               />
             ))}
           </div>

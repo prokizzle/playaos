@@ -22,6 +22,25 @@ vi.mock("@playa-os/portal-auth/context", () => ({
   requireAdminContext: mockRequireOrgContext,
 }));
 
+vi.mock("../../../lib/request-event-context", () => ({
+  resolveRenderedEvent: vi.fn((_actor: unknown, renderedEventId: string | null) =>
+    Promise.resolve(renderedEventId ? { id: renderedEventId, name: "Sample Event", status: "published" } : undefined),
+  ),
+}));
+
+const { mockEventReadiness, mockEventDetails, mockSetEventAttendance, mockCompleteRequirement } = vi.hoisted(() => ({
+  mockEventReadiness: vi.fn().mockResolvedValue({ campLogisticsEnabled: true }),
+  mockEventDetails: vi.fn().mockResolvedValue(undefined),
+  mockSetEventAttendance: vi.fn().mockResolvedValue(undefined),
+  mockCompleteRequirement: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock("@playa-os/portal-data/members/event-readiness", () => ({
+  getMemberEventReadiness: (...args: unknown[]) => mockEventReadiness(...args),
+  updateMemberCampParticipationDetails: (...args: unknown[]) => mockEventDetails(...args),
+  setMemberEventAttendance: (...args: unknown[]) => mockSetEventAttendance(...args),
+  completeMemberEventRequirement: (...args: unknown[]) => mockCompleteRequirement(...args),
+}));
+
 const mockUpdateUser = vi.fn().mockResolvedValue({});
 vi.mock("../../../lib/supabase-server", () => ({
   createServerSupabaseClient: vi.fn().mockResolvedValue({
@@ -123,6 +142,7 @@ const {
   const mockInsertValues = vi.fn().mockImplementation(() => ({
     returning: mockInsertReturning,
     onConflictDoUpdate: vi.fn(),
+    onConflictDoNothing: vi.fn(),
   }));
   const mockQueryFindFirst = vi.fn().mockResolvedValue(null);
   const mockQueryAssignmentFindFirst = vi.fn().mockResolvedValue(null);
@@ -139,7 +159,17 @@ const {
         return { where: (...whereArgs: unknown[]) => mockUpdateWhere(...whereArgs) };
       },
     }),
-    insert: () => ({ values: (...args: unknown[]) => mockInsertValues(...args) }),
+    insert: () => ({
+      values: (...args: unknown[]) => mockInsertValues(...args),
+      onConflictDoNothing: vi.fn(),
+    }),
+    select: () => {
+      const builder = Object.assign(Promise.resolve([{ profileId: "payer-456" }]), {
+        from: () => builder,
+        where: () => builder,
+      });
+      return builder;
+    },
     query: {
       shelters: { findFirst: (...args: unknown[]) => mockQueryFindFirst(...args) },
       campYears: { findFirst: (...args: unknown[]) => mockQueryCampYearFindFirst(...args) },
@@ -148,6 +178,8 @@ const {
         findMany: (...args: unknown[]) => mockQueryAssignmentFindMany(...args),
       },
       profiles: { findFirst: (...args: unknown[]) => mockQueryProfileFindFirst(...args) },
+      feeTiers: { findFirst: vi.fn().mockResolvedValue({ id: "tier-1" }) },
+      feeAssignments: { findFirst: vi.fn().mockResolvedValue(null) },
     },
     transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(mockDb)),
   });
@@ -200,6 +232,8 @@ import {
 describe("updateQuestionnaire", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockEventReadiness.mockResolvedValue({ campLogisticsEnabled: true });
+    mockEventDetails.mockResolvedValue(undefined);
     mockGetQuestionnaireDefinitions.mockResolvedValue([]);
     mockGetActiveCampYear.mockResolvedValue(2026);
     mockQueryProfileFindFirst.mockResolvedValue({ customFields: {} });
@@ -226,7 +260,7 @@ describe("updateQuestionnaire", () => {
     ]);
     mockQueryProfileFindFirst.mockResolvedValue({ customFields: { unrelated: "keep", rv_details: "old" } });
 
-    const result = await updateQuestionnaire({ shelter: "tent" });
+    const result = await updateQuestionnaire("event-1", { shelter: "tent" });
 
     expect(result.success).toBe(true);
     expect(mockUpdateSet).toHaveBeenCalledWith({
@@ -234,7 +268,7 @@ describe("updateQuestionnaire", () => {
     });
   });
 
-  it("normalizes an unsure transport answer to null in the active camp year", async () => {
+  it("keeps the existing event transport mode for an unsure answer", async () => {
     mockGetQuestionnaireDefinitions.mockResolvedValue([
       {
         key: "transport",
@@ -248,10 +282,30 @@ describe("updateQuestionnaire", () => {
       },
     ]);
 
-    const result = await updateQuestionnaire({ transport: "unsure" });
+    const result = await updateQuestionnaire("event-1", { transport: "unsure" });
 
     expect(result.success).toBe(true);
-    expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ year: 2026, transportMode: null }));
+    expect(mockEventDetails).not.toHaveBeenCalled();
+  });
+
+  it("does not demand a required transport answer when no event is selected", async () => {
+    mockGetQuestionnaireDefinitions.mockResolvedValue([
+      {
+        key: "transport",
+        label: "Transport",
+        type: "select",
+        required: true,
+        target: "campYear.transportMode",
+        options: [{ value: "personal_vehicle", label: "Personal vehicle" }],
+      },
+    ]);
+    mockQueryProfileFindFirst.mockResolvedValue({ customFields: {} });
+
+    // With no event there is nowhere to persist transport, so the question must not block submit.
+    const result = await updateQuestionnaire(null, {});
+
+    expect(result.success).toBe(true);
+    expect(mockEventDetails).not.toHaveBeenCalled();
   });
 });
 
@@ -262,7 +316,7 @@ describe("updateRequiredFields", () => {
   });
 
   it("stores null transport_mode when value is empty string", async () => {
-    const result = await updateRequiredFields({
+    const result = await updateRequiredFields("event-1", {
       first_name: "Jane",
       last_name: "Doe",
       phone: "555-1234",
@@ -274,16 +328,13 @@ describe("updateRequiredFields", () => {
     });
 
     expect(result.success).toBe(true);
-    expect(mockUpsertCampYear).toHaveBeenCalledWith(
-      "user-123",
-      new Date().getFullYear(),
-      "org-1",
-      expect.objectContaining({ transportMode: null }),
+    expect(mockEventDetails).toHaveBeenCalledWith(
+      expect.objectContaining({ eventId: "event-1", details: { transportMode: null } }),
     );
   });
 
   it("stores null transport_mode when value is 'unsure'", async () => {
-    const result = await updateRequiredFields({
+    const result = await updateRequiredFields("event-1", {
       first_name: "Jane",
       last_name: "Doe",
       phone: "555-1234",
@@ -295,16 +346,13 @@ describe("updateRequiredFields", () => {
     });
 
     expect(result.success).toBe(true);
-    expect(mockUpsertCampYear).toHaveBeenCalledWith(
-      "user-123",
-      new Date().getFullYear(),
-      "org-1",
-      expect.objectContaining({ transportMode: null }),
+    expect(mockEventDetails).toHaveBeenCalledWith(
+      expect.objectContaining({ eventId: "event-1", details: { transportMode: null } }),
     );
   });
 
   it("updates profile fields and upserts camp year for authenticated user", { timeout: 15_000 }, async () => {
-    const result = await updateRequiredFields({
+    const result = await updateRequiredFields("event-1", {
       first_name: "Jane",
       last_name: "Doe",
       phone: "555-1234",
@@ -317,18 +365,15 @@ describe("updateRequiredFields", () => {
 
     expect(result.success).toBe(true);
     expect(mockUpdateWhere).toHaveBeenCalled();
-    expect(mockUpsertCampYear).toHaveBeenCalledWith(
-      "user-123",
-      new Date().getFullYear(),
-      "org-1",
-      expect.objectContaining({ transportMode: "personal_vehicle" }),
+    expect(mockEventDetails).toHaveBeenCalledWith(
+      expect.objectContaining({ eventId: "event-1", details: { transportMode: "personal_vehicle" } }),
     );
   });
 
   it("returns error when user is not authenticated", async () => {
     mockRequireOrgContext.mockRejectedValueOnce(new Error("Not authenticated"));
 
-    const result = await updateRequiredFields({
+    const result = await updateRequiredFields("event-1", {
       first_name: "Jane",
       last_name: "Doe",
       phone: "555-1234",
@@ -345,7 +390,7 @@ describe("updateRequiredFields", () => {
   it("returns error when database update fails", async () => {
     mockUpdateWhere.mockRejectedValueOnce(new Error("DB error"));
 
-    const result = await updateRequiredFields({
+    const result = await updateRequiredFields("event-1", {
       first_name: "Test",
       last_name: "User",
       phone: "555-0000",
@@ -365,40 +410,47 @@ describe("setAttendanceResponse", () => {
     vi.clearAllMocks();
   });
 
-  it("upserts a member_camp_years row for the authenticated user with the provided response", async () => {
-    const result = await setAttendanceResponse("attending");
+  it("requires the event the gate rendered for", async () => {
+    const result = await setAttendanceResponse(null, "attending");
+
+    expect(result.success).toBe(false);
+    expect(mockSetEventAttendance).not.toHaveBeenCalled();
+  });
+
+  it("writes attendance to the selected event participation", async () => {
+    const result = await setAttendanceResponse("event-1", "attending");
 
     expect(result.success).toBe(true);
-    expect(mockUpsertCampYear).toHaveBeenCalledWith(
-      "user-123",
-      new Date().getFullYear(),
-      "org-1",
-      expect.objectContaining({ attendanceResponse: "attending" }),
-    );
+    expect(mockSetEventAttendance).toHaveBeenCalledWith({
+      orgId: "org-1",
+      eventId: "event-1",
+      profileId: "user-123",
+      attendanceResponse: "attending",
+    });
   });
 
   it("returns error when user is not authenticated", async () => {
     mockRequireOrgContext.mockRejectedValueOnce(new Error("Not authenticated"));
 
-    const result = await setAttendanceResponse("attending");
+    const result = await setAttendanceResponse("event-1", "attending");
 
     expect(result.success).toBe(false);
   });
 
   it("rejects invalid attendance response values", async () => {
     // biome-ignore lint/suspicious/noExplicitAny: intentionally testing invalid input
-    const result = await setAttendanceResponse("maybe" as unknown as any);
+    const result = await setAttendanceResponse("event-1", "maybe" as unknown as any);
 
     expect(result.success).toBe(false);
-    expect(mockUpsertCampYear).not.toHaveBeenCalled();
+    expect(mockSetEventAttendance).not.toHaveBeenCalled();
   });
 
   it("rejects empty string attendance response", async () => {
     // biome-ignore lint/suspicious/noExplicitAny: intentionally testing invalid input
-    const result = await setAttendanceResponse("" as unknown as any);
+    const result = await setAttendanceResponse("event-1", "" as unknown as any);
 
     expect(result.success).toBe(false);
-    expect(mockUpsertCampYear).not.toHaveBeenCalled();
+    expect(mockSetEventAttendance).not.toHaveBeenCalled();
   });
 });
 
@@ -471,22 +523,19 @@ describe("markShelterWizardDone", () => {
     mockUpsertCampYear.mockResolvedValue(undefined);
   });
 
-  it("upserts shelter_wizard_done on member_camp_years for the authenticated user", async () => {
-    const result = await markShelterWizardDone();
+  it("marks shelter readiness on the selected event participation", async () => {
+    const result = await markShelterWizardDone("event-1");
 
     expect(result.success).toBe(true);
-    expect(mockUpsertCampYear).toHaveBeenCalledWith(
-      "user-123",
-      new Date().getFullYear(),
-      "org-1",
-      expect.objectContaining({ shelterWizardDone: true }),
+    expect(mockEventDetails).toHaveBeenCalledWith(
+      expect.objectContaining({ eventId: "event-1", details: { shelterWizardDone: true } }),
     );
   });
 
   it("returns error when upsert fails", async () => {
-    mockUpsertCampYear.mockRejectedValueOnce(new Error("DB error"));
+    mockEventDetails.mockRejectedValueOnce(new Error("DB error"));
 
-    const result = await markShelterWizardDone();
+    const result = await markShelterWizardDone("event-1");
 
     expect(result.success).toBe(false);
   });
@@ -495,14 +544,18 @@ describe("markShelterWizardDone", () => {
 describe("createShelterAndMarkWizardDone", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockInsertValues.mockImplementation(() => ({ returning: mockInsertReturning }));
+    mockInsertValues.mockImplementation(() => ({
+      returning: mockInsertReturning,
+      onConflictDoUpdate: vi.fn(),
+      onConflictDoNothing: vi.fn(),
+    }));
     mockInsertReturning.mockResolvedValue([{ id: "shelter-1" }]);
     mockQueryFindFirst.mockResolvedValue(null);
     mockUpsertCampYear.mockResolvedValue(undefined);
   });
 
   it("stores null name when name is empty string", async () => {
-    const result = await createShelterAndMarkWizardDone({
+    const result = await createShelterAndMarkWizardDone("event-1", {
       shelterType: "tent",
       name: "",
       maxOccupants: 2,
@@ -513,7 +566,7 @@ describe("createShelterAndMarkWizardDone", () => {
   });
 
   it("creates shelter, owner assignment, and marks wizard done", async () => {
-    const result = await createShelterAndMarkWizardDone({
+    const result = await createShelterAndMarkWizardDone("event-1", {
       shelterType: "tent",
       name: "Camp Cozy",
       maxOccupants: 3,
@@ -522,18 +575,15 @@ describe("createShelterAndMarkWizardDone", () => {
     expect(result.success).toBe(true);
     expect(mockInsertReturning).toHaveBeenCalled();
     expect(mockInsertValues).toHaveBeenCalledTimes(2); // shelter + assignment
-    expect(mockUpsertCampYear).toHaveBeenCalledWith(
-      "user-123",
-      new Date().getFullYear(),
-      "org-1",
-      expect.objectContaining({ shelterWizardDone: true }),
+    expect(mockEventDetails).toHaveBeenCalledWith(
+      expect.objectContaining({ eventId: "event-1", details: { shelterWizardDone: true } }),
     );
   });
 
   it("returns error when user already has a shelter this year", async () => {
     mockQueryFindFirst.mockResolvedValueOnce({ id: "existing-shelter" });
 
-    const result = await createShelterAndMarkWizardDone({
+    const result = await createShelterAndMarkWizardDone("event-1", {
       shelterType: "tent",
       name: "Second Shelter",
       maxOccupants: 1,
@@ -545,15 +595,19 @@ describe("createShelterAndMarkWizardDone", () => {
   });
 
   it("returns error for RV shelter type", async () => {
-    // biome-ignore lint/suspicious/noExplicitAny: intentionally testing invalid input
-    const result = await createShelterAndMarkWizardDone({ shelterType: "rv" as any, name: "", maxOccupants: 1 });
+    const result = await createShelterAndMarkWizardDone("event-1", {
+      // biome-ignore lint/suspicious/noExplicitAny: intentionally testing invalid input
+      shelterType: "rv" as any,
+      name: "",
+      maxOccupants: 1,
+    });
 
     expect(result.success).toBe(false);
     expect(mockInsertReturning).not.toHaveBeenCalled();
   });
 
   it("requires description for 'other' type", async () => {
-    const result = await createShelterAndMarkWizardDone({
+    const result = await createShelterAndMarkWizardDone("event-1", {
       shelterType: "other",
       name: "Mystery Shelter",
       maxOccupants: 1,
@@ -567,7 +621,7 @@ describe("createShelterAndMarkWizardDone", () => {
   it("returns error when insert returns no shelter row", async () => {
     mockInsertReturning.mockResolvedValueOnce([]); // empty array → shelter is undefined
 
-    const result = await createShelterAndMarkWizardDone({
+    const result = await createShelterAndMarkWizardDone("event-1", {
       shelterType: "tent",
       name: "Ghost Shelter",
       maxOccupants: 2,
@@ -581,14 +635,18 @@ describe("createShelterAndMarkWizardDone", () => {
 describe("createRvShelterAndMarkWizardDone", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockInsertValues.mockImplementation(() => ({ returning: mockInsertReturning }));
+    mockInsertValues.mockImplementation(() => ({
+      returning: mockInsertReturning,
+      onConflictDoUpdate: vi.fn(),
+      onConflictDoNothing: vi.fn(),
+    }));
     mockInsertReturning.mockResolvedValue([{ id: "shelter-rv-1" }]);
     mockQueryFindFirst.mockResolvedValue(null);
     mockUpsertCampYear.mockResolvedValue(undefined);
   });
 
   it("stores null name for RV shelter when name is empty string", async () => {
-    const result = await createRvShelterAndMarkWizardDone({
+    const result = await createRvShelterAndMarkWizardDone("event-1", {
       shelterType: "rv",
       name: "",
       rvLengthFt: 25,
@@ -603,7 +661,7 @@ describe("createRvShelterAndMarkWizardDone", () => {
   });
 
   it("creates RV shelter, owner assignment, calculates fees, and marks wizard done", async () => {
-    const result = await createRvShelterAndMarkWizardDone({
+    const result = await createRvShelterAndMarkWizardDone("event-1", {
       shelterType: "rv",
       name: "Big Blue",
       rvLengthFt: 25,
@@ -615,20 +673,18 @@ describe("createRvShelterAndMarkWizardDone", () => {
 
     expect(result.success).toBe(true);
     expect(mockInsertReturning).toHaveBeenCalled();
-    expect(mockInsertValues).toHaveBeenCalledTimes(2); // shelter + owner assignment
+    expect(mockInsertValues).toHaveBeenCalledTimes(3); // shelter + owner assignment + event add-on fee
     // Fee calculation for owner (self-paying)
-    expect(mockCalculateMemberFees).toHaveBeenCalledWith("user-123", "rv", 30, null, undefined, { orgId: "org-1" });
-    expect(mockUpdateMemberFees).toHaveBeenCalled();
-    expect(mockUpsertCampYear).toHaveBeenCalledWith(
-      "user-123",
-      new Date().getFullYear(),
-      "org-1",
-      expect.objectContaining({ shelterWizardDone: true }),
+    expect(mockInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({ eventId: "event-1", feeType: "addon", userId: "user-123" }),
+    );
+    expect(mockEventDetails).toHaveBeenCalledWith(
+      expect.objectContaining({ eventId: "event-1", details: { shelterWizardDone: true } }),
     );
   });
 
-  it("adds confirmed assignment for the dues payer and assigns fees to them", async () => {
-    const result = await createRvShelterAndMarkWizardDone({
+  it("rejects an unconfirmed third-party fee payer", async () => {
+    const result = await createRvShelterAndMarkWizardDone("event-1", {
       shelterType: "rv",
       name: "Rolling Home",
       rvLengthFt: 30,
@@ -638,15 +694,13 @@ describe("createRvShelterAndMarkWizardDone", () => {
       mateUserIds: [],
     });
 
-    expect(result.success).toBe(true);
-    // shelter + owner assignment + dues payer assignment
-    expect(mockInsertValues).toHaveBeenCalledTimes(3);
-    // Fee calculated for the dues payer, not the owner
-    expect(mockCalculateMemberFees).toHaveBeenCalledWith("payer-456", "rv", 50, null, undefined, { orgId: "org-1" });
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/create your rv shelter first/i);
+    expect(mockInsertValues).not.toHaveBeenCalled();
   });
 
-  it("deduplicates when dues payer is also in mates list", async () => {
-    const result = await createRvShelterAndMarkWizardDone({
+  it("rejects adding another participant before they accept an invitation", async () => {
+    const result = await createRvShelterAndMarkWizardDone("event-1", {
       shelterType: "rv",
       name: "Rolling Home",
       rvLengthFt: 30,
@@ -656,13 +710,13 @@ describe("createRvShelterAndMarkWizardDone", () => {
       mateUserIds: ["mate-789"],
     });
 
-    expect(result.success).toBe(true);
-    // shelter + owner + one unique additional (not duplicated)
-    expect(mockInsertValues).toHaveBeenCalledTimes(3);
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/accept an invitation/i);
+    expect(mockInsertValues).not.toHaveBeenCalled();
   });
 
   it("returns error for non-RV shelter type", async () => {
-    const result = await createRvShelterAndMarkWizardDone({
+    const result = await createRvShelterAndMarkWizardDone("event-1", {
       // biome-ignore lint/suspicious/noExplicitAny: intentionally testing invalid input
       shelterType: "tent" as any,
       name: "",
@@ -680,7 +734,7 @@ describe("createRvShelterAndMarkWizardDone", () => {
   it("returns error when user already has a shelter this year", async () => {
     mockQueryFindFirst.mockResolvedValueOnce({ id: "existing-shelter" });
 
-    const result = await createRvShelterAndMarkWizardDone({
+    const result = await createRvShelterAndMarkWizardDone("event-1", {
       shelterType: "rv",
       name: "Duplicate",
       rvLengthFt: null,
@@ -696,7 +750,7 @@ describe("createRvShelterAndMarkWizardDone", () => {
   });
 
   it("returns error when mates exceed max occupants", async () => {
-    const result = await createRvShelterAndMarkWizardDone({
+    const result = await createRvShelterAndMarkWizardDone("event-1", {
       shelterType: "rv",
       name: "Tiny RV",
       rvLengthFt: null,
@@ -712,7 +766,7 @@ describe("createRvShelterAndMarkWizardDone", () => {
   });
 
   it("returns error for invalid amperage", async () => {
-    const result = await createRvShelterAndMarkWizardDone({
+    const result = await createRvShelterAndMarkWizardDone("event-1", {
       shelterType: "rv",
       name: "",
       rvLengthFt: null,
@@ -730,7 +784,7 @@ describe("createRvShelterAndMarkWizardDone", () => {
   it("returns error when RV insert returns no shelter row", async () => {
     mockInsertReturning.mockResolvedValueOnce([]); // empty array → shelter is undefined
 
-    const result = await createRvShelterAndMarkWizardDone({
+    const result = await createRvShelterAndMarkWizardDone("event-1", {
       shelterType: "rv",
       name: "Ghost RV",
       rvLengthFt: 25,
@@ -758,7 +812,7 @@ describe("requestShelterJoin", () => {
   // which /confirm/shelter/[token] cannot verify. It must delegate to portal-data, which signs the
   // join token that page verifies.
   it("delegates to portal-data with the org context and shelter id", async () => {
-    const result = await requestShelterJoin(SHELTER_ID);
+    const result = await requestShelterJoin("event-1", SHELTER_ID);
 
     expect(result.success).toBe(true);
     expect(mockRequestShelterJoinData).toHaveBeenCalledTimes(1);
@@ -766,11 +820,12 @@ describe("requestShelterJoin", () => {
       orgId: "org-1",
       userId: "user-123",
       shelterId: SHELTER_ID,
+      eventId: "event-1",
     });
   });
 
   it("does no Drizzle work of its own", async () => {
-    await requestShelterJoin(SHELTER_ID);
+    await requestShelterJoin("event-1", SHELTER_ID);
 
     expect(mockQueryFindFirst).not.toHaveBeenCalled();
     expect(mockInsertValues).not.toHaveBeenCalled();
@@ -780,7 +835,7 @@ describe("requestShelterJoin", () => {
   it("invalidates the member profile on success", async () => {
     const { invalidate } = await import("@playa-os/portal-infra/cache");
 
-    await requestShelterJoin(SHELTER_ID);
+    await requestShelterJoin("event-1", SHELTER_ID);
 
     expect(invalidate.memberProfile).toHaveBeenCalledTimes(1);
   });
@@ -805,7 +860,7 @@ describe("requestShelterJoin", () => {
       return { success: false, error: "x" } as never;
     });
 
-    await requestShelterJoin(SHELTER_ID);
+    await requestShelterJoin("event-1", SHELTER_ID);
 
     expect(thrown).toBeInstanceOf(errors[errorName]);
     expect((thrown as Error).message).toBe(expected);
@@ -815,7 +870,7 @@ describe("requestShelterJoin", () => {
     const { invalidate } = await import("@playa-os/portal-infra/cache");
     mockRequestShelterJoinData.mockRejectedValue(new MockShelterSocialError("conflict", "Shelter is at capacity"));
 
-    const result = await requestShelterJoin(SHELTER_ID);
+    const result = await requestShelterJoin("event-1", SHELTER_ID);
 
     expect(result.success).toBe(false);
     expect(result.error).toBe("Shelter is at capacity");
@@ -825,7 +880,7 @@ describe("requestShelterJoin", () => {
   it("passes non-domain errors through unchanged", async () => {
     mockRequestShelterJoinData.mockRejectedValue(new Error("Failed to send shelter confirmation email"));
 
-    const result = await requestShelterJoin(SHELTER_ID);
+    const result = await requestShelterJoin("event-1", SHELTER_ID);
 
     expect(result.success).toBe(false);
     expect(result.error).toBe("Failed to send shelter confirmation email");

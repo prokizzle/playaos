@@ -79,7 +79,8 @@ it("keeps the accepted receipt key and emits no applicant email or city analytic
   await screen.findByText("Application saved.");
   expect(screen.getByText("Saved for camp year 2031.")).toBeTruthy();
   expect(sessionStorage.getItem("brc-interest-submission")).toBe(key);
-  expect(m.ga).toHaveBeenCalledExactlyOnceWith("event", "manual_event_SUBMIT_LEAD_FORM");
+  // Analytics fires from a passive effect, which React may flush after the success UI is visible.
+  await waitFor(() => expect(m.ga).toHaveBeenCalledExactlyOnceWith("event", "manual_event_SUBMIT_LEAD_FORM"));
   expect(m.capture).toHaveBeenCalledWith("interest_form_receipt", {
     application_id: "11111111-1111-4111-8111-111111111111",
     year: 2031,

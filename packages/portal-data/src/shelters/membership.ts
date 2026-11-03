@@ -3,6 +3,8 @@ import { profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
 import { and, eq, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
+import { hasEventShelterEligibility } from "./event-eligibility";
+
 type Db = PostgresJsDatabase<DbSchema>;
 
 export type ShelterMembershipErrorCode = "conflict" | "not_found" | "forbidden" | "internal";
@@ -29,17 +31,25 @@ export async function joinShelter(input: {
   orgId: string;
   userId: string;
   shelterId: string;
+  eventId?: string;
 }): Promise<Result<{ id: string }>> {
-  const { db, orgId, userId, shelterId } = input;
+  const { db, orgId, userId, shelterId, eventId } = input;
   try {
     return await db.transaction(async (tx) => {
       const [shelter] = await tx
-        .select({ id: shelters.id, maxOccupants: shelters.maxOccupants })
+        .select({ id: shelters.id, maxOccupants: shelters.maxOccupants, eventId: shelters.eventId })
         .from(shelters)
         .where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)))
         .for("update")
         .limit(1);
       if (!shelter) return { ok: false as const, code: "not_found" as const, error: "Shelter" };
+      if (eventId && shelter.eventId !== eventId)
+        return { ok: false as const, code: "not_found" as const, error: "Shelter" };
+      if (
+        shelter.eventId &&
+        !(await hasEventShelterEligibility(tx, { orgId, eventId: shelter.eventId, profileId: userId }))
+      )
+        return { ok: false as const, code: "forbidden" as const, error: "Confirmed event participation is required" };
 
       const existing = await tx.query.shelterAssignments.findFirst({
         where: and(
@@ -57,7 +67,7 @@ export async function joinShelter(input: {
 
       const [row] = await tx
         .insert(shelterAssignments)
-        .values({ shelterId, userId, isOwner: false, status: "pending", orgId })
+        .values({ shelterId, eventId: shelter.eventId, userId, isOwner: false, status: "pending", orgId })
         .returning({ id: shelterAssignments.id });
       if (!row) return { ok: false as const, code: "internal" as const, error: "Failed to join shelter" };
       return { ok: true as const, value: { id: row.id } };
@@ -74,20 +84,33 @@ export async function inviteToShelter(input: {
   ownerUserId: string;
   shelterId: string;
   inviteeUserId: string;
+  eventId?: string;
 }): Promise<Result<{ id: string }>> {
-  const { db, orgId, ownerUserId, shelterId, inviteeUserId } = input;
+  const { db, orgId, ownerUserId, shelterId, inviteeUserId, eventId } = input;
   try {
     return await db.transaction(async (tx) => {
       const [shelter] = await tx
-        .select({ id: shelters.id, ownerUserId: shelters.ownerUserId, maxOccupants: shelters.maxOccupants })
+        .select({
+          id: shelters.id,
+          ownerUserId: shelters.ownerUserId,
+          maxOccupants: shelters.maxOccupants,
+          eventId: shelters.eventId,
+        })
         .from(shelters)
         .where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)))
         .for("update")
         .limit(1);
       if (!shelter) return { ok: false as const, code: "not_found" as const, error: "Shelter" };
+      if (eventId && shelter.eventId !== eventId)
+        return { ok: false as const, code: "not_found" as const, error: "Shelter" };
       if (shelter.ownerUserId !== ownerUserId) {
         return { ok: false as const, code: "forbidden" as const, error: "Only the shelter owner can send invitations" };
       }
+      if (
+        shelter.eventId &&
+        !(await hasEventShelterEligibility(tx, { orgId, eventId: shelter.eventId, profileId: inviteeUserId }))
+      )
+        return { ok: false as const, code: "forbidden" as const, error: "Confirmed event participation is required" };
 
       // The invitee must be a member of this org — the id is client-supplied.
       const [invitee] = await tx
@@ -119,7 +142,15 @@ export async function inviteToShelter(input: {
 
       const [row] = await tx
         .insert(shelterAssignments)
-        .values({ shelterId, userId: inviteeUserId, isOwner: false, status: "invited", invitedBy: ownerUserId, orgId })
+        .values({
+          shelterId,
+          eventId: shelter.eventId,
+          userId: inviteeUserId,
+          isOwner: false,
+          status: "invited",
+          invitedBy: ownerUserId,
+          orgId,
+        })
         .returning({ id: shelterAssignments.id });
       if (!row) return { ok: false as const, code: "internal" as const, error: "Failed to invite" };
       return { ok: true as const, value: { id: row.id } };
@@ -135,8 +166,9 @@ export async function leaveShelter(input: {
   orgId: string;
   userId: string;
   assignmentId: string;
+  eventId?: string;
 }): Promise<Result<{ id: string }>> {
-  const { db, orgId, userId, assignmentId } = input;
+  const { db, orgId, userId, assignmentId, eventId } = input;
   try {
     const assignment = await db.query.shelterAssignments.findFirst({
       where: and(
@@ -144,9 +176,10 @@ export async function leaveShelter(input: {
         eq(shelterAssignments.userId, userId),
         eq(shelterAssignments.orgId, orgId),
       ),
-      columns: { id: true, isOwner: true },
+      columns: { id: true, isOwner: true, eventId: true },
     });
     if (!assignment) return { ok: false, code: "not_found", error: "Assignment" };
+    if (eventId && assignment.eventId !== eventId) return { ok: false, code: "not_found", error: "Assignment" };
     if (assignment.isOwner) return { ok: false, code: "conflict", error: "Owners cannot leave their shelter" };
 
     const deleted = await db
@@ -174,8 +207,9 @@ export async function respondToInvite(input: {
   userId: string;
   assignmentId: string;
   accept: boolean;
+  eventId?: string;
 }): Promise<Result<{ id: string; status: string }>> {
-  const { db, orgId, userId, assignmentId, accept } = input;
+  const { db, orgId, userId, assignmentId, accept, eventId } = input;
   try {
     const assignment = await db.query.shelterAssignments.findFirst({
       where: and(
@@ -183,27 +217,37 @@ export async function respondToInvite(input: {
         eq(shelterAssignments.userId, userId),
         eq(shelterAssignments.orgId, orgId),
       ),
-      columns: { id: true, status: true },
+      columns: { id: true, status: true, eventId: true },
     });
     if (!assignment) return { ok: false, code: "not_found", error: "Invitation" };
+    if (eventId && assignment.eventId !== eventId) return { ok: false, code: "not_found", error: "Invitation" };
     if (assignment.status !== "invited") {
       return { ok: false, code: "conflict", error: "This is not a pending invitation" };
     }
 
     if (accept) {
-      const updated = await db
-        .update(shelterAssignments)
-        .set({ status: "confirmed" })
-        .where(
-          and(
-            eq(shelterAssignments.id, assignmentId),
-            eq(shelterAssignments.orgId, orgId),
-            eq(shelterAssignments.status, "invited"),
-          ),
+      return await db.transaction(async (tx): Promise<Result<{ id: string; status: string }>> => {
+        // Recheck eligibility at acceptance: the invitee may have opted out, or the event may have
+        // been archived, since the owner sent the invitation. Declines stay available.
+        if (
+          assignment.eventId &&
+          !(await hasEventShelterEligibility(tx, { orgId, eventId: assignment.eventId, profileId: userId }))
         )
-        .returning({ id: shelterAssignments.id });
-      if (updated.length === 0) return { ok: false, code: "not_found", error: "Invitation" };
-      return { ok: true, value: { id: assignmentId, status: "confirmed" } };
+          return { ok: false, code: "forbidden", error: "Confirmed event participation is required" };
+        const updated = await tx
+          .update(shelterAssignments)
+          .set({ status: "confirmed" })
+          .where(
+            and(
+              eq(shelterAssignments.id, assignmentId),
+              eq(shelterAssignments.orgId, orgId),
+              eq(shelterAssignments.status, "invited"),
+            ),
+          )
+          .returning({ id: shelterAssignments.id });
+        if (updated.length === 0) return { ok: false, code: "not_found", error: "Invitation" };
+        return { ok: true, value: { id: assignmentId, status: "confirmed" } };
+      });
     }
 
     const deleted = await db

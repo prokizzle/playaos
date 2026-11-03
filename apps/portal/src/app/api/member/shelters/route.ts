@@ -8,14 +8,22 @@ import { AuthError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 
+import { getRequestEventContext } from "@/lib/request-event-context";
+
 /**
  * GET /api/member/shelters?ownerId=<profileId>
- * Returns shelters owned by a given member (for the current org and year).
+ * Returns shelters owned by a given member for the selected event.
  * Used by the onboarding wizard's "join a shelter" path.
  */
 export async function GET(request: NextRequest) {
   try {
     const auth = await requireOrgContext();
+    const selectedEvent = await getRequestEventContext(
+      { orgId: auth.orgId, profileId: auth.profileId, role: auth.role },
+      "read_member_event",
+      { allowEvent: (event) => event.status === "published" },
+    );
+    if (!selectedEvent) return apiError("Select an event first", 400);
     const { searchParams } = new URL(request.url);
     const ownerId = searchParams.get("ownerId");
 
@@ -23,7 +31,6 @@ export async function GET(request: NextRequest) {
       return apiError("ownerId is required", 400);
     }
 
-    const currentYear = new Date().getFullYear();
     const orgId = auth.orgId;
 
     const rows = await dbAdmin
@@ -33,7 +40,7 @@ export async function GET(request: NextRequest) {
         shelterType: shelters.shelterType,
       })
       .from(shelters)
-      .where(and(eq(shelters.ownerUserId, ownerId), eq(shelters.year, currentYear), eq(shelters.orgId, orgId)));
+      .where(and(eq(shelters.ownerUserId, ownerId), eq(shelters.eventId, selectedEvent.id), eq(shelters.orgId, orgId)));
 
     return apiSuccess({
       shelters: rows.map((s) => ({

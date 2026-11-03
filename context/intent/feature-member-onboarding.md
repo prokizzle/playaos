@@ -12,7 +12,10 @@ Members should not repeat completed work or get stuck after signing. Camp teams 
 - Existing signatures and saved details count toward completion without being submitted again.
 - The final successful signature advances to the next outstanding step.
 - Failed saves or unavailable status remain visible and do not grant access incorrectly.
-- Members see only their own preparation progress for the current camp year.
+- Members see preparation progress for the selected event; attendance, event requirements, documents, camp logistics and shelters never fall back to the calendar year.
+- Shared identity and profile details remain organization-level, while festival transport and shelter readiness live on that event's participation.
+- Festival-specific transport and shelter gates appear only when the selected event enables camp logistics; general nonprofits do not receive playa-specific questions.
+- First-timer requirements apply only when the member has no prior attended event in the organization.
 - Members can switch between published events where they participate; event selection does not change org-level identity or authorize event access.
 - A later document problem does not prevent earlier attendance or account steps.
 - Members can review externally hosted agreements and retrieve signed copies after advancing.

@@ -31,10 +31,10 @@ export async function resolveEventContextSelection(
   const event = await getEventById(actor.orgId, selection.eventId);
   if (!event || !isEventStatus(event.status)) return undefined;
 
-  let participation: { profileId: string } | null = null;
+  let participation: { profileId: string; status: string } | null = null;
   if (operation !== "manage" && operation !== "read_roster") {
     const [row] = await dbAdmin
-      .select({ profileId: eventParticipations.profileId })
+      .select({ profileId: eventParticipations.profileId, status: eventParticipations.status })
       .from(eventParticipations)
       .where(
         and(

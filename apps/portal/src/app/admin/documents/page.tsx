@@ -2,17 +2,22 @@ import Link from "next/link";
 
 import { dbAdmin } from "@playa-os/db/client";
 import { documents, profiles } from "@playa-os/db/schema";
-import { requireOrgContext } from "@playa-os/portal-auth/context";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { Button, Card } from "@playaos/ui-kit";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { FileSignature, Sparkles } from "lucide-react";
+
+import { getRequestEventContext } from "@/lib/request-event-context";
 
 import { createDocument, deleteDocument, getDocumentDownloadUrl, toggleDocumentActive } from "./actions";
 import { DocumentsTable, type DocumentsTableActions } from "./documents-table";
 import { UploadDocumentDialog, type UploadDocumentDialogActions } from "./upload-document-dialog";
+
 export default async function AdminDocumentsPage() {
-  const { orgId } = await requireOrgContext();
-  const year = new Date().getFullYear();
+  const context = await requireAdminContext();
+  const { orgId } = context;
+  const selectedEvent = await getRequestEventContext({ ...context, role: "admin" }, "manage");
+  const year = selectedEvent?.startDate ? Number(selectedEvent.startDate.slice(0, 4)) : new Date().getFullYear();
 
   const docsData = await dbAdmin
     .select({
@@ -27,7 +32,14 @@ export default async function AdminDocumentsPage() {
       signedCount: sql<number>`(SELECT COUNT(*) FROM document_signatures ds WHERE ds.document_id = ${documents.id})`,
     })
     .from(documents)
-    .where(and(eq(documents.orgId, orgId), eq(documents.year, year)))
+    .where(
+      and(
+        eq(documents.orgId, orgId),
+        selectedEvent
+          ? eq(documents.eventId, selectedEvent.id)
+          : and(eq(documents.year, year), isNull(documents.eventId)),
+      ),
+    )
     .orderBy(desc(documents.createdAt));
 
   const [totalMembersRow] = await dbAdmin
@@ -51,7 +63,7 @@ export default async function AdminDocumentsPage() {
   }));
 
   const uploadActions: UploadDocumentDialogActions = {
-    create: createDocument,
+    create: createDocument.bind(null, selectedEvent?.id ?? null),
   };
 
   const tableActions: DocumentsTableActions = {
