@@ -32,6 +32,14 @@ export const invalidate = {
     revalidatePath("/member", "layout");
   },
 
+  // A participation decision changes which events a member can select (declined rows drop
+  // out) and whether confirmed-only writes such as shelters and shifts are allowed. Every
+  // member page reads that through the layout, so revalidate the layout, not single pages.
+  eventParticipation: () => {
+    revalidatePath("/admin/events");
+    revalidatePath("/member", "layout");
+  },
+
   // Admin paths
   adminAccounts: () => revalidatePath("/admin/accounts"),
   adminProfiles: () => {
