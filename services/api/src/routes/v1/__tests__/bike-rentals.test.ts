@@ -10,6 +10,8 @@ const listInterestedNotReservedMock = vi.fn();
 const submitMemberBikeRentalRequestMock = vi.fn();
 const requireDustjunkieConfigMock = vi.fn();
 const captureExceptionMock = vi.fn();
+const resolveEventScopeMock = vi.fn();
+const getActiveYearMock = vi.fn();
 
 vi.mock("@playa-os/portal-data/dustjunkie/service", () => ({
   getBikeRentalCatalog: getBikeRentalCatalogMock,
@@ -23,6 +25,14 @@ vi.mock("@playa-os/portal-data/dustjunkie/config", () => ({
 }));
 
 vi.mock("../../../lib/sentry", () => ({ captureException: captureExceptionMock }));
+
+vi.mock("@playa-os/portal-data/org/event-scope", () => ({
+  resolveEventScope: resolveEventScopeMock,
+  MIN_EVENT_SCOPE_YEAR: 2000,
+  MAX_EVENT_SCOPE_YEAR: 2100,
+}));
+
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: getActiveYearMock }));
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
@@ -421,25 +431,105 @@ describe("GET /bike-rentals/reservations", () => {
 });
 
 describe("GET /bike-rentals/interested-not-reserved", () => {
-  it("returns the year and unreserved members on an org key alone", async () => {
-    const result = {
-      year: 2026,
-      items: [
-        {
-          userId: OTHER_PROFILE_ID,
-          name: "Sandy",
-          email: null,
-          bikeTypePreference: "ebike",
-          arrivalDate: null,
-          unmatchable: true,
-        },
-      ],
-    };
-    listInterestedNotReservedMock.mockResolvedValue(result);
-    const res = await bikeRentalsRouter.request("/bike-rentals/interested-not-reserved", { headers: ORG_KEY_ONLY });
+  const EVENT_ID = "33333333-3333-4333-8333-333333333333";
+  const PATH = "/bike-rentals/interested-not-reserved";
+  const event = { id: EVENT_ID, name: "Main", slug: "main", status: "published", startDate: "2027-08-29" };
+  const annualResult = {
+    year: 2026,
+    eventId: null,
+    items: [
+      {
+        userId: OTHER_PROFILE_ID,
+        name: "Sandy",
+        email: null,
+        bikeTypePreference: "ebike",
+        arrivalDate: null,
+        unmatchable: true,
+      },
+    ],
+  };
+
+  beforeEach(() => {
+    resolveEventScopeMock.mockReset();
+    getActiveYearMock.mockReset();
+    listInterestedNotReservedMock.mockReset();
+    getActiveYearMock.mockResolvedValue({ year: 2026 });
+    resolveEventScopeMock.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
+    listInterestedNotReservedMock.mockResolvedValue(annualResult);
+  });
+
+  it("uses the configured active camp year when no scope is sent, on an org key alone", async () => {
+    const res = await bikeRentalsRouter.request(PATH, { headers: ORG_KEY_ONLY });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual(result);
-    expect(listInterestedNotReservedMock).toHaveBeenCalledWith(ORG);
+    expect(await res.json()).toEqual(annualResult);
+    expect(resolveEventScopeMock).toHaveBeenCalledWith({ orgId: ORG, year: 2026, eventId: undefined });
+    expect(listInterestedNotReservedMock).toHaveBeenCalledWith(ORG, { kind: "annual", year: 2026 });
+  });
+
+  it("400s when no scope is sent and no camp year is configured, never using the clock", async () => {
+    getActiveYearMock.mockResolvedValue(null);
+    const res = await bikeRentalsRouter.request(PATH, { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(400);
+    expect(resolveEventScopeMock).not.toHaveBeenCalled();
+    expect(listInterestedNotReservedMock).not.toHaveBeenCalled();
+  });
+
+  it("reads an explicit event, with the event's start year", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    const res = await bikeRentalsRouter.request(`${PATH}?eventId=${EVENT_ID}`, { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(200);
+    expect(getActiveYearMock).not.toHaveBeenCalled();
+    expect(resolveEventScopeMock).toHaveBeenCalledWith({ orgId: ORG, year: undefined, eventId: EVENT_ID });
+    expect(listInterestedNotReservedMock).toHaveBeenCalledWith(ORG, { kind: "event", eventId: EVENT_ID, year: 2027 });
+  });
+
+  it("maps a year with exactly one event to that event, keeping the requested year", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    const res = await bikeRentalsRouter.request(`${PATH}?year=2027`, { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(200);
+    expect(listInterestedNotReservedMock).toHaveBeenCalledWith(ORG, { kind: "event", eventId: EVENT_ID, year: 2027 });
+  });
+
+  it("400s for an undated event when no year is sent", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: { ...event, startDate: null } });
+    const res = await bikeRentalsRouter.request(`${PATH}?eventId=${EVENT_ID}`, { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({
+      code: "VALIDATION",
+      error: expect.stringContaining("Assign a start date"),
+      details: { fields: { eventId: "Assign a start date to this event" } },
+    });
+    expect(listInterestedNotReservedMock).not.toHaveBeenCalled();
+  });
+
+  it("409s with EVENT_REQUIRED when the year matches several events", async () => {
+    resolveEventScopeMock.mockResolvedValue({
+      status: "event_required",
+      year: 2027,
+      candidates: [{ ...event, endDate: null }],
+    });
+    const res = await bikeRentalsRouter.request(`${PATH}?year=2027`, { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "EVENT_REQUIRED", details: { year: 2027 } });
+    expect(listInterestedNotReservedMock).not.toHaveBeenCalled();
+  });
+
+  it("404s for an event outside the org", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event_not_found", eventId: EVENT_ID });
+    const res = await bikeRentalsRouter.request(`${PATH}?eventId=${EVENT_ID}`, { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(404);
+  });
+
+  it.each([
+    ["eventId=nope", "eventId"],
+    ["year=1999", "year"],
+  ])("400s for %s with the standard error envelope, before resolving", async (query, field) => {
+    const res = await bikeRentalsRouter.request(`${PATH}?${query}`, { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: unknown; code: unknown; details?: { fields?: Record<string, string> } };
+    expect(body).toMatchObject({ error: "Invalid request parameters", code: "VALIDATION" });
+    expect(typeof body.details?.fields?.[field]).toBe("string");
+    expect(resolveEventScopeMock).not.toHaveBeenCalled();
   });
 
   it("500s when the interest data cannot be read: a DB failure is not a vendor outage", async () => {

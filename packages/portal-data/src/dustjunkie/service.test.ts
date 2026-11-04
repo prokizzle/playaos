@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => ({
   submitDustjunkieReservationRequest: vi.fn(),
   getCampReservations: vi.fn(),
   listBikeInterestForYear: vi.fn(),
-  getActiveCampYear: vi.fn(),
+  listBikeInterestForEvent: vi.fn(),
   getProfileById: vi.fn(),
   logError: vi.fn(),
   updateSet: vi.fn(),
@@ -49,7 +49,10 @@ const txStub = vi.hoisted(() => ({
 
 vi.mock("./config", () => ({ requireDustjunkieConfig: mocks.requireDustjunkieConfig }));
 vi.mock("./bikes", () => ({ getDustjunkieCatalog: mocks.getDustjunkieCatalog }));
-vi.mock("./interest", () => ({ listBikeInterestForYear: mocks.listBikeInterestForYear }));
+vi.mock("./interest", () => ({
+  listBikeInterestForYear: mocks.listBikeInterestForYear,
+  listBikeInterestForEvent: mocks.listBikeInterestForEvent,
+}));
 vi.mock("./consent", () => ({
   findRecentBikeRentalConsent: mocks.findRecentBikeRentalConsent,
   findRecentBikeRentalConsentByModel: mocks.findRecentBikeRentalConsentByModel,
@@ -66,7 +69,6 @@ vi.mock("./reservations", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./reservations")>()),
   getCampReservations: mocks.getCampReservations,
 }));
-vi.mock("../queries/active-year", () => ({ getActiveCampYear: mocks.getActiveCampYear }));
 vi.mock("../queries/profiles", () => ({ getProfileById: mocks.getProfileById }));
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: mocks.logError }));
 
@@ -631,14 +633,26 @@ describe("listInterestedNotReserved", () => {
   ];
 
   beforeEach(() => {
-    mocks.getActiveCampYear.mockResolvedValue(2026);
+    mocks.listBikeInterestForYear.mockReset();
+    mocks.listBikeInterestForEvent.mockReset();
     mocks.listBikeInterestForYear.mockResolvedValue(interest);
+    mocks.listBikeInterestForEvent.mockResolvedValue(interest);
     mocks.getCampReservations.mockResolvedValue([reservation("r1", "member@example.com")]);
   });
 
-  it("matches the active camp year's interest against the camp's reservations", async () => {
-    await expect(listInterestedNotReserved("org-1")).resolves.toEqual({
+  const unreserved = {
+    userId: "u2",
+    name: "Not Yet",
+    email: "notyet@example.com",
+    bikeTypePreference: "pedal",
+    arrivalDate: "2026-08-25",
+    unmatchable: false,
+  };
+
+  it("matches the given year's interest against the camp's reservations", async () => {
+    await expect(listInterestedNotReserved("org-1", { kind: "annual", year: 2026 })).resolves.toEqual({
       year: 2026,
+      eventId: null,
       items: [
         {
           userId: "u2",
@@ -650,27 +664,40 @@ describe("listInterestedNotReserved", () => {
         },
       ],
     });
-    expect(mocks.getActiveCampYear).toHaveBeenCalledWith("org-1");
     expect(mocks.listBikeInterestForYear).toHaveBeenCalledWith("org-1", 2026);
+    expect(mocks.listBikeInterestForEvent).not.toHaveBeenCalled();
+    expect(mocks.getCampReservations).toHaveBeenCalledWith(CONFIG);
+  });
+
+  it("reads an event's participation interest, still against the camp-wide reservations", async () => {
+    await expect(
+      listInterestedNotReserved("org-1", { kind: "event", eventId: "event-1", year: 2027 }),
+    ).resolves.toEqual({ year: 2027, eventId: "event-1", items: [unreserved] });
+    expect(mocks.listBikeInterestForEvent).toHaveBeenCalledWith("org-1", "event-1", 2027);
+    expect(mocks.listBikeInterestForYear).not.toHaveBeenCalled();
     expect(mocks.getCampReservations).toHaveBeenCalledWith(CONFIG);
   });
 
   it("throws (no false all-clear) when the interest query fails", async () => {
     const dbError = new Error("connection terminated");
     mocks.listBikeInterestForYear.mockRejectedValue(dbError);
-    const err = await listInterestedNotReserved("org-1").catch((e: unknown) => e);
+    const err = await listInterestedNotReserved("org-1", { kind: "annual", year: 2026 }).catch((e: unknown) => e);
     expect(err).toBe(dbError);
     expect(err).not.toBeInstanceOf(DustjunkieError);
   });
 
   it("throws (no everyone-flagged list) when the vendor fetch fails", async () => {
     mocks.getCampReservations.mockRejectedValue(new DustjunkieHttpError("DustJunkie API returned 503", 503));
-    await expect(listInterestedNotReserved("org-1")).rejects.toBeInstanceOf(DustjunkieError);
+    await expect(listInterestedNotReserved("org-1", { kind: "annual", year: 2026 })).rejects.toBeInstanceOf(
+      DustjunkieError,
+    );
   });
 
   it("fails closed when the camp is not enabled", async () => {
     mocks.requireDustjunkieConfig.mockRejectedValue(new DustjunkieNotEnabledError());
-    await expect(listInterestedNotReserved("org-1")).rejects.toBeInstanceOf(DustjunkieNotEnabledError);
+    await expect(listInterestedNotReserved("org-1", { kind: "annual", year: 2026 })).rejects.toBeInstanceOf(
+      DustjunkieNotEnabledError,
+    );
     expect(mocks.listBikeInterestForYear).not.toHaveBeenCalled();
     expect(mocks.getCampReservations).not.toHaveBeenCalled();
   });

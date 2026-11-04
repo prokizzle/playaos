@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-03 — Event scope on bike interest (playa-0i3qp.11.3.2)
+
+- `GET /bike-rentals/interested-not-reserved` accepts `eventId` or `year` (ADR-132) and returns `eventId` alongside `year`. An event reads participation interest from `camp_participation_details`, excluding declined, cancelled and not-attending members.
+- With no scope it uses the configured active camp year and returns 400 when none is configured; the calendar-year fallback is gone from this route. `getActiveCampYear` itself is unchanged (playa-0i3qp.21).
+- DustJunkie reservations stay camp-wide.
+- On the year's main event, reads fall back to the member's `member_camp_years` interest (same org and year) when `camp_participation_details` has no answer or is older; ties keep details. Secondary events get no fallback (interim; playa-0i3qp.24).
+- Known gap: event-path attendance and arrival come only from `event_participations` (tracked in playa-0i3qp.24).
+- An undated event requested by `eventId` alone returns 400 asking for a start date (interim; shared fix tracked in bead playa-0i3qp.22).
+- **Breaking (`@playaos/api-client`, release note):** `bikeRentals.interestedNotReserved(params?, opts?)` now takes `EventScopeParams` first. A caller that passed `{ signal }` as the first argument must move it to the second: `interestedNotReserved(undefined, { signal })`. The response type gains `eventId`.
 ## 2026-11-03 — Organizers decide event participation (playa-0i3qp.17)
 
 - The admin event workspace (`/admin/events`) lists the selected event's participants for full admins. Rows in `pending`, `legacy_unknown` or `waitlisted` get confirm / waitlist / decline actions (a waitlisted row cannot be waitlisted again). Confirmed, declined and cancelled rows are left alone. Scoped finance admins still see totals only.

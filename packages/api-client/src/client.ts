@@ -1569,9 +1569,15 @@ export class PlayaOSClient {
     ): Promise<BikeRentalRequestResult> =>
       post(buildUrl(this.baseUrl, "/bike-rentals/requests"), this.auth, payload, opts?.signal),
 
-    /** Members who said they want a bike but have no reservation, for the active camp year. Org key only. */
-    interestedNotReserved: (opts?: { signal?: AbortSignal }): Promise<BikeRentalInterestedNotReservedResponse> =>
-      request(buildUrl(this.baseUrl, "/bike-rentals/interested-not-reserved"), this.auth, opts?.signal),
+    /**
+     * Members who said they want a bike but have no reservation, for one event or camp year. With
+     * no params, the camp's configured active camp year. Org key only.
+     */
+    interestedNotReserved: (
+      params?: EventScopeParams,
+      opts?: { signal?: AbortSignal },
+    ): Promise<BikeRentalInterestedNotReservedResponse> =>
+      request(buildUrl(this.baseUrl, "/bike-rentals/interested-not-reserved", params), this.auth, opts?.signal),
   };
 
   readonly tags = {
