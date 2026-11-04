@@ -92,6 +92,16 @@ describe("invalidate", () => {
       expect(revalidatePath).toHaveBeenCalledTimes(3);
     });
 
+    it("eventParticipation invalidates the admin event workspace AND the member layout", () => {
+      // A participation decision changes which events a member can pick (declined drops out)
+      // and what confirmed-only writes (shelters, shifts) the member pages allow. Both are
+      // read by every member page under the layout.
+      invalidate.eventParticipation();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/events");
+      expect(revalidatePath).toHaveBeenCalledWith("/member", "layout");
+      expect(revalidatePath).toHaveBeenCalledTimes(2);
+    });
+
     it("memberRideshare invalidates /member/rideshare", () => {
       invalidate.memberRideshare();
       expect(revalidatePath).toHaveBeenCalledWith("/member/rideshare");

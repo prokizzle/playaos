@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-03 — Organizers decide event participation (playa-0i3qp.17)
+
+- The admin event workspace (`/admin/events`) lists the selected event's participants for full admins. Rows in `pending`, `legacy_unknown` or `waitlisted` get confirm / waitlist / decline actions (a waitlisted row cannot be waitlisted again). Confirmed, declined and cancelled rows are left alone. Scoped finance admins still see totals only.
+- `decideParticipation` reauthorizes the event the roster was rendered for with the admin's own role (`manage`), never the current preference. `decideEventParticipation` (`@playa-os/portal-data/members/event-participation-status`) locks the row, sets `status` and `decided_at`, and writes a `profile_edit_logs` entry with the from/to status in one transaction. It then invalidates `/admin/events`, the member layout and the member's admin detail page.
+- Backfilled `legacy_unknown` participants keep their write rights: they can edit their own event details but still cannot create shelters or sign up for shifts until an organizer confirms them.
+
 ## 2026-11-03 — Public views and RLS helper functions closed to browser roles (playa-0i3qp.20)
 
 - Every non-extension `public` view is now `security_invoker`, so table RLS applies to whoever reads it. The advisor reported 29 `security_definer_view` findings in total; this migration fixes the non-extension views it covers, which ran with their owner's privileges and were granted to `anon` and `authenticated`, exposing every camp's rows through PostgREST. The remaining findings are the extension-owned views below, which this migration cannot fix.

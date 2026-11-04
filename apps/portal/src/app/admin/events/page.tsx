@@ -4,9 +4,17 @@ import { redirect } from "next/navigation";
 import { getEventFinanceSummary, listEvents } from "@playa-os/db/queries";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
+import {
+  canDecideParticipation,
+  listEventRoster,
+  PARTICIPATION_DECISIONS,
+} from "@playa-os/portal-data/members/event-participation-status";
 import { Button, Card, StatCard } from "@playaos/ui-kit";
 
 import { getRequestEventContext } from "@/lib/request-event-context";
+
+import { decideParticipation } from "./actions";
+import { ParticipationRoster } from "./participation-roster";
 
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
@@ -111,7 +119,11 @@ export default async function AdminEventsPage() {
     );
   }
 
-  const summary = await getEventFinanceSummary(auth.orgId, event.id);
+  const [summary, roster] = await Promise.all([
+    getEventFinanceSummary(auth.orgId, event.id),
+    // Deciding participation is event management: scoped finance admins see totals only.
+    isFullAdmin ? listEventRoster(auth.orgId, event.id) : Promise.resolve(null),
+  ]);
   if (!summary) throw new Error(`Event finance summary is unavailable for ${event.id}`);
 
   return (
@@ -135,6 +147,20 @@ export default async function AdminEventsPage() {
         <StatCard label="Budget remaining" value={formatMoney(summary.budgetRemaining)} />
         <StatCard label="Vendor outstanding" value={formatMoney(summary.vendorOutstanding)} />
       </div>
+
+      {roster ? (
+        <ParticipationRoster
+          actions={{ decide: decideParticipation }}
+          eventId={event.id}
+          rows={roster.map((row) => ({
+            id: row.id,
+            name: row.name,
+            email: row.email,
+            status: row.status,
+            decisions: PARTICIPATION_DECISIONS.filter((decision) => canDecideParticipation(row.status, decision)),
+          }))}
+        />
+      ) : null}
     </section>
   );
 }
