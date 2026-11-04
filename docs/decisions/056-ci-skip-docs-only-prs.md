@@ -32,8 +32,11 @@ Scope of docs-only: `docs/**` and any `*.md` (ADRs, Context Mesh, READMEs). Work
 
 - 2026-10-12: PR #2144 proved the shell detector was falling back to full CI because the self-hosted runner lacks `gh`. PLA-1419 replaces it with GitHub’s bundled API client and exercises the actual inline workflow script, including rename and pagination failure cases. Live docs-only validation is recorded in the issue after rollout.
 
+- 2026-11-03: [ADR-131](131-github-merge-queue.md) adds a `merge_group` trigger. Detection runs only on `pull_request`, so on a merge group the `docs_only` output is unset, treated as `false`, and every suite runs, like `push`.
+
 ## Cross-references
 
 - `.github/workflows/ci.yml` — `ci_gate` + per-job `DOCS_ONLY` short-circuit
 - `.github/workflows/lint-postgres-migrations.yml` — path filter only (Graphite job removed)
+- [ADR-131](131-github-merge-queue.md) — merge queue; merge groups run the full suite
 - Context Mesh index: [`context/decisions/032-ci-docs-only-gate.md`](../../context/decisions/032-ci-docs-only-gate.md)

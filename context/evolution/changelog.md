@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-03 — Merge queue on main
+
+- `ci.yml` also runs on `merge_group`, so the five required checks report on merge-queue builds. A merge group has no PR diff: `ci_gate` selects every suite and unit tests run in full with the coverage gate.
+- Once this lands, `main` moves to a GitHub merge queue with strict up-to-date checks off, so armed PRs stop going `BEHIND` after every merge. See [ADR-131](../../docs/decisions/131-github-merge-queue.md).
 ## 2026-11-03 — Portal event cache isolation guard and googleEventId rename (playa-0i3qp.11.4.3)
 
 - Added a regression test that keeps portal routes reading event context out of static and ISR caching, and limits data caches to reviewed event-agnostic sites. A new cache or a reviewed cache that starts touching events fails the test until it is keyed by event. It also proves two requests on one path each resolve their own event.

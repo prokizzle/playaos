@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it, vi } from "vitest";
+import { parse } from "yaml";
 
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -10,15 +11,31 @@ import { runInNewContext } from "node:vm";
 const workflow = readFileSync(resolve(process.cwd(), ".github/workflows/ci.yml"), "utf8");
 const gate = workflow.split("\n  lint:")[0];
 
+// Structured view of the workflow so assertions survive YAML reformatting
+// (indentation, quoting, line-splitting, extra sibling keys).
+interface WorkflowStep {
+  id?: unknown;
+  if?: unknown;
+  with?: { script?: unknown };
+}
+interface WorkflowJob {
+  outputs?: Record<string, unknown>;
+  steps?: WorkflowStep[];
+}
+const parsedWorkflow = parse(workflow) as {
+  on?: Record<string, { types?: unknown } | null>;
+  jobs?: Record<string, WorkflowJob | undefined>;
+};
+const ciGate = parsedWorkflow.jobs?.ci_gate;
+const detectStep = ciGate?.steps?.find((step) => step.id === "docs_only");
+// Collapse whitespace and canonicalize quotes, so a re-wrapped or re-quoted ${{ }} expression
+// ('false' vs "false") still matches.
+const normalizeExpr = (value: unknown) =>
+  typeof value === "string" ? value.replace(/\s+/g, "").replace(/"/g, "'") : value;
+
 async function detect(pages: unknown[], failAfterPages = false) {
-  const marker = "          script: |\n";
-  const start = gate.indexOf(marker);
-  expect(start, "CI gate must use the bundled GitHub API client, without host CLI tools").toBeGreaterThan(-1);
-  const script = gate
-    .slice(start + marker.length)
-    .split("\n")
-    .map((line) => line.slice(12))
-    .join("\n");
+  const script = detectStep?.with?.script;
+  expect(typeof script, "CI gate must use the bundled GitHub API client, without host CLI tools").toBe("string");
   const setOutput = vi.fn();
   const warning = vi.fn();
   const listFiles = vi.fn();
@@ -52,6 +69,21 @@ describe("docs-only CI gate", () => {
     expect(gate).not.toContain("jq");
     expect(gate).toContain("github.event_name == 'pull_request' && steps.docs_only.outputs.docs_only == 'true'");
     expect(gate).toContain("continue-on-error: true");
+  });
+
+  it("reports required checks on merge-queue builds and runs every suite there (ADR-131)", () => {
+    // Without the trigger, a merge group waits forever on checks that never run.
+    expect(parsedWorkflow.on?.merge_group, "ci.yml must declare a merge_group trigger").toBeDefined();
+    expect(Array.isArray(parsedWorkflow.on?.merge_group?.types)).toBe(true);
+    expect(parsedWorkflow.on?.merge_group?.types).toContain("checks_requested");
+    expect(ciGate, "ci.yml must define the ci_gate job").toBeDefined();
+    expect(detectStep, "ci_gate must have a step with id docs_only").toBeDefined();
+    // A merge group has no PR diff: detection must not run there, and an unset step output
+    // must select the suite rather than skip it.
+    expect(normalizeExpr(detectStep?.if)).toBe("github.event_name=='pull_request'");
+    for (const suite of ["core", "wafflecamp", "brc", "mobile"]) {
+      expect(normalizeExpr(ciGate?.outputs?.[suite])).toBe(`\${{steps.docs_only.outputs.${suite}!='false'}}`);
+    }
   });
 
   it("selects camp-only checks from the actual workflow across API pages", async () => {
