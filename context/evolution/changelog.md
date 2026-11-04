@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-04 — Explicit year for undated events (playa-0i3qp.22)
+
+- `eventMatchesYear` (`@playa-os/db`) accepts any explicit year for an event with no start date and no legacy camp-year mapping, so `eventId` + `year` resolves on every surface that uses the shared ADR-132 rule. A dated event, or an undated event mapped to a different year, is still rejected as a year mismatch. Such an event is never a year-only candidate.
+- `resolveYearedEventScope` (REST dues and bike-interest routes) answers an undated event sent without `year` with 400 `"This event has no start date. Specify year to read it"` (field `year`), replacing the interim "assign a start date" wording from #2253/#2254.
+- ADR-132 rule 1 amended to say so.
+
 ## 2026-11-04 — Admin dues status reports sign-in correctly (playa-0i3qp.23)
 
 - `has_logged_in` on `member_dues_status` and `hasLoggedIn` from `listEventMemberDuesStatus` passed the profile id to `has_user_logged_in()`, which looks up `auth.users.id`. Both were false for nearly every member. They now pass the member's `supabase_user_id`.
