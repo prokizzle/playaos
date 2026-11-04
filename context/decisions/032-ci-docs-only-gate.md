@@ -19,6 +19,7 @@ See [ADR-056](../../docs/decisions/056-ci-skip-docs-only-prs.md).
 ## Related
 
 - [ADR-056](../../docs/decisions/056-ci-skip-docs-only-prs.md)
+- [Decision: Merge to main through a GitHub merge queue](068-github-merge-queue.md)
 - [Anti-Pattern: Suite that looks like a gate but isn’t](../knowledge/anti-patterns/coverage-theatre-manual-only-suite.md)
 
 ## Status
