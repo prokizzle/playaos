@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-04 — Admin dues status reports sign-in correctly (playa-0i3qp.23)
+
+- `has_logged_in` on `member_dues_status` and `hasLoggedIn` from `listEventMemberDuesStatus` passed the profile id to `has_user_logged_in()`, which looks up `auth.users.id`. Both were false for nearly every member. They now pass the member's `supabase_user_id`.
+- Migration `20261104120000` replaces the view with the same columns and restates `security_invoker = true`, because `CREATE OR REPLACE VIEW` resets view options it does not list. The Drizzle `memberDuesStatus` definition now matches the database, including `has_logged_in`.
+
 ## 2026-11-03 — Event scope on bike interest (playa-0i3qp.11.3.2)
 
 - `GET /bike-rentals/interested-not-reserved` accepts `eventId` or `year` (ADR-132) and returns `eventId` alongside `year`. An event reads participation interest from `camp_participation_details`, excluding declined, cancelled and not-attending members.

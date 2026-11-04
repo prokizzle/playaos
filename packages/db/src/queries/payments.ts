@@ -334,10 +334,13 @@ export async function listMemberDuesStatus(orgId: string, filters: { year?: numb
 /**
  * Per-member finance and attendance for one explicitly selected canonical event.
  * `hasLoggedIn` uses the same `has_user_logged_in` helper as `member_dues_status`
- * (PLA-1343), so the admin status contract is identical on both paths.
+ * (PLA-1343), so the admin status contract is identical on both paths. The helper
+ * looks up auth.users.id, so it takes the member's `supabase_user_id`, not the
+ * profile id the view exposes as `user_id` (playa-0i3qp.23).
  */
 export async function listEventMemberDuesStatus(orgId: string, eventId: string) {
   const v = eventMemberDuesStatus;
+  const member = alias(profiles, "event_member_dues_status_member");
   return dbAdmin
     .select({
       orgId: v.orgId,
@@ -355,9 +358,10 @@ export async function listEventMemberDuesStatus(orgId: string, eventId: string) 
       totalDonations: v.totalDonations,
       ownsRvShelter: v.ownsRvShelter,
       rvAmperage: v.rvAmperage,
-      hasLoggedIn: sql<boolean>`COALESCE(public.has_user_logged_in(${v.userId}), false)`,
+      hasLoggedIn: sql<boolean>`COALESCE(public.has_user_logged_in(${member.supabaseUserId}), false)`,
     })
     .from(eventMemberDuesStatus)
+    .leftJoin(member, and(eq(member.id, v.userId), eq(member.orgId, v.orgId)))
     .where(and(eq(eventMemberDuesStatus.orgId, orgId), eq(eventMemberDuesStatus.eventId, eventId)))
     .orderBy(asc(eventMemberDuesStatus.name));
 }
