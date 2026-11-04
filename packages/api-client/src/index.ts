@@ -123,6 +123,8 @@ export type {
   EmailSegmentKey,
   EmailTemplate,
   EventScopeParams,
+  EventStatus,
+  EventSummary,
   ImportantDate,
   InterviewFeedBooking,
   LogisticsBreakdowns,

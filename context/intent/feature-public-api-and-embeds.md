@@ -123,6 +123,7 @@ automate the parts specific to them.
   - member self routes.
 - [x] The interviewer calendar feed accepts only its opaque token. The token is stored server-side, scoped to the API key's camp, and valid only while its holder is an active admin. Reading the feed requires `applications:read`.
 - [x] `apps/docs/openapi.json` covers every cutover operation (regenerated with `pnpm export-openapi`; `--check` and `pnpm generate:docs --check` pass), including the invitation-claim release route wrapped as `emails.releaseInvitationDelivery`.
+- [x] `GET /events` lists the key's camp's events (`status` filter, default `published`; `id`, `name`, `status`, dates, timezone) on `org:read` with no member token. `POST /photo-exports` now requires an `eventId` from that list and rejects the removed `year` with 400 (playa-0i3qp.11.4.5)
 
 ## Burning Man reference discovery
 

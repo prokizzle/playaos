@@ -1,8 +1,17 @@
-import { and, asc, desc, eq, ilike, inArray, isNull, lte, notInArray, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, ilike, inArray, isNull, lte, notInArray, or, type SQL, sql } from "drizzle-orm";
 
 import { dbAdmin, dbRls } from "../client";
 import { buildRlsToken } from "../rls";
-import { campYears, memberCampYears, memberDuesStatus, profiles, shelterAssignments, shelters } from "../schema/schema";
+import { MEMBER_VISIBLE_PARTICIPATION_STATUSES } from "../schema/event-participation";
+import {
+  campYears,
+  eventParticipations,
+  memberCampYears,
+  memberDuesStatus,
+  profiles,
+  shelterAssignments,
+  shelters,
+} from "../schema/schema";
 import { shiftSignups, shifts } from "../schema/shifts";
 import { formatAdminTeamLabel, getAdminTeamNamesByProfile } from "./admin-teams";
 import { escapeLikePattern, memberNameSearch } from "./member-name-search";
@@ -25,6 +34,13 @@ type ProfileFilters = {
   attending?: boolean;
   /** Camp year the `attending` filter reads; ignored otherwise. */
   year?: number;
+  /**
+   * Canonical event (`events.id`) the list is scoped to. When set, `attending`
+   * reads that event's participation instead of `year`. The list always requires a
+   * visible (not declined or cancelled) participation row for the event; within it,
+   * `true` requires an `attending` response and `false` excludes those members.
+   */
+  eventId?: string;
   /** Member-safe directory mode; q never searches email. */
   directory?: boolean;
   id?: string;
@@ -95,9 +111,41 @@ function profileWhere(orgId: string, filters: ProfileFilters): SQL {
     );
   }
 
+  // Event-scoped attendance (canonical event) takes precedence over the camp year. The list is
+  // always limited to the event's visible participants (declined and cancelled rows count as no
+  // participation); `attending` then refines within that set. A profile has at most one
+  // participation per event (event_participations_org_event_profile_key), so one correlated
+  // EXISTS on that row answers both questions.
+  const { eventId } = filters;
+  if (eventId) {
+    const attendance =
+      filters.attending === undefined
+        ? []
+        : [
+            filters.attending
+              ? eq(eventParticipations.attendanceResponse, "attending")
+              : sql`${eventParticipations.attendanceResponse} IS DISTINCT FROM ${"attending"}`,
+          ];
+    conditions.push(
+      exists(
+        dbAdmin
+          .select({ one: sql`1` })
+          .from(eventParticipations)
+          .where(
+            and(
+              eq(eventParticipations.profileId, profiles.id),
+              eq(eventParticipations.orgId, orgId),
+              eq(eventParticipations.eventId, eventId),
+              inArray(eventParticipations.status, [...MEMBER_VISIBLE_PARTICIPATION_STATUSES]),
+              ...attendance,
+            ),
+          ),
+      ),
+    );
+  }
   // Attendance is a function of a camp-year row, not a profiles column. A
   // subquery keeps this one round trip and stays org-scoped.
-  if (filters.attending !== undefined && filters.year !== undefined) {
+  else if (filters.attending !== undefined && filters.year !== undefined) {
     const attendingIds = dbAdmin
       .select({ userId: memberCampYears.userId })
       .from(memberCampYears)
@@ -260,7 +308,7 @@ export async function getMemberListEnrichment(
   orgId: string,
   profileIds: string[],
   year: number,
-  options: { directory?: boolean } = {},
+  options: { directory?: boolean; eventId?: string } = {},
 ): Promise<Map<string, MemberListEnrichment>> {
   const out = new Map<string, MemberListEnrichment>();
   if (profileIds.length === 0) return out;
@@ -296,6 +344,26 @@ export async function getMemberListEnrichment(
       entry.attendanceResponse = row.attendanceResponse ?? null;
       entry.shelterWizardDone = row.shelterWizardDone ?? null;
     }
+  }
+
+  // When an event is selected, its participation response is the attendance shown
+  // (and filtered on) for the page, replacing the camp-year response.
+  if (options.eventId) {
+    const participationRows = await dbAdmin
+      .select({ userId: eventParticipations.profileId, attendanceResponse: eventParticipations.attendanceResponse })
+      .from(eventParticipations)
+      .where(
+        and(
+          eq(eventParticipations.orgId, orgId),
+          eq(eventParticipations.eventId, options.eventId),
+          inArray(eventParticipations.status, [...MEMBER_VISIBLE_PARTICIPATION_STATUSES]),
+          inArray(eventParticipations.profileId, profileIds),
+        ),
+      );
+    const eventResponses = new Map(participationRows.map((row) => [row.userId, row.attendanceResponse ?? null]));
+    // Members without a visible row for the event have no response for it, never the camp-year one.
+    for (const [userId, entry] of out)
+      out.set(userId, { ...entry, attendanceResponse: eventResponses.get(userId) ?? null });
   }
 
   // Directory history is confirmed attendance only, and never needs admin shelter context.

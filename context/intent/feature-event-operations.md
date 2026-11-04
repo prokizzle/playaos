@@ -23,6 +23,7 @@ A calendar year does not identify an activity. Making organizers create another 
 - Historical financial, signed-document and event-preparation completion evidence survives profile deletion without fabricated records; deleted audit actors may be cleared while the completion remains.
 - A fictional demonstration uses the same working event behavior as camps, with repeatable setup/reset and no external side effects.
 - Organizers can explicitly choose an organization's event in an event workspace and see that event's participation and finance without mixing same-year festivals.
+- Member photo exports are requested for one event and include only that event's attending participants; a client without an event selector uses the camp's single published event and otherwise asks for one.
 - Organizers confirm, waitlist or decline undecided participants (pending, imported with unknown status, or waitlisted) from the selected event's roster. Each decision is audit-logged against the member, and a confirmed participant gains the confirmed-only writes (shelters, shift signup); an undecided one keeps exactly the rights it had.
 - Members can choose only published events where their profile has a participation; a remembered choice is revalidated on every request and does not grant access by itself.
 - Member onboarding reads and writes the selected event's participation, versioned requirement completions, camp details, event documents and event shelter assignments. It does not use year-derived identity or operational fallbacks.

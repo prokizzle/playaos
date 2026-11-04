@@ -1,7 +1,7 @@
 /**
  * Admin member-photo ZIP export consumer (PLA-1217).
  *
- * Reads `{ jobId, orgId }` from the `photo_export` queue, fetches each member's
+ * Reads `{ jobId, orgId, eventId }` from the `photo_export` queue, fetches each member's
  * photo, and streams a ZIP (photos + a members CSV) into the PRIVATE
  * `photo-exports` bucket. The request API returns a signed URL for the object;
  * nothing here is public (ADR-098).
@@ -26,8 +26,13 @@ interface PhotoExportMessage {
   type: "photo_export";
   jobId: string;
   orgId: string;
+  eventId?: string;
   retryCount: number;
 }
+
+/** Shown on a job row created before exports were event-scoped (playa-0i3qp.11.4.5). */
+export const LEGACY_JOB_ERROR =
+  "This export was requested before exports were scoped to an event. Request it again for an event.";
 
 export interface PhotoExportJob {
   id: string;
@@ -35,7 +40,8 @@ export interface PhotoExportJob {
   status: string;
   profile_ids: string[] | null;
   file_name: string;
-  filters?: { year?: number };
+  /** `eventId` is the canonical event; legacy rows carry only `year` (or nothing). */
+  filters?: { eventId?: string; year?: number };
 }
 
 export interface PhotoExportProfile {
@@ -72,10 +78,11 @@ export interface PhotoExportDeps {
     orgId: string,
     patch: PhotoExportJobPatch,
   ): Promise<void>;
+  /** Profiles in `ids`, each annotated with its attendance response for `eventId`. */
   listProfiles(
     orgId: string,
     ids: string[],
-    year?: number,
+    eventId: string,
   ): Promise<PhotoExportProfile[]>;
   uploadArchive(path: string, bytes: Uint8Array): Promise<void>;
   fetchPhoto(
@@ -122,7 +129,7 @@ async function createDefaultDeps(): Promise<PhotoExportDeps> {
         throw new Error(`Failed to update export job: ${error.message}`);
       }
     },
-    async listProfiles(orgId, ids, year) {
+    async listProfiles(orgId, ids, eventId) {
       if (ids.length === 0) return [];
       const { data, error } = await supabase
         .from("profiles")
@@ -133,25 +140,24 @@ async function createDefaultDeps(): Promise<PhotoExportDeps> {
         .in("id", ids);
       if (error) throw new Error(`Failed to load profiles: ${error.message}`);
       const rows = (data ?? []) as PhotoExportProfile[];
-      if (year !== undefined) {
-        const { data: attendance, error: attendanceError } = await supabase
-          .from("member_camp_years").select("user_id, attendance_response").eq(
-            "org_id",
-            orgId,
-          ).eq("year", year).in("user_id", ids);
-        if (attendanceError) {
-          throw new Error(
-            `Failed to load attendance: ${attendanceError.message}`,
-          );
-        }
-        const byMember = new Map(
-          (attendance ?? []).map((
-            row: { user_id: string; attendance_response: string | null },
-          ) => [row.user_id, row.attendance_response]),
+      const { data: attendance, error: attendanceError } = await supabase
+        .from("event_participations")
+        .select("profile_id, attendance_response")
+        .eq("org_id", orgId)
+        .eq("event_id", eventId)
+        .in("profile_id", ids);
+      if (attendanceError) {
+        throw new Error(
+          `Failed to load attendance: ${attendanceError.message}`,
         );
-        for (const row of rows) {
-          row.attendance_response = byMember.get(row.id) ?? null;
-        }
+      }
+      const byMember = new Map(
+        (attendance ?? []).map((
+          row: { profile_id: string; attendance_response: string | null },
+        ) => [row.profile_id, row.attendance_response]),
+      );
+      for (const row of rows) {
+        row.attendance_response = byMember.get(row.id) ?? null;
       }
       return rows;
     },
@@ -268,8 +274,8 @@ export async function processPhotoExportMessage(
   deps?: PhotoExportDeps,
 ): Promise<void> {
   // Validate event identity first: a malformed eventId must fail and retry to the DLQ, not
-  // build an archive. Event-aware roster selection lands in playa-0i3qp.11.4.5.
-  readEventId(message);
+  // build an archive.
+  const messageEventId = readEventId(message);
   const resolved = deps ?? (await createDefaultDeps());
   const msg = message as unknown as PhotoExportMessage;
   const job = await resolved.getJob(msg.jobId, msg.orgId);
@@ -281,6 +287,21 @@ export async function processPhotoExportMessage(
   }
   if (job.status === "completed") return;
 
+  // The job row is the source of truth for its event (the producer verified it belongs to
+  // the org). A legacy row has no event: never infer one from its year. Fail it for good
+  // instead of retrying, so the admin sees why and re-requests it for an event.
+  const eventId = job.filters?.eventId;
+  if (!eventId) {
+    await resolved.updateJob(job.id, job.org_id, {
+      status: "failed",
+      error_message: LEGACY_JOB_ERROR,
+    });
+    return;
+  }
+  if (messageEventId !== undefined && messageEventId !== eventId) {
+    throw new Error("photo-export: message event does not match job");
+  }
+
   await resolved.updateJob(job.id, job.org_id, {
     status: "processing",
     started_at: new Date().toISOString(),
@@ -291,7 +312,7 @@ export async function processPhotoExportMessage(
     const profiles = (await resolved.listProfiles(
       job.org_id,
       job.profile_ids ?? [],
-      job.filters?.year,
+      eventId,
     )).map((profile) => ({
       ...profile,
       photo_filename: "",
