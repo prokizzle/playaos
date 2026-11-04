@@ -108,6 +108,44 @@ describe("POST /api/internal/jobs/:job", () => {
     expect(acquireJobLease).not.toHaveBeenCalled();
   });
 
+  it.each(
+    Object.entries(scheduledJobs)
+      .filter(([, job]) => !job.demoSafe)
+      .map(([name]) => name),
+  )("skips %s on a demo deployment without taking a lease", async (name) => {
+    vi.stubEnv("PLAYAOS_DEMO_MODE", "1");
+
+    const res = await postJob(name);
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toEqual({ status: "skipped", reason: "demo_mode" });
+    expect(acquireJobLease).not.toHaveBeenCalled();
+  });
+
+  it("still runs demo-safe jobs on a demo deployment", async () => {
+    vi.stubEnv("PLAYAOS_DEMO_MODE", "1");
+
+    const res = await postJob("ping");
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toMatchObject({ status: "success" });
+    expect(acquireJobLease).toHaveBeenCalledOnce();
+  });
+
+  it("marks only jobs that reach no provider as demo-safe", () => {
+    const demoSafe = Object.entries(scheduledJobs)
+      .filter(([, job]) => job.demoSafe)
+      .map(([name]) => name)
+      .sort();
+    expect(demoSafe).toEqual([
+      "broadcast-preparation",
+      "ping",
+      "profile-photo-sweep",
+      "scheduled-job-alerts",
+      "webhook-alerts",
+    ]);
+  });
+
   it("returns 200 skipped without running the job when the lease is held", async () => {
     acquireJobLease.mockResolvedValue(null);
 

@@ -37,6 +37,12 @@ export interface ScheduledJobResult {
 }
 
 export interface ScheduledJob {
+  /**
+   * Whether the job may run on a demo deployment (`PLAYAOS_DEMO_MODE=1`). Only jobs that
+   * reach no provider or customer endpoint (Sentry excepted) are demo-safe; the route skips
+   * every other job there. Required, so each new job makes the call explicitly.
+   */
+  demoSafe: boolean;
   /** Time the job may spend starting new work: `deadlineAt` is the run's start plus this. */
   budgetMs: number;
   /**
@@ -50,6 +56,7 @@ export interface ScheduledJob {
 
 export const scheduledJobs = {
   "application-reply-forwards": {
+    demoSafe: false,
     budgetMs: 25_000,
     maxOverrunMs: 20_000,
     run: async ({ deadlineAt }) => {
@@ -65,12 +72,16 @@ export const scheduledJobs = {
    * It must never send anything.
    */
   ping: {
+    demoSafe: true,
     budgetMs: 1_000,
     maxOverrunMs: 0,
     run: async () => ({ status: "success", stats: {} }),
   },
 
   "broadcast-preparation": {
+    // processBroadcastPreparation has its own DB-only demo branch: it marks the broadcast failed
+    // without reaching a provider. Skipping it here would loop the queue consumer through deferrals.
+    demoSafe: true,
     budgetMs: 30_000,
     maxOverrunMs: 10_000,
     run: async ({ deadlineAt, target }) => {
@@ -86,6 +97,7 @@ export const scheduledJobs = {
    * so a run is 30 s of rows plus at most one capped send.
    */
   "email-retry": {
+    demoSafe: false,
     budgetMs: 30_000,
     maxOverrunMs: RETRY_SEND_TIMEOUT_MS,
     run: async ({ deadlineAt }) => {
@@ -101,6 +113,7 @@ export const scheduledJobs = {
   "givebutter-reconciliation": {
     // Keep provider work inside the 60s route: stop starting orgs/pages at deadlineAt.
     // budgetMs + maxOverrunMs + 10s margin must be <= ROUTE_MAX_DURATION (60s).
+    demoSafe: false,
     budgetMs: 30_000,
     maxOverrunMs: 20_000,
     run: async ({ deadlineAt }) => {
@@ -116,6 +129,7 @@ export const scheduledJobs = {
    * fix before arming.
    */
   "givebutter-webhook-activities": {
+    demoSafe: false,
     budgetMs: 30_000,
     maxOverrunMs: 20_000,
     run: async ({ deadlineAt }) => {
@@ -130,6 +144,7 @@ export const scheduledJobs = {
    * Ships unarmed: its `cron_givebutter_catalog_sync()` invoker exists (20261007130010) but is not scheduled.
    */
   "givebutter-catalog-sync": {
+    demoSafe: false,
     budgetMs: 30_000,
     maxOverrunMs: 20_000,
     run: async ({ deadlineAt }) => {
@@ -145,6 +160,7 @@ export const scheduledJobs = {
    * and drift kind. Ships unarmed: invoker `cron_givebutter_tier_drift_check()` exists but is not scheduled.
    */
   "givebutter-tier-drift-check": {
+    demoSafe: false,
     budgetMs: 15_000,
     maxOverrunMs: 5_000,
     run: async ({ deadlineAt }) => {
@@ -167,6 +183,7 @@ export const scheduledJobs = {
    * Per-type toggles default off; reminder_sends ledger prevents re-sends in the same ISO week.
    */
   "member-reminders": {
+    demoSafe: false,
     budgetMs: 30_000,
     maxOverrunMs: 20_000,
     run: async ({ deadlineAt }) => {
@@ -182,6 +199,7 @@ export const scheduledJobs = {
    */
   "kitchen-briefing": {
     // AI + email must fit the 60s route: stop starting orgs at deadlineAt.
+    demoSafe: false,
     budgetMs: 30_000,
     maxOverrunMs: 20_000,
     run: async ({ deadlineAt }) => {
@@ -197,6 +215,7 @@ export const scheduledJobs = {
    * admin_google_tokens only (org_google_connections is out of scope).
    */
   "google-token-health": {
+    demoSafe: false,
     budgetMs: 30_000,
     maxOverrunMs: 20_000,
     run: async ({ deadlineAt }) => {
@@ -212,6 +231,7 @@ export const scheduledJobs = {
    * Node path (ADR-089) rather than as SQL over `storage.objects`.
    */
   "profile-photo-sweep": {
+    demoSafe: true,
     budgetMs: 30_000,
     maxOverrunMs: 20_000,
     run: async ({ deadlineAt }) => {
@@ -226,6 +246,7 @@ export const scheduledJobs = {
    * cron_application_audit() when Vault is armed; SQL still RAISE WARNING either way.
    */
   "application-audit": {
+    demoSafe: false,
     budgetMs: 30_000,
     maxOverrunMs: 20_000,
     run: async ({ deadlineAt }) => {
@@ -240,6 +261,7 @@ export const scheduledJobs = {
    * Soft-dispatched from cron_webhook_alerts() when Vault is armed.
    */
   "webhook-alerts": {
+    demoSafe: true,
     budgetMs: 15_000,
     maxOverrunMs: 5_000,
     run: async ({ deadlineAt }) => {
@@ -269,6 +291,7 @@ export const scheduledJobs = {
    * cron_scheduled_job_alerts() when Vault is armed; SQL WARNINGs stay.
    */
   "scheduled-job-alerts": {
+    demoSafe: true,
     budgetMs: 15_000,
     maxOverrunMs: 5_000,
     run: async ({ deadlineAt }) => {

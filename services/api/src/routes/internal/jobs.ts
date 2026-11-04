@@ -1,4 +1,5 @@
 import { acquireJobLease, finishJobRun } from "@playa-os/db";
+import { isDemoMode } from "@playa-os/portal-data/demo-mode";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -58,6 +59,11 @@ internalJobs.post("/:job", async (c) => {
   const { invocationId, target } = parsed.data;
   if ((name === "broadcast-preparation") !== Boolean(target)) {
     return c.json({ error: "invalid_job_target" }, 400);
+  }
+
+  if (!job.demoSafe && isDemoMode()) {
+    logger.info({ level: "info", event: "scheduled_job_skipped", job: name, invocationId, reason: "demo_mode" });
+    return c.json({ status: "skipped", reason: "demo_mode" }, 200);
   }
 
   const runId = await acquireJobLease(name, invocationId, SCHEDULED_JOB_LEASE_MS);
