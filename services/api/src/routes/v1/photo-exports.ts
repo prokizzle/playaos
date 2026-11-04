@@ -5,7 +5,9 @@ import {
   getMemberPhotoExportJob,
   listMemberPhotoExportJobs,
 } from "@playa-os/portal-data/members/photo-export";
+import { NotFoundError as DomainNotFoundError } from "@playa-os/portal-infra/errors";
 
+import { NotFoundError, ValidationError } from "../../lib/errors";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
@@ -36,9 +38,33 @@ const CreateBodySchema = z
     status: z.string().optional(),
     search: z.string().optional(),
     attending: z.enum(["true", "all"]).optional(),
-    year: z.number().int().min(2000).max(2100).optional(),
+    eventId: z.string().uuid().openapi({ description: "Canonical event (`events.id`) the export is for." }),
+    // Removed (playa-0i3qp.11.4.5): a year no longer identifies an event. Declared so a caller
+    // still sending it is told why, instead of the field being silently dropped.
+    year: z
+      .unknown()
+      .optional()
+      .openapi({ deprecated: true, description: "Removed: any value is rejected with 400. Pass `eventId`." }),
   })
   .openapi("CreatePhotoExportBody");
+
+const YEAR_REMOVED = "year is no longer supported; pass eventId";
+
+/**
+ * Report body validation as the API's `{ error, code }`. A body still sending the removed
+ * `year` is rejected with that reason, whether or not the rest of it is valid.
+ */
+function rejectInvalidBody(result: {
+  success: boolean;
+  data?: unknown;
+  error?: { issues: { path: PropertyKey[]; message: string }[] };
+}): undefined {
+  const sentYear = typeof result.data === "object" && result.data !== null && "year" in result.data;
+  if (sentYear) throw new ValidationError(YEAR_REMOVED);
+  if (result.success) return undefined;
+  const [first] = result.error?.issues ?? [];
+  throw new ValidationError(first ? `${first.path.join(".") || "body"}: ${first.message}` : "Invalid request body");
+}
 
 function presentJob(job: {
   id: string;
@@ -87,6 +113,8 @@ const createRouteDef = createRoute({
   request: { body: { content: { "application/json": { schema: CreateBodySchema } }, required: true } },
   responses: {
     201: { content: { "application/json": { schema: PhotoExportJobSchema } }, description: "Queued" },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Invalid body, or `year` sent" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Event not found in this camp" },
     ...errorResponses,
   },
 });
@@ -144,15 +172,24 @@ export const photoExportsRouter = new OpenAPIHono();
 
 photoExportsRouter.use("*", ...withApiKeyAndMember());
 
-photoExportsRouter.openapi(createRouteDef, async (c) => {
-  const { orgId } = requireApiScope(c, "members:write");
-  const actor = requireAdminMember(c);
-  const body = c.req.valid("json");
-  const job = await createMemberPhotoExportJob({ orgId, profileId: actor.profileId, filters: body });
-  const created = await getMemberPhotoExportJob(orgId, job.id, actor.profileId);
-  if (!created) throw new Error("Photo export job vanished after insert");
-  return c.json(presentJob(created), 201);
-});
+photoExportsRouter.openapi(
+  createRouteDef,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:write");
+    const actor = requireAdminMember(c);
+    const { year: _removed, ...filters } = c.req.valid("json");
+    const job = await createMemberPhotoExportJob({ orgId, profileId: actor.profileId, filters }).catch(
+      (error: unknown) => {
+        if (error instanceof DomainNotFoundError) throw new NotFoundError("Event", filters.eventId);
+        throw error;
+      },
+    );
+    const created = await getMemberPhotoExportJob(orgId, job.id, actor.profileId);
+    if (!created) throw new Error("Photo export job vanished after insert");
+    return c.json(presentJob(created), 201);
+  },
+  (result) => rejectInvalidBody(result),
+);
 
 photoExportsRouter.openapi(listRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");

@@ -44,6 +44,7 @@ photoExportsRouter.onError(errorHandler);
 
 const ORG_ID = "11111111-1111-4111-8111-111111111111";
 const JOB_ID = "33333333-3333-4333-8333-333333333333";
+const EVENT_ID = "44444444-4444-4444-8444-444444444444";
 const ORG_KEY = { Authorization: "Bearer pk_live_test" };
 const ADMIN_HEADER = { ...ORG_KEY, ...MEMBER_HEADER };
 
@@ -83,7 +84,7 @@ describe("POST /photo-exports", () => {
     const res = await photoExportsRouter.request("/photo-exports", {
       method: "POST",
       headers: { ...ADMIN_HEADER, "Content-Type": "application/json" },
-      body: JSON.stringify({ role: "member" }),
+      body: JSON.stringify({ role: "member", eventId: EVENT_ID }),
     });
 
     expect(res.status).toBe(201);
@@ -92,8 +93,77 @@ describe("POST /photo-exports", () => {
     expect(createMock).toHaveBeenCalledWith({
       orgId: ORG_ID,
       profileId: expect.any(String),
-      filters: { role: "member" },
+      filters: { role: "member", eventId: EVENT_ID },
     });
+  });
+
+  it("requires an eventId", async () => {
+    const res = await photoExportsRouter.request("/photo-exports", {
+      method: "POST",
+      headers: { ...ADMIN_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify({ role: "member" }),
+    });
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: "VALIDATION" });
+    expect(createMock).not.toHaveBeenCalled();
+  });
+
+  // The body is `required`, so a request with no JSON Content-Type is still validated (or
+  // refused) and never reaches the handler with an undefined eventId.
+  it("rejects a request with no Content-Type as a validation error", async () => {
+    const res = await photoExportsRouter.request("/photo-exports", { method: "POST", headers: ADMIN_HEADER });
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: "VALIDATION" });
+    expect(createMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a non-JSON Content-Type", "text/plain", JSON.stringify({ eventId: EVENT_ID })],
+    ["malformed JSON", "application/json", "{not json"],
+  ])("rejects %s as a validation error, not a 500", async (_label, contentType, body) => {
+    const res = await photoExportsRouter.request("/photo-exports", {
+      method: "POST",
+      headers: { ...ADMIN_HEADER, "Content-Type": contentType },
+      body,
+    });
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: "VALIDATION" });
+    expect(createMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["without", { year: 2026 }],
+    ["alongside", { year: 2026, eventId: EVENT_ID }],
+  ])("rejects a year %s an eventId instead of ignoring it", async (_label, payload) => {
+    const res = await photoExportsRouter.request("/photo-exports", {
+      method: "POST",
+      headers: { ...ADMIN_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({
+      error: "year is no longer supported; pass eventId",
+      code: "VALIDATION",
+    });
+    expect(createMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 for an event outside the camp", async () => {
+    const { NotFoundError } = await import("@playa-os/portal-infra/errors");
+    createMock.mockRejectedValue(new NotFoundError("Event", EVENT_ID));
+
+    const res = await photoExportsRouter.request("/photo-exports", {
+      method: "POST",
+      headers: { ...ADMIN_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify({ eventId: EVENT_ID }),
+    });
+
+    expect(res.status).toBe(404);
+    expect(await res.json()).toMatchObject({ code: "NOT_FOUND" });
   });
 
   it("rejects a non-admin member", async () => {
@@ -101,7 +171,7 @@ describe("POST /photo-exports", () => {
     const res = await photoExportsRouter.request("/photo-exports", {
       method: "POST",
       headers: { ...ORG_KEY, ...MEMBER_HEADER, "Content-Type": "application/json" },
-      body: JSON.stringify({}),
+      body: JSON.stringify({ eventId: EVENT_ID }),
     });
     expect(res.status).toBe(403);
     expect(createMock).not.toHaveBeenCalled();
@@ -111,7 +181,7 @@ describe("POST /photo-exports", () => {
     const res = await photoExportsRouter.request("/photo-exports", {
       method: "POST",
       headers: { ...ORG_KEY, "Content-Type": "application/json" },
-      body: JSON.stringify({}),
+      body: JSON.stringify({ eventId: EVENT_ID }),
     });
     expect(res.status).toBe(401);
   });

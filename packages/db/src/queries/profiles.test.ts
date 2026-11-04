@@ -173,6 +173,54 @@ describe("profile queries", () => {
     expect(query.params).toEqual(["profile-1", "org-1", "supabase-user-1"]);
   });
 
+  it("listProfiles scopes to an event's attending participants when eventId + attending are set", async () => {
+    mockFindMany.mockResolvedValue([]);
+    await listProfiles("org-1", { eventId: "event-1", attending: true });
+    expect(mockFindMany).toHaveBeenCalled();
+    // The participation subquery is built through the mocked select chain; its WHERE is real SQL.
+    // One correlated subquery checks both participation and attendance.
+    const wheres = mockWhere.mock.calls.map(([where]) => rendered(where));
+    expect(wheres).toHaveLength(1);
+    expect(wheres[0].sql).toContain('"event_participations"."profile_id" = "profiles"."id"');
+    expect(wheres[0].sql).toContain('"event_participations"."attendance_response" = $');
+    expect(wheres[0].params).toEqual([
+      "org-1",
+      "event-1",
+      "pending",
+      "confirmed",
+      "waitlisted",
+      "legacy_unknown",
+      "attending",
+    ]);
+  });
+
+  it("listProfiles keeps attending=false inside the event's participants", async () => {
+    mockFindMany.mockResolvedValue([]);
+    await listProfiles("org-1", { eventId: "event-1", attending: false });
+    const wheres = mockWhere.mock.calls.map(([where]) => rendered(where));
+    expect(wheres).toHaveLength(1);
+    // IS DISTINCT FROM keeps a participant who has not answered (NULL) in the not-attending set.
+    expect(wheres[0].sql).toContain('"event_participations"."attendance_response" IS DISTINCT FROM $');
+    expect(wheres[0].params).toEqual([
+      "org-1",
+      "event-1",
+      "pending",
+      "confirmed",
+      "waitlisted",
+      "legacy_unknown",
+      "attending",
+    ]);
+  });
+
+  it("listProfiles scopes to visible event participation when eventId is set without attending", async () => {
+    mockFindMany.mockResolvedValue([]);
+    await listProfiles("org-1", { eventId: "event-1" });
+    const wheres = mockWhere.mock.calls.map(([where]) => rendered(where));
+    expect(wheres).toHaveLength(1);
+    expect(wheres[0].params).toEqual(["org-1", "event-1", "pending", "confirmed", "waitlisted", "legacy_unknown"]);
+    expect(wheres[0].sql).not.toContain("attendance_response");
+  });
+
   it("listProfiles applies role filter", async () => {
     mockFindMany.mockResolvedValue([]);
     await listProfiles("org-1", { role: "admin" });

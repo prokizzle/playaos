@@ -1,6 +1,7 @@
 import type { ErrorHandler } from "hono";
+import { HTTPException } from "hono/http-exception";
 
-import { ApiError, TooManyRequestsError } from "../lib/errors";
+import { ApiError, TooManyRequestsError, ValidationError } from "../lib/errors";
 import { logger } from "../lib/logger";
 import { captureException } from "../lib/sentry";
 import { getRequestId, readApiKeyContext } from "./error-handler-context";
@@ -23,7 +24,22 @@ import "../types/hono-env";
  * Sentry (expected 4xx errors are NOT sent to Sentry — they'd drown out
  * real failures).
  */
-export const errorHandler: ErrorHandler = (err, c) => {
+/**
+ * Hono rejects a malformed JSON body (400), and @hono/zod-openapi rejects a body whose
+ * Content-Type the route does not declare (415), by throwing an HTTPException. Both are bad
+ * client input, so report them as the API's 400 VALIDATION, not as a 500 sent to Sentry.
+ */
+const REQUEST_BODY_REJECTIONS = new Set([400, 415]);
+
+function normalizeError(err: Error): Error {
+  if (err instanceof HTTPException && REQUEST_BODY_REJECTIONS.has(err.status)) {
+    return new ValidationError(err.message || "Invalid request body");
+  }
+  return err;
+}
+
+export const errorHandler: ErrorHandler = (thrown, c) => {
+  const err = normalizeError(thrown);
   const requestId = getRequestId(c);
   const apiKey = readApiKeyContext(c);
 
