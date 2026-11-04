@@ -28,14 +28,6 @@
 - The five reads without event backing queries moved to playa-0i3qp.11.3.15.
 - An undated event requested by `eventId` alone returns 400 asking for a start date (interim; playa-0i3qp.22).
 
-## 2026-11-03 — Event scope on bike interest (playa-0i3qp.11.3.2)
-
-- `GET /bike-rentals/interested-not-reserved` accepts `eventId` or `year` (ADR-132) and returns `eventId` alongside `year`. An event reads participation interest from `camp_participation_details`, excluding declined, cancelled and not-attending members.
-- With no scope it uses the configured active camp year and returns 400 when none is configured; the calendar-year fallback is gone from this route. `getActiveCampYear` itself is unchanged (playa-0i3qp.21).
-- DustJunkie reservations stay camp-wide.
-- An undated event requested by `eventId` alone returns 400 asking for a start date (interim; shared fix tracked in bead playa-0i3qp.22).
-- **Breaking (`@playaos/api-client`, release note):** `bikeRentals.interestedNotReserved(params?, opts?)` now takes `EventScopeParams` first. A caller that passed `{ signal }` as the first argument must move it to the second: `interestedNotReserved(undefined, { signal })`. The response type gains `eventId`.
-
 ## 2026-11-03 — Public views and RLS helper functions closed to browser roles (playa-0i3qp.20)
 
 - Every non-extension `public` view is now `security_invoker`, so table RLS applies to whoever reads it. The advisor reported 29 `security_definer_view` findings in total; this migration fixes the non-extension views it covers, which ran with their owner's privileges and were granted to `anon` and `authenticated`, exposing every camp's rows through PostgREST. The remaining findings are the extension-owned views below, which this migration cannot fix.
