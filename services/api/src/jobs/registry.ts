@@ -180,7 +180,8 @@ export const scheduledJobs = {
 
   /**
    * Per-camp weekly member reminder emails (PLA-1214). Ships unarmed.
-   * Per-type toggles default off; reminder_sends ledger prevents re-sends in the same ISO week.
+   * Fans out over open published events; per-type toggles default off; the reminder_sends
+   * ledger prevents re-sends per (event, type, profile, ISO week) (playa-0i3qp.11.4.4).
    */
   "member-reminders": {
     demoSafe: false,
@@ -195,7 +196,8 @@ export const scheduledJobs = {
 
   /**
    * Per-camp AI kitchen prep briefing email (PLA-1215). Ships unarmed.
-   * Opt-in + recipient replace KITCHEN_LEAD_EMAIL; ledger claims before the AI call.
+   * Opt-in + recipient replace KITCHEN_LEAD_EMAIL; one briefing per event covering its local
+   * date, and the ledger claims (event, date) before the AI call (playa-0i3qp.11.4.4).
    */
   "kitchen-briefing": {
     // AI + email must fit the 60s route: stop starting orgs at deadlineAt.

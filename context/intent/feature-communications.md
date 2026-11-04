@@ -56,7 +56,9 @@ finds out in the desert, so knowing what actually arrived is as important as sen
 - [ ] Camps can maintain and customise message templates
 - [ ] Important dates are visible to members in the portal
 - [x] Per-camp weekly member reminders (seven types) run on the ADR-089 Node path with per-type toggles default off and a weekly send ledger (PLA-1214; job unarmed until scheduled)
+- [x] Reminders go to each open published event's participants separately; the weekly ledger is per event, so two events in the same week each send once and a retry sends nothing new; profile-wide photo reminders send once per member per week across events (playa-0i3qp.11.4.4)
 - [x] Per-camp scheduled kitchen prep briefings run on the ADR-089 Node path with opt-in + recipient settings (default off) and a daily send ledger claimed before the AI call (PLA-1215; job unarmed until scheduled)
+- [x] Each published event whose dates cover its own local day gets its own kitchen briefing from that event's menu and headcount; the daily ledger is per event (playa-0i3qp.11.4.4)
 - [x] Application-audit digests reach camp admins when interviews desync from bookings (PLA-1218; soft-dispatched when Vault is armed)
 - [x] Google admin Calendar token health runs on the ADR-089 Node path: refresh within 48h, warn the token owner on failure or 48h–7d expiry (PLA-1216; job unarmed; Edge cron-token-expiry removed)
 
@@ -107,6 +109,7 @@ See [decision 044](../decisions/044-waffles-cutover-open-decisions.md).
 - [Decision: Scheduled Jobs That Need Node Run on services/api](../decisions/031-node-scheduled-jobs-via-api.md)
 
 ## Status
+- **Updated**: 2026-11-03 (reminders and kitchen briefing scoped to events, playa-0i3qp.11.4.4)
 - **Updated**: 2026-10-13 (original-photo reminder eligibility and weekly deduplication)
 - **Created**: 2026-07-29 (Phase: Intent)
 - **Updated**: 2026-09-17 (PLA-1218 application-audit admin digests)

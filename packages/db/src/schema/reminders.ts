@@ -9,10 +9,12 @@ import {
   primaryKey,
   text,
   timestamp,
-  unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
+import { eventParticipations } from "./event-participation";
+import { events } from "./events";
 import { organizations } from "./organizations";
 import { profiles } from "./profiles";
 
@@ -35,7 +37,7 @@ export const reminderSettings = pgTable(
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
-      name: "reminder_settings_org_id_organizations_id_fk",
+      name: "reminder_settings_org_id_fkey",
     }).onDelete("cascade"),
     check(
       "reminder_settings_type_check",
@@ -78,19 +80,36 @@ export const reminderSends = pgTable(
     profileId: uuid("profile_id").notNull(),
     isoWeek: text("iso_week").notNull(),
     sentAt: timestamp("sent_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    /** NULL only on legacy rows claimed before event scope (playa-0i3qp.11.4.4). */
+    eventId: uuid("event_id"),
   },
   (table) => [
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
-      name: "reminder_sends_org_id_organizations_id_fk",
+      name: "reminder_sends_org_id_fkey",
     }).onDelete("cascade"),
     foreignKey({
       columns: [table.profileId],
       foreignColumns: [profiles.id],
-      name: "reminder_sends_profile_id_profiles_id_fk",
+      name: "reminder_sends_profile_id_fkey",
     }).onDelete("cascade"),
-    unique("reminder_sends_org_type_profile_week_key").on(table.orgId, table.type, table.profileId, table.isoWeek),
+    foreignKey({
+      columns: [table.orgId, table.eventId],
+      foreignColumns: [events.orgId, events.id],
+      name: "reminder_sends_event_same_org_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.orgId, table.eventId, table.profileId],
+      foreignColumns: [eventParticipations.orgId, eventParticipations.eventId, eventParticipations.profileId],
+      name: "reminder_sends_participant_same_event_fkey",
+    }).onDelete("cascade"),
+    uniqueIndex("reminder_sends_legacy_org_type_profile_week_key")
+      .on(table.orgId, table.type, table.profileId, table.isoWeek)
+      .where(sql`event_id IS NULL`),
+    uniqueIndex("reminder_sends_event_type_profile_week_key")
+      .on(table.orgId, table.eventId, table.type, table.profileId, table.isoWeek)
+      .where(sql`event_id IS NOT NULL`),
     index("idx_reminder_sends_org_week").using("btree", table.orgId.asc().nullsLast(), table.isoWeek.asc().nullsLast()),
     check(
       "reminder_sends_type_check",

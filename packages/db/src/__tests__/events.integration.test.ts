@@ -21,6 +21,7 @@ import { campParticipationDetails, eventParticipationRoles, eventParticipations 
 import { eventPhases, events } from "../schema/events";
 import { interviewBookings, interviewBookingTokens } from "../schema/interviews";
 import { inventoryItems } from "../schema/inventory";
+import { kitchenBriefingSends } from "../schema/kitchen";
 import { meetingDateOptions, meetingRsvps, meetings } from "../schema/meetings";
 import {
   discountCodeEvents,
@@ -34,6 +35,7 @@ import {
   pricingWindows,
   scholarships,
 } from "../schema/payments";
+import { reminderSends } from "../schema/reminders";
 import { sapAllocations, sapAssignments, sapDayAllocations } from "../schema/sap";
 import { shelterAssignments, shelterPayerRequests, shelters } from "../schema/shelters";
 import { shiftSignups, shifts, shiftTypes } from "../schema/shifts";
@@ -301,6 +303,8 @@ describe.skipIf(!required)("canonical events in PostgreSQL", () => {
         vendorQuotes,
         vendorPayments,
         givebutterWidgets,
+        reminderSends,
+        kitchenBriefingSends,
       ]) {
         for (const foreignKey of getTableConfig(table).foreignKeys) {
           const reference = foreignKey.reference();
@@ -321,7 +325,8 @@ describe.skipIf(!required)("canonical events in PostgreSQL", () => {
         }
       }
     });
-  });
+    // One catalog query per foreign key across ~60 tables; the 10s default times out on a loaded machine.
+  }, 60_000);
 
   it("supports concurrent same-year and New Year events without altering the legacy active year", async () => {
     await fixture(async (tx) => {

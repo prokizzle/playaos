@@ -41,6 +41,8 @@ The `playa-0i3qp.11.2.4` member shift route revalidates the selected event again
 
 The `playa-0i3qp.11.8` member event selector and URL/preference selection admit only `MEMBER_VISIBLE_PARTICIPATION_STATUSES` (pending, confirmed, waitlisted, legacy_unknown). Declined and cancelled participations grant no member event context.
 
+The `playa-0i3qp.11.4.4` member-reminder and kitchen-briefing jobs fan out over published events. Their delivery ledgers (`reminder_sends`, `kitchen_briefing_sends`) carry `event_id` with event and legacy partial unique keys, which is the ADR-128 reminder-uniqueness rule. Neither job selects an active year or a server-clock year.
+
 The `playa-0i3qp.11.2.5` member readiness cutover consumes the member's selected published event. Attendance, event requirement snapshots/completions, signatures, event camp details, shelter assignments and RV add-on fees remain independent across events. Shared profile identity is unchanged, and camp logistics gates are enabled only by the selected event's capability resolution. These changes use the already merged canonical schema and do not infer event identity from year.
 
 ## Related

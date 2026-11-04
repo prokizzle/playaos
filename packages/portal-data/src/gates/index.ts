@@ -35,12 +35,19 @@ export interface GateCheckInput {
   hasPaidRvDues?: boolean;
   ownsRvShelter?: boolean; // true if user is owner of an RV-type shelter
 
+  /** False when the event charges no dues (no fee tiers or assignment, nothing paid); skips dues. */
+  duesApplicable?: boolean;
+
   // Documents
   hasSignedWaiver?: boolean;
+  /** False when the event has no published waiver to sign (and none signed); skips the waiver. */
+  waiverApplicable?: boolean;
 
   // Profile dates
   arrivalDate?: string | null;
   departureDate?: string | null;
+  /** False when the event has camp logistics disabled; the portal hides the date fields then. */
+  attendanceDatesApplicable?: boolean;
 
   // Shelter info (still needed for RV dimensions)
   rvLengthFt?: number | null;
@@ -54,11 +61,15 @@ export interface GateCheckInput {
   dietaryRestrictions?: string[] | null;
   tshirtSize?: string | null;
   transportMode?: string | null;
+  /** False when the event has camp logistics disabled; skips the transport requirement. */
+  transportModeApplicable?: boolean;
 
   // Admin fields
   isAdmin?: boolean;
   /** Comma-joined admin_teams names for the active year (PLA-1127), null if unassigned. */
   adminTitle?: string | null;
+  /** False when no admin team exists to assign to (event with no team linkage); skips admin_title. */
+  adminTeamsApplicable?: boolean;
   hasInterviewerSetup?: boolean; // Has scheduling configured (Google or external link)
 }
 
@@ -70,23 +81,27 @@ export function checkActiveGate(input: GateCheckInput): GateResult {
 
   // Check dues paid (binary: any payment counts as paid due to sliding scale)
   const duesPaid = input.hasPaidBaseDues === true;
-  requirements.push({
-    id: "dues",
-    label: "Camp dues paid",
-    status: duesPaid ? "complete" : "incomplete",
-    actionUrl: duesPaid ? undefined : "/member/pay-dues",
-    actionLabel: duesPaid ? undefined : "Pay dues",
-  });
+  if (duesPaid || input.duesApplicable !== false) {
+    requirements.push({
+      id: "dues",
+      label: "Camp dues paid",
+      status: duesPaid ? "complete" : "incomplete",
+      actionUrl: duesPaid ? undefined : "/member/pay-dues",
+      actionLabel: duesPaid ? undefined : "Pay dues",
+    });
+  }
 
   // Check waiver signed
   const waiverSigned = input.hasSignedWaiver === true;
-  requirements.push({
-    id: "waiver",
-    label: "Liability waiver signed",
-    status: waiverSigned ? "complete" : "incomplete",
-    actionUrl: waiverSigned ? undefined : "/member/documents",
-    actionLabel: waiverSigned ? undefined : "Sign waiver",
-  });
+  if (waiverSigned || input.waiverApplicable !== false) {
+    requirements.push({
+      id: "waiver",
+      label: "Liability waiver signed",
+      status: waiverSigned ? "complete" : "incomplete",
+      actionUrl: waiverSigned ? undefined : "/member/documents",
+      actionLabel: waiverSigned ? undefined : "Sign waiver",
+    });
+  }
 
   const allComplete = requirements.every((r) => r.status === "complete");
 
@@ -104,25 +119,32 @@ export function checkActiveGate(input: GateCheckInput): GateResult {
 export function checkShiftGate(input: GateCheckInput): GateResult {
   const requirements: GateRequirement[] = [];
 
+  // Members cannot enter dates where the portal hides them; an already-set date still counts.
+  const datesApplicable = input.attendanceDatesApplicable !== false;
+
   // Check arrival date
   const hasArrival = !!input.arrivalDate;
-  requirements.push({
-    id: "arrival",
-    label: "Arrival date confirmed",
-    status: hasArrival ? "complete" : "incomplete",
-    actionUrl: hasArrival ? undefined : "/member/profile",
-    actionLabel: hasArrival ? undefined : "Set arrival date",
-  });
+  if (hasArrival || datesApplicable) {
+    requirements.push({
+      id: "arrival",
+      label: "Arrival date confirmed",
+      status: hasArrival ? "complete" : "incomplete",
+      actionUrl: hasArrival ? undefined : "/member/profile",
+      actionLabel: hasArrival ? undefined : "Set arrival date",
+    });
+  }
 
   // Check departure date
   const hasDeparture = !!input.departureDate;
-  requirements.push({
-    id: "departure",
-    label: "Departure date confirmed",
-    status: hasDeparture ? "complete" : "incomplete",
-    actionUrl: hasDeparture ? undefined : "/member/profile",
-    actionLabel: hasDeparture ? undefined : "Set departure date",
-  });
+  if (hasDeparture || datesApplicable) {
+    requirements.push({
+      id: "departure",
+      label: "Departure date confirmed",
+      status: hasDeparture ? "complete" : "incomplete",
+      actionUrl: hasDeparture ? undefined : "/member/profile",
+      actionLabel: hasDeparture ? undefined : "Set departure date",
+    });
+  }
 
   const allComplete = requirements.every((r) => r.status === "complete");
 
@@ -235,14 +257,16 @@ export function checkProfileGate(input: GateCheckInput): GateResult {
     actionLabel: "Select size",
   });
 
-  const hasTransport = !!input.transportMode;
-  requirements.push({
-    id: "transport",
-    label: "Transport Mode",
-    status: hasTransport ? "complete" : "incomplete",
-    actionUrl: "/member/profile",
-    actionLabel: "Select transport",
-  });
+  if (input.transportModeApplicable !== false) {
+    const hasTransport = !!input.transportMode;
+    requirements.push({
+      id: "transport",
+      label: "Transport Mode",
+      status: hasTransport ? "complete" : "incomplete",
+      actionUrl: "/member/profile",
+      actionLabel: "Select transport",
+    });
+  }
 
   const allComplete = requirements.every((r) => r.status === "complete");
 
@@ -272,13 +296,15 @@ export function checkAdminGate(input: GateCheckInput): GateResult {
 
   // Check admin is assigned to a team (PLA-1127 — replaces the old free-text admin_title)
   const hasAdminTitle = !!input.adminTitle && input.adminTitle.trim().length > 0;
-  requirements.push({
-    id: "admin_title",
-    label: "Assigned to an admin team",
-    status: hasAdminTitle ? "complete" : "incomplete",
-    actionUrl: hasAdminTitle ? undefined : "/admin/settings/teams",
-    actionLabel: hasAdminTitle ? undefined : "Assign to a team",
-  });
+  if (hasAdminTitle || input.adminTeamsApplicable !== false) {
+    requirements.push({
+      id: "admin_title",
+      label: "Assigned to an admin team",
+      status: hasAdminTitle ? "complete" : "incomplete",
+      actionUrl: hasAdminTitle ? undefined : "/admin/settings/teams",
+      actionLabel: hasAdminTitle ? undefined : "Assign to a team",
+    });
+  }
 
   // Check interviewer availability is configured
   const hasInterviewerSetup = input.hasInterviewerSetup === true;
