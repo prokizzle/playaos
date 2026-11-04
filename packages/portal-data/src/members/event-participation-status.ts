@@ -1,4 +1,5 @@
 import { dbAdmin } from "@playa-os/db/client";
+import { runWithOrgLock } from "@playa-os/db/plan-limits";
 import { eventParticipations, events, profileEditLogs, profiles } from "@playa-os/db/schema";
 import { ConflictError, NotFoundError } from "@playa-os/portal-infra/errors/errors";
 import { and, asc, eq, sql } from "drizzle-orm";
@@ -42,8 +43,10 @@ export interface ParticipationDecisionResult {
 
 /**
  * Move one participation of one camp event to an organizer's decision, and audit-log it in
- * the same transaction. The row is locked first, so two organizers deciding at once cannot
- * both read the old status.
+ * the same transaction. The row is locked, so two organizers deciding at once cannot both read
+ * the old status. The org row is locked before it, the order admin member edits use (org, then
+ * profiles, then the participation), so the audit-log insert never waits on an org lock while
+ * holding a participation an admin edit is waiting for.
  */
 export async function decideEventParticipation(
   input: DecideEventParticipationInput,
@@ -55,7 +58,7 @@ export async function decideEventParticipation(
     eq(eventParticipations.id, participationId),
   );
 
-  return dbAdmin.transaction(async (tx) => {
+  return runWithOrgLock(orgId, async (tx) => {
     const [row] = await tx
       .select({
         id: eventParticipations.id,

@@ -60,12 +60,13 @@ export async function listBikeInterestForYear(orgId: string, year: number): Prom
  * `not_attending`. Pending, waitlisted, undecided and unanswered rows stay in,
  * matching the annual rule above.
  *
- * Interim read fallback (playa-0i3qp.24): admin edits still write interest only
- * to `member_camp_years`. For the year's main event (the one with a
- * `legacy_camp_year_details` row for `year`), the member's row for that year
- * (same org) is used when the details row has no answer or is older. Other
- * events in the same year read details only, so annual interest never leaks
- * into a work weekend.
+ * Interim read fallback (playa-0i3qp.24): admin edits now also write the main
+ * event's tables, but rows saved before that exist only in `member_camp_years`
+ * until the backfill script in `scripts/sql/` is applied. For the year's main
+ * event (the one with a `legacy_camp_year_details` row for `year`), the
+ * member's row for that year (same org) is used when the details row has no
+ * answer or is older. Other events in the same year read details only, so
+ * annual interest never leaks into a work weekend.
  */
 export async function listBikeInterestForEvent(
   orgId: string,
