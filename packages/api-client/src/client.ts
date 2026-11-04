@@ -2431,8 +2431,11 @@ export class PlayaOSClient {
             signal,
           ))(this.adminAccess(opts)),
 
-      /** Per-member dues state from `member_dues_status` (PLA-1336). V1-only — requires a member token. */
-      status: (params?: { year?: number }, opts?: { signal?: AbortSignal }): Promise<MemberDuesStatus[]> => {
+      /**
+       * Per-member dues state for one event or camp year (PLA-1336, ADR-132). With no params, the
+       * configured active camp year. V1-only — requires a member token.
+       */
+      status: (params?: EventScopeParams, opts?: { signal?: AbortSignal }): Promise<MemberDuesStatus[]> => {
         if (!this.memberToken) throw new Error("dues.status requires withMember(token)");
         return request<{ data: MemberDuesStatus[] }>(
           buildUrl(this.baseUrl, "/admin/dues/status", params),
@@ -2440,8 +2443,8 @@ export class PlayaOSClient {
           opts?.signal,
         ).then((r) => r.data);
       },
-      /** Per-tier dues totals from `dues_summary` (PLA-1336). V1-only — requires a member token. */
-      summary: (params?: { year?: number }, opts?: { signal?: AbortSignal }): Promise<DuesSummaryRow[]> => {
+      /** Per-tier dues totals for one event or camp year (PLA-1336, ADR-132). V1-only — requires a member token. */
+      summary: (params?: EventScopeParams, opts?: { signal?: AbortSignal }): Promise<DuesSummaryRow[]> => {
         if (!this.memberToken) throw new Error("dues.summary requires withMember(token)");
         return request<{ data: DuesSummaryRow[] }>(
           buildUrl(this.baseUrl, "/admin/dues/summary", params),
@@ -2449,9 +2452,9 @@ export class PlayaOSClient {
           opts?.signal,
         ).then((r) => r.data);
       },
-      /** Members who paid a given dues type (PLA-1336). V1-only — requires a member token. */
+      /** Members who paid a given dues type, for one event or camp year (PLA-1336, ADR-132). V1-only — requires a member token. */
       payors: (
-        params: { duesType: string; year: number },
+        params: { duesType: string } & EventScopeParams,
         opts?: { signal?: AbortSignal },
       ): Promise<DuesTypePayor[]> => {
         if (!this.memberToken) throw new Error("dues.payors requires withMember(token)");

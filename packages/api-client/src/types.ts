@@ -501,6 +501,10 @@ export interface MemberDuesStatus {
   attendanceResponse: string | null;
   /** Whether the member has ever signed in (PLA-1343). */
   hasLoggedIn: boolean | null;
+  /** Event the row is for; absent or null on the annual path (ADR-132). */
+  eventId?: string | null;
+  /** Event participation status; absent or null on the annual path. */
+  participationStatus?: string | null;
 }
 
 /** Per-tier dues totals from `dues_summary` (PLA-1336). */
