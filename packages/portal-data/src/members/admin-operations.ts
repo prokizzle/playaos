@@ -20,6 +20,7 @@ import {
   requireFullAdmin,
 } from "./admin-member-permissions";
 import { type AdminMemberOperation, adminMemberOperationSchema } from "./admin-operations-schema";
+import { syncMainEventParticipation } from "./main-event-sync";
 import { getMemberSelfProfile } from "./self-profile";
 
 export { AdminMemberError } from "./admin-member-permissions";
@@ -231,6 +232,7 @@ export async function runAdminMemberOperation(
           ),
         });
         await upsertCampYear(target.id, year, actor.orgId, yearPatch, tx);
+        await syncMainEventParticipation(tx, actor.orgId, target.id, year, yearPatch, before);
         await audit(tx, actor.orgId, target.id, actor.profileId, before ?? {}, yearPatch);
       }
     }

@@ -2,6 +2,7 @@ import { assertEventAccess } from "@playa-os/portal-auth/event-access";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const db = vi.hoisted(() => ({
+  lockOrg: vi.fn(),
   lockedRow: vi.fn(),
   lockJoin: vi.fn(),
   lockFor: vi.fn(),
@@ -47,6 +48,16 @@ vi.mock("@playa-os/db/client", () => {
           },
         }),
       }),
+    },
+  };
+});
+
+vi.mock("@playa-os/db/plan-limits", async () => {
+  const { dbAdmin } = await import("@playa-os/db/client");
+  return {
+    runWithOrgLock: (orgId: string, fn: Parameters<typeof dbAdmin.transaction>[0]) => {
+      db.lockOrg(orgId);
+      return dbAdmin.transaction(fn);
     },
   };
 });
@@ -135,6 +146,9 @@ describe("decideEventParticipation", () => {
     // The event join is camp-scoped, and only the participation row is locked.
     expect(JSON.stringify(db.lockJoin.mock.calls[0][0])).toContain("org-1");
     expect(db.lockFor).toHaveBeenCalledWith("update", { of: expect.anything() });
+    // The org lock comes first, the same order admin member edits take, so the two cannot deadlock.
+    expect(db.lockOrg).toHaveBeenCalledWith("org-1");
+    expect(db.lockOrg.mock.invocationCallOrder[0]).toBeLessThan(db.lockFor.mock.invocationCallOrder[0]);
   });
 
   it("refuses a participation outside the camp's event", async () => {

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-04 — Admin year edits reach the main event (playa-0i3qp.24)
+
+- `runAdminMemberOperation` mirrors attendance, arrival, departure and bike interest onto the year's main event (`event_participations`, `camp_participation_details`) in the same transaction as the `member_camp_years` write. Nothing is written when the year has no main event, more than one, or the member has no participation in it; an admin edit never creates a participation.
+- Writing a field bumps the event row's `updated_at`, which would hide older annual values for untouched fields. So the written group (participation: attendance and dates; details: bike interest) also carries pre-edit `member_camp_years` values under the backfill rule: non-null, different, and filling a gap or newer than the event row.
+- Arrival and departure are written only as a pair that satisfies `event_participations_dates_check`, merged with the event's existing dates. The admin's explicit dates are checked against the event row first; carried pre-edit dates are added only if the pair stays valid and never replace a date the admin set. A skipped date logs a structured `event_dates_sync_skipped` warn with `reason` (`explicit_date_conflict` or `carried_date_conflict`) and org, profile, event, participation ids only; the annual edit and the other fields still save.
+- The main-event read fallback in `listBikeInterestForEvent` stays for rows saved before this change. `scripts/sql/playa-0i3qp.24-backfill-main-event-interest.sql` copies them with the same date-pair guard and reports `skipped_dates` (not a migration; dry run by default, needs explicit approval before running against production).
+- Not changed: the member profile form with `campLogisticsEnabled=false` writes bike interest nowhere when an event is selected.
+- Lock order: `decideEventParticipation` now takes the org row lock (`runWithOrgLock`) before locking the participation, the same order admin member edits use (org, profiles, participation), so the two cannot deadlock on the audit-log foreign-key checks. The backfill script locks `member_camp_years`, `event_participations` and `camp_participation_details` in `EXCLUSIVE` mode, so writers and `SELECT ... FOR UPDATE` wait while plain reads continue.
+
 ## 2026-11-03 — Member photo exports are scoped to one event (playa-0i3qp.11.4.5)
 
 - **Breaking:** `POST /api/v1/photo-exports` requires `eventId` (a canonical `events.id` in the key's camp; another camp's event returns 404). The `year` field is removed and any value is rejected with 400 "year is no longer supported; pass eventId". `@playaos/api-client` 0.58.0 makes `CreatePhotoExportInput.eventId` required.

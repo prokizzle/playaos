@@ -22,6 +22,7 @@ const m = vi.hoisted(() => ({
   setMeeting: vi.fn(),
   cancelMeeting: vi.fn(),
   createMember: vi.fn(),
+  syncMainEvent: vi.fn(),
 }));
 
 vi.mock("@playa-os/db/plan-limits", () => ({
@@ -77,6 +78,7 @@ vi.mock("../summer-camp/rsvp", () => ({
 }));
 vi.mock("../meetings/rsvp", () => ({ setMeetingRsvp: m.setMeeting, cancelMeetingRsvp: m.cancelMeeting }));
 vi.mock("./admin-import", () => ({ createAdminMember: m.createMember }));
+vi.mock("./main-event-sync", () => ({ syncMainEventParticipation: m.syncMainEvent }));
 vi.mock("./self-profile", async (original) => ({
   ...(await original<typeof import("./self-profile")>()),
   getMemberSelfProfile: vi.fn(),
@@ -219,6 +221,38 @@ describe("year-scoped edits", () => {
     expect(m.audits[0]?.changes).toEqual({ attendance_response: { from: "undecided", to: "attending" } });
   });
 
+  it("mirrors the year patch onto the year's main event in the same transaction (playa-0i3qp.24)", async () => {
+    await runAdminMemberOperation(actor, {
+      action: "attendance",
+      profileId: TARGET,
+      attendanceResponse: "not_attending",
+    });
+    expect(m.syncMainEvent).toHaveBeenCalledWith(
+      expect.anything(),
+      ORG,
+      TARGET,
+      2030,
+      { attendanceResponse: "not_attending" },
+      await m.memberCampYear.mock.results[0]?.value,
+    );
+    const [txArg] = m.syncMainEvent.mock.calls[0] ?? [];
+    expect(m.upsertCampYear.mock.calls[0]?.[4]).toBe(txArg);
+    await runAdminMemberOperation(actor, {
+      action: "bike_interest",
+      profileId: TARGET,
+      wantsBikeRental: true,
+      bikeTypePreference: "ebike",
+    });
+    expect(m.syncMainEvent).toHaveBeenLastCalledWith(
+      expect.anything(),
+      ORG,
+      TARGET,
+      2030,
+      { wantsBikeRental: true, bikeTypePreference: "ebike" },
+      expect.anything(),
+    );
+  });
+
   it("rejects an explicit year that has no camp year row, and a camp with no active year", async () => {
     m.campYear.mockResolvedValueOnce(undefined);
     await expect(
@@ -235,6 +269,7 @@ describe("year-scoped edits", () => {
       runAdminMemberOperation(actor, { action: "attendance", profileId: TARGET, attendanceResponse: null }),
     ).rejects.toThrow("No active camp year");
     expect(m.upsertCampYear).not.toHaveBeenCalled();
+    expect(m.syncMainEvent).not.toHaveBeenCalled();
   });
 
   it("clears the bike type when the member does not want a rental", async () => {
