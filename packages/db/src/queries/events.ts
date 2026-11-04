@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
 import { legacyCampYearDetails } from "../schema/event-migration";
@@ -152,13 +152,28 @@ export async function resolveYearOnlyEvent(orgId: string, year: number): Promise
   return { status: "matched", event: first };
 }
 
-/** Whether an org-owned event belongs to `year`, by the same rule as {@link resolveYearOnlyEvent}. */
+/**
+ * An event nothing ties to a year: no start date and no legacy camp-year mapping. It is never a
+ * year-only candidate (it would make every year ambiguous), but it accepts any explicitly
+ * requested year, which is the only way to give it one (playa-0i3qp.22).
+ */
+function eventHasNoYear() {
+  return and(
+    isNull(events.startDate),
+    sql`NOT EXISTS (SELECT 1 FROM ${legacyCampYearDetails} WHERE ${legacyCampYearDetails.orgId} = ${events.orgId} AND ${legacyCampYearDetails.eventId} = ${events.id})`,
+  );
+}
+
+/**
+ * Whether an org-owned event accepts `year`: the {@link resolveYearOnlyEvent} rule, or the event
+ * has no year of its own. A dated event, or an undated one mapped to a legacy year, must match.
+ */
 export async function eventMatchesYear(orgId: string, eventId: string, year: number): Promise<boolean> {
   assertValidEventYear(year);
   const [row] = await dbAdmin
     .select({ id: events.id })
     .from(events)
-    .where(and(eq(events.orgId, orgId), eq(events.id, eventId), eventInYear(year)))
+    .where(and(eq(events.orgId, orgId), eq(events.id, eventId), or(eventInYear(year), eventHasNoYear())))
     .limit(1);
   return row !== undefined;
 }

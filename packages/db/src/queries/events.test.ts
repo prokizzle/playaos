@@ -199,7 +199,11 @@ describe("canonical event queries", () => {
 
   it("checks one event against a year by the same org-scoped rule", async () => {
     await expect(eventMatchesYear("org-1", "event-1", 2027)).resolves.toBe(false);
-    expect(whereQuery().params).toEqual(["org-1", "event-1", "2027-01-01", "2027-12-31", 2027]);
+    const where = whereQuery();
+    expect(where.params).toEqual(["org-1", "event-1", "2027-01-01", "2027-12-31", 2027]);
+    // An event with no start date and no legacy mapping accepts any explicit year (playa-0i3qp.22).
+    expect(where.sql).toContain('"events"."start_date" is null');
+    expect(where.sql).toMatch(/not exists \(select 1 from "legacy_camp_year_details"/i);
 
     testDb.state.rows = [{ id: "event-1" }];
     await expect(eventMatchesYear("org-1", "event-1", 2027)).resolves.toBe(true);

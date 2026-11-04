@@ -105,9 +105,9 @@ configured, never the server clock. On the event path:
   `participationStatus`.
 - Payors come from `listEventDuesPayments`, filtered with the annual rule: only
   non-refunded lines on succeeded, non-refunded payments, sorted by name.
-- An undated event (no start date) requested by `eventId` alone returns 400
-  asking the admin to assign a start date. This is interim; the shared fix is
-  tracked in bead playa-0i3qp.22. `hasLoggedIn` passes the profile id, as the
+- An undated event (no start date) needs an explicit `year`: `eventId` alone
+  returns 400 asking for `year`. An unmapped undated event accepts any year; a
+  mapped one only its mapped year (playa-0i3qp.22). `hasLoggedIn` passes the profile id, as the
   annual view does; the fix for both paths is tracked in bead playa-0i3qp.23.
 
 `GET /dues`, the admin payments summary, export and page, and the member payment

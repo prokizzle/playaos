@@ -490,16 +490,23 @@ describe("GET /bike-rentals/interested-not-reserved", () => {
     expect(listInterestedNotReservedMock).toHaveBeenCalledWith(ORG, { kind: "event", eventId: EVENT_ID, year: 2027 });
   });
 
-  it("400s for an undated event when no year is sent", async () => {
+  it("400s for an undated event when no year is sent, asking for year", async () => {
     resolveEventScopeMock.mockResolvedValue({ status: "event", event: { ...event, startDate: null } });
     const res = await bikeRentalsRouter.request(`${PATH}?eventId=${EVENT_ID}`, { headers: ORG_KEY_ONLY });
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({
       code: "VALIDATION",
-      error: expect.stringContaining("Assign a start date"),
-      details: { fields: { eventId: "Assign a start date to this event" } },
+      error: "This event has no start date. Specify year to read it",
+      details: { fields: { year: "Required for an event with no start date" } },
     });
     expect(listInterestedNotReservedMock).not.toHaveBeenCalled();
+  });
+
+  it("reads an undated event with an explicit year (playa-0i3qp.22)", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: { ...event, startDate: null } });
+    const res = await bikeRentalsRouter.request(`${PATH}?eventId=${EVENT_ID}&year=2027`, { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(200);
+    expect(listInterestedNotReservedMock).toHaveBeenCalledWith(ORG, { kind: "event", eventId: EVENT_ID, year: 2027 });
   });
 
   it("409s with EVENT_REQUIRED when the year matches several events", async () => {

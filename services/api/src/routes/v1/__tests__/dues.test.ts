@@ -410,15 +410,26 @@ describe("admin dues views with an event scope (ADR-132)", () => {
     expect(resolveEventScopeMock).not.toHaveBeenCalled();
   });
 
-  it("400s for an undated event with no year", async () => {
+  it("400s for an undated event with no year, asking for year", async () => {
     resolveEventScopeMock.mockResolvedValue({ status: "event", event: { ...event, startDate: null } });
     const res = await duesRouter.request(`/admin/dues/status?eventId=${EVENT_ID}`, { headers: AUTH_HEADER });
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({
       code: "VALIDATION",
-      error: expect.stringContaining("Assign a start date"),
-      details: { fields: { eventId: "Assign a start date to this event" } },
+      error: "This event has no start date. Specify year to read it",
+      details: { fields: { year: "Required for an event with no start date" } },
     });
     expect(listEventMemberDuesStatusMock).not.toHaveBeenCalled();
+  });
+
+  it("reads an undated event with an explicit year (playa-0i3qp.22)", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: { ...event, startDate: null } });
+    listEventMemberDuesStatusMock.mockResolvedValue([]);
+    const res = await duesRouter.request(`/admin/dues/status?eventId=${EVENT_ID}&year=2027`, {
+      headers: AUTH_HEADER,
+    });
+    expect(res.status).toBe(200);
+    expect(resolveEventScopeMock).toHaveBeenCalledWith(expect.objectContaining({ eventId: EVENT_ID, year: 2027 }));
+    expect(listEventMemberDuesStatusMock).toHaveBeenCalledWith(ORG_ID, EVENT_ID);
   });
 });

@@ -98,6 +98,7 @@ const yearIds = {
   mappedInAmbiguousYear: randomUUID(),
   unmappedInAmbiguousYear: randomUUID(),
   mappedWithoutDates: randomUUID(),
+  undatedUnmapped: randomUUID(),
   foreign: randomUUID(),
 };
 
@@ -123,6 +124,7 @@ describe.skipIf(!client)("year-only event resolution (ADR-132)", () => {
         (${yearIds.mappedInAmbiguousYear}, ${yearIds.org}, 'main-2043', 'Main 2043', 'published', '2043-08-24', '2043-09-01', 'UTC'),
         (${yearIds.unmappedInAmbiguousYear}, ${yearIds.org}, 'regional-2043', 'Regional 2043', 'draft', '2043-05-01', '2043-05-03', NULL),
         (${yearIds.mappedWithoutDates}, ${yearIds.org}, 'main-2044', 'Main 2044', 'draft', NULL, NULL, NULL),
+        (${yearIds.undatedUnmapped}, ${yearIds.org}, 'work-weekend', 'Work Weekend', 'draft', NULL, NULL, NULL),
         (${yearIds.foreign}, ${yearIds.otherOrg}, 'foreign-2042', 'Foreign 2042', 'published', '2042-06-01', '2042-06-03', 'UTC')`;
       await tx`INSERT INTO public.legacy_camp_year_details (org_id, event_id, source_year, source_status) VALUES
         (${yearIds.org}, ${yearIds.mappedAndDated}, 2041, 'finalized'),
@@ -160,5 +162,10 @@ describe.skipIf(!client)("year-only event resolution (ADR-132)", () => {
     await expect(eventMatchesYear(yearIds.org, yearIds.mappedAndDated, 2042)).resolves.toBe(false);
     await expect(eventMatchesYear(yearIds.org, yearIds.mappedWithoutDates, 2044)).resolves.toBe(true);
     await expect(eventMatchesYear(yearIds.org, yearIds.foreign, 2042)).resolves.toBe(false);
+    // playa-0i3qp.22: an event with no start date and no mapping accepts any explicit year,
+    // but is never a year-only candidate. An undated event mapped to a year stays pinned to it.
+    await expect(eventMatchesYear(yearIds.org, yearIds.undatedUnmapped, 2045)).resolves.toBe(true);
+    await expect(resolveYearOnlyEvent(yearIds.org, 2045)).resolves.toEqual({ status: "missing" });
+    await expect(eventMatchesYear(yearIds.org, yearIds.mappedWithoutDates, 2045)).resolves.toBe(false);
   });
 });
