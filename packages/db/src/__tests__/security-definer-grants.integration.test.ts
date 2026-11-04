@@ -40,6 +40,8 @@ describe.skipIf(!process.env.DATABASE_URL)("SECURITY DEFINER browser grants (int
     for (const signature of BROWSER_PREDICATES) {
       const row = rows.find((entry) => entry.signature === signature);
       expect(row, `${signature} must still exist`).toBeDefined();
+      // Policies calling these apply TO authenticated; anon has no use for them (playa-0i3qp.20).
+      expect(row?.anon_execute, `${signature}: anon`).toBe(false);
       expect(row?.authenticated_execute, signature).toBe(true);
     }
   });
