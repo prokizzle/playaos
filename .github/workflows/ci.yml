@@ -2,6 +2,11 @@ name: CI
 
 on:
   pull_request:
+  # Merge queue (ADR-131): the queue builds main + the queued PR(s) and needs the same required
+  # checks to report on that merge group before it lands. A group has no PR diff, so ci_gate's
+  # selection is skipped there and every suite runs, with the full coverage gate.
+  merge_group:
+    types: [checks_requested]
   push:
     branches: [main]
 
@@ -18,7 +23,7 @@ jobs:
   # On pull_request, detect docs-only changes (every file under docs/ or ending in
   # .md). Downstream required jobs always run so GitHub branch protection sees a
   # success, but they short-circuit when docs_only=true. Camp-only PRs select
-  # their own checks; shared/unknown paths and push to main run everything.
+  # their own checks; shared/unknown paths, merge_group and push to main run everything.
   # Fail-safe: any detection error leaves docs_only unset → treated as false →
   # full suite runs.
   ci_gate:

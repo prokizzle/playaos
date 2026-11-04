@@ -164,7 +164,14 @@ Use `git push` + `gh pr create` for all PRs. Once CI is green and review threads
 gh pr merge <num> --auto --squash
 ```
 
-Repo settings: `allow_auto_merge: true`; squash and rebase allowed, merge commits disabled. If every required check has already passed, `--auto` merges immediately.
+Repo settings: `allow_auto_merge: true`; squash and rebase allowed, merge commits disabled.
+
+**Merge queue (ADR-131).** First check which mode `main` is in: `gh api repos/feeling-mindful/playa-os/rules/branches/main --jq '[.[].type]'`.
+
+- **The output includes `merge_queue`:** once the PR's checks pass, `gh pr merge --auto --squash` enqueues it. The queue re-runs the full `ci.yml` suite against the queued `main` (`merge_group` event) before merging. `strict` is off then, so **do not run `gh pr update-branch` just because a PR is BEHIND**.
+- **It does not include `merge_queue`:** strict up-to-date checks are still on, so update a BEHIND PR with `gh pr update-branch <num>` and let CI re-run.
+
+In queue mode, merge `main` into a PR only to resolve a real conflict. A PR that fails in the queue is removed from it. Fix the failure and re-arm.
 
 **Graphite is no longer used** (as of 2026-08-04). The old `merge-queue` label does nothing — don't add it, and ignore any `gt submit` / stacked-PR instructions left in older plan docs under `docs/superpowers/plans/`. Docs-only CI short-circuit is owned in-repo (`ci_gate` in `.github/workflows/ci.yml`, ADR-056) — not a third-party optimizer.
 
