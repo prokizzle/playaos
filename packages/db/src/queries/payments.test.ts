@@ -243,6 +243,24 @@ describe("payments queries", () => {
     expect(query.params).toEqual(["org-1", "event-1"]);
   });
 
+  it("listEventMemberDuesStatus derives hasLoggedIn with the member_dues_status helper", async () => {
+    let fields: Record<string, unknown> | undefined;
+    mockSelect.mockImplementation((selected: Record<string, unknown>) => {
+      fields = selected;
+      return { from: () => ({ where: () => ({ orderBy: () => Promise.resolve([]) }) }) };
+    });
+
+    await listEventMemberDuesStatus("org-1", "event-1");
+
+    if (!fields) throw new Error("Expected explicit select fields");
+    const hasLoggedIn = new PgDialect().sqlToQuery(fields.hasLoggedIn as Parameters<PgDialect["sqlToQuery"]>[0]);
+    expect(hasLoggedIn.sql).toBe('COALESCE(public.has_user_logged_in("event_member_dues_status"."user_id"), false)');
+    expect(Object.keys(fields)).toEqual(
+      expect.arrayContaining(["eventId", "participationStatus", "hasPaidBaseDues", "totalPaid", "hasLoggedIn"]),
+    );
+    mockSelect.mockReset();
+  });
+
   it("listEventDuesPayments scopes line items and joins metadata without selecting the shared payment amount", async () => {
     const rows = [{ id: "line-1", eventId: "event-1", total: "40", paymentStatus: "succeeded" }];
     let whereCondition: Parameters<PgDialect["sqlToQuery"]>[0] | undefined;

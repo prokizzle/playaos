@@ -124,6 +124,31 @@ export async function requireConfiguredCampYear(orgId: string): Promise<number> 
   return active.year;
 }
 
+export type YearedEventScope =
+  | { kind: "event"; event: Extract<RequestEventScope, { kind: "event" }>["event"]; year: number }
+  | { kind: "annual"; year: number };
+
+/**
+ * Resolve a scope that must also carry a camp year: a request with neither param uses the
+ * configured active camp year, then resolves like any year-only request. On the event path the
+ * year is the requested one, else the event's start year; an undated event with no year is 400.
+ */
+export async function resolveYearedEventScope(
+  orgId: string,
+  params: { year?: number; eventId?: string },
+): Promise<YearedEventScope> {
+  const year = params.year ?? (params.eventId ? undefined : await requireConfiguredCampYear(orgId));
+  const scope = await resolveRequestEventScope(orgId, { year, eventId: params.eventId });
+  if (scope.kind === "annual") return scope;
+  const eventYear = year ?? (scope.event.startDate ? Number(scope.event.startDate.slice(0, 4)) : undefined);
+  if (eventYear === undefined) {
+    throw new ValidationError("This event has no start date. Assign a start date to the event to read it by eventId", {
+      eventId: "Assign a start date to this event",
+    });
+  }
+  return { kind: "event", event: scope.event, year: eventYear };
+}
+
 /**
  * Validation hook for a route that takes the event-scope params. Without it Hono answers a
  * malformed `eventId` or out-of-range `year` with its default body, which puts a ZodError object
