@@ -85,6 +85,8 @@ See [ADR-089](../../docs/decisions/089-node-scheduled-jobs-invoked-by-pg-cron.md
 - **2026-09-16 (PLA-1216):** `google-token-health` job registered (unarmed); Edge
   `cron-token-expiry` removed. Parity scope `admin_google_tokens` only. Does not block
   Waffles cutover — arm when first calendar admin connects or Phase 3 imports rows.
+- **2026-11-03 (playa-0i3qp.11.4.4):** `member-reminders` and `kitchen-briefing` fan out over
+  published events instead of active camp years; both ledgers claim per event (ADR-128).
 
 ## Outcomes — Wafflecamp scheduler retirement (2026-10-27)
 

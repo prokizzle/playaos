@@ -37,6 +37,18 @@ describe("checkAdminGate (PLA-1127)", () => {
     });
   });
 
+  it("omits the team requirement when no admin team exists to assign to", () => {
+    const result = checkAdminGate({
+      isAdmin: true,
+      adminTitle: null,
+      adminTeamsApplicable: false,
+      hasInterviewerSetup: true,
+    });
+
+    expect(result.status).toBe("unlocked");
+    expect(result.requirements.map((r) => r.id)).toEqual(["interviewer_setup"]);
+  });
+
   it("unlocks when the admin has a team label and scheduling configured", () => {
     const result = checkAdminGate({
       isAdmin: true,

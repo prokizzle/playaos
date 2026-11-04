@@ -1,32 +1,29 @@
-import { isEventFeatureEnabled } from "@playa-os/casl/features";
 import { dbAdmin } from "@playa-os/db/client";
 import {
   campParticipationDetails,
   eventParticipations,
   eventRequirementCompletions,
   eventRequirements,
-  events,
-  legacyCampYearDetails,
-  organizations,
   shelterAssignments,
   shelters,
 } from "@playa-os/db/schema";
 import { ConflictError, ForbiddenError, NotFoundError } from "@playa-os/portal-infra/errors";
-import { and, asc, eq, inArray, isNotNull, lt, or } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
-import { eventEndedBefore } from "./prior-attendance";
+import {
+  isEventCampLogisticsEnabled,
+  listEventRequirementCompletions,
+  listProfilesWithPriorAttendance,
+  listRequiredEventRequirements,
+  loadEventCapabilityContext,
+  loadEventComparisonYear,
+  resolveMemberEventRequirements,
+} from "./event-requirement-status";
 
-export interface MemberEventRequirement {
-  id: string;
-  title: string;
-  description: string | null;
-  completionMode: "self_attest" | "admin_confirm";
-  templateVersion: number;
-  completed: boolean;
-}
+export type { MemberEventRequirement } from "./event-requirement-status";
 
 export async function getMemberEventReadiness(input: { orgId: string; eventId: string; profileId: string }) {
-  const [participation, org, event] = await Promise.all([
+  const [participation, capability] = await Promise.all([
     dbAdmin.query.eventParticipations.findFirst({
       where: and(
         eq(eventParticipations.orgId, input.orgId),
@@ -42,26 +39,15 @@ export async function getMemberEventReadiness(input: { orgId: string; eventId: s
         dietaryRestrictions: true,
       },
     }),
-    dbAdmin.query.organizations.findFirst({
-      where: eq(organizations.id, input.orgId),
-      columns: { preset: true, features: true },
-    }),
-    dbAdmin.query.events.findFirst({
-      where: and(eq(events.orgId, input.orgId), eq(events.id, input.eventId)),
-      columns: { preset: true, featureOverrides: true, startDate: true },
-    }),
+    loadEventCapabilityContext(input.orgId, input.eventId),
   ]);
 
   if (!participation) return null;
 
-  const legacySourceYear = await dbAdmin.query.legacyCampYearDetails.findFirst({
-    where: and(eq(legacyCampYearDetails.orgId, input.orgId), eq(legacyCampYearDetails.eventId, input.eventId)),
-    columns: { sourceYear: true },
-  });
-  const comparisonYear =
-    legacySourceYear?.sourceYear ?? (event?.startDate ? Number(event.startDate.slice(0, 4)) : null);
+  const startDate = capability.event?.startDate ?? null;
+  const comparisonYear = await loadEventComparisonYear(input.orgId, input.eventId, startDate);
 
-  const [campDetails, requirements, completions, shelterRows, priorAttendance] = await Promise.all([
+  const [campDetails, requirements, completions, shelterRows, priorAttendees] = await Promise.all([
     dbAdmin.query.campParticipationDetails.findFirst({
       where: and(
         eq(campParticipationDetails.orgId, input.orgId),
@@ -97,37 +83,8 @@ export async function getMemberEventReadiness(input: { orgId: string; eventId: s
         cookOrCleanPreference: true,
       },
     }),
-    dbAdmin
-      .select({
-        id: eventRequirements.id,
-        title: eventRequirements.title,
-        description: eventRequirements.description,
-        firstTimerOnly: eventRequirements.firstTimerOnly,
-        completionMode: eventRequirements.completionMode,
-        templateVersion: eventRequirements.templateVersion,
-      })
-      .from(eventRequirements)
-      .where(
-        and(
-          eq(eventRequirements.orgId, input.orgId),
-          eq(eventRequirements.eventId, input.eventId),
-          eq(eventRequirements.required, true),
-        ),
-      )
-      .orderBy(asc(eventRequirements.sortOrder), asc(eventRequirements.id)),
-    dbAdmin
-      .select({
-        requirementId: eventRequirementCompletions.requirementId,
-        requirementVersion: eventRequirementCompletions.requirementVersion,
-      })
-      .from(eventRequirementCompletions)
-      .where(
-        and(
-          eq(eventRequirementCompletions.orgId, input.orgId),
-          eq(eventRequirementCompletions.eventId, input.eventId),
-          eq(eventRequirementCompletions.profileId, input.profileId),
-        ),
-      ),
+    listRequiredEventRequirements(input.orgId, input.eventId),
+    listEventRequirementCompletions(input.orgId, input.eventId, input.profileId),
     dbAdmin
       .select({ id: shelterAssignments.id })
       .from(shelterAssignments)
@@ -147,64 +104,14 @@ export async function getMemberEventReadiness(input: { orgId: string; eventId: s
           eq(shelterAssignments.status, "confirmed"),
         ),
       ),
-    event?.startDate || comparisonYear !== null
-      ? dbAdmin
-          .select({ id: eventParticipations.id })
-          .from(eventParticipations)
-          .innerJoin(
-            events,
-            and(eq(events.orgId, eventParticipations.orgId), eq(events.id, eventParticipations.eventId)),
-          )
-          .leftJoin(
-            legacyCampYearDetails,
-            and(eq(legacyCampYearDetails.orgId, events.orgId), eq(legacyCampYearDetails.eventId, events.id)),
-          )
-          .where(
-            and(
-              eq(eventParticipations.orgId, input.orgId),
-              eq(eventParticipations.profileId, input.profileId),
-              inArray(eventParticipations.status, ["confirmed", "legacy_unknown"]),
-              eq(eventParticipations.attendanceResponse, "attending"),
-              or(
-                event?.startDate ? eventEndedBefore(event.startDate) : undefined,
-                comparisonYear !== null
-                  ? and(
-                      isNotNull(legacyCampYearDetails.sourceYear),
-                      lt(legacyCampYearDetails.sourceYear, comparisonYear),
-                    )
-                  : undefined,
-              ),
-            ),
-          )
-          .limit(1)
-      : Promise.resolve([]),
+    listProfilesWithPriorAttendance({ orgId: input.orgId, startDate, comparisonYear, profileId: input.profileId }),
   ]);
-
-  const completionVersions = new Map(
-    completions.map((completion) => [completion.requirementId, completion.requirementVersion]),
-  );
-  const eventRequirementsStatus: MemberEventRequirement[] = requirements
-    .filter((requirement) => !requirement.firstTimerOnly || priorAttendance.length === 0)
-    .map((requirement) => ({
-      ...requirement,
-      completionMode: requirement.completionMode as MemberEventRequirement["completionMode"],
-      completed: completionVersions.get(requirement.id) === requirement.templateVersion,
-    }));
 
   return {
     participation,
     campDetails: campDetails ?? null,
-    campLogisticsEnabled:
-      !!org &&
-      !!event &&
-      isEventFeatureEnabled({
-        orgFeatures: org.features as Record<string, unknown> | null,
-        orgPreset: org.preset,
-        eventPreset: event.preset,
-        eventOverrides: event.featureOverrides,
-        feature: "ShelterManagement",
-      }),
-    requirements: eventRequirementsStatus,
+    campLogisticsEnabled: isEventCampLogisticsEnabled(capability),
+    requirements: resolveMemberEventRequirements(requirements, completions, priorAttendees.has(input.profileId)),
     hasConfirmedShelter: shelterRows.length > 0,
   };
 }
