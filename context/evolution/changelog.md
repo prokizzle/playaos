@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-03 — Public views and RLS helper functions closed to browser roles (playa-0i3qp.20)
+
+- Every non-extension `public` view is now `security_invoker`, so table RLS applies to whoever reads it. The advisor reported 29 `security_definer_view` findings in total; this migration fixes the non-extension views it covers, which ran with their owner's privileges and were granted to `anon` and `authenticated`, exposing every camp's rows through PostgREST. The remaining findings are the extension-owned views below, which this migration cannot fix.
+- `anon`, `authenticated` and `rls_client` lose all grants on public views; `service_role` keeps SELECT. App code reads views only through `dbAdmin`. Four views stay readable by `authenticated` under table RLS, as designed when they were added: `event_daily_headcount`, `event_participation_summary`, `event_shift_coverage_summary` and `member_current_year`. A new browser-facing view must be `security_invoker` and granted explicitly.
+- The five RLS predicate helpers (`current_is_org_admin` and peers) are executable by `authenticated` only, because their policies apply to it; `anon` and `PUBLIC` lose EXECUTE. The pgaudit event-trigger functions lose browser EXECUTE.
+- Extension-owned views (`pg_stat_statements*`, `hypopg*`) belong to `supabase_admin`. The migration cannot change their grants.
+- `public-view-grants.integration.test.ts` (in `pnpm test:rls`) fails if a view loses `security_invoker` or a browser role gains a view grant.
+
 ## 2026-11-03 — Demo mode suppresses all queued outbound work (playa-0i3qp.11.4.2)
 
 - The queue worker classifies every queue as `external` or `internal`. On a demo deployment (`PLAYAOS_DEMO_MODE=1`) it acknowledges external messages without running their consumer. Push (Expo), outbound customer webhooks and Givebutter discount cleanup were previously unguarded; email paths were already suppressed. `webhook_side_effects` stays `internal`: its consumer already skips the Resend email in demo mode and still records the in-app payment notification. An unclassified queue fails closed.
