@@ -16,12 +16,12 @@ Event-scoped operations accept an explicit event and keep accepting the legacy y
 
 One rule, `resolveEventScope` in `@playa-os/portal-data/org/event-scope`, decides the scope for every surface. REST and embed map its outcome to HTTP through `resolveRequestEventScope`; MCP tools call it directly.
 
-1. **`eventId` sent.** The event must belong to the organization, otherwise 404. When `year` is also sent it must agree with the event, otherwise 400. Member participation and lifecycle access stay with the route, as today.
+1. **`eventId` sent.** The event must belong to the organization, otherwise 404. When `year` is also sent it must agree with the event, otherwise 400. An event with no start date and no legacy mapping has no year of its own, so it accepts any explicit `year`; an undated event that is mapped stays pinned to its mapped year (amended 2026-11-04, Beads `playa-0i3qp.22`). A route that needs a year and gets an undated event with no `year` answers 400 asking for `year`. Member participation and lifecycle access stay with the route, as today.
 2. **Only `year` sent.** The candidate events for that year are the union, one row per event id, of:
    - the explicit legacy provenance mapping (`legacy_camp_year_details.source_year`), and
    - every organization event whose `start_date` falls in that calendar year.
 
-   Event status is not filtered: a draft or archived event in the year still counts.
+   Event status is not filtered: a draft or archived event in the year still counts. An event with neither a start date nor a mapping is never a candidate, since it would make every year ambiguous.
    - **0 candidates (`missing`)**: the annual path. The operation reads and writes the year-scoped (`event_id IS NULL`) rows exactly as before. This is not an error.
    - **1 candidate (`matched`)**: that event, even when it was found only by start date. Compatible legacy call.
    - **More than 1 candidate (`ambiguous`)**: 409 with code `EVENT_REQUIRED` and `details: { year, candidates: [{ id, name, slug, startDate, endDate }] }`. The candidate list is complete (no truncation limit), so a client can retry with any candidate's `eventId` without another lookup. Never aggregate, never choose.

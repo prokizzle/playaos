@@ -131,7 +131,8 @@ export type YearedEventScope =
 /**
  * Resolve a scope that must also carry a camp year: a request with neither param uses the
  * configured active camp year, then resolves like any year-only request. On the event path the
- * year is the requested one, else the event's start year; an undated event with no year is 400.
+ * year is the requested one, else the event's start year. An undated event takes any explicit
+ * year (playa-0i3qp.22); without one it is 400 asking for `year`.
  */
 export async function resolveYearedEventScope(
   orgId: string,
@@ -142,8 +143,8 @@ export async function resolveYearedEventScope(
   if (scope.kind === "annual") return scope;
   const eventYear = year ?? (scope.event.startDate ? Number(scope.event.startDate.slice(0, 4)) : undefined);
   if (eventYear === undefined) {
-    throw new ValidationError("This event has no start date. Assign a start date to the event to read it by eventId", {
-      eventId: "Assign a start date to this event",
+    throw new ValidationError("This event has no start date. Specify year to read it", {
+      year: "Required for an event with no start date",
     });
   }
   return { kind: "event", event: scope.event, year: eventYear };
