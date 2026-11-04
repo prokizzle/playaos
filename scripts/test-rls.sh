@@ -129,6 +129,7 @@ pnpm --filter @playa-os/db exec vitest run \
   src/__tests__/infra-tables-rls.integration.test.ts \
   src/__tests__/security-definer-grants.integration.test.ts \
   src/__tests__/public-view-grants.integration.test.ts \
+  src/__tests__/member-dues-status-logged-in.integration.test.ts \
   src/__tests__/pgaudit.integration.test.ts \
   src/__tests__/account-deletion.integration.test.ts \
   src/__tests__/account-deletion-cleanup.integration.test.ts \

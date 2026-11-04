@@ -226,10 +226,12 @@ describe("payments queries", () => {
     let whereCondition: Parameters<PgDialect["sqlToQuery"]>[0] | undefined;
     mockSelect.mockReturnValue({
       from: () => ({
-        where: (condition: typeof whereCondition) => {
-          whereCondition = condition;
-          return { orderBy: () => Promise.resolve(rows) };
-        },
+        leftJoin: () => ({
+          where: (condition: typeof whereCondition) => {
+            whereCondition = condition;
+            return { orderBy: () => Promise.resolve(rows) };
+          },
+        }),
       }),
     });
 
@@ -243,18 +245,31 @@ describe("payments queries", () => {
     expect(query.params).toEqual(["org-1", "event-1"]);
   });
 
-  it("listEventMemberDuesStatus derives hasLoggedIn with the member_dues_status helper", async () => {
+  it("listEventMemberDuesStatus checks login by the member's supabase_user_id, joined within the camp", async () => {
     let fields: Record<string, unknown> | undefined;
+    let joinOn: unknown;
     mockSelect.mockImplementation((selected: Record<string, unknown>) => {
       fields = selected;
-      return { from: () => ({ where: () => ({ orderBy: () => Promise.resolve([]) }) }) };
+      return {
+        from: () => ({
+          leftJoin: (_table: unknown, on: unknown) => {
+            joinOn = on;
+            return { where: () => ({ orderBy: () => Promise.resolve([]) }) };
+          },
+        }),
+      };
     });
 
     await listEventMemberDuesStatus("org-1", "event-1");
 
     if (!fields) throw new Error("Expected explicit select fields");
     const hasLoggedIn = new PgDialect().sqlToQuery(fields.hasLoggedIn as Parameters<PgDialect["sqlToQuery"]>[0]);
-    expect(hasLoggedIn.sql).toBe('COALESCE(public.has_user_logged_in("event_member_dues_status"."user_id"), false)');
+    expect(hasLoggedIn.sql).toBe(
+      'COALESCE(public.has_user_logged_in("event_member_dues_status_member"."supabase_user_id"), false)',
+    );
+    const join = new PgDialect().sqlToQuery(joinOn as Parameters<PgDialect["sqlToQuery"]>[0]);
+    expect(join.sql).toContain('"event_member_dues_status_member"."id" = "event_member_dues_status"."user_id"');
+    expect(join.sql).toContain('"event_member_dues_status_member"."org_id" = "event_member_dues_status"."org_id"');
     expect(Object.keys(fields)).toEqual(
       expect.arrayContaining(["eventId", "participationStatus", "hasPaidBaseDues", "totalPaid", "hasLoggedIn"]),
     );
