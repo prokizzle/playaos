@@ -101,8 +101,11 @@ it("shares pending and canonical-read failure locks between application triage a
   fireEvent.click(approve);
   expect(mutate).toHaveBeenCalledOnce();
   load.mockResolvedValue({ ok: true, value: snapshot });
-  fireEvent.click(screen.getByRole("button", { name: "Retry refresh" }));
-  await waitFor(() => expect(approve.disabled).toBe(false));
+  // Same retry race as the queue test below: drain the async transition inside act.
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Retry refresh" }));
+  });
+  expect(approve.disabled).toBe(false);
   expect(mutate).toHaveBeenCalledOnce();
   expect(annotate).not.toHaveBeenCalled();
   expect(refresh).not.toHaveBeenCalled();
@@ -146,8 +149,12 @@ it("keeps queue write receipts local through an outage and retries current filte
   expect(mutate).toHaveBeenCalledOnce();
   expect(refresh).not.toHaveBeenCalled();
   loadQueue.mockResolvedValue({ ok: true, value: [snapshot.application] });
-  fireEvent.click(screen.getByRole("button", { name: "Retry refresh" }));
-  await waitFor(() => expect(approve.disabled).toBe(false));
+  // Drain the retry's async transition inside act. Outside act, React's scheduler renders it
+  // time-sliced, which exceeded waitFor's 1000 ms on a loaded CI runner (playa-y3m0q).
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Retry refresh" }));
+  });
+  expect(approve.disabled).toBe(false);
   expect(loadQueue).toHaveBeenLastCalledWith({ status: "pending", q: "Ada" });
   expect(mutate).toHaveBeenCalledOnce();
   expect(refresh).not.toHaveBeenCalled();
