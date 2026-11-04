@@ -12,6 +12,7 @@
 
 import { z } from "@hono/zod-openapi";
 import { MAX_EVENT_SCOPE_YEAR, MIN_EVENT_SCOPE_YEAR, resolveEventScope } from "@playa-os/portal-data/org/event-scope";
+import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 
 import { EventRequiredError, NotFoundError, ValidationError } from "./errors";
 
@@ -114,4 +115,31 @@ export async function resolveRequestEventScope(
       throw new Error(`Unexpected event scope resolution: ${JSON.stringify(unexpected)}`);
     }
   }
+}
+
+/** The org's configured active camp year, for a request that sends no scope. Never the server clock (ADR-128, ADR-132). */
+export async function requireConfiguredCampYear(orgId: string): Promise<number> {
+  const active = await getActiveYear(orgId);
+  if (!active) throw new ValidationError("Specify eventId or year: no active camp year is configured");
+  return active.year;
+}
+
+/**
+ * Validation hook for a route that takes the event-scope params. Without it Hono answers a
+ * malformed `eventId` or out-of-range `year` with its default body, which puts a ZodError object
+ * in `error`; api-client then reports code UNKNOWN and message "[object Object]". This throws the
+ * standard 400 `{ error, code, fields }` envelope instead. `zValidator` awaits the hook, so the
+ * thrown error reaches `errorHandler`.
+ */
+export function rejectInvalidScopeParams<T>(
+  result: { success: true } | { success: false; error: z.ZodError<T> },
+): undefined {
+  if (result.success) return undefined;
+  const fields = Object.fromEntries(
+    Object.entries(z.flattenError(result.error).fieldErrors).map(([key, msgs]) => [
+      key,
+      (msgs as string[] | undefined)?.[0] ?? "Invalid",
+    ]),
+  );
+  throw new ValidationError("Invalid request parameters", fields);
 }

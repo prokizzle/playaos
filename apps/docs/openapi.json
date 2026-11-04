@@ -3523,7 +3523,14 @@
         "type": "object",
         "properties": {
           "year": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Camp year of the list; for an event, its start year"
+          },
+          "eventId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "Event the list is for; null on the annual path"
           },
           "items": {
             "type": "array",
@@ -3532,7 +3539,7 @@
             }
           }
         },
-        "required": ["year", "items"]
+        "required": ["year", "eventId", "items"]
       },
       "BikeRentalInterestedMember": {
         "type": "object",
@@ -3562,6 +3569,60 @@
           }
         },
         "required": ["userId", "name", "email", "bikeTypePreference", "arrivalDate", "unmatchable"]
+      },
+      "EventRequiredError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "enum": ["EVENT_REQUIRED"]
+          },
+          "details": {
+            "type": "object",
+            "properties": {
+              "year": {
+                "type": "integer"
+              },
+              "candidates": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EventCandidate"
+                }
+              }
+            },
+            "required": ["year", "candidates"]
+          }
+        },
+        "required": ["error", "code", "details"]
+      },
+      "EventCandidate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "startDate": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "endDate": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          }
+        },
+        "required": ["id", "name", "slug", "startDate", "endDate"]
       },
       "Referral": {
         "type": "object",
@@ -23058,10 +23119,35 @@
       "get": {
         "tags": ["Bike Rentals"],
         "summary": "List members who want a bike but have no DustJunkie reservation",
-        "description": "For the camp's active camp year, or the current calendar year when no camp year is active. Declined members are excluded. Fails when either the interest data or the DustJunkie reservations cannot be read, rather than returning an incomplete list. Requires the members:read scope.",
+        "description": "For one event (`eventId`) or camp year (`year`). With neither, uses the camp's configured active camp year, and fails with 400 when none is configured. A year that matches one event reads that event's participants; one that matches several fails with EVENT_REQUIRED. Declined, cancelled and not-attending members are excluded. DustJunkie reservations are camp-wide, so matching is against all of the camp's reservations. Fails when either the interest data or the DustJunkie reservations cannot be read, rather than returning an incomplete list. Requires the members:read scope.",
         "security": [
           {
             "apiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+            },
+            "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
+            "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
+            "in": "query"
           }
         ],
         "responses": {
@@ -23071,6 +23157,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BikeRentalInterestedNotReservedResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid scope, or no scope sent and no active camp year configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeRentalError"
                 }
               }
             }
@@ -23091,6 +23187,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BikeRentalError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Event not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeRentalError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }

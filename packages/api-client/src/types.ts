@@ -1501,8 +1501,10 @@ export interface BikeRentalInterestedMember {
 }
 
 export interface BikeRentalInterestedNotReservedResponse {
-  /** Active camp year; the calendar year when no camp year is active. */
+  /** Camp year of the list; for an event, its start year. */
   year: number;
+  /** Event the list is for; null on the annual path. */
+  eventId: string | null;
   items: BikeRentalInterestedMember[];
 }
 

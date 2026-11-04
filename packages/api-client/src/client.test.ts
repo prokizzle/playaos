@@ -1014,6 +1014,16 @@ describe("bikeRentals (PLA-1180)", () => {
     expect(init.method ?? "GET").toBe("GET");
     expect(out).toEqual({ year: 2026, items: [] });
   });
+
+  it("interestedNotReserved sends an event scope", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(json({ year: 2027, eventId: "e-1", items: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const c = createClient({ baseUrl: "https://x", apiKey: "pk" });
+    await c.bikeRentals.interestedNotReserved({ eventId: "e-1" });
+
+    expect(fetchMock.mock.calls[0][0]).toBe("https://x/api/v1/bike-rentals/interested-not-reserved?eventId=e-1");
+  });
 });
 
 describe("admin dual-path withMember (PLA-1203)", () => {
