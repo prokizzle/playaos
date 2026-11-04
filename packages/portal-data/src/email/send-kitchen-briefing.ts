@@ -1,38 +1,30 @@
 /**
- * Per-camp scheduled kitchen briefing (PLA-1215).
+ * Per-camp scheduled kitchen briefing (PLA-1215), scoped to events (playa-0i3qp.11.4.4).
  *
- * ADR-089 Node job: for each org with an active camp year and opt-in enabled,
- * generate an AI prep briefing for the camp's local date and email the configured
- * recipient (or all admins). Claims kitchen_briefing_sends (org, date) before the
- * AI call so a rerun never re-sends or re-bills.
+ * ADR-089 Node job: for each published event whose operating envelope covers its own local date
+ * (see event-windows.ts), and whose org opted in, generate an AI prep briefing from that event's
+ * menu and headcount and email the configured recipient (or all admins). Claims
+ * kitchen_briefing_sends (org, event, date) before the AI call so a rerun never re-sends or
+ * re-bills, and two events covering the same date each get their own briefing.
  */
 
 import { dbAdmin } from "@playa-os/db/client";
-import {
-  campSettings,
-  campYears,
-  dailyHeadcount,
-  kitchenBriefingSends,
-  menuItems,
-  organizations,
-  profiles,
-} from "@playa-os/db/schema";
+import { eventDailyHeadcount, kitchenBriefingSends, menuItems, profiles } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { formatInTimeZone } from "date-fns-tz";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 
 import { generateKitchenBriefing } from "../ai";
 import { getKitchenBriefingSetting } from "../settings/kitchen-briefing-settings";
 import { sendEmail } from "./client";
+import { type EventWindow, eventCoversDate, eventLocalDate, listPublishedEventWindows } from "./event-windows";
 import { KitchenBriefingEmail } from "./templates/kitchen-briefing";
 
-/** De-facto camp timezone until org-wide tz is always set (mirrors portal helpers). */
-export const DEFAULT_CAMP_TZ = "America/Los_Angeles";
+export { campLocalDate, DEFAULT_CAMP_TZ, resolveTimeZone } from "./event-windows";
 
-export interface OrgKitchenBriefingStats {
+export interface EventKitchenBriefingStats {
   orgId: string;
-  year: number;
-  localDate: string | null;
+  eventId: string;
+  localDate: string;
   sent: number;
   claimed: number;
   skipped: number;
@@ -44,12 +36,16 @@ export interface OrgKitchenBriefingStats {
 }
 
 export interface KitchenBriefingRunStats {
+  /** Distinct orgs with at least one event covering today. */
   orgs: number;
+  /** Events whose operating envelope covers their local date. */
+  events: number;
   sent: number;
   claimed: number;
   skipped: number;
   skippedNoMenu: number;
   skippedDisabled: number;
+  /** Event runs that failed (AI failure or thrown error); name kept for the job registry contract. */
   orgErrors: number;
   truncated: boolean;
   deadlineHit: boolean;
@@ -82,38 +78,22 @@ async function withDeadlineBudget<T>(start: () => Promise<T>, deadlineAt: number
   return Promise.race([start(), timeout]).finally(() => clearTimeout(timer));
 }
 
-export function resolveTimeZone(candidate: string | undefined | null, fallback: string = DEFAULT_CAMP_TZ): string {
-  if (!candidate) return fallback;
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: candidate });
-    return candidate;
-  } catch {
-    return fallback;
-  }
-}
-
-/** Camp-local calendar date YYYY-MM-DD. */
-export function campLocalDate(timeZone: string, now: Date = new Date()): string {
-  return formatInTimeZone(now, timeZone, "yyyy-MM-dd");
-}
-
-async function getCampTimezone(orgId: string): Promise<string> {
-  const row = await dbAdmin.query.campSettings.findFirst({
-    where: and(eq(campSettings.orgId, orgId), eq(campSettings.key, "timezone")),
-    columns: { value: true },
-  });
-  return resolveTimeZone(row?.value ?? null);
-}
-
-export async function claimKitchenBriefingSend(params: { orgId: string; briefingDate: string }): Promise<boolean> {
+/** Claim one event's briefing for a local date. Targets the event partial unique index. */
+export async function claimKitchenBriefingSend(params: {
+  orgId: string;
+  eventId: string;
+  briefingDate: string;
+}): Promise<boolean> {
   const inserted = await dbAdmin
     .insert(kitchenBriefingSends)
     .values({
       orgId: params.orgId,
+      eventId: params.eventId,
       briefingDate: params.briefingDate,
     })
     .onConflictDoNothing({
-      target: [kitchenBriefingSends.orgId, kitchenBriefingSends.briefingDate],
+      target: [kitchenBriefingSends.orgId, kitchenBriefingSends.eventId, kitchenBriefingSends.briefingDate],
+      where: sql`event_id IS NOT NULL`,
     })
     .returning({ id: kitchenBriefingSends.id });
   return inserted.length > 0;
@@ -133,29 +113,22 @@ async function listAdminEmails(orgId: string): Promise<string[]> {
   return rows.map((r) => String(r.email)).filter((e) => e.includes("@"));
 }
 
-export async function listOrgsWithActiveCampYear(): Promise<Array<{ orgId: string; slug: string; year: number }>> {
-  const rows = await dbAdmin
-    .select({
-      orgId: campYears.orgId,
-      year: campYears.year,
-      slug: organizations.slug,
-    })
-    .from(campYears)
-    .innerJoin(organizations, eq(organizations.id, campYears.orgId))
-    .where(eq(campYears.status, "active"));
-
-  return rows.map((r) => ({ orgId: r.orgId, slug: r.slug, year: r.year }));
+/** Published events whose operating envelope covers their own local date at `now`. */
+export async function listEventsNeedingBriefing(now: Date = new Date()): Promise<EventWindow[]> {
+  const windows = await listPublishedEventWindows();
+  return windows.filter((event) => eventCoversDate(event, eventLocalDate(event, now)));
 }
 
-export async function runOrgKitchenBriefing(
-  orgId: string,
-  year: number,
+export async function runEventKitchenBriefing(
+  event: Pick<EventWindow, "orgId" | "eventId" | "eventName" | "timezone">,
   opts: KitchenBriefingRunOptions = {},
-): Promise<OrgKitchenBriefingStats> {
-  const stats: OrgKitchenBriefingStats = {
+): Promise<EventKitchenBriefingStats> {
+  const { orgId, eventId, eventName } = event;
+  const localDate = eventLocalDate(event, opts.now ?? new Date());
+  const stats: EventKitchenBriefingStats = {
     orgId,
-    year,
-    localDate: null,
+    eventId,
+    localDate,
     sent: 0,
     claimed: 0,
     skipped: 0,
@@ -177,11 +150,7 @@ export async function runOrgKitchenBriefing(
     return stats;
   }
 
-  const tz = await getCampTimezone(orgId);
-  const localDate = campLocalDate(tz, opts.now ?? new Date());
-  stats.localDate = localDate;
-
-  // Menu rows are keyed to the active camp year (same as kitchen views / admin UI).
+  // Menu rows are keyed to this event; legacy year-only rows are not read.
   const menuRows = await dbAdmin
     .select({
       mealType: menuItems.mealType,
@@ -192,7 +161,7 @@ export async function runOrgKitchenBriefing(
     .where(
       and(
         eq(menuItems.orgId, orgId),
-        eq(menuItems.year, year),
+        eq(menuItems.eventId, eventId),
         eq(menuItems.date, localDate),
         eq(menuItems.isActive, true),
       ),
@@ -214,15 +183,21 @@ export async function runOrgKitchenBriefing(
   // Fetch headcount before claiming so a transient read failure cannot burn the day.
   const headcountRow = await dbAdmin
     .select({
-      totalPresent: dailyHeadcount.totalPresent,
-      vegans: dailyHeadcount.vegans,
-      vegetarians: dailyHeadcount.vegetarians,
-      glutenFree: dailyHeadcount.glutenFree,
-      dairyFree: dailyHeadcount.dairyFree,
-      nutAllergies: dailyHeadcount.nutAllergies,
+      totalPresent: eventDailyHeadcount.totalPresent,
+      vegans: eventDailyHeadcount.vegans,
+      vegetarians: eventDailyHeadcount.vegetarians,
+      glutenFree: eventDailyHeadcount.glutenFree,
+      dairyFree: eventDailyHeadcount.dairyFree,
+      nutAllergies: eventDailyHeadcount.nutAllergies,
     })
-    .from(dailyHeadcount)
-    .where(and(eq(dailyHeadcount.orgId, orgId), eq(dailyHeadcount.dateValue, localDate)))
+    .from(eventDailyHeadcount)
+    .where(
+      and(
+        eq(eventDailyHeadcount.orgId, orgId),
+        eq(eventDailyHeadcount.eventId, eventId),
+        eq(eventDailyHeadcount.dateValue, localDate),
+      ),
+    )
     .limit(1);
 
   // Re-check after pre-AI reads so a slow query cannot start a claim past the budget.
@@ -232,7 +207,7 @@ export async function runOrgKitchenBriefing(
   }
 
   // Claim before AI so a rerun never re-bills.
-  const claimedOk = await claimKitchenBriefingSend({ orgId, briefingDate: localDate });
+  const claimedOk = await claimKitchenBriefingSend({ orgId, eventId, briefingDate: localDate });
   if (!claimedOk) {
     stats.skipped = 1;
     return stats;
@@ -272,7 +247,7 @@ export async function runOrgKitchenBriefing(
       opts.deadlineAt,
     );
   } catch (error) {
-    logError(error, { action: "runOrgKitchenBriefing.ai", extra: { orgId, localDate } });
+    logError(error, { action: "runEventKitchenBriefing.ai", extra: { orgId, eventId, localDate } });
     // Claim retained — do not re-bill on the next tick.
     const deadlineExceeded =
       pastDeadline(opts.deadlineAt) || (error instanceof Error && error.message.startsWith("job deadline exceeded"));
@@ -301,7 +276,7 @@ export async function runOrgKitchenBriefing(
         () =>
           sendEmail({
             to,
-            subject: `Kitchen prep briefing — ${localDate}`,
+            subject: `Kitchen prep briefing — ${eventName} — ${localDate}`,
             react: KitchenBriefingEmail({ date: localDate, briefingContent }),
             emailType: "kitchen_briefing",
             orgId,
@@ -310,7 +285,7 @@ export async function runOrgKitchenBriefing(
       );
       if (result.success) anySent = true;
     } catch (error) {
-      logError(error, { action: "runOrgKitchenBriefing.send", extra: { orgId, to, localDate } });
+      logError(error, { action: "runEventKitchenBriefing.send", extra: { orgId, eventId, to, localDate } });
       if (error instanceof Error && error.message.startsWith("job deadline exceeded")) {
         stats.deadlineHit = true;
         break;
@@ -327,6 +302,7 @@ export async function runOrgKitchenBriefing(
 export async function runKitchenBriefing(opts: KitchenBriefingRunOptions = {}): Promise<KitchenBriefingRunStats> {
   const stats: KitchenBriefingRunStats = {
     orgs: 0,
+    events: 0,
     sent: 0,
     claimed: 0,
     skipped: 0,
@@ -337,10 +313,11 @@ export async function runKitchenBriefing(opts: KitchenBriefingRunOptions = {}): 
     deadlineHit: false,
   };
 
-  const camps = await listOrgsWithActiveCampYear();
-  stats.orgs = camps.length;
+  const coveringEvents = await listEventsNeedingBriefing(opts.now ?? new Date());
+  stats.events = coveringEvents.length;
+  stats.orgs = new Set(coveringEvents.map((event) => event.orgId)).size;
 
-  for (const camp of camps) {
+  for (const event of coveringEvents) {
     if (pastDeadline(opts.deadlineAt)) {
       stats.deadlineHit = true;
       stats.truncated = true;
@@ -348,21 +325,21 @@ export async function runKitchenBriefing(opts: KitchenBriefingRunOptions = {}): 
     }
 
     try {
-      const orgStats = await runOrgKitchenBriefing(camp.orgId, camp.year, opts);
-      stats.sent += orgStats.sent;
-      stats.claimed += orgStats.claimed;
-      stats.skipped += orgStats.skipped;
-      stats.skippedNoMenu += orgStats.skippedNoMenu;
-      stats.skippedDisabled += orgStats.skippedDisabled;
-      if (orgStats.aiFailed && !orgStats.deadlineHit) stats.orgErrors++;
-      if (orgStats.deadlineHit) {
+      const eventStats = await runEventKitchenBriefing(event, opts);
+      stats.sent += eventStats.sent;
+      stats.claimed += eventStats.claimed;
+      stats.skipped += eventStats.skipped;
+      stats.skippedNoMenu += eventStats.skippedNoMenu;
+      stats.skippedDisabled += eventStats.skippedDisabled;
+      if (eventStats.aiFailed && !eventStats.deadlineHit) stats.orgErrors++;
+      if (eventStats.deadlineHit) {
         stats.deadlineHit = true;
         stats.truncated = true;
         break;
       }
     } catch (error) {
       stats.orgErrors++;
-      logError(error, { action: "runKitchenBriefing.org", extra: { orgId: camp.orgId } });
+      logError(error, { action: "runKitchenBriefing.event", extra: { orgId: event.orgId, eventId: event.eventId } });
     }
   }
 

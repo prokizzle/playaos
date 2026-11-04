@@ -202,7 +202,7 @@ export const kitchenBriefingSettings = pgTable(
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
-      name: "kitchen_briefing_settings_org_id_organizations_id_fk",
+      name: "kitchen_briefing_settings_org_id_fkey",
     }).onDelete("cascade"),
     check(
       "kitchen_briefing_settings_recipient_email_check",
@@ -243,14 +243,26 @@ export const kitchenBriefingSends = pgTable(
     orgId: uuid("org_id").notNull(),
     briefingDate: date("briefing_date").notNull(),
     claimedAt: timestamp("claimed_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    /** NULL only on legacy rows claimed before event scope (playa-0i3qp.11.4.4). */
+    eventId: uuid("event_id"),
   },
   (table) => [
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
-      name: "kitchen_briefing_sends_org_id_organizations_id_fk",
+      name: "kitchen_briefing_sends_org_id_fkey",
     }).onDelete("cascade"),
-    unique("kitchen_briefing_sends_org_date_key").on(table.orgId, table.briefingDate),
+    foreignKey({
+      columns: [table.orgId, table.eventId],
+      foreignColumns: [events.orgId, events.id],
+      name: "kitchen_briefing_sends_event_same_org_fkey",
+    }).onDelete("cascade"),
+    uniqueIndex("kitchen_briefing_sends_legacy_org_date_key")
+      .on(table.orgId, table.briefingDate)
+      .where(sql`event_id IS NULL`),
+    uniqueIndex("kitchen_briefing_sends_event_date_key")
+      .on(table.orgId, table.eventId, table.briefingDate)
+      .where(sql`event_id IS NOT NULL`),
     pgPolicy("kitchen_briefing_sends_select_admin", {
       as: "permissive",
       for: "select",

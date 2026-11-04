@@ -64,6 +64,8 @@ Event organizers can read a single finance rollup for one selected event, combin
 - [ADR-128: canonical organization events](../../docs/decisions/128-canonical-organization-events-and-participation.md)
 - [Pattern: transaction-aware migration rehearsal](../knowledge/patterns/transaction-aware-migration-rehearsal.md)
 
+Scheduled member reminders and the kitchen prep briefing run per published event rather than per camp year. Reminders go to events whose dates and phases have not ended in the event's timezone. Briefings go to events whose dates include that event's local day. Their delivery ledgers are keyed by event, so two festivals in the same week or on the same date never suppress each other or send twice on retry.
+
 ## Status
 
 - **Created**: 2026-10-28 (Phase: Intent)
