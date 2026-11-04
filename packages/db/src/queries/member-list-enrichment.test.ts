@@ -44,6 +44,33 @@ describe("member directory enrichment", () => {
     mocks.orderBy.mockRejectedValue(new Error("unavailable"));
     await expect(getMemberListEnrichment("org-1", ["p1"], 2030, { directory: true })).rejects.toThrow("unavailable");
   });
+  it("uses the selected event's participation response over the camp-year response", async () => {
+    // Chain order: camp-years (where -> orderBy), event participations (where resolves
+    // rows), then year shelters (where resolves []).
+    mocks.where
+      .mockReturnValueOnce({ orderBy: mocks.orderBy })
+      .mockResolvedValueOnce([{ userId: "p1", attendanceResponse: "not_attending" }])
+      .mockResolvedValueOnce([]);
+    const result = await getMemberListEnrichment("org-1", ["p1"], 2030, { eventId: "event-1" });
+    expect(result.get("p1")?.attendanceResponse).toBe("not_attending");
+    const participationQuery = new PgDialect().sqlToQuery(mocks.where.mock.calls[1][0]);
+    expect(participationQuery.sql).toContain('"event_participations"."event_id"');
+    expect(participationQuery.params).toEqual([
+      "org-1",
+      "event-1",
+      "pending",
+      "confirmed",
+      "waitlisted",
+      "legacy_unknown",
+      "p1",
+    ]);
+  });
+  it("clears the camp-year response for members with no visible row in the selected event", async () => {
+    mocks.orderBy.mockResolvedValue([{ userId: "p1", year: 2030, attendanceResponse: "attending" }]);
+    mocks.where.mockReturnValueOnce({ orderBy: mocks.orderBy }).mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+    const result = await getMemberListEnrichment("org-1", ["p1"], 2030, { eventId: "event-1" });
+    expect(result.get("p1")?.attendanceResponse).toBeNull();
+  });
   it("preserves the existing general list's all-annual-years behavior", async () => {
     mocks.where.mockReturnValueOnce({ orderBy: mocks.orderBy }).mockResolvedValueOnce([]);
     const result = await getMemberListEnrichment("org-1", ["p1"], 2030);

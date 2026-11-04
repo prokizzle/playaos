@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { NotFoundError } from "../../../lib/errors";
+
 // Mock @playa-os/db before importing the router so apiKeyAuth and the profile
 // lookups use our stubs instead of the real DB.
 const validateApiKeyMock = vi.fn();
@@ -36,6 +38,11 @@ vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {},
 }));
 
+const resolveRequestEventScopeMock = vi.hoisted(() => vi.fn());
+vi.mock("../../../lib/event-scope", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../lib/event-scope")>()),
+  resolveRequestEventScope: resolveRequestEventScopeMock,
+}));
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({
   getActiveCampYear: vi.fn().mockResolvedValue(2026),
 }));
@@ -94,6 +101,8 @@ beforeEach(() => {
   asAdmin();
   getMemberListEnrichmentMock.mockResolvedValue(new Map());
   countProfilesMock.mockResolvedValue(0);
+  resolveRequestEventScopeMock.mockReset();
+  resolveRequestEventScopeMock.mockResolvedValue({ kind: "event", event: { id: "event", name: "Event" } });
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG_ID,
     keyId: "22222222-2222-4222-8222-222222222222",
@@ -194,6 +203,47 @@ describe("GET /members", () => {
       ORG_ID,
       expect.objectContaining({ search: "ada", sortBy: "name", sortOrder: "asc", attending: true, year: 2026 }),
     );
+  });
+
+  it("forwards eventId and event-scoped attending to the list query and enrichment", async () => {
+    listProfilesMock.mockResolvedValue([profileRow()]);
+    const eventId = "33333333-3333-4333-8333-333333333333";
+    const res = await membersRouter.request(`/members?eventId=${eventId}&attending=true`, { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(200);
+    expect(listProfilesMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ eventId, attending: true }));
+    expect(listProfilesMock.mock.calls[0][1]).not.toHaveProperty("year");
+    expect(countProfilesMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ eventId, attending: true }));
+    expect(getMemberListEnrichmentMock).toHaveBeenCalledWith(ORG_ID, [SELF_PROFILE_ID], 2026, { eventId });
+  });
+
+  it("returns 404 for an unknown or foreign eventId before listing", async () => {
+    const eventId = "44444444-4444-4444-8444-444444444444";
+    resolveRequestEventScopeMock.mockRejectedValueOnce(new NotFoundError("Event", eventId));
+    const res = await membersRouter.request(`/members?eventId=${eventId}&attending=false`, { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(404);
+    expect(resolveRequestEventScopeMock).toHaveBeenCalledWith(ORG_ID, { eventId });
+    expect(listProfilesMock).not.toHaveBeenCalled();
+    expect(countProfilesMock).not.toHaveBeenCalled();
+  });
+
+  it("400s for a malformed eventId with the standard error envelope, before resolving", async () => {
+    const res = await membersRouter.request("/members?eventId=not-a-uuid", { headers: ORG_KEY_ONLY });
+
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: unknown; code: unknown; details?: { fields?: Record<string, string> } };
+    expect(body).toMatchObject({ error: "Invalid request parameters", code: "VALIDATION" });
+    expect(typeof body.details?.fields?.eventId).toBe("string");
+    expect(resolveRequestEventScopeMock).not.toHaveBeenCalled();
+    expect(listProfilesMock).not.toHaveBeenCalled();
+  });
+
+  it("forwards eventId without attending as that event's participants", async () => {
+    listProfilesMock.mockResolvedValue([]);
+    const eventId = "33333333-3333-4333-8333-333333333333";
+    const res = await membersRouter.request(`/members?eventId=${eventId}`, { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(200);
+    expect(listProfilesMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ eventId }));
+    expect(listProfilesMock.mock.calls[0][1]).not.toHaveProperty("attending");
   });
 
   it("parses comma-separated roles/statuses and forwards them as arrays (PLA-1189)", async () => {

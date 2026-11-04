@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-03 — Member photo exports are scoped to one event (playa-0i3qp.11.4.5)
+
+- **Breaking:** `POST /api/v1/photo-exports` requires `eventId` (a canonical `events.id` in the key's camp; another camp's event returns 404). The `year` field is removed and any value is rejected with 400 "year is no longer supported; pass eventId". `@playaos/api-client` 0.58.0 makes `CreatePhotoExportInput.eventId` required.
+- The attending filter reads `event_participations.attendance_response` for that event instead of the camp-year attendance. The queue consumer checks that the message's `eventId` matches the job's, and fails jobs enqueued before this change with a message asking for a new export rather than guessing an event.
+- New `GET /api/v1/events` (`org:read`, no member token) lists the camp's events by status, default `published`, through `listOrgEvents` in `@playa-os/portal-data/org/events`. `@playaos/api-client` adds `events.list`.
+- Wafflecamp's photo export has no event selector, so it uses the camp's single published event. With none or several, it fails with a validation error asking for an event to be selected.
+- Follow-up: an export always requires a participation row for its event — `attending` omitted/`"all"` only drops the `attending`-response condition, never the event scope. `GET /api/v1/members` accepts `eventId` (attending then reads that event; alone it lists the event's participants, and enrichment reports the event response), and Wafflecamp's gallery resolves the same event as `createExport` so gallery and ZIP list the same people. The event-selection validation error surfaces as HTTP 400 (jobs route) and as an inline alert on the photos page instead of a 500.
+- Declined and cancelled participations count as no participation for photo exports and for `GET /api/v1/members?eventId=` (`MEMBER_VISIBLE_PARTICIPATION_STATUSES`). With `eventId`, the members list always stays inside the event's visible participants, `attending=false` included. Unknown or foreign `eventId` returns 404 (ADR-132). List enrichment shows the event's response and never falls back to the camp-year response. `GET /api/v1/events` documents its 400 with the shared error schema.
+- **API behavior change, every JSON-body route:** a malformed JSON body or a request `Content-Type` the route does not declare now returns 400 `VALIDATION` instead of 500 `UNKNOWN`. Hono and @hono/zod-openapi reject these with an `HTTPException` (400 or 415), which the error handler used to treat as an unknown error and send to Sentry. No route returns 415, so the OpenAPI document is unchanged. The event filter on the members list is now one correlated `EXISTS` on the event's participation row, and `listOrgEvents` checks each status against `EVENT_STATUSES` instead of casting.
 ## 2026-11-03 — Member reminders and kitchen briefing scoped to events (playa-0i3qp.11.4.4)
 
 - The weekly member-reminder job now runs once per published event whose operating window (main dates plus phases) has not ended in that event's timezone. It no longer picks each camp's active year. Each reminder type reads that event's participants, balances, documents and camp logistics.
@@ -35,6 +44,7 @@
 - Known gap: event-path attendance and arrival come only from `event_participations` (tracked in playa-0i3qp.24).
 - An undated event requested by `eventId` alone returns 400 asking for a start date (interim; shared fix tracked in bead playa-0i3qp.22).
 - **Breaking (`@playaos/api-client`, release note):** `bikeRentals.interestedNotReserved(params?, opts?)` now takes `EventScopeParams` first. A caller that passed `{ signal }` as the first argument must move it to the second: `interestedNotReserved(undefined, { signal })`. The response type gains `eventId`.
+
 ## 2026-11-03 — Organizers decide event participation (playa-0i3qp.17)
 
 - The admin event workspace (`/admin/events`) lists the selected event's participants for full admins. Rows in `pending`, `legacy_unknown` or `waitlisted` get confirm / waitlist / decline actions (a waitlisted row cannot be waitlisted again). Confirmed, declined and cancelled rows are left alone. Scoped finance admins still see totals only.

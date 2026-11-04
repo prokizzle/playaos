@@ -2682,6 +2682,47 @@
           }
         }
       },
+      "EventSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["draft", "published", "archived"]
+          },
+          "startDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "endDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "timezone": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": ["id", "name", "status", "startDate", "endDate", "timezone"]
+      },
+      "EventsError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": ["error", "code"]
+      },
       "NotificationError": {
         "type": "object",
         "properties": {
@@ -6560,12 +6601,18 @@
             "type": "string",
             "enum": ["true", "all"]
           },
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Canonical event (`events.id`) the export is for."
+          },
           "year": {
-            "type": "integer",
-            "minimum": 2000,
-            "maximum": 2100
+            "nullable": true,
+            "deprecated": true,
+            "description": "Removed: any value is rejected with 400. Pass `eventId`."
           }
-        }
+        },
+        "required": ["eventId"]
       },
       "SummerCampEvent": {
         "type": "object",
@@ -20842,6 +20889,85 @@
         }
       }
     },
+    "/events": {
+      "get": {
+        "tags": ["Events"],
+        "summary": "List events",
+        "description": "The camp's events with the given status (default `published`), earliest first. Org-level read: no member token required.",
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": ["draft", "published", "archived"],
+              "default": "published"
+            },
+            "required": false,
+            "name": "status",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Events",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventSummary"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventsError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventsError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventsError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventsError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/notifications/dispatch": {
       "post": {
         "tags": ["Notifications"],
@@ -34855,6 +34981,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid body, or `year` sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoExportsError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -34867,6 +35003,16 @@
           },
           "403": {
             "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoExportsError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Event not found in this camp",
             "content": {
               "application/json": {
                 "schema": {
@@ -40873,11 +41019,22 @@
             "schema": {
               "type": "string",
               "enum": ["true", "false"],
-              "description": "Filter by attendance in the org's active camp year"
+              "description": "Filter by attendance in the org's active camp year, or in `eventId` when given"
             },
             "required": false,
-            "description": "Filter by attendance in the org's active camp year",
+            "description": "Filter by attendance in the org's active camp year, or in `eventId` when given",
             "name": "attending",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event (`events.id`) to scope attendance to; without `attending`, lists that event's participants"
+            },
+            "required": false,
+            "description": "Canonical event (`events.id`) to scope attendance to; without `attending`, lists that event's participants",
+            "name": "eventId",
             "in": "query"
           },
           {
@@ -40941,6 +41098,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid query parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MembersError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -40953,6 +41120,16 @@
           },
           "403": {
             "description": "Insufficient scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MembersError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Event not found",
             "content": {
               "application/json": {
                 "schema": {

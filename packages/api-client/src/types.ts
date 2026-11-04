@@ -193,6 +193,17 @@ export interface ImportantDate {
   year: number;
 }
 
+export type EventStatus = "draft" | "published" | "archived";
+
+export interface EventSummary {
+  id: string;
+  name: string;
+  status: EventStatus;
+  startDate: string | null;
+  endDate: string | null;
+  timezone: string | null;
+}
+
 export interface SummerCampAttendee {
   profileId: string;
   nightsAttending: string[];
@@ -299,8 +310,9 @@ export interface PhotoExportJob {
 }
 
 export interface CreatePhotoExportInput {
+  /** Canonical event (`events.id`) to export. Required since 0.58.0, which removed `year`. */
+  eventId: string;
   attending?: "true" | "all";
-  year?: number;
   role?: string;
   status?: string;
   search?: string;

@@ -1,10 +1,10 @@
 import { dbAdmin } from "@playa-os/db/client";
-import { memberCampYears, memberPhotoExportJobs, profiles } from "@playa-os/db/schema";
+import { eventParticipations, events, memberPhotoExportJobs, profiles } from "@playa-os/db/schema";
+import { MEMBER_VISIBLE_PARTICIPATION_STATUSES } from "@playa-os/db/schema/event-participation";
+import { NotFoundError } from "@playa-os/portal-infra/errors";
 import { getSignedDownloadUrl } from "@playa-os/portal-infra/storage/client";
 import { enqueue } from "@playa-os/queue";
 import { and, desc, eq, ilike, inArray, or, type SQL, sql } from "drizzle-orm";
-
-import { getActiveCampYear } from "../queries/active-year";
 
 /**
  * Admin member-photo ZIP exports (PLA-1217).
@@ -13,6 +13,9 @@ import { getActiveCampYear } from "../queries/active-year";
  * job row, then enqueues the `photo_export` job whose Edge consumer builds the
  * archive. Reads mirror the admin members list (apps/portal .../members/actions
  * `getProfiles`) so the archive matches what the admin saw.
+ *
+ * Every export belongs to one canonical event (playa-0i3qp.11.4.5): attendance is
+ * read from that event's participations, never inferred from a camp year.
  */
 
 export const PHOTO_EXPORT_BUCKET = "photo-exports";
@@ -22,14 +25,23 @@ export interface MemberPhotoExportFilters {
   status?: string;
   search?: string;
   attending?: "true" | "all";
-  year?: number;
+  /** Canonical event (`events.id`) the export is for; must belong to the org. */
+  eventId: string;
 }
 
 function buildProfileConditions(orgId: string, filters: MemberPhotoExportFilters): SQL[] {
   const conditions: SQL[] = [eq(profiles.orgId, orgId), eq(profiles.isTestAccount, false)];
+  // Declined and cancelled participations count as no participation (MEMBER_VISIBLE_PARTICIPATION_STATUSES).
+  const visibleStatus = inArray(eventParticipations.status, [...MEMBER_VISIBLE_PARTICIPATION_STATUSES]);
+  // Every export is scoped to the one event: a participation row for it is always
+  // required. Only the attendance-response condition is optional (`attending: "true"`).
   if (filters.attending === "true")
     conditions.push(
-      sql`exists (select 1 from ${memberCampYears} where ${memberCampYears.orgId} = ${orgId} and ${memberCampYears.userId} = ${profiles.id} and ${memberCampYears.year} = ${filters.year} and ${memberCampYears.attendanceResponse} = 'attending')`,
+      sql`exists (select 1 from ${eventParticipations} where ${eventParticipations.orgId} = ${orgId} and ${eventParticipations.eventId} = ${filters.eventId} and ${eventParticipations.profileId} = ${profiles.id} and ${visibleStatus} and ${eventParticipations.attendanceResponse} = 'attending')`,
+    );
+  else
+    conditions.push(
+      sql`exists (select 1 from ${eventParticipations} where ${eventParticipations.orgId} = ${orgId} and ${eventParticipations.eventId} = ${filters.eventId} and ${eventParticipations.profileId} = ${profiles.id} and ${visibleStatus})`,
     );
 
   if (!filters.role || filters.role === "all") {
@@ -74,7 +86,13 @@ export async function createMemberPhotoExportJob(input: {
   profileId: string | null;
   filters: MemberPhotoExportFilters;
 }): Promise<MemberPhotoExportJob> {
-  const filters = { ...input.filters, year: input.filters.year ?? (await getActiveCampYear(input.orgId)) };
+  const { filters } = input;
+  const event = await dbAdmin.query.events.findFirst({
+    where: and(eq(events.orgId, input.orgId), eq(events.id, filters.eventId)),
+    columns: { id: true },
+  });
+  if (!event) throw new NotFoundError("Event", filters.eventId);
+
   const ids = await dbAdmin
     .select({ id: profiles.id })
     .from(profiles)
@@ -93,7 +111,13 @@ export async function createMemberPhotoExportJob(input: {
     })
     .returning({ id: memberPhotoExportJobs.id, fileName: memberPhotoExportJobs.fileName });
 
-  await enqueue("photo_export", { type: "photo_export", jobId: job.id, orgId: input.orgId, retryCount: 0 });
+  await enqueue("photo_export", {
+    type: "photo_export",
+    jobId: job.id,
+    orgId: input.orgId,
+    eventId: filters.eventId,
+    retryCount: 0,
+  });
 
   return { id: job.id, fileName: job.fileName, totalMembers: ids.length, status: "queued" };
 }

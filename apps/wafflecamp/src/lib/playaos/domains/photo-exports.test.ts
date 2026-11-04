@@ -4,16 +4,43 @@ import { describe, expect, it, vi } from "vitest";
 import { buildPhotoExportOperations } from "./photo-exports";
 
 describe("photo export facade", () => {
-  it("keeps attending filter, maps search, and lets API select active year and actor", async () => {
+  const EVENT_ID = "33333333-3333-4333-8333-333333333333";
+  const event = (id: string) => ({ id, name: "Burning Man", status: "published" });
+
+  it("exports for the camp's single published event, keeping the attending filter and search", async () => {
     const create = vi.fn().mockResolvedValue({ id: "job", status: "pending", createdAt: "now" });
+    const list = vi.fn().mockResolvedValue([event(EVENT_ID)]);
     const domain = buildPhotoExportOperations(
-      () => ({ photoExports: { create } }) as unknown as PlayaOSClient,
+      () => ({ photoExports: { create }, events: { list } }) as unknown as PlayaOSClient,
       "playaos",
     );
     expect(
       await domain.createExport({ role: "all", status: "active", attending: "true", q: "Ada" }, "legacy-id"),
     ).toEqual({ jobId: "job", status: "pending", createdAt: "now" });
-    expect(create).toHaveBeenCalledWith({ role: "all", status: "active", attending: "true", search: "Ada" });
+    expect(list).toHaveBeenCalledWith({ status: "published" });
+    expect(create).toHaveBeenCalledWith({
+      eventId: EVENT_ID,
+      role: "all",
+      status: "active",
+      attending: "true",
+      search: "Ada",
+    });
+  });
+
+  it.each([
+    ["no published event", []],
+    ["several published events", [event(EVENT_ID), event("44444444-4444-4444-8444-444444444444")]],
+  ])("refuses to guess an event when the camp has %s", async (_label, events) => {
+    const create = vi.fn();
+    const list = vi.fn().mockResolvedValue(events);
+    const domain = buildPhotoExportOperations(
+      () => ({ photoExports: { create }, events: { list } }) as unknown as PlayaOSClient,
+      "playaos",
+    );
+    await expect(
+      domain.createExport({ role: "all", status: "all", attending: "all", q: "" }, "actor"),
+    ).rejects.toMatchObject({ code: "VALIDATION", message: expect.stringMatching(/select an event/i) });
+    expect(create).not.toHaveBeenCalled();
   });
   it("maps progress fields without inventing processing timestamps", async () => {
     const get = vi.fn().mockResolvedValue({
@@ -75,15 +102,25 @@ it("loads the gallery with all pages and the acting admin's export history", asy
       completedAt: null,
     },
   ]);
+  const EVENT_ID = "33333333-3333-4333-8333-333333333333";
+  const eventsList = vi.fn().mockResolvedValue([{ id: EVENT_ID, name: "Burning Man", status: "published" }]);
   const domain = buildPhotoExportOperations(
-    () => ({ members: { list }, photoExports: { list: jobs } }) as unknown as PlayaOSClient,
+    () =>
+      ({ members: { list }, photoExports: { list: jobs }, events: { list: eventsList } }) as unknown as PlayaOSClient,
     "playaos",
   );
   const result = await domain.getGallery({ role: "all", status: "active", attending: "true", q: "Ada" }, "actor");
   expect(result.members).toHaveLength(101);
   expect(result.members[100]).toMatchObject({ id: "last", displayPhotoUrl: member.profilePhotoPath });
   expect(result.jobs[0]).toMatchObject({ photosExported: 10, missingPhotos: 1 });
+  expect(eventsList).toHaveBeenCalledWith({ status: "published" });
   expect(list).toHaveBeenLastCalledWith(
-    expect.objectContaining({ roles: "member,admin,super_admin", statuses: "active", attending: "true", offset: 100 }),
+    expect.objectContaining({
+      roles: "member,admin,super_admin",
+      statuses: "active",
+      eventId: EVENT_ID,
+      attending: "true",
+      offset: 100,
+    }),
   );
 });

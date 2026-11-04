@@ -12,6 +12,19 @@ export interface PhotoExportFilters {
   q: string;
 }
 type Legacy = typeof import("./photo-exports-legacy");
+
+export const SELECT_EXPORT_EVENT =
+  "Select an event to export photos for. Exports need exactly one published event, and none could be chosen automatically.";
+
+/**
+ * Photo exports are scoped to one event. This flow has no event selector yet, so the
+ * camp's single published event is used. With none or several, fail closed rather than guess.
+ */
+async function resolveExportEventId(client: PlayaOSClient): Promise<string> {
+  const events = await client.events.list({ status: "published" });
+  if (events.length !== 1) throw new ActionError(SELECT_EXPORT_EVENT, "VALIDATION");
+  return events[0].id;
+}
 export interface PhotoExportOperations {
   getGallery: Legacy["getGallery"];
   createExport: Legacy["createExport"];
@@ -27,12 +40,15 @@ export function buildPhotoExportOperations(
     async getGallery(filters, actorId) {
       if (backend === "legacy") return (await import("./photo-exports-legacy")).getGallery(filters, actorId);
       const client = getClient();
+      // Same resolved event as createExport, so the gallery and the ZIP list the same people.
+      const eventId = await resolveExportEventId(client);
       const members = [];
       let offset = 0;
       for (;;) {
         const page = await client.members.list({
           roles: filters.role && filters.role !== "all" ? filters.role : "member,admin,super_admin",
           statuses: filters.status && filters.status !== "all" ? filters.status : "active,inactive",
+          eventId,
           attending: filters.attending === "true" ? "true" : undefined,
           q: filters.q || undefined,
           sortBy: "name",
@@ -76,7 +92,9 @@ export function buildPhotoExportOperations(
     },
     async createExport(filters, actorId) {
       if (backend === "legacy") return (await import("./photo-exports-legacy")).createExport(filters, actorId);
-      const job = await getClient().photoExports.create({
+      const client = getClient();
+      const job = await client.photoExports.create({
+        eventId: await resolveExportEventId(client),
         role: filters.role,
         status: filters.status,
         attending: filters.attending,

@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockWhere, mockReturning, mockFindFirst, mockEnqueue, mockSigned } = vi.hoisted(() => ({
+const { mockWhere, mockReturning, mockFindFirst, mockEventFindFirst, mockEnqueue, mockSigned } = vi.hoisted(() => ({
   mockWhere: vi.fn(),
+  mockEventFindFirst: vi.fn(),
   mockReturning: vi.fn(),
   mockFindFirst: vi.fn(),
   mockEnqueue: vi.fn(),
@@ -12,12 +13,18 @@ vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
     select: () => ({ from: () => ({ where: mockWhere }) }),
     insert: () => ({ values: () => ({ returning: mockReturning }) }),
-    query: { memberPhotoExportJobs: { findFirst: mockFindFirst } },
+    query: { memberPhotoExportJobs: { findFirst: mockFindFirst }, events: { findFirst: mockEventFindFirst } },
   },
 }));
 
 vi.mock("@playa-os/db/schema", () => ({
-  memberCampYears: { orgId: "campOrg", userId: "campUser", year: "year", attendanceResponse: "attendance" },
+  eventParticipations: {
+    orgId: "partOrg",
+    eventId: "partEvent",
+    profileId: "partProfile",
+    attendanceResponse: "attendance",
+  },
+  events: { id: "eventId", orgId: "eventOrg" },
   profiles: {
     isTestAccount: "isTest",
     firstName: "firstName",
@@ -48,17 +55,20 @@ vi.mock("drizzle-orm", () => ({
   desc: (...a: unknown[]) => ({ op: "desc", a }),
 }));
 
-vi.mock("../queries/active-year", () => ({ getActiveCampYear: vi.fn().mockResolvedValue(2026) }));
 vi.mock("@playa-os/queue", () => ({ enqueue: mockEnqueue }));
 vi.mock("@playa-os/portal-infra/storage/client", () => ({ getSignedDownloadUrl: mockSigned }));
+
+import { NotFoundError } from "@playa-os/portal-infra/errors";
 
 import { createMemberPhotoExportJob, getMemberPhotoExportDownloadUrl, getMemberPhotoExportJob } from "./photo-export";
 
 const ORG_ID = "22222222-2222-4222-8222-222222222222";
 const JOB_ID = "11111111-1111-4111-8111-111111111111";
+const EVENT_ID = "33333333-3333-4333-8333-333333333333";
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockEventFindFirst.mockResolvedValue({ id: EVENT_ID });
 });
 
 describe("createMemberPhotoExportJob", () => {
@@ -70,7 +80,7 @@ describe("createMemberPhotoExportJob", () => {
     const job = await createMemberPhotoExportJob({
       orgId: ORG_ID,
       profileId: "profile-1",
-      filters: { role: "member", status: "active" },
+      filters: { role: "member", status: "active", eventId: EVENT_ID },
     });
 
     expect(job).toMatchObject({ id: JOB_ID, totalMembers: 2, status: "queued" });
@@ -78,8 +88,21 @@ describe("createMemberPhotoExportJob", () => {
       type: "photo_export",
       jobId: JOB_ID,
       orgId: ORG_ID,
+      eventId: EVENT_ID,
       retryCount: 0,
     });
+  });
+
+  it("rejects an event outside the camp before resolving members or writing a job", async () => {
+    mockEventFindFirst.mockResolvedValue(undefined);
+
+    await expect(
+      createMemberPhotoExportJob({ orgId: ORG_ID, profileId: "admin", filters: { eventId: EVENT_ID } }),
+    ).rejects.toBeInstanceOf(NotFoundError);
+    expect(JSON.stringify(mockEventFindFirst.mock.calls[0][0])).toContain(ORG_ID);
+    expect(mockWhere).not.toHaveBeenCalled();
+    expect(mockReturning).not.toHaveBeenCalled();
+    expect(mockEnqueue).not.toHaveBeenCalled();
   });
 });
 
@@ -104,20 +127,44 @@ describe("getMemberPhotoExportDownloadUrl", () => {
   });
 });
 
-it("excludes test accounts and resolves attendance against the explicit camp year", async () => {
+it("excludes test accounts and resolves attendance against the selected event", async () => {
   mockWhere.mockResolvedValue([]);
   mockReturning.mockResolvedValue([{ id: JOB_ID, fileName: "x.zip" }]);
   await createMemberPhotoExportJob({
     orgId: ORG_ID,
     profileId: "admin",
-    filters: { attending: "true", year: 2028, search: "a%b" },
+    filters: { attending: "true", eventId: EVENT_ID, search: "a%b" },
   });
   const filter = JSON.stringify(mockWhere.mock.calls[0][0]);
   expect(filter).toContain('"isTest",false');
-  expect(filter).toContain("2028");
-  expect(filter).toContain("campOrg");
-  expect(filter).toContain("campUser");
+  expect(filter).toContain(EVENT_ID);
+  expect(filter).toContain("partOrg");
+  expect(filter).toContain("partEvent");
+  expect(filter).toContain("partProfile");
+  expect(filter).not.toContain("year");
   expect(filter).toContain("a\\\\%b");
+  // Declined and cancelled participations count as no participation.
+  expect(filter).toContain("legacy_unknown");
+  expect(filter).not.toContain("declined");
+});
+it.each([
+  ["omitted", undefined],
+  ["all", "all"],
+] as const)("scopes the export to the event's participants when attending is %s", async (_label, attending) => {
+  mockWhere.mockResolvedValue([]);
+  mockReturning.mockResolvedValue([{ id: JOB_ID, fileName: "x.zip" }]);
+  await createMemberPhotoExportJob({
+    orgId: ORG_ID,
+    profileId: "admin",
+    filters: { eventId: EVENT_ID, ...(attending ? { attending } : {}) },
+  });
+  const filter = JSON.stringify(mockWhere.mock.calls[0][0]);
+  expect(filter).toContain(EVENT_ID);
+  expect(filter).toContain("partEvent");
+  expect(filter).toContain("partProfile");
+  expect(filter).not.toContain("'attending'");
+  expect(filter).toContain("waitlisted");
+  expect(filter).not.toContain("cancelled");
 });
 it("scopes export lookup to requesting admin as well as camp", async () => {
   await getMemberPhotoExportJob(ORG_ID, JOB_ID, "admin-owner");

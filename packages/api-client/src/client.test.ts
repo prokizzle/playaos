@@ -1670,12 +1670,17 @@ describe("photoExports (PLA-1217)", () => {
     vi.stubGlobal("fetch", fetchMock);
     const c = createClient({ baseUrl: "https://x/", apiKey: "pk", memberToken: "member-jwt" });
 
-    await c.photoExports.create({ role: "member", search: "ada" });
+    await c.photoExports.create({ eventId: "33333333-3333-4333-8333-333333333333", role: "member", search: "ada" });
     await c.photoExports.get("j/1");
     await c.photoExports.downloadUrl("j/1");
 
     expect(fetchMock.mock.calls[0][0]).toBe("https://x/api/v1/photo-exports");
     expect(fetchMock.mock.calls[0][1].method).toBe("POST");
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      eventId: "33333333-3333-4333-8333-333333333333",
+      role: "member",
+      search: "ada",
+    });
     expect(fetchMock.mock.calls[1][0]).toBe("https://x/api/v1/photo-exports/j%2F1");
     expect(fetchMock.mock.calls[2][0]).toBe("https://x/api/v1/photo-exports/j%2F1/download");
   });
@@ -1840,6 +1845,35 @@ describe("member self original photo download", () => {
       expect(fetch).toHaveBeenCalledTimes(1);
     },
   );
+});
+
+describe("events", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("lists published events by default and passes a status filter through", async () => {
+    const event = {
+      id: "33333333-3333-4333-8333-333333333333",
+      name: "Burning Man 2027",
+      status: "published",
+      startDate: "2027-08-29",
+      endDate: "2027-09-06",
+      timezone: "America/Los_Angeles",
+    };
+    const fetchMock = vi
+      .fn()
+      .mockImplementation(
+        async () =>
+          new Response(JSON.stringify([event]), { status: 200, headers: { "Content-Type": "application/json" } }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk" });
+
+    await expect(c.events.list()).resolves.toEqual([event]);
+    await c.events.list({ status: "draft" });
+
+    expect(fetchMock.mock.calls[0][0]).toBe("https://x/api/v1/events");
+    expect(fetchMock.mock.calls[1][0]).toBe("https://x/api/v1/events?status=draft");
+  });
 });
 
 describe("admin.dues event scope (ADR-132)", () => {

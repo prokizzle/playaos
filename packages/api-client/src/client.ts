@@ -103,6 +103,8 @@ import type {
   EmailSegmentKey,
   EmailTemplate,
   EventScopeParams,
+  EventStatus,
+  EventSummary,
   GetAvailabilityResponse,
   GoogleCalendar,
   ImportantDate,
@@ -714,6 +716,8 @@ export class PlayaOSClient {
         sortBy?: "name" | "email" | "role" | "status" | "createdAt";
         sortOrder?: "asc" | "desc";
         attending?: "true" | "false";
+        /** Canonical event to scope `attending` to; alone, lists that event's participants. */
+        eventId?: string;
       } & PaginationParams & {
           /** Raw row offset — the members table's pager. Mutually exclusive with `cursor`. */
           offset?: number;
@@ -1875,6 +1879,12 @@ export class PlayaOSClient {
     /** Visible camp dates (PLA-1268), optionally pinned to a year. */
     list: (params?: { year?: number }, opts?: { signal?: AbortSignal }): Promise<ImportantDate[]> =>
       request(buildUrl(this.baseUrl, "/important-dates", params), this.auth, opts?.signal),
+  };
+
+  readonly events = {
+    /** The camp's events with the given status (default `published`), earliest first. */
+    list: (params?: { status?: EventStatus }, opts?: { signal?: AbortSignal }): Promise<EventSummary[]> =>
+      request(buildUrl(this.baseUrl, "/events", params), this.auth, opts?.signal),
   };
 
   readonly emails = {

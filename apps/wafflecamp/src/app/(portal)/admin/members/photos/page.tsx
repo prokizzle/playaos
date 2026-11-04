@@ -5,6 +5,7 @@ import { ArrowLeft } from "lucide-react";
 
 import { PageHeader } from "@/components/page-header";
 import type { MemberPhotoFilters } from "@/lib/admin/member-photo-export";
+import { ActionError } from "@/lib/errors/errors";
 import { resolveBackend } from "@/lib/playaos/flag";
 import { requirePlayaosAdmin } from "@/lib/playaos/request";
 
@@ -32,7 +33,24 @@ export default async function AdminMemberPhotosPage(props: { searchParams: Promi
   const domains = await requirePlayaosAdmin();
   const member = await domains.session.getCurrentMember();
   if (!member) redirect("/login");
-  const { members: galleryMembers, jobs: initialJobs } = await domains.photos.getGallery(filters, member.id);
+  let gallery: Awaited<ReturnType<typeof domains.photos.getGallery>>;
+  try {
+    gallery = await domains.photos.getGallery(filters, member.id);
+  } catch (err) {
+    // No single published event to scope the gallery/export to: say so instead of 500.
+    if (err instanceof ActionError && err.code === "VALIDATION") {
+      return (
+        <div className="space-y-6">
+          <PageHeader title="Member Photos" subtitle="Download individual profile photos or queue a ZIP export" />
+          <div role="alert" className="alert alert-warning">
+            <span>{err.message}</span>
+          </div>
+        </div>
+      );
+    }
+    throw err;
+  }
+  const { members: galleryMembers, jobs: initialJobs } = gallery;
 
   return (
     <div className="space-y-6">

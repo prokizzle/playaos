@@ -20,6 +20,7 @@ import { getMemberPreferences, updateMemberPreferences } from "@playa-os/portal-
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { ApiError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors";
+import { rejectInvalidScopeParams, resolveRequestEventScope } from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { getMember, isAdminMember, requireMember, resolveMemberTarget } from "../../middleware/member-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
@@ -159,7 +160,11 @@ const listRoute = createRoute({
       attending: z
         .enum(["true", "false"])
         .optional()
-        .openapi({ description: "Filter by attendance in the org's active camp year" }),
+        .openapi({ description: "Filter by attendance in the org's active camp year, or in `eventId` when given" }),
+      eventId: z.string().uuid().optional().openapi({
+        description:
+          "Canonical event (`events.id`) to scope attendance to; without `attending`, lists that event's participants",
+      }),
       ...paginationQuery,
       offset: z.coerce
         .number()
@@ -174,8 +179,10 @@ const listRoute = createRoute({
       content: { "application/json": { schema: MembersListResponseSchema } },
       description: "List of members",
     },
+    400: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Invalid query parameters" },
     401: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Insufficient scope" },
+    404: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Event not found" },
     429: rateLimit429(MembersErrorSchema),
   },
 });
@@ -431,80 +438,94 @@ export const membersRouter = new OpenAPIHono();
 // GET /members stays org-level except directory=true, which requires a verified member token.
 membersRouter.use("*", ...withApiKeyAndMember());
 
-membersRouter.openapi(listRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "members:read");
-  const {
-    role,
-    status,
-    roles,
-    statuses,
-    q,
-    directory,
-    id,
-    homeCity,
-    shelterId,
-    shiftTypeId,
-    sortBy,
-    sortOrder,
-    attending,
-    limit,
-    cursor,
-    offset: rawOffset,
-  } = c.req.valid("query");
-  if (cursor !== undefined && rawOffset !== undefined) {
-    throw new ValidationError("Provide either cursor or offset, not both");
-  }
-  if (directory && requireMember(c).role === "applicant") throw new ForbiddenError("Camp membership required");
-  if (!directory && (id || homeCity || shelterId || shiftTypeId))
-    throw new ValidationError("Directory filters require directory=true");
-  const offset = rawOffset ?? decodeCursor(cursor);
+membersRouter.openapi(
+  listRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:read");
+    const {
+      role,
+      status,
+      roles,
+      statuses,
+      q,
+      directory,
+      id,
+      homeCity,
+      shelterId,
+      shiftTypeId,
+      sortBy,
+      sortOrder,
+      attending,
+      eventId,
+      limit,
+      cursor,
+      offset: rawOffset,
+    } = c.req.valid("query");
+    if (cursor !== undefined && rawOffset !== undefined) {
+      throw new ValidationError("Provide either cursor or offset, not both");
+    }
+    if (directory && requireMember(c).role === "applicant") throw new ForbiddenError("Camp membership required");
+    if (!directory && (id || homeCity || shelterId || shiftTypeId))
+      throw new ValidationError("Directory filters require directory=true");
+    const offset = rawOffset ?? decodeCursor(cursor);
 
-  const parseList = (value: string | undefined) =>
-    value
-      ?.split(",")
-      .map((part) => part.trim())
-      .filter(Boolean);
+    const parseList = (value: string | undefined) =>
+      value
+        ?.split(",")
+        .map((part) => part.trim())
+        .filter(Boolean);
 
-  // Camp-year history / attendance / shelter state for this page, in one batch.
-  // The year is the org's active camp year, not the server clock (AGENTS).
-  const year = await getActiveCampYear(orgId);
-  const filters = {
-    role: directory ? undefined : role,
-    status: directory ? undefined : status,
-    roles: directory ? undefined : parseList(roles),
-    statuses: directory ? undefined : parseList(statuses),
-    search: q,
-    sortBy: directory ? ("name" as const) : sortBy,
-    sortOrder: directory ? ("asc" as const) : sortOrder,
-    ...(directory ? { directory: true, id, homeCity, shelterId, shiftTypeId, year } : {}),
-    // Attendance is only meaningful against a year, so the two travel together.
-    ...(attending !== undefined ? { attending: attending === "true", year } : {}),
-  };
+    // Camp-year history / attendance / shelter state for this page, in one batch.
+    // The year is the org's active camp year, not the server clock (AGENTS).
+    // An explicit event must belong to this org (ADR-132): unknown or foreign -> 404.
+    if (eventId) await resolveRequestEventScope(orgId, { eventId });
+    const year = await getActiveCampYear(orgId);
+    const filters = {
+      role: directory ? undefined : role,
+      status: directory ? undefined : status,
+      roles: directory ? undefined : parseList(roles),
+      statuses: directory ? undefined : parseList(statuses),
+      search: q,
+      sortBy: directory ? ("name" as const) : sortBy,
+      sortOrder: directory ? ("asc" as const) : sortOrder,
+      ...(directory ? { directory: true, id, homeCity, shelterId, shiftTypeId, year } : {}),
+      // With an event, attendance reads that event's participations; otherwise it
+      // is only meaningful against a year, so the two travel together.
+      ...(eventId
+        ? { eventId, ...(attending !== undefined ? { attending: attending === "true" } : {}) }
+        : attending !== undefined
+          ? { attending: attending === "true", year }
+          : {}),
+    };
 
-  const [members, total] = await Promise.all([
-    listProfiles(orgId, { ...filters, limit: limit + 1, offset }),
-    countProfiles(orgId, filters),
-  ]);
-  const page = paginate(members, limit, offset);
-  const profileIds = page.data.map((member) => member.id);
-  const enrichment = directory
-    ? await getMemberListEnrichment(orgId, profileIds, year, { directory: true })
-    : await getMemberListEnrichment(orgId, profileIds, year);
+    const [members, total] = await Promise.all([
+      listProfiles(orgId, { ...filters, limit: limit + 1, offset }),
+      countProfiles(orgId, filters),
+    ]);
+    const page = paginate(members, limit, offset);
+    const profileIds = page.data.map((member) => member.id);
+    const enrichment = directory
+      ? await getMemberListEnrichment(orgId, profileIds, year, { directory: true, ...(eventId ? { eventId } : {}) })
+      : eventId
+        ? await getMemberListEnrichment(orgId, profileIds, year, { eventId })
+        : await getMemberListEnrichment(orgId, profileIds, year);
 
-  // Admin callers get contact + shelter state for the members table; the
-  // org-key-only directory summary stays free of PII (PLA-1312).
-  const caller = getMember(c);
-  const present = directory
-    ? presentDirectoryMember
-    : caller && isAdminMember(caller)
-      ? presentMemberSummaryForAdmin
-      : presentMemberSummary;
+    // Admin callers get contact + shelter state for the members table; the
+    // org-key-only directory summary stays free of PII (PLA-1312).
+    const caller = getMember(c);
+    const present = directory
+      ? presentDirectoryMember
+      : caller && isAdminMember(caller)
+        ? presentMemberSummaryForAdmin
+        : presentMemberSummary;
 
-  return c.json(
-    { data: page.data.map((m) => present(m, enrichment.get(m.id))), nextCursor: page.nextCursor, total },
-    200,
-  );
-});
+    return c.json(
+      { data: page.data.map((m) => present(m, enrichment.get(m.id))), nextCursor: page.nextCursor, total },
+      200,
+    );
+  },
+  rejectInvalidScopeParams,
+);
 
 // Literal `/members/me` before `/members/{id}` so "me" is not treated as a uuid param.
 membersRouter.openapi(selfUpdateRoute, async (c) => {

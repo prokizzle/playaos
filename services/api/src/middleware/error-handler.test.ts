@@ -1,3 +1,4 @@
+import { HTTPException } from "hono/http-exception";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TooManyRequestsError, ValidationError } from "../lib/errors";
@@ -174,6 +175,27 @@ describe("errorHandler", () => {
     vi.mocked(captureException).mockClear();
     await errorHandler(knownErr, createContext({ variables: { requestId: "req_known" } }));
     expect(captureException).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [400, "Malformed JSON in request body"],
+    [415, "Unsupported Media Type"],
+  ])("reports a request-body HTTPException %i as a 400 VALIDATION, not to Sentry", async (status, message) => {
+    const response = await errorHandler(
+      new HTTPException(status as 400 | 415, { message }),
+      createContext({ variables: { requestId: "req_body" } }),
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: message, code: "VALIDATION" });
+    expect(captureException).not.toHaveBeenCalled();
+  });
+
+  it("still treats other HTTPExceptions as unknown 500s", async () => {
+    const response = await errorHandler(new HTTPException(503, { message: "down" }), createContext());
+
+    expect(response.status).toBe(500);
+    expect(captureException).toHaveBeenCalledTimes(1);
   });
 
   it("emits a structured rate_limit_hit warn line on TooManyRequestsError", async () => {

@@ -172,6 +172,7 @@
         "api-reference/emails/post-email-templates-sync"
       ]
     },
+    { "group": "Events", "pages": ["api-reference/events/get-events"] },
     {
       "group": "Export",
       "pages": ["api-reference/export/get-export-members", "api-reference/export/get-export-shifts"]
