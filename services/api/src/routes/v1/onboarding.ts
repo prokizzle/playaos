@@ -10,11 +10,11 @@ import {
 } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { eventParticipations } from "@playa-os/db/schema";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { and, eq } from "drizzle-orm";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
-import { ConflictError, isDatabaseConflictError, NotFoundError, ValidationError } from "../../lib/errors";
+import { ConflictError, isDatabaseConflictError, NotFoundError } from "../../lib/errors";
+import { requireConfiguredCampYear } from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireMember, scopeToMember } from "../../middleware/member-auth";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
@@ -89,13 +89,6 @@ async function requireEventParticipation(orgId: string, eventId: string, profile
     ),
   });
   if (!participation) throw new NotFoundError("Event participation");
-}
-
-/** The org's configured active camp year. Never the server clock (ADR-128, ADR-132). */
-async function requireConfiguredCampYear(orgId: string): Promise<number> {
-  const active = await getActiveYear(orgId);
-  if (!active) throw new ValidationError("Specify eventId or year: no active camp year is configured");
-  return active.year;
 }
 
 const checklistRoute = createRoute({

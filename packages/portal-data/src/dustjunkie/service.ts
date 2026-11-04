@@ -5,7 +5,6 @@ import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { getActiveCampYear } from "../queries/active-year";
 import { getProfileById } from "../queries/profiles";
 import { type BikeCatalogItem, getDustjunkieCatalog } from "./bikes";
 import { requireDustjunkieConfig } from "./config";
@@ -18,7 +17,7 @@ import {
   waitForInFlightDuplicateRequestId,
 } from "./consent";
 import { DustjunkieHttpError, DustjunkieResponseError } from "./errors";
-import { listBikeInterestForYear } from "./interest";
+import { listBikeInterestForEvent, listBikeInterestForYear } from "./interest";
 import type { DustjunkieDeliveryType } from "./pricing";
 import {
   type CreateMyBikeReservationInput,
@@ -419,25 +418,38 @@ async function finalizeConsentAndBackfill({
 
 export interface InterestedNotReservedResult {
   year: number;
+  /** The canonical event the list is for; null on the annual path. */
+  eventId: string | null;
   items: InterestedNotReserved[];
 }
 
+/** Which members to read interest for. The caller resolves it (ADR-132); this never reads the clock. */
+export type BikeInterestScope = { kind: "event"; eventId: string; year: number } | { kind: "annual"; year: number };
+
 /**
- * Members who want a bike but have no DustJunkie reservation, for the camp's
- * active year. Throws if EITHER source fails: a missing reservation list would
+ * Members who want a bike but have no DustJunkie reservation, for one event or
+ * one camp year. Throws if EITHER source fails: a missing reservation list would
  * flag everyone, and a missing interest list would show a false all-clear.
  *
- * The year is `getActiveCampYear(orgId)`, which falls back to the current
- * calendar year when the camp has no active camp year.
+ * DustJunkie reservations are fetched camp-wide, not per event, so matching is
+ * always against the camp's full reservation list.
  */
-export async function listInterestedNotReserved(orgId: string): Promise<InterestedNotReservedResult> {
+export async function listInterestedNotReserved(
+  orgId: string,
+  scope: BikeInterestScope,
+): Promise<InterestedNotReservedResult> {
   const config = await requireDustjunkieConfig(orgId);
-  const year = await getActiveCampYear(orgId);
   const [interestRows, reservations] = await Promise.all([
-    listBikeInterestForYear(orgId, year),
+    scope.kind === "event"
+      ? listBikeInterestForEvent(orgId, scope.eventId, scope.year)
+      : listBikeInterestForYear(orgId, scope.year),
     getCampReservations(config),
   ]);
-  return { year, items: findInterestedNotReserved(interestRows, reservations) };
+  return {
+    year: scope.year,
+    eventId: scope.kind === "event" ? scope.eventId : null,
+    items: findInterestedNotReserved(interestRows, reservations),
+  };
 }
 
 const resolveEmail = (profileEmail: string | null, fallbackEmail: string | null | undefined): string | null =>

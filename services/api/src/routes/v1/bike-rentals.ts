@@ -3,6 +3,7 @@ import { requireDustjunkieConfig } from "@playa-os/portal-data/dustjunkie/config
 import { DustjunkieError, DustjunkieNotEnabledError } from "@playa-os/portal-data/dustjunkie/errors";
 import { myBikeReservationSchema } from "@playa-os/portal-data/dustjunkie/reservation";
 import {
+  type BikeInterestScope,
   type BikeRentalReservationScope,
   getBikeRentalCatalog,
   listBikeRentalReservations,
@@ -22,6 +23,13 @@ import {
 import type { Context } from "hono";
 
 import { ApiError, ConflictError, ForbiddenError, ValidationError } from "../../lib/errors";
+import {
+  eventRequired409,
+  eventScopeQuery,
+  rejectInvalidScopeParams,
+  requireConfiguredCampYear,
+  resolveRequestEventScope,
+} from "../../lib/event-scope";
 import { captureException } from "../../lib/sentry";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireMember, scopeToMember } from "../../middleware/member-auth";
@@ -150,7 +158,11 @@ const InterestedMemberSchema = z
   .openapi("BikeRentalInterestedMember");
 
 const InterestedResponseSchema = z
-  .object({ year: z.number().int(), items: z.array(InterestedMemberSchema) })
+  .object({
+    year: z.number().int().openapi({ description: "Camp year of the list; for an event, its start year" }),
+    eventId: z.string().uuid().nullable().openapi({ description: "Event the list is for; null on the annual path" }),
+    items: z.array(InterestedMemberSchema),
+  })
   .openapi("BikeRentalInterestedNotReservedResponse");
 
 const errorContent = { content: { "application/json": { schema: ErrorSchema } } };
@@ -266,10 +278,14 @@ const interestedRoute = createRoute({
   tags: ["Bike Rentals"],
   summary: "List members who want a bike but have no DustJunkie reservation",
   description:
-    "For the camp's active camp year, or the current calendar year when no camp year is active. Declined members are excluded. Fails when either the interest data or the DustJunkie reservations cannot be read, rather than returning an incomplete list. Requires the members:read scope.",
+    "For one event (`eventId`) or camp year (`year`). With neither, uses the camp's configured active camp year, and fails with 400 when none is configured. A year that matches one event reads that event's participants; one that matches several fails with EVENT_REQUIRED. Declined, cancelled and not-attending members are excluded. DustJunkie reservations are camp-wide, so matching is against all of the camp's reservations. Fails when either the interest data or the DustJunkie reservations cannot be read, rather than returning an incomplete list. Requires the members:read scope.",
   security: [{ apiKey: [] }],
+  request: { query: z.object(eventScopeQuery) },
   responses: {
     200: { content: { "application/json": { schema: InterestedResponseSchema } }, description: "Unreserved members" },
+    400: { ...errorContent, description: "Invalid scope, or no scope sent and no active camp year configured" },
+    404: { ...errorContent, description: "Event not found" },
+    409: eventRequired409,
     500: { ...errorContent, description: "The camp's bike-interest data could not be read" },
     ...orgResponses,
     ...vendorResponse,
@@ -382,8 +398,33 @@ bikeRentalsRouter.openapi(reservationsRoute, async (c) => {
   return c.json({ items }, 200);
 });
 
-bikeRentalsRouter.openapi(interestedRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "members:read");
-  const result = await callDustjunkie(orgId, c.req.path, () => listInterestedNotReserved(orgId));
-  return c.json(result, 200);
-});
+/**
+ * Resolve the interest list's scope (ADR-132). No scope means the configured
+ * active camp year, which then resolves like any year-only request.
+ */
+async function resolveBikeInterestScope(
+  orgId: string,
+  query: { year?: number; eventId?: string },
+): Promise<BikeInterestScope> {
+  const year = query.year ?? (query.eventId ? undefined : await requireConfiguredCampYear(orgId));
+  const scope = await resolveRequestEventScope(orgId, { year, eventId: query.eventId });
+  if (scope.kind === "annual") return scope;
+  const eventYear = year ?? (scope.event.startDate ? Number(scope.event.startDate.slice(0, 4)) : undefined);
+  if (eventYear === undefined) {
+    throw new ValidationError("This event has no start date. Assign a start date to the event to read it by eventId", {
+      eventId: "Assign a start date to this event",
+    });
+  }
+  return { kind: "event", eventId: scope.event.id, year: eventYear };
+}
+
+bikeRentalsRouter.openapi(
+  interestedRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:read");
+    const scope = await resolveBikeInterestScope(orgId, c.req.valid("query"));
+    const result = await callDustjunkie(orgId, c.req.path, () => listInterestedNotReserved(orgId, scope));
+    return c.json(result, 200);
+  },
+  rejectInvalidScopeParams,
+);
