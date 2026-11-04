@@ -337,6 +337,32 @@ describe("signUpMemberForShift — canonical event signup", () => {
     expect(mockInsertValues).not.toHaveBeenCalled();
   });
 
+  it("keeps rejecting a legacy_unknown participation an organizer has not decided (playa-0i3qp.17)", async () => {
+    mockEventParticipationFindFirst.mockResolvedValue({
+      arrivalDate: "2026-08-25",
+      departureDate: "2026-09-02",
+      attendanceResponse: "attending",
+      status: "legacy_unknown",
+    });
+
+    await expect(signUpMemberForShift({ ...SELF, eventId })).rejects.toThrow(/participation is required/);
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("signs up a former legacy_unknown participant once an organizer confirmed them (playa-0i3qp.17)", async () => {
+    // decideEventParticipation moves legacy_unknown to confirmed and keeps attendance as recorded.
+    mockEventParticipationFindFirst.mockResolvedValue({
+      arrivalDate: "2026-08-25",
+      departureDate: "2026-09-02",
+      attendanceResponse: "attending",
+      status: "confirmed",
+    });
+
+    await signUpMemberForShift({ ...SELF, eventId });
+
+    expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ eventId }));
+  });
+
   it("rejects when the event override disables shift scheduling", async () => {
     vi.mocked(dbAdmin.query.events.findFirst).mockResolvedValueOnce({
       preset: "theme_camp",
