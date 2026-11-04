@@ -1841,3 +1841,25 @@ describe("member self original photo download", () => {
     },
   );
 });
+
+describe("admin.dues event scope (ADR-132)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const json = (body: unknown) =>
+    new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+
+  it("sends eventId on status, summary and payors", async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => json({ data: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const c = createClient({ baseUrl: "https://x", apiKey: "pk" }).withMember("member-jwt");
+    await c.admin.dues.status({ eventId: "e-1" });
+    await c.admin.dues.summary({ year: 2027 });
+    await c.admin.dues.payors({ duesType: "base_dues", eventId: "e-1" });
+
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "https://x/api/v1/admin/dues/status?eventId=e-1",
+      "https://x/api/v1/admin/dues/summary?year=2027",
+      "https://x/api/v1/admin/dues/payors?duesType=base_dues&eventId=e-1",
+    ]);
+  });
+});

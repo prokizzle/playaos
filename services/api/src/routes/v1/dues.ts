@@ -1,13 +1,26 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { getDuesStatus, getProfileById, listDuesSummary, listDuesTypePayors, listMemberDuesStatus } from "@playa-os/db";
+import {
+  getDuesStatus,
+  getProfileById,
+  listDuesSummary,
+  listDuesTypePayors,
+  listEventDuesPayments,
+  listEventMemberDuesStatus,
+  listMemberDuesStatus,
+} from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { duesType } from "@playa-os/db/schema";
 import { ContractError } from "@playa-os/portal-data/contracts";
 import { createDuesRecord, updateDuesRecord } from "@playa-os/portal-data/dues/admin";
-import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { ApiError, NotFoundError, ValidationError } from "../../lib/errors";
+import {
+  eventRequired409,
+  eventScopeQuery,
+  rejectInvalidScopeParams,
+  resolveYearedEventScope,
+} from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { scopeToMember } from "../../middleware/member-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
@@ -118,6 +131,17 @@ const MemberDuesStatusSchema = z
     attendanceResponse: z.string().nullable(),
     /** Whether the member has ever signed in (PLA-1343). */
     hasLoggedIn: z.boolean().nullable(),
+    eventId: z
+      .string()
+      .uuid()
+      .nullable()
+      .optional()
+      .openapi({ description: "Event the row is for; absent or null on the annual path" }),
+    participationStatus: z
+      .string()
+      .nullable()
+      .optional()
+      .openapi({ description: "Event participation status; absent or null on the annual path" }),
   })
   .openapi("MemberDuesStatus");
 
@@ -144,27 +168,29 @@ const DuesTypePayorSchema = z
   })
   .openapi("DuesTypePayor");
 
-const yearQuery = {
-  year: z.coerce
-    .number()
-    .int()
-    .optional()
-    .openapi({ description: "Camp year (defaults to the org's active camp year)" }),
+const scopeErrors = {
+  400: { content: { "application/json": { schema: ErrorSchema } }, description: "Invalid scope, or none configured" },
+  404: { content: { "application/json": { schema: ErrorSchema } }, description: "Event not found" },
+  409: eventRequired409,
 };
+
+const SCOPE_NOTE =
+  "Scope with `eventId` or `year` (ADR-132). With neither, the org's configured active camp year; 400 when none is configured. A year matching several events fails with EVENT_REQUIRED.";
 
 const duesStatusRoute = createRoute({
   method: "get",
   path: "/admin/dues/status",
   tags: ["Dues"],
   summary: "List the per-member dues status view (admin)",
-  description:
-    "Admin-only (PLA-1336). The `member_dues_status` projection: paid base/RV dues, RV shelter state, donation totals and attendance for the org's active camp year (the view is active-year by construction). Requires dues:read and a member token.",
+  description: `Admin-only (PLA-1336). Paid base/RV dues, RV shelter state, donation totals and attendance per member. ${SCOPE_NOTE} An event reads \`event_member_dues_status\` and adds \`eventId\` and \`participationStatus\`; the annual \`member_dues_status\` view only has rows for the active camp year. Requires dues:read and a member token.`,
   security: [{ apiKey: [], memberToken: [] }],
+  request: { query: z.object(eventScopeQuery) },
   responses: {
     200: {
       content: { "application/json": { schema: z.object({ data: z.array(MemberDuesStatusSchema) }) } },
       description: "Dues status rows",
     },
+    ...scopeErrors,
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Forbidden" },
     429: rateLimit429(ErrorSchema),
@@ -176,15 +202,15 @@ const duesSummaryRoute = createRoute({
   path: "/admin/dues/summary",
   tags: ["Dues"],
   summary: "List the per-tier dues summary view (admin)",
-  description:
-    "Admin-only (PLA-1336). The `dues_summary` projection: member count and amount collected per active tier, plus donation/other rollups. Requires dues:read and a member token.",
+  description: `Admin-only (PLA-1336). Member count and amount collected per active tier, plus donation/other rollups, from \`dues_summary\` or, for an event, \`event_dues_summary\`. ${SCOPE_NOTE} Requires dues:read and a member token.`,
   security: [{ apiKey: [], memberToken: [] }],
-  request: { query: z.object({ ...yearQuery }) },
+  request: { query: z.object(eventScopeQuery) },
   responses: {
     200: {
       content: { "application/json": { schema: z.object({ data: z.array(DuesSummaryRowSchema) }) } },
       description: "Dues summary rows",
     },
+    ...scopeErrors,
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Forbidden" },
     429: rateLimit429(ErrorSchema),
@@ -196,13 +222,12 @@ const duesPayorsRoute = createRoute({
   path: "/admin/dues/payors",
   tags: ["Dues"],
   summary: "List who paid a given dues type (admin)",
-  description:
-    "Admin-only (PLA-1336). Non-refunded `dues_payments` lines for one dues type and year, joined to the payer profile and payment date. Requires dues:read and a member token.",
+  description: `Admin-only (PLA-1336). Non-refunded \`dues_payments\` lines on succeeded, non-refunded payments for one dues type, joined to the payer profile and payment date, sorted by name. ${SCOPE_NOTE} Requires dues:read and a member token.`,
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     query: z.object({
       duesType: z.enum(duesType.enumValues).openapi({ description: "Dues type to list payors for" }),
-      ...yearQuery,
+      ...eventScopeQuery,
     }),
   },
   responses: {
@@ -210,12 +235,53 @@ const duesPayorsRoute = createRoute({
       content: { "application/json": { schema: z.object({ data: z.array(DuesTypePayorSchema) }) } },
       description: "Dues type payors",
     },
-    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Validation error" },
+    ...scopeErrors,
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Forbidden" },
     429: rateLimit429(ErrorSchema),
   },
 });
+
+type EventMemberDuesStatusRow = Awaited<ReturnType<typeof listEventMemberDuesStatus>>[number];
+type EventDuesLine = Awaited<ReturnType<typeof listEventDuesPayments>>[number];
+
+/** Event rows in the annual `MemberDuesStatus` contract, plus event identity. */
+function toEventMemberDuesStatus(row: EventMemberDuesStatusRow, year: number) {
+  return {
+    userId: row.userId,
+    name: row.name,
+    email: row.email,
+    memberStatus: row.memberStatus,
+    year,
+    hasPaidBaseDues: row.hasPaidBaseDues,
+    hasPaidRvDues: row.hasPaidRvDues,
+    rvType: row.rvType,
+    totalPaid: row.totalPaid,
+    totalDonations: row.totalDonations,
+    ownsRvShelter: row.ownsRvShelter,
+    rvAmperage: row.rvAmperage,
+    attendanceResponse: row.attendanceResponse,
+    hasLoggedIn: row.hasLoggedIn,
+    eventId: row.eventId,
+    participationStatus: row.participationStatus,
+  };
+}
+
+/**
+ * Event dues lines as payors, with the annual `listDuesTypePayors` rule: only non-refunded lines
+ * on succeeded, non-refunded payments, sorted by name (nulls last, as Postgres sorts ASC).
+ */
+function toEventDuesTypePayors(lines: EventDuesLine[]) {
+  return lines
+    .filter((l) => l.paymentStatus === "succeeded" && l.paymentRefundedAt === null && l.lineRefunded === false)
+    .map((l) => ({ id: l.id, userId: l.userId, name: l.name, email: l.email, amount: l.total, paidAt: l.paymentDate }))
+    .sort((a, b) => {
+      if (a.name === b.name) return 0;
+      if (a.name === null) return 1;
+      if (b.name === null) return -1;
+      return a.name.localeCompare(b.name);
+    });
+}
 
 const patchRouteDef = createRoute({
   method: "patch",
@@ -288,25 +354,46 @@ duesRouter.openapi(patchRouteDef, async (c) => {
   }
 });
 
-duesRouter.openapi(duesStatusRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "dues:read");
-  requireAdminMember(c);
-  // The view is scoped to the org's active camp year; there is no year filter.
-  return c.json({ data: await listMemberDuesStatus(orgId) }, 200);
-});
+duesRouter.openapi(
+  duesStatusRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "dues:read");
+    requireAdminMember(c);
+    const scope = await resolveYearedEventScope(orgId, c.req.valid("query"));
+    if (scope.kind === "annual") {
+      return c.json({ data: await listMemberDuesStatus(orgId, { year: scope.year }) }, 200);
+    }
+    const rows = await listEventMemberDuesStatus(orgId, scope.event.id);
+    return c.json({ data: rows.map((row) => toEventMemberDuesStatus(row, scope.year)) }, 200);
+  },
+  rejectInvalidScopeParams,
+);
 
-duesRouter.openapi(duesSummaryRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "dues:read");
-  requireAdminMember(c);
-  const { year } = c.req.valid("query");
-  const resolvedYear = year ?? (await getActiveCampYear(orgId));
-  return c.json({ data: await listDuesSummary(orgId, { year: resolvedYear }) }, 200);
-});
+duesRouter.openapi(
+  duesSummaryRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "dues:read");
+    requireAdminMember(c);
+    const scope = await resolveYearedEventScope(orgId, c.req.valid("query"));
+    if (scope.kind === "annual") return c.json({ data: await listDuesSummary(orgId, { year: scope.year }) }, 200);
+    const rows = await listDuesSummary(orgId, { eventId: scope.event.id });
+    return c.json({ data: rows.map((row) => ({ ...row, year: scope.year })) }, 200);
+  },
+  rejectInvalidScopeParams,
+);
 
-duesRouter.openapi(duesPayorsRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "dues:read");
-  requireAdminMember(c);
-  const { duesType: type, year } = c.req.valid("query");
-  const resolvedYear = year ?? (await getActiveCampYear(orgId));
-  return c.json({ data: await listDuesTypePayors(orgId, { duesType: type, year: resolvedYear }) }, 200);
-});
+duesRouter.openapi(
+  duesPayorsRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "dues:read");
+    requireAdminMember(c);
+    const { duesType: type, ...scopeParams } = c.req.valid("query");
+    const scope = await resolveYearedEventScope(orgId, scopeParams);
+    if (scope.kind === "annual") {
+      return c.json({ data: await listDuesTypePayors(orgId, { duesType: type, year: scope.year }) }, 200);
+    }
+    const lines = await listEventDuesPayments(orgId, scope.event.id, { duesType: type });
+    return c.json({ data: toEventDuesTypePayors(lines) }, 200);
+  },
+  rejectInvalidScopeParams,
+);

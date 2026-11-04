@@ -331,10 +331,32 @@ export async function listMemberDuesStatus(orgId: string, filters: { year?: numb
     .orderBy(asc(memberDuesStatus.name));
 }
 
-/** Per-member finance and attendance for one explicitly selected canonical event. */
+/**
+ * Per-member finance and attendance for one explicitly selected canonical event.
+ * `hasLoggedIn` uses the same `has_user_logged_in` helper as `member_dues_status`
+ * (PLA-1343), so the admin status contract is identical on both paths.
+ */
 export async function listEventMemberDuesStatus(orgId: string, eventId: string) {
+  const v = eventMemberDuesStatus;
   return dbAdmin
-    .select()
+    .select({
+      orgId: v.orgId,
+      eventId: v.eventId,
+      userId: v.userId,
+      name: v.name,
+      email: v.email,
+      memberStatus: v.memberStatus,
+      participationStatus: v.participationStatus,
+      attendanceResponse: v.attendanceResponse,
+      hasPaidBaseDues: v.hasPaidBaseDues,
+      hasPaidRvDues: v.hasPaidRvDues,
+      rvType: v.rvType,
+      totalPaid: v.totalPaid,
+      totalDonations: v.totalDonations,
+      ownsRvShelter: v.ownsRvShelter,
+      rvAmperage: v.rvAmperage,
+      hasLoggedIn: sql<boolean>`COALESCE(public.has_user_logged_in(${v.userId}), false)`,
+    })
     .from(eventMemberDuesStatus)
     .where(and(eq(eventMemberDuesStatus.orgId, orgId), eq(eventMemberDuesStatus.eventId, eventId)))
     .orderBy(asc(eventMemberDuesStatus.name));

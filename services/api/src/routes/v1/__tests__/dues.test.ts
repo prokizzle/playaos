@@ -8,6 +8,9 @@ const listMemberDuesStatusMock = vi.fn();
 const listDuesSummaryMock = vi.fn();
 const listDuesTypePayorsMock = vi.fn();
 const activeYearMock = vi.fn();
+const listEventMemberDuesStatusMock = vi.fn();
+const listEventDuesPaymentsMock = vi.fn();
+const resolveEventScopeMock = vi.fn();
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
@@ -21,11 +24,20 @@ vi.mock("@playa-os/db", async () => {
     listMemberDuesStatus: listMemberDuesStatusMock,
     listDuesSummary: listDuesSummaryMock,
     listDuesTypePayors: listDuesTypePayorsMock,
+    listEventMemberDuesStatus: listEventMemberDuesStatusMock,
+    listEventDuesPayments: listEventDuesPaymentsMock,
   };
 });
 
+// No-scope requests read the configured active camp year, never the clock (ADR-132).
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({
-  getActiveCampYear: activeYearMock,
+  getActiveYear: activeYearMock,
+}));
+
+vi.mock("@playa-os/portal-data/org/event-scope", () => ({
+  resolveEventScope: resolveEventScopeMock,
+  MIN_EVENT_SCOPE_YEAR: 2000,
+  MAX_EVENT_SCOPE_YEAR: 2100,
 }));
 
 // Member token (PLA-1195): route the JWT verify + profile lookup through the
@@ -63,7 +75,8 @@ function duesRow(overrides: Record<string, unknown> = {}) {
 beforeEach(() => {
   vi.clearAllMocks();
   asAdmin();
-  activeYearMock.mockResolvedValue(2026);
+  activeYearMock.mockResolvedValue({ year: 2026 });
+  resolveEventScopeMock.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG_ID,
     keyId: "22222222-2222-2222-2222-222222222222",
@@ -164,13 +177,13 @@ describe("member scoping (PLA-1195)", () => {
 });
 
 describe("admin dues views (PLA-1336)", () => {
-  it("returns the member dues status view (the view is active-year scoped)", async () => {
+  it("returns the member dues status view for the configured active camp year", async () => {
     listMemberDuesStatusMock.mockResolvedValue([{ userId: USER_ID, name: "Ada", year: 2026, hasLoggedIn: true }]);
     const res = await duesRouter.request("/admin/dues/status", { headers: AUTH_HEADER });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ data: [{ userId: USER_ID, name: "Ada", year: 2026, hasLoggedIn: true }] });
-    expect(activeYearMock).not.toHaveBeenCalled();
-    expect(listMemberDuesStatusMock).toHaveBeenCalledWith(ORG_ID);
+    expect(activeYearMock).toHaveBeenCalledWith(ORG_ID);
+    expect(listMemberDuesStatusMock).toHaveBeenCalledWith(ORG_ID, { year: 2026 });
   });
 
   it("uses an explicit year without resolving the active year", async () => {
@@ -195,12 +208,25 @@ describe("admin dues views (PLA-1336)", () => {
     expect(listDuesTypePayorsMock).toHaveBeenCalledWith(ORG_ID, { duesType: "base_dues", year: 2026 });
   });
 
-  it("defaults payors to the active camp year when year is omitted", async () => {
+  it("defaults payors to the configured active camp year when no scope is sent", async () => {
     listDuesTypePayorsMock.mockResolvedValue([]);
     await duesRouter.request("/admin/dues/payors?duesType=base_dues", { headers: AUTH_HEADER });
     expect(activeYearMock).toHaveBeenCalledWith(ORG_ID);
     expect(listDuesTypePayorsMock).toHaveBeenCalledWith(ORG_ID, { duesType: "base_dues", year: 2026 });
   });
+
+  it.each(["/admin/dues/status", "/admin/dues/summary", "/admin/dues/payors?duesType=base_dues"])(
+    "400s on %s when no scope is sent and no camp year is configured, never the clock",
+    async (path) => {
+      activeYearMock.mockResolvedValue(null);
+      const res = await duesRouter.request(path, { headers: AUTH_HEADER });
+      expect(res.status).toBe(400);
+      expect(resolveEventScopeMock).not.toHaveBeenCalled();
+      expect(listMemberDuesStatusMock).not.toHaveBeenCalled();
+      expect(listDuesSummaryMock).not.toHaveBeenCalled();
+      expect(listDuesTypePayorsMock).not.toHaveBeenCalled();
+    },
+  );
 
   it("rejects an unknown dues type with 400", async () => {
     const res = await duesRouter.request("/admin/dues/payors?duesType=bogus&year=2026", { headers: AUTH_HEADER });
@@ -218,5 +244,181 @@ describe("admin dues views (PLA-1336)", () => {
     const res = await duesRouter.request("/admin/dues/status", { headers: ORG_KEY_ONLY });
     expect(res.status).toBe(401);
     expect(listMemberDuesStatusMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("admin dues views with an event scope (ADR-132)", () => {
+  const EVENT_ID = "33333333-3333-4333-8333-333333333333";
+  const OTHER_EVENT_ID = "44444444-4444-4444-8444-444444444444";
+  const event = {
+    id: EVENT_ID,
+    name: "Main",
+    slug: "main",
+    status: "published",
+    startDate: "2027-08-29",
+    endDate: null,
+  };
+
+  beforeEach(() => {
+    resolveEventScopeMock.mockReset();
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+  });
+
+  it("maps event status rows to the annual contract with the event year, login state and identity", async () => {
+    listEventMemberDuesStatusMock.mockResolvedValue([
+      {
+        orgId: ORG_ID,
+        eventId: EVENT_ID,
+        userId: USER_ID,
+        name: "Ada",
+        email: "ada@example.com",
+        memberStatus: "active",
+        participationStatus: "confirmed",
+        attendanceResponse: "attending",
+        hasPaidBaseDues: true,
+        hasPaidRvDues: false,
+        rvType: null,
+        totalPaid: "350",
+        totalDonations: "0",
+        ownsRvShelter: false,
+        rvAmperage: null,
+        hasLoggedIn: true,
+      },
+    ]);
+    const res = await duesRouter.request(`/admin/dues/status?eventId=${EVENT_ID}`, { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      data: [
+        {
+          userId: USER_ID,
+          name: "Ada",
+          email: "ada@example.com",
+          memberStatus: "active",
+          year: 2027,
+          hasPaidBaseDues: true,
+          hasPaidRvDues: false,
+          rvType: null,
+          totalPaid: "350",
+          totalDonations: "0",
+          ownsRvShelter: false,
+          rvAmperage: null,
+          attendanceResponse: "attending",
+          hasLoggedIn: true,
+          eventId: EVENT_ID,
+          participationStatus: "confirmed",
+        },
+      ],
+    });
+    expect(activeYearMock).not.toHaveBeenCalled();
+    expect(listEventMemberDuesStatusMock).toHaveBeenCalledWith(ORG_ID, EVENT_ID);
+    expect(listMemberDuesStatusMock).not.toHaveBeenCalled();
+  });
+
+  it("reads the event summary by eventId only and fills in the requested year", async () => {
+    listDuesSummaryMock.mockResolvedValue([{ eventId: EVENT_ID, year: null, duesType: "base_dues", memberCount: 2 }]);
+    const res = await duesRouter.request("/admin/dues/summary?year=2027", { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      data: [{ eventId: EVENT_ID, year: 2027, duesType: "base_dues", memberCount: 2 }],
+    });
+    expect(listDuesSummaryMock).toHaveBeenCalledWith(ORG_ID, { eventId: EVENT_ID });
+  });
+
+  it("keeps only settled, unrefunded event lines as payors, remapped and sorted by name", async () => {
+    const line = {
+      eventId: EVENT_ID,
+      paymentId: "pay-1",
+      email: null,
+      paidByName: null,
+      description: null,
+      duesType: "base_dues",
+      lineRefunded: false,
+      paymentStatus: "succeeded",
+      paymentDate: "2027-05-01T00:00:00Z",
+      paymentMethod: "card",
+      paymentRefundedAt: null,
+      total: "100",
+    };
+    listEventDuesPaymentsMock.mockResolvedValue([
+      { ...line, id: "l-zed", userId: "u-z", name: "Zed" },
+      { ...line, id: "l-null", userId: "u-n", name: null },
+      { ...line, id: "l-ada", userId: "u-a", name: "Ada" },
+      { ...line, id: "l-pending", userId: "u-p", name: "Pending", paymentStatus: "pending" },
+      { ...line, id: "l-refund", userId: "u-r", name: "Refunded", paymentRefundedAt: "2027-06-01T00:00:00Z" },
+      { ...line, id: "l-line", userId: "u-l", name: "LineRefund", lineRefunded: true },
+      // A null flag is excluded too: the annual payor query and event totals require refunded = false.
+      { ...line, id: "l-null-flag", userId: "u-f", name: "NullFlag", lineRefunded: null },
+    ]);
+    const res = await duesRouter.request(`/admin/dues/payors?duesType=base_dues&eventId=${EVENT_ID}`, {
+      headers: AUTH_HEADER,
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      data: [
+        { id: "l-ada", userId: "u-a", name: "Ada", email: null, amount: "100", paidAt: "2027-05-01T00:00:00Z" },
+        { id: "l-zed", userId: "u-z", name: "Zed", email: null, amount: "100", paidAt: "2027-05-01T00:00:00Z" },
+        { id: "l-null", userId: "u-n", name: null, email: null, amount: "100", paidAt: "2027-05-01T00:00:00Z" },
+      ],
+    });
+    expect(listEventDuesPaymentsMock).toHaveBeenCalledWith(ORG_ID, EVENT_ID, { duesType: "base_dues" });
+    expect(listDuesTypePayorsMock).not.toHaveBeenCalled();
+  });
+
+  it("never mixes two same-year events: each eventId reads only its own rows", async () => {
+    resolveEventScopeMock.mockImplementation(async ({ eventId }: { eventId: string }) => ({
+      status: "event",
+      event: { ...event, id: eventId },
+    }));
+    listEventMemberDuesStatusMock.mockResolvedValue([]);
+    await duesRouter.request(`/admin/dues/status?eventId=${EVENT_ID}`, { headers: AUTH_HEADER });
+    await duesRouter.request(`/admin/dues/status?eventId=${OTHER_EVENT_ID}`, { headers: AUTH_HEADER });
+    expect(listEventMemberDuesStatusMock.mock.calls).toEqual([
+      [ORG_ID, EVENT_ID],
+      [ORG_ID, OTHER_EVENT_ID],
+    ]);
+  });
+
+  it("409s with EVENT_REQUIRED when a year matches several events", async () => {
+    resolveEventScopeMock.mockResolvedValue({
+      status: "event_required",
+      year: 2027,
+      candidates: [event, { ...event, id: OTHER_EVENT_ID, slug: "regional" }],
+    });
+    const res = await duesRouter.request("/admin/dues/summary?year=2027", { headers: AUTH_HEADER });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "EVENT_REQUIRED", details: { year: 2027 } });
+    expect(listDuesSummaryMock).not.toHaveBeenCalled();
+  });
+
+  it("404s for an event outside the org", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event_not_found", eventId: EVENT_ID });
+    const res = await duesRouter.request(`/admin/dues/payors?duesType=base_dues&eventId=${EVENT_ID}`, {
+      headers: AUTH_HEADER,
+    });
+    expect(res.status).toBe(404);
+    expect(listEventDuesPaymentsMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "/admin/dues/status?eventId=nope",
+    "/admin/dues/summary?year=1999",
+    "/admin/dues/payors?duesType=base_dues&eventId=nope",
+  ])("400s on %s with the standard error envelope, before resolving", async (path) => {
+    const res = await duesRouter.request(path, { headers: AUTH_HEADER });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: "Invalid request parameters", code: "VALIDATION" });
+    expect(resolveEventScopeMock).not.toHaveBeenCalled();
+  });
+
+  it("400s for an undated event with no year", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: { ...event, startDate: null } });
+    const res = await duesRouter.request(`/admin/dues/status?eventId=${EVENT_ID}`, { headers: AUTH_HEADER });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({
+      code: "VALIDATION",
+      error: expect.stringContaining("Assign a start date"),
+      details: { fields: { eventId: "Assign a start date to this event" } },
+    });
+    expect(listEventMemberDuesStatusMock).not.toHaveBeenCalled();
   });
 });

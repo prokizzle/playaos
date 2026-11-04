@@ -27,8 +27,7 @@ import {
   eventRequired409,
   eventScopeQuery,
   rejectInvalidScopeParams,
-  requireConfiguredCampYear,
-  resolveRequestEventScope,
+  resolveYearedEventScope,
 } from "../../lib/event-scope";
 import { captureException } from "../../lib/sentry";
 import { requireApiScope } from "../../middleware/api-key-auth";
@@ -398,24 +397,13 @@ bikeRentalsRouter.openapi(reservationsRoute, async (c) => {
   return c.json({ items }, 200);
 });
 
-/**
- * Resolve the interest list's scope (ADR-132). No scope means the configured
- * active camp year, which then resolves like any year-only request.
- */
+/** The interest list's scope (ADR-132): no scope means the configured active camp year. */
 async function resolveBikeInterestScope(
   orgId: string,
   query: { year?: number; eventId?: string },
 ): Promise<BikeInterestScope> {
-  const year = query.year ?? (query.eventId ? undefined : await requireConfiguredCampYear(orgId));
-  const scope = await resolveRequestEventScope(orgId, { year, eventId: query.eventId });
-  if (scope.kind === "annual") return scope;
-  const eventYear = year ?? (scope.event.startDate ? Number(scope.event.startDate.slice(0, 4)) : undefined);
-  if (eventYear === undefined) {
-    throw new ValidationError("This event has no start date. Assign a start date to the event to read it by eventId", {
-      eventId: "Assign a start date to this event",
-    });
-  }
-  return { kind: "event", eventId: scope.event.id, year: eventYear };
+  const scope = await resolveYearedEventScope(orgId, query);
+  return scope.kind === "event" ? { kind: "event", eventId: scope.event.id, year: scope.year } : scope;
 }
 
 bikeRentalsRouter.openapi(

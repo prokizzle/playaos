@@ -94,6 +94,25 @@ annual compatibility surfaces until their consumers are cut over. The event
 view is a server-side finance read and grants no `anon` or `authenticated`
 SELECT access.
 
+The admin dues API reads accept `eventId` or `year` (ADR-132):
+`GET /admin/dues/status`, `/admin/dues/summary` and `/admin/dues/payors`. With
+neither, they use the configured active camp year and fail with 400 when none is
+configured, never the server clock. On the event path:
+
+- Status rows keep the annual `MemberDuesStatus` contract. `year` is the event's
+  start year (or the requested year), and `hasLoggedIn` uses the same
+  `has_user_logged_in` helper as the annual view. Rows add `eventId` and
+  `participationStatus`.
+- Payors come from `listEventDuesPayments`, filtered with the annual rule: only
+  non-refunded lines on succeeded, non-refunded payments, sorted by name.
+- An undated event (no start date) requested by `eventId` alone returns 400
+  asking the admin to assign a start date. This is interim; the shared fix is
+  tracked in bead playa-0i3qp.22. `hasLoggedIn` passes the profile id, as the
+  annual view does; the fix for both paths is tracked in bead playa-0i3qp.23.
+
+`GET /dues`, the admin payments summary, export and page, and the member payment
+overview have no event-keyed query yet (playa-0i3qp.11.3.15).
+
 Event dues selection belongs to the `(org, event, profile)` participation, not
 the organization-wide `profiles.selected_dues_tier` field. Event checkout,
 widgets, payment lines, and status use the explicitly authorized event. A
