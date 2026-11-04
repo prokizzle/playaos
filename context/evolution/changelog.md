@@ -1,9 +1,16 @@
 # Changelog
 
+## 2026-11-03 — Demo mode suppresses all queued outbound work (playa-0i3qp.11.4.2)
+
+- The queue worker classifies every queue as `external` or `internal`. On a demo deployment (`PLAYAOS_DEMO_MODE=1`) it acknowledges external messages without running their consumer. Push (Expo), outbound customer webhooks and Givebutter discount cleanup were previously unguarded; email paths were already suppressed. `webhook_side_effects` stays `internal`: its consumer already skips the Resend email in demo mode and still records the in-app payment notification. An unclassified queue fails closed.
+- Scheduled jobs declare a required `demoSafe` flag. On a demo deployment the internal jobs route skips every job that is not demo-safe, before taking a lease. Five jobs are demo-safe: `ping`, `profile-photo-sweep`, `webhook-alerts`, `scheduled-job-alerts` and `broadcast-preparation`. `broadcast-preparation` has a DB-only demo branch that marks the broadcast failed without contacting Resend; skipping it would loop the queue consumer through deferrals.
+- Tests fail if a queue is added without a classification, and dispatch tests assert no consumer runs for any external queue in demo mode. See [event operations intent](../intent/feature-event-operations.md).
+
 ## 2026-11-03 — Merge queue on main
 
 - `ci.yml` also runs on `merge_group`, so the five required checks report on merge-queue builds. A merge group has no PR diff: `ci_gate` selects every suite and unit tests run in full with the coverage gate.
 - Once this lands, `main` moves to a GitHub merge queue with strict up-to-date checks off, so armed PRs stop going `BEHIND` after every merge. See [ADR-131](../../docs/decisions/131-github-merge-queue.md).
+
 ## 2026-11-03 — Portal event cache isolation guard and googleEventId rename (playa-0i3qp.11.4.3)
 
 - Added a regression test that keeps portal routes reading event context out of static and ISR caching, and limits data caches to reviewed event-agnostic sites. A new cache or a reviewed cache that starts touching events fails the test until it is keyed by event. It also proves two requests on one path each resolve their own event.

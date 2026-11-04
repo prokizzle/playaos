@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { insert, from } = vi.hoisted(() => {
   const insert = vi.fn();
@@ -13,6 +13,10 @@ vi.mock("https://esm.sh/@supabase/supabase-js@2", () => ({
 import { processWebhookFxMessage } from "./webhook-fx";
 
 describe("processWebhookFxMessage", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   beforeEach(() => {
     vi.resetAllMocks();
     vi.stubGlobal("Deno", {
@@ -25,6 +29,29 @@ describe("processWebhookFxMessage", () => {
           })[key],
       },
     });
+  });
+
+  it("records the in-app payment notification without calling Resend in demo mode", async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    insert.mockResolvedValue({ error: null });
+
+    await processWebhookFxMessage({
+      recipientId: "profile-1",
+      recipientEmail: "volunteer@example.test",
+      recipientName: "Juniper Vale",
+      payerAmount: 25,
+      isDonationOnly: false,
+      hasPaidDues: true,
+      portalUrl: "https://demo-camp-ember.playaos.demo/member",
+      orgId: "org-1",
+    });
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(from).toHaveBeenCalledWith("notification_log");
+    expect(insert).toHaveBeenCalledWith(
+      expect.objectContaining({ user_ids: ["profile-1"], category: "payment_confirmation", org_id: "org-1" }),
+    );
   });
 
   it("retries when the notification fails after demo email is suppressed", async () => {

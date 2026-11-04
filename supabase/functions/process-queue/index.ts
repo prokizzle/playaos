@@ -12,6 +12,8 @@ import { processOutboundWebhookMessage } from "./consumers/outbound-webhook.ts";
 import { processPhotoExportMessage } from "./consumers/photo-export.ts";
 import { processPushMessage } from "./consumers/push.ts";
 import { processWebhookFxMessage } from "./consumers/webhook-fx.ts";
+import { suppressInDemo } from "./demo-suppression.ts";
+import { isQueueName, QUEUE_MAP, type QueueName } from "./queues.ts";
 import {
   DeferredError,
   MAX_DEFERRALS,
@@ -19,21 +21,6 @@ import {
   nextDeferralPayload,
   readDeferralCount,
 } from "./deferral.ts";
-
-const QUEUE_MAP: Record<string, string> = {
-  email: "playaos_email_queue",
-  push: "playaos_push_queue",
-  webhook_side_effects: "playaos_webhook_side_effects_queue",
-  admin_notification: "playaos_admin_notification_queue",
-  document_signing: "playaos_document_signing_queue",
-  outbound_webhook: "playaos_outbound_webhook_queue",
-  givebutter_refund: "playaos_givebutter_refund_queue",
-  givebutter_replay: "playaos_givebutter_replay_queue",
-  givebutter_orphan_cleanup: "playaos_givebutter_orphan_cleanup_queue",
-  givebutter_discount_cleanup: "playaos_givebutter_discount_cleanup_queue",
-  photo_export: "playaos_photo_export_queue",
-  broadcast_preparation: "playaos_broadcast_preparation_queue",
-};
 
 const MAX_RETRIES: Record<string, number> = {
   email: 3,
@@ -80,7 +67,7 @@ type SupabaseLike = {
 /** Atomically release an exhausted claim, copy to its DLQ, and remove the source. */
 async function moveToDlq(
   supabase: SupabaseLike,
-  queue: string,
+  queue: QueueName,
   msg: PgmqMessage,
   reason: string,
   retryCount: number,
@@ -105,7 +92,7 @@ async function moveToDlq(
  */
 async function reEnqueueDeferred(
   supabase: SupabaseLike,
-  queue: string,
+  queue: QueueName,
   msg: PgmqMessage,
 ): Promise<boolean> {
   const { error: sendError } = await supabase.rpc("pgmq_send", {
@@ -155,7 +142,7 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
     }
 
-    if (!queue || !QUEUE_MAP[queue]) {
+    if (!isQueueName(queue)) {
       return new Response(JSON.stringify({ error: `Unknown queue: ${queue}` }), { status: 400 });
     }
 
@@ -188,51 +175,58 @@ Deno.serve(async (req) => {
     let failed = 0;
     let deferred = 0;
 
+    const suppressed = suppressInDemo(queue, Deno.env.get("PLAYAOS_DEMO_MODE"));
+
     for (const msg of messages as PgmqMessage[]) {
       try {
-        switch (queue) {
-          case "email":
-            await processEmailMessage(msg.message, supabase);
-            break;
-          case "push": {
-            if (typeof processPushMessage !== "function") {
-              throw new Error("push consumer is not a function");
+        if (suppressed) {
+          // Acknowledge without running the consumer: demo deployments make no external calls.
+          console.info(`Demo mode: suppressed ${queue} msg ${msg.msg_id}`);
+        } else {
+          switch (queue) {
+            case "email":
+              await processEmailMessage(msg.message, supabase);
+              break;
+            case "push": {
+              if (typeof processPushMessage !== "function") {
+                throw new Error("push consumer is not a function");
+              }
+              await processPushMessage(msg.message);
+              break;
             }
-            await processPushMessage(msg.message);
-            break;
+            case "webhook_side_effects":
+              await processWebhookFxMessage(msg.message);
+              break;
+            case "admin_notification":
+              await processAdminNotifMessage(msg.message);
+              break;
+            case "document_signing":
+              await processDocumentSigningMessage(msg.message);
+              break;
+            case "outbound_webhook":
+              await processOutboundWebhookMessage(msg.message);
+              break;
+            case "givebutter_refund":
+              await processGivebutterRefundMessage(msg.message);
+              break;
+            case "givebutter_replay":
+              await processGivebutterReplayMessage({ ...msg.message, replayClaimId: String(msg.msg_id) });
+              break;
+            case "givebutter_discount_cleanup":
+              await processGivebutterDiscountCleanupMessage(msg.message);
+              break;
+            case "givebutter_orphan_cleanup":
+              await processGivebutterOrphanCleanupMessage(msg.message);
+              break;
+            case "broadcast_preparation":
+              await processBroadcastPreparationMessage(msg.message);
+              break;
+            case "photo_export":
+              await processPhotoExportMessage(msg.message);
+              break;
+            default:
+              throw new Error(`No consumer implemented for queue: ${queue}`);
           }
-          case "webhook_side_effects":
-            await processWebhookFxMessage(msg.message);
-            break;
-          case "admin_notification":
-            await processAdminNotifMessage(msg.message);
-            break;
-          case "document_signing":
-            await processDocumentSigningMessage(msg.message);
-            break;
-          case "outbound_webhook":
-            await processOutboundWebhookMessage(msg.message);
-            break;
-          case "givebutter_refund":
-            await processGivebutterRefundMessage(msg.message);
-            break;
-          case "givebutter_replay":
-            await processGivebutterReplayMessage({ ...msg.message, replayClaimId: String(msg.msg_id) });
-            break;
-          case "givebutter_discount_cleanup":
-            await processGivebutterDiscountCleanupMessage(msg.message);
-            break;
-          case "givebutter_orphan_cleanup":
-            await processGivebutterOrphanCleanupMessage(msg.message);
-            break;
-          case "broadcast_preparation":
-            await processBroadcastPreparationMessage(msg.message);
-            break;
-          case "photo_export":
-            await processPhotoExportMessage(msg.message);
-            break;
-          default:
-            throw new Error(`No consumer implemented for queue: ${queue}`);
         }
 
         // Success: delete from queue
