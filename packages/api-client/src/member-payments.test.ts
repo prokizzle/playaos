@@ -5,6 +5,7 @@ import { ApiClientError, createClient, type MemberPaymentsOverview } from "./ind
 afterEach(() => vi.unstubAllGlobals());
 const overview: MemberPaymentsOverview = {
   year: 2027,
+  eventId: null,
   duesStatus: {
     hasPaidBaseDues: false,
     hasPaidRvDues: false,

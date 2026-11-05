@@ -52,3 +52,10 @@ it("exposes the canonical overview year and preserves unknown payment status", a
   expect(result.payments[0].paymentStatus).toBeNull();
   expect(result.payments[0].paymentDate).toBeNull();
 });
+it("keeps the overview's event identity and reads a missing eventId from an older API as annual", async () => {
+  const eventId = "22222222-2222-4222-8222-222222222222";
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ ...overview, eventId }));
+  expect((await buildMemberPaymentsDomain("jwt").getOverviewData()).eventId).toBe(eventId);
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json(overview));
+  expect((await buildMemberPaymentsDomain("jwt").getOverviewData()).eventId).toBeNull();
+});

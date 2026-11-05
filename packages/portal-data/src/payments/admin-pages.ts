@@ -1,16 +1,25 @@
+import { listDuesSummary } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import { duesPayments, duesSummary, eventParticipations, payments, profiles, scholarships } from "@playa-os/db/schema";
+import { duesPayments, eventParticipations, payments, profiles, scholarships } from "@playa-os/db/schema";
 import { and, asc, desc, eq, gt, inArray, ne } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import { getActiveCampYear } from "../queries/active-year";
 import { getScholarshipStats } from "../scholarships/admin-read";
 import { getUnmatchedRefunds } from "./admin";
+import type { PaymentReadScope } from "./read-scope";
 import { tryUsersWithSucceededPayment } from "./succeeded-payments";
-export async function getAdminPaymentsPage(orgId: string, requestedYear?: number) {
-  const year = requestedYear ?? (await getActiveCampYear(orgId));
+/**
+ * Finance dashboard data for one resolved scope (ADR-132). The event path lists the event's dues
+ * lines and per-tier totals and offers only its participants for a manual payment; the annual path
+ * reads the year. Unmatched provider refunds are org-wide on both.
+ */
+export async function getAdminPaymentsPage(orgId: string, scope: PaymentReadScope) {
+  const { year, eventId } = scope;
   const payer = alias(profiles, "payment_payer");
-  const [transactions, summary, unmatchedRefunds, memberProfiles] = await Promise.all([
+  const memberFields = { id: profiles.id, name: profiles.name, email: profiles.email, status: profiles.status };
+  const memberStatuses = inArray(profiles.status, ["active", "inactive", "pending"]);
+  const [transactions, summary, unmatchedRefunds, memberProfiles, participantIds] = await Promise.all([
     dbAdmin
       .select({
         id: duesPayments.id,
@@ -31,26 +40,32 @@ export async function getAdminPaymentsPage(orgId: string, requestedYear?: number
       .leftJoin(profiles, and(eq(profiles.id, duesPayments.userId), eq(profiles.orgId, orgId)))
       .leftJoin(payer, and(eq(payer.id, duesPayments.paidByUserId), eq(payer.orgId, orgId)))
       .leftJoin(payments, and(eq(payments.id, duesPayments.paymentId), eq(payments.orgId, orgId)))
-      .where(and(eq(duesPayments.orgId, orgId), eq(duesPayments.year, year), ne(duesPayments.duesType, "other")))
+      .where(
+        and(
+          eq(duesPayments.orgId, orgId),
+          eventId ? eq(duesPayments.eventId, eventId) : eq(duesPayments.year, year),
+          ne(duesPayments.duesType, "other"),
+        ),
+      )
       .orderBy(desc(duesPayments.createdAt)),
-    dbAdmin
-      .select({
-        duesType: duesSummary.duesType,
-        displayName: duesSummary.displayName,
-        paymentCount: duesSummary.paymentCount,
-        totalCollected: duesSummary.totalCollected,
-      })
-      .from(duesSummary)
-      .where(and(eq(duesSummary.orgId, orgId), eq(duesSummary.year, year))),
+    listDuesSummary(orgId, eventId ? { eventId } : { year }),
     getUnmatchedRefunds(orgId),
     dbAdmin
-      .select({ id: profiles.id, name: profiles.name, email: profiles.email, status: profiles.status })
+      .select(memberFields)
       .from(profiles)
-      .where(and(eq(profiles.orgId, orgId), inArray(profiles.status, ["active", "inactive", "pending"])))
+      .where(and(eq(profiles.orgId, orgId), memberStatuses))
       .orderBy(asc(profiles.name)),
+    eventId
+      ? dbAdmin
+          .select({ id: eventParticipations.profileId })
+          .from(eventParticipations)
+          .where(and(eq(eventParticipations.orgId, orgId), eq(eventParticipations.eventId, eventId)))
+      : undefined,
   ]);
+  const participants = participantIds ? new Set(participantIds.map((row) => row.id)) : undefined;
   return {
     year,
+    eventId: eventId ?? null,
     transactions: transactions.map((row) => ({
       ...row,
       date: row.date ?? row.createdAt,
@@ -70,7 +85,7 @@ export async function getAdminPaymentsPage(orgId: string, requestedYear?: number
       })),
     unmatchedRefunds,
     membersForPayment: memberProfiles
-      .filter((row) => row.status === "active")
+      .filter((row) => row.status === "active" && (!participants || participants.has(row.id)))
       .map((row) => ({ id: row.id, name: row.name ?? "", email: row.email ?? "", balance: 0 })),
     membersForRefund: unmatchedRefunds.length
       ? memberProfiles.map((row) => ({ id: row.id, name: row.name ?? "", email: row.email ?? "" }))

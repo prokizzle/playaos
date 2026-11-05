@@ -6,6 +6,8 @@ import { getPlayaosApiKey, getPlayaosApiUrl } from "../env";
 const text = z.string().nullable();
 const overviewSchema = z.object({
   year: z.number().int(),
+  // The event read, or null on the annual path (ADR-132). Servers before playa-0i3qp.11.3.15 omit it.
+  eventId: z.string().nullable().default(null),
   duesStatus: z.object({
     hasPaidBaseDues: z.boolean(),
     hasPaidRvDues: z.boolean(),

@@ -12,6 +12,7 @@ import { dbAdmin } from "@playa-os/db/client";
 import { duesType } from "@playa-os/db/schema";
 import { ContractError } from "@playa-os/portal-data/contracts";
 import { createDuesRecord, updateDuesRecord } from "@playa-os/portal-data/dues/admin";
+import { listEventDuesStatus } from "@playa-os/portal-data/payments/event-dues-status";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { ApiError, NotFoundError, ValidationError } from "../../lib/errors";
@@ -35,6 +36,12 @@ const DuesStatusSchema = z
     amountOwed: z.string().nullable(),
     amountPaid: z.string().nullable(),
     balance: z.string().nullable(),
+    eventId: z
+      .string()
+      .uuid()
+      .nullable()
+      .optional()
+      .openapi({ description: "Event the row is for; absent on the annual path" }),
   })
   .openapi("DuesStatus");
 
@@ -55,12 +62,12 @@ const listRoute = createRoute({
   tags: ["Dues"],
   summary: "List dues payment status",
   description:
-    "Returns per-member, per-year dues rows with owed/paid/balance amounts. Requires a member token; members see only their own rows, admins may filter by any member or none.",
+    "Returns per-member dues rows with owed/paid/balance amounts. Requires a member token; members see only their own rows, admins may filter by any member or none. Scope with `eventId` or `year` (ADR-132): an event reads its participants from `event_user_payment_status` and adds `eventId`; a year with no event reads the annual `user_payment_status`. With neither, the annual rows unfiltered by year (organization-wide). An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     query: z.object({
       userId: z.string().uuid().optional().openapi({ description: "Filter to a single member" }),
-      year: z.coerce.number().int().optional().openapi({ description: "Filter by year" }),
+      ...eventScopeQuery,
       paymentStatus: z
         .enum(["unpaid", "partial", "paid"])
         .optional()
@@ -73,6 +80,9 @@ const listRoute = createRoute({
       content: { "application/json": { schema: DuesListResponseSchema } },
       description: "Dues status rows",
     },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Invalid scope or filter" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Event not found" },
+    409: eventRequired409,
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
     429: rateLimit429(ErrorSchema),
@@ -308,20 +318,32 @@ export const duesRouter = new OpenAPIHono();
 
 duesRouter.use("*", ...withApiKeyAndMember());
 
-duesRouter.openapi(listRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "dues:read");
-  const { userId, year, paymentStatus, limit, cursor } = c.req.valid("query");
-  const offset = decodeCursor(cursor);
-  // Member-scoped (PLA-1195): a non-admin caller is pinned to their own profile id.
-  const rows = await getDuesStatus(orgId, {
-    userId: scopeToMember(c, userId),
-    year,
-    paymentStatus,
-    limit: limit + 1,
-    offset,
-  });
-  return c.json(paginate(rows, limit, offset), 200);
-});
+duesRouter.openapi(
+  listRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "dues:read");
+    const { userId, year, eventId, paymentStatus, limit, cursor } = c.req.valid("query");
+    const offset = decodeCursor(cursor);
+    // Member-scoped (PLA-1195): a non-admin caller is pinned to their own profile id.
+    const filters = { userId: scopeToMember(c, userId), paymentStatus, limit: limit + 1, offset };
+    // Neither param is the documented organization-wide read: the annual rows for every year.
+    const scope = year === undefined && !eventId ? undefined : await resolveYearedEventScope(orgId, { year, eventId });
+    if (scope?.kind === "event") {
+      const rows = await listEventDuesStatus(orgId, scope.event.id, filters);
+      return c.json(
+        paginate(
+          rows.map((row) => ({ ...row, year: scope.year })),
+          limit,
+          offset,
+        ),
+        200,
+      );
+    }
+    const rows = await getDuesStatus(orgId, { ...filters, year: scope?.year });
+    return c.json(paginate(rows, limit, offset), 200);
+  },
+  rejectInvalidScopeParams,
+);
 
 duesRouter.openapi(createRouteDef, async (c) => {
   const { orgId } = requireApiScope(c, "dues:write");

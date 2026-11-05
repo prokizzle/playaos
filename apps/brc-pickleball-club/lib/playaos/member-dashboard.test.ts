@@ -76,6 +76,7 @@ const dashboard: MemberDashboard = {
 };
 const overview = {
   year: 2031,
+  eventId: null,
   duesStatus: {
     hasPaidBaseDues: false,
     hasPaidRvDues: false,

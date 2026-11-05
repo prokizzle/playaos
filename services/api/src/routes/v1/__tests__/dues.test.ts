@@ -11,6 +11,7 @@ const activeYearMock = vi.fn();
 const listEventMemberDuesStatusMock = vi.fn();
 const listEventDuesPaymentsMock = vi.fn();
 const resolveEventScopeMock = vi.fn();
+const listEventDuesStatusMock = vi.fn();
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
@@ -38,6 +39,10 @@ vi.mock("@playa-os/portal-data/org/event-scope", () => ({
   resolveEventScope: resolveEventScopeMock,
   MIN_EVENT_SCOPE_YEAR: 2000,
   MAX_EVENT_SCOPE_YEAR: 2100,
+}));
+
+vi.mock("@playa-os/portal-data/payments/event-dues-status", () => ({
+  listEventDuesStatus: listEventDuesStatusMock,
 }));
 
 // Member token (PLA-1195): route the JWT verify + profile lookup through the
@@ -145,6 +150,101 @@ describe("GET /dues", () => {
     });
     const res = await duesRouter.request("/dues", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
+  });
+});
+
+describe("GET /dues with an event scope (ADR-132)", () => {
+  const EVENT = "33333333-3333-4333-8333-333333333333";
+  const event = { id: EVENT, name: "Burn 2027", slug: "burn-2027", startDate: "2027-08-29", endDate: null };
+
+  it("keeps the organization-wide annual read when neither eventId nor year is sent", async () => {
+    getDuesStatusMock.mockResolvedValue([]);
+    await duesRouter.request("/dues", { headers: AUTH_HEADER });
+    expect(resolveEventScopeMock).not.toHaveBeenCalled();
+    expect(activeYearMock).not.toHaveBeenCalled();
+    expect(getDuesStatusMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ year: undefined }));
+  });
+
+  it("reads the annual view for a year with no event", async () => {
+    getDuesStatusMock.mockResolvedValue([duesRow()]);
+    const res = await duesRouter.request("/dues?year=2026", { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect(resolveEventScopeMock).toHaveBeenCalledWith({ orgId: ORG_ID, year: 2026, eventId: undefined });
+    expect(getDuesStatusMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ year: 2026 }));
+    expect(listEventDuesStatusMock).not.toHaveBeenCalled();
+  });
+
+  it("reads the event's participants, labels rows with the event year, and paginates", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    listEventDuesStatusMock.mockResolvedValue([
+      { userId: USER_ID, eventId: EVENT, paymentStatus: "partial", amountOwed: "100", amountPaid: "40", balance: "60" },
+      {
+        userId: OTHER_PROFILE_ID,
+        eventId: EVENT,
+        paymentStatus: "paid",
+        amountOwed: "1",
+        amountPaid: "1",
+        balance: "0",
+      },
+    ]);
+    const res = await duesRouter.request(`/dues?eventId=${EVENT}&paymentStatus=partial&limit=1`, {
+      headers: AUTH_HEADER,
+    });
+    expect(res.status).toBe(200);
+    expect(listEventDuesStatusMock).toHaveBeenCalledWith(ORG_ID, EVENT, {
+      userId: undefined,
+      paymentStatus: "partial",
+      limit: 2,
+      offset: 0,
+    });
+    const body = await res.json();
+    expect(body.data).toEqual([
+      {
+        userId: USER_ID,
+        eventId: EVENT,
+        year: 2027,
+        paymentStatus: "partial",
+        amountOwed: "100",
+        amountPaid: "40",
+        balance: "60",
+      },
+    ]);
+    expect(body.nextCursor).not.toBeNull();
+    expect(getDuesStatusMock).not.toHaveBeenCalled();
+  });
+
+  it("pins a non-admin member to their own row on the event path", async () => {
+    asMember();
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    listEventDuesStatusMock.mockResolvedValue([]);
+    await duesRouter.request(`/dues?eventId=${EVENT}`, { headers: AUTH_HEADER });
+    expect(listEventDuesStatusMock).toHaveBeenCalledWith(
+      ORG_ID,
+      EVENT,
+      expect.objectContaining({ userId: SELF_PROFILE_ID }),
+    );
+  });
+
+  it("returns 409 EVENT_REQUIRED for an ambiguous year", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event_required", year: 2027, candidates: [event] });
+    const res = await duesRouter.request("/dues?year=2027", { headers: AUTH_HEADER });
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe("EVENT_REQUIRED");
+    expect(getDuesStatusMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 for an event outside the organization", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event_not_found", eventId: EVENT });
+    const res = await duesRouter.request(`/dues?eventId=${EVENT}`, { headers: AUTH_HEADER });
+    expect(res.status).toBe(404);
+    expect(listEventDuesStatusMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects an out-of-range year with 400 before any read", async () => {
+    const res = await duesRouter.request("/dues?year=1999", { headers: AUTH_HEADER });
+    expect(res.status).toBe(400);
+    expect(resolveEventScopeMock).not.toHaveBeenCalled();
+    expect(getDuesStatusMock).not.toHaveBeenCalled();
   });
 });
 
