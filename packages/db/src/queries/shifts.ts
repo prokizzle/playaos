@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, lte, type SQL, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lte, type SQL, sql } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
 import type { Tx } from "../plan-limits";
@@ -13,6 +13,11 @@ type ShiftFilters = {
   eventId?: string;
   /** Filter to a legacy calendar year while callers migrate to event identity. */
   year?: number;
+  /**
+   * Only the year-scoped rows (`event_id IS NULL`), the ADR-132 annual path. Ignored when
+   * `eventId` is set. Without it a year filter also matches event rows that carry that year.
+   */
+  annualOnly?: boolean;
   /** Filter by shift type. */
   shiftTypeId?: string;
   /** Only return shifts that have been published to members. */
@@ -52,7 +57,10 @@ export async function listShifts(orgId: string, filters: ShiftFilters = {}) {
   if (filters.fromDate !== undefined) conditions.push(gte(shifts.shiftDate, filters.fromDate));
   if (filters.toDate !== undefined) conditions.push(lte(shifts.shiftDate, filters.toDate));
   if (filters.eventId !== undefined) conditions.push(eq(shifts.eventId, filters.eventId));
-  else if (filters.year !== undefined) conditions.push(eq(shifts.year, filters.year));
+  else {
+    if (filters.year !== undefined) conditions.push(eq(shifts.year, filters.year));
+    if (filters.annualOnly) conditions.push(isNull(shifts.eventId));
+  }
   if (filters.shiftTypeId !== undefined) conditions.push(eq(shifts.shiftTypeId, filters.shiftTypeId));
   if (filters.publishedOnly) conditions.push(eq(shifts.isPublished, true));
   // Count only occupying rows in SQL so pagination applies to the open set.

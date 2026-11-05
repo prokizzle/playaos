@@ -33,9 +33,9 @@ through OAuth 2.1 or by sending `Authorization: Bearer pk_user_*`.
 |------|---------|--------|-------|
 | `playaos_get_packing_template` | No | Multi-item list | Curated base only. Optional `shelter` filters universal vs shelter-specific items. |
 | `playaos_my_packing_list` | No | None | Account-scoped list as JSON for the model. Returns slugs, status, optional `containerId`/`containerName`, hidden-filtered rows, `year`, and `total`. |
-| `playaos_camp_packing_list` | No | None | Same composition with an explicit camp layer (`orgSlug` + membership via `withOrgAccount`). Wrong-camp calls are refused. |
+| `playaos_camp_packing_list` | No | None | Same composition with an explicit camp layer (`orgSlug` + membership via `withOrgAccount`). Wrong-camp calls are refused. Takes `eventId` or `year` (ADR-132): `eventId` selects its event's year, and a `year` is read directly even when several events share it (packing is year-keyed). With neither it uses the camp's configured active year, and fails rather than using the calendar year. |
 | `playaos_list_containers` | No | None | Bags/totes with item counts; `description` maps from notes. Size is freeform. |
-| `playaos_camp_bins` | No | None | Same bags/totes as containers, gated on camp membership (`orgSlug`). Waffles pack_bins parity. |
+| `playaos_camp_bins` | No | None | Same bags/totes as containers, gated on camp membership (`orgSlug`). Waffles pack_bins parity. Same `eventId` / `year` rule as the camp packing list. |
 | `playaos_list_packed_items` | No | None | Filter by placement: `packed` / `unpacked` / optional `containerId`. |
 | `playaos_show_packing_item` | No | Single item | Opens one slug as an interactive card. Use after reading slugs from `playaos_my_packing_list`. |
 | `playaos_add_packing_item` | Yes | Single item | Creates a personal item and returns its card. Standalone personal slugs are `me:<uuid>`. |

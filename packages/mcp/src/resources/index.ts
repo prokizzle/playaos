@@ -22,9 +22,11 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import {
   aggregateDuesByStatus,
+  aggregateEventDuesByStatus,
   countApplicationsByStatusAndYear,
   countProfilesByRoleAndStatus,
   getOrgConfig,
+  listEvents,
 } from "@playa-os/db";
 
 import { withScope } from "../auth.js";
@@ -96,6 +98,42 @@ function formatCents(cents: number): string {
   const sign = cents < 0 ? "-" : "";
   const abs = Math.abs(cents);
   return `${sign}$${(abs / 100).toFixed(2)}`;
+}
+
+/**
+ * Per-event dues sections (ADR-132): one heading per org event, with its participant rows by
+ * payment status and outstanding balance. Events with no participant rows still get a heading,
+ * so an agent sees every eventId it can pass to `playaos_list_dues`.
+ */
+function renderEventDues(
+  rows: ReadonlyArray<{ eventId: string; paymentStatus: string; count: number; totalBalance: string }>,
+  orgEvents: ReadonlyArray<{ id: string; name: string; startDate: string | null }>,
+): string[] {
+  if (orgEvents.length === 0) return [];
+  const rowsByEvent = new Map<string, Array<(typeof rows)[number]>>();
+  for (const row of rows) {
+    const eventRows = rowsByEvent.get(row.eventId);
+    if (eventRows) eventRows.push(row);
+    else rowsByEvent.set(row.eventId, [row]);
+  }
+  const lines = [`## By event`, ``];
+  for (const event of orgEvents) {
+    const eventRows = rowsByEvent.get(event.id) ?? [];
+    const totalCents = eventRows.reduce((sum, row) => sum + decimalToCents(row.totalBalance), 0);
+    const byStatus = new Map(eventRows.map((row) => [row.paymentStatus, row.count]));
+    lines.push(
+      `### ${event.name}`,
+      ``,
+      `- **Event ID:** \`${event.id}\``,
+      `- **Starts:** ${event.startDate ?? "_(undated)_"}`,
+      `- **Participants:** ${eventRows.reduce((sum, row) => sum + row.count, 0)}`,
+      `- **Outstanding balance:** ${formatCents(totalCents)}`,
+      ``,
+      renderCounts(byStatus),
+      ``,
+    );
+  }
+  return lines;
 }
 
 export function registerResources(server: McpServer): void {
@@ -218,13 +256,17 @@ export function registerResources(server: McpServer): void {
     {
       title: "Dues overview",
       description:
-        "Aggregate dues status across all members and years: counts by payment status and total outstanding balance. For per-user/per-year detail, call the `playaos_list_dues` tool.",
+        "Aggregate dues status: the annual ledger across all members and years (counts by payment status and total outstanding balance), then the same breakdown per event. For one event's per-user detail, call the `playaos_list_dues` tool with eventId.",
       mimeType: "text/markdown",
     },
     async (uri) =>
       safeResource(() =>
         withScope("dues:read", async (ctx) => {
-          const rows = await aggregateDuesByStatus(ctx.orgId);
+          const [rows, eventRows, orgEvents] = await Promise.all([
+            aggregateDuesByStatus(ctx.orgId),
+            aggregateEventDuesByStatus(ctx.orgId),
+            listEvents(ctx.orgId),
+          ]);
           const totalCount = rows.reduce((sum, r) => sum + r.count, 0);
           // Sum in integer cents to avoid float precision drift on money totals
           const totalCents = rows.reduce((sum, r) => sum + decimalToCents(r.totalBalance), 0);
@@ -241,7 +283,8 @@ export function registerResources(server: McpServer): void {
             `## By payment status`,
             renderCounts(byStatus),
             ``,
-            `_For per-user dues detail, call the \`playaos_list_dues\` tool._`,
+            ...renderEventDues(eventRows, orgEvents),
+            `_For per-user dues detail, call the \`playaos_list_dues\` tool (pass \`eventId\` for one event)._`,
           ];
           return markdownResource(uri.toString(), lines.join("\n"));
         }),

@@ -141,6 +141,18 @@ describe("listShifts", () => {
     expect(query.sql).not.toContain('"shifts"."year"');
   });
 
+  it("annualOnly limits a year read to the year-scoped rows and is ignored on the event path", async () => {
+    await listShifts("org-1", { year: 2019, annualOnly: true });
+    await listShifts("org-1", { eventId: "event-1", annualOnly: true });
+    const annual = new PgDialect().sqlToQuery(mockShiftsFindMany.mock.calls[0][0].where);
+    expect(annual.sql).toContain('"shifts"."year" =');
+    expect(annual.sql).toContain('"shifts"."event_id" is null');
+    expect(annual.params).toEqual(["org-1", 2019]);
+    const event = new PgDialect().sqlToQuery(mockShiftsFindMany.mock.calls[1][0].where);
+    expect(event.sql).not.toContain("is null");
+    expect(event.params).toEqual(["org-1", "event-1"]);
+  });
+
   it("applies a caller's null-capacity policy and active-only count inside the paginated SQL filter", async () => {
     await listShifts("org-1", { openOnly: true, nullCapacityDefault: 6, limit: 3, offset: 20 });
     const call = mockShiftsFindMany.mock.calls[0][0];

@@ -10,7 +10,15 @@
  * It decides scope only. Member participation and lifecycle access stay with the caller.
  */
 
-import { eventMatchesYear, getEventById, resolveYearOnlyEvent, type YearEventCandidate } from "@playa-os/db";
+import {
+  dbAdmin,
+  eventMatchesYear,
+  getEventById,
+  legacyCampYearDetails,
+  resolveYearOnlyEvent,
+  type YearEventCandidate,
+} from "@playa-os/db";
+import { and, eq } from "drizzle-orm";
 
 export interface EventScopeRequest {
   orgId: string;
@@ -63,4 +71,21 @@ export async function resolveEventScope(request: EventScopeRequest): Promise<Eve
     case "ambiguous":
       return { status: "event_required", year, candidates: resolution.candidates };
   }
+}
+
+/**
+ * The camp year an org event belongs to, by the same rule `eventMatchesYear` applies: its legacy
+ * camp-year provenance (`legacy_camp_year_details.source_year`) first, else its start year. Null
+ * for an undated event with no legacy mapping. Callers pass an event they already resolved for
+ * `orgId`; the lookup is still org-scoped.
+ */
+export async function getEventCampYear(
+  orgId: string,
+  event: { id: string; startDate: string | null },
+): Promise<number | null> {
+  const legacy = await dbAdmin.query.legacyCampYearDetails.findFirst({
+    where: and(eq(legacyCampYearDetails.orgId, orgId), eq(legacyCampYearDetails.eventId, event.id)),
+    columns: { sourceYear: true },
+  });
+  return legacy?.sourceYear ?? (event.startDate ? Number(event.startDate.slice(0, 4)) : null);
 }

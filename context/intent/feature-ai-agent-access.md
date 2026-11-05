@@ -14,6 +14,10 @@ Packing tools let the assistant read the composed list and set item status, incl
 For a specific camp, assistants can read the camp-composed packing list and packing bins after
 the member picks a camp (`orgSlug` from `playaos_my_camps`).
 
+When a camp runs more than one event in a year, assistants name the event they mean. A camp year
+still works when it has a single event; when it has several, the assistant is told which events
+exist and asked to choose one.
+
 Official Burning Man camp, art and event discovery remains available to assistants, with explicit data age and source failures. Semantic similarity recommendations are retired.
 
 Assistants can explore all four official Burning Man resource types, retrieve individual records, and page through filtered results without losing access to their camp directory or marketplace.
@@ -37,6 +41,7 @@ for a member must not become a way to read the whole camp.
 - [ ] An assistant can CRUD packing containers and place/unpack items by list slug
 - [x] An assistant can read a camp-composed packing list and packing bins for a camp the person belongs to; a wrong camp is refused (PLA-1209)
 - [x] A brief database pool rejection does not read as a failed authorization (PLAYA-OS-15)
+- [x] An assistant can name one event when a camp runs several in a year; a year that matches several events is refused with the candidate events rather than mixed or guessed, and no tool picks an event from today's date (playa-0i3qp.11.3.13, ADR-132)
 
 - [x] Assistant onboarding distinguishes personal account access from camp integrations and provides consistent hosted-connector instructions and freshly generated personal-key prompts (PLA-1323).
 
@@ -50,6 +55,7 @@ for a member must not become a way to read the whole camp.
 - [Project Intent](project-intent.md)
 - [Decision: Complete Burning Man API coverage](../decisions/045-burning-man-api-coverage.md)
 - [Decision: MCP and Agent Access](../decisions/011-mcp-agent-access.md)
+- [Decision: Event scope on published contracts](../decisions/067-event-scope-on-published-contracts.md)
 - [Decision: Packing status includes camp_has](../decisions/016-packing-status-camp-has.md)
 - [Decision: Packing item placements](../decisions/017-packing-item-placements.md)
 - [Decision: Build camp-scoped MCP packing and bins](../decisions/034-camp-scoped-mcp-packing-and-bins.md)
@@ -63,5 +69,5 @@ for a member must not become a way to read the whole camp.
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
-- **Updated**: 2026-09-25 (PLAYA-OS-15 — pool-rejection resilience on the assistant auth path); 2026-09-16 (PLA-1209 camp-scoped MCP packing list + bins); 2026-08-11 (packing containers + placement via MCP/API — ADR-074)
+- **Updated**: 2026-11-05 (playa-0i3qp.11.3.13 — event-aware MCP tools); 2026-09-25 (PLAYA-OS-15 — pool-rejection resilience on the assistant auth path); 2026-09-16 (PLA-1209 camp-scoped MCP packing list + bins); 2026-08-11 (packing containers + placement via MCP/API — ADR-074)
 - **Status**: Active (already implemented)

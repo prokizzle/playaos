@@ -7,6 +7,7 @@
 ## Related
 
 - [Public API and embeds intent](../intent/feature-public-api-and-embeds.md)
+- [AI agent access intent](../intent/feature-ai-agent-access.md)
 - [Canonical event operations](065-canonical-event-operations.md)
 - [Event-scoped dues selection](066-event-scoped-dues-selection.md)
 - [API paradigm](010-api-paradigm.md)
@@ -17,3 +18,4 @@
 - **Created**: 2026-11-03 (Phase: Decision)
 - **Status**: Accepted. The shared resolver, error and schema helpers are implemented (`playa-0i3qp.11.3.1`); routes, clients, embed and MCP adopt it in `playa-0i3qp.11.3.2`–`.11.3.13`.
 - **Updated**: 2026-11-04. Production cutover (`playa-0i3qp.19`): fallback retirement criterion 1 is met for `wafflecamp` and `brc-pickleball-club`; `demo-camp-ember` (no `camp_years`) is the exception. See ADR-132 "Production cutover 2026-11-04".
+- **Updated**: 2026-11-05. MCP tools adopt the rule (`playa-0i3qp.11.3.13`): org-key dues, applications, shifts, documents and shelters tools and the camp packing tools take `eventId`, and return `EVENT_REQUIRED` / `NOT_FOUND` / `VALIDATION` in the `/api/v1` error envelope.

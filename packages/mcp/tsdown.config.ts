@@ -1,5 +1,11 @@
 import { defineConfig } from "tsdown";
 
+/** portal-data modules the MCP tools need on every install, bundled despite the rule below. */
+const PORTAL_DATA_BUNDLED = ["org/event-scope", "queries/active-year", "payments/event-dues-status"]
+  // Escaped so each entry matches as a literal module path inside the regexes below.
+  .map((path) => path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+  .join("|");
+
 const shared = {
   format: ["esm"] as const,
   // Every package here is `type: module`, so leaving extensions unfixed yields
@@ -14,11 +20,15 @@ const shared = {
   // queue client, and Resend, which balloon the bundle ~4x. The only consumer of
   // those tools is `services/api`, which already lists `@playa-os/portal-data` in
   // `transpilePackages` and resolves it directly — so we keep it external here.
+  // The leaf modules in PORTAL_DATA_BUNDLED are the exception to the exception: the
+  // event-scope resolver, active camp year and event dues status (ADR-132) back
+  // playaos_get_org and every event-scoped read/write tool, so the npm stdio CLI must
+  // carry them. They import only @playa-os/db and drizzle-orm, already bundled.
   deps: {
-    neverBundle: [/^@playa-os\/portal-data(\/|$)/],
-    // Bundle everything EXCEPT @playa-os/portal-data — the negative lookahead lets
-    // the neverBundle rule above win for it, where a bare /.*/ would override it.
-    alwaysBundle: [/^(?!@playa-os\/portal-data(\/|$)).*/],
+    neverBundle: [new RegExp(`^@playa-os/portal-data(?!/(?:${PORTAL_DATA_BUNDLED})$)(/|$)`)],
+    // Bundle everything else — the negative lookahead lets the neverBundle rule above
+    // win for the external portal-data modules, where a bare /.*/ would override it.
+    alwaysBundle: [new RegExp(`^(?!@playa-os/portal-data(?!/(?:${PORTAL_DATA_BUNDLED})$)(/|$)).*`)],
     // Declarations must REFERENCE the MCP SDK rather than inline it. Consumers pass a
     // server built from their own @modelcontextprotocol/server, so an inlined structural
     // copy is a different nominal type and every registerX(server) call stops type-checking

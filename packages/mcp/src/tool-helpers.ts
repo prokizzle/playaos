@@ -6,6 +6,7 @@
 
 import { isSafeErrorMessage } from "./error-sanitizer";
 import { type ToolResult, toolError, toolSuccess } from "./tool-results";
+import { EventScopeError } from "./tools/event-scope";
 
 export { toolError, toolSuccess } from "./tool-results";
 
@@ -54,8 +55,19 @@ export async function safeHandler(handler: () => Promise<unknown>): Promise<Tool
     const result = await handler();
     return toolSuccess(result);
   } catch (err) {
-    return toolError(sanitizeError(err));
+    return toolError(toolErrorText(err));
   }
+}
+
+/**
+ * Error text for a failed tool call. An event-scope failure (ADR-132) is returned as the same
+ * `{ error, code, details }` JSON envelope `/api/v1` sends, so an agent can read the code
+ * (`EVENT_REQUIRED`, `NOT_FOUND`, `VALIDATION`) and retry with a listed `eventId`. Its message
+ * and details hold only the caller's own org's event names and ids, never DB internals.
+ */
+function toolErrorText(err: unknown): string {
+  if (err instanceof EventScopeError) return JSON.stringify(err.toJSON(), null, 2);
+  return sanitizeError(err);
 }
 
 /**
@@ -77,7 +89,7 @@ export async function safeWidgetHandler(
       _meta: meta,
     };
   } catch (err) {
-    return toolError(sanitizeError(err));
+    return toolError(toolErrorText(err));
   }
 }
 

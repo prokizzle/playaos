@@ -28,6 +28,16 @@ import { z } from "zod";
 import { safeHandler } from "../tool-helpers.js";
 import { type ToolResult, toolError } from "../tool-results.js";
 import { READS } from "./annotations.js";
+import {
+  describeScope,
+  type EventScopeParams,
+  eventScopeInput,
+  memberEventVisibility,
+  resolveOptionalToolEventScope,
+  resolveYearKeyedToolScope,
+  scopeQueryFilter,
+  yearKeyedScopeInput,
+} from "./event-scope.js";
 import { type OrgAccount, withOrgAccount } from "./org-account.js";
 import { requiredAccountToolMeta } from "./security.js";
 
@@ -39,12 +49,13 @@ const NOT_AUTHORIZED_SHIFTS = "Your role in this camp isn't allowed to read shif
 /** Bound each list payload so a large camp can't blow up the response (matches the `/api/v1` max page size). */
 const LIST_LIMIT = 100;
 
-/** Resolve the camp's active year (portal packing parity); falls back to calendar year. */
-async function resolveCampPackingYear(orgId: string, explicit?: number): Promise<number> {
-  if (explicit !== undefined) return explicit;
-  // Lazy import: keeps `@playa-os/portal-data` off the module-load path (same as camp-write).
-  const { getActiveCampYear } = await import("@playa-os/portal-data/queries/active-year");
-  return getActiveCampYear(orgId);
+/**
+ * Resolve the year a camp packing read covers (ADR-132). Packing rows are year-keyed, so an event
+ * selects its year and a year is read directly, even when several events share it. With neither
+ * param it uses the camp's configured active year (portal packing parity), never the calendar year.
+ */
+async function resolveCampPackingScope(account: OrgAccount, params: EventScopeParams) {
+  return resolveYearKeyedToolScope(account.orgId, params, memberEventVisibility(account.role));
 }
 
 type ProfileRow = Awaited<ReturnType<typeof listProfiles>>[number];
@@ -71,6 +82,7 @@ function shapeShift(s: ShiftRow) {
     id: s.id,
     shiftDate: s.shiftDate,
     year: s.year,
+    eventId: s.eventId,
     startTime: s.startTime,
     endTime: s.endTime,
     maxSlots: s.maxSlots,
@@ -109,16 +121,27 @@ export function registerCampReadTools(server: McpServer): void {
       title: "List camp shifts",
       annotations: READS,
       description:
-        "List the shift schedule of a camp you belong to, with each shift's type and how many people have signed up. Requires your account (a pk_user_* API key or an OAuth connector) and membership in that camp. Returns up to 100 shifts.",
-      inputSchema: { orgSlug: z.string().trim().min(1).describe(ORG_SLUG_DESCRIPTION) },
+        "List the shift schedule of a camp you belong to, with each shift's type, its eventId, and how many people " +
+        "have signed up. Pass eventId for one event's shifts, or year for the legacy camp year (rejected with " +
+        "EVENT_REQUIRED when the year has several events; a year with no event returns only its year-scoped " +
+        "shifts). With neither, lists the whole schedule. Requires your account (a pk_user_* API key or an OAuth " +
+        "connector) and membership in that camp. Returns up to 100 shifts.",
+      inputSchema: { orgSlug: z.string().trim().min(1).describe(ORG_SLUG_DESCRIPTION), ...eventScopeInput },
       _meta: requiredAccountToolMeta(),
     },
     (args, extra) =>
       withOrgAccount(extra, args.orgSlug, (account: OrgAccount): Promise<ToolResult> => {
         if (!account.ability.can("read", "Shift")) return Promise.resolve(toolError(NOT_AUTHORIZED_SHIFTS));
         return safeHandler(async () => {
-          const shifts = await listShifts(account.orgId, { limit: LIST_LIMIT });
-          return { shifts: shifts.map(shapeShift) };
+          const scope = await resolveOptionalToolEventScope(
+            account.orgId,
+            { year: args.year, eventId: args.eventId },
+            memberEventVisibility(account.role),
+          );
+          const shifts = await listShifts(account.orgId, { ...scopeQueryFilter(scope), limit: LIST_LIMIT });
+          return scope
+            ? { scope: describeScope(scope), shifts: shifts.map(shapeShift) }
+            : { shifts: shifts.map(shapeShift) };
         });
       }),
   );
@@ -136,10 +159,11 @@ export function registerCampReadTools(server: McpServer): void {
         "Your packing list for a camp you belong to: curated base + joined sources + your items + that camp's " +
         "added/hidden/override layer, with your have/need/packed/camp_has status and container placement on each. " +
         "Pass `orgSlug` from playaos_my_camps — a wrong camp is refused. Unlike playaos_my_packing_list this " +
-        "includes camp-added rows. Requires personal account (pk_user_* or OAuth).",
+        "includes camp-added rows. Pass eventId or year to pick the camp year; with neither it uses the camp's " +
+        "active camp year. Requires personal account (pk_user_* or OAuth).",
       inputSchema: {
         orgSlug: z.string().trim().min(1).describe(ORG_SLUG_DESCRIPTION),
-        year: z.number().int().optional(),
+        ...yearKeyedScopeInput,
         shelter: z.enum(SHELTER_TYPES).optional(),
       },
       _meta: requiredAccountToolMeta(),
@@ -150,14 +174,15 @@ export function registerCampReadTools(server: McpServer): void {
         args.orgSlug,
         (account: OrgAccount): Promise<ToolResult> =>
           safeHandler(async () => {
-            const year = await resolveCampPackingYear(account.orgId, args.year);
+            const scope = await resolveCampPackingScope(account, { year: args.year, eventId: args.eventId });
+            const { year } = scope;
             const items = await getResolvedPackingList({
               supabaseUserId: account.supabaseUserId,
               orgId: account.orgId,
               year,
               shelter: args.shelter ?? null,
             });
-            return { orgSlug: account.orgSlug, items, year, total: items.length };
+            return { orgSlug: account.orgSlug, scope: describeScope(scope), items, year, total: items.length };
           }),
       ),
   );
@@ -174,10 +199,12 @@ export function registerCampReadTools(server: McpServer): void {
       description:
         "List the packing bins (bags/totes/boxes) you use when packing for a camp you belong to, with how many " +
         "items are placed in each for the year. Bins are account-owned; `orgSlug` confirms membership (wrong-camp " +
-        "calls are refused). Size and description are freeform. Requires personal account (pk_user_* or OAuth).",
+        "calls are refused). Size and description are freeform. Pass eventId or year to pick the camp year; with " +
+        "neither it uses the camp's active camp year. " +
+        "Requires personal account (pk_user_* or OAuth).",
       inputSchema: {
         orgSlug: z.string().trim().min(1).describe(ORG_SLUG_DESCRIPTION),
-        year: z.number().int().optional(),
+        ...yearKeyedScopeInput,
       },
       _meta: requiredAccountToolMeta(),
     },
@@ -187,10 +214,12 @@ export function registerCampReadTools(server: McpServer): void {
         args.orgSlug,
         (account: OrgAccount): Promise<ToolResult> =>
           safeHandler(async () => {
-            const year = await resolveCampPackingYear(account.orgId, args.year);
+            const scope = await resolveCampPackingScope(account, { year: args.year, eventId: args.eventId });
+            const { year } = scope;
             const rows = await listContainersWithCounts(account.supabaseUserId, year);
             return {
               orgSlug: account.orgSlug,
+              scope: describeScope(scope),
               year,
               bins: rows.map((row) => ({
                 id: row.id,

@@ -5,6 +5,8 @@ const SAFE_ERROR_NAMES = new Set([
   "NotImplementedError",
   "ZodError",
   "BurningManApiError",
+  // Event-scope outcomes (ADR-132): the message names only the caller's own event or year.
+  "EventScopeError",
 ]);
 
 const SAFE_MESSAGE_PREFIXES = [

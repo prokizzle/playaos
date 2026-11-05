@@ -9,6 +9,7 @@ import {
   duesSummary,
   eventDuesSummary,
   eventMemberDuesStatus,
+  eventUserPaymentStatus,
   feeAssignments,
   memberDuesStatus,
   payments,
@@ -204,6 +205,12 @@ export async function getUserPaymentStatus(orgId: string, userId?: string, year?
 type DuesPaymentFilters = {
   userId?: string;
   year?: number;
+  /**
+   * Opt-in filter for the year-scoped rows only (`event_id IS NULL`), the ADR-132 annual path.
+   * Without it a year filter also matches event rows that carry that year. Event rows are read
+   * with `listEventDuesPayments`, not here.
+   */
+  annualOnly?: boolean;
 };
 
 /**
@@ -217,6 +224,7 @@ export async function listDuesPayments(orgId: string, filters: DuesPaymentFilter
 
   if (filters.userId !== undefined) conditions.push(eq(duesPayments.userId, filters.userId));
   if (filters.year !== undefined) conditions.push(eq(duesPayments.year, filters.year));
+  if (filters.annualOnly) conditions.push(isNull(duesPayments.eventId));
 
   return dbAdmin.query.duesPayments.findMany({
     where: and(...conditions),
@@ -313,6 +321,27 @@ export async function aggregateDuesByStatus(
     .from(userPaymentStatus)
     .where(eq(userPaymentStatus.orgId, orgId))
     .groupBy(userPaymentStatus.paymentStatus);
+}
+
+/**
+ * Event counterpart of `aggregateDuesByStatus`: per-participant dues rows from the
+ * `event_user_payment_status` view grouped by event and payment status, org-scoped. Used by the
+ * MCP `playaos://dues` resource for its per-event breakdown. Balances are summed in Postgres and
+ * returned as decimal strings.
+ */
+export async function aggregateEventDuesByStatus(
+  orgId: string,
+): Promise<Array<{ eventId: string; paymentStatus: string; count: number; totalBalance: string }>> {
+  return dbAdmin
+    .select({
+      eventId: eventUserPaymentStatus.eventId,
+      paymentStatus: eventUserPaymentStatus.paymentStatus,
+      count: sql<number>`count(*)::int`,
+      totalBalance: sql<string>`coalesce(sum(${eventUserPaymentStatus.balance}), 0)::text`,
+    })
+    .from(eventUserPaymentStatus)
+    .where(eq(eventUserPaymentStatus.orgId, orgId))
+    .groupBy(eventUserPaymentStatus.eventId, eventUserPaymentStatus.paymentStatus);
 }
 
 /**
