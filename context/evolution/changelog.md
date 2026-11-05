@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-04 — Production event cutover recorded (playa-0i3qp.19)
+
+- ADR-132 records the 2026-11-04 production cutover: every `camp_years` row maps to one event, `event_participations` equals `member_camp_years` (227), and all 204 dues lines are on the 2026 event with totals matching the source. Fallback retirement criterion 1 is met for `wafflecamp` and `brc-pickleball-club`; `demo-camp-ember` (no `camp_years`; 1 application, 5 shifts) is the exception.
+
 ## 2026-11-04 — Dues and payment reads take an event (playa-0i3qp.11.3.15)
 
 - `GET /api/v1/dues`, `GET /admin/payments/summary`, `GET /admin/payments/export` (Monarch CSV), `GET /admin/payments/page` and `GET /members/me/payment-overview` accept `eventId` or `year` under ADR-132. An unknown or foreign event returns 404, and a year that matches several events returns 409 `EVENT_REQUIRED` with the candidates. A year with no event keeps the annual read.
