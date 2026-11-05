@@ -11,6 +11,8 @@ interface PaymentConfirmationProps {
   amount: number;
   isFullyPaid: boolean;
   portalUrl: string;
+  /** Display name of the event the payment is for (e.g. "Regional Burn"). Taken from the event row — never derived from the clock. */
+  eventName: string;
   /** CMS content — omit or pass null to use hardcoded copy */
   content?: EmailTemplateContent | null;
   baseContent?: EmailBaseContent | null;
@@ -51,6 +53,7 @@ export function PaymentConfirmationEmail({
   amount,
   isFullyPaid,
   portalUrl,
+  eventName,
   content,
   baseContent,
   classifiedsUrl,
@@ -59,7 +62,7 @@ export function PaymentConfirmationEmail({
     style: "currency",
     currency: "USD",
   });
-  const vars = { firstName, amount: formattedAmount, portalUrl };
+  const vars = { firstName, amount: formattedAmount, portalUrl, eventName };
   const c = content ?? (isFullyPaid ? getFullDefaults() : getPartialDefaults());
 
   if (content) {
@@ -95,7 +98,7 @@ export function PaymentConfirmationEmail({
         <>
           <Text style={styles.paragraph}>
             Your payment of {formattedAmount} has been received and you are now{" "}
-            <strong>officially on the roster</strong> for Burning Man {new Date().getFullYear()}! Welcome to the family.
+            <strong>officially on the roster</strong> for {eventName}! Welcome to the family.
           </Text>
 
           <Text style={styles.paragraph}>

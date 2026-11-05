@@ -142,6 +142,7 @@ export const TEMPLATE_VARIABLE_MAP: Partial<Record<EmailType, VariableDefinition
     { key: "amount", type: "string", description: "Payment amount (pre-formatted)", formatting: "currency" },
     { key: "isFullyPaid", type: "boolean", description: "True if dues are fully paid" },
     { key: "portalUrl", type: "string", description: "URL to member portal" },
+    { key: "eventName", type: "string", description: "Name of the event the payment is for" },
   ],
 
   payment_reminder: [
@@ -208,6 +209,7 @@ export const TEMPLATE_VARIABLE_MAP: Partial<Record<EmailType, VariableDefinition
     { key: "profileUrl", type: "string", description: "URL to profile page" },
     { key: "missingArrival", type: "boolean", description: "True if arrival date is missing/unsure" },
     { key: "missingDeparture", type: "boolean", description: "True if departure date is missing/unsure" },
+    { key: "eventName", type: "string", description: "Name of the event the travel dates are for" },
   ],
 };
 
