@@ -45,6 +45,21 @@ The `missing` -> annual path is a compatibility bridge. Remove it, making a year
 2. A dual-read check over the published year-scoped operations returns the same results through the annual path and through the mapped event for every mapped year.
 3. Year-only calls appear in API logs only for annual-only surfaces, or a deprecation window announced in the release notes has passed.
 
+### Production cutover 2026-11-04
+
+The canonical event backfill (Beads `playa-0i3qp.19`) ran in production on 2026-11-04. Retirement criterion 1 is met for `wafflecamp` and `brc-pickleball-club`. The exception is `demo-camp-ember`, which has no `camp_years`.
+
+- Every production `camp_years` row maps to exactly 1 event. `wafflecamp` 2022–2025 are archived and 2026 is published; `brc-pickleball-club` 2026 is published. Both 2026 events run 2026-08-30 to 2026-09-07 in America/Los_Angeles, taken from each organization's `important_dates`.
+- `event_participations` equals `member_camp_years`: 227 rows. No organization-year is ambiguous.
+- Dues: all 204 lines, donations included, are attributed to the 2026 event. Totals are 146,304.84 for `wafflecamp` and 11,677.55 for `brc-pickleball-club`, matching the source.
+- The event and annual 2026 member dues views agree on paid, donation and base-dues counts. This is the dual-read evidence for criterion 2 on the dues views. Criterion 3 (year-only calls in API logs, or a deprecation window) is not assessed here.
+- Source corrections made during the cutover:
+  - Added the finalized `wafflecamp` years 2022–2024.
+  - Cleared one inverted arrival/departure pair.
+  - Linked `wafflecamp` 2026's Gate Opens and Exodus dates and its 5 prep meetings to the 2026 event.
+  - Cleared one dangling `shelter_assignments.invited_by`.
+- Still unresolved: `demo-camp-ember` only (1 application, 5 shifts). That organization has no `camp_years`, so there is no event to attribute them to.
+
 ## Rationale
 
 Counting start dates as well as the legacy mapping is what makes ambiguity detectable for new events. A regional event created after the backfill has no provenance row; with the mapping alone, its year would still resolve to the old main event and its data would be invisible to year-only clients without any signal.
