@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-05 — Payment confirmation and travel-date nudge name the event (playa-0i3qp.11.4.14)
+
+- `PaymentConfirmationEmail` and `TravelDateNudgeEmail` (`@playa-os/portal-data` email templates) take a required `eventName` and render it. The hardcoded "Burning Man {current year}" copy is gone, so regionals, non-Burning-Man camps and sends across a year boundary no longer get the wrong event. CMS content for both can use `{{eventName}}`, and `TEMPLATE_VARIABLE_MAP` lists it.
+- Neither template has a production sender today (only email previews and the Resend template sync), so previews pass a neutral sample event name. A future sender must pass the event row's name.
+- A guard test fails on `getFullYear()` or a bare `new Date()` in any `packages/portal-data/src/email/templates/*.tsx`. The `apps/wafflecamp` copies are out of scope (ADR-103).
+- Not changed: the shared default email footer (`getEmailBaseDefaults`) still reads "{camp} • Burning Man".
+
 ## 2026-11-04 — Production event cutover recorded (playa-0i3qp.19)
 
 - ADR-132 records the 2026-11-04 production cutover: every `camp_years` row maps to one event, `event_participations` equals `member_camp_years` (227), and all 204 dues lines are on the 2026 event with totals matching the source. Fallback retirement criterion 1 is met for `wafflecamp` and `brc-pickleball-club`; `demo-camp-ember` (no `camp_years`; 1 application, 5 shifts) is the exception.

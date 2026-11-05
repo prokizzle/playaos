@@ -10,6 +10,8 @@ interface TravelDateNudgeProps {
   profileUrl: string;
   missingArrival: boolean;
   missingDeparture: boolean;
+  /** Display name of the event the dates are for. Taken from the event row — never derived from the clock. */
+  eventName: string;
   /** CMS content — omit or pass null to use hardcoded copy */
   content?: EmailTemplateContent | null;
   baseContent?: EmailBaseContent | null;
@@ -20,12 +22,13 @@ export function TravelDateNudgeEmail({
   profileUrl,
   missingArrival,
   missingDeparture,
+  eventName,
   content,
   baseContent,
 }: TravelDateNudgeProps) {
   const both = missingArrival && missingDeparture;
   const dateLabel = both ? "arrival and departure dates" : missingArrival ? "arrival date" : "departure date";
-  const vars = { firstName, profileUrl, dateLabel, both: both ? "true" : "false" };
+  const vars = { firstName, profileUrl, dateLabel, eventName, both: both ? "true" : "false" };
 
   if (content) {
     return (
@@ -51,10 +54,7 @@ export function TravelDateNudgeEmail({
   }
 
   return (
-    <BaseTemplate
-      preview={`Please confirm your ${dateLabel} for Burning Man ${new Date().getFullYear()}`}
-      baseContent={baseContent}
-    >
+    <BaseTemplate preview={`Please confirm your ${dateLabel} for ${eventName}`} baseContent={baseContent}>
       <Text style={styles.heading}>Travel Dates Needed</Text>
 
       <Text style={styles.paragraph}>Hi {firstName},</Text>
