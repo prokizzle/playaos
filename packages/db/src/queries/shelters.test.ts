@@ -39,6 +39,7 @@ import {
   getShelterOccupancy,
   getShelterTypeDistribution,
   listAdminShelters,
+  listEventShelters,
   listShelterAssignments,
   listShelters,
 } from "./shelters";
@@ -70,6 +71,16 @@ describe("shelters queries", () => {
     mockSheltersFindMany.mockResolvedValue([]);
     await listShelters("org-1", { ownerId: "o1", shelterType: "tent", year: 2026 });
     expect(mockSheltersFindMany).toHaveBeenCalledOnce();
+  });
+
+  it("listEventShelters scopes to the org and one event, not the annual rows", async () => {
+    mockSheltersFindMany.mockResolvedValue([{ id: "s1", eventId: "event-1", year: null }]);
+    const rows = await listEventShelters("org-1", "event-1", { ownerId: "o1" });
+    expect(rows).toEqual([{ id: "s1", eventId: "event-1", year: null }]);
+    const { sql, params } = new PgDialect().sqlToQuery(mockSheltersFindMany.mock.calls[0]?.[0].where);
+    expect(sql).toContain('"shelters"."event_id" =');
+    expect(sql).not.toContain('"shelters"."event_id" is null');
+    expect(params).toEqual(["org-1", "event-1", "o1"]);
   });
 
   it("listShelters works with no filters or single filter fields", async () => {

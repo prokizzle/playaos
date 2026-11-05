@@ -1,14 +1,61 @@
 import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, expect, it, vi } from "vitest";
 
-const { findMany, findFirst } = vi.hoisted(() => ({ findMany: vi.fn(), findFirst: vi.fn() }));
-vi.mock("../client", () => ({ dbAdmin: { query: { documents: { findMany, findFirst } } } }));
+const { findMany, findFirst, insertValues } = vi.hoisted(() => ({
+  findMany: vi.fn(),
+  findFirst: vi.fn(),
+  insertValues: vi.fn(),
+}));
+vi.mock("../client", () => ({
+  dbAdmin: {
+    query: { documents: { findMany, findFirst } },
+    insert: () => ({
+      values: (values: Record<string, unknown>) => {
+        insertValues(values);
+        return { returning: async () => [{ id: "doc-1", ...values }] };
+      },
+    }),
+  },
+}));
 
-import { getPublishedDocumentById, listPublishedDocuments } from "./documents";
+import { createDocument, getPublishedDocumentById, listDocuments, listPublishedDocuments } from "./documents";
 
 beforeEach(() => {
   findMany.mockReset().mockResolvedValue([]);
   findFirst.mockReset().mockResolvedValue(undefined);
+  insertValues.mockReset();
+});
+
+it("listDocuments filters by event identity in place of the legacy year", async () => {
+  await listDocuments("org-1", { eventId: "event-1", year: 2026 });
+  await listDocuments("org-1", { year: 2026 });
+  const eventQuery = new PgDialect().sqlToQuery(findMany.mock.calls[0][0].where);
+  expect(eventQuery.sql).toContain('"documents"."event_id" =');
+  expect(eventQuery.sql).not.toContain('"documents"."year" =');
+  expect(eventQuery.params).toEqual(["org-1", "event-1"]);
+  const yearQuery = new PgDialect().sqlToQuery(findMany.mock.calls[1][0].where);
+  expect(yearQuery.sql).toContain('"documents"."year" =');
+  expect(yearQuery.params).toEqual(["org-1", 2026]);
+});
+
+it("listDocuments annualOnly keeps only the year-scoped rows and is ignored on the event path", async () => {
+  await listDocuments("org-1", { year: 2019, annualOnly: true });
+  await listDocuments("org-1", { eventId: "event-1", annualOnly: true });
+  const annual = new PgDialect().sqlToQuery(findMany.mock.calls[0][0].where);
+  expect(annual.sql).toContain('"documents"."year" =');
+  expect(annual.sql).toContain('"documents"."event_id" is null');
+  expect(annual.params).toEqual(["org-1", 2019]);
+  const event = new PgDialect().sqlToQuery(findMany.mock.calls[1][0].where);
+  expect(event.sql).not.toContain("is null");
+  expect(event.params).toEqual(["org-1", "event-1"]);
+});
+
+it("createDocument writes the event id, and null when none is given", async () => {
+  const base = { orgId: "org-1", name: "Waiver", documentType: "waiver", year: 2026 };
+  await createDocument({ ...base, eventId: "event-1" });
+  await createDocument(base);
+  expect(insertValues.mock.calls[0][0]).toMatchObject({ eventId: "event-1", year: 2026 });
+  expect(insertValues.mock.calls[1][0]).toMatchObject({ eventId: null, year: 2026 });
 });
 
 it("member API list and detail require both active status and publication in the acting camp", async () => {

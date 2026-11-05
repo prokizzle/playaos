@@ -4,11 +4,13 @@ const db = vi.hoisted(() => ({
   getEventById: vi.fn(),
   eventMatchesYear: vi.fn(),
   resolveYearOnlyEvent: vi.fn(),
+  legacyCampYearDetails: { orgId: "org_id", eventId: "event_id" },
+  dbAdmin: { query: { legacyCampYearDetails: { findFirst: vi.fn() } } },
 }));
 
 vi.mock("@playa-os/db", () => db);
 
-import { resolveEventScope } from "./event-scope";
+import { getEventCampYear, resolveEventScope } from "./event-scope";
 
 const EVENT_ID = "11111111-1111-4111-8111-111111111111";
 const main = {
@@ -108,5 +110,26 @@ describe("resolveEventScope (ADR-132)", () => {
     });
     expect(db.resolveYearOnlyEvent).not.toHaveBeenCalled();
     expect(db.getEventById).not.toHaveBeenCalled();
+  });
+});
+
+describe("getEventCampYear (ADR-132)", () => {
+  beforeEach(() => {
+    db.dbAdmin.query.legacyCampYearDetails.findFirst.mockReset();
+  });
+
+  it("prefers the legacy camp-year provenance over the start year", async () => {
+    db.dbAdmin.query.legacyCampYearDetails.findFirst.mockResolvedValue({ sourceYear: 2026 });
+    await expect(getEventCampYear("org-1", { id: EVENT_ID, startDate: "2027-08-29" })).resolves.toBe(2026);
+  });
+
+  it("falls back to the start year when the event has no legacy mapping", async () => {
+    db.dbAdmin.query.legacyCampYearDetails.findFirst.mockResolvedValue(undefined);
+    await expect(getEventCampYear("org-1", { id: EVENT_ID, startDate: "2027-08-29" })).resolves.toBe(2027);
+  });
+
+  it("returns null for an undated, unmapped event", async () => {
+    db.dbAdmin.query.legacyCampYearDetails.findFirst.mockResolvedValue(undefined);
+    await expect(getEventCampYear("org-1", { id: EVENT_ID, startDate: null })).resolves.toBeNull();
   });
 });

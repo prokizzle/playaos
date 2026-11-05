@@ -120,10 +120,29 @@ These tools are available on the npm stdio server and require the scoped `PLAYAO
 |------|-------|-------------|
 | `playaos_list_members` | `members:read` | List camp members, optionally filtered by role or status |
 | `playaos_get_member` | `members:read` | Get a single member profile by ID |
-| `playaos_list_dues` | `dues:read` | List dues payments and per-member payment status |
-| `playaos_list_applications` | `applications:read` | List applications with optional status/year filters |
-| `playaos_list_shifts` | `shifts:read` | List shifts and signups with optional date/type filters |
-| `playaos_get_org` | `org:read` | Get camp name, slug, plan, and feature flags |
+| `playaos_list_dues` | `dues:read` | List dues payments and per-member payment status, for one event (`eventId`) or camp year |
+| `playaos_list_applications` | `applications:read` | List applications with optional status and event/year filters |
+| `playaos_list_shifts` | `shifts:read` | List shifts and signups with optional date/type and event/year filters |
+| `playaos_get_org` | `org:read` | Get camp name, slug, plan, feature flags, events, and `activeEventId` |
+
+### Event scope
+
+Tools over event-scoped data (dues, applications, shifts, documents, shelters, camp shifts) take
+`eventId` and the legacy `year`. Event IDs come from `events` on `playaos_get_org`. A `year`
+works when it matches at most one event. When it matches several, the tool fails with a JSON
+error `{ "code": "EVENT_REQUIRED", "details": { "year", "candidates" } }`; resend with one
+candidate's `eventId`. An `eventId` from another camp fails with `NOT_FOUND`, and a `year` that
+disagrees with `eventId` fails with `VALIDATION`. A year with no event reads and writes the
+annual records as before, and its reads return only year-scoped rows (`eventId` null). A list
+call with neither param is the organization-wide read: every row, each with its `eventId`.
+`playaos_create_shelter` with only a `year` writes the annual shelter, which the admin shelter
+tools manage; only an explicit `eventId` places a shelter in an event, and `playaos_list_shelters`
+follows the same split (only `eventId` lists event shelters). Camp packing and bins are keyed by
+year: an `eventId` selects its event's year, and a `year` is read directly even when several
+events share it. A `year` outside 2000-2100 fails with `VALIDATION`. Camp tools acting as a
+member never disclose draft events: a draft `eventId` fails with `NOT_FOUND` and drafts are left
+out of `EVENT_REQUIRED` candidates. `playaos_collect_dues` on the event path returns a payment
+link that names the event. No tool picks an event from today's date.
 
 ### Write tools
 
@@ -131,7 +150,7 @@ These tools are available on the npm stdio server and require the scoped `PLAYAO
 |------|-------|-------------|
 | `playaos_update_application` | `applications:write` | Approve, reject, waitlist, or otherwise update an application |
 | `playaos_signup_shift` | `shifts:write` | Sign a member up for a shift |
-| `playaos_collect_dues` | `dues:write` | Look up a member's dues status and return their payment link |
+| `playaos_collect_dues` | `dues:write` | Look up a member's dues status (optionally for one event or year) and return their payment link |
 | `playaos_send_email` | `emails:write` | Send a templated email to one or more members *(coming soon)* |
 
 ## Resources
@@ -143,7 +162,7 @@ Resources are read-only contextual snapshots AI clients can fetch without a tool
 | `playaos://org` | `org:read` | Camp name, slug, plan |
 | `playaos://members` | `members:read` | Member counts by role and status |
 | `playaos://applications` | `applications:read` | Application counts by status and year |
-| `playaos://dues` | `dues:read` | Payment status counts and total balances |
+| `playaos://dues` | `dues:read` | Payment status counts and total balances, annual and per event |
 
 ## MCP Registry
 

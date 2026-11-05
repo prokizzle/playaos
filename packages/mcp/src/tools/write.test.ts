@@ -5,6 +5,23 @@ const mockUpdateApplicationStatus = vi.fn();
 const mockSignupForShift = vi.fn();
 const mockGetProfileById = vi.fn();
 const mockGetDuesStatus = vi.fn();
+const mockGetAnnualPaymentStatus = vi.fn();
+const mockCreateDocument = vi.fn();
+const mockCreateShelter = vi.fn();
+const mockListEventParticipations = vi.fn();
+const mockListEventDuesStatus = vi.fn();
+const mockResolveEventScope = vi.fn();
+const mockGetEventCampYear = vi.fn();
+
+vi.mock("@playa-os/portal-data/org/event-scope", () => ({
+  MIN_EVENT_SCOPE_YEAR: 2000,
+  MAX_EVENT_SCOPE_YEAR: 2100,
+  resolveEventScope: (...args: unknown[]) => mockResolveEventScope(...args),
+  getEventCampYear: (...args: unknown[]) => mockGetEventCampYear(...args),
+}));
+vi.mock("@playa-os/portal-data/payments/event-dues-status", () => ({
+  listEventDuesStatus: (...args: unknown[]) => mockListEventDuesStatus(...args),
+}));
 
 vi.mock("@playa-os/portal-data/shifts/signup-guards", () => ({
   signUpMemberForShift: (...args: unknown[]) => mockSignupForShift(...args),
@@ -15,6 +32,10 @@ vi.mock("@playa-os/db", () => ({
   updateApplicationStatus: (...args: unknown[]) => mockUpdateApplicationStatus(...args),
   getProfileById: (...args: unknown[]) => mockGetProfileById(...args),
   getDuesStatus: (...args: unknown[]) => mockGetDuesStatus(...args),
+  getAnnualPaymentStatus: (...args: unknown[]) => mockGetAnnualPaymentStatus(...args),
+  createDocument: (...args: unknown[]) => mockCreateDocument(...args),
+  createShelter: (...args: unknown[]) => mockCreateShelter(...args),
+  listEventParticipations: (...args: unknown[]) => mockListEventParticipations(...args),
   InvalidApiKeyError: class extends Error {
     constructor(msg = "Invalid") {
       super(msg);
@@ -31,10 +52,28 @@ vi.mock("@playa-os/db", () => ({
 
 import { McpServer } from "@modelcontextprotocol/server";
 
+import {
+  AMBIGUOUS_YEAR,
+  ANNUAL_YEAR,
+  EVENT,
+  FOREIGN_EVENT_ID,
+  MATCHED_YEAR,
+  mockEventCampYear,
+  mockEventScope,
+  scopeError,
+  type ToolResultLike,
+} from "./__fixtures__/event-scope";
 import { registerWriteTools } from "./write";
 
 const ORIGINAL_ENV = process.env.PLAYAOS_API_KEY;
-const FULL_SCOPES = ["applications:write", "shifts:write", "dues:write", "emails:write"];
+const FULL_SCOPES = [
+  "applications:write",
+  "shifts:write",
+  "dues:write",
+  "emails:write",
+  "documents:write",
+  "members:write",
+];
 
 async function callTool(server: McpServer, name: string, args: Record<string, unknown> = {}) {
   const handlers = (
@@ -55,6 +94,18 @@ describe("registerWriteTools", () => {
     mockSignupForShift.mockReset();
     mockGetProfileById.mockReset();
     mockGetDuesStatus.mockReset();
+    mockGetAnnualPaymentStatus.mockReset();
+    mockCreateDocument
+      .mockReset()
+      .mockImplementation(async (input: Record<string, unknown>) => ({ id: "doc-1", ...input }));
+    mockCreateShelter.mockReset().mockImplementation(async (_orgId: string, data: Record<string, unknown>) => ({
+      id: "sh-1",
+      ...data,
+    }));
+    mockListEventParticipations.mockReset().mockResolvedValue([]);
+    mockListEventDuesStatus.mockReset().mockResolvedValue([]);
+    mockResolveEventScope.mockReset().mockImplementation(mockEventScope);
+    mockGetEventCampYear.mockReset().mockImplementation(mockEventCampYear);
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     server = new McpServer({ name: "test", version: "0.0.0" });
     registerWriteTools(server);
@@ -255,6 +306,90 @@ describe("registerWriteTools", () => {
       expect(mockGetDuesStatus).not.toHaveBeenCalled();
     });
 
+    it("reads one event's balance for eventId", async () => {
+      vi.stubEnv("PLAYAOS_API_URL", "https://wafflecamp.playaos.app");
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+      mockGetProfileById.mockResolvedValueOnce(MOCK_PROFILE);
+      mockListEventDuesStatus.mockResolvedValueOnce([{ userId: MEMBER_ID, eventId: EVENT.id, balance: "50" }]);
+
+      const result = (await callTool(server, "playaos_collect_dues", {
+        memberId: MEMBER_ID,
+        eventId: EVENT.id,
+      })) as ToolResultLike;
+
+      const parsed = JSON.parse(result.content[0]!.text);
+      expect(parsed.scope).toMatchObject({ kind: "event", eventId: EVENT.id });
+      expect(parsed.duesStatus).toEqual([{ userId: MEMBER_ID, eventId: EVENT.id, balance: "50" }]);
+      expect(mockListEventDuesStatus).toHaveBeenCalledWith("org-1", EVENT.id, { userId: MEMBER_ID });
+      expect(mockGetDuesStatus).not.toHaveBeenCalled();
+      // Checkout must open the same event as the returned balance, not the saved event preference.
+      expect(parsed.paymentLink).toBe(`https://wafflecamp.playaos.app/member/pay-dues?eventId=${EVENT.id}`);
+    });
+
+    it("keeps the annual read for a year with no event", async () => {
+      vi.stubEnv("PLAYAOS_API_URL", "https://wafflecamp.playaos.app");
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+      mockGetProfileById.mockResolvedValueOnce(MOCK_PROFILE);
+      mockGetAnnualPaymentStatus.mockResolvedValueOnce([
+        { userId: "someone-else", amountOwed: "50", amountPaid: "0", balance: "50", paymentStatus: "unpaid" },
+        { userId: MEMBER_ID, amountOwed: "300", amountPaid: "300", balance: "0", paymentStatus: "paid" },
+      ]);
+
+      const result = (await callTool(server, "playaos_collect_dues", {
+        memberId: MEMBER_ID,
+        year: ANNUAL_YEAR,
+      })) as ToolResultLike;
+
+      const parsed = JSON.parse(result.content[0]!.text);
+      expect(parsed.scope).toEqual({ kind: "annual", year: ANNUAL_YEAR, eventId: null });
+      // That year's status for this member only, not the active-year view (empty for other years).
+      expect(parsed.duesStatus).toEqual([
+        {
+          userId: MEMBER_ID,
+          year: ANNUAL_YEAR,
+          paymentStatus: "paid",
+          amountOwed: "300",
+          amountPaid: "300",
+          balance: "0",
+        },
+      ]);
+      expect(mockGetAnnualPaymentStatus).toHaveBeenCalledWith("org-1", ANNUAL_YEAR);
+      expect(mockGetDuesStatus).not.toHaveBeenCalled();
+    });
+
+    it("rejects an ambiguous year with EVENT_REQUIRED", async () => {
+      vi.stubEnv("PLAYAOS_API_URL", "https://wafflecamp.playaos.app");
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+      mockGetProfileById.mockResolvedValueOnce(MOCK_PROFILE);
+
+      const body = scopeError(
+        (await callTool(server, "playaos_collect_dues", {
+          memberId: MEMBER_ID,
+          year: AMBIGUOUS_YEAR,
+        })) as ToolResultLike,
+      );
+
+      expect(body.code).toBe("EVENT_REQUIRED");
+      expect(mockGetDuesStatus).not.toHaveBeenCalled();
+      expect(mockListEventDuesStatus).not.toHaveBeenCalled();
+    });
+
+    it("rejects a foreign eventId with NOT_FOUND", async () => {
+      vi.stubEnv("PLAYAOS_API_URL", "https://wafflecamp.playaos.app");
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+      mockGetProfileById.mockResolvedValueOnce(MOCK_PROFILE);
+
+      const body = scopeError(
+        (await callTool(server, "playaos_collect_dues", {
+          memberId: MEMBER_ID,
+          eventId: FOREIGN_EVENT_ID,
+        })) as ToolResultLike,
+      );
+
+      expect(body.code).toBe("NOT_FOUND");
+      expect(mockListEventDuesStatus).not.toHaveBeenCalled();
+    });
+
     it("returns scope error when dues:write is missing", async () => {
       mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: ["dues:read"], keyId: "k1" });
 
@@ -332,6 +467,137 @@ describe("registerWriteTools", () => {
 
       expect(result.isError).toBe(true);
       expect(result.content[0]!.text).toContain("emails:write");
+    });
+  });
+
+  describe("playaos_create_document", () => {
+    const DOC = { name: "Waiver", documentType: "waiver" };
+
+    it("attaches the document to the event for eventId, labelled with the event's start year", async () => {
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+
+      const result = (await callTool(server, "playaos_create_document", {
+        ...DOC,
+        eventId: EVENT.id,
+      })) as ToolResultLike;
+
+      expect(result.isError).toBeUndefined();
+      expect(mockCreateDocument).toHaveBeenCalledWith(
+        expect.objectContaining({ orgId: "org-1", eventId: EVENT.id, year: 2026, name: "Waiver" }),
+      );
+      expect(JSON.parse(result.content[0]!.text).scope).toMatchObject({ kind: "event", eventId: EVENT.id, year: 2026 });
+    });
+
+    it("resolves a year with one event to that event", async () => {
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+
+      await callTool(server, "playaos_create_document", { ...DOC, year: MATCHED_YEAR });
+
+      expect(mockCreateDocument).toHaveBeenCalledWith(
+        expect.objectContaining({ eventId: EVENT.id, year: MATCHED_YEAR }),
+      );
+    });
+
+    it("keeps the annual row for a year with no event", async () => {
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+
+      await callTool(server, "playaos_create_document", { ...DOC, year: ANNUAL_YEAR });
+
+      expect(mockCreateDocument).toHaveBeenCalledWith(expect.objectContaining({ eventId: null, year: ANNUAL_YEAR }));
+    });
+
+    it.each([
+      ["an ambiguous year", { year: AMBIGUOUS_YEAR }, "EVENT_REQUIRED"],
+      ["a foreign eventId", { eventId: FOREIGN_EVENT_ID }, "NOT_FOUND"],
+      ["neither eventId nor year", {}, "VALIDATION"],
+    ])("rejects %s without writing", async (_label, scope, code) => {
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+
+      const body = scopeError(
+        (await callTool(server, "playaos_create_document", { ...DOC, ...scope })) as ToolResultLike,
+      );
+
+      expect(body.code).toBe(code);
+      expect(mockCreateDocument).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("playaos_create_shelter", () => {
+    const OWNER = "00000000-0000-4000-8000-0000000000c1";
+    const SHELTER = { ownerUserId: OWNER, shelterType: "tent" };
+
+    it("places the shelter in the event when the owner participates", async () => {
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+      mockListEventParticipations.mockResolvedValueOnce([{ profileId: OWNER, eventId: EVENT.id }]);
+
+      const result = (await callTool(server, "playaos_create_shelter", {
+        ...SHELTER,
+        eventId: EVENT.id,
+      })) as ToolResultLike;
+
+      expect(result.isError).toBeUndefined();
+      expect(mockListEventParticipations).toHaveBeenCalledWith("org-1", EVENT.id);
+      expect(mockCreateShelter).toHaveBeenCalledWith(
+        "org-1",
+        expect.objectContaining({ ownerUserId: OWNER, eventId: EVENT.id, year: 2026 }),
+      );
+    });
+
+    it("rejects an owner who does not participate in the event, without writing", async () => {
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+      mockListEventParticipations.mockResolvedValueOnce([{ profileId: "someone-else", eventId: EVENT.id }]);
+
+      const body = scopeError(
+        (await callTool(server, "playaos_create_shelter", { ...SHELTER, eventId: EVENT.id })) as ToolResultLike,
+      );
+
+      expect(body.code).toBe("VALIDATION");
+      expect(body.details).toEqual({ fields: { ownerUserId: "Not a participant in eventId" } });
+      expect(mockCreateShelter).not.toHaveBeenCalled();
+    });
+
+    it("keeps the annual row for a year-only call even when the year has one event", async () => {
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+
+      const result = (await callTool(server, "playaos_create_shelter", {
+        ...SHELTER,
+        year: MATCHED_YEAR,
+      })) as ToolResultLike;
+
+      expect(result.isError).toBeUndefined();
+      expect(mockCreateShelter).toHaveBeenCalledWith(
+        "org-1",
+        expect.objectContaining({ eventId: null, year: MATCHED_YEAR }),
+      );
+      expect(mockListEventParticipations).not.toHaveBeenCalled();
+      expect(JSON.parse(result.content[0]!.text).scope).toEqual({ kind: "annual", year: MATCHED_YEAR, eventId: null });
+    });
+
+    it("keeps the annual row for a year with no event", async () => {
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+
+      await callTool(server, "playaos_create_shelter", { ...SHELTER, year: ANNUAL_YEAR });
+
+      expect(mockCreateShelter).toHaveBeenCalledWith(
+        "org-1",
+        expect.objectContaining({ eventId: null, year: ANNUAL_YEAR }),
+      );
+      expect(mockListEventParticipations).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["an ambiguous year", { year: AMBIGUOUS_YEAR }, "EVENT_REQUIRED"],
+      ["a foreign eventId", { eventId: FOREIGN_EVENT_ID }, "NOT_FOUND"],
+      ["neither eventId nor year", {}, "VALIDATION"],
+    ])("rejects %s without writing", async (_label, scope, code) => {
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+
+      const body = scopeError(
+        (await callTool(server, "playaos_create_shelter", { ...SHELTER, ...scope })) as ToolResultLike,
+      );
+
+      expect(body.code).toBe(code);
+      expect(mockCreateShelter).not.toHaveBeenCalled();
     });
   });
 });

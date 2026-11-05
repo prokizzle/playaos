@@ -14,8 +14,8 @@ import {
   createDocument,
   createMemberTag,
   createShelter,
-  getDuesStatus,
   getProfileById,
+  listEventParticipations,
   updateApplicationStatus,
 } from "@playa-os/db";
 import { z } from "zod";
@@ -23,6 +23,16 @@ import { z } from "zod";
 import { withScope } from "../auth.js";
 import { safeHandler } from "../tool-helpers.js";
 import { CREATES, READS, SENDS_EXTERNAL, UPDATES } from "./annotations.js";
+import { readAnnualDuesStatus } from "./annual-dues-status.js";
+import {
+  describeScope,
+  EventScopeError,
+  eventScopeInput,
+  resolveOptionalToolEventScope,
+  resolveYearedToolEventScope,
+  shelterToolScope,
+  type ToolEventScope,
+} from "./event-scope.js";
 
 /** Application statuses settable via the MCP write tool. */
 const APPLICATION_STATUSES = [
@@ -124,9 +134,13 @@ export function registerWriteTools(server: McpServer): void {
       title: "Initiate dues collection",
       annotations: READS,
       description:
-        "Look up a member's dues status and return a payment link they can use to pay. Dues email reminders are handled by a third-party service; this tool provides the payment URL for the member to self-serve.",
+        "Look up a member's dues status and return a payment link they can use to pay. Pass eventId for one event's " +
+        "balance, or year for the legacy camp year (rejected with EVENT_REQUIRED when the year has several events); " +
+        "outside the event path the status is computed for the requested year, or with neither param for the camp's active camp year. Dues email reminders are handled by a third-party service; " +
+        "this tool provides the payment URL for the member to self-serve.",
       inputSchema: {
         memberId: z.string().uuid().describe("The member's profile ID (uuid)"),
+        ...eventScopeInput,
       },
     },
     async (input) =>
@@ -138,14 +152,22 @@ export function registerWriteTools(server: McpServer): void {
           const baseUrl = process.env.PLAYAOS_API_URL?.trim();
           if (!baseUrl) throw new Error("PLAYAOS_API_URL is not configured");
 
-          const duesStatus = await getDuesStatus(ctx.orgId, { userId: input.memberId });
+          const scope = await resolveOptionalToolEventScope(ctx.orgId, { year: input.year, eventId: input.eventId });
+          let duesStatus: unknown;
+          if (scope?.kind === "event") {
+            const { listEventDuesStatus } = await import("@playa-os/portal-data/payments/event-dues-status");
+            duesStatus = await listEventDuesStatus(ctx.orgId, scope.event.id, { userId: input.memberId });
+          } else {
+            duesStatus = await readAnnualDuesStatus(ctx.orgId, { userId: input.memberId, year: scope?.year });
+          }
 
           return {
             memberId: member.id,
             memberName: member.name,
             email: member.email,
+            ...(scope ? { scope: describeScope(scope) } : {}),
             duesStatus,
-            paymentLink: new URL("/member/pay-dues", baseUrl).href,
+            paymentLink: duesPaymentLink(baseUrl, scope),
           };
         }),
       ),
@@ -256,25 +278,30 @@ export function registerWriteTools(server: McpServer): void {
     {
       title: "Create a camp document",
       annotations: CREATES,
-      description: "Create a camp document (content editor).",
+      description:
+        "Create a camp document (content editor). Send eventId to attach it to one event, or year for the legacy " +
+        "camp year (resolved to that year's event when it has exactly one; rejected with EVENT_REQUIRED when it has several). One of the two is required.",
       inputSchema: {
         name: z.string().min(1),
         documentType: z.enum(["required", "resource", "waiver", "culture_contract", "policy", "guide", "announcement"]),
-        year: z.number().int(),
+        ...eventScopeInput,
         description: z.string().optional(),
       },
     },
     async (input) =>
       safeHandler(async () =>
-        withScope("documents:write", async (ctx) => ({
-          document: await createDocument({
+        withScope("documents:write", async (ctx) => {
+          const scope = await resolveYearedToolEventScope(ctx.orgId, { year: input.year, eventId: input.eventId });
+          const document = await createDocument({
             orgId: ctx.orgId,
             name: input.name,
             documentType: input.documentType,
-            year: input.year,
+            year: scope.year,
+            eventId: scope.kind === "event" ? scope.event.id : null,
             description: input.description ?? null,
-          }),
-        })),
+          });
+          return { scope: describeScope(scope), document };
+        }),
       ),
   );
 
@@ -283,24 +310,34 @@ export function registerWriteTools(server: McpServer): void {
     {
       title: "Create a shelter",
       annotations: CREATES,
-      description: "Create a shelter owned by a member.",
+      description:
+        "Create a shelter owned by a member. Send year for the legacy camp year: the shelter is the year-scoped " +
+        "(annual) row that the admin shelters table and playaos_get_shelter manage. A year with several events is " +
+        "rejected with EVENT_REQUIRED. Send eventId only to place the shelter in that event explicitly (the owner " +
+        "must participate in it); event shelters are listed by playaos_list_shelters with eventId and are not yet " +
+        "editable through the annual shelter tools. One of the two is required.",
       inputSchema: {
         ownerUserId: z.string().uuid(),
         shelterType: z.enum(["rv", "shiftpod", "tent", "hexayurt", "other", "car", "truck", "van", "trailer"]),
-        year: z.number().int(),
+        ...eventScopeInput,
         name: z.string().optional(),
       },
     },
     async (input) =>
       safeHandler(async () =>
-        withScope("members:write", async (ctx) => ({
-          shelter: await createShelter(ctx.orgId, {
+        withScope("members:write", async (ctx) => {
+          const params = { year: input.year, eventId: input.eventId };
+          const scope = shelterToolScope(await resolveYearedToolEventScope(ctx.orgId, params), params);
+          if (scope.kind === "event") await assertEventParticipant(ctx.orgId, scope.event.id, input.ownerUserId);
+          const shelter = await createShelter(ctx.orgId, {
             ownerUserId: input.ownerUserId,
             shelterType: input.shelterType,
-            year: input.year,
+            year: scope.year,
+            eventId: scope.kind === "event" ? scope.event.id : null,
             name: input.name ?? null,
-          }),
-        })),
+          });
+          return { scope: describeScope(scope), shelter };
+        }),
       ),
   );
 
@@ -328,4 +365,27 @@ export function registerWriteTools(server: McpServer): void {
         })),
       ),
   );
+}
+
+/**
+ * The member's checkout link. On the event path it names the event (the portal reads `eventId`
+ * from the query before the saved event preference), so checkout matches the returned balance.
+ */
+function duesPaymentLink(baseUrl: string, scope: ToolEventScope | undefined): string {
+  const url = new URL("/member/pay-dues", baseUrl);
+  if (scope?.kind === "event") url.searchParams.set("eventId", scope.event.id);
+  return url.href;
+}
+
+/**
+ * An event shelter's owner must participate in that event (`shelters_owner_participant_same_event_fkey`).
+ * Checked first so the caller gets a clear error rather than a sanitized FK violation.
+ */
+async function assertEventParticipant(orgId: string, eventId: string, profileId: string): Promise<void> {
+  const participations = await listEventParticipations(orgId, eventId);
+  if (!participations.some((p) => p.profileId === profileId)) {
+    throw new EventScopeError(`Member ${profileId} does not participate in event ${eventId}`, "VALIDATION", {
+      fields: { ownerUserId: "Not a participant in eventId" },
+    });
+  }
 }

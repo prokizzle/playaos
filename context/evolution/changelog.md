@@ -14,6 +14,31 @@
 - A guard test fails on `getFullYear()` or a bare `new Date()` in any `packages/portal-data/src/email/templates/*.tsx`. The `apps/wafflecamp` copies are out of scope (ADR-103).
 - Not changed: the shared default email footer (`getEmailBaseDefaults`) still reads "{camp} • Burning Man".
 
+## 2026-11-05 — MCP event scope review round 2 (playa-0i3qp.11.3.13)
+
+- `playaos_list_shelters` lists event shelters only for an explicit `eventId`; a year-only call stays on the annual rows, so it returns what `playaos_create_shelter` writes for the same input.
+- `playaos_camp_packing_list` and `playaos_camp_bins` read a year directly even when several events share it (packing is year-keyed, ADR-132 annual-only). Only an explicit `eventId` resolves an event, to pick its year.
+- Camp tools acting as a member never disclose draft events: a draft `eventId` or a year matching only a draft fails with `NOT_FOUND`, and drafts are left out of `EVENT_REQUIRED` candidates. Admins still see them.
+- `playaos_collect_dues` on the event path returns `/member/pay-dues?eventId=...`, so checkout opens the event whose balance it returned.
+- An out-of-range `year` now reaches the shared resolver and fails with the `VALIDATION` envelope instead of the SDK's schema error.
+- `playaos_list_dues` and `playaos_collect_dues` on the annual path compute the status for the requested year (`getAnnualPaymentStatus`, the portal's annual path) instead of filtering the `user_payment_status` view, which only holds the active year and returned nothing for other years. With neither param the status is still the view's active-year overview.
+
+## 2026-11-05 — MCP annual path reads only year-scoped rows (playa-0i3qp.11.3.13 review)
+
+- On the annual path (a year with no event), `playaos_list_dues`, `playaos_list_applications`, `playaos_list_shifts`, `playaos_list_documents` and `playaos_camp_shifts` return only `event_id IS NULL` rows, so an undated, unmapped event's rows with the same year no longer leak in. `@playa-os/db` `listDuesPayments`, `listApplications`, `listDocuments` and `listShifts` take an opt-in `annualOnly` filter; REST callers are unchanged. Calls with neither param stay organization-wide and each row carries its `eventId`; tool descriptions now say so.
+- `playaos_create_shelter` with only a `year` writes the annual shelter again, even when the year has one event, because the admin and owner shelter paths edit only annual rows. An explicit `eventId` still places the shelter in that event. An ambiguous year still fails with `EVENT_REQUIRED`.
+- `playaos_camp_shifts` takes `eventId` and `year` and returns each shift's `eventId`.
+- The dues status overview outside the event path still comes from the year-keyed `user_payment_status` view (active camp year); making that view event-aware needs a migration and is out of scope.
+
+## 2026-11-05 — MCP tools take an event (playa-0i3qp.11.3.13)
+
+- Org-key MCP tools `playaos_list_dues`, `playaos_collect_dues`, `playaos_list_applications`, `playaos_list_shifts`, `playaos_list_documents`, `playaos_list_shelters`, `playaos_create_document` and `playaos_create_shelter`, and the account tools `playaos_camp_packing_list` and `playaos_camp_bins`, accept `eventId` and `year` under ADR-132. They resolve through the shared `resolveEventScope`. An unknown or foreign event fails with `NOT_FOUND`, a year that disagrees with `eventId` with `VALIDATION`, and a year that matches several events with `EVENT_REQUIRED` and the candidates. A year with no event keeps the annual read or write.
+- Event-scope failures come back as the `/api/v1` error envelope (`{ error, code, details }`) in the tool's error text, so an agent can retry with a listed `eventId`.
+- Event paths: dues reads use the event's dues lines and `event_user_payment_status`; applications, shifts and documents filter by `event_id`; shelters list the event's rows. Created documents and shelters carry the event id, and a shelter's owner must participate in the event. Reads with neither param stay organization-wide; creates need one of the two.
+- `playaos_camp_packing_list` and `playaos_camp_bins` read the event's year. With neither param they use the configured active camp year and fail rather than using the calendar year.
+- `playaos_get_org` adds `events`, `configuredActiveCampYear` and `activeEventId` (the active camp year's single event, else null). `playaos://dues` adds a per-event section.
+- `@playa-os/db`: `listApplications` and `listDocuments` take `eventId`, `createDocument` and `createShelter` take `eventId`, and `listEventShelters` and `aggregateEventDuesByStatus` are new.
+
 ## 2026-11-04 — Production event cutover recorded (playa-0i3qp.19)
 
 - ADR-132 records the 2026-11-04 production cutover: every `camp_years` row maps to one event, `event_participations` equals `member_camp_years` (227), and all 204 dues lines are on the 2026 event with totals matching the source. Fallback retirement criterion 1 is met for `wafflecamp` and `brc-pickleball-club`; `demo-camp-ember` (no `camp_years`; 1 application, 5 shifts) is the exception.

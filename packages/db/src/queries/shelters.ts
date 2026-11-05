@@ -87,6 +87,30 @@ export async function listShelters(orgId: string, filters: ShelterFilters = {}) 
   return rows.map((shelter) => ({ ...shelter, year: requireLegacyYear(shelter.year) }));
 }
 
+/**
+ * List the shelters placed in one canonical event (ADR-128), org-scoped. The annual readers
+ * above only see `event_id IS NULL` rows; this is their event counterpart. `year` is provenance
+ * here and may be null on an event row, so it is returned as stored.
+ */
+export async function listEventShelters(
+  orgId: string,
+  eventId: string,
+  filters: Pick<ShelterFilters, "ownerId" | "shelterType"> = {},
+) {
+  const conditions: SQL[] = [eq(shelters.orgId, orgId), eq(shelters.eventId, eventId)];
+  if (filters.ownerId) conditions.push(eq(shelters.ownerUserId, filters.ownerId));
+  if (filters.shelterType) conditions.push(eq(shelters.shelterType, filters.shelterType));
+
+  return dbAdmin.query.shelters.findMany({
+    where: and(...conditions),
+    with: {
+      profile_ownerUserId: {
+        columns: { id: true, name: true, email: true },
+      },
+    },
+  });
+}
+
 /** Admin table/map projection. Page shelters before loading their assignments. */
 export async function listAdminShelters(orgId: string, filters: { year: number; limit?: number; offset?: number }) {
   const shelterRows = await dbAdmin
@@ -211,6 +235,11 @@ export async function createShelter(
     ownerUserId: string;
     shelterType: string;
     year: number;
+    /**
+     * Canonical event placement (ADR-128). The owner must participate in that event
+     * (`shelters_owner_participant_same_event_fkey`). Omitted keeps the annual (null event) row.
+     */
+    eventId?: string | null;
     name?: string | null;
     maxOccupants?: number | null;
     rvLengthFt?: number | null;
@@ -230,6 +259,7 @@ export async function createShelter(
       ownerUserId: data.ownerUserId,
       shelterType: data.shelterType,
       year: data.year,
+      eventId: data.eventId ?? null,
       name: data.name ?? null,
       // Apply defaults only when the field is undefined; preserve an explicit
       // null so the API's nullable contract round-trips.

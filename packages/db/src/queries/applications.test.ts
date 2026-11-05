@@ -103,6 +103,24 @@ describe("applications queries", () => {
       expect(mockApplicationsFindMany).toHaveBeenCalledOnce();
     });
 
+    it("filters by event identity in place of the legacy year", async () => {
+      await listApplications("org-1", { eventId: "event-1", year: 2026 });
+      const call = mockApplicationsFindMany.mock.calls[0]?.[0] as { where?: SQL };
+      const query = rendered(call.where!);
+      expect(query.sql).toContain('"applications"."event_id" =');
+      expect(query.sql).not.toContain('"applications"."year" =');
+      expect(query.params).toEqual(["org-1", "event-1"]);
+    });
+
+    it("annualOnly keeps only the year-scoped (event_id IS NULL) applications", async () => {
+      await listApplications("org-1", { year: 2019, annualOnly: true });
+      const call = mockApplicationsFindMany.mock.calls[0]?.[0] as { where?: SQL };
+      const query = rendered(call.where!);
+      expect(query.sql).toContain('"applications"."year" =');
+      expect(query.sql).toContain('"applications"."event_id" is null');
+      expect(query.params).toEqual(["org-1", 2019]);
+    });
+
     it("filters by userId when provided (PLA-1195)", async () => {
       await listApplications("org-1", { userId: "applicant-7" });
       const call = mockApplicationsFindMany.mock.calls[0]?.[0] as { where?: SQL };
