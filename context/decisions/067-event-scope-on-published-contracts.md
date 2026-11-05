@@ -16,3 +16,4 @@
 
 - **Created**: 2026-11-03 (Phase: Decision)
 - **Status**: Accepted. The shared resolver, error and schema helpers are implemented (`playa-0i3qp.11.3.1`); routes, clients, embed and MCP adopt it in `playa-0i3qp.11.3.2`–`.11.3.13`.
+- **Updated**: 2026-11-04. Production cutover (`playa-0i3qp.19`): fallback retirement criterion 1 is met for `wafflecamp` and `brc-pickleball-club`; `demo-camp-ember` (no `camp_years`) is the exception. See ADR-132 "Production cutover 2026-11-04".
