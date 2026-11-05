@@ -11,6 +11,12 @@ import { getAdminPaymentsPage } from "@playa-os/portal-data/payments/admin-pages
 import type { Context } from "hono";
 
 import { ApiError } from "../../lib/errors";
+import {
+  eventRequired409,
+  eventScopeQuery,
+  rejectInvalidScopeParams,
+  resolveYearedEventScope,
+} from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireMember } from "../../middleware/member-auth";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
@@ -56,6 +62,9 @@ const failures = {
   429: rateLimit429(error),
 };
 const common = { tags: ["Payments"], security: [{ apiKey: [], memberToken: [] }] };
+const scopedFailures = { ...failures, 409: eventRequired409 };
+const SCOPE_NOTE =
+  "Scope with `eventId` or `year` (ADR-132). With neither, the org's configured active camp year; 400 when none is configured. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.";
 const operation = createRoute({
   ...common,
   method: "post",
@@ -120,7 +129,9 @@ const summary = createRoute({
   ...common,
   method: "get",
   path: "/admin/payments/summary",
-  summary: "Summarize active-year payment balances",
+  summary: "Summarize payment balances for an event or year",
+  description: `Owed, paid and balance totals with paid/partial/unpaid counts. An event totals its participants from \`event_user_payment_status\`; a year reads \`user_payment_status\`. ${SCOPE_NOTE}`,
+  request: { query: z.object(eventScopeQuery) },
   responses: {
     200: {
       description: "Summary",
@@ -138,7 +149,7 @@ const summary = createRoute({
         },
       },
     },
-    ...failures,
+    ...scopedFailures,
   },
 });
 const csv = createRoute({
@@ -146,10 +157,13 @@ const csv = createRoute({
   method: "get",
   path: "/admin/payments/export",
   summary: "Export payments for Monarch",
-  request: { query: z.object({ from: z.string().date().optional(), to: z.string().date().optional() }) },
+  description: `CSV of succeeded payments. A year exports payment roots dated from \`from\` (default January 1 of the year) to \`to\` (default today). An event exports its own dues lines, one row per line total since a payment can cover several events, bounded by \`from\`/\`to\` only when sent. ${SCOPE_NOTE}`,
+  request: {
+    query: z.object({ from: z.string().date().optional(), to: z.string().date().optional(), ...eventScopeQuery }),
+  },
   responses: {
     200: { description: "CSV", content: { "application/json": { schema: z.object({ csv: z.string() }) } } },
-    ...failures,
+    ...scopedFailures,
   },
 });
 async function authorize(c: Context, write = false) {
@@ -186,21 +200,38 @@ paymentsAdminRouter.openapi(member, async (c) => {
   const { orgId } = await paymentOperation(() => authorize(c));
   return c.json(await paymentOperation(() => getMemberPayments(orgId, c.req.valid("param").id)), 200);
 });
-paymentsAdminRouter.openapi(summary, async (c) => {
-  const { orgId } = await paymentOperation(() => authorize(c));
-  return c.json(await paymentOperation(() => getAdminPaymentSummary(orgId)), 200);
-});
-paymentsAdminRouter.openapi(csv, async (c) => {
-  const { orgId } = await paymentOperation(() => authorize(c));
-  return c.json(await paymentOperation(() => exportMonarchPayments(orgId, c.req.valid("query"))), 200);
-});
+/** Resolve a finance read's scope after authorization, so an unauthorized caller learns nothing about events. */
+async function readScope(orgId: string, params: { year?: number; eventId?: string }) {
+  const scope = await resolveYearedEventScope(orgId, params);
+  return scope.kind === "event" ? { year: scope.year, eventId: scope.event.id } : { year: scope.year };
+}
+paymentsAdminRouter.openapi(
+  summary,
+  async (c) => {
+    const { orgId } = await paymentOperation(() => authorize(c));
+    const scope = await readScope(orgId, c.req.valid("query"));
+    return c.json(await paymentOperation(() => getAdminPaymentSummary(orgId, scope)), 200);
+  },
+  rejectInvalidScopeParams,
+);
+paymentsAdminRouter.openapi(
+  csv,
+  async (c) => {
+    const { orgId } = await paymentOperation(() => authorize(c));
+    const { from, to, ...scopeParams } = c.req.valid("query");
+    const scope = await readScope(orgId, scopeParams);
+    return c.json(await paymentOperation(() => exportMonarchPayments(orgId, scope, { from, to })), 200);
+  },
+  rejectInvalidScopeParams,
+);
 
 const paymentPage = createRoute({
   ...common,
   method: "get",
   path: "/admin/payments/page",
   summary: "Finance dashboard transactions and refund candidates",
-  request: { query: z.object({ year: z.coerce.number().int().min(2000).max(2100).optional() }) },
+  description: `Dues lines (excluding \`other\`), per-tier totals, unmatched refunds and payment candidates. An event lists its own dues lines and \`event_dues_summary\` totals and offers only its participants for a manual payment; a year reads that year. Unmatched refunds are org-wide either way. ${SCOPE_NOTE}`,
+  request: { query: z.object(eventScopeQuery) },
   responses: {
     200: {
       description: "Dashboard data",
@@ -208,6 +239,7 @@ const paymentPage = createRoute({
         "application/json": {
           schema: z.object({
             year: z.number(),
+            eventId: id.nullable().openapi({ description: "The event read, or null on the annual path" }),
             transactions: z.array(
               z.object({
                 id,
@@ -244,10 +276,15 @@ const paymentPage = createRoute({
         },
       },
     },
-    ...failures,
+    ...scopedFailures,
   },
 });
-paymentsAdminRouter.openapi(paymentPage, async (c) => {
-  const { orgId } = await paymentOperation(() => authorize(c));
-  return c.json(await paymentOperation(() => getAdminPaymentsPage(orgId, c.req.valid("query").year)), 200);
-});
+paymentsAdminRouter.openapi(
+  paymentPage,
+  async (c) => {
+    const { orgId } = await paymentOperation(() => authorize(c));
+    const scope = await readScope(orgId, c.req.valid("query"));
+    return c.json(await paymentOperation(() => getAdminPaymentsPage(orgId, scope)), 200);
+  },
+  rejectInvalidScopeParams,
+);

@@ -1089,6 +1089,12 @@
           "balance": {
             "type": "string",
             "nullable": true
+          },
+          "eventId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "Event the row is for; absent on the annual path"
           }
         },
         "required": ["userId", "year", "paymentStatus", "amountOwed", "amountPaid", "balance"]
@@ -1104,6 +1110,60 @@
           }
         },
         "required": ["error", "code"]
+      },
+      "EventRequiredError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "enum": ["EVENT_REQUIRED"]
+          },
+          "details": {
+            "type": "object",
+            "properties": {
+              "year": {
+                "type": "integer"
+              },
+              "candidates": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EventCandidate"
+                }
+              }
+            },
+            "required": ["year", "candidates"]
+          }
+        },
+        "required": ["error", "code", "details"]
+      },
+      "EventCandidate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "startDate": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "endDate": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          }
+        },
+        "required": ["id", "name", "slug", "startDate", "endDate"]
       },
       "CreateDuesBody": {
         "type": "object",
@@ -1230,60 +1290,6 @@
           "attendanceResponse",
           "hasLoggedIn"
         ]
-      },
-      "EventRequiredError": {
-        "type": "object",
-        "properties": {
-          "error": {
-            "type": "string"
-          },
-          "code": {
-            "type": "string",
-            "enum": ["EVENT_REQUIRED"]
-          },
-          "details": {
-            "type": "object",
-            "properties": {
-              "year": {
-                "type": "integer"
-              },
-              "candidates": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/EventCandidate"
-                }
-              }
-            },
-            "required": ["year", "candidates"]
-          }
-        },
-        "required": ["error", "code", "details"]
-      },
-      "EventCandidate": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "slug": {
-            "type": "string"
-          },
-          "startDate": {
-            "type": "string",
-            "nullable": true,
-            "format": "date"
-          },
-          "endDate": {
-            "type": "string",
-            "nullable": true,
-            "format": "date"
-          }
-        },
-        "required": ["id", "name", "slug", "startDate", "endDate"]
       },
       "DuesSummaryRow": {
         "type": "object",
@@ -9822,6 +9828,12 @@
           "year": {
             "type": "integer"
           },
+          "eventId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "The event read, or null on the annual path"
+          },
           "duesStatus": {
             "type": "object",
             "properties": {
@@ -9880,7 +9892,7 @@
             "nullable": true
           }
         },
-        "required": ["year", "duesStatus", "payments", "donationWidgetId"]
+        "required": ["year", "eventId", "duesStatus", "payments", "donationWidgetId"]
       }
     },
     "parameters": {}
@@ -11880,7 +11892,7 @@
       "get": {
         "tags": ["Dues"],
         "summary": "List dues payment status",
-        "description": "Returns per-member, per-year dues rows with owed/paid/balance amounts. Requires a member token; members see only their own rows, admins may filter by any member or none.",
+        "description": "Returns per-member dues rows with owed/paid/balance amounts. Requires a member token; members see only their own rows, admins may filter by any member or none. Scope with `eventId` or `year` (ADR-132): an event reads its participants from `event_user_payment_status` and adds `eventId`; a year with no event reads the annual `user_payment_status`. With neither, the annual rows unfiltered by year (organization-wide). An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
         "security": [
           {
             "apiKey": [],
@@ -11902,12 +11914,24 @@
           {
             "schema": {
               "type": "integer",
-              "nullable": true,
-              "description": "Filter by year"
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
             "required": false,
-            "description": "Filter by year",
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           },
           {
@@ -11956,6 +11980,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid scope or filter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuesError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -11972,6 +12006,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DuesError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Event not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuesError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -47736,7 +47790,33 @@
             "memberToken": []
           }
         ],
-        "summary": "Summarize active-year payment balances",
+        "summary": "Summarize payment balances for an event or year",
+        "description": "Owed, paid and balance totals with paid/partial/unpaid counts. An event totals its participants from `event_user_payment_status`; a year reads `user_payment_status`. Scope with `eventId` or `year` (ADR-132). With neither, the org's configured active camp year; 400 when none is configured. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+            },
+            "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
+            "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
+            "in": "query"
+          }
+        ],
         "responses": {
           "200": {
             "description": "Summary",
@@ -47857,20 +47937,11 @@
             }
           },
           "409": {
-            "description": "Conflict",
+            "description": "The year matches more than one event; resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    },
-                    "code": {
-                      "type": "string"
-                    }
-                  },
-                  "required": ["error", "code"]
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -47907,6 +47978,7 @@
           }
         ],
         "summary": "Export payments for Monarch",
+        "description": "CSV of succeeded payments. A year exports payment roots dated from `from` (default January 1 of the year) to `to` (default today). An event exports its own dues lines, one row per line total since a payment can cover several events, bounded by `from`/`to` only when sent. Scope with `eventId` or `year` (ADR-132). With neither, the org's configured active camp year; 400 when none is configured. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
         "parameters": [
           {
             "schema": {
@@ -47924,6 +47996,29 @@
             },
             "required": false,
             "name": "to",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+            },
+            "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
+            "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           }
         ],
@@ -48021,20 +48116,11 @@
             }
           },
           "409": {
-            "description": "Conflict",
+            "description": "The year matches more than one event; resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    },
-                    "code": {
-                      "type": "string"
-                    }
-                  },
-                  "required": ["error", "code"]
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -48071,15 +48157,29 @@
           }
         ],
         "summary": "Finance dashboard transactions and refund candidates",
+        "description": "Dues lines (excluding `other`), per-tier totals, unmatched refunds and payment candidates. An event lists its own dues lines and `event_dues_summary` totals and offers only its participants for a manual payment; a year reads that year. Unmatched refunds are org-wide either way. Scope with `eventId` or `year` (ADR-132). With neither, the org's configured active camp year; 400 when none is configured. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
         "parameters": [
           {
             "schema": {
               "type": "integer",
               "minimum": 2000,
-              "maximum": 2100
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
             "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           }
         ],
@@ -48093,6 +48193,12 @@
                   "properties": {
                     "year": {
                       "type": "number"
+                    },
+                    "eventId": {
+                      "type": "string",
+                      "nullable": true,
+                      "format": "uuid",
+                      "description": "The event read, or null on the annual path"
                     },
                     "transactions": {
                       "type": "array",
@@ -48262,6 +48368,7 @@
                   },
                   "required": [
                     "year",
+                    "eventId",
                     "transactions",
                     "typeBreakdown",
                     "unmatchedRefunds",
@@ -48349,20 +48456,11 @@
             }
           },
           "409": {
-            "description": "Conflict",
+            "description": "The year matches more than one event; resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    },
-                    "code": {
-                      "type": "string"
-                    }
-                  },
-                  "required": ["error", "code"]
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -50441,11 +50539,37 @@
     "/members/me/payment-overview": {
       "get": {
         "tags": ["Payments"],
-        "summary": "Read the acting member's active-year dues and payment history",
+        "summary": "Read the acting member's dues and payment history for an event or year",
+        "description": "Scope with `eventId` or `year` (ADR-132). With neither, the configured active camp year; 503 when none is configured. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED. An event reads the member's `event_member_dues_status` row, the payments with a dues line for that event, and the event's donation widget; a member who does not participate in the event gets 503.",
         "security": [
           {
             "apiKey": [],
             "memberToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+            },
+            "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
+            "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
+            "in": "query"
           }
         ],
         "responses": {
@@ -50455,6 +50579,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MemberPaymentsOverview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error", "code"]
                 }
               }
             }
@@ -50497,6 +50640,35 @@
               }
             }
           },
+          "404": {
+            "description": "Event not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error", "code"]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
             "content": {
@@ -50517,7 +50689,7 @@
             }
           },
           "503": {
-            "description": "Active-year member payment information is unavailable",
+            "description": "Member payment information is unavailable for the scope",
             "content": {
               "application/json": {
                 "schema": {

@@ -6,7 +6,10 @@ import { keys, normalizeDuesParams } from "../query-keys.js";
 
 interface UseDuesParams {
   userId?: string;
+  /** Legacy camp year; a year matching several events fails with EVENT_REQUIRED (ADR-132). */
   year?: number;
+  /** Canonical event ID. */
+  eventId?: string;
 }
 
 export function useDues(params?: UseDuesParams): UseQueryResult<DuesStatus[], ApiClientError> {

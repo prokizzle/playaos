@@ -1,8 +1,9 @@
 import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, expect, it, vi } from "vitest";
 
-const m = vi.hoisted(() => ({ select: vi.fn(), refunds: vi.fn(), paid: vi.fn(), stats: vi.fn() }));
+const m = vi.hoisted(() => ({ select: vi.fn(), refunds: vi.fn(), paid: vi.fn(), stats: vi.fn(), summary: vi.fn() }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: { select: m.select } }));
+vi.mock("@playa-os/db", () => ({ listDuesSummary: m.summary }));
 vi.mock("./admin", () => ({ getUnmatchedRefunds: m.refunds }));
 vi.mock("./succeeded-payments", () => ({ tryUsersWithSucceededPayment: m.paid }));
 vi.mock("../scholarships/admin-read", () => ({ getScholarshipStats: m.stats }));
@@ -24,6 +25,7 @@ function query(rows: unknown[]) {
 beforeEach(() => {
   vi.resetAllMocks();
   m.refunds.mockResolvedValue([]);
+  m.summary.mockResolvedValue([]);
   m.paid.mockResolvedValue({ users: new Set(), errorMessage: null });
   m.stats.mockResolvedValue({ totalAssigned: 0, totalUsed: 0, totalExpired: 0, totalAmount: 0, usedAmount: 0 });
 });
@@ -40,13 +42,14 @@ it("scopes finance joins and requested ledger year, with no refund roster when i
       status: null,
     },
   ]);
-  const summary = query([]);
   const members = query([
     { id: "active", status: "active", name: "A", email: "a@example.test" },
     { id: "inactive", status: "inactive", name: "I", email: "i@example.test" },
   ]);
-  m.select.mockReturnValueOnce(transactions).mockReturnValueOnce(summary).mockReturnValueOnce(members);
-  const result = await getAdminPaymentsPage("org", 2027);
+  m.select.mockReturnValueOnce(transactions).mockReturnValueOnce(members);
+  const result = await getAdminPaymentsPage("org", { year: 2027 });
+  expect(result).toMatchObject({ year: 2027, eventId: null });
+  expect(m.summary).toHaveBeenCalledWith("org", { year: 2027 });
   expect(result.transactions[0]).toMatchObject({ amount: 125.5, date: "2027-08-01", memberName: "Unknown" });
   expect(result.membersForRefund).toEqual([]);
   expect(result.membersForPayment).toHaveLength(1);
@@ -54,6 +57,29 @@ it("scopes finance joins and requested ledger year, with no refund roster when i
   expect(dialect.sqlToQuery(transactions.where.mock.calls[0][0]).params).toEqual(expect.arrayContaining(["org", 2027]));
   for (const [, condition] of transactions.leftJoin.mock.calls)
     expect(dialect.sqlToQuery(condition).params).toContain("org");
+});
+it("reads an event's dues lines and tier totals and offers only its participants for payment", async () => {
+  const transactions = query([]);
+  const members = query([
+    { id: "participant", status: "active", name: "P", email: "p@example.test" },
+    { id: "outsider", status: "active", name: "O", email: "o@example.test" },
+  ]);
+  const participants = query([{ id: "participant" }]);
+  m.select.mockReturnValueOnce(transactions).mockReturnValueOnce(members).mockReturnValueOnce(participants);
+  m.summary.mockResolvedValue([
+    { duesType: "base_dues", displayName: "Base", paymentCount: 2, totalCollected: "500" },
+    { duesType: "other", displayName: "Other", paymentCount: 1, totalCollected: "5" },
+  ]);
+  const result = await getAdminPaymentsPage("org", { year: 2027, eventId: "event-1" });
+  const dialect = new PgDialect();
+  const where = dialect.sqlToQuery(transactions.where.mock.calls[0][0]);
+  expect(where.sql).toContain('"dues_payments"."event_id"');
+  expect(where.params).toEqual(["org", "event-1", "other"]);
+  expect(dialect.sqlToQuery(participants.where.mock.calls[0][0]).params).toEqual(["org", "event-1"]);
+  expect(m.summary).toHaveBeenCalledWith("org", { eventId: "event-1" });
+  expect(result).toMatchObject({ year: 2027, eventId: "event-1" });
+  expect(result.typeBreakdown).toEqual([{ duesType: "base_dues", type: "Base", count: 2, total: 500 }]);
+  expect(result.membersForPayment.map((row) => row.id)).toEqual(["participant"]);
 });
 it("excludes scholarship holders by source user ID and preserves degraded payment lookup", async () => {
   m.select

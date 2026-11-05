@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-04 — Dues and payment reads take an event (playa-0i3qp.11.3.15)
+
+- `GET /api/v1/dues`, `GET /admin/payments/summary`, `GET /admin/payments/export` (Monarch CSV), `GET /admin/payments/page` and `GET /members/me/payment-overview` accept `eventId` or `year` under ADR-132. An unknown or foreign event returns 404, and a year that matches several events returns 409 `EVENT_REQUIRED` with the candidates. A year with no event keeps the annual read.
+- Event paths: `/dues` reads `event_user_payment_status` and adds `eventId` to each row. The summary totals the same view. The export lists the event's dues lines on succeeded payments at the line total, not the payment root, because one payment can cover several events. The page reads the event's dues lines and `event_dues_summary`, and offers only the event's participants for a manual payment. The member overview reads `event_member_dues_status`, the payments with a dues line for the event, and the event's donation widget.
+- The admin payment reads no longer fall back to the calendar year. With no scope they use the configured active camp year and return 400 when none is configured. `/dues` with no scope stays organization-wide, and the member overview with no active year still returns 503.
+- `year` on these routes must be 2000–2100. `/dues` previously accepted any integer.
+- `@playaos/api-client`: `dues.list`, `payments.adminPage`, `payments.adminSummary`, `payments.exportMonarch` and `members.paymentOverview` take `eventId`/`year`. `adminSummary` and `paymentOverview` now take params first and options second, and still read a `signal` passed in the first argument. `AdminPaymentsPage` and `MemberPaymentsOverview` gain `eventId` (null on the annual path); `DuesStatus` gains an optional `eventId`. `@playaos/react` `useDues` accepts `eventId`.
+
 ## 2026-11-04 — Admin year edits reach the main event (playa-0i3qp.24)
 
 - `runAdminMemberOperation` mirrors attendance, arrival, departure and bike interest onto the year's main event (`event_participations`, `camp_participation_details`) in the same transaction as the `member_camp_years` write. Nothing is written when the year has no main event, more than one, or the member has no participation in it; an admin edit never creates a participation.
