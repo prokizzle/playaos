@@ -43,6 +43,8 @@ export interface EmailPreviewTemplate {
 }
 
 const SAMPLE_DATE = new Date("2025-03-15T18:00:00Z");
+/** Sample event name for previews. Real sends pass the event row's name. */
+const SAMPLE_EVENT_NAME = "Summer Gathering";
 
 export const EMAIL_PREVIEW_TEMPLATES: EmailPreviewTemplate[] = [
   {
@@ -211,6 +213,7 @@ Cheers, The Membership Team`}
         amount={500}
         isFullyPaid={false}
         portalUrl={previewUrl("/member/pay-dues")}
+        eventName={SAMPLE_EVENT_NAME}
         baseContent={baseContent}
       />
     ),
@@ -223,6 +226,7 @@ Cheers, The Membership Team`}
         amount={1495}
         isFullyPaid
         portalUrl={previewUrl("/member")}
+        eventName={SAMPLE_EVENT_NAME}
         baseContent={baseContent}
       />
     ),
@@ -373,6 +377,7 @@ See you there!`}
         profileUrl={previewUrl("/member/profile")}
         missingArrival
         missingDeparture
+        eventName={SAMPLE_EVENT_NAME}
         baseContent={baseContent}
       />
     ),
