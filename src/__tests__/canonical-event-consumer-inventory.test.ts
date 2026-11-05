@@ -1,0 +1,89 @@
+// @vitest-environment node
+import { beforeAll, describe, expect, it } from "vitest";
+
+import {
+  checkInventory,
+  discover,
+  dispositionKind,
+  type FileScan,
+  INVENTORY_PATH,
+  type InventoryRow,
+  parseInventory,
+  repoRoot,
+} from "../../scripts/canonical-event-consumer-inventory";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+/**
+ * Closes the canonical-event consumer inventory (Beads `playa-0i3qp.11.5`): every lexical
+ * candidate in docs/plans/canonical-event-consumer-inventory.tsv carries a disposition, and a new
+ * file that reads camp_years or the active year cannot land without a row.
+ *
+ * Fix a failure by regenerating: pnpm tsx scripts/canonical-event-consumer-inventory.ts
+ * If a source file is unclassified, add an owner prefix or disposition rule to that script.
+ */
+describe("canonical-event consumer inventory", () => {
+  let rows: InventoryRow[];
+  let scans: FileScan[];
+
+  beforeAll(() => {
+    const root = repoRoot();
+    rows = parseInventory(readFileSync(join(root, INVENTORY_PATH), "utf8"));
+    scans = discover(root);
+  }, 120_000);
+
+  it("passes --check at the current revision", () => {
+    expect(checkInventory(rows, scans).errors).toEqual([]);
+  });
+
+  it("gives every source-candidate row a disposition and a reason, none unclassified", () => {
+    const sources = rows.filter((row) => row.kind === "source-candidate");
+    expect(sources.length).toBeGreaterThan(0);
+    expect(sources.filter((row) => !row.disposition || !row.reason).map((row) => row.path)).toEqual([]);
+    expect(sources.filter((row) => dispositionKind(row.disposition) !== row.disposition.split(":")[0])).toEqual([]);
+    expect(sources.filter((row) => dispositionKind(row.disposition) === "unclassified")).toEqual([]);
+  });
+
+  it("fails when a new file with a camp_years/active-year signal has no row", () => {
+    const newFile: FileScan = {
+      path: "apps/portal/src/app/admin/new-report/page.tsx",
+      surface: "apps/portal",
+      kind: "source-candidate",
+      signals: { "legacy-operating-context": [3] },
+      eventAware: false,
+      externalEventIdOnly: false,
+    };
+    const { errors } = checkInventory(rows, [...scans, newFile]);
+    expect(errors).toEqual([expect.stringContaining(`${newFile.path}: candidate`)]);
+  });
+
+  it("fails when a new source candidate with any signal has no row", () => {
+    const newFile: FileScan = {
+      path: "packages/portal-data/src/new-domain/reader.ts",
+      surface: "packages/portal-data",
+      kind: "source-candidate",
+      signals: { "year-contract": [7] },
+      eventAware: false,
+      externalEventIdOnly: false,
+    };
+    const { errors } = checkInventory(rows, [...scans, newFile]);
+    expect(errors).toEqual([expect.stringContaining(`${newFile.path}: candidate`)]);
+  });
+
+  it("fails when an already-classified file regresses to a different disposition", () => {
+    const migrated = rows.find((row) => row.kind === "source-candidate" && row.disposition === "migrated");
+    expect(migrated).toBeDefined();
+    const regressed = scans.map((scan) =>
+      scan.path === migrated?.path ? { ...scan, signals: { ...scan.signals, "legacy-operating-context": [1] } } : scan,
+    );
+    expect(checkInventory(rows, regressed).errors).toEqual([
+      expect.stringContaining(`${migrated?.path}: row says "migrated" but the file now classifies as`),
+    ]);
+  });
+
+  it("fails when a row is unclassified", () => {
+    const index = rows.findIndex((row) => row.kind === "source-candidate");
+    const tampered = rows.map((row, i) => (i === index ? { ...row, disposition: "unclassified" } : row));
+    expect(checkInventory(tampered, scans).errors).toEqual([`${rows[index]?.path}: row is unclassified`]);
+  });
+});

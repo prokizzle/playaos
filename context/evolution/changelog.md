@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-05 — Canonical-event consumer inventory dispositions (playa-0i3qp.11.5.7)
+
+- Added `scripts/canonical-event-consumer-inventory.ts`. It reproduces the consumer-inventory discovery rules (exactly 2,339 rows at `abf78383c`) and adds `disposition`, `owner` and `reason` columns to `docs/plans/canonical-event-consumer-inventory.tsv`. The dispositions are removed, historical, legacy-backend, migrated, annual-exception, external-id, owned by a Beads issue, or unclassified.
+- Regenerated the manifest at `cc46265d9`: 2,450 rows. All 1,486 source candidates are classified: 947 owned, 489 legacy-backend, 25 migrated, 18 annual-exception, 2 external-id, 4 historical, 1 removed and 0 unclassified.
+- A file is `migrated` only with no clock-year fallback (`new Date().getFullYear()`), no annual `eq(table.year, …)` predicate and no `active-year`/`camp-years` import left, and event-aware readers named only in comments do not count. Provider/calendar event ids no longer mark a file `external-id` when it also touches an event-affected table, so the Givebutter/Stripe webhooks, Givebutter activities, applications and scheduling consumers keep their cutover owners.
+- `--check` and a root Vitest test fail when any new source candidate (or a file with a legacy camp-year/active-year signal) has no row, when a source candidate is unclassified, or when a classified file's stored disposition no longer matches its current classification. No runtime behaviour, schema or published contract changed.
+
 ## 2026-11-05 — Payment confirmation and travel-date nudge name the event (playa-0i3qp.11.4.14)
 
 - `PaymentConfirmationEmail` and `TravelDateNudgeEmail` (`@playa-os/portal-data` email templates) take a required `eventName` and render it. The hardcoded "Burning Man {current year}" copy is gone, so regionals, non-Burning-Man camps and sends across a year boundary no longer get the wrong event. CMS content for both can use `{{eventName}}`, and `TEMPLATE_VARIABLE_MAP` lists it.

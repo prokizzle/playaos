@@ -15,10 +15,10 @@ Four tab-separated source manifests accompany this mapping:
 |---|---|
 | [Schema](canonical-event-schema-inventory.tsv) | All 162 `pgTable` declarations in `packages/db/src/schema`, declaration locations, annual fields, constraint names and target identity class |
 | [Views](canonical-event-view-inventory.tsv) | All 69 `pgView` declarations and their event-projection treatment or justified exception |
-| [Consumers](canonical-event-consumer-inventory.tsv) | 2,339 lexical candidate source/test files with signals and matching line numbers; includes imported camp websites/native consumers |
+| [Consumers](canonical-event-consumer-inventory.tsv) | 2,450 lexical candidate source/test rows (regenerated at `cc46265d9`) with signals, matching line numbers and a disposition, owner and reason per row; includes imported camp websites/native consumers |
 | [SQL references](canonical-event-sql-reference-inventory.tsv) | 272 historical migration files matching identity/operational signals; reference only, never edit/replay old migrations to implement this change |
 
-These are conservative source candidates, not 2,339 proven defects or a promise to change every file. A table reference without `year` may still need scope from its parent. Conversely, `bm_events.event_id`, Google/provider event IDs and personal/public years are not canonical tenant event IDs. Generated OpenAPI/SDK output is regenerated from migrated contracts, not hand-edited based on this lexical manifest.
+These are conservative source candidates, not 2,450 proven defects or a promise to change every file. A table reference without `year` may still need scope from its parent. Conversely, `bm_events.event_id`, Google/provider event IDs and personal/public years are not canonical tenant event IDs. Generated OpenAPI/SDK output is regenerated from migrated contracts, not hand-edited based on this lexical manifest.
 
 ## Implementation outcomes (2026-10-30)
 
@@ -37,6 +37,47 @@ The event logistics report extension adds RV amperage/length totals, shelter typ
 The `playa-0i3qp.11.1.5` slice closes the view inventory. Ticket gaps, per-participant dues breakdown and payment status, vehicle-pass capacity, and build- and strike-window headcounts now have event-keyed, server-only projections. The build window counts confirmed attending participants flagged as build crew or arriving before the selected event's own start date. The strike window counts those flagged as strike crew or departing after its end date. No year-based event bounds are used. Payment status keeps the `get_payment_status` thresholds, but computes owed and paid amounts from event-keyed fee assignments and dues lines and excludes refunded lines. Every `pgView` declaration now has a row in the [view inventory](canonical-event-view-inventory.tsv): either a canonical event projection, an annual compatibility view with its named event replacement, or a justified exception (see below). The annual views remain for legacy consumers until their routes cut over (`.11.2`/`.11.5`). The legacy `ticket_gaps` and `sap_summary` declarations have no organization filter. They are retained unchanged for compatibility, and their retirement is tracked with the other legacy readers in `.11.5`.
 
 Discovery rules: parse tracked `packages/db/src/schema/*.ts` declarations matching `export const NAME = pgTable/pgView("NAME"...)`; collect annual fields named with `year`. Scan tracked `.ts`, `.tsx`, `.sql` in apps, packages, services, root src, scripts, E2E and Supabase, excluding native generated platform trees, node_modules, dist and embedded docs. Classify `/migrations/` separately. Signals are (1) legacy camp/member/work-weekend tables and active-year/rollover/date-bound helpers, (2) exact `year/campYear/camp_year/acceptedYear/accepted_year` words, (3) exported schema symbols from event-affected domains, and (4) exact operational/provider `eventId/event_id/googleEventId/providerEventId` words. Each row records hit lines; no secrets or source contents are copied. Re-run these source rules at the actual implementation revision before closing the consumer inventory.
+
+### Consumer dispositions (`playa-0i3qp.11.5.7`)
+
+`scripts/canonical-event-consumer-inventory.ts` implements these discovery rules. Signal (1) is the words `member_camp_years`/`memberCampYears`, `camp_years`/`campYears`, `summer_camp_events`/`summerCampEvents`, `summer_camp_rsvps`/`summerCampRsvps`, `getActiveYear`, `getActiveCampYear`, `getPlanningYear`, `upsertCampYear`, `rollover_year`, `org_event_bounds` and `default_event_bounds`. Signal (3) is the camelCase schema symbols whose [schema manifest](canonical-event-schema-inventory.tsv) identity class is not one of the three retain-current-org, retain-personal or retain-global classes. Run at `abf78383c`, the script reproduces the original 2,339 rows exactly. The script itself and its tests are excluded so it does not list itself.
+
+Each row also gets a `disposition`, `owner` and `reason`. Rules apply in this order:
+
+| Disposition | Rule |
+|---|---|
+| `removed` | The file was in the previous manifest but no longer exists or matches a signal |
+| `historical` | A migration path or `scripts/backfill-*`; never edited to implement the cutover |
+| `legacy-backend` | `apps/wafflecamp`, behind the ADR-103 backend guard |
+| `migrated` | Uses the event resolver (`resolveEventScope`, `resolveRequestEventScope`, `getRequestEventContext`, `getRequestEventScope`, event-scope query/body helpers, event context selection) or an event-keyed `getEvent*`/`listEvent*` query outside comments, and has no legacy-context signal left. It also has no migration blocker: a `new Date().getFullYear()`/`getUTCFullYear()` clock-year fallback, an annual `eq(table.year, …)` predicate, or an import/re-export of the `active-year`/`camp-years` modules. Year words and `year: number` resolver inputs may remain, since ADR-132 still accepts `year` |
+| `annual-exception` | An ADR-132 annual-only surface: bookkeeping years/close/rollover, inventory, photo export, the Burning Man catalog, personal packing or the directory `yearsAttended` card |
+| `external-id` | Every event-id word is a provider, Google Calendar, Burning Man catalog or outbound-webhook delivery id (or the path is a webhook/calendar/catalog module), and the file has no year, legacy or event-affected-table signal |
+| `owned:<bead>` | The longest path prefix in `scripts/lib/canonical-event-inventory-owners.ts`: `.11.2.*` portal, `.11.3.*` REST/SDK/embed/MCP, `.11.4.*` jobs and integrations, `.11.5.*` writers and residual hard cases |
+| `unclassified` | None of the above. Not allowed for a source candidate |
+
+At `cc46265d9` the manifest has 2,450 rows: 2,448 discovered and 2 removed (the deleted member attendance gate and its test). The 1,486 source candidates break down as follows:
+
+| Disposition | Source candidates |
+|---|---|
+| owned | 947 (`.11.2` 349, `.11.3` 187, `.11.4` 152, `.11.5` 255, `.11.10` 4) |
+| legacy-backend | 489 |
+| migrated | 25 |
+| annual-exception | 18 |
+| external-id | 2 |
+| historical | 4 |
+| removed | 1 |
+| unclassified | 0 |
+
+The 964 test rows use the same rules (owned 655, legacy-backend 267, migrated 26, annual-exception 12, external-id 3, removed 1). A test row may stay unclassified; none does today. Of the owned source candidates, 202 still have a legacy-context signal.
+
+`pnpm tsx scripts/canonical-event-consumer-inventory.ts` regenerates the manifest. `--check` and the root test `src/__tests__/canonical-event-consumer-inventory.test.ts` fail in these cases:
+
+- A discovered source candidate, or any file with a legacy-context signal, has no row.
+- A discovered source candidate matches no disposition rule.
+- A source candidate's stored disposition differs from what it classifies as now, for example a `migrated` file that gains a `getActiveYear` call.
+- A source-candidate row has no disposition or reason, or is unclassified.
+
+They only warn about a missing test row with weaker signals and about a stale row. Line-number drift therefore never fails the check.
 
 ## Table and column mapping
 
