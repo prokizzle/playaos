@@ -1,3 +1,4 @@
+import { getAnnualPaymentStatus, getEventUserPaymentStatus, listEventDuesPayments } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { statusCountsAgainstMemberCap } from "@playa-os/db/plan-limits";
 import {
@@ -27,6 +28,7 @@ import { requireVerifiedGivebutterRefund } from "../givebutter/verify-refund";
 import { notifyAdminsOfMemberChange } from "../notifications/logistics";
 import { sendPush } from "../notifications/push";
 import { getActiveCampYear } from "../queries/active-year";
+import type { PaymentReadScope } from "./read-scope";
 export type AdminPaymentOperation =
   | {
       action: "manual_payment";
@@ -83,12 +85,13 @@ export async function getMemberPayments(orgId: string, memberId: string) {
     .where(and(eq(payments.orgId, orgId), eq(payments.userId, memberId), eq(payments.paymentStatus, "succeeded")))
     .orderBy(desc(payments.paymentDate));
 }
-export async function getAdminPaymentSummary(orgId: string) {
-  const year = await getActiveCampYear(orgId);
-  const rows = await dbAdmin
-    .select()
-    .from(userPaymentStatus)
-    .where(and(eq(userPaymentStatus.orgId, orgId), eq(userPaymentStatus.year, year)));
+type PaymentStatusRow = {
+  amountOwed: string | null;
+  amountPaid: string | null;
+  balance: string | null;
+  paymentStatus: string | null;
+};
+function summarizePaymentStatus(rows: PaymentStatusRow[]) {
   return {
     totalUsers: rows.length,
     totalOwed: rows.reduce((s, r) => s + Number(r.amountOwed ?? 0), 0),
@@ -99,27 +102,22 @@ export async function getAdminPaymentSummary(orgId: string) {
     unpaidCount: rows.filter((r) => r.paymentStatus === "unpaid").length,
   };
 }
-export async function exportMonarchPayments(orgId: string, input: { from?: string; to?: string }) {
-  const year = await getActiveCampYear(orgId);
-  const rows = await dbAdmin
-    .select({ amount: payments.amount, date: payments.paymentDate, name: profiles.name, userId: payments.userId })
-    .from(payments)
-    .leftJoin(profiles, and(eq(profiles.id, payments.userId), eq(profiles.orgId, orgId)))
-    .where(
-      and(
-        eq(payments.orgId, orgId),
-        eq(payments.paymentStatus, "succeeded"),
-        gte(payments.paymentDate, input.from ?? `${year}-01-01`),
-        lte(payments.paymentDate, `${input.to ?? new Date().toISOString().slice(0, 10)}T23:59:59.999Z`),
-      ),
-    )
-    .orderBy(asc(payments.paymentDate));
-  const fees = await dbAdmin
-    .select({ userId: feeAssignments.userId, name: feeTiers.name })
-    .from(feeAssignments)
-    .innerJoin(feeTiers, and(eq(feeTiers.id, feeAssignments.feeTierId), eq(feeTiers.orgId, orgId)))
-    .where(and(eq(feeAssignments.orgId, orgId), eq(feeAssignments.year, year)));
-  const categories = new Map(fees.map((row) => [row.userId, row.name]));
+/**
+ * Balance totals: the event's participants on the event path, else the year's ledger. The annual
+ * read evaluates the `user_payment_status` rules for the requested year, since the view itself only
+ * has rows for the latest active year.
+ */
+export async function getAdminPaymentSummary(orgId: string, scope: PaymentReadScope) {
+  if (scope.eventId) return summarizePaymentStatus(await getEventUserPaymentStatus(orgId, scope.eventId));
+  return summarizePaymentStatus(await getAnnualPaymentStatus(orgId, scope.year));
+}
+interface MonarchRow {
+  date: string | null;
+  merchant: string | null;
+  categoryUserId: string | null;
+  amount: string | null;
+}
+function toMonarchCsv(rows: MonarchRow[], categories: Map<string | null, string | null>) {
   const cell = (value: string) => `"${value.replaceAll('"', '""')}"`;
   return {
     csv:
@@ -129,13 +127,94 @@ export async function exportMonarchPayments(orgId: string, input: { from?: strin
         ...rows.map((row) =>
           [
             row.date?.slice(0, 10) ?? "",
-            cell(row.name ?? "Unknown"),
-            cell(categories.get(row.userId ?? "") ?? "Camp Dues"),
+            cell(row.merchant ?? "Unknown"),
+            cell(categories.get(row.categoryUserId ?? "") ?? "Camp Dues"),
             Number(row.amount).toFixed(2),
           ].join(","),
         ),
       ].join("\n"),
   };
+}
+async function feeCategories(orgId: string, scope: PaymentReadScope) {
+  const fees = await dbAdmin
+    .select({ userId: feeAssignments.userId, name: feeTiers.name })
+    .from(feeAssignments)
+    .innerJoin(feeTiers, and(eq(feeTiers.id, feeAssignments.feeTierId), eq(feeTiers.orgId, orgId)))
+    .where(
+      and(
+        eq(feeAssignments.orgId, orgId),
+        scope.eventId ? eq(feeAssignments.eventId, scope.eventId) : eq(feeAssignments.year, scope.year),
+      ),
+    );
+  return new Map<string | null, string | null>(fees.map((row) => [row.userId, row.name]));
+}
+/**
+ * Payer name per payment root, as the annual export resolves it (`payments.user_id`, org-scoped).
+ * A line's `user_id` is who the dues are for, which is not the payer when someone paid for them.
+ */
+async function paymentPayerNames(orgId: string, paymentIds: string[]) {
+  if (!paymentIds.length) return new Map<string, string | null>();
+  const rows = await dbAdmin
+    .select({ id: payments.id, name: profiles.name })
+    .from(payments)
+    .leftJoin(profiles, and(eq(profiles.id, payments.userId), eq(profiles.orgId, orgId)))
+    .where(and(eq(payments.orgId, orgId), inArray(payments.id, paymentIds)));
+  return new Map(rows.map((row) => [row.id, row.name]));
+}
+/**
+ * Event dues lines on succeeded payments, as Monarch rows. A payment can pay for several events, so
+ * each row is the event's line total, not the payment root. `from`/`to` bound the payment date only
+ * when sent; an event already bounds the range, so there is no default window.
+ */
+async function eventMonarchRows(orgId: string, eventId: string, input: { from?: string; to?: string }) {
+  const lines = (await listEventDuesPayments(orgId, eventId))
+    .filter((line): line is typeof line & { paymentDate: string } => {
+      if (line.paymentStatus !== "succeeded" || !line.paymentDate) return false;
+      const day = line.paymentDate.slice(0, 10);
+      return (!input.from || day >= input.from) && (!input.to || day <= input.to);
+    })
+    .sort((a, b) => a.paymentDate.localeCompare(b.paymentDate));
+  const payers = await paymentPayerNames(orgId, [...new Set(lines.map((line) => line.paymentId))]);
+  return lines.map((line) => ({
+    date: line.paymentDate,
+    // The line's paid_by_user_id is the payer too; the beneficiary (`line.name`) is not.
+    merchant: payers.get(line.paymentId) ?? line.paidByName ?? null,
+    categoryUserId: line.userId,
+    amount: line.total,
+  }));
+}
+/** Monarch CSV: the event's dues lines, or (annual) succeeded payments from Jan 1 of the year. */
+export async function exportMonarchPayments(
+  orgId: string,
+  scope: PaymentReadScope,
+  input: { from?: string; to?: string } = {},
+) {
+  if (scope.eventId) {
+    const [rows, categories] = await Promise.all([
+      eventMonarchRows(orgId, scope.eventId, input),
+      feeCategories(orgId, scope),
+    ]);
+    return toMonarchCsv(rows, categories);
+  }
+  const rows = await dbAdmin
+    .select({
+      amount: payments.amount,
+      date: payments.paymentDate,
+      merchant: profiles.name,
+      categoryUserId: payments.userId,
+    })
+    .from(payments)
+    .leftJoin(profiles, and(eq(profiles.id, payments.userId), eq(profiles.orgId, orgId)))
+    .where(
+      and(
+        eq(payments.orgId, orgId),
+        eq(payments.paymentStatus, "succeeded"),
+        gte(payments.paymentDate, input.from ?? `${scope.year}-01-01`),
+        lte(payments.paymentDate, `${input.to ?? new Date().toISOString().slice(0, 10)}T23:59:59.999Z`),
+      ),
+    )
+    .orderBy(asc(payments.paymentDate));
+  return toMonarchCsv(rows, await feeCategories(orgId, scope));
 }
 export async function applyAdminPaymentOperation(
   orgId: string,

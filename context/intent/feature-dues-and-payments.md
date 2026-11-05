@@ -110,8 +110,30 @@ configured, never the server clock. On the event path:
   mapped one only its mapped year (playa-0i3qp.22). `hasLoggedIn` passes the profile id, as the
   annual view does; the fix for both paths is tracked in bead playa-0i3qp.23.
 
-`GET /dues`, the admin payments summary, export and page, and the member payment
-overview have no event-keyed query yet (playa-0i3qp.11.3.15).
+`GET /dues`, the admin payments summary, Monarch export and page, and the member
+payment overview also accept `eventId` or `year` (playa-0i3qp.11.3.15). An
+unknown event is 404 and an ambiguous year is 409 `EVENT_REQUIRED`. On the event
+path:
+
+- `GET /dues` reads the event's participants from `event_user_payment_status`;
+  rows add `eventId`. With neither param it keeps the organization-wide annual
+  read; a year with no event reads `user_payment_status` for that year.
+- The payments summary totals `event_user_payment_status` for the event.
+- The Monarch export lists the event's dues lines on succeeded payments at the
+  line total, since a payment can pay for several events. The merchant is the
+  payer, and the category comes from fee assignments for the event. `from`/`to`
+  bound it only when sent.
+- The payments page lists the event's dues lines and `event_dues_summary` totals,
+  and offers only the event's participants for a manual payment. Unmatched
+  refunds stay organization-wide.
+- The member overview reads the member's `event_member_dues_status` row, the
+  payments with a dues line for the event, and the event's donation widget. A
+  member who does not participate gets 503 `PAYMENT_UNAVAILABLE`.
+
+With neither param, the admin payment reads use the configured active camp year
+and fail with 400 when none is configured. The member overview fails with 503
+instead. Neither ever falls back to the server clock. The annual paths read the
+same views as before.
 
 Event dues selection belongs to the `(org, event, profile)` participation, not
 the organization-wide `profiles.selected_dues_tier` field. Event checkout,
@@ -134,4 +156,5 @@ Application, payment configuration, webhook and database failures remain visible
 - **Updated**: 2026-09-17 (webhook-activity import aborts on transient DB outages — PLA-1234)
 - **Updated**: 2026-09-28 (dues attribution protected by RESTRICT FK; merge reassigns it — PLA-1153)
 - **Updated**: 2026-10-07 (Waffles cutover: base_dues naming, scholarship code links, refund import, Givebutter catalog/drift jobs)
+- **Updated**: 2026-11-04 (event-scoped dues and payment reads: GET /dues, payments summary/export/page, member overview — playa-0i3qp.11.3.15)
 - **Status**: Active (already implemented)

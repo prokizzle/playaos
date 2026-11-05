@@ -466,3 +466,92 @@ export async function listDuesTypePayors(orgId: string, filters: { duesType: Due
     )
     .orderBy(asc(profiles.name));
 }
+
+export type AnnualPaymentStatusRow = {
+  userId: string;
+  amountOwed: string | null;
+  amountPaid: string | null;
+  balance: string;
+  paymentStatus: "paid" | "partial" | "unpaid";
+};
+
+/**
+ * `user_payment_status` for an explicit camp year. The view pins every row to the org's latest
+ * active year, so filtering it by any other year returns nothing; this evaluates the same ledger
+ * functions for `year`, over the same profiles, and matches the view for the active year.
+ */
+export async function getAnnualPaymentStatus(orgId: string, year: number): Promise<AnnualPaymentStatusRow[]> {
+  return dbAdmin.execute<AnnualPaymentStatusRow>(sql`
+    SELECT
+      p.id AS "userId",
+      amt.owed::text AS "amountOwed",
+      amt.paid::text AS "amountPaid",
+      (COALESCE(amt.owed, 0) - COALESCE(amt.paid, 0))::text AS "balance",
+      public.get_payment_status(p.id, ${year}::int) AS "paymentStatus"
+    FROM public.profiles p
+    CROSS JOIN LATERAL (
+      SELECT public.get_amount_owed(p.id, ${year}::int) AS owed, public.get_amount_paid(p.id, ${year}::int) AS paid
+    ) amt
+    WHERE p.org_id = ${orgId}
+    ORDER BY p.id
+  `);
+}
+
+export type AnnualMemberDuesStatusRow = {
+  hasPaidBaseDues: boolean;
+  hasPaidRvDues: boolean;
+  rvType: string | null;
+  totalPaid: string;
+  ownsRvShelter: boolean;
+  rvAmperage: number | null;
+};
+
+/**
+ * One member's `member_dues_status` dues and RV columns for an explicit camp year. The view pins
+ * every row to the org's latest active year; this repeats its rules with `year` as a parameter,
+ * including which members get a row (approved/active, or an admin). Undefined when the member
+ * would have no row.
+ */
+export async function getAnnualMemberDuesStatus(
+  orgId: string,
+  profileId: string,
+  year: number,
+): Promise<AnnualMemberDuesStatusRow | undefined> {
+  const rows = await dbAdmin.execute<AnnualMemberDuesStatusRow>(sql`
+    SELECT
+      COALESCE(dp_agg.has_paid_base_dues, false) AS "hasPaidBaseDues",
+      COALESCE(dp_agg.has_paid_rv_dues, false) AS "hasPaidRvDues",
+      dp_agg.rv_type AS "rvType",
+      COALESCE(dp_agg.total_paid, 0)::text AS "totalPaid",
+      COALESCE(s_agg.owns_rv_shelter, false) AS "ownsRvShelter",
+      s_agg.rv_amperage AS "rvAmperage"
+    FROM public.profiles p
+    LEFT JOIN LATERAL (
+      SELECT
+        bool_or(dp.dues_type = ANY (ARRAY['base_dues', 'standard_dues', 'supporter_dues', 'patron_dues']::public.dues_type[])) AS has_paid_base_dues,
+        bool_or(dp.dues_type = ANY (ARRAY['rv_30amp', 'rv_50amp']::public.dues_type[])) AS has_paid_rv_dues,
+        (array_agg(dp.dues_type::text) FILTER (WHERE dp.dues_type = ANY (ARRAY['rv_30amp', 'rv_50amp']::public.dues_type[])))[1] AS rv_type,
+        COALESCE(sum(dp.total) FILTER (WHERE dp.dues_type = ANY (ARRAY['base_dues', 'standard_dues', 'supporter_dues', 'patron_dues', 'rv_30amp', 'rv_50amp']::public.dues_type[])), 0) AS total_paid
+      FROM public.dues_payments dp
+      JOIN public.payments pay ON pay.id = dp.payment_id AND pay.org_id = p.org_id
+      WHERE dp.user_id = p.id
+        AND dp.org_id = p.org_id
+        AND pay.payment_status = 'succeeded'
+        AND pay.refunded_at IS NULL
+        AND dp.refunded = false
+        AND dp.year = ${year}::int
+    ) dp_agg ON true
+    LEFT JOIN LATERAL (
+      SELECT (count(*) > 0) AS owns_rv_shelter, (array_agg(s.rv_amperage))[1] AS rv_amperage
+      FROM public.shelters s
+      WHERE s.owner_user_id = p.id
+        AND s.org_id = p.org_id
+        AND s.shelter_type = ANY (ARRAY['rv', 'trailer'])
+        AND s.year = ${year}::int
+    ) s_agg ON true
+    WHERE p.org_id = ${orgId}
+      AND p.id = ${profileId}
+      AND (p.status = ANY (ARRAY['approved', 'active']) OR p.role = ANY (ARRAY['admin', 'super_admin']))
+  `);
+  return rows[0];
+}

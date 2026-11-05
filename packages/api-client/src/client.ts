@@ -246,6 +246,15 @@ function v1Headers(auth: V1Auth): Record<string, string> {
   return headers;
 }
 
+/**
+ * Methods that took only `opts` before gaining scope params still read a `signal` from their first
+ * argument, so `method({ signal })` keeps working.
+ */
+interface LegacySignalOption {
+  /** @deprecated Pass `signal` in the second argument. */
+  signal?: AbortSignal;
+}
+
 function buildUrl(base: string, path: string, params?: Record<string, string | number | boolean | undefined>): string {
   const url = new URL(`${base}/api/v1${path}`);
   if (params) {
@@ -655,9 +664,22 @@ export class PlayaOSClient {
       request(buildUrl(this.baseUrl, "/members/me/gates"), this.auth, opts?.signal, "no-store"),
     dashboard: (opts?: { signal?: AbortSignal }): Promise<MemberDashboard> =>
       request(buildUrl(this.baseUrl, "/members/me/dashboard"), this.auth, opts?.signal),
-    /** Always the acting member, including admins; requires a member token and members:read scope. */
-    paymentOverview: (opts?: { signal?: AbortSignal }): Promise<MemberPaymentsOverview> =>
-      request(buildUrl(this.baseUrl, "/members/me/payment-overview"), this.auth, opts?.signal, "no-store"),
+    /**
+     * Always the acting member, including admins; requires a member token and members:read scope.
+     * Without a scope, the configured active camp year (ADR-132).
+     */
+    paymentOverview: (
+      params?: EventScopeParams & LegacySignalOption,
+      opts?: { signal?: AbortSignal },
+    ): Promise<MemberPaymentsOverview> => {
+      const { signal, ...scope } = params ?? {};
+      return request(
+        buildUrl(this.baseUrl, "/members/me/payment-overview", scope),
+        this.auth,
+        opts?.signal ?? signal,
+        "no-store",
+      );
+    },
 
     /** Acting member's original photo only; missing originals return 404, never an avatar fallback. */
     selfPhotoDownloadUrl: (opts?: { signal?: AbortSignal }): Promise<{ url: string; fileName: string }> =>
@@ -913,7 +935,7 @@ export class PlayaOSClient {
 
   readonly dues = {
     list: (
-      params?: { userId?: string; year?: number; paymentStatus?: "unpaid" | "partial" | "paid" } & PaginationParams,
+      params?: { userId?: string; paymentStatus?: "unpaid" | "partial" | "paid" } & EventScopeParams & PaginationParams,
       opts?: { signal?: AbortSignal },
     ): Promise<Paginated<DuesStatus>> => request(buildUrl(this.baseUrl, "/dues", params), this.auth, opts?.signal),
   };
@@ -973,7 +995,7 @@ export class PlayaOSClient {
   };
 
   readonly payments = {
-    adminPage: (params?: { year?: number }, opts?: { signal?: AbortSignal }): Promise<AdminPaymentsPage> =>
+    adminPage: (params?: EventScopeParams, opts?: { signal?: AbortSignal }): Promise<AdminPaymentsPage> =>
       request(buildUrl(this.baseUrl, "/admin/payments/page", params), this.auth, opts?.signal),
     adminOperation: (
       payload: AdminPaymentOperation,
@@ -994,10 +1016,15 @@ export class PlayaOSClient {
         paymentMethod: string | null;
       }>
     > => request(buildUrl(this.baseUrl, `/admin/payments/member/${encodeURIComponent(id)}`), this.auth, opts?.signal),
-    adminSummary: (opts?: { signal?: AbortSignal }): Promise<AdminPaymentSummary> =>
-      request(buildUrl(this.baseUrl, "/admin/payments/summary"), this.auth, opts?.signal),
+    adminSummary: (
+      params?: EventScopeParams & LegacySignalOption,
+      opts?: { signal?: AbortSignal },
+    ): Promise<AdminPaymentSummary> => {
+      const { signal, ...scope } = params ?? {};
+      return request(buildUrl(this.baseUrl, "/admin/payments/summary", scope), this.auth, opts?.signal ?? signal);
+    },
     exportMonarch: (
-      params?: { from?: string; to?: string },
+      params?: { from?: string; to?: string } & EventScopeParams,
       opts?: { signal?: AbortSignal },
     ): Promise<{ csv: string }> =>
       request(buildUrl(this.baseUrl, "/admin/payments/export", params), this.auth, opts?.signal),

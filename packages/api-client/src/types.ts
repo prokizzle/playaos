@@ -494,6 +494,8 @@ export interface DuesStatus {
   amountOwed: string | null;
   amountPaid: string | null;
   balance: string | null;
+  /** Event the row is for; absent on the annual path (ADR-132). */
+  eventId?: string | null;
 }
 
 /** Per-member dues state from `member_dues_status` (PLA-1336). */
@@ -1734,9 +1736,11 @@ export interface MemberBootstrap {
   }>;
 }
 
-/** Acting member's active-year dues flags and attributed payment history. */
+/** Acting member's dues flags and payment history for one event or camp year (ADR-132). */
 export interface MemberPaymentsOverview {
   year: number;
+  /** The event read, or null on the annual path. */
+  eventId: string | null;
   duesStatus: {
     hasPaidBaseDues: boolean;
     hasPaidRvDues: boolean;
@@ -2338,6 +2342,8 @@ export type AdminImportantDateOperation =
   | { action: "delete"; id: string };
 export interface AdminPaymentsPage {
   year: number;
+  /** The event read, or null on the annual path (ADR-132). */
+  eventId: string | null;
   transactions: {
     id: string;
     userId: string | null;

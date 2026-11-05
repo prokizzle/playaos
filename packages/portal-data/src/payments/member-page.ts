@@ -1,10 +1,12 @@
+import { getAnnualMemberDuesStatus } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import { payments } from "@playa-os/db/schema/payments";
-import { memberDuesStatus } from "@playa-os/db/schema/views";
+import { duesPayments, payments } from "@playa-os/db/schema/payments";
+import { eventMemberDuesStatus } from "@playa-os/db/schema/views";
 import { givebutterWidgets } from "@playa-os/db/schema/webhooks-integrations";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, type SQL, sql } from "drizzle-orm";
 
 import { getActiveYear } from "../queries/active-year";
+import type { PaymentReadScope } from "./read-scope";
 
 /** Missing canonical payment context must never be presented as a paid/zero snapshot. */
 export class MemberPaymentsUnavailableError extends Error {
@@ -14,57 +16,108 @@ export class MemberPaymentsUnavailableError extends Error {
   }
 }
 
-/** Self-service read model; callers supply the verified org/profile, never browser input. */
-export async function getMemberPaymentsPage({ orgId, profileId }: { orgId: string; profileId: string }) {
+/** The configured active camp year for a request with no scope. Never the server clock (ADR-132). */
+export async function requireActivePaymentYear(orgId: string): Promise<number> {
   const active = await getActiveYear(orgId);
   if (!active) throw new MemberPaymentsUnavailableError("No active camp year is configured for payments");
-  const year = active.year;
-  const [statuses, history, widgets] = await Promise.all([
-    dbAdmin
-      .select({
-        hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues,
-        hasPaidRvDues: memberDuesStatus.hasPaidRvDues,
-        ownsRvShelter: memberDuesStatus.ownsRvShelter,
-        rvAmperage: memberDuesStatus.rvAmperage,
-        rvType: memberDuesStatus.rvType,
-        totalPaid: memberDuesStatus.totalPaid,
-      })
-      .from(memberDuesStatus)
-      .where(
-        and(eq(memberDuesStatus.orgId, orgId), eq(memberDuesStatus.userId, profileId), eq(memberDuesStatus.year, year)),
-      )
-      .limit(1),
-    dbAdmin
-      .select({
-        id: payments.id,
-        amount: payments.amount,
-        paymentMethod: payments.paymentMethod,
-        paymentStatus: payments.paymentStatus,
-        paymentDate: payments.paymentDate,
-        createdAt: payments.createdAt,
-      })
-      .from(payments)
-      .where(and(eq(payments.orgId, orgId), eq(payments.userId, profileId)))
-      .orderBy(desc(sql`coalesce(${payments.paymentDate}, ${payments.createdAt})`)),
-    dbAdmin
-      .select({ widgetId: givebutterWidgets.widgetId })
-      .from(givebutterWidgets)
-      .where(
-        and(
-          eq(givebutterWidgets.orgId, orgId),
-          eq(givebutterWidgets.year, year),
-          eq(givebutterWidgets.isActive, true),
-          eq(givebutterWidgets.category, "donation"),
-          eq(givebutterWidgets.tierKey, "default"),
-          isNull(givebutterWidgets.eventId),
-        ),
-      )
-      .limit(1),
+  return active.year;
+}
+
+/**
+ * The member's dues row. An event reads `event_member_dues_status`, which only has rows for the
+ * event's participants. A year evaluates the `member_dues_status` rules for that year, since the
+ * view itself only has rows for the latest active year.
+ */
+async function selectDuesStatus(orgId: string, profileId: string, scope: PaymentReadScope) {
+  if (!scope.eventId) return getAnnualMemberDuesStatus(orgId, profileId, scope.year);
+  const v = eventMemberDuesStatus;
+  const [row] = await dbAdmin
+    .select({
+      hasPaidBaseDues: v.hasPaidBaseDues,
+      hasPaidRvDues: v.hasPaidRvDues,
+      ownsRvShelter: v.ownsRvShelter,
+      rvAmperage: v.rvAmperage,
+      rvType: v.rvType,
+      totalPaid: v.totalPaid,
+    })
+    .from(v)
+    .where(and(eq(v.orgId, orgId), eq(v.eventId, scope.eventId), eq(v.userId, profileId)))
+    .limit(1);
+  return row;
+}
+
+/**
+ * Payments the member made. On the event path, only payments with a dues line for the event; a
+ * payment can cover several events, so it shows under each one it paid for.
+ */
+function selectPaymentHistory(orgId: string, profileId: string, scope: PaymentReadScope) {
+  const conditions: SQL[] = [eq(payments.orgId, orgId), eq(payments.userId, profileId)];
+  if (scope.eventId) {
+    conditions.push(
+      sql`exists (select 1 from ${duesPayments} where ${duesPayments.orgId} = ${orgId} and ${duesPayments.eventId} = ${scope.eventId} and ${duesPayments.paymentId} = ${payments.id})`,
+    );
+  }
+  return dbAdmin
+    .select({
+      id: payments.id,
+      amount: payments.amount,
+      paymentMethod: payments.paymentMethod,
+      paymentStatus: payments.paymentStatus,
+      paymentDate: payments.paymentDate,
+      createdAt: payments.createdAt,
+    })
+    .from(payments)
+    .where(and(...conditions))
+    .orderBy(desc(sql`coalesce(${payments.paymentDate}, ${payments.createdAt})`));
+}
+
+/** The active default donation widget: the event's own, or the year's org-wide one on the annual path. */
+function selectDonationWidget(orgId: string, scope: PaymentReadScope) {
+  return dbAdmin
+    .select({ widgetId: givebutterWidgets.widgetId })
+    .from(givebutterWidgets)
+    .where(
+      and(
+        eq(givebutterWidgets.orgId, orgId),
+        scope.eventId
+          ? eq(givebutterWidgets.eventId, scope.eventId)
+          : and(eq(givebutterWidgets.year, scope.year), isNull(givebutterWidgets.eventId)),
+        eq(givebutterWidgets.isActive, true),
+        eq(givebutterWidgets.category, "donation"),
+        eq(givebutterWidgets.tierKey, "default"),
+      ),
+    )
+    .limit(1);
+}
+
+/**
+ * Self-service read model; callers supply the verified org/profile, never browser input, and a
+ * scope already resolved under ADR-132.
+ */
+export async function getMemberPaymentsPage({
+  orgId,
+  profileId,
+  scope,
+}: {
+  orgId: string;
+  profileId: string;
+  scope: PaymentReadScope;
+}) {
+  const [status, history, widgets] = await Promise.all([
+    selectDuesStatus(orgId, profileId, scope),
+    selectPaymentHistory(orgId, profileId, scope),
+    selectDonationWidget(orgId, scope),
   ]);
-  const status = statuses[0];
-  if (!status) throw new MemberPaymentsUnavailableError("Member dues status is unavailable for the active camp year");
+  if (!status) {
+    throw new MemberPaymentsUnavailableError(
+      scope.eventId
+        ? "Member dues status is unavailable for this event"
+        : `Member dues status is unavailable for ${scope.year}`,
+    );
+  }
   return {
-    year,
+    year: scope.year,
+    eventId: scope.eventId ?? null,
     duesStatus: {
       hasPaidBaseDues: status.hasPaidBaseDues ?? false,
       hasPaidRvDues: status.hasPaidRvDues ?? false,
