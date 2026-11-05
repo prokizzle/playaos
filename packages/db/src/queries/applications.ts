@@ -18,7 +18,14 @@ export type ApplicationStatus =
 
 type ApplicationFilters = {
   status?: ApplicationStatus | ApplicationStatus[];
+  /** Filter to a canonical organization event. Takes precedence over the legacy year filter. */
+  eventId?: string;
   year?: number;
+  /**
+   * Only the year-scoped rows (`event_id IS NULL`), the ADR-132 annual path. Ignored when
+   * `eventId` is set. Without it a year filter also matches event rows that carry that year.
+   */
+  annualOnly?: boolean;
   /** Only this applicant's rows (PLA-1195). */
   userId?: string;
   virginBurner?: boolean;
@@ -94,8 +101,11 @@ export async function listApplications(orgId: string, filters: ApplicationFilter
       conditions.push(eq(applications.status, filters.status));
     }
   }
-  if (filters.year) {
-    conditions.push(eq(applications.year, filters.year));
+  if (filters.eventId !== undefined) {
+    conditions.push(eq(applications.eventId, filters.eventId));
+  } else {
+    if (filters.year) conditions.push(eq(applications.year, filters.year));
+    if (filters.annualOnly) conditions.push(isNull(applications.eventId));
   }
   if (filters.userId !== undefined) {
     conditions.push(eq(applications.userId, filters.userId));

@@ -5,6 +5,8 @@ const mockGetOrgConfig = vi.fn();
 const mockCountProfilesByRoleAndStatus = vi.fn();
 const mockCountApplicationsByStatusAndYear = vi.fn();
 const mockAggregateDuesByStatus = vi.fn();
+const mockAggregateEventDuesByStatus = vi.fn();
+const mockListEvents = vi.fn();
 
 vi.mock("@playa-os/db", () => ({
   validateApiKey: (raw: string) => mockValidate(raw),
@@ -12,6 +14,8 @@ vi.mock("@playa-os/db", () => ({
   countProfilesByRoleAndStatus: (...args: unknown[]) => mockCountProfilesByRoleAndStatus(...args),
   countApplicationsByStatusAndYear: (...args: unknown[]) => mockCountApplicationsByStatusAndYear(...args),
   aggregateDuesByStatus: (...args: unknown[]) => mockAggregateDuesByStatus(...args),
+  aggregateEventDuesByStatus: (...args: unknown[]) => mockAggregateEventDuesByStatus(...args),
+  listEvents: (...args: unknown[]) => mockListEvents(...args),
   InvalidApiKeyError: class extends Error {
     constructor(msg = "Invalid") {
       super(msg);
@@ -76,6 +80,8 @@ describe("registerResources", () => {
     mockCountProfilesByRoleAndStatus.mockReset();
     mockCountApplicationsByStatusAndYear.mockReset();
     mockAggregateDuesByStatus.mockReset();
+    mockAggregateEventDuesByStatus.mockReset().mockResolvedValue([]);
+    mockListEvents.mockReset().mockResolvedValue([]);
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     server = new McpServer({ name: "test", version: "0.0.0" });
     registerResources(server);
@@ -347,6 +353,42 @@ describe("registerResources", () => {
       expect(text).toContain("**Total outstanding balance:** -$15.50");
       expect(text).toContain("**unknown:** 1");
       expect(text).toContain("**pending:** 1");
+    });
+
+    it("adds a per-event section for each org event (ADR-132)", async () => {
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+      mockAggregateDuesByStatus.mockResolvedValueOnce([]);
+      mockListEvents.mockResolvedValueOnce([
+        { id: "11111111-1111-4111-8111-111111111111", name: "Burn 2026", startDate: "2026-08-30" },
+        { id: "22222222-2222-4222-8222-222222222222", name: "Regional 2026", startDate: null },
+      ]);
+      mockAggregateEventDuesByStatus.mockResolvedValueOnce([
+        { eventId: "11111111-1111-4111-8111-111111111111", paymentStatus: "paid", count: 3, totalBalance: "0" },
+        { eventId: "11111111-1111-4111-8111-111111111111", paymentStatus: "partial", count: 1, totalBalance: "75.25" },
+      ]);
+
+      const text = firstResourceText(await callResource(server, "playaos://dues"));
+
+      expect(mockAggregateEventDuesByStatus).toHaveBeenCalledWith("org-1");
+      expect(mockListEvents).toHaveBeenCalledWith("org-1");
+      expect(text).toContain("## By event");
+      expect(text).toContain("### Burn 2026");
+      expect(text).toContain("`11111111-1111-4111-8111-111111111111`");
+      expect(text).toContain("**Participants:** 4");
+      expect(text).toContain("**Outstanding balance:** $75.25");
+      expect(text).toContain("**partial:** 1");
+      // An event with no participant rows still lists its id so an agent can query it.
+      expect(text).toContain("### Regional 2026");
+      expect(text).toContain("**Starts:** _(undated)_");
+    });
+
+    it("omits the per-event section when the org has no events", async () => {
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+      mockAggregateDuesByStatus.mockResolvedValueOnce([]);
+
+      const text = firstResourceText(await callResource(server, "playaos://dues"));
+
+      expect(text).not.toContain("## By event");
     });
 
     it("rejects when dues:read scope is missing", async () => {

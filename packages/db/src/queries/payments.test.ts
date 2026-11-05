@@ -49,6 +49,7 @@ vi.mock("../client", () => {
 import { duesSummary, eventDuesSummary } from "../schema/views";
 import {
   aggregateDuesByStatus,
+  aggregateEventDuesByStatus,
   getDuesStatus,
   getFeeAssignment,
   getPaymentById,
@@ -146,6 +147,18 @@ describe("payments queries", () => {
     expect(mockDuesPaymentsFindMany).toHaveBeenCalledOnce();
   });
 
+  it("listDuesPayments annualOnly keeps only the year-scoped (event_id IS NULL) lines", async () => {
+    mockDuesPaymentsFindMany.mockResolvedValue([]);
+    await listDuesPayments("org-1", { year: 2019, annualOnly: true });
+    await listDuesPayments("org-1", { year: 2019 });
+    const annual = new PgDialect().sqlToQuery(mockDuesPaymentsFindMany.mock.calls[0][0].where);
+    expect(annual.sql).toContain('"dues_payments"."year" =');
+    expect(annual.sql).toContain('"dues_payments"."event_id" is null');
+    expect(annual.params).toEqual(["org-1", 2019]);
+    const legacy = new PgDialect().sqlToQuery(mockDuesPaymentsFindMany.mock.calls[1][0].where);
+    expect(legacy.sql).not.toContain("is null");
+  });
+
   it("listDuesPayments treats explicit undefined filters like omitter (still org only)", async () => {
     mockDuesPaymentsFindMany.mockResolvedValue([]);
     await listDuesPayments("org-1", { userId: undefined, year: undefined });
@@ -219,6 +232,25 @@ describe("payments queries", () => {
     });
     const result = await aggregateDuesByStatus("org-1");
     expect(result).toEqual(agg);
+  });
+
+  it("aggregateEventDuesByStatus groups the event view by event and payment status for one org", async () => {
+    const agg = [{ eventId: "event-1", paymentStatus: "paid", count: 2, totalBalance: "0" }];
+    const where = vi.fn();
+    const groupBy = vi.fn(() => Promise.resolve(agg));
+    mockSelect.mockReturnValue({
+      from: () => ({
+        where: (condition: unknown) => {
+          where(condition);
+          return { groupBy };
+        },
+      }),
+    });
+    await expect(aggregateEventDuesByStatus("org-1")).resolves.toEqual(agg);
+    const { sql, params } = new PgDialect().sqlToQuery(where.mock.calls[0]?.[0]);
+    expect(sql).toContain('"event_user_payment_status"."org_id" =');
+    expect(params).toEqual(["org-1"]);
+    expect(groupBy).toHaveBeenCalledWith(expect.anything(), expect.anything());
   });
 
   it("listEventMemberDuesStatus scopes the projection to one org and event", async () => {
