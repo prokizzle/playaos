@@ -153,15 +153,12 @@ export function MemberOnboarding({
         />
       );
       break;
-    case "profile":
+    case "profile": {
+      const profileRequirements = plan.steps.find((step) => step.id === "profile")?.requirements ?? [];
       content = (
         <ProfileGate
-          missingFields={
-            plan.steps
-              .find((step) => step.id === "profile")
-              ?.requirements.filter((item) => !item.complete)
-              .map((item) => item.id) ?? []
-          }
+          missingFields={profileRequirements.filter((item) => !item.complete).map((item) => item.id)}
+          totalFields={profileRequirements.length}
           profile={{
             first_name: profile.firstName,
             last_name: profile.lastName,
@@ -176,6 +173,7 @@ export function MemberOnboarding({
         />
       );
       break;
+    }
     case "shelter":
       content = <ShelterWizard firstName={profile.firstName} actions={shelter} />;
       break;

@@ -288,3 +288,19 @@ it("passes server-provided request audit through the bound signing transport", a
   expect(JSON.parse(String(write?.init?.body))).toMatchObject({ audit, strict: true });
   expect(new Headers(write?.init?.headers).get("X-PlayaOS-Member-Token")).toBe("verified-token");
 });
+
+it("leaves unasked dietary and shirt size out of the onboarding write", async () => {
+  const { actions, requests } = setup();
+  const result = await actions.updateRequiredFields({
+    first_name: "Pat",
+    last_name: "Player",
+    phone: "555",
+    emergency_contact_name: "Friend",
+    emergency_contact_phone: "556",
+    transport_mode: "rv",
+  });
+  expect(result).toEqual({ success: true, data: undefined });
+  const body = JSON.parse(String(requests.find(({ url }) => url.endsWith("/members/me/onboarding"))?.init?.body));
+  expect(body).not.toHaveProperty("dietaryRestrictions");
+  expect(body).not.toHaveProperty("tshirtSize");
+});

@@ -37,7 +37,7 @@ vi.mock("@playa-os/db/client", () => ({ dbAdmin: { select: () => testDb.query } 
 
 import { PgDialect as Dialect } from "drizzle-orm/pg-core";
 
-import { resolveEventContextSelection } from "./event-context";
+import { resolveEventContextAccess, resolveEventContextSelection } from "./event-context";
 
 testDb.mockWhere.mockImplementation((condition: SQL) => {
   testDb.whereParams.splice(0, testDb.whereParams.length, ...new Dialect().sqlToQuery(condition).params);
@@ -138,5 +138,44 @@ describe("resolveEventContextSelection", () => {
       resolveEventContextSelection(member, { eventId: "2026", source: "preference" }, "read_description"),
     ).resolves.toBeUndefined();
     expect(testDb.mockGetEventById).not.toHaveBeenCalled();
+  });
+});
+
+describe("resolveEventContextAccess", () => {
+  beforeEach(() => {
+    testDb.state.participation = { profileId: member.profileId, status: "confirmed" };
+    testDb.mockGetEventById.mockReset().mockImplementation(async (orgId: string, id: string) => {
+      const event = testDb.state.event;
+      return event?.orgId === orgId && event.id === id ? event : undefined;
+    });
+  });
+
+  it("reports a malformed, unknown or foreign event as missing", async () => {
+    testDb.state.event = { id: eventId, orgId: "00000000-0000-4000-8000-000000000009", status: "published" };
+
+    await expect(
+      resolveEventContextAccess(member, { eventId: "not-a-uuid", source: "url" }, "mutate_own"),
+    ).resolves.toEqual({ status: "missing" });
+    await expect(resolveEventContextAccess(member, { eventId, source: "url" }, "mutate_own")).resolves.toEqual({
+      status: "missing",
+    });
+  });
+
+  it.each(["draft", "archived"] as const)("reports a refused %s event with its status", async (status) => {
+    testDb.state.event = { id: eventId, orgId: member.orgId, status };
+
+    await expect(resolveEventContextAccess(member, { eventId, source: "url" }, "mutate_own")).resolves.toEqual({
+      status: "denied",
+      eventStatus: status,
+    });
+  });
+
+  it("returns the event when the operation is allowed, archived reads included", async () => {
+    testDb.state.event = { id: eventId, orgId: member.orgId, status: "archived" };
+
+    await expect(resolveEventContextAccess(member, { eventId, source: "url" }, "read_own")).resolves.toEqual({
+      status: "allowed",
+      event: testDb.state.event,
+    });
   });
 });

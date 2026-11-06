@@ -18,6 +18,11 @@ export interface ProfileGateActions {
 
 interface ProfileGateProps {
   missingFields: string[];
+  /**
+   * How many profile fields the event asks for (the plan's requirement count). The gate plan
+   * drops dietary and shirt size when the event does not ask for them. Defaults to all six.
+   */
+  totalFields?: number;
   profile: {
     first_name: string | null;
     last_name: string | null;
@@ -31,7 +36,7 @@ interface ProfileGateProps {
   actions: ProfileGateActions;
 }
 
-export function ProfileGate({ profile, actions, missingFields }: ProfileGateProps) {
+export function ProfileGate({ profile, actions, missingFields, totalFields = 6 }: ProfileGateProps) {
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -45,26 +50,34 @@ export function ProfileGate({ profile, actions, missingFields }: ProfileGateProp
   const [tshirtSize, setTshirtSize] = useState(profile.tshirt_size ?? "");
   const [transportMode, setTransportMode] = useState(profile.transport_mode ?? "");
 
-  const totalFields = 6;
   const completedFields = totalFields - missingFields.length;
 
   function handleDietaryToggle(id: string) {
     setDietary((prev) => toggleProfileDietary(prev, id));
   }
 
+  const showName = missingFields.includes("name");
+  const showPhone = missingFields.includes("phone");
+  const showEmergency = missingFields.includes("emergency_contact");
+  const showDietary = missingFields.includes("dietary_restrictions");
+  const showTshirt = missingFields.includes("tshirt_size");
+  const showTransport = missingFields.includes("transport_mode");
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
     setIsSubmitting(true);
 
+    // Only the gate's own requirements reach the save. Dietary and shirt size are sent when this
+    // gate shows them; otherwise the key is absent and the stored value (even null) is untouched.
     const result = await actions.updateRequiredFields({
       first_name: firstName,
       last_name: lastName,
       phone,
       emergency_contact_name: emergencyName,
       emergency_contact_phone: emergencyPhone,
-      dietary_restrictions: dietary,
-      tshirt_size: tshirtSize,
+      ...(showDietary ? { dietary_restrictions: dietary } : {}),
+      ...(showTshirt ? { tshirt_size: tshirtSize } : {}),
       transport_mode: transportMode,
     });
 
@@ -76,13 +89,6 @@ export function ProfileGate({ profile, actions, missingFields }: ProfileGateProp
       setIsSubmitting(false);
     }
   }
-
-  const showName = missingFields.includes("name");
-  const showPhone = missingFields.includes("phone");
-  const showEmergency = missingFields.includes("emergency_contact");
-  const showDietary = missingFields.includes("dietary_restrictions");
-  const showTshirt = missingFields.includes("tshirt_size");
-  const showTransport = missingFields.includes("transport_mode");
 
   return (
     <div className="flex items-center justify-center">

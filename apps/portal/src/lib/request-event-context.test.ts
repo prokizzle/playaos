@@ -1,18 +1,31 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockHeaders, mockNotFound, mockResolveEventContextSelection } = vi.hoisted(() => ({
-  mockHeaders: vi.fn(),
-  mockNotFound: vi.fn(() => {
-    throw new Error("not-found");
+const { mockHeaders, mockNotFound, mockResolveEventContextSelection, mockResolveEventContextAccess } = vi.hoisted(
+  () => ({
+    mockHeaders: vi.fn(),
+    mockNotFound: vi.fn(() => {
+      throw new Error("not-found");
+    }),
+    mockResolveEventContextSelection: vi.fn(),
+    mockResolveEventContextAccess: vi.fn(),
   }),
-  mockResolveEventContextSelection: vi.fn(),
-}));
+);
 
 vi.mock("next/headers", () => ({ headers: mockHeaders }));
 vi.mock("next/navigation", () => ({ notFound: mockNotFound }));
-vi.mock("@playa-os/portal-auth", () => ({ resolveEventContextSelection: mockResolveEventContextSelection }));
+vi.mock("@playa-os/portal-auth", () => ({
+  resolveEventContextSelection: mockResolveEventContextSelection,
+  resolveEventContextAccess: mockResolveEventContextAccess,
+}));
 
-import { getRequestEventContext, resolveRenderedEvent } from "./request-event-context";
+import { ForbiddenError, NotFoundError } from "@playa-os/portal-infra/errors";
+
+import {
+  EVENT_READ_ONLY_REASON,
+  EventReadOnlyError,
+  getRequestEventContext,
+  resolveRenderedEvent,
+} from "./request-event-context";
 
 const actor = { orgId: "org-1", profileId: "profile-1", role: "member" };
 
@@ -113,36 +126,85 @@ describe("getRequestEventContext", () => {
 describe("resolveRenderedEvent", () => {
   beforeEach(() => vi.clearAllMocks());
 
+  const admin = { ...actor, role: "admin" };
+  const allowed = (status: string) => ({ status: "allowed", event: { id: "event-a", status } });
+  const denied = (eventStatus: string) => ({ status: "denied", eventStatus });
+
   it("keeps a write without a rendered event as a no-event write, even when a preference exists", async () => {
     mockHeaders.mockResolvedValue(
       new Headers({ "x-playaos-event-id": "other-tab-event", "x-playaos-event-context-source": "preference" }),
     );
 
     await expect(resolveRenderedEvent(actor, null, "mutate_own")).resolves.toBeUndefined();
-    expect(mockResolveEventContextSelection).not.toHaveBeenCalled();
+    expect(mockResolveEventContextAccess).not.toHaveBeenCalled();
   });
 
   it("reauthorizes exactly the rendered event instead of the shared preference", async () => {
-    mockResolveEventContextSelection.mockResolvedValueOnce({ id: "event-a", status: "published" });
+    mockResolveEventContextAccess.mockResolvedValueOnce(allowed("published"));
 
     await expect(resolveRenderedEvent(actor, "event-a", "mutate_own")).resolves.toEqual({
       id: "event-a",
       status: "published",
     });
     expect(mockHeaders).not.toHaveBeenCalled();
-    expect(mockResolveEventContextSelection).toHaveBeenCalledWith(
+    expect(mockResolveEventContextAccess).toHaveBeenCalledWith(
       actor,
       { eventId: "event-a", source: "url" },
       "mutate_own",
     );
   });
 
-  it.each([undefined, { id: "event-a", status: "archived" }])(
-    "rejects a rendered event that is not editable (%o)",
-    async (event) => {
-      mockResolveEventContextSelection.mockResolvedValueOnce(event);
+  it.each(["mutate_own", "mutate_confirmed_own", "read_member_event"] as const)(
+    "hides a member's draft event as not found (%s)",
+    async (operation) => {
+      mockResolveEventContextAccess.mockResolvedValueOnce(denied("draft"));
 
-      await expect(resolveRenderedEvent(actor, "event-a", "mutate_own")).rejects.toThrow("Event is not editable");
+      await expect(resolveRenderedEvent(actor, "event-a", operation)).rejects.toBeInstanceOf(NotFoundError);
     },
   );
+
+  it("treats an unknown or foreign event as not found", async () => {
+    mockResolveEventContextAccess.mockResolvedValueOnce({ status: "missing" });
+
+    await expect(resolveRenderedEvent(actor, "event-a", "mutate_own")).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it("still refuses an admin's draft as not editable, without hiding it", async () => {
+    mockResolveEventContextAccess.mockResolvedValueOnce(denied("draft"));
+
+    const error = await resolveRenderedEvent(admin, "event-a", "mutate_own").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ForbiddenError);
+    expect(error).not.toBeInstanceOf(NotFoundError);
+    expect((error as Error).message).toBe("Event is not editable");
+  });
+
+  it.each(["mutate_own", "mutate_confirmed_own"] as const)(
+    "refuses a write to an archived event as 403 event_read_only (%s)",
+    async (operation) => {
+      mockResolveEventContextAccess.mockResolvedValueOnce(denied("archived"));
+
+      const error = await resolveRenderedEvent(actor, "event-a", operation).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(EventReadOnlyError);
+      expect(error).toBeInstanceOf(ForbiddenError);
+      expect((error as ForbiddenError).code).toBe("FORBIDDEN");
+      expect((error as ForbiddenError).extra).toEqual({ reason: EVENT_READ_ONLY_REASON });
+    },
+  );
+
+  it("allows a read of an archived event the access matrix permits", async () => {
+    mockResolveEventContextAccess.mockResolvedValueOnce(allowed("archived"));
+
+    await expect(resolveRenderedEvent(actor, "event-a", "read_own")).resolves.toEqual({
+      id: "event-a",
+      status: "archived",
+    });
+  });
+
+  it("refuses a read the access matrix denies on an archived event as forbidden, not read-only", async () => {
+    mockResolveEventContextAccess.mockResolvedValueOnce(denied("archived"));
+
+    const error = await resolveRenderedEvent(actor, "event-a", "read_member_event").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ForbiddenError);
+    expect(error).not.toBeInstanceOf(EventReadOnlyError);
+  });
 });

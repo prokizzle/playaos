@@ -16,8 +16,8 @@ const profile = z
     phone: text,
     emergency_contact_name: text,
     emergency_contact_phone: text,
-    dietary_restrictions: z.array(z.string().max(100)).max(50),
-    tshirt_size: text,
+    dietary_restrictions: z.array(z.string().max(100)).max(50).optional(),
+    tshirt_size: text.optional(),
     transport_mode: transport,
   })
   .strict();
@@ -97,7 +97,8 @@ export function memberOnboardingActions(ctx: BrcMemberContext, audit?: MemberReq
           emergencyContactName: data.emergency_contact_name,
           emergencyContactPhone: data.emergency_contact_phone,
           dietaryRestrictions: data.dietary_restrictions,
-          tshirtSize: data.tshirt_size || null,
+          // An absent key leaves the stored value unchanged; an empty answer clears it.
+          tshirtSize: data.tshirt_size === undefined ? undefined : data.tshirt_size || null,
           transportMode: data.transport_mode,
         });
       }),

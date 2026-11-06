@@ -8,8 +8,10 @@ export interface RequiredProfileFields {
   phone: string;
   emergency_contact_name: string;
   emergency_contact_phone: string;
-  dietary_restrictions: string[];
-  tshirt_size: string;
+  /** Sent only when the gate asks for it; an absent key leaves the stored value unchanged. */
+  dietary_restrictions?: string[];
+  /** Sent only when the gate asks for it; an absent key leaves the stored value unchanged. */
+  tshirt_size?: string;
   transport_mode: string;
 }
 export interface CreateShelterInput {

@@ -6,6 +6,7 @@ import { isAdminRole } from "../contracts/profile-role";
 import {
   type EventRequirementCompletion,
   isEventCampLogisticsEnabled,
+  isEventKitchenEnabled,
   listEventRequirementCompletions,
   listProfilesWithPriorAttendance,
   listRequiredEventRequirements,
@@ -47,6 +48,7 @@ export interface MemberReadiness {
 /** Event-level facts that are not per-row columns of the readiness query. */
 interface EventReadinessContext {
   campLogisticsEnabled: boolean;
+  kitchenEnabled: boolean;
   eventRequirementsFor: (row: ReadinessRow) => MemberEventRequirement[];
 }
 
@@ -382,6 +384,7 @@ export async function fetchEventMemberReadiness(orgId: string, eventId: string):
 
   const context: EventReadinessContext = {
     campLogisticsEnabled: isEventCampLogisticsEnabled(capability),
+    kitchenEnabled: isEventKitchenEnabled(capability),
     // The portal requirements gate shows only for confirmed participations that answered attending;
     // mirror it so reminders never point at a gate the member cannot see.
     eventRequirementsFor: (row) =>
@@ -427,7 +430,10 @@ function toMemberReadiness(row: ReadinessRow, event?: EventReadinessContext): Me
     emergencyContactName: row.emergency_contact_name,
     emergencyContactPhone: row.emergency_contact_phone,
     dietaryRestrictions: row.dietary_restrictions,
+    dietaryApplicable: event ? event.kitchenEnabled : true,
     tshirtSize: row.tshirt_size,
+    // Shirts ship with camp logistics (same rule as transport).
+    tshirtSizeApplicable: event ? event.campLogisticsEnabled : true,
     transportMode: row.transport_mode,
     // Transport is camp logistics: an event without them never asks for it. Annual stays unchanged.
     transportModeApplicable: event ? event.campLogisticsEnabled : true,

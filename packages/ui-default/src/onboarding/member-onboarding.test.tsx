@@ -286,3 +286,59 @@ it("keeps the standalone main default and supports an embedded section without c
   expect(content?.tagName).toBe("SECTION");
   expect(content?.className).toBe(classes);
 });
+
+function profileGate(
+  requirements: { id: string; complete: boolean }[],
+  stored: Pick<MemberBootstrap["profile"], "dietaryRestrictions" | "tshirtSize"> = {
+    dietaryRestrictions: null,
+    tshirtSize: null,
+  },
+): MemberBootstrap {
+  const data = snapshot("profile");
+  return {
+    ...data,
+    profile: { ...data.profile, ...stored },
+    gates: { ...data.gates, steps: [{ id: "profile", status: "pending", skippable: false, requirements }] },
+  };
+}
+
+it("leaves dietary and shirt size out of a nonprofit save so a stored null stays null", async () => {
+  const gateActions = actions();
+  render(
+    <MemberOnboarding
+      initialSnapshot={profileGate([
+        { id: "name", complete: false },
+        { id: "phone", complete: true },
+      ])}
+      loadSnapshot={vi.fn().mockResolvedValue(snapshot(null))}
+      actions={gateActions}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Save & Continue" }));
+  await waitFor(() => expect(gateActions.updateRequiredFields).toHaveBeenCalledTimes(1));
+  const payload = vi.mocked(gateActions.updateRequiredFields).mock.calls[0]?.[0];
+  expect(payload).toMatchObject({ first_name: "Test", last_name: "Member" });
+  expect(payload).not.toHaveProperty("dietary_restrictions");
+  expect(payload).not.toHaveProperty("tshirt_size");
+});
+
+it("sends dietary and shirt size when the event's gate asks for them", async () => {
+  const gateActions = actions();
+  render(
+    <MemberOnboarding
+      initialSnapshot={profileGate(
+        [
+          { id: "dietary_restrictions", complete: false },
+          { id: "tshirt_size", complete: false },
+        ],
+        { dietaryRestrictions: ["vegan"], tshirtSize: "M" },
+      )}
+      loadSnapshot={vi.fn().mockResolvedValue(snapshot(null))}
+      actions={gateActions}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Save & Continue" }));
+  await waitFor(() => expect(gateActions.updateRequiredFields).toHaveBeenCalledTimes(1));
+  const payload = vi.mocked(gateActions.updateRequiredFields).mock.calls[0]?.[0];
+  expect(payload).toMatchObject({ dietary_restrictions: ["vegan"], tshirt_size: "M" });
+});

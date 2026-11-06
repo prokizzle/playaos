@@ -59,7 +59,11 @@ export interface GateCheckInput {
   emergencyContactName?: string | null;
   emergencyContactPhone?: string | null;
   dietaryRestrictions?: string[] | null;
+  /** False when the event has kitchen management disabled; skips the dietary requirement. */
+  dietaryApplicable?: boolean;
   tshirtSize?: string | null;
+  /** False when the event has camp logistics disabled; skips the shirt-size requirement. */
+  tshirtSizeApplicable?: boolean;
   transportMode?: string | null;
   /** False when the event has camp logistics disabled; skips the transport requirement. */
   transportModeApplicable?: boolean;
@@ -239,23 +243,27 @@ export function checkProfileGate(input: GateCheckInput): GateResult {
   // Label is "Dietary Restrictions (or None)" — an explicit empty array means
   // the member acknowledged the question and selected zero restrictions, which
   // should count as complete. Only null/undefined (never answered) is incomplete.
-  const hasDietary = input.dietaryRestrictions !== null && input.dietaryRestrictions !== undefined;
-  requirements.push({
-    id: "dietary",
-    label: "Dietary Restrictions (or None)",
-    status: hasDietary ? "complete" : "incomplete",
-    actionUrl: "/member/profile",
-    actionLabel: "Update dietary",
-  });
+  if (input.dietaryApplicable !== false) {
+    const hasDietary = input.dietaryRestrictions !== null && input.dietaryRestrictions !== undefined;
+    requirements.push({
+      id: "dietary",
+      label: "Dietary Restrictions (or None)",
+      status: hasDietary ? "complete" : "incomplete",
+      actionUrl: "/member/profile",
+      actionLabel: "Update dietary",
+    });
+  }
 
-  const hasTshirt = !!input.tshirtSize;
-  requirements.push({
-    id: "tshirt",
-    label: "T-Shirt Size",
-    status: hasTshirt ? "complete" : "incomplete",
-    actionUrl: "/member/profile",
-    actionLabel: "Select size",
-  });
+  if (input.tshirtSizeApplicable !== false) {
+    const hasTshirt = !!input.tshirtSize;
+    requirements.push({
+      id: "tshirt",
+      label: "T-Shirt Size",
+      status: hasTshirt ? "complete" : "incomplete",
+      actionUrl: "/member/profile",
+      actionLabel: "Select size",
+    });
+  }
 
   if (input.transportModeApplicable !== false) {
     const hasTransport = !!input.transportMode;
