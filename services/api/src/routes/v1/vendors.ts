@@ -3,6 +3,13 @@ import { getVendorById, listVendors } from "@playa-os/db";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { NotFoundError } from "../../lib/errors";
+import {
+  eventRequired409,
+  eventScopeQuery,
+  rejectInvalidScopeParams,
+  resolveRequestEventScope,
+  sharedRowsYear,
+} from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { withApiKey } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
@@ -49,11 +56,12 @@ const listRoute = createRoute({
   path: "/vendors",
   tags: ["Vendors"],
   summary: "List vendors",
-  description: "Returns camp vendors. Requires the vendors:read scope.",
+  description:
+    "Returns camp vendors. Requires the vendors:read scope. Vendors belong to the organization and are shared across events. Scope with `eventId` or `year` (ADR-132): an event lists the vendors with a quote or payment for that event, plus the year's vendors with no event-attributed quote or payment yet (never a vendor engaged only for another event); a year with no event lists vendors by their camp year; with neither, every vendor. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
   security: [{ apiKey: [] }],
   request: {
     query: z.object({
-      year: z.coerce.number().int().optional().openapi({ description: "Filter by camp year" }),
+      ...eventScopeQuery,
       vendorType: z.enum(VENDOR_TYPES).optional().openapi({ description: "Filter by vendor type" }),
       serviceType: z.enum(SERVICE_TYPES).optional().openapi({ description: "Filter by service type" }),
       ...paginationQuery,
@@ -61,6 +69,9 @@ const listRoute = createRoute({
   },
   responses: {
     200: { content: { "application/json": { schema: VendorListResponseSchema } }, description: "List of vendors" },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Invalid scope or filter" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Event not found" },
+    409: eventRequired409,
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
     429: rateLimit429(ErrorSchema),
@@ -107,14 +118,24 @@ function serializeVendor(row: NonNullable<Awaited<ReturnType<typeof getVendorByI
   };
 }
 
-vendorsRouter.openapi(listRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "vendors:read");
-  const { year, vendorType, serviceType, limit, cursor } = c.req.valid("query");
-  const offset = decodeCursor(cursor);
-  const rows = await listVendors(orgId, { year, vendorType, serviceType, limit: limit + 1, offset });
-  const page = paginate(rows, limit, offset);
-  return c.json({ data: page.data.map(serializeVendor), nextCursor: page.nextCursor }, 200);
-});
+vendorsRouter.openapi(
+  listRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "vendors:read");
+    const { year, eventId, vendorType, serviceType, limit, cursor } = c.req.valid("query");
+    const offset = decodeCursor(cursor);
+    // Neither param is the documented organization-wide read.
+    const scope = year === undefined && !eventId ? undefined : await resolveRequestEventScope(orgId, { year, eventId });
+    const filter =
+      scope?.kind === "event"
+        ? { eventId: scope.event.id, year: sharedRowsYear(scope.event, year) }
+        : { year: scope?.year };
+    const rows = await listVendors(orgId, { ...filter, vendorType, serviceType, limit: limit + 1, offset });
+    const page = paginate(rows, limit, offset);
+    return c.json({ data: page.data.map(serializeVendor), nextCursor: page.nextCursor }, 200);
+  },
+  rejectInvalidScopeParams,
+);
 
 vendorsRouter.openapi(getRoute, async (c) => {
   const { orgId } = requireApiScope(c, "vendors:read");

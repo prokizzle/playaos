@@ -6,6 +6,7 @@ const m = vi.hoisted(() => ({
   results: [] as unknown[][],
   calls: [] as { method: string; args: unknown[] }[],
   activeYear: vi.fn(),
+  activeYearRow: vi.fn(),
 }));
 
 /** A select chain that records every builder call and resolves to the next queued result. */
@@ -23,7 +24,7 @@ vi.mock("@playa-os/db/client", () => ({
     },
   },
 }));
-vi.mock("../queries/active-year", () => ({ getActiveCampYear: m.activeYear }));
+vi.mock("../queries/active-year", () => ({ getActiveCampYear: m.activeYear, getActiveYear: m.activeYearRow }));
 
 const { getEmailComposerOptions, getEmailRecipients } = await import("./admin-recipients");
 
@@ -38,6 +39,7 @@ beforeEach(() => {
   m.results = [];
   m.calls = [];
   m.activeYear.mockReset().mockResolvedValue(2030);
+  m.activeYearRow.mockReset().mockResolvedValue({ year: 2030 });
 });
 
 describe("getEmailRecipients", () => {
@@ -75,7 +77,9 @@ describe("getEmailRecipients", () => {
     await getEmailRecipients("org-1", { paymentStatus: ["unpaid"], isAttending: false, isBuildWeek: true });
     expect(m.activeYear).toHaveBeenCalledWith("org-1");
     const { sql, params } = whereAt();
-    expect(sql).toContain('"user_payment_status"."year" =');
+    // Payment status is computed for the resolved year, not read from the active-year-only view.
+    expect(sql).toContain('public.get_payment_status("profiles"."id", $2::int) in ($3)');
+    expect(sql).not.toContain("user_payment_status");
     expect(sql).toContain("not (exists(select 1 from");
     expect(sql).toContain("'attending'");
     expect(sql).toContain('"member_camp_years"."is_build_week" =');
@@ -133,5 +137,114 @@ describe("getEmailComposerOptions", () => {
     // The second query is the member search (tags are first).
     const { params } = whereAt(1);
     expect(params).toContain("%50\\%\\_off%");
+  });
+});
+
+describe("event audience scope (ADR-132)", () => {
+  const EVENT = "33333333-3333-4333-8333-333333333333";
+
+  it("filters payment, attendance and build crew by the event's participants, not the year", async () => {
+    await getEmailRecipients("org-1", { paymentStatus: ["unpaid"], isAttending: true, isBuildWeek: true }, undefined, {
+      year: 2031,
+      eventId: EVENT,
+    });
+    expect(m.activeYear).not.toHaveBeenCalled();
+    const { sql, params } = whereAt();
+    expect(sql).toContain('"event_user_payment_status"."event_id" =');
+    expect(sql).toContain('"event_participations"."event_id" =');
+    expect(sql).toContain('"camp_participation_details"."is_build_crew" =');
+    expect(sql).not.toContain("member_camp_years");
+    expect(sql).not.toContain('"user_payment_status"');
+    expect(params).toEqual(expect.arrayContaining(["org-1", EVENT, "unpaid", true]));
+    expect(params).not.toContain(2031);
+  });
+
+  it("limits an event audience to its participants even with no year-dependent filter", async () => {
+    await getEmailRecipients("org-1", { roles: ["admin"] }, undefined, { year: 2031, eventId: EVENT });
+    const { sql, params } = whereAt();
+    expect(sql).toContain('"profiles"."role" in');
+    expect(sql).toContain('"event_participations"."event_id" =');
+    expect(sql).toContain('"event_participations"."status" in');
+    expect(params).toEqual(expect.arrayContaining(["org-1", EVENT, "admin"]));
+  });
+
+  it("limits member IDs and non-attendance to the event's participants", async () => {
+    await getEmailRecipients("org-1", { memberIds: ["p1"] }, undefined, { year: 2031, eventId: EVENT });
+    const ids = whereAt();
+    expect(ids.sql).toContain('"profiles"."id" in');
+    expect(ids.sql).toContain('"event_participations"."event_id" =');
+    m.calls = [];
+    await getEmailRecipients("org-1", { isAttending: false }, undefined, { year: 2031, eventId: EVENT });
+    const notAttending = whereAt();
+    // A participation is required outside the negated attendance check, so non-participants never match.
+    expect(notAttending.sql).toMatch(/and exists\(select 1 from "event_participations" where .* and not \(exists/);
+  });
+
+  it("evaluates a non-active annual year's payment status", async () => {
+    await getEmailRecipients("org-1", { paymentStatus: ["unpaid"] }, undefined, { year: 2027 });
+    const { sql, params } = whereAt();
+    expect(sql).toContain("public.get_payment_status(");
+    expect(params).toEqual(["org-1", 2027, "unpaid"]);
+  });
+
+  it("uses an explicit annual year instead of the active year", async () => {
+    await getEmailRecipients("org-1", { isAttending: true }, undefined, { year: 2028 });
+    expect(m.activeYear).not.toHaveBeenCalled();
+    expect(whereAt().params).toEqual(expect.arrayContaining(["org-1", 2028]));
+  });
+
+  it("counts dues and camp details for the event only", async () => {
+    m.results.push(
+      [],
+      [],
+      [{ unpaid: 2, rv: 0 }],
+      [{ admins: 1, active: 9 }],
+      [{ build: 3, ticket: 4 }],
+      [{ count: 1 }],
+    );
+    const result = await getEmailComposerOptions("org-1", undefined, { year: 2031, eventId: EVENT });
+    expect(m.activeYear).not.toHaveBeenCalled();
+    expect(result.segmentCounts).toMatchObject({ unpaidDues: 2, attendingBuildWeek: 3, needsTicket: 4 });
+    const duesWhere = whereAt(2);
+    expect(duesWhere.sql).toContain('"event_member_dues_status"."event_id" =');
+    expect(duesWhere.sql).toContain('"event_member_dues_status"."participation_status" in');
+    expect(duesWhere.params).toEqual(["org-1", EVENT, "pending", "confirmed", "waitlisted", "legacy_unknown"]);
+    const detailWhere = whereAt(4);
+    expect(detailWhere.sql).toContain('"event_participations"."event_id" =');
+    expect(detailWhere.params).toEqual(expect.arrayContaining(["org-1", EVENT]));
+  });
+
+  it("reports dues as unknown for a non-active annual year instead of the active year's", async () => {
+    m.results.push([], [], [{ admins: 1, active: 9 }], [{ build: 2, ticket: 1 }], [{ count: 0 }]);
+    const result = await getEmailComposerOptions("org-1", undefined, { year: 2027 });
+    expect(result.segmentCounts).toMatchObject({ unpaidDues: null, rvFeesOwed: null, attendingBuildWeek: 2 });
+  });
+
+  it("counts annual dues for the active camp year", async () => {
+    m.results.push(
+      [],
+      [],
+      [{ unpaid: 5, rv: 2 }],
+      [{ admins: 1, active: 9 }],
+      [{ build: 2, ticket: 1 }],
+      [{ count: 0 }],
+    );
+    const result = await getEmailComposerOptions("org-1", undefined, { year: 2030 });
+    expect(result.segmentCounts).toMatchObject({ unpaidDues: 5, rvFeesOwed: 2 });
+  });
+
+  it("reports year-dependent counts as unknown when no camp year is configured", async () => {
+    m.results.push([], [], [{ admins: 1, active: 9 }]);
+    const result = await getEmailComposerOptions("org-1", undefined, null);
+    expect(m.activeYear).not.toHaveBeenCalled();
+    expect(result.segmentCounts).toMatchObject({
+      admins: 1,
+      allMembers: 9,
+      unpaidDues: null,
+      rvFeesOwed: null,
+      attendingBuildWeek: null,
+      needsTicket: null,
+      attendingSummerCamp: null,
+    });
   });
 });

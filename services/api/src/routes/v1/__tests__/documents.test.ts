@@ -14,6 +14,9 @@ const getPublishedDocumentByIdMock = vi.fn();
 const getDocumentByIdMock = vi.fn();
 const countDocumentSignaturesMock = vi.fn();
 const listDocumentSignaturesMock = vi.fn();
+const listMemberEventsMock = vi.fn();
+const resolveEventScopeMock = vi.fn();
+const getActiveYearMock = vi.fn();
 const management = vi.hoisted(() => ({
   source: vi.fn(),
   signature: vi.fn(),
@@ -21,6 +24,7 @@ const management = vi.hoisted(() => ({
   save: vi.fn(),
   page: vi.fn(),
   upload: vi.fn(),
+  eventCounts: vi.fn(),
 }));
 
 vi.mock("@playa-os/db", async () => {
@@ -39,6 +43,7 @@ vi.mock("@playa-os/db", async () => {
     publishDocument: publishDocumentMock,
     listPublishedDocuments: listPublishedDocumentsMock,
     getPublishedDocumentById: getPublishedDocumentByIdMock,
+    listMemberEvents: listMemberEventsMock,
     isAccountDeletionPending: vi.fn().mockResolvedValue(false),
     getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
   };
@@ -55,12 +60,19 @@ vi.mock("@playa-os/portal-data/documents/member-signing", () => ({
   getMemberDocumentDownloadUrl: (...args: unknown[]) => getMemberDocumentDownloadUrlMock(...args),
 }));
 
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveCampYear: vi.fn().mockResolvedValue(2026) }));
+// No-scope reads and writes use the configured active camp year, never the clock (ADR-132).
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: getActiveYearMock }));
+vi.mock("@playa-os/portal-data/org/event-scope", () => ({
+  resolveEventScope: resolveEventScopeMock,
+  MIN_EVENT_SCOPE_YEAR: 2000,
+  MAX_EVENT_SCOPE_YEAR: 2100,
+}));
 vi.mock("@playa-os/portal-data/documents/admin", async () => ({
   ...(await vi.importActual<typeof import("@playa-os/portal-data/documents/admin")>(
     "@playa-os/portal-data/documents/admin",
   )),
   sourceDocumentDownloadUrl: management.source,
+  countEventDocumentSignatures: management.eventCounts,
   signatureDownloadUrl: management.signature,
   getContractSections: management.sections,
   saveContractSections: management.save,
@@ -103,6 +115,9 @@ function makeDoc(overrides: Record<string, unknown> = {}) {
 beforeEach(() => {
   asAdmin();
   vi.clearAllMocks();
+  getActiveYearMock.mockResolvedValue({ year: 2026 });
+  resolveEventScopeMock.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
+  listMemberEventsMock.mockResolvedValue([]);
   getDocumentByIdMock.mockResolvedValue(makeDoc());
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG_ID,
@@ -488,6 +503,8 @@ describe("document management authorization", () => {
       filePath: "file.pdf",
       download: true,
       admin: false,
+      // The member's own event access bounds which source files they may download.
+      profileId: expect.any(String),
     });
     expect(
       (
@@ -507,7 +524,9 @@ describe("document management authorization", () => {
       headers: { ...AUTH_HEADER, ...MEMBER_HEADER },
     });
     expect(res.status).toBe(200);
-    expect(management.page).toHaveBeenCalledWith(ORG_ID, "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", 2027);
+    expect(management.page).toHaveBeenCalledWith(ORG_ID, "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", 2027, undefined, {
+      readableEventIds: [],
+    });
   });
   it("rejects foreign storage paths before create", async () => {
     const res = await documentsRouter.request("/documents", {
@@ -531,4 +550,200 @@ it("resolves admin active-year lists and rejects conflicting explicit years", as
     headers: { ...AUTH_HEADER, ...MEMBER_HEADER },
   });
   expect(conflict.status).toBe(400);
+});
+
+describe("documents with an event scope (ADR-132)", () => {
+  const EVENT = "66666666-6666-4666-8666-666666666666";
+  const MEMBER_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const event = { id: EVENT, name: "Regional", slug: "regional", startDate: "2027-03-01", endDate: null };
+  const headers = { ...AUTH_HEADER, ...MEMBER_HEADER };
+  const create = (payload: Record<string, unknown>) =>
+    documentsRouter.request("/documents", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ title: "Waiver", type: "waiver", ...payload }),
+    });
+
+  it("lists every document when neither eventId nor year is sent", async () => {
+    listDocumentsMock.mockResolvedValue([]);
+    countDocumentSignaturesMock.mockResolvedValue([]);
+    await documentsRouter.request("/documents", { headers });
+    expect(resolveEventScopeMock).not.toHaveBeenCalled();
+    expect(listDocumentsMock).toHaveBeenCalledWith(ORG_ID, { documentType: undefined, year: undefined });
+  });
+
+  it("lists only an explicit event's documents and labels them", async () => {
+    resolveEventScopeMock.mockResolvedValueOnce({ status: "event", event });
+    listDocumentsMock.mockResolvedValue([makeDoc({ eventId: EVENT })]);
+    management.eventCounts.mockResolvedValue([{ documentId: DOC_ID, count: 1 }]);
+    const res = await documentsRouter.request(`/documents?eventId=${EVENT}`, { headers });
+    expect(res.status).toBe(200);
+    // Signature counts are the event's own, not every event's signatures of a shared document.
+    expect(management.eventCounts).toHaveBeenCalledWith(ORG_ID, EVENT, [DOC_ID]);
+    expect(countDocumentSignaturesMock).not.toHaveBeenCalled();
+    // The event's start year bounds the unscoped (legacy and shared) documents it also shows.
+    expect(listDocumentsMock).toHaveBeenCalledWith(ORG_ID, { documentType: undefined, eventId: EVENT, year: 2027 });
+    expect(((await res.json()) as Array<{ eventId: string }>)[0].eventId).toBe(EVENT);
+  });
+
+  it("resolves activeYear through the event rule", async () => {
+    resolveEventScopeMock.mockResolvedValueOnce({ status: "event", event });
+    listDocumentsMock.mockResolvedValue([]);
+    management.eventCounts.mockResolvedValue([]);
+    await documentsRouter.request("/documents?activeYear=true", { headers });
+    expect(resolveEventScopeMock).toHaveBeenCalledWith({ orgId: ORG_ID, year: 2026, eventId: undefined });
+    // A matched year keeps that year's unscoped documents, so legacy documents do not disappear.
+    expect(listDocumentsMock).toHaveBeenCalledWith(ORG_ID, { documentType: undefined, eventId: EVENT, year: 2026 });
+  });
+
+  it("answers activeYear with 400 when no camp year is configured", async () => {
+    getActiveYearMock.mockResolvedValueOnce(null);
+    const res = await documentsRouter.request("/documents?activeYear=true", { headers });
+    expect(res.status).toBe(400);
+    expect(listDocumentsMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 409 EVENT_REQUIRED for an ambiguous year on list, create and member page", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event_required", year: 2027, candidates: [event] });
+    const list = await documentsRouter.request("/documents?year=2027", { headers });
+    expect(list.status).toBe(409);
+    expect(((await list.json()) as { code: string }).code).toBe("EVENT_REQUIRED");
+    expect((await create({ year: 2027 })).status).toBe(409);
+    expect((await documentsRouter.request("/members/documents/page?year=2027", { headers })).status).toBe(409);
+    expect(listDocumentsMock).not.toHaveBeenCalled();
+    expect(createDocumentMock).not.toHaveBeenCalled();
+    expect(management.page).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 for an event outside the organization", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event_not_found", eventId: EVENT });
+    expect((await documentsRouter.request(`/documents?eventId=${EVENT}`, { headers })).status).toBe(404);
+    expect((await create({ eventId: EVENT })).status).toBe(404);
+    expect(createDocumentMock).not.toHaveBeenCalled();
+  });
+
+  it("creates a document for an explicit event with the event's year", async () => {
+    resolveEventScopeMock.mockResolvedValueOnce({ status: "event", event });
+    createDocumentMock.mockResolvedValue(makeDoc({ eventId: EVENT, year: 2027 }));
+    const res = await create({ eventId: EVENT });
+    expect(res.status).toBe(201);
+    expect(createDocumentMock).toHaveBeenCalledWith(expect.objectContaining({ eventId: EVENT, year: 2027 }));
+    expect(getActiveYearMock).not.toHaveBeenCalled();
+  });
+
+  it("creates an annual document for a year with no event", async () => {
+    createDocumentMock.mockResolvedValue(makeDoc());
+    await create({ year: 2026 });
+    expect(createDocumentMock).toHaveBeenCalledWith(expect.objectContaining({ eventId: null, year: 2026 }));
+  });
+
+  it("answers an unscoped create with 400 when no camp year is configured", async () => {
+    getActiveYearMock.mockResolvedValueOnce(null);
+    const res = await create({});
+    expect(res.status).toBe(400);
+    expect(createDocumentMock).not.toHaveBeenCalled();
+  });
+
+  it("serves a member the page of a published event they take part in", async () => {
+    asMember("member");
+    resolveEventScopeMock.mockResolvedValueOnce({ status: "event", event });
+    listMemberEventsMock.mockResolvedValueOnce([{ id: EVENT }]);
+    management.page.mockResolvedValue({ defaultLegalName: "Name", documents: [], pastYearGroups: [] });
+    const res = await documentsRouter.request(`/members/documents/page?eventId=${EVENT}`, { headers });
+    expect(res.status).toBe(200);
+    expect(listMemberEventsMock).toHaveBeenCalledWith(ORG_ID, MEMBER_ID);
+    expect(management.page).toHaveBeenCalledWith(ORG_ID, MEMBER_ID, 2027, EVENT, { readableEventIds: [EVENT] });
+  });
+
+  it("keeps the annual page for a member with no participation who sends no scope", async () => {
+    asMember("member");
+    resolveEventScopeMock.mockResolvedValueOnce({ status: "event", event });
+    listMemberEventsMock.mockResolvedValueOnce([]);
+    management.page.mockResolvedValue({ defaultLegalName: "Name", documents: [], pastYearGroups: [] });
+    const res = await documentsRouter.request("/members/documents/page", { headers });
+    expect(res.status).toBe(200);
+    expect(resolveEventScopeMock).toHaveBeenCalledWith({ orgId: ORG_ID, year: 2026, eventId: undefined });
+    // The annual fallback still hides documents of events the member does not take part in.
+    expect(management.page).toHaveBeenCalledWith(ORG_ID, MEMBER_ID, 2026, undefined, { readableEventIds: [] });
+  });
+
+  it("keeps the annual page for a year-only request while the year's event is a draft", async () => {
+    asMember("member");
+    resolveEventScopeMock.mockResolvedValueOnce({ status: "event", event });
+    listMemberEventsMock.mockResolvedValueOnce([]);
+    management.page.mockResolvedValue({ defaultLegalName: "Name", documents: [], pastYearGroups: [] });
+    const res = await documentsRouter.request("/members/documents/page?year=2027", { headers });
+    expect(res.status).toBe(200);
+    expect(management.page).toHaveBeenCalledWith(ORG_ID, MEMBER_ID, 2027, undefined, { readableEventIds: [] });
+  });
+
+  it("serves a participating member the event page for a year-only request", async () => {
+    asMember("member");
+    resolveEventScopeMock.mockResolvedValueOnce({ status: "event", event });
+    listMemberEventsMock.mockResolvedValueOnce([{ id: EVENT }]);
+    management.page.mockResolvedValue({ defaultLegalName: "Name", documents: [], pastYearGroups: [] });
+    const res = await documentsRouter.request("/members/documents/page?year=2027", { headers });
+    expect(res.status).toBe(200);
+    expect(management.page).toHaveBeenCalledWith(ORG_ID, MEMBER_ID, 2027, EVENT, { readableEventIds: [EVENT] });
+  });
+
+  describe("year matching several events", () => {
+    const candidate = (id: string) => ({ id, name: id, slug: id, startDate: "2027-08-01", endDate: null });
+    const OTHER = "00000000-0000-4000-8000-0000000000ee";
+    const ambiguous = () =>
+      resolveEventScopeMock.mockResolvedValueOnce({
+        status: "event_required",
+        year: 2027,
+        candidates: [candidate(EVENT), candidate(OTHER)],
+      });
+
+    it("keeps the annual page for a member who takes part in none of the year's events", async () => {
+      asMember("member");
+      ambiguous();
+      listMemberEventsMock.mockResolvedValueOnce([]);
+      management.page.mockResolvedValue({ defaultLegalName: "Name", documents: [], pastYearGroups: [] });
+      const res = await documentsRouter.request("/members/documents/page?year=2027", { headers });
+      expect(res.status).toBe(200);
+      expect(management.page).toHaveBeenCalledWith(ORG_ID, MEMBER_ID, 2027, undefined, { readableEventIds: [] });
+    });
+
+    it("serves a member the one event of the year they take part in", async () => {
+      asMember("member");
+      ambiguous();
+      listMemberEventsMock.mockResolvedValueOnce([{ id: EVENT }]);
+      management.page.mockResolvedValue({ defaultLegalName: "Name", documents: [], pastYearGroups: [] });
+      const res = await documentsRouter.request("/members/documents/page", { headers });
+      expect(res.status).toBe(200);
+      expect(management.page).toHaveBeenCalledWith(ORG_ID, MEMBER_ID, 2027, EVENT, { readableEventIds: [EVENT] });
+    });
+
+    it("answers 409 listing only the member's events when they take part in several", async () => {
+      asMember("member");
+      ambiguous();
+      listMemberEventsMock.mockResolvedValueOnce([{ id: EVENT }, { id: OTHER }, { id: "unrelated" }]);
+      const res = await documentsRouter.request("/members/documents/page?year=2027", { headers });
+      expect(res.status).toBe(409);
+      const body = (await res.json()) as { code: string; details: { candidates: { id: string }[] } };
+      expect(body.code).toBe("EVENT_REQUIRED");
+      expect(body.details.candidates.map((c) => c.id)).toEqual([EVENT, OTHER]);
+      expect(management.page).not.toHaveBeenCalled();
+    });
+
+    it("keeps 409 for an admin", async () => {
+      asMember("admin");
+      ambiguous();
+      const res = await documentsRouter.request("/members/documents/page?year=2027", { headers });
+      expect(res.status).toBe(409);
+      expect(listMemberEventsMock).not.toHaveBeenCalled();
+    });
+  });
+
+  it("hides an event the member does not take part in, or a draft one", async () => {
+    asMember("member");
+    resolveEventScopeMock.mockResolvedValueOnce({ status: "event", event });
+    listMemberEventsMock.mockResolvedValueOnce([]);
+    const res = await documentsRouter.request(`/members/documents/page?eventId=${EVENT}`, { headers });
+    expect(res.status).toBe(404);
+    expect(management.page).not.toHaveBeenCalled();
+  });
 });

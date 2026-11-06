@@ -7,6 +7,7 @@ import { documentSignatures, documents } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { EVENTS, identifyFromDb, track } from "@playa-os/portal-data/analytics";
 import { sourceDocumentDownloadUrl } from "@playa-os/portal-data/documents/admin";
+import { documentReadableByMember } from "@playa-os/portal-data/documents/member-event-access";
 import { buildSignedPdf } from "@playa-os/portal-data/documents/signed-pdf";
 import type { SignatureType, WaiverContent } from "@playa-os/portal-data/waivers/types";
 import { invalidate } from "@playa-os/portal-infra/cache";
@@ -14,6 +15,7 @@ import { ConflictError, NotFoundError } from "@playa-os/portal-infra/errors/erro
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { uploadFile } from "@playa-os/portal-infra/storage/client";
+import { isAdminRole } from "@playa-os/shared";
 import { and, eq, isNotNull } from "drizzle-orm";
 
 interface SignatureData {
@@ -25,15 +27,17 @@ interface SignatureData {
 export async function signDocument(documentId: string, signatureData?: SignatureData) {
   return withErrorHandling(
     async () => {
-      const { orgId, profileId, email } = await requireOrgContext();
+      const { orgId, profileId, email, role } = await requireOrgContext();
 
       const document = await dbAdmin.query.documents.findFirst({
         columns: { id: true, orgId: true, source: true, filePath: true, content: true, year: true },
+        // A member signs only an event document of a published event they take part in (ADR-132).
         where: and(
           eq(documents.id, documentId),
           eq(documents.orgId, orgId),
           eq(documents.isActive, true),
           isNotNull(documents.publishedAt),
+          isAdminRole(role) ? undefined : documentReadableByMember(orgId, profileId),
         ),
       });
       if (!document) throw new NotFoundError("Document");
@@ -117,8 +121,8 @@ export async function signDocument(documentId: string, signatureData?: Signature
 
 export async function getDocumentDownloadUrl(filePath: string) {
   try {
-    const { orgId } = await requireOrgContext();
-    return await sourceDocumentDownloadUrl({ orgId, filePath, admin: false });
+    const { orgId, profileId } = await requireOrgContext();
+    return await sourceDocumentDownloadUrl({ orgId, filePath, admin: false, profileId });
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Failed to generate download URL" };
   }

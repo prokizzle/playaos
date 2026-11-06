@@ -241,7 +241,7 @@ describe("sendCampBroadcast", () => {
       failed: 0,
       total: 2,
     });
-    expect(m.recipients).toHaveBeenCalledWith(orgId, { status: ["active"] }, 5_001);
+    expect(m.recipients).toHaveBeenCalledWith(orgId, { status: ["active"] }, 5_001, undefined);
     expect(m.transaction).toHaveBeenCalledTimes(1);
     expect(m.txValues.mock.calls[0][0]).toMatchObject({
       id: result.broadcastId,
@@ -260,6 +260,15 @@ describe("sendCampBroadcast", () => {
     expect(m.broadcastsCreate).not.toHaveBeenCalled();
   });
 
+  it("targets and records the resolved event scope (ADR-132)", async () => {
+    const orgId = "11111111-1111-4111-8111-111111111111";
+    const scope = { year: 2031, eventId: "33333333-3333-4333-8333-333333333333" };
+    m.recipients.mockResolvedValue([{ id: "p1", name: "Ada", email: "ada@example.com" }]);
+    await sendCampBroadcast(orgId, "actor", { ...input, filter: { isAttending: true } }, scope);
+    expect(m.recipients).toHaveBeenCalledWith(orgId, { isAttending: true }, 5_001, scope);
+    expect(m.txValues.mock.calls[0][0]).toMatchObject({ year: 2031, eventId: scope.eventId });
+  });
+
   it("rejects an oversized audience without saving a truncated snapshot", async () => {
     m.recipients.mockResolvedValue(
       Array.from({ length: 5_001 }, (_, index) => ({ id: `p${index}`, name: "Member", email: `${index}@example.com` })),
@@ -267,7 +276,7 @@ describe("sendCampBroadcast", () => {
     await expect(sendCampBroadcast("11111111-1111-4111-8111-111111111111", "actor", input)).rejects.toMatchObject({
       code: "validation",
     });
-    expect(m.recipients).toHaveBeenCalledWith(expect.any(String), {}, 5_001);
+    expect(m.recipients).toHaveBeenCalledWith(expect.any(String), {}, 5_001, undefined);
     expect(m.transaction).not.toHaveBeenCalled();
     expect(m.broadcastsCreate).not.toHaveBeenCalled();
   });

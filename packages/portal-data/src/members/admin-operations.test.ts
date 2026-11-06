@@ -87,7 +87,11 @@ vi.mock("../summer-camp/rsvp", () => ({
   upsertSummerCampRsvp: m.upsertSummer,
   cancelSummerCampRsvp: m.cancelSummer,
 }));
-vi.mock("../meetings/rsvp", () => ({ setMeetingRsvp: m.setMeeting, cancelMeetingRsvp: m.cancelMeeting }));
+vi.mock("../meetings/rsvp", () => ({
+  setMeetingRsvp: m.setMeeting,
+  cancelMeetingRsvp: m.cancelMeeting,
+  MeetingRsvpNotParticipantError: class extends Error {},
+}));
 vi.mock("./admin-import", () => ({ createAdminMember: m.createMember }));
 vi.mock("./main-event-sync", () => ({ lockMemberYear: m.lockMemberYear, syncMainEventParticipation: m.syncMainEvent }));
 vi.mock("./self-profile", async (original) => ({

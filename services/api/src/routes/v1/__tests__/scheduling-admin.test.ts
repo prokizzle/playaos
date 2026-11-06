@@ -1,6 +1,19 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const m = vi.hoisted(() => ({ key: vi.fn(), read: vi.fn(), write: vi.fn(), feed: vi.fn() }));
+const m = vi.hoisted(() => ({
+  key: vi.fn(),
+  read: vi.fn(),
+  write: vi.fn(),
+  feed: vi.fn(),
+  resolveEventScope: vi.fn(),
+  activeYear: vi.fn(),
+}));
+vi.mock("@playa-os/portal-data/org/event-scope", () => ({
+  resolveEventScope: m.resolveEventScope,
+  MIN_EVENT_SCOPE_YEAR: 2000,
+  MAX_EVENT_SCOPE_YEAR: 2100,
+}));
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: m.activeYear }));
 vi.mock("@playa-os/db", async () => ({
   validateApiKey: m.key,
   checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
@@ -35,6 +48,8 @@ beforeEach(() => {
     plan: "free",
   });
   m.write.mockResolvedValue({ token: TOKEN });
+  m.activeYear.mockResolvedValue({ year: 2026 });
+  m.resolveEventScope.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
 });
 it.each([asMember, asInactiveAdmin])("rejects nonadmin/inactive scheduling writes", async (actor) => {
   actor();
@@ -78,7 +93,7 @@ it("rejects invalid subscription without member session fallback", async () => {
   expect((await schedulingFeedRouter.request(`/scheduling/feed/all?token=${TOKEN}`, { headers: key })).status).toBe(
     401,
   );
-  expect(m.feed).toHaveBeenCalledWith("org-a", TOKEN, "all");
+  expect(m.feed).toHaveBeenCalledWith("org-a", TOKEN, "all", expect.any(Function));
 });
 it("allows valid opaque subscription without member JWT and disables caching", async () => {
   m.feed.mockResolvedValue([]);
@@ -107,4 +122,59 @@ it.each([asMember, asInactiveAdmin])("rejects member/inactive access to booking 
   const response = await schedulingAdminRouter.request("/admin/scheduling/settings", { headers });
   expect(response.status).toBe(403);
   expect(m.read).not.toHaveBeenCalled();
+});
+
+describe("calendar feed with an event scope (ADR-132)", () => {
+  const EVENT = "66666666-6666-4666-8666-666666666666";
+  const event = { id: EVENT, name: "Regional", slug: "regional", startDate: "2027-03-01", endDate: null };
+  // The feed checks its token first, then asks the route for the scope; capture what the route resolves.
+  const resolvedScopes: unknown[] = [];
+  beforeEach(() => {
+    resolvedScopes.length = 0;
+    m.feed.mockImplementation(async (_org: string, _token: string, _who: string, resolve: () => Promise<unknown>) => {
+      resolvedScopes.push(await resolve());
+      return [];
+    });
+  });
+  const feed = (query = "") =>
+    schedulingFeedRouter.request(`/scheduling/feed/all?token=${TOKEN}${query}`, { headers: key });
+
+  it("scopes an explicit event's feed to that event", async () => {
+    m.resolveEventScope.mockResolvedValueOnce({ status: "event", event });
+    expect((await feed(`&eventId=${EVENT}`)).status).toBe(200);
+    expect(resolvedScopes).toEqual([{ year: 2027, eventId: EVENT }]);
+  });
+
+  it("keeps an unambiguous year-only feed on the annual path", async () => {
+    expect((await feed("&year=2025")).status).toBe(200);
+    expect(resolvedScopes).toEqual([{ year: 2025 }]);
+  });
+
+  it("resolves an unscoped feed through the active camp year", async () => {
+    expect((await feed()).status).toBe(200);
+    expect(m.resolveEventScope).toHaveBeenCalledWith({ orgId: "org-a", year: 2026, eventId: undefined });
+    expect(resolvedScopes).toEqual([{ year: 2026 }]);
+  });
+
+  it("answers 409 for an unscoped feed when no camp year is configured", async () => {
+    m.activeYear.mockResolvedValue(null);
+    expect((await feed()).status).toBe(409);
+  });
+
+  it("returns 409 EVENT_REQUIRED when the year matches several events", async () => {
+    m.resolveEventScope.mockResolvedValueOnce({ status: "event_required", year: 2027, candidates: [event] });
+    const response = await feed("&year=2027");
+    expect(response.status).toBe(409);
+    expect(((await response.json()) as { code: string }).code).toBe("EVENT_REQUIRED");
+  });
+
+  it("returns 404 for an event outside the organization", async () => {
+    m.resolveEventScope.mockResolvedValueOnce({ status: "event_not_found", eventId: EVENT });
+    expect((await feed(`&eventId=${EVENT}`)).status).toBe(404);
+  });
+
+  it("rejects a malformed eventId before reading the feed", async () => {
+    expect((await feed("&eventId=nope")).status).toBe(400);
+    expect(m.feed).not.toHaveBeenCalled();
+  });
 });

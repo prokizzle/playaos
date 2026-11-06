@@ -11,18 +11,28 @@ import {
   updateDocument,
 } from "@playa-os/db";
 import {
+  countEventDocumentSignatures,
   DocumentOperationError,
   deleteDocumentWithStorage,
   validateDocumentFilePath,
 } from "@playa-os/portal-data/documents/admin";
 import { signContractDocument } from "@playa-os/portal-data/documents/contract-signing";
 import { getMemberDocumentDownloadUrl, signMemberDocument } from "@playa-os/portal-data/documents/member-signing";
-import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 
 import { decodeCursor, paginate, paginationQuery } from "../../lib/cursor";
 import { ApiError, ConflictError, NotFoundError, ValidationError } from "../../lib/errors";
+import {
+  eventRequired409,
+  eventScopeBody,
+  eventScopeQuery,
+  rejectInvalidScopeParams,
+  requireConfiguredCampYear,
+  resolveRequestEventScope,
+  resolveYearedEventScope,
+  sharedRowsYear,
+} from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { requireMember } from "../../middleware/member-auth";
+import { isAdminMember, requireMember } from "../../middleware/member-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { documentManagementRouter } from "./documents-management";
@@ -53,6 +63,11 @@ const DocumentSchema = z
     isActive: z.boolean().nullable(),
     requiresEsignature: z.boolean().nullable(),
     year: z.number().int(),
+    eventId: z
+      .string()
+      .uuid()
+      .nullable()
+      .openapi({ description: "Canonical event the document belongs to; null for an annual or shared document" }),
     publishedAt: z.string().nullable(),
     createdAt: z.string().nullable(),
     updatedAt: z.string().nullable(),
@@ -129,6 +144,7 @@ type DocumentRow = {
   isActive: boolean | null;
   requiresEsignature: boolean | null;
   year: number;
+  eventId?: string | null;
   publishedAt: string | null;
   createdAt: string | null;
   updatedAt: string | null;
@@ -148,6 +164,7 @@ function serialize(row: DocumentRow) {
     isActive: row.isActive,
     requiresEsignature: row.requiresEsignature,
     year: row.year,
+    eventId: row.eventId ?? null,
     publishedAt: row.publishedAt,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -159,12 +176,13 @@ const listRoute = createRoute({
   path: "/documents",
   tags: ["Documents"],
   summary: "List camp documents",
-  description: "List all camp documents (admin), optionally filtered by type or year.",
+  description:
+    "List all camp documents (admin), optionally filtered by type and scoped with `eventId` or `year` (ADR-132). An event lists its own documents plus the year's unscoped (legacy and shared) documents, never another event's; a year with no event lists that year's documents; `activeYear=true` uses the configured active camp year (400 when none). With no scope, every document in the organization. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     query: z.object({
       type: DocumentTypeSchema.optional().openapi({ description: "Filter by document type" }),
-      year: z.coerce.number().int().optional().openapi({ description: "Filter by camp year" }),
+      ...eventScopeQuery,
       activeYear: z.enum(["true", "false"]).optional(),
     }),
   },
@@ -173,6 +191,9 @@ const listRoute = createRoute({
       content: { "application/json": { schema: z.array(AdminDocumentSchema) } },
       description: "List of documents",
     },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Invalid scope or filter" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Event not found" },
+    409: eventRequired409,
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
     429: rateLimit429(ErrorSchema),
@@ -246,19 +267,20 @@ const createDocumentRoute = createRoute({
               .boolean()
               .optional()
               .openapi({ description: "Whether members must e-sign this document" }),
-            year: z.coerce
-              .number()
-              .int()
-              .optional()
-              .openapi({ description: "Camp year (defaults to active camp year)" }),
+            ...eventScopeBody,
+            year: eventScopeQuery.year,
           }),
         },
       },
     },
   },
+  description:
+    "Scope with `eventId` or `year` (ADR-132): an event creates that event's document; a year with no event creates an annual document. With neither, the configured active camp year (400 when none). An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
   responses: {
     201: { content: { "application/json": { schema: DocumentSchema } }, description: "Created document" },
     400: { content: { "application/json": { schema: ErrorSchema } }, description: "Validation failed" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Event not found" },
+    409: eventRequired409,
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
     429: rateLimit429(ErrorSchema),
@@ -441,23 +463,40 @@ documentsRouter.use("*", ...withApiKeyAndMember());
 
 documentsRouter.route("/", documentManagementRouter);
 
-documentsRouter.openapi(listRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "documents:read");
-  requireAdminMember(c);
-  const { type, year, activeYear } = c.req.valid("query");
-  if (activeYear === "true" && year !== undefined) throw new ValidationError("Use year or activeYear, not both");
-  const resolvedYear = activeYear === "true" ? await getActiveCampYear(orgId) : year;
-  const rows = await listDocuments(orgId, { documentType: type, year: resolvedYear });
-  const counts = await countDocumentSignatures(
-    orgId,
-    rows.map((row) => row.id),
-  );
-  const countByDocumentId = new Map(counts.map((row) => [row.documentId, row.count]));
-  return c.json(
-    rows.map((row) => ({ ...serialize(row), signatureCount: countByDocumentId.get(row.id) ?? 0 })),
-    200,
-  );
-});
+documentsRouter.openapi(
+  listRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "documents:read");
+    requireAdminMember(c);
+    const { type, year, eventId, activeYear } = c.req.valid("query");
+    if (activeYear === "true" && (year !== undefined || eventId))
+      throw new ValidationError("Use year, eventId or activeYear, not several");
+    const scopeYear = activeYear === "true" ? await requireConfiguredCampYear(orgId) : year;
+    // Neither param is the documented organization-wide read.
+    const scope =
+      scopeYear === undefined && !eventId
+        ? undefined
+        : await resolveRequestEventScope(orgId, { year: scopeYear, eventId });
+    const rows = await listDocuments(
+      orgId,
+      scope?.kind === "event"
+        ? { documentType: type, eventId: scope.event.id, year: sharedRowsYear(scope.event, scopeYear) }
+        : { documentType: type, year: scope?.year },
+    );
+    const documentIds = rows.map((row) => row.id);
+    // An event read counts only that event's (and legacy unattributed) signatures.
+    const counts =
+      scope?.kind === "event"
+        ? await countEventDocumentSignatures(orgId, scope.event.id, documentIds)
+        : await countDocumentSignatures(orgId, documentIds);
+    const countByDocumentId = new Map(counts.map((row) => [row.documentId, row.count]));
+    return c.json(
+      rows.map((row) => ({ ...serialize(row), signatureCount: countByDocumentId.get(row.id) ?? 0 })),
+      200,
+    );
+  },
+  rejectInvalidScopeParams,
+);
 
 documentsRouter.openapi(listAdminDocumentSignaturesRoute, async (c) => {
   const { orgId } = requireApiScope(c, "documents:read");
@@ -479,33 +518,50 @@ documentsRouter.openapi(getAdminDocumentRoute, async (c) => {
   return c.json({ ...serialize(row), signatureCount: countRow?.count ?? 0 }, 200);
 });
 
-documentsRouter.openapi(createDocumentRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "documents:write");
-  requireAdminMember(c);
-  const { title, type, body, description, requiresSignature, year, filePath, externalUrl, deadline, isActive } =
-    c.req.valid("json");
-  try {
-    validateDocumentFilePath(filePath, orgId);
-  } catch (error) {
-    if (error instanceof DocumentOperationError) throw new ValidationError(error.message);
-    throw error;
-  }
-  if (filePath && externalUrl) throw new ValidationError("A document cannot have both a file and external URL");
-  const row = await createDocument({
-    orgId,
-    name: title,
-    documentType: type,
-    content: body,
-    description,
-    requiresEsignature: requiresSignature,
-    year: year ?? (await getActiveCampYear(orgId)),
-    filePath,
-    externalUrl,
-    deadline,
-    isActive,
-  });
-  return c.json(serialize(row), 201);
-});
+documentsRouter.openapi(
+  createDocumentRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "documents:write");
+    requireAdminMember(c);
+    const {
+      title,
+      type,
+      body,
+      description,
+      requiresSignature,
+      year,
+      eventId,
+      filePath,
+      externalUrl,
+      deadline,
+      isActive,
+    } = c.req.valid("json");
+    try {
+      validateDocumentFilePath(filePath, orgId);
+    } catch (error) {
+      if (error instanceof DocumentOperationError) throw new ValidationError(error.message);
+      throw error;
+    }
+    if (filePath && externalUrl) throw new ValidationError("A document cannot have both a file and external URL");
+    const scope = await resolveYearedEventScope(orgId, { year, eventId });
+    const row = await createDocument({
+      orgId,
+      name: title,
+      documentType: type,
+      content: body,
+      description,
+      requiresEsignature: requiresSignature,
+      year: scope.year,
+      eventId: scope.kind === "event" ? scope.event.id : null,
+      filePath,
+      externalUrl,
+      deadline,
+      isActive,
+    });
+    return c.json(serialize(row), 201);
+  },
+  rejectInvalidScopeParams,
+);
 
 documentsRouter.openapi(updateDocumentRoute, async (c) => {
   const { orgId } = requireApiScope(c, "documents:write");
@@ -589,6 +645,7 @@ documentsRouter.openapi(signMemberDocumentRoute, async (c) => {
         signature,
         ipAddress: audit?.ipAddress ?? ipAddress,
         userAgent: audit?.userAgent ?? c.req.header("user-agent") ?? null,
+        admin: isAdminMember(member),
       })
     : await signMemberDocument({
         orgId,
@@ -597,6 +654,7 @@ documentsRouter.openapi(signMemberDocumentRoute, async (c) => {
         documentId: id,
         ipAddress,
         signature,
+        admin: isAdminMember(member),
       });
   if (!result.ok) {
     if (result.code === "not_found") throw new NotFoundError("Document", id);
@@ -611,7 +669,12 @@ documentsRouter.openapi(memberDocumentDownloadUrlRoute, async (c) => {
   const { orgId } = requireApiScope(c, "documents:read");
   const member = requireMember(c);
   const { id } = c.req.valid("param");
-  const result = await getMemberDocumentDownloadUrl({ orgId, profileId: member.profileId, documentId: id });
+  const result = await getMemberDocumentDownloadUrl({
+    orgId,
+    profileId: member.profileId,
+    documentId: id,
+    admin: isAdminMember(member),
+  });
   if (!result.ok) {
     if (result.code === "not_found") throw new NotFoundError("Document", id);
     if (result.code === "validation") throw new ValidationError(result.error);
