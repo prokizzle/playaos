@@ -4,11 +4,13 @@ import { dbAdmin } from "@playa-os/db/client";
 import { commitments, memberCommitments } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { invalidate } from "@playa-os/portal-infra/cache";
-import { ValidationError } from "@playa-os/portal-infra/errors/errors";
+import { NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull, type SQL } from "drizzle-orm";
+
+import { financeScopeActor } from "@/lib/finance-event-scope";
+import { type RenderableEventScope, resolveRenderedEventScope } from "@/lib/request-event-scope";
 
 // The /admin/settings/commitments page gates on hasAdminRole("finance").
 // Server actions are independently callable (Next.js exposes them as POST
@@ -21,6 +23,36 @@ async function requireFinanceContext() {
     throw new ValidationError("Finance role required.");
   }
   return ctx;
+}
+
+/**
+ * Re-authorize the scope the page rendered (ADR-132). The token comes from the form, never from
+ * the event cookie: another tab may have switched events since render.
+ */
+async function requireRenderedScope(scopeToken: unknown) {
+  const { orgId, profileId, role } = await requireFinanceContext();
+  // requireFinanceContext threw unless hasAdminRole("finance") passed.
+  const scope = await resolveRenderedEventScope(
+    financeScopeActor({ orgId, profileId, role }, true),
+    scopeToken,
+    "manage",
+  );
+  return { orgId, scope };
+}
+
+/**
+ * Definitions a rendered scope may edit (ADR-129): the event's own rows, or the annual year's
+ * rows. Reusable organization definitions (`event_id IS NULL AND year IS NULL`) and other
+ * events' rows are never editable from a scoped form.
+ */
+function ownedByScope(scope: RenderableEventScope): SQL | undefined {
+  return scope.kind === "event"
+    ? eq(commitments.eventId, scope.event.id)
+    : and(eq(commitments.year, scope.year), isNull(commitments.eventId));
+}
+
+function scopedCommitment(id: string, orgId: string, scope: RenderableEventScope): SQL | undefined {
+  return and(eq(commitments.id, id), eq(commitments.orgId, orgId), ownedByScope(scope));
 }
 
 const NAME_REGEX = /^[a-z0-9_]+$/;
@@ -89,7 +121,7 @@ function validateIntegerBounds(minValue: number | null, maxValue: number | null,
 export async function createCommitment(formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireFinanceContext();
+      const { orgId, scope } = await requireRenderedScope(formData.get("scope"));
 
       const name = ((formData.get("name") as string) ?? "").trim().toLowerCase();
       const displayName = ((formData.get("display_name") as string) ?? "").trim();
@@ -98,8 +130,6 @@ export async function createCommitment(formData: FormData) {
       const minValue = parseOptionalInt(formData.get("min_value") as string | null, "Min value");
       const maxValue = parseOptionalInt(formData.get("max_value") as string | null, "Max value");
       const defaultValue = parseDefaultValue(formData.get("default_value") as string | null, dataType);
-      const activeYear = await getActiveYear(orgId);
-      const year = activeYear?.year ?? new Date().getFullYear();
 
       if (!name || !NAME_REGEX.test(name)) {
         throw new ValidationError("Name must be lowercase letters, digits, underscores");
@@ -119,7 +149,9 @@ export async function createCommitment(formData: FormData) {
         minValue,
         maxValue,
         defaultValue,
-        year,
+        // Event-owned rows keep the event's camp year as provenance; annual rows are year-only.
+        eventId: scope.kind === "event" ? scope.event.id : null,
+        year: scope.year,
         orgId,
       });
 
@@ -133,7 +165,7 @@ export async function createCommitment(formData: FormData) {
 export async function updateCommitment(id: string, formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireFinanceContext();
+      const { orgId, scope } = await requireRenderedScope(formData.get("scope"));
 
       const displayName = ((formData.get("display_name") as string) ?? "").trim();
       const dataType = parseDataType(formData.get("data_type") as string | null);
@@ -152,11 +184,11 @@ export async function updateCommitment(id: string, formData: FormData) {
       const rows = await dbAdmin
         .update(commitments)
         .set({ displayName, dataType, description, minValue, maxValue, defaultValue })
-        .where(and(eq(commitments.id, id), eq(commitments.orgId, orgId)))
+        .where(scopedCommitment(id, orgId, scope))
         .returning({ id: commitments.id });
 
       if (!rows.length) {
-        throw new ValidationError("Commitment not found");
+        throw new NotFoundError("Commitment");
       }
 
       invalidate.settingsCommitments();
@@ -166,19 +198,19 @@ export async function updateCommitment(id: string, formData: FormData) {
   );
 }
 
-export async function setCommitmentActive(id: string, isActive: boolean) {
+export async function setCommitmentActive(id: string, isActive: boolean, scopeToken: string) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireFinanceContext();
+      const { orgId, scope } = await requireRenderedScope(scopeToken);
 
       const rows = await dbAdmin
         .update(commitments)
         .set({ isActive })
-        .where(and(eq(commitments.id, id), eq(commitments.orgId, orgId)))
+        .where(scopedCommitment(id, orgId, scope))
         .returning({ id: commitments.id });
 
       if (!rows.length) {
-        throw new ValidationError("Commitment not found");
+        throw new NotFoundError("Commitment");
       }
 
       invalidate.settingsCommitments();
@@ -188,10 +220,20 @@ export async function setCommitmentActive(id: string, isActive: boolean) {
   );
 }
 
-export async function deleteCommitment(id: string) {
+export async function deleteCommitment(id: string, scopeToken: string) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireFinanceContext();
+      const { orgId, scope } = await requireRenderedScope(scopeToken);
+
+      // Confirm the row belongs to the rendered scope before disclosing whether it is in use.
+      const owned = await dbAdmin
+        .select({ id: commitments.id })
+        .from(commitments)
+        .where(scopedCommitment(id, orgId, scope))
+        .limit(1);
+      if (!owned.length) {
+        throw new NotFoundError("Commitment");
+      }
 
       // Refuse delete when any member_commitments row (scoped to this org)
       // references the commitment — preserves historical integrity. Admins
@@ -208,11 +250,11 @@ export async function deleteCommitment(id: string) {
 
       const rows = await dbAdmin
         .delete(commitments)
-        .where(and(eq(commitments.id, id), eq(commitments.orgId, orgId)))
+        .where(scopedCommitment(id, orgId, scope))
         .returning({ id: commitments.id });
 
       if (!rows.length) {
-        throw new ValidationError("Commitment not found");
+        throw new NotFoundError("Commitment");
       }
 
       invalidate.settingsCommitments();

@@ -1,13 +1,17 @@
 "use server";
 
 import { dbAdmin } from "@playa-os/db/client";
-import { addOns, memberAddOns, profiles } from "@playa-os/db/schema";
+import { addOns, eventParticipations, memberAddOns, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
+import { definitionScope, effectiveDefinitionsByName } from "@playa-os/portal-data/dues/definition-scope";
 import { invalidate } from "@playa-os/portal-infra/cache";
-import { ValidationError } from "@playa-os/portal-infra/errors/errors";
+import { NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
+
+import { financeScopeActor } from "@/lib/finance-event-scope";
+import { resolveRenderedEventScope } from "@/lib/request-event-scope";
 
 // Member add-on attestation is a finance-scoped operation: it changes whether a
 // member counts as having purchased a tier-eligibility-gating add-on. Server
@@ -23,26 +27,58 @@ async function requireFinanceContext() {
   return ctx;
 }
 
+/**
+ * Attest a member's add-on purchase or refund for the scope the panel rendered (ADR-129/132).
+ *
+ * `scopeToken` is bound by the panel (`eventScopeToken(scope)`) and re-authorized here — never
+ * re-read from the event cookie, never derived from the server clock. The add-on must be one the
+ * rendered scope may use: event path = that event's own add-ons plus reusable ones; annual path =
+ * that year's add-ons with no event. A row outside the scope is NotFoundError.
+ */
 export async function setMemberAddOnAttestation(
+  scopeToken: string,
   memberId: string,
   addOnId: string,
   newStatus: "purchased" | "refunded",
 ): Promise<{ success: boolean; error?: string }> {
   const result = await withErrorHandling(
     async () => {
-      const { orgId, profileId } = await requireFinanceContext();
+      const { orgId, profileId, role } = await requireFinanceContext();
+      // requireFinanceContext threw unless hasAdminRole("finance") passed.
+      const scope = await resolveRenderedEventScope(
+        financeScopeActor({ orgId, profileId, role }, true),
+        scopeToken,
+        "manage",
+      );
+      const eventId = scope.kind === "event" ? scope.event.id : null;
 
-      // Validate the add-on belongs to the caller's org and pull its year — we
-      // never trust a year passed from the client; derive it from the row so
-      // the unique (member_id, add_on_id, year) target is correct.
+      // The add-on must belong to the caller's org AND to the rendered scope, so a form rendered
+      // for event A cannot attest event B's (or another year's) add-on.
+      const inScope = definitionScope(addOns, { eventId, year: scope.year });
       const addOnRows = await dbAdmin
-        .select({ id: addOns.id, year: addOns.year })
+        .select({ id: addOns.id, name: addOns.name, eventId: addOns.eventId })
         .from(addOns)
-        .where(and(eq(addOns.id, addOnId), eq(addOns.orgId, orgId)))
+        .where(and(eq(addOns.id, addOnId), eq(addOns.orgId, orgId), inScope))
         .limit(1);
-      const addOn = addOnRows[0];
-      if (!addOn) {
-        throw new ValidationError("Add-on not found.");
+      const target = addOnRows[0];
+      if (!target) {
+        throw new NotFoundError("Add-on");
+      }
+
+      // On the event path the panel lists effectiveDefinitionsByName(...): a reusable add-on is
+      // hidden when the event owns one with the same name. Apply the same rule here so a crafted
+      // call cannot attest the shadowed reusable row. Event-owned names are unique per event
+      // (add_ons_event_org_name_key), so only a reusable target can lose.
+      if (eventId && target.eventId === null) {
+        const sameName = await dbAdmin
+          .select({ id: addOns.id, name: addOns.name, eventId: addOns.eventId })
+          .from(addOns)
+          .where(and(eq(addOns.orgId, orgId), eq(addOns.name, target.name), inScope))
+          // At most one reusable and one event-owned row per name (unique indexes).
+          .limit(2);
+        if (!effectiveDefinitionsByName(sameName).some((row) => row.id === target.id)) {
+          throw new NotFoundError("Add-on");
+        }
       }
 
       // Validate the MEMBER also belongs to the caller's org. Without this,
@@ -54,7 +90,26 @@ export async function setMemberAddOnAttestation(
         .where(and(eq(profiles.id, memberId), eq(profiles.orgId, orgId)))
         .limit(1);
       if (!memberRows[0]) {
-        throw new ValidationError("Member not found.");
+        throw new NotFoundError("Member");
+      }
+
+      // Event selections reference the member's participation in that event
+      // (member_add_ons_participant_same_event_fkey); refuse cleanly instead of an FK error.
+      if (eventId) {
+        const participationRows = await dbAdmin
+          .select({ profileId: eventParticipations.profileId })
+          .from(eventParticipations)
+          .where(
+            and(
+              eq(eventParticipations.orgId, orgId),
+              eq(eventParticipations.eventId, eventId),
+              eq(eventParticipations.profileId, memberId),
+            ),
+          )
+          .limit(1);
+        if (!participationRows[0]) {
+          throw new NotFoundError("Event participation", memberId);
+        }
       }
 
       const purchasedAtExpr =
@@ -67,7 +122,10 @@ export async function setMemberAddOnAttestation(
           orgId,
           memberId,
           addOnId,
-          year: addOn.year,
+          // Event selections are keyed by event (year stays null, matching the payment
+          // processors); annual selections by the rendered year.
+          eventId,
+          year: eventId ? null : scope.year,
           status: newStatus,
           source: "admin_attestation",
           attestedBy: profileId,
@@ -75,8 +133,10 @@ export async function setMemberAddOnAttestation(
           refundedAt: newStatus === "refunded" ? sql`NOW()` : null,
         })
         .onConflictDoUpdate({
-          target: [memberAddOns.orgId, memberAddOns.memberId, memberAddOns.addOnId, memberAddOns.year],
-          targetWhere: isNull(memberAddOns.eventId),
+          target: eventId
+            ? [memberAddOns.orgId, memberAddOns.eventId, memberAddOns.memberId, memberAddOns.addOnId]
+            : [memberAddOns.orgId, memberAddOns.memberId, memberAddOns.addOnId, memberAddOns.year],
+          targetWhere: eventId ? isNotNull(memberAddOns.eventId) : isNull(memberAddOns.eventId),
           set: {
             status: newStatus,
             source: "admin_attestation",

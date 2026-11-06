@@ -4,11 +4,13 @@ import { dbAdmin } from "@playa-os/db/client";
 import { addOns, memberAddOns } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { invalidate } from "@playa-os/portal-infra/cache";
-import { ValidationError } from "@playa-os/portal-infra/errors/errors";
+import { NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull, type SQL } from "drizzle-orm";
+
+import { financeScopeActor } from "@/lib/finance-event-scope";
+import { type RenderableEventScope, resolveRenderedEventScope } from "@/lib/request-event-scope";
 
 // The /admin/settings/add-ons page gates on hasAdminRole("finance"). Server
 // actions are independently callable (Next.js exposes them as POST endpoints),
@@ -21,6 +23,30 @@ async function requireFinanceContext() {
     throw new ValidationError("Finance role required.");
   }
   return ctx;
+}
+
+/**
+ * Finance context plus the scope the page rendered (ADR-129/132). The token is re-authorized,
+ * never re-read from the event cookie or the server clock: another tab may have switched events.
+ */
+async function requireFinanceScope(scopeToken: unknown) {
+  const { orgId, profileId, role } = await requireFinanceContext();
+  // requireFinanceContext threw unless hasAdminRole("finance") passed.
+  const scope = await resolveRenderedEventScope(
+    financeScopeActor({ orgId, profileId, role }, true),
+    scopeToken,
+    "manage",
+  );
+  return { orgId, scope };
+}
+
+/**
+ * Rows a rendered scope may edit: the event's own add-ons, or the annual year's (never
+ * event-owned). Reusable organization add-ons are listed on the event path but not editable here.
+ */
+function ownedByScope(scope: RenderableEventScope): SQL | undefined {
+  if (scope.kind === "event") return eq(addOns.eventId, scope.event.id);
+  return and(eq(addOns.year, scope.year), isNull(addOns.eventId));
 }
 
 const NAME_REGEX = /^[a-z0-9_]+$/;
@@ -71,7 +97,7 @@ function parseBooleanFlag(raw: string | null): boolean {
 export async function createAddOn(formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireFinanceContext();
+      const { orgId, scope } = await requireFinanceScope(formData.get("scope"));
 
       const name = ((formData.get("name") as string) ?? "").trim().toLowerCase();
       const displayName = ((formData.get("display_name") as string) ?? "").trim();
@@ -80,8 +106,6 @@ export async function createAddOn(formData: FormData) {
       const externalRef = parseExternalRef(formData.get("external_ref") as string | null, purchaseMethod);
       const countsForTierEligibility = parseBooleanFlag(formData.get("counts_for_tier_eligibility") as string | null);
       const description = (formData.get("description") as string) || null;
-      const activeYear = await getActiveYear(orgId);
-      const year = activeYear?.year ?? new Date().getFullYear();
 
       if (!name || !NAME_REGEX.test(name)) {
         throw new ValidationError("Name must be lowercase letters, digits, underscores");
@@ -98,7 +122,9 @@ export async function createAddOn(formData: FormData) {
         purchaseMethod,
         externalRef,
         countsForTierEligibility,
-        year,
+        // Event path: owned by the event, with its camp year as provenance. Annual: year only.
+        eventId: scope.kind === "event" ? scope.event.id : null,
+        year: scope.year,
         orgId,
       });
 
@@ -112,7 +138,7 @@ export async function createAddOn(formData: FormData) {
 export async function updateAddOn(id: string, formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireFinanceContext();
+      const { orgId, scope } = await requireFinanceScope(formData.get("scope"));
 
       const displayName = ((formData.get("display_name") as string) ?? "").trim();
       const purchaseMethod = parsePurchaseMethod(formData.get("purchase_method") as string | null);
@@ -128,11 +154,11 @@ export async function updateAddOn(id: string, formData: FormData) {
       const rows = await dbAdmin
         .update(addOns)
         .set({ displayName, description, amount, purchaseMethod, externalRef, countsForTierEligibility })
-        .where(and(eq(addOns.id, id), eq(addOns.orgId, orgId)))
+        .where(and(eq(addOns.id, id), eq(addOns.orgId, orgId), ownedByScope(scope)))
         .returning({ id: addOns.id });
 
       if (!rows.length) {
-        throw new ValidationError("Add-on not found");
+        throw new NotFoundError("Add-on");
       }
 
       invalidate.settingsAddOns();
@@ -142,19 +168,19 @@ export async function updateAddOn(id: string, formData: FormData) {
   );
 }
 
-export async function setAddOnActive(id: string, isActive: boolean) {
+export async function setAddOnActive(scopeToken: string, id: string, isActive: boolean) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireFinanceContext();
+      const { orgId, scope } = await requireFinanceScope(scopeToken);
 
       const rows = await dbAdmin
         .update(addOns)
         .set({ isActive })
-        .where(and(eq(addOns.id, id), eq(addOns.orgId, orgId)))
+        .where(and(eq(addOns.id, id), eq(addOns.orgId, orgId), ownedByScope(scope)))
         .returning({ id: addOns.id });
 
       if (!rows.length) {
-        throw new ValidationError("Add-on not found");
+        throw new NotFoundError("Add-on");
       }
 
       invalidate.settingsAddOns();
@@ -164,10 +190,21 @@ export async function setAddOnActive(id: string, isActive: boolean) {
   );
 }
 
-export async function deleteAddOn(id: string) {
+export async function deleteAddOn(scopeToken: string, id: string) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireFinanceContext();
+      const { orgId, scope } = await requireFinanceScope(scopeToken);
+
+      // Resolve the row inside the rendered scope first, so an out-of-scope id is NotFound
+      // rather than disclosing whether another event's add-on has purchases.
+      const target = await dbAdmin
+        .select({ id: addOns.id })
+        .from(addOns)
+        .where(and(eq(addOns.id, id), eq(addOns.orgId, orgId), ownedByScope(scope)))
+        .limit(1);
+      if (target.length === 0) {
+        throw new NotFoundError("Add-on");
+      }
 
       // Refuse delete when any member_add_ons row (scoped to this org)
       // references the add-on — preserves historical integrity. Admins
@@ -184,11 +221,11 @@ export async function deleteAddOn(id: string) {
 
       const rows = await dbAdmin
         .delete(addOns)
-        .where(and(eq(addOns.id, id), eq(addOns.orgId, orgId)))
+        .where(and(eq(addOns.id, id), eq(addOns.orgId, orgId), ownedByScope(scope)))
         .returning({ id: addOns.id });
 
       if (!rows.length) {
-        throw new ValidationError("Add-on not found");
+        throw new NotFoundError("Add-on");
       }
 
       invalidate.settingsAddOns();
