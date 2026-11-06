@@ -1,6 +1,7 @@
+import { DrizzleQueryError } from "drizzle-orm/errors";
 import { describe, expect, it } from "vitest";
 
-import { isUniqueViolation } from "./errors";
+import { isDeadlockDetected, isUniqueViolation } from "./errors";
 
 describe("isUniqueViolation", () => {
   it("matches the canonical pg SQLSTATE 23505 via .code", () => {
@@ -25,6 +26,22 @@ describe("isUniqueViolation", () => {
     expect(isUniqueViolation({ message: "rpc 23505" })).toBe(true);
   });
 
+  it("matches the driver error Drizzle wraps as the cause of a DrizzleQueryError", () => {
+    // The thrown error's own message is "Failed query: …" with no code; only the cause has 23505.
+    const driverError = Object.assign(
+      new Error('duplicate key value violates unique constraint "events_org_slug_key"'),
+      {
+        code: "23505",
+      },
+    );
+    expect(isUniqueViolation(new DrizzleQueryError("insert into events", ["slug"], driverError))).toBe(true);
+  });
+
+  it("does not match a wrapped error whose cause is a different violation", () => {
+    const fkError = Object.assign(new Error("insert violates foreign key constraint"), { code: "23503" });
+    expect(isUniqueViolation(new DrizzleQueryError("insert into events", [], fkError))).toBe(false);
+  });
+
   it("returns false for unrelated codes / messages", () => {
     expect(isUniqueViolation({ code: "42P01" })).toBe(false);
     expect(isUniqueViolation(new Error("foreign key violation"))).toBe(false);
@@ -36,5 +53,19 @@ describe("isUniqueViolation", () => {
     expect(isUniqueViolation(undefined)).toBe(false);
     expect(isUniqueViolation("23505")).toBe(false);
     expect(isUniqueViolation(42)).toBe(false);
+  });
+});
+
+describe("isDeadlockDetected", () => {
+  it("matches 40P01 on the error or on the cause Drizzle wraps", () => {
+    const driverError = Object.assign(new Error("deadlock detected"), { code: "40P01" });
+    expect(isDeadlockDetected(driverError)).toBe(true);
+    expect(isDeadlockDetected(new DrizzleQueryError("update events", [], driverError))).toBe(true);
+  });
+
+  it("does not match other errors", () => {
+    expect(isDeadlockDetected({ code: "23505" })).toBe(false);
+    expect(isDeadlockDetected(new Error("deadlock detected"))).toBe(false);
+    expect(isDeadlockDetected(undefined)).toBe(false);
   });
 });
