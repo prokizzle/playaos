@@ -273,8 +273,15 @@ export default async function MemberLayout({ children }: { children: React.React
   // gate can be evaluated, so hold the member on a retry card instead of rendering the portal.
   const eventReadinessUnavailable = !!selectedEvent && !!errors.eventReadiness;
 
+  // Event registration and its preparation checklist are how a volunteer joins, leaves and gets
+  // ready for an event, so no event-selection or prep gate may replace them.
+  const isEventRegistrationRoute =
+    requestPathname === "/member/events" || requestPathname.startsWith("/member/events/");
+
   let mainContent: React.ReactNode;
-  if (eventReadinessUnavailable) {
+  if (isEventRegistrationRoute) {
+    mainContent = children;
+  } else if (eventReadinessUnavailable) {
     mainContent = (
       <Card title="We couldn't load your event status">
         <p className="text-base-content/60">Refresh the page to try again.</p>

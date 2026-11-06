@@ -92,6 +92,9 @@ describe("event overview page", () => {
     expect(view.getByText("America/Chicago")).toBeTruthy();
     expect(view.getByText("No limit")).toBeTruthy();
     expect(view.getByRole("link", { name: "Edit event" }).getAttribute("href")).toBe(`/admin/events/${EVENT_ID}/edit`);
+    expect(view.getByRole("link", { name: "Preparation checklist" }).getAttribute("href")).toBe(
+      `/admin/events/${EVENT_ID}/requirements`,
+    );
     expect(view.getByRole("link", { name: "Open participation and finance" }).getAttribute("href")).toBe(
       `/admin/events?eventId=${EVENT_ID}`,
     );

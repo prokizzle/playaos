@@ -54,6 +54,9 @@ export default async function EventOverviewPage({ params }: { params: Promise<{ 
             <Link className="btn btn-outline" href={`/admin/events/${event.id}/edit`} prefetch={false}>
               {status === "archived" ? "View details" : "Edit event"}
             </Link>
+            <Link className="btn btn-outline" href={`/admin/events/${event.id}/requirements`} prefetch={false}>
+              Preparation checklist
+            </Link>
           </>
         }
         subtitle={event.location ?? undefined}

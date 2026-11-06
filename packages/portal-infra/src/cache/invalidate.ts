@@ -40,6 +40,14 @@ export const invalidate = {
     revalidatePath("/member", "layout");
   },
 
+  // One event's preparation checklist (playa-0i3qp.4): an organizer editing items or a volunteer
+  // completing one changes the organizer readiness page and the member event pages, whose
+  // checklist and onboarding gate both read through the member layout. Callers validate the id.
+  eventChecklist: (eventId: string) => {
+    revalidatePath(`/admin/events/${eventId}/requirements`);
+    revalidatePath("/member", "layout");
+  },
+
   // Creating, editing, publishing or archiving an event changes the request event context, which
   // the admin layout resolves for every admin page (including the /admin/events workspace), and the
   // member event picker in the member layout: a published event becomes selectable, an archived

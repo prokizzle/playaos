@@ -105,6 +105,11 @@ describe("MemberNav", () => {
     expect(link?.getAttribute("href")).toBe("/member/group");
   });
 
+  it("always shows Events — registration is core, not feature-gated", () => {
+    render(<MemberNav access={{ shifts: false, meetings: false, "important-dates": false }} />);
+    expect(screen.getByRole("link", { name: "Events" }).getAttribute("href")).toBe("/member/events");
+  });
+
   it("renders the expected item hrefs", () => {
     render(<MemberNav />);
     expect(screen.getByRole("link", { name: "Dashboard" }).getAttribute("href")).toBe("/member/dashboard");
