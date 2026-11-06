@@ -1,13 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockRequireAdminContext, mockGetActiveYear, mockUpsertCampYear, mockInvalidateAdminVehiclePasses } = vi.hoisted(
-  () => ({
-    mockRequireAdminContext: vi.fn(),
-    mockGetActiveYear: vi.fn(),
-    mockUpsertCampYear: vi.fn(),
-    mockInvalidateAdminVehiclePasses: vi.fn(),
-  }),
-);
+const { mockRequireAdminContext, mockWrite, mockInvalidateAdminVehiclePasses } = vi.hoisted(() => ({
+  mockRequireAdminContext: vi.fn(),
+  mockWrite: vi.fn(),
+  mockInvalidateAdminVehiclePasses: vi.fn(),
+}));
 
 vi.mock("@playa-os/portal-auth/context", () => ({
   requireAdminContext: mockRequireAdminContext,
@@ -18,85 +15,61 @@ vi.mock("@playa-os/portal-infra/cache", () => ({
   invalidate: { adminVehiclePasses: mockInvalidateAdminVehiclePasses },
 }));
 
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
-  getActiveYear: mockGetActiveYear,
-}));
-
-vi.mock("@playa-os/portal-data/queries/camp-years", () => ({
-  upsertCampYear: mockUpsertCampYear,
-}));
+vi.mock("@/lib/write-rendered-scope", () => ({ writeRenderedScopeFields: mockWrite }));
 
 const { updateVehiclePassStatus } = await import("./actions");
 
+const USER_ID = "11111111-1111-4111-8111-111111111111";
+const ACTOR = { orgId: "org-1", profileId: "admin-1", role: "admin" };
+
 function passForm(overrides?: Record<string, string>) {
   const formData = new FormData();
-  formData.set("userId", "11111111-1111-4111-8111-111111111111");
+  formData.set("userId", USER_ID);
   formData.set("status", "have_pass");
-  for (const [key, value] of Object.entries(overrides ?? {})) {
-    if (value === "") formData.set(key, "");
-    else formData.set(key, value);
-  }
+  formData.set("scope", "event-a");
+  for (const [key, value] of Object.entries(overrides ?? {})) formData.set(key, value);
   return formData;
 }
 
 describe("vehicle pass actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "admin-1" });
-    mockGetActiveYear.mockResolvedValue({ year: 2026, label: "2026" });
-    mockUpsertCampYear.mockResolvedValue(undefined);
+    mockRequireAdminContext.mockResolvedValue(ACTOR);
+    mockWrite.mockReset().mockResolvedValue(undefined);
   });
 
-  it("requires admin context before updating", async () => {
-    await updateVehiclePassStatus(passForm());
-    expect(mockRequireAdminContext).toHaveBeenCalledTimes(1);
-    expect(mockUpsertCampYear).toHaveBeenCalledTimes(1);
-  });
-
-  it("upserts with org scope and invalidates cache", async () => {
+  it("requires admin context and writes the scope the page rendered", async () => {
     const result = await updateVehiclePassStatus(passForm());
 
     expect(result).toEqual({ success: true, data: undefined });
-    expect(mockUpsertCampYear).toHaveBeenCalledWith("11111111-1111-4111-8111-111111111111", 2026, "org-1", {
-      vehiclePassStatus: "have_pass",
-    });
+    expect(mockRequireAdminContext).toHaveBeenCalledTimes(1);
+    expect(mockWrite).toHaveBeenCalledWith(ACTOR, "event-a", USER_ID, { vehiclePassStatus: "have_pass" });
     expect(mockInvalidateAdminVehiclePasses).toHaveBeenCalledTimes(1);
   });
 
   it("preserves the not-needed status", async () => {
-    const result = await updateVehiclePassStatus(passForm({ status: "not_needed" }));
-
-    expect(result).toEqual({ success: true, data: undefined });
-    expect(mockUpsertCampYear).toHaveBeenCalledWith("11111111-1111-4111-8111-111111111111", 2026, "org-1", {
-      vehiclePassStatus: "not_needed",
-    });
-  });
-
-  it("returns VALIDATION when userId is missing", async () => {
-    const result = await updateVehiclePassStatus(passForm({ userId: "" }));
-    expect(result).toMatchObject({ success: false, code: "VALIDATION" });
-    expect(mockUpsertCampYear).not.toHaveBeenCalled();
-  });
-
-  it("returns VALIDATION for unknown status", async () => {
-    const result = await updateVehiclePassStatus(passForm({ status: "bogus" }));
-    expect(result).toMatchObject({ success: false, code: "VALIDATION" });
-    expect(mockUpsertCampYear).not.toHaveBeenCalled();
+    await updateVehiclePassStatus(passForm({ status: "not_needed" }));
+    expect(mockWrite).toHaveBeenCalledWith(ACTOR, "event-a", USER_ID, { vehiclePassStatus: "not_needed" });
   });
 
   it("allows empty status to clear the field", async () => {
-    const result = await updateVehiclePassStatus(passForm({ status: "" }));
-
-    expect(result).toEqual({ success: true, data: undefined });
-    expect(mockUpsertCampYear).toHaveBeenCalledWith("11111111-1111-4111-8111-111111111111", 2026, "org-1", {
-      vehiclePassStatus: null,
-    });
+    await updateVehiclePassStatus(passForm({ status: "" }));
+    expect(mockWrite).toHaveBeenCalledWith(ACTOR, "event-a", USER_ID, { vehiclePassStatus: null });
   });
 
-  it("returns VALIDATION when no active camp year", async () => {
-    mockGetActiveYear.mockResolvedValue(null);
+  it("returns VALIDATION for a missing userId or unknown status without writing", async () => {
+    expect(await updateVehiclePassStatus(passForm({ userId: "" }))).toMatchObject({ code: "VALIDATION" });
+    expect(await updateVehiclePassStatus(passForm({ status: "nope" }))).toMatchObject({ code: "VALIDATION" });
+    expect(mockWrite).not.toHaveBeenCalled();
+  });
+
+  it("returns NOT_FOUND when the member has no participation in the event", async () => {
+    const { NotFoundError } = await import("@playa-os/portal-infra/errors/errors");
+    mockWrite.mockRejectedValue(new NotFoundError("Event participation", USER_ID));
+
     const result = await updateVehiclePassStatus(passForm());
-    expect(result).toMatchObject({ success: false, code: "VALIDATION" });
-    expect(mockUpsertCampYear).not.toHaveBeenCalled();
+
+    expect(result).toMatchObject({ success: false, code: "NOT_FOUND" });
+    expect(mockInvalidateAdminVehiclePasses).not.toHaveBeenCalled();
   });
 });

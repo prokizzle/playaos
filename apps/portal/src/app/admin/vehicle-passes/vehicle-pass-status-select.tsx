@@ -10,6 +10,8 @@ interface VehiclePassStatusSelectProps {
   currentStatus: string | null;
   statuses: readonly string[];
   statusLabels: Record<string, string>;
+  /** The scope token the page rendered (eventScopeToken); the action re-authorizes it. */
+  scope: string;
   updateAction: (formData: FormData) => Promise<Result<void>>;
 }
 
@@ -18,6 +20,7 @@ export function VehiclePassStatusSelect({
   currentStatus,
   statuses,
   statusLabels,
+  scope,
   updateAction,
 }: VehiclePassStatusSelectProps) {
   const [isOpen, setIsOpen] = useState(false);
@@ -50,6 +53,7 @@ export function VehiclePassStatusSelect({
         <div className="dropdown-content menu z-10 w-56 rounded-box bg-base-100 p-4 shadow">
           <form ref={formRef} action={handleSubmit} className="space-y-4">
             <input type="hidden" name="userId" value={userId} />
+            <input type="hidden" name="scope" value={scope} />
 
             <fieldset className="fieldset">
               <label className="fieldset-legend font-medium text-sm" htmlFor="vehicle-pass-status">

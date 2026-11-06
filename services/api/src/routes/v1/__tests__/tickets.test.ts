@@ -6,11 +6,26 @@ const listTicketsMock = vi.fn();
 const listAdminTicketRowsMock = vi.fn();
 const getTicketByIdMock = vi.fn();
 
+const listEventTicketRowsMock = vi.fn();
+const writeParticipationMock = vi.fn();
+const resolveEventScopeMock = vi.fn();
+vi.mock("@playa-os/db/client", () => ({
+  dbAdmin: { transaction: (fn: (tx: unknown) => unknown) => fn({}) },
+}));
+vi.mock("@playa-os/portal-data/participation/write", () => ({
+  writeParticipation: (...args: unknown[]) => writeParticipationMock(...args),
+}));
+vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
+  ...(await original<typeof import("@playa-os/portal-data/org/event-scope")>()),
+  resolveEventScope: (...args: unknown[]) => resolveEventScopeMock(...args),
+}));
+
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
   return {
     ...actual,
     upsertMemberTicketFields: upsertMemberTicketFieldsMock,
+    listEventTicketRows: listEventTicketRowsMock,
     validateApiKey: validateApiKeyMock,
     checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
     isAccountDeletionPending: vi.fn().mockResolvedValue(false),
@@ -61,6 +76,7 @@ function ticketRow(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resolveEventScopeMock.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
   upsertMemberTicketFieldsMock.mockReset();
   asAdmin();
   validateApiKeyMock.mockResolvedValue({
@@ -304,5 +320,239 @@ describe("PUT member/year tickets", () => {
       body: JSON.stringify({ ticketConfirmationNumber: null }),
     });
     expect(res.status).toBe(404);
+  });
+});
+
+describe("event scope (ADR-132)", () => {
+  const EVENT_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const eventA = { id: EVENT_A, name: "First 2027", slug: "first-2027", startDate: "2027-06-01", endDate: null };
+  const eventB = {
+    id: "bbbbbbbb-0000-4bbb-8bbb-bbbbbbbbbbbb",
+    name: "Second 2027",
+    slug: "second-2027",
+    startDate: null,
+    endDate: null,
+  };
+  const eventRow = {
+    participationId: "55555555-5555-4555-8555-555555555555",
+    orgId: ORG,
+    eventId: EVENT_A,
+    userId: SELF_PROFILE_ID,
+    participationStatus: "confirmed",
+    attendanceResponse: "attending",
+    ticketStatus: "have_ticket",
+    ticketConfirmationNumber: "T-1",
+    ticketNotes: null,
+    hasWillCallTicket: null,
+    vehiclePassStatus: "need_pass",
+    vehiclePassConfirmation: null,
+    name: "Self",
+    email: "self@example.com",
+  };
+  const put = (path: string) =>
+    ticketsRouter.request(path, {
+      method: "PUT",
+      headers: { ...AUTH_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify({ ticketStatus: "have_ticket" }),
+    });
+
+  beforeEach(() => {
+    validateApiKeyMock.mockResolvedValue({
+      orgId: ORG,
+      keyId: "key",
+      scopes: ["tickets:read", "tickets:write"],
+      plan: "free",
+    });
+    listEventTicketRowsMock.mockResolvedValue([eventRow]);
+    writeParticipationMock.mockResolvedValue({
+      annualYear: null,
+      event: { status: "written", eventId: EVENT_A, participationId: eventRow.participationId, created: false },
+    });
+  });
+
+  it("lists one event's rows for eventId, never the annual rows", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: eventA });
+    const res = await ticketsRouter.request(`/tickets?eventId=${EVENT_A}`, { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { data: Array<Record<string, unknown>> };
+    expect(body.data[0]).toMatchObject({
+      id: eventRow.participationId,
+      eventId: EVENT_A,
+      year: 2027,
+      ticketStatus: eventRow.ticketStatus,
+    });
+    expect(listEventTicketRowsMock).toHaveBeenCalledWith(
+      ORG,
+      EVENT_A,
+      expect.objectContaining({ limit: expect.any(Number) }),
+    );
+    expect(listTicketsMock).not.toHaveBeenCalled();
+  });
+
+  it("admin list shows each event row's participation status and attendance", async () => {
+    validateApiKeyMock.mockResolvedValue({
+      orgId: ORG,
+      keyId: "key",
+      scopes: ["tickets:read", "vehicle-passes:read", "members:read"],
+      plan: "free",
+    });
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: eventA });
+    const res = await ticketsRouter.request(`/tickets/admin?eventId=${EVENT_A}`, { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { data: Array<Record<string, unknown>> };
+    expect(body.data[0]).toMatchObject({
+      eventId: EVENT_A,
+      participationStatus: "confirmed",
+      attendanceResponse: "attending",
+      member: { id: SELF_PROFILE_ID, name: "Self", email: "self@example.com" },
+    });
+    expect(listAdminTicketRowsMock).not.toHaveBeenCalled();
+  });
+
+  it("answers an ambiguous year with 409 EVENT_REQUIRED", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event_required", year: 2027, candidates: [eventA, eventB] });
+    const res = await ticketsRouter.request("/tickets?year=2027", { headers: AUTH_HEADER });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "EVENT_REQUIRED", details: { year: 2027 } });
+  });
+
+  it("keeps a year with no event on the annual rows", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "annual", year: 2027 });
+    listTicketsMock.mockResolvedValue([]);
+    const res = await ticketsRouter.request("/tickets?year=2027", { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect(listTicketsMock).toHaveBeenCalledWith(ORG, expect.objectContaining({ year: 2027 }));
+    expect(listEventTicketRowsMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects a foreign event with 404 and a malformed eventId with 400", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event_not_found", eventId: EVENT_A });
+    expect((await ticketsRouter.request(`/tickets?eventId=${EVENT_A}`, { headers: AUTH_HEADER })).status).toBe(404);
+    const bad = await ticketsRouter.request("/tickets?eventId=nope", { headers: AUTH_HEADER });
+    expect(bad.status).toBe(400);
+    expect(await bad.json()).toMatchObject({ code: "VALIDATION" });
+  });
+
+  it("writes the event participation through the shared writer and never creates one", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: eventA });
+    const res = await put(`/members/${SELF_PROFILE_ID}/events/${EVENT_A}/tickets`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ eventId: EVENT_A, year: 2027 });
+    expect(writeParticipationMock).toHaveBeenCalledWith(
+      expect.anything(),
+      { orgId: ORG, profileId: SELF_PROFILE_ID, scope: { eventId: EVENT_A } },
+      { ticketStatus: "have_ticket" },
+      { create: false },
+    );
+    expect(upsertMemberTicketFieldsMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 PARTICIPATION_NOT_FOUND when the member is not in the event", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: eventA });
+    writeParticipationMock.mockResolvedValue({
+      annualYear: null,
+      event: { status: "skipped", reason: "no_participation", eventId: EVENT_A },
+    });
+    const res = await put(`/members/${SELF_PROFILE_ID}/events/${EVENT_A}/tickets`);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toMatchObject({ code: "PARTICIPATION_NOT_FOUND" });
+  });
+
+  it("routes a legacy year PUT to the year's single event, and 409s an ambiguous one", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: eventA });
+    expect((await put(`/members/${SELF_PROFILE_ID}/tickets/2027`)).status).toBe(200);
+    expect(writeParticipationMock).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ scope: { eventId: EVENT_A } }),
+      expect.anything(),
+      { create: false },
+    );
+    expect(upsertMemberTicketFieldsMock).not.toHaveBeenCalled();
+
+    resolveEventScopeMock.mockResolvedValue({ status: "event_required", year: 2027, candidates: [eventA, eventB] });
+    expect((await put(`/members/${SELF_PROFILE_ID}/tickets/2027`)).status).toBe(409);
+  });
+
+  describe("member visibility (ADR-128)", () => {
+    const asMemberHeaders = () => ({ ...ORG_KEY_ONLY, ...asMember() });
+
+    it("answers a member's read of a draft event as 404, without listing rows", async () => {
+      resolveEventScopeMock.mockResolvedValue({ status: "event", event: { ...eventA, status: "draft" } });
+      const res = await ticketsRouter.request(`/tickets?eventId=${EVENT_A}`, { headers: asMemberHeaders() });
+      expect(res.status).toBe(404);
+      expect(listEventTicketRowsMock).not.toHaveBeenCalled();
+    });
+
+    it("lets a member read their own row in an archived event", async () => {
+      resolveEventScopeMock.mockResolvedValue({ status: "event", event: { ...eventA, status: "archived" } });
+      listEventTicketRowsMock.mockResolvedValue([eventRow]);
+      const res = await ticketsRouter.request(`/tickets?eventId=${EVENT_A}`, { headers: asMemberHeaders() });
+      expect(res.status).toBe(200);
+      expect(listEventTicketRowsMock).toHaveBeenCalledWith(
+        ORG,
+        EVENT_A,
+        expect.objectContaining({ userId: SELF_PROFILE_ID }),
+      );
+    });
+
+    it("lists only published candidates in a member's 409 EVENT_REQUIRED", async () => {
+      resolveEventScopeMock.mockResolvedValue({
+        status: "event_required",
+        year: 2027,
+        candidates: [
+          { ...eventA, status: "published" },
+          { ...eventB, status: "draft" },
+          { ...eventB, id: "cccccccc-0000-4ccc-8ccc-cccccccccccc", status: "published" },
+        ],
+      });
+      const res = await ticketsRouter.request(`/tickets?year=2027`, { headers: asMemberHeaders() });
+      expect(res.status).toBe(409);
+      const body = (await res.json()) as { details?: { candidates?: { id: string }[] } };
+      expect(JSON.stringify(body)).not.toContain(eventB.id);
+      expect(JSON.stringify(body)).toContain(EVENT_A);
+    });
+
+    it("leaves an admin's read of a draft event unrestricted", async () => {
+      resolveEventScopeMock.mockResolvedValue({ status: "event", event: { ...eventA, status: "draft" } });
+      listEventTicketRowsMock.mockResolvedValue([eventRow]);
+      const res = await ticketsRouter.request(`/tickets?eventId=${EVENT_A}`, { headers: AUTH_HEADER });
+      expect(res.status).toBe(200);
+    });
+  });
+
+  describe("event PUT params", () => {
+    it("answers a malformed eventId or year with 400 VALIDATION naming the field", async () => {
+      const bad = await put(`/members/${SELF_PROFILE_ID}/events/not-a-uuid/tickets`);
+      expect(bad.status).toBe(400);
+      expect(await bad.json()).toMatchObject({
+        code: "VALIDATION",
+        details: { fields: { eventId: expect.any(String) } },
+      });
+      const badYear = await put(`/members/${SELF_PROFILE_ID}/events/${EVENT_A}/tickets?year=abc`);
+      expect(badYear.status).toBe(400);
+      expect(await badYear.json()).toMatchObject({
+        code: "VALIDATION",
+        details: { fields: { year: expect.any(String) } },
+      });
+      expect(writeParticipationMock).not.toHaveBeenCalled();
+    });
+
+    it("asks for a year for an undated event, and labels the write with the year sent", async () => {
+      resolveEventScopeMock.mockResolvedValue({ status: "event", event: eventB });
+      const undated = await put(`/members/${SELF_PROFILE_ID}/events/${eventB.id}/tickets`);
+      expect(undated.status).toBe(400);
+      expect(await undated.json()).toMatchObject({
+        code: "VALIDATION",
+        details: { fields: { year: expect.any(String) } },
+      });
+      expect(writeParticipationMock).not.toHaveBeenCalled();
+      listEventTicketRowsMock.mockResolvedValue([{ ...eventRow, eventId: eventB.id }]);
+      const labelled = await put(`/members/${SELF_PROFILE_ID}/events/${eventB.id}/tickets?year=2027`);
+      expect(labelled.status).toBe(200);
+      expect(await labelled.json()).toMatchObject({ eventId: eventB.id, year: 2027 });
+      expect(resolveEventScopeMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ eventId: eventB.id, year: 2027 }),
+      );
+    });
   });
 });

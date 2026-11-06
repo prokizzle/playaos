@@ -1,15 +1,17 @@
 import { Suspense } from "react";
 
-import { dbAdmin } from "@playa-os/db/client";
-import { memberCampYears, profiles } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
-import { Card } from "@playaos/ui-kit";
-import { and, eq, isNull, or, sql } from "drizzle-orm";
+import { notFound } from "next/navigation";
 
+import type { EventAccessActor } from "@playa-os/portal-auth";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { Card } from "@playaos/ui-kit";
+
+import { EventRequiredNotice } from "@/components/event-required-notice";
 import { PageSkeleton } from "@/components/skeletons";
+import { eventScopeToken, getRequestEventScope, type RequestEventScope } from "@/lib/request-event-scope";
 
 import { updateVehiclePassStatus } from "./actions";
+import { loadVehiclePassRows } from "./vehicle-pass-rows";
 import { VehiclePassStatusSelect } from "./vehicle-pass-status-select";
 import {
   VEHICLE_PASS_STATUSES,
@@ -19,55 +21,57 @@ import {
 } from "./vehicle-pass-statuses";
 
 export default async function AdminVehiclePassesPage() {
-  const { orgId } = await requireAdminContext();
+  const { orgId, profileId, role } = await requireAdminContext();
 
   return (
     <Suspense fallback={<PageSkeleton />}>
-      <VehiclePassesContent orgId={orgId} />
+      <VehiclePassesContent actor={{ orgId, profileId, role }} />
     </Suspense>
   );
 }
 
-async function VehiclePassesContent({ orgId }: { orgId: string }) {
-  const activeYear = await getActiveYear(orgId);
-  if (!activeYear) {
+function VehiclePassesHeader({ subtitle }: { subtitle?: string }) {
+  return (
+    <div>
+      <h1 className="font-bold text-3xl">Vehicle Passes</h1>
+      <p className="text-base-content/60">{subtitle ?? "Track member vehicle pass status for Burning Man entry"}</p>
+    </div>
+  );
+}
+
+/** A scope the page cannot render a form for: choose an event, set a year, or 404. */
+function UnrenderableScope({ scope }: { scope: Exclude<RequestEventScope, { kind: "event" | "annual" }> }) {
+  if (scope.kind === "event_not_found") notFound();
+  if (scope.kind === "event_required") {
     return (
       <div className="space-y-6">
-        <div>
-          <h1 className="font-bold text-3xl">Vehicle Passes</h1>
-          <p className="text-base-content/60">Track member vehicle pass status for Burning Man entry</p>
-        </div>
-        <Card>
-          <p className="text-base-content/60">
-            No active camp year — set one in Bookkeeping to enable vehicle pass tracking.
-          </p>
-        </Card>
+        <VehiclePassesHeader />
+        <EventRequiredNotice year={scope.year} candidates={scope.candidates} action="/admin/vehicle-passes" />
       </div>
     );
   }
-  const currentYear = activeYear.year;
+  return (
+    <div className="space-y-6">
+      <VehiclePassesHeader />
+      <Card>
+        <p className="text-base-content/60">
+          {scope.reason === "undated_event"
+            ? "This event has no dates or camp year — set its dates to enable vehicle pass tracking."
+            : "No active camp year — set one in Bookkeeping to enable vehicle pass tracking."}
+        </p>
+      </Card>
+    </div>
+  );
+}
 
-  const rowsRaw = await dbAdmin
-    .select({
-      vehiclePassStatus: memberCampYears.vehiclePassStatus,
-      profileId: profiles.id,
-      profileName: profiles.name,
-      profileEmail: profiles.email,
-      profileStatus: profiles.status,
-    })
-    .from(memberCampYears)
-    .innerJoin(profiles, and(eq(memberCampYears.userId, profiles.id), eq(profiles.orgId, orgId)))
-    .where(and(eq(memberCampYears.year, currentYear), eq(memberCampYears.orgId, orgId)));
+export async function VehiclePassesContent({ actor }: { actor: EventAccessActor }) {
+  // ADR-132: the selected event, the year's single event, or the annual path; never the clock.
+  const scope = await getRequestEventScope(actor, "manage");
+  if (scope.kind !== "event" && scope.kind !== "annual") return <UnrenderableScope scope={scope} />;
 
-  const members = rowsRaw
-    .filter((r) => r.profileId !== null)
-    .map((r) => ({
-      id: r.profileId ?? "",
-      name: r.profileName ?? "",
-      email: r.profileEmail ?? "",
-      vehicle_pass_status: r.vehiclePassStatus,
-    }))
-    .sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""));
+  const scopeToken = eventScopeToken(scope);
+  const isEvent = scope.kind === "event";
+  const { members, gapCount, capacity } = await loadVehiclePassRows(actor.orgId, scope);
 
   const stats = {
     total: members.length,
@@ -76,25 +80,9 @@ async function VehiclePassesContent({ orgId }: { orgId: string }) {
     notSet: members.filter((m) => m.vehicle_pass_status === null).length,
   };
 
-  const gapCountResult = await dbAdmin
-    .select({ count: sql<number>`count(*)` })
-    .from(memberCampYears)
-    .innerJoin(profiles, and(eq(memberCampYears.userId, profiles.id), eq(profiles.orgId, orgId)))
-    .where(
-      and(
-        eq(memberCampYears.year, currentYear),
-        eq(memberCampYears.orgId, orgId),
-        or(eq(memberCampYears.vehiclePassStatus, "need_pass"), isNull(memberCampYears.vehiclePassStatus)),
-      ),
-    );
-  const gapCount = Number(gapCountResult[0]?.count ?? 0);
-
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-bold text-3xl">Vehicle Passes</h1>
-        <p className="text-base-content/60">Track member vehicle pass status for Burning Man entry</p>
-      </div>
+      <VehiclePassesHeader subtitle={isEvent ? `Vehicle pass status for ${scope.event.name}` : undefined} />
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         <div className="card bg-base-100 shadow">
@@ -122,6 +110,15 @@ async function VehiclePassesContent({ orgId }: { orgId: string }) {
           </div>
         </div>
       </div>
+
+      {capacity && (
+        <Card>
+          <p>
+            <strong>{capacity.assignedCount}</strong> of {capacity.totalAllocated} allocated passes assigned ·{" "}
+            <strong>{capacity.remaining}</strong> remaining
+          </p>
+        </Card>
+      )}
 
       {gapCount > 0 && (
         <div className="alert alert-warning">
@@ -154,6 +151,7 @@ async function VehiclePassesContent({ orgId }: { orgId: string }) {
             <tr>
               <th>Name</th>
               <th>Email</th>
+              {isEvent && <th>Participation</th>}
               <th>Status</th>
               <th>Actions</th>
             </tr>
@@ -161,7 +159,7 @@ async function VehiclePassesContent({ orgId }: { orgId: string }) {
           <tbody>
             {!members || members.length === 0 ? (
               <tr>
-                <td colSpan={4} className="py-8 text-center text-base-content/60">
+                <td colSpan={isEvent ? 5 : 4} className="py-8 text-center text-base-content/60">
                   No members found
                 </td>
               </tr>
@@ -169,18 +167,30 @@ async function VehiclePassesContent({ orgId }: { orgId: string }) {
               members.map((member) => (
                 <tr key={member.id}>
                   <td className="font-medium">{member.name}</td>
-                  <td>{member.email ?? "No email on file"}</td>
+                  <td>{member.email || "No email on file"}</td>
+                  {member.participation && (
+                    <td className="text-sm">
+                      <span className="badge badge-ghost">{member.participation.status}</span>
+                      <span className="ml-1 text-base-content/60">
+                        {member.participation.attendance ?? "no response"}
+                      </span>
+                    </td>
+                  )}
                   <td>
                     <span className={`badge ${vehiclePassBadgeClass(member.vehicle_pass_status)}`}>
                       {vehiclePassLabel(member.vehicle_pass_status)}
                     </span>
                   </td>
                   <td>
+                    {/* Keyed by scope: switching events remounts the editor, so a draft typed for one
+                        event can never be submitted with the next event's token. */}
                     <VehiclePassStatusSelect
+                      key={scopeToken}
                       userId={member.id}
                       currentStatus={member.vehicle_pass_status}
                       statuses={VEHICLE_PASS_STATUSES}
                       statusLabels={vehiclePassStatusLabels}
+                      scope={scopeToken}
                       updateAction={updateVehiclePassStatus}
                     />
                   </td>
