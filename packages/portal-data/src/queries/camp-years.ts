@@ -17,6 +17,11 @@ export interface CampYearDates {
 /**
  * Fetch camp-year attendance rows for a set of users in a specific year.
  * Returns [] when userIds is empty (avoids an inArray([]) query).
+ *
+ * @deprecated Legacy annual authority (ADR-132). Resolve the request's event with
+ * `getRequestEventContext` (portal) or `resolveEventScope`
+ * (`@playa-os/portal-data/org/event-scope`) instead. New callers fail
+ * `src/__tests__/legacy-camp-year-authority.test.ts`.
  */
 export async function getCampYearsForUsers(
   userIds: string[],
@@ -50,6 +55,11 @@ export function buildCampYearMap(
  * Creates the row if it doesn't exist, merges fields if it does.
  *
  * DB unique index: `member_camp_years_user_id_year_org_id_key (user_id, year, org_id)`.
+ *
+ * @deprecated Legacy annual authority (ADR-132). Resolve the request's event with
+ * `getRequestEventContext` (portal) or `resolveEventScope`
+ * (`@playa-os/portal-data/org/event-scope`) instead. New callers fail
+ * `src/__tests__/legacy-camp-year-authority.test.ts`.
  */
 export async function upsertCampYear(
   userId: string,
@@ -78,6 +88,11 @@ export async function upsertCampYear(
 
 /**
  * Get a member's camp year data for a specific year.
+ *
+ * @deprecated Legacy annual authority (ADR-132). Resolve the request's event with
+ * `getRequestEventContext` (portal) or `resolveEventScope`
+ * (`@playa-os/portal-data/org/event-scope`) instead. New callers fail
+ * `src/__tests__/legacy-camp-year-authority.test.ts`.
  */
 export async function getCampYear(userId: string, year: number, orgId: string) {
   return dbAdmin.query.memberCampYears.findFirst({
@@ -113,6 +128,11 @@ export async function getYearsAttended(userId: string, orgId: string): Promise<n
  * Check if a member is attending a given year (replaces is_attending_this_year).
  *
  * A member is considered "attending" only when attendance_response === "attending".
+ *
+ * @deprecated Legacy annual authority (ADR-132). Resolve the request's event with
+ * `getRequestEventContext` (portal) or `resolveEventScope`
+ * (`@playa-os/portal-data/org/event-scope`) instead. New callers fail
+ * `src/__tests__/legacy-camp-year-authority.test.ts`.
  */
 export async function isAttending(userId: string, year: number, orgId: string) {
   const row = await dbAdmin.query.memberCampYears.findFirst({

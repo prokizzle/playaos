@@ -6,34 +6,11 @@ import { campYears, importantDates, memberCampYears } from "../schema/schema";
 import { shelters } from "../schema/shelters";
 
 /**
- * Upsert a member's camp year data.
- * Creates the row if it doesn't exist, merges fields if it does.
- */
-export async function upsertCampYear(
-  userId: string,
-  year: number,
-  orgId: string,
-  fields: Record<string, unknown> = {},
-) {
-  const values = {
-    userId,
-    year,
-    orgId,
-    ...fields,
-    updatedAt: new Date().toISOString(),
-  };
-
-  return dbAdmin
-    .insert(memberCampYears)
-    .values(values as typeof memberCampYears.$inferInsert)
-    .onConflictDoUpdate({
-      target: [memberCampYears.userId, memberCampYears.year, memberCampYears.orgId],
-      set: { ...fields, updatedAt: new Date().toISOString() } as Partial<typeof memberCampYears.$inferInsert>,
-    });
-}
-
-/**
  * Get a member's camp year data for a specific year.
+ *
+ * @deprecated Legacy annual authority (ADR-132). Read event participation for the
+ * request's event (`getRequestEventContext` or `resolveEventScope` from
+ * `@playa-os/portal-data/org/event-scope`) instead.
  */
 export async function getCampYear(userId: string, year: number, orgId: string) {
   return dbAdmin.query.memberCampYears.findFirst({
@@ -117,6 +94,9 @@ export async function getExportPreviewCounts(orgId: string, year: number) {
 /**
  * Resolve the operational camp year for an org: the newest planning/active year,
  * else the newest year (matches the waffles `getOperationalCampYear`), else null.
+ *
+ * @deprecated Legacy annual authority (ADR-132). Resolve the request's event via
+ * `resolveEventScope` from `@playa-os/portal-data/org/event-scope` instead.
  */
 export async function getOperationalCampYear(orgId: string): Promise<number | null> {
   const years = await dbAdmin
@@ -131,6 +111,10 @@ export async function getOperationalCampYear(orgId: string): Promise<number | nu
  * Check if a member is attending a given year (replaces is_attending_this_year).
  *
  * A member is considered "attending" only when attendance_response === "attending".
+ *
+ * @deprecated Legacy annual authority (ADR-132). Read event participation for the
+ * request's event (`getRequestEventContext` or `resolveEventScope` from
+ * `@playa-os/portal-data/org/event-scope`) instead.
  */
 export async function isAttending(userId: string, year: number, orgId: string) {
   const row = await dbAdmin.query.memberCampYears.findFirst({
