@@ -9,9 +9,16 @@ import {
 } from "@playa-os/portal-data/shelters/social";
 
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors";
+import {
+  eventRequiredOrConflict409,
+  eventScopeQuery,
+  rejectInvalidScopeParams,
+  resolveOptionalEventIdentity,
+} from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireMember } from "../../middleware/member-auth";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
+import { requireShelterInAnnualScope } from "./shared/annual-shelter-scope";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
 const error = z.object({ error: z.string(), code: z.string() });
@@ -24,17 +31,26 @@ const errors = {
   429: rateLimit429(error),
 };
 const params = z.object({ id: z.string().uuid() });
+/** Routes that take an ADR-132 scope: with one, the shelter must belong to the resolved event. */
+const scopedErrors = {
+  ...errors,
+  404: { content: { "application/json": { schema: error } }, description: "Event or shelter not found" },
+  409: eventRequiredOrConflict409(error, "Shelter capacity or request conflict"),
+};
+const scopeDescription =
+  "Send `eventId` (or a year that resolves to an event) to require the shelter to belong to that event; without a scope the shelter's own event applies.";
 const token = z.string().min(1).max(2048);
 const requestRoute = createRoute({
   method: "post",
   path: "/shelters/{id}/request-join",
   tags: ["Shelters"],
   summary: "Request shelter membership and email its owner a signed confirmation link",
+  description: scopeDescription,
   security: [{ apiKey: [], memberToken: [] }],
-  request: { params },
+  request: { params, query: z.object(eventScopeQuery) },
   responses: {
     200: { content: { "application/json": { schema: z.object({ id: z.string() }) } }, description: "Pending request" },
-    ...errors,
+    ...scopedErrors,
   },
 });
 const candidatesRoute = createRoute({
@@ -42,8 +58,9 @@ const candidatesRoute = createRoute({
   path: "/shelters/{id}/invite-candidates",
   tags: ["Shelters"],
   summary: "List attending invite candidates for the acting shelter owner",
+  description: `${scopeDescription} An event shelter lists that event's confirmed, attending participants.`,
   security: [{ apiKey: [], memberToken: [] }],
-  request: { params },
+  request: { params, query: z.object(eventScopeQuery) },
   responses: {
     200: {
       content: {
@@ -64,7 +81,7 @@ const candidatesRoute = createRoute({
       },
       description: "Owner-only candidates",
     },
-    ...errors,
+    ...scopedErrors,
   },
 });
 const previewRoute = createRoute({
@@ -127,26 +144,37 @@ async function run<T>(operation: () => Promise<T>): Promise<T> {
 }
 export const shelterSocialRouter = new OpenAPIHono();
 shelterSocialRouter.use("*", ...withApiKeyAndMember());
-shelterSocialRouter.openapi(requestRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "members:write");
-  const member = requireMember(c);
-  return c.json(
-    await run(() => requestShelterJoin({ orgId, userId: member.profileId, shelterId: c.req.valid("param").id })),
-    200,
-  );
-});
-shelterSocialRouter.openapi(candidatesRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "members:read");
-  const member = requireMember(c);
-  return c.json(
-    {
-      data: await run(() =>
-        listShelterInviteCandidates({ orgId, userId: member.profileId, shelterId: c.req.valid("param").id }),
-      ),
-    },
-    200,
-  );
-});
+shelterSocialRouter.openapi(
+  requestRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:write");
+    const member = requireMember(c);
+    const shelterId = c.req.valid("param").id;
+    const scope = await resolveOptionalEventIdentity(orgId, c.req.valid("query"));
+    await requireShelterInAnnualScope(orgId, shelterId, scope);
+    const { eventId } = scope;
+    return c.json(await run(() => requestShelterJoin({ orgId, userId: member.profileId, shelterId, eventId })), 200);
+  },
+  rejectInvalidScopeParams,
+);
+shelterSocialRouter.openapi(
+  candidatesRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:read");
+    const member = requireMember(c);
+    const shelterId = c.req.valid("param").id;
+    const scope = await resolveOptionalEventIdentity(orgId, c.req.valid("query"));
+    await requireShelterInAnnualScope(orgId, shelterId, scope);
+    const { eventId } = scope;
+    return c.json(
+      {
+        data: await run(() => listShelterInviteCandidates({ orgId, userId: member.profileId, shelterId, eventId })),
+      },
+      200,
+    );
+  },
+  rejectInvalidScopeParams,
+);
 shelterSocialRouter.openapi(previewRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
   return c.json(await run(() => previewShelterJoin({ orgId, token: c.req.valid("query").token })), 200);

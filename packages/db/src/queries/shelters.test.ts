@@ -1,3 +1,4 @@
+import { mapColumnsInSQLToAlias, type SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -50,14 +51,14 @@ describe("shelters queries", () => {
   });
 
   it("getShelterById delegates to shelters.findFirst", async () => {
-    mockSheltersFindFirst.mockResolvedValue({ id: "s1", name: "A" });
+    mockSheltersFindFirst.mockResolvedValue({ id: "s1", name: "A", year: 2026 });
     const row = await getShelterById("s1", "org-1");
-    expect(row).toEqual({ id: "s1", name: "A" });
+    expect(row).toEqual({ id: "s1", name: "A", year: 2026 });
   });
 
   it("getShelterByOwnerId adds year filter when provided", async () => {
     mockSheltersFindFirst.mockResolvedValue({ id: "s1" });
-    await getShelterByOwnerId("owner-1", "org-1", 2026);
+    await getShelterByOwnerId("owner-1", "org-1", { year: 2026 });
     expect(mockSheltersFindFirst).toHaveBeenCalledOnce();
   });
 
@@ -203,5 +204,60 @@ describe("shelters queries", () => {
     });
     const r = await getShelterTypeDistribution("org-1");
     expect(r).toEqual([{ shelterType: "rv" }]);
+  });
+
+  it("event-scoped reads filter on the event id, never the year, so same-year events never mix", async () => {
+    const dialect = new PgDialect();
+    const whereOf = (mock: ReturnType<typeof vi.fn>) =>
+      dialect.sqlToQuery(mock.mock.calls[0][0].where as Parameters<PgDialect["sqlToQuery"]>[0]);
+    mockSheltersFindMany.mockResolvedValue([{ id: "s1", year: null, eventId: "event-a" }]);
+    const rows = await listShelters("org-1", { year: 2027, eventId: "event-a" });
+    expect(rows).toEqual([{ id: "s1", year: 2027, eventId: "event-a" }]);
+    const shelterQuery = whereOf(mockSheltersFindMany);
+    expect(shelterQuery.params).toEqual(expect.arrayContaining(["org-1", "event-a"]));
+    expect(shelterQuery.params).not.toContain(2027);
+
+    mockShelterAssignmentsFindFirst.mockResolvedValue(undefined);
+    await getShelterAssignment("u1", "org-1", { eventId: "event-a", year: 2027 });
+    const assignmentQuery = whereOf(mockShelterAssignmentsFindFirst);
+    expect(assignmentQuery.params).toEqual(expect.arrayContaining(["u1", "org-1", "event-a"]));
+    expect(assignmentQuery.params).not.toContain(2027);
+  });
+
+  it("an annual assignment read with a year matches only that year's annual shelters", async () => {
+    const dialect = new PgDialect();
+    mockShelterAssignmentsFindFirst.mockResolvedValue(undefined);
+    await getShelterAssignment("u1", "org-1", { year: 2025 });
+    const query = dialect.sqlToQuery(
+      mockShelterAssignmentsFindFirst.mock.calls[0][0].where as Parameters<PgDialect["sqlToQuery"]>[0],
+    );
+    expect(query.sql).toContain('"shelter_assignments"."event_id" is null');
+    expect(query.sql).toMatch(/"shelter_assignments"\."shelter_id" in \(select "id" from "shelters" where/);
+    expect(query.sql).toContain('"shelters"."event_id" is null');
+    expect(query.params).toEqual(expect.arrayContaining(["u1", "org-1", 2025]));
+  });
+
+  it("the annual year subquery survives the relational builder's root-alias rewrite", async () => {
+    mockShelterAssignmentsFindFirst.mockResolvedValue(undefined);
+    await getShelterAssignment("u1", "org-1", { year: 2025 });
+    // findFirst maps every column in the where clause to the root table alias before compiling.
+    const aliased = mapColumnsInSQLToAlias(
+      mockShelterAssignmentsFindFirst.mock.calls[0][0].where as SQL,
+      "shelterAssignments",
+    );
+    const query = new PgDialect().sqlToQuery(aliased);
+    expect(query.sql).toMatch(/"shelterAssignments"\."shelter_id" in \(select "id" from "shelters" where/);
+    expect(query.sql).toContain('"shelters"."year" = ');
+    expect(query.sql).not.toContain('"shelterAssignments"."year"');
+  });
+
+  it("annual reads exclude event rows", async () => {
+    mockSheltersFindMany.mockResolvedValue([]);
+    await listShelters("org-1", { year: 2027 });
+    const query = new PgDialect().sqlToQuery(
+      mockSheltersFindMany.mock.calls[0][0].where as Parameters<PgDialect["sqlToQuery"]>[0],
+    );
+    expect(query.sql).toContain('"event_id" is null');
+    expect(query.params).toContain(2027);
   });
 });

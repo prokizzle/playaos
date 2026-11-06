@@ -12,12 +12,13 @@ const mocks = vi.hoisted(() => ({
   notify: vi.fn(),
   share: vi.fn(),
   log: vi.fn(),
+  eligibleIds: vi.fn(),
 }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: { transaction: mocks.transaction } }));
-vi.mock("../queries/active-year", () => ({ getActiveCampYear: vi.fn().mockResolvedValue(2027) }));
 vi.mock("../notifications/logistics", () => ({ notifyAdminsOfMemberChange: mocks.notify }));
 vi.mock("./share-listing", () => ({ createShelterShareListing: mocks.share }));
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: mocks.log }));
+vi.mock("./event-eligibility", () => ({ eligibleEventShelterProfileIds: mocks.eligibleIds }));
 const { createOwnedShelter, updateOwnedShelter, deleteOwnedShelter } = await import("./owner");
 const actor = { orgId: "org-a", userId: "self", supabaseUserId: "auth-self" };
 const tx = {
@@ -58,8 +59,9 @@ beforeEach(() => {
   mocks.share.mockResolvedValue("https://camp-list.example.com/housing/listing");
 });
 describe("shelter owner writes", () => {
-  it("creates shelter, owner assignment and wizard completion together using the active year", async () => {
+  it("creates shelter, owner assignment and wizard completion together for the given year", async () => {
     const result = await createOwnedShelter(actor, {
+      year: 2027,
       shelterType: "tent",
       name: "Tent",
       maxOccupants: 2,
@@ -77,10 +79,16 @@ describe("shelter owner writes", () => {
     const params = new PgDialect().sqlToQuery(mocks.existing.mock.calls[0][0].where).params;
     expect(params).toEqual(expect.arrayContaining(["org-a", "self", 2027]));
   });
+  it("refuses an annual create without a year instead of reading the clock", async () => {
+    await expect(createOwnedShelter(actor, { shelterType: "tent", maxOccupants: 1 })).rejects.toMatchObject({
+      code: "validation",
+    });
+    expect(mocks.transaction).not.toHaveBeenCalled();
+  });
   it("rejects duplicate ownership before any write", async () => {
     mocks.existing.mockResolvedValue({ id: "existing" });
     await expect(
-      createOwnedShelter(actor, { shelterType: "tent", maxOccupants: 1, completeWizard: true }),
+      createOwnedShelter(actor, { year: 2027, shelterType: "tent", maxOccupants: 1, completeWizard: true }),
     ).rejects.toMatchObject({ code: "conflict" });
     expect(mocks.insert).not.toHaveBeenCalled();
   });
@@ -88,12 +96,42 @@ describe("shelter owner writes", () => {
     mocks.select.mockReturnValueOnce(query([{ id: "self" }])).mockReturnValueOnce(query([]));
     await expect(
       createOwnedShelter(actor, {
+        year: 2027,
         shelterType: "tent",
         maxOccupants: 2,
         mateUserIds: ["other-org"],
         completeWizard: true,
       }),
     ).rejects.toMatchObject({ code: "not_found" });
+    expect(mocks.insert).not.toHaveBeenCalled();
+  });
+  it("checks the owner and every invitee's event eligibility in one query", async () => {
+    mocks.select
+      .mockReturnValueOnce(query([{ id: "self" }]))
+      .mockReturnValueOnce(query([{ id: "mate-a" }, { id: "mate-b" }]));
+    mocks.eligibleIds.mockResolvedValue(new Set(["self", "mate-a"]));
+    await expect(
+      createOwnedShelter(actor, {
+        eventId: "event-1",
+        shelterType: "tent",
+        maxOccupants: 3,
+        mateUserIds: ["mate-a", "mate-b"],
+        completeWizard: true,
+      }),
+    ).rejects.toMatchObject({ code: "validation" });
+    expect(mocks.eligibleIds).toHaveBeenCalledOnce();
+    expect(mocks.eligibleIds).toHaveBeenCalledWith(tx, {
+      orgId: "org-a",
+      eventId: "event-1",
+      profileIds: ["self", "mate-a", "mate-b"],
+    });
+    expect(mocks.insert).not.toHaveBeenCalled();
+  });
+  it("refuses an event create when the owner is not attending", async () => {
+    mocks.eligibleIds.mockResolvedValue(new Set());
+    await expect(
+      createOwnedShelter(actor, { eventId: "event-1", shelterType: "tent", maxOccupants: 1, completeWizard: true }),
+    ).rejects.toMatchObject({ code: "forbidden" });
     expect(mocks.insert).not.toHaveBeenCalled();
   });
   it("requires ownership for an update even if the shelter is in the same org", async () => {
@@ -121,6 +159,7 @@ describe("shelter owner writes", () => {
     mocks.share.mockRejectedValue(new Error("marketplace offline"));
     await expect(
       createOwnedShelter(actor, {
+        year: 2027,
         shelterType: "tent",
         name: "Tent",
         maxOccupants: 1,

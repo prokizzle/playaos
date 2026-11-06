@@ -12,6 +12,7 @@ const {
   mockUpdateSet,
   mockUpdateResult,
   mockDeleteReturning,
+  mockDeleteWhere,
   mockTransaction,
   mockTxSelectWhere,
   mockTxUpdateWhere,
@@ -20,6 +21,7 @@ const {
   mockTxInsertReturning,
   mockForUpdate,
   mockTxExecute,
+  mockEventParticipationsFindFirst,
 } = vi.hoisted(() => ({
   mockGetActiveYear: vi.fn(),
   mockSapAllocationsFindFirst: vi.fn(),
@@ -32,6 +34,7 @@ const {
   mockUpdateSet: vi.fn(),
   mockUpdateResult: vi.fn(),
   mockDeleteReturning: vi.fn(),
+  mockDeleteWhere: vi.fn(),
   mockTransaction: vi.fn(),
   mockTxSelectWhere: vi.fn(),
   mockTxUpdateWhere: vi.fn(),
@@ -40,6 +43,7 @@ const {
   mockTxInsertReturning: vi.fn(),
   mockForUpdate: vi.fn(),
   mockTxExecute: vi.fn(),
+  mockEventParticipationsFindFirst: vi.fn(),
 }));
 
 /**
@@ -63,7 +67,13 @@ vi.mock("./active-year", () => ({ getActiveYear: mockGetActiveYear }));
 
 vi.mock("@playa-os/db/schema", () => ({
   profiles: { __table: "profiles", id: "p.id", orgId: "p.org_id" },
-  sapAllocations: { __table: "sap_allocations", year: "sa.year", orgId: "sa.org_id" },
+  eventParticipations: {
+    __table: "event_participations",
+    orgId: "ep.org_id",
+    eventId: "ep.event_id",
+    profileId: "ep.profile_id",
+  },
+  sapAllocations: { __table: "sap_allocations", year: "sa.year", eventId: "sa.event_id", orgId: "sa.org_id" },
   sapAssignments: {
     __table: "sap_assignments",
     id: "sas.id",
@@ -87,6 +97,7 @@ vi.mock("@playa-os/db/client", () => ({
       sapDayAllocations: { findMany: mockSapDayAllocationsFindMany },
       sapAssignments: { findMany: mockSapAssignmentsFindMany },
       profiles: { findFirst: mockProfilesFindFirst },
+      eventParticipations: { findFirst: mockEventParticipationsFindFirst },
     },
     select: () => ({ from: () => ({ where: () => mockSelectWhere() }) }),
     insert: (table: { __table?: string }) => ({
@@ -111,7 +122,12 @@ vi.mock("@playa-os/db/client", () => ({
         };
       },
     }),
-    delete: () => ({ where: () => ({ returning: () => mockDeleteReturning() }) }),
+    delete: () => ({
+      where: (where: unknown) => {
+        mockDeleteWhere(where);
+        return { returning: () => mockDeleteReturning() };
+      },
+    }),
     transaction: (fn: (tx: unknown) => unknown) => {
       mockTransaction();
       const tx = {
@@ -156,6 +172,7 @@ vi.mock("@playa-os/portal-infra/errors", () => ({
 }));
 
 import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
+import { PgDialect } from "drizzle-orm/pg-core";
 
 import {
   createSapAssignment,
@@ -196,7 +213,7 @@ describe("getSapAllocation", () => {
 
     const result = await getSapAllocation("org-1");
 
-    expect(result).toEqual({ year: 2026, totalAllocated: 0, notes: null, totalAssigned: 3 });
+    expect(result).toEqual({ year: 2026, eventId: null, totalAllocated: 0, notes: null, totalAssigned: 3 });
   });
 });
 
@@ -217,7 +234,7 @@ describe("updateSapAllocation", () => {
     const result = await updateSapAllocation("org-1", { totalAllocated: 10, notes: "test" });
 
     expect(mockInsertValues).toHaveBeenCalledWith("sap_allocations", expect.objectContaining({ totalAllocated: 10 }));
-    expect(result).toEqual({ year: 2026, totalAllocated: 10, notes: "test", totalAssigned: 2 });
+    expect(result).toEqual({ year: 2026, eventId: null, totalAllocated: 10, notes: "test", totalAssigned: 2 });
     // requireActiveSapYear is only called once (up front) — a second call after the
     // write would re-open the race where a year change turns a successful write
     // into a misleading error.
@@ -279,7 +296,14 @@ describe("upsertSapDayAllocation", () => {
 
     const result = await upsertSapDayAllocation("org-1", { accessDate: "2026-08-21", slotsAvailable: 10 });
 
-    expect(result).toEqual({ id: "day-2", year: 2026, accessDate: "2026-08-21", slotsAvailable: 10, notes: null });
+    expect(result).toEqual({
+      id: "day-2",
+      year: 2026,
+      eventId: null,
+      accessDate: "2026-08-21",
+      slotsAvailable: 10,
+      notes: null,
+    });
   });
 
   it("refuses a new allocation below the count of assignments already on an uncapped date", async () => {
@@ -457,5 +481,58 @@ describe("deleteSapAssignment", () => {
   it("succeeds when a row was deleted", async () => {
     mockDeleteReturning.mockResolvedValueOnce([{ id: "assign-1" }]);
     await expect(deleteSapAssignment("org-1", "assign-1")).resolves.toBeUndefined();
+  });
+});
+
+describe("event scope (ADR-132)", () => {
+  const dialect = new PgDialect();
+  const whereParams = (call: unknown[]) =>
+    dialect.sqlToQuery((call[0] as { where: Parameters<PgDialect["sqlToQuery"]>[0] }).where).params;
+
+  it("reads an event's allocation by event id only, so a same-year event never mixes in", async () => {
+    mockSapAllocationsFindFirst.mockResolvedValueOnce({ totalAllocated: 7, notes: null });
+    mockSelectWhere.mockResolvedValueOnce([{ assigned: 1 }]);
+
+    const result = await getSapAllocation("org-1", { year: 2027, eventId: "event-a" });
+
+    expect(result).toEqual({ year: 2027, eventId: "event-a", totalAllocated: 7, notes: null, totalAssigned: 1 });
+    expect(mockGetActiveYear).not.toHaveBeenCalled();
+    const params = whereParams(mockSapAllocationsFindFirst.mock.calls[0]);
+    expect(params).toContain("event-a");
+    expect(params).not.toContain(2027);
+  });
+
+  it("keeps the annual read on event_id IS NULL rows of the year", async () => {
+    mockSapAllocationsFindFirst.mockResolvedValueOnce(undefined);
+    await getSapAllocation("org-1", 2027);
+    const query = dialect.sqlToQuery(
+      (mockSapAllocationsFindFirst.mock.calls[0][0] as { where: Parameters<PgDialect["sqlToQuery"]>[0] }).where,
+    );
+    expect(query.params).toContain(2027);
+    expect(query.sql).toContain("is null");
+  });
+
+  it("keeps a year-scoped annual delete on that year's row, so another year's id 404s", async () => {
+    mockDeleteReturning.mockResolvedValueOnce([]);
+    await expect(deleteSapAssignment("org-1", "assign-1", { year: 2028 })).rejects.toThrow(NotFoundError);
+    const query = dialect.sqlToQuery(mockDeleteWhere.mock.calls[0][0] as Parameters<PgDialect["sqlToQuery"]>[0]);
+    expect(query.params).toContain(2028);
+    expect(query.sql).toContain("is null");
+  });
+
+  it("requires a year label alongside an eventId", async () => {
+    await expect(getSapAllocation("org-1", { eventId: "event-a" })).rejects.toThrow(ValidationError);
+  });
+
+  it("refuses an event assignment for a member who is not a participant of the event", async () => {
+    mockProfilesFindFirst.mockResolvedValueOnce({ id: "user-1" });
+    mockEventParticipationsFindFirst.mockResolvedValueOnce(undefined);
+
+    await expect(createSapAssignment("org-1", { userId: "user-1", year: 2027, eventId: "event-a" })).rejects.toThrow(
+      NotFoundError,
+    );
+    expect(mockTransaction).not.toHaveBeenCalled();
+    const params = whereParams(mockEventParticipationsFindFirst.mock.calls[0]);
+    expect(params).toEqual(expect.arrayContaining(["org-1", "event-a", "user-1"]));
   });
 });

@@ -13,6 +13,8 @@ const assignMemberToShelterMock = vi.fn();
 const getShelterAssignmentMock = vi.fn();
 const updateMemberShelterStatusMock = vi.fn();
 const getProfileByIdMock = vi.fn();
+const isEventShelterEligibleMock = vi.fn();
+const resolveEventScopeMock = vi.fn();
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
@@ -31,8 +33,15 @@ vi.mock("@playa-os/db", async () => {
     getShelterAssignment: getShelterAssignmentMock,
     updateMemberShelterStatus: updateMemberShelterStatusMock,
     getProfileById: getProfileByIdMock,
+    isEventShelterEligible: isEventShelterEligibleMock,
   };
 });
+
+vi.mock("@playa-os/portal-data/org/event-scope", () => ({
+  resolveEventScope: resolveEventScopeMock,
+  MIN_EVENT_SCOPE_YEAR: 2000,
+  MAX_EVENT_SCOPE_YEAR: 2100,
+}));
 
 // Member token (PLA-1195): route the JWT verify + profile lookup through the
 // shared helpers so `asMember()` / `asAdmin()` can prime them per test.
@@ -40,7 +49,18 @@ vi.mock("@playa-os/auth", async () => ({
   verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
 }));
 
-vi.mock("@playa-os/db/client", () => ({ dbAdmin: {} }));
+const findShelterInYearMock = vi.fn();
+const findAssignmentInYearMock = vi.fn();
+vi.mock("@playa-os/db/client", () => ({
+  dbAdmin: {
+    query: { shelters: { findFirst: (...a: unknown[]) => findShelterInYearMock(...a) } },
+    select: () => ({
+      from: () => ({
+        innerJoin: () => ({ where: () => ({ limit: () => findAssignmentInYearMock() }) }),
+      }),
+    }),
+  },
+}));
 
 const joinShelterMock = vi.fn();
 const inviteToShelterMock = vi.fn();
@@ -66,6 +86,9 @@ const ORG_ID = "11111111-1111-4111-8111-111111111111";
 const SHELTER_ID = "33333333-3333-4333-8333-333333333333";
 const MEMBER_ID = "44444444-4444-4444-8444-444444444444";
 const ASSIGNMENT_ID = "55555555-5555-4555-8555-555555555555";
+const EVENT_ID = "abababab-abab-4bab-8bab-abababababab";
+const OTHER_EVENT_ID = "cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd";
+const event = { id: EVENT_ID, name: "Burn 2027", slug: "burn-2027", startDate: "2027-08-29", endDate: null };
 
 // Existing tests call as a camp admin (org key + admin member token); the
 // org-key-only and non-admin cases live in the "member scoping" block below.
@@ -79,6 +102,7 @@ function shelterRow(overrides: Record<string, unknown> = {}) {
     shelterType: "tent",
     ownerUserId: MEMBER_ID,
     year: 2026,
+    eventId: null,
     maxOccupants: 4,
     rvLengthFt: null,
     rvAmperage: null,
@@ -120,6 +144,9 @@ beforeEach(() => {
   });
   // Default: owner/member belongs to the org (cross-tenant guard passes).
   getProfileByIdMock.mockResolvedValue({ id: MEMBER_ID, orgId: ORG_ID });
+  isEventShelterEligibleMock.mockResolvedValue(true);
+  resolveEventScopeMock.mockReset();
+  resolveEventScopeMock.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
 });
 
 describe("GET /shelters", () => {
@@ -181,7 +208,12 @@ describe("GET /shelters/admin", () => {
       data: [{ ownerName: "Owner", members: [{ member: { id: MEMBER_ID, name: "Member" } }] }],
       nextCursor: null,
     });
-    expect(listAdminSheltersMock).toHaveBeenCalledWith(ORG_ID, { year: 2026, limit: 21, offset: 20 });
+    expect(listAdminSheltersMock).toHaveBeenCalledWith(ORG_ID, {
+      year: 2026,
+      eventId: undefined,
+      limit: 21,
+      offset: 20,
+    });
   });
 
   it("requires members:read and an active admin member token", async () => {
@@ -205,7 +237,7 @@ describe("GET /shelters/:id", () => {
     const res = await sheltersRouter.request(`/shelters/${SHELTER_ID}`, { headers: AUTH_HEADER });
     expect(res.status).toBe(200);
     expect((await res.json()).id).toBe(SHELTER_ID);
-    expect(getShelterByIdMock).toHaveBeenCalledWith(SHELTER_ID, ORG_ID);
+    expect(getShelterByIdMock).toHaveBeenCalledWith(SHELTER_ID, ORG_ID, {});
   });
 
   it("returns 404 when the shelter is not in the org", async () => {
@@ -268,7 +300,19 @@ describe("PATCH /shelters/:id", () => {
     });
     expect(res.status).toBe(200);
     expect((await res.json()).name).toBe("Renamed");
-    expect(updateShelterByIdMock).toHaveBeenCalledWith(SHELTER_ID, ORG_ID, expect.any(Object));
+    expect(updateShelterByIdMock).toHaveBeenCalledWith(SHELTER_ID, ORG_ID, expect.any(Object), {});
+  });
+
+  it("reports a refine failure's message when the body carries only scope params", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    const res = await sheltersRouter.request(`/shelters/${SHELTER_ID}`, {
+      method: "PATCH",
+      headers: AUTH_HEADER,
+      body: JSON.stringify({ eventId: EVENT_ID }),
+    });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("At least one field is required");
+    expect(updateShelterByIdMock).not.toHaveBeenCalled();
   });
 
   it("returns 404 when the shelter is not in the org", async () => {
@@ -297,7 +341,7 @@ describe("POST /shelters/:id/assign", () => {
     });
     expect(res.status).toBe(201);
     expect((await res.json()).userId).toBe(MEMBER_ID);
-    expect(assignMemberToShelterMock).toHaveBeenCalledWith(ORG_ID, SHELTER_ID, MEMBER_ID);
+    expect(assignMemberToShelterMock).toHaveBeenCalledWith(ORG_ID, SHELTER_ID, MEMBER_ID, {});
   });
 
   it("returns 404 when the shelter is not in the org", async () => {
@@ -352,7 +396,7 @@ describe("GET /members/:memberId/shelter", () => {
     const res = await sheltersRouter.request(`/members/${MEMBER_ID}/shelter`, { headers: AUTH_HEADER });
     expect(res.status).toBe(200);
     expect((await res.json()).id).toBe(ASSIGNMENT_ID);
-    expect(getShelterAssignmentMock).toHaveBeenCalledWith(MEMBER_ID, ORG_ID);
+    expect(getShelterAssignmentMock).toHaveBeenCalledWith(MEMBER_ID, ORG_ID, {});
   });
 
   it("returns 404 when the member has no assignment", async () => {
@@ -374,7 +418,7 @@ describe("PATCH /members/:memberId/shelter", () => {
     expect((await res.json()).status).toBe("declined");
     // The target assignment is identified by (memberId, shelterId) so only that
     // one row is updated, not every assignment the member holds.
-    expect(updateMemberShelterStatusMock).toHaveBeenCalledWith(ORG_ID, MEMBER_ID, SHELTER_ID, "declined");
+    expect(updateMemberShelterStatusMock).toHaveBeenCalledWith(ORG_ID, MEMBER_ID, SHELTER_ID, "declined", {});
   });
 
   it("returns 404 when the member has no matching assignment", async () => {
@@ -445,7 +489,7 @@ describe("member scoping (PLA-1195)", () => {
       headers: { ...ORG_KEY_ONLY, ...asMember() },
     });
     expect(own.status).toBe(200);
-    expect(getShelterAssignmentMock).toHaveBeenCalledWith(SELF_PROFILE_ID, ORG_ID);
+    expect(getShelterAssignmentMock).toHaveBeenCalledWith(SELF_PROFILE_ID, ORG_ID, {});
 
     const other = await sheltersRouter.request(`/members/${OTHER_PROFILE_ID}/shelter`, {
       headers: { ...ORG_KEY_ONLY, ...asMember() },
@@ -460,7 +504,7 @@ describe('"me" and omitted memberId on shelter endpoints (PLA-1195)', () => {
     getShelterAssignmentMock.mockResolvedValueOnce(assignmentRow({ userId: SELF_PROFILE_ID }));
     const res = await sheltersRouter.request("/members/me/shelter", { headers: { ...ORG_KEY_ONLY, ...asMember() } });
     expect(res.status).toBe(200);
-    expect(getShelterAssignmentMock).toHaveBeenCalledWith(SELF_PROFILE_ID, ORG_ID);
+    expect(getShelterAssignmentMock).toHaveBeenCalledWith(SELF_PROFILE_ID, ORG_ID, {});
   });
 
   it("assigns the acting member when memberId is omitted, 400 for an admin", async () => {
@@ -476,7 +520,7 @@ describe('"me" and omitted memberId on shelter endpoints (PLA-1195)', () => {
       body: JSON.stringify({}),
     });
     expect(self.status).toBe(201);
-    expect(assignMemberToShelterMock).toHaveBeenCalledWith(ORG_ID, SHELTER_ID, SELF_PROFILE_ID);
+    expect(assignMemberToShelterMock).toHaveBeenCalledWith(ORG_ID, SHELTER_ID, SELF_PROFILE_ID, {});
 
     asAdmin();
     const admin = await sheltersRouter.request(`/shelters/${SHELTER_ID}/assign`, {
@@ -564,5 +608,174 @@ describe("shelter social flow (PLA-1260)", () => {
       headers: { Authorization: "Bearer pk_live_test" },
     });
     expect(res.status).toBe(401);
+  });
+});
+
+describe("shelter event scope (ADR-132)", () => {
+  it("lists an explicit event's admin shelters and never mixes in another event's rows", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    listAdminSheltersMock.mockResolvedValue([]);
+    const res = await sheltersRouter.request(`/shelters/admin?eventId=${EVENT_ID}`, { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect(listAdminSheltersMock).toHaveBeenCalledWith(ORG_ID, {
+      year: 2027,
+      eventId: EVENT_ID,
+      limit: 51,
+      offset: 0,
+    });
+  });
+
+  it("requires year or eventId on the admin projection", async () => {
+    const res = await sheltersRouter.request("/shelters/admin", { headers: AUTH_HEADER });
+    expect(res.status).toBe(400);
+    expect(listAdminSheltersMock).not.toHaveBeenCalled();
+  });
+
+  it("resolves an unambiguous year to its single event", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    listSheltersMock.mockResolvedValue([shelterRow({ year: 2027, eventId: EVENT_ID })]);
+    const res = await sheltersRouter.request("/shelters?year=2027", { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect(listSheltersMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ year: 2027, eventId: EVENT_ID }));
+    expect((await res.json())[0].eventId).toBe(EVENT_ID);
+  });
+
+  it("returns 409 EVENT_REQUIRED when a year matches two events", async () => {
+    const second = { ...event, id: OTHER_EVENT_ID, slug: "regional-2027" };
+    resolveEventScopeMock.mockResolvedValue({ status: "event_required", year: 2027, candidates: [event, second] });
+    const res = await sheltersRouter.request("/shelters/admin?year=2027", { headers: AUTH_HEADER });
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(body.code).toBe("EVENT_REQUIRED");
+    expect(body.details.candidates.map((c: { id: string }) => c.id)).toEqual([EVENT_ID, OTHER_EVENT_ID]);
+    expect(listAdminSheltersMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 for an event outside the organization", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event_not_found", eventId: EVENT_ID });
+    const res = await sheltersRouter.request(`/shelters/${SHELTER_ID}?eventId=${EVENT_ID}`, { headers: AUTH_HEADER });
+    expect(res.status).toBe(404);
+    expect(getShelterByIdMock).not.toHaveBeenCalled();
+  });
+
+  it("creates an event shelter only for an eligible participant owner", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    createShelterMock.mockResolvedValue(shelterRow({ year: 2027, eventId: EVENT_ID }));
+    const created = await sheltersRouter.request("/shelters", {
+      method: "POST",
+      headers: AUTH_HEADER,
+      body: JSON.stringify({ ownerUserId: MEMBER_ID, shelterType: "tent", eventId: EVENT_ID }),
+    });
+    expect(created.status).toBe(201);
+    expect(createShelterMock).toHaveBeenCalledWith(
+      ORG_ID,
+      expect.objectContaining({ year: 2027, eventId: EVENT_ID, ownerUserId: MEMBER_ID }),
+    );
+
+    isEventShelterEligibleMock.mockResolvedValue(false);
+    createShelterMock.mockClear();
+    const refused = await sheltersRouter.request("/shelters", {
+      method: "POST",
+      headers: AUTH_HEADER,
+      body: JSON.stringify({ ownerUserId: MEMBER_ID, shelterType: "tent", eventId: EVENT_ID }),
+    });
+    expect(refused.status).toBe(404);
+    expect(createShelterMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses an event shelter owned by a declined participant", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    // A declined or cancelled participation, or one in an unpublished event, is not eligible.
+    isEventShelterEligibleMock.mockResolvedValue(false);
+    const res = await sheltersRouter.request("/shelters", {
+      method: "POST",
+      headers: AUTH_HEADER,
+      body: JSON.stringify({ ownerUserId: MEMBER_ID, shelterType: "tent", eventId: EVENT_ID }),
+    });
+    expect(res.status).toBe(404);
+    expect((await res.json()).error).toBe("Owner is not a confirmed, attending participant of this event");
+    expect(isEventShelterEligibleMock).toHaveBeenCalledWith(ORG_ID, EVENT_ID, MEMBER_ID);
+    expect(createShelterMock).not.toHaveBeenCalled();
+  });
+
+  it("passes the event to id-keyed shelter and assignment calls", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    getShelterByIdMock.mockResolvedValue(shelterRow({ year: 2027, eventId: EVENT_ID }));
+    await sheltersRouter.request(`/shelters/${SHELTER_ID}?eventId=${EVENT_ID}`, { headers: AUTH_HEADER });
+    expect(getShelterByIdMock).toHaveBeenCalledWith(SHELTER_ID, ORG_ID, { year: 2027, eventId: EVENT_ID });
+
+    assignMemberToShelterMock.mockResolvedValue({ assignment: assignmentRow() });
+    await sheltersRouter.request(`/shelters/${SHELTER_ID}/assign`, {
+      method: "POST",
+      headers: AUTH_HEADER,
+      body: JSON.stringify({ memberId: MEMBER_ID, eventId: EVENT_ID }),
+    });
+    expect(assignMemberToShelterMock).toHaveBeenCalledWith(ORG_ID, SHELTER_ID, MEMBER_ID, { eventId: EVENT_ID });
+
+    getShelterAssignmentMock.mockResolvedValue(assignmentRow());
+    await sheltersRouter.request(`/members/${MEMBER_ID}/shelter?eventId=${EVENT_ID}`, { headers: AUTH_HEADER });
+    expect(getShelterAssignmentMock).toHaveBeenCalledWith(MEMBER_ID, ORG_ID, { eventId: EVENT_ID });
+  });
+
+  it("reaches an undated event by eventId alone on identity-only operations", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: { ...event, startDate: null } });
+    getShelterAssignmentMock.mockResolvedValue(assignmentRow());
+    const res = await sheltersRouter.request(`/members/${MEMBER_ID}/shelter?eventId=${EVENT_ID}`, {
+      headers: AUTH_HEADER,
+    });
+    expect(res.status).toBe(200);
+    expect(getShelterAssignmentMock).toHaveBeenCalledWith(MEMBER_ID, ORG_ID, { eventId: EVENT_ID });
+  });
+
+  it("keeps an annual year on member reads so another year's assignment never matches", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "annual", year: 2025 });
+    getShelterAssignmentMock.mockResolvedValue(assignmentRow());
+    await sheltersRouter.request(`/members/${MEMBER_ID}/shelter?year=2025`, { headers: AUTH_HEADER });
+    expect(getShelterAssignmentMock).toHaveBeenCalledWith(MEMBER_ID, ORG_ID, { year: 2025 });
+  });
+
+  it("refuses an occupied status for an ineligible member of an event shelter, but allows a decline", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    isEventShelterEligibleMock.mockResolvedValue(false);
+    const patch = (status: string) =>
+      sheltersRouter.request(`/members/${MEMBER_ID}/shelter`, {
+        method: "PATCH",
+        headers: AUTH_HEADER,
+        body: JSON.stringify({ shelterId: SHELTER_ID, status, eventId: EVENT_ID }),
+      });
+    expect((await patch("confirmed")).status).toBe(404);
+    expect(updateMemberShelterStatusMock).not.toHaveBeenCalled();
+
+    updateMemberShelterStatusMock.mockResolvedValue(assignmentRow({ status: "declined" }));
+    expect((await patch("declined")).status).toBe(200);
+    expect(updateMemberShelterStatusMock).toHaveBeenCalledWith(ORG_ID, MEMBER_ID, SHELTER_ID, "declined", {
+      eventId: EVENT_ID,
+    });
+  });
+
+  it("404s a join or leave whose annual year is not the target shelter's", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "annual", year: 2028 });
+    findShelterInYearMock.mockResolvedValue(undefined);
+    const join = await sheltersRouter.request(`/shelters/${SHELTER_ID}/join?year=2028`, {
+      method: "POST",
+      headers: AUTH_HEADER,
+    });
+    expect(join.status).toBe(404);
+    expect(joinShelterMock).not.toHaveBeenCalled();
+
+    findAssignmentInYearMock.mockResolvedValue([]);
+    const leave = await sheltersRouter.request(`/shelter-assignments/${ASSIGNMENT_ID}?year=2028`, {
+      method: "DELETE",
+      headers: AUTH_HEADER,
+    });
+    expect(leave.status).toBe(404);
+    expect(leaveShelterMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects a year that disagrees with the eventId with 400", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "year_mismatch", eventId: EVENT_ID, year: 2026 });
+    const res = await sheltersRouter.request(`/shelters?eventId=${EVENT_ID}&year=2026`, { headers: AUTH_HEADER });
+    expect(res.status).toBe(400);
+    expect(listSheltersMock).not.toHaveBeenCalled();
   });
 });

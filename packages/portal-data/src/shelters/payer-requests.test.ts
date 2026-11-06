@@ -16,6 +16,11 @@ vi.mock("@playa-os/db/client", () => ({ dbAdmin: { transaction: mocks.transactio
 vi.mock("../queries/camp-years", () => ({ upsertCampYear: mocks.upsert }));
 vi.mock("../email/client", () => ({ sendEmail: mocks.email }));
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
+const { eligible, eligibleIds } = vi.hoisted(() => ({ eligible: vi.fn(), eligibleIds: vi.fn() }));
+vi.mock("./event-eligibility", () => ({
+  hasEventShelterEligibility: eligible,
+  eligibleEventShelterProfileIds: eligibleIds,
+}));
 
 import { requestPayerShelter, resolvePayerRequests } from "./payer-requests";
 
@@ -129,7 +134,9 @@ describe("pre-shelter payer requests", () => {
       }),
     ).toMatchObject({ ok: false, code: "not_found" });
     const query = new PgDialect().sqlToQuery(conditions[1] as Parameters<PgDialect["sqlToQuery"]>[0]);
-    expect(query.params).toEqual([actor.orgId, actor.userId, 2027, "foreign"]);
+    // Annual scope first (event_id IS NULL and the shelter's year), then tenant and payer.
+    expect(query.params).toEqual([2027, actor.orgId, actor.userId, "foreign"]);
+    expect(query.sql).toContain('"event_id" is null');
     expect(mocks.remove).not.toHaveBeenCalled();
   });
   it("rejects capacity overflow before any decisions mutate", async () => {
@@ -168,9 +175,37 @@ describe("pre-shelter payer requests", () => {
       }),
     ).toEqual({ ok: true, value: { success: true } });
     expect(insertValues).toEqual([
-      { orgId: actor.orgId, shelterId: "shelter", userId: "joiner", isOwner: false, status: "confirmed" },
+      {
+        orgId: actor.orgId,
+        shelterId: "shelter",
+        eventId: null,
+        userId: "joiner",
+        isOwner: false,
+        status: "confirmed",
+      },
     ]);
     expect(mocks.conflictOptions).toHaveBeenCalledWith(expect.objectContaining({ targetWhere: expect.anything() }));
     expect(mocks.remove).toHaveBeenCalledTimes(2);
+  });
+  it("checks event eligibility for an approved requester who already holds an invitation", async () => {
+    eligibleIds.mockResolvedValue(new Set());
+    selections = [
+      [{ id: "shelter", ownerUserId: actor.userId, eventId: "event-a", year: null, maxOccupants: 2 }],
+      [{ id: "request", requesterId: "invitee" }],
+      [{ userId: actor.userId }, { userId: "invitee" }],
+    ];
+    expect(
+      await resolvePayerRequests({
+        ...actor,
+        shelterId: "shelter",
+        decisions: [{ assignmentId: "request", approved: true }],
+      }),
+    ).toMatchObject({ ok: false, code: "forbidden" });
+    expect(eligibleIds).toHaveBeenCalledWith(expect.anything(), {
+      orgId: actor.orgId,
+      eventId: "event-a",
+      profileIds: ["invitee"],
+    });
+    expect(mocks.insert).not.toHaveBeenCalled();
   });
 });

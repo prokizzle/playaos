@@ -11,6 +11,9 @@ const updateSapAssignmentMock = vi.fn();
 const deleteSapAssignmentMock = vi.fn();
 const updateSapDayAllocationMock = vi.fn();
 const deleteSapDayAllocationMock = vi.fn();
+const requireActiveSapYearMock = vi.fn();
+const getSapRosterMock = vi.fn();
+const resolveEventScopeMock = vi.fn();
 
 vi.mock("@playa-os/portal-data/queries/sap", () => ({
   getSapAllocation: (...args: unknown[]) => getSapAllocationMock(...args),
@@ -23,6 +26,14 @@ vi.mock("@playa-os/portal-data/queries/sap", () => ({
   deleteSapAssignment: (...args: unknown[]) => deleteSapAssignmentMock(...args),
   updateSapDayAllocation: (...args: unknown[]) => updateSapDayAllocationMock(...args),
   deleteSapDayAllocation: (...args: unknown[]) => deleteSapDayAllocationMock(...args),
+  requireActiveSapYear: (...args: unknown[]) => requireActiveSapYearMock(...args),
+  getSapRoster: (...args: unknown[]) => getSapRosterMock(...args),
+}));
+
+vi.mock("@playa-os/portal-data/org/event-scope", () => ({
+  resolveEventScope: resolveEventScopeMock,
+  MIN_EVENT_SCOPE_YEAR: 2000,
+  MAX_EVENT_SCOPE_YEAR: 2100,
 }));
 
 vi.mock("@playa-os/db", async () => {
@@ -51,6 +62,8 @@ const ORG_KEY_ONLY = { Authorization: "Bearer pk_live_test" };
 const ASSIGNMENT_ID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const USER_ID = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 const DAY_ID = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+const EVENT = "abababab-abab-4bab-8bab-abababababab";
+const event = { id: EVENT, name: "Burn 2027", slug: "burn-2027", startDate: "2027-08-29", endDate: null };
 
 function adminAuthed() {
   return { ...ORG_KEY_ONLY, ...asAdmin() };
@@ -64,6 +77,10 @@ const { ConflictError: PortalConflictError } = await import("@playa-os/portal-in
 
 beforeEach(() => {
   vi.clearAllMocks();
+  requireActiveSapYearMock.mockReset();
+  requireActiveSapYearMock.mockResolvedValue(2026);
+  resolveEventScopeMock.mockReset();
+  resolveEventScopeMock.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
@@ -74,11 +91,19 @@ beforeEach(() => {
 
 describe("GET /sap/allocation", () => {
   it("returns the active-year allocation summary for an admin", async () => {
-    getSapAllocationMock.mockResolvedValue({ year: 2026, totalAllocated: 40, notes: null, totalAssigned: 5 });
+    getSapAllocationMock.mockResolvedValue({
+      year: 2026,
+      eventId: null,
+      totalAllocated: 40,
+      notes: null,
+      totalAssigned: 5,
+    });
     const res = await sapRouter.request("/sap/allocation", { headers: adminAuthed() });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ year: 2026, totalAllocated: 40, notes: null, totalAssigned: 5 });
-    expect(getSapAllocationMock).toHaveBeenCalledWith(ORG, undefined);
+    expect(await res.json()).toEqual({ year: 2026, eventId: null, totalAllocated: 40, notes: null, totalAssigned: 5 });
+    expect(requireActiveSapYearMock).toHaveBeenCalledWith(ORG);
+    expect(resolveEventScopeMock).toHaveBeenCalledWith({ orgId: ORG, year: 2026, eventId: undefined });
+    expect(getSapAllocationMock).toHaveBeenCalledWith(ORG, { year: 2026 });
   });
 
   it("403s for a non-admin member", async () => {
@@ -94,11 +119,12 @@ describe("GET /sap/allocation", () => {
   });
 
   it("409s when there is no active camp year", async () => {
-    getSapAllocationMock.mockRejectedValue(
+    requireActiveSapYearMock.mockRejectedValue(
       new PortalConflictError("No active camp year — set one in Bookkeeping first"),
     );
     const res = await sapRouter.request("/sap/allocation", { headers: adminAuthed() });
     expect(res.status).toBe(409);
+    expect(getSapAllocationMock).not.toHaveBeenCalled();
   });
 });
 
@@ -107,15 +133,27 @@ describe("PUT /sap/allocation", () => {
     // The route now returns updateSapAllocation's own result directly instead of
     // re-fetching via getSapAllocation, so a year change between write and read
     // can't turn a successful update into a misleading 409.
-    updateSapAllocationMock.mockResolvedValue({ year: 2026, totalAllocated: 50, notes: "bump", totalAssigned: 5 });
+    updateSapAllocationMock.mockResolvedValue({
+      year: 2026,
+      eventId: null,
+      totalAllocated: 50,
+      notes: "bump",
+      totalAssigned: 5,
+    });
     const res = await sapRouter.request("/sap/allocation", {
       method: "PUT",
       headers: { ...adminAuthed(), "Content-Type": "application/json" },
       body: JSON.stringify({ totalAllocated: 50, notes: "bump" }),
     });
     expect(res.status).toBe(200);
-    expect(updateSapAllocationMock).toHaveBeenCalledWith(ORG, { totalAllocated: 50, notes: "bump" });
-    expect(await res.json()).toEqual({ year: 2026, totalAllocated: 50, notes: "bump", totalAssigned: 5 });
+    expect(updateSapAllocationMock).toHaveBeenCalledWith(ORG, { totalAllocated: 50, notes: "bump", year: 2026 });
+    expect(await res.json()).toEqual({
+      year: 2026,
+      eventId: null,
+      totalAllocated: 50,
+      notes: "bump",
+      totalAssigned: 5,
+    });
     expect(getSapAllocationMock).not.toHaveBeenCalled();
   });
 
@@ -133,14 +171,14 @@ describe("PUT /sap/allocation", () => {
 describe("GET /sap/day-allocations", () => {
   it("lists day allocations for an admin", async () => {
     listSapDayAllocationsMock.mockResolvedValue([
-      { id: DAY_ID, year: 2026, accessDate: "2026-08-20", slotsAvailable: 10, notes: null },
+      { id: DAY_ID, year: 2026, eventId: null, accessDate: "2026-08-20", slotsAvailable: 10, notes: null },
     ]);
     const res = await sapRouter.request("/sap/day-allocations", { headers: adminAuthed() });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
-      items: [{ id: DAY_ID, year: 2026, accessDate: "2026-08-20", slotsAvailable: 10, notes: null }],
+      items: [{ id: DAY_ID, year: 2026, eventId: null, accessDate: "2026-08-20", slotsAvailable: 10, notes: null }],
     });
-    expect(listSapDayAllocationsMock).toHaveBeenCalledWith(ORG, undefined);
+    expect(listSapDayAllocationsMock).toHaveBeenCalledWith(ORG, { year: 2026 });
   });
 
   it("403s for a non-admin member", async () => {
@@ -168,6 +206,7 @@ describe("PUT /sap/day-allocations", () => {
     expect(upsertSapDayAllocationMock).toHaveBeenCalledWith(ORG, {
       accessDate: "2026-08-20",
       slotsAvailable: 10,
+      year: 2026,
     });
   });
 
@@ -223,7 +262,7 @@ describe("GET /sap/assignments", () => {
     const res = await sapRouter.request("/sap/assignments", { headers: adminAuthed() });
     expect(res.status).toBe(200);
     expect((await res.json()).items[0].id).toBe(ASSIGNMENT_ID);
-    expect(listSapAssignmentsMock).toHaveBeenCalledWith(ORG, undefined);
+    expect(listSapAssignmentsMock).toHaveBeenCalledWith(ORG, { year: 2026 });
   });
 
   it("403s for a non-admin member", async () => {
@@ -334,7 +373,7 @@ describe("DELETE /sap/assignments", () => {
       body: JSON.stringify({ assignmentId: ASSIGNMENT_ID }),
     });
     expect(res.status).toBe(200);
-    expect(deleteSapAssignmentMock).toHaveBeenCalledWith(ORG, ASSIGNMENT_ID);
+    expect(deleteSapAssignmentMock).toHaveBeenCalledWith(ORG, ASSIGNMENT_ID, {});
   });
 
   it("404s for an unknown assignment", async () => {
@@ -362,10 +401,17 @@ describe("DELETE /sap/assignments", () => {
 
 describe("SAP cutover year and day identity", () => {
   it("passes an explicit planning year through instead of the clock", async () => {
-    getSapAllocationMock.mockResolvedValue({ year: 2027, totalAllocated: 0, totalAssigned: 0, notes: null });
+    getSapAllocationMock.mockResolvedValue({
+      year: 2027,
+      eventId: null,
+      totalAllocated: 0,
+      totalAssigned: 0,
+      notes: null,
+    });
     const response = await sapRouter.request("/sap/allocation?year=2027", { headers: adminAuthed() });
     expect(response.status).toBe(200);
-    expect(getSapAllocationMock).toHaveBeenCalledWith(ORG, 2027);
+    expect(requireActiveSapYearMock).not.toHaveBeenCalled();
+    expect(getSapAllocationMock).toHaveBeenCalledWith(ORG, { year: 2027 });
   });
   it("updates a tenant-scoped day id only for admins", async () => {
     const body = JSON.stringify({ slotsAvailable: 5, notes: "Planning" });
@@ -390,6 +436,101 @@ describe("SAP cutover year and day identity", () => {
       headers: adminAuthed(),
     });
     expect(response.status).toBe(200);
-    expect(deleteSapDayAllocationMock).toHaveBeenCalledWith(ORG, DAY_ID);
+    expect(deleteSapDayAllocationMock).toHaveBeenCalledWith(ORG, DAY_ID, {});
+  });
+});
+
+describe("SAP event scope (ADR-132)", () => {
+  const eventAllocation = { year: 2027, eventId: EVENT, totalAllocated: 12, notes: null, totalAssigned: 3 };
+
+  it("reads an explicit event's allocation with the event year as its label", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    getSapAllocationMock.mockResolvedValue(eventAllocation);
+    const res = await sapRouter.request(`/sap/allocation?eventId=${EVENT}`, { headers: adminAuthed() });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(eventAllocation);
+    expect(requireActiveSapYearMock).not.toHaveBeenCalled();
+    expect(resolveEventScopeMock).toHaveBeenCalledWith({ orgId: ORG, year: undefined, eventId: EVENT });
+    expect(getSapAllocationMock).toHaveBeenCalledWith(ORG, { year: 2027, eventId: EVENT });
+  });
+
+  it("resolves an unambiguous year to its single event", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    listSapAssignmentsMock.mockResolvedValue([]);
+    const res = await sapRouter.request("/sap/assignments?year=2027", { headers: adminAuthed() });
+    expect(res.status).toBe(200);
+    expect(listSapAssignmentsMock).toHaveBeenCalledWith(ORG, { year: 2027, eventId: EVENT });
+  });
+
+  it("returns 409 EVENT_REQUIRED with candidates when a year matches several events", async () => {
+    const second = { ...event, id: "cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd", slug: "regional-2027" };
+    resolveEventScopeMock.mockResolvedValue({ status: "event_required", year: 2027, candidates: [event, second] });
+    const res = await sapRouter.request("/sap/day-allocations?year=2027", { headers: adminAuthed() });
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(body.code).toBe("EVENT_REQUIRED");
+    expect(body.details.candidates).toHaveLength(2);
+    expect(listSapDayAllocationsMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 for an event outside the organization, before any write", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event_not_found", eventId: EVENT });
+    const res = await sapRouter.request("/sap/assignments", {
+      method: "POST",
+      headers: { ...adminAuthed(), "Content-Type": "application/json" },
+      body: JSON.stringify({ userId: USER_ID, eventId: EVENT }),
+    });
+    expect(res.status).toBe(404);
+    expect(createSapAssignmentMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 when year and eventId disagree", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "year_mismatch", eventId: EVENT, year: 2026, eventYear: 2027 });
+    const res = await sapRouter.request(`/sap/allocation?eventId=${EVENT}&year=2026`, { headers: adminAuthed() });
+    expect(res.status).toBe(400);
+    expect(getSapAllocationMock).not.toHaveBeenCalled();
+  });
+
+  it("writes an event-scoped assignment and passes the event to id-keyed deletes", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    createSapAssignmentMock.mockResolvedValue({
+      id: ASSIGNMENT_ID,
+      userId: USER_ID,
+      year: 2027,
+      eventId: EVENT,
+      sapNumber: null,
+      vehicleDescription: null,
+      licensePlate: null,
+      arrivalDate: null,
+      notes: null,
+    });
+    const created = await sapRouter.request("/sap/assignments", {
+      method: "POST",
+      headers: { ...adminAuthed(), "Content-Type": "application/json" },
+      body: JSON.stringify({ userId: USER_ID, eventId: EVENT }),
+    });
+    expect(created.status).toBe(201);
+    expect(createSapAssignmentMock).toHaveBeenCalledWith(ORG, { userId: USER_ID, year: 2027, eventId: EVENT });
+
+    const removed = await sapRouter.request(`/sap/day-allocations/${DAY_ID}?eventId=${EVENT}`, {
+      method: "DELETE",
+      headers: adminAuthed(),
+    });
+    expect(removed.status).toBe(200);
+    expect(deleteSapDayAllocationMock).toHaveBeenCalledWith(ORG, DAY_ID, { eventId: EVENT });
+  });
+
+  it("reads the event roster for an event scope", async () => {
+    validateApiKeyMock.mockResolvedValue({
+      orgId: ORG,
+      keyId: "22222222-2222-2222-2222-222222222222",
+      scopes: ["sap:read", "members:read"],
+      plan: "free",
+    });
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    getSapRosterMock.mockResolvedValue([]);
+    const res = await sapRouter.request(`/sap/roster?eventId=${EVENT}`, { headers: adminAuthed() });
+    expect(res.status).toBe(200);
+    expect(getSapRosterMock).toHaveBeenCalledWith(ORG, { year: 2027, eventId: EVENT });
   });
 });

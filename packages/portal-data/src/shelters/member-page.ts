@@ -1,12 +1,19 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 
 import { getActiveCampYear } from "../queries/active-year";
 
-export async function getMemberShelterPage(input: { orgId: string; userId: string; year?: number }) {
-  const { orgId, userId } = input;
-  const year = input.year ?? (await getActiveCampYear(orgId));
+/**
+ * The acting member's shelter page. With `eventId` (resolved by the caller, ADR-132) only that
+ * event's shelters; otherwise the annual (`event_id IS NULL`) shelters for `year` (default: the
+ * active camp year), so two events in one year never mix.
+ */
+export async function getMemberShelterPage(input: { orgId: string; userId: string; year?: number; eventId?: string }) {
+  const { orgId, userId, eventId } = input;
+  const inScope = eventId
+    ? eq(shelters.eventId, eventId)
+    : and(isNull(shelters.eventId), eq(shelters.year, input.year ?? (await getActiveCampYear(orgId))));
   const rows = await dbAdmin
     .select({
       id: shelters.id,
@@ -24,7 +31,7 @@ export async function getMemberShelterPage(input: { orgId: string; userId: strin
       shelterDescription: shelters.shelterDescription,
     })
     .from(shelters)
-    .where(and(eq(shelters.orgId, orgId), eq(shelters.year, year)))
+    .where(and(eq(shelters.orgId, orgId), inScope))
     .orderBy(desc(shelters.createdAt));
   const assignments = rows.length
     ? await dbAdmin
@@ -41,6 +48,7 @@ export async function getMemberShelterPage(input: { orgId: string; userId: strin
         .where(
           and(
             eq(shelterAssignments.orgId, orgId),
+            eventId ? eq(shelterAssignments.eventId, eventId) : isNull(shelterAssignments.eventId),
             inArray(
               shelterAssignments.shelterId,
               rows.map((row) => row.id),
