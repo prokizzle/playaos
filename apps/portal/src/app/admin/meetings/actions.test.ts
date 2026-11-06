@@ -13,9 +13,11 @@ const h = vi.hoisted(() => ({
   mockTrack: vi.fn().mockResolvedValue(undefined),
   mockAdminMeetings: vi.fn(),
   mockMemberMeetings: vi.fn(),
+  mockResolveScope: vi.fn(),
 }));
 
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: {} }));
+vi.mock("@/lib/request-event-scope", () => ({ resolveRenderedEventScope: h.mockResolveScope }));
 vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: h.mockRequireAdminContext }));
 vi.mock("@playa-os/portal-data/meetings", () => ({
   createMeeting: h.mockCreateMeetingRecord,
@@ -52,11 +54,14 @@ beforeEach(() => {
   h.mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "admin-1", role: "admin" });
   h.mockCreateMeetingRecord.mockResolvedValue({ ok: true, value: { id: "m-1" } });
   h.mockDeactivateMeeting.mockResolvedValue({ ok: true });
+  h.mockResolveScope.mockResolvedValue({ kind: "annual", year: 2026 });
 });
+
+const TOKEN = "annual:2026";
 
 describe("createMeeting", () => {
   it("maps the form into the core and invalidates both caches", async () => {
-    const result = await createMeeting(form({ is_mandatory: "on" }));
+    const result = await createMeeting(TOKEN, form({ is_mandatory: "on" }));
 
     expect(result.success).toBe(true);
     const call = h.mockCreateMeetingRecord.mock.calls[0][0] as {
@@ -71,8 +76,62 @@ describe("createMeeting", () => {
     expect(h.mockMemberMeetings).toHaveBeenCalledOnce();
   });
 
+  it("creates an annual meeting in the rendered year with no event", async () => {
+    await createMeeting(TOKEN, form());
+
+    expect(h.mockResolveScope).toHaveBeenCalledWith(
+      { orgId: "org-1", profileId: "admin-1", role: "admin" },
+      TOKEN,
+      "manage",
+    );
+    expect(h.mockCreateMeetingRecord.mock.calls[0][0]).toMatchObject({ scope: { year: 2026 } });
+    expect(h.mockCreateMeetingRecord.mock.calls[0][0].scope).not.toHaveProperty("eventId");
+  });
+
+  it("creates the meeting in the rendered event, not the one selected since", async () => {
+    h.mockResolveScope.mockResolvedValue({ kind: "event", event: { id: "event-a" }, year: 2026 });
+
+    await createMeeting("event-a", form());
+
+    expect(h.mockResolveScope).toHaveBeenCalledWith(expect.anything(), "event-a", "manage");
+    expect(h.mockCreateMeetingRecord.mock.calls[0][0]).toMatchObject({ scope: { year: 2026, eventId: "event-a" } });
+  });
+
+  it("re-authorizes a delegated admin admitted by requireAdminContext as an organizer", async () => {
+    h.mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "admin-1", role: "member" });
+    h.mockResolveScope.mockResolvedValue({ kind: "event", event: { id: "event-a" }, year: 2026 });
+
+    await createMeeting("event-a", form());
+
+    expect(h.mockResolveScope).toHaveBeenCalledWith(
+      { orgId: "org-1", profileId: "admin-1", role: "admin" },
+      "event-a",
+      "manage",
+    );
+    expect(h.mockCreateMeetingRecord).toHaveBeenCalledTimes(1);
+  });
+
+  it("denies a plain member at the gate, before resolving the scope", async () => {
+    h.mockRequireAdminContext.mockRejectedValue(new ForbiddenError());
+
+    const result = await createMeeting("event-a", form());
+
+    expect(result.success).toBe(false);
+    expect(h.mockResolveScope).not.toHaveBeenCalled();
+    expect(h.mockCreateMeetingRecord).not.toHaveBeenCalled();
+  });
+
+  it("refuses a rendered scope that is no longer valid", async () => {
+    h.mockResolveScope.mockRejectedValueOnce(new ForbiddenError("Event is not available"));
+
+    const result = await createMeeting("event-x", form());
+
+    expect(result.success).toBe(false);
+    expect(h.mockCreateMeetingRecord).not.toHaveBeenCalled();
+  });
+
   it("rejects invalid date_options JSON with VALIDATION", async () => {
-    const result = await createMeeting(form({ date_options: "not json" }));
+    const result = await createMeeting(TOKEN, form({ date_options: "not json" }));
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.code).toBe("VALIDATION");
@@ -80,7 +139,7 @@ describe("createMeeting", () => {
   });
 
   it("rejects an unknown target group with VALIDATION", async () => {
-    const result = await createMeeting(form({ target_group: "everyone" }));
+    const result = await createMeeting(TOKEN, form({ target_group: "everyone" }));
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.code).toBe("VALIDATION");
@@ -90,7 +149,7 @@ describe("createMeeting", () => {
   it("maps a core conflict to CONFLICT", async () => {
     h.mockCreateMeetingRecord.mockResolvedValue({ ok: false, code: "conflict", error: "Overlaps another meeting" });
 
-    const result = await createMeeting(form());
+    const result = await createMeeting(TOKEN, form());
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.code).toBe("CONFLICT");
@@ -98,7 +157,7 @@ describe("createMeeting", () => {
 
   it("is admin-gated", async () => {
     h.mockRequireAdminContext.mockRejectedValueOnce(new ForbiddenError());
-    const result = await createMeeting(form());
+    const result = await createMeeting(TOKEN, form());
     expect(result.success).toBe(false);
     expect(h.mockCreateMeetingRecord).not.toHaveBeenCalled();
   });

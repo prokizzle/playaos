@@ -3,7 +3,6 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { tasks } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import {
   assertTaskStatusTransitionContract,
   loadTaskStatusGuardContext,
@@ -13,18 +12,54 @@ import { ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { and, eq } from "drizzle-orm";
 
+import { listActiveEventParticipantIds } from "@/lib/active-event-participants";
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
+import { resolveRenderedEventScope } from "@/lib/request-event-scope";
+
 function parseEstimatedHours(value: FormDataEntryValue | null) {
   if (value == null || value === "") return null;
   const parsed = Number.parseFloat(String(value));
   return Number.isFinite(parsed) ? String(parsed) : null;
 }
 
-export async function createTask(formData: FormData) {
+/**
+ * An event task's assignee must take part in that event: `tasks` keys its assignee to
+ * `event_participations`, so anyone else would fail the foreign key. Annual tasks have no such rule.
+ */
+async function assertAssigneeInEvent(orgId: string, eventId: string | null, assigneeId: string | null) {
+  if (!eventId || !assigneeId) return;
+  const active = await listActiveEventParticipantIds(orgId, eventId, [assigneeId]);
+  if (!active.has(assigneeId)) throw new ValidationError("The assignee does not take part in this task's event");
+}
+
+/** The event an existing task belongs to (null for an annual task), scoped to the org. */
+async function loadTaskEventId(orgId: string, taskId: string): Promise<string | null> {
+  const [task] = await dbAdmin
+    .select({ eventId: tasks.eventId })
+    .from(tasks)
+    .where(and(eq(tasks.id, taskId), eq(tasks.orgId, orgId)))
+    .limit(1);
+  return task?.eventId ?? null;
+}
+
+/**
+ * Create a task in the scope the page rendered (ADR-132). The page binds `scopeToken`; it is
+ * re-authorized here, never read from the event cookie, so a tab that switched events since render
+ * still writes to the event its form showed.
+ */
+export async function createTask(scopeToken: string, formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
-      const activeYear = await getActiveYear(orgId);
-      if (!activeYear) throw new ValidationError("No active camp year");
+      const { orgId, profileId, role } = await requireAdminContext();
+      // requireAdminContext() above admitted the caller, delegates included: that is the gate result.
+      const scope = await resolveRenderedEventScope(
+        delegatedScopeActor({ orgId, profileId, role }, true),
+        scopeToken,
+        "manage",
+      );
+      const eventId = scope.kind === "event" ? scope.event.id : null;
+      const assigneeId = (formData.get("assigneeId") as string) || null;
+      await assertAssigneeInEvent(orgId, eventId, assigneeId);
 
       await dbAdmin.insert(tasks).values({
         title: formData.get("title") as string,
@@ -43,8 +78,9 @@ export async function createTask(formData: FormData) {
           | "lounge",
         estimatedDurationHours: parseEstimatedHours(formData.get("estimatedHours")),
         dueDate: (formData.get("dueDate") as string) || null,
-        assigneeId: (formData.get("assigneeId") as string) || null,
-        year: activeYear.year,
+        assigneeId,
+        year: scope.year,
+        eventId,
         orgId,
       });
       invalidate.adminTasks();
@@ -80,6 +116,7 @@ export async function updateTaskAssignee(formData: FormData) {
   return withErrorHandling(
     async () => {
       const { orgId } = await requireAdminContext();
+      await assertAssigneeInEvent(orgId, await loadTaskEventId(orgId, taskId), assigneeId || null);
       await dbAdmin
         .update(tasks)
         .set({ assigneeId: assigneeId || null })
@@ -113,6 +150,8 @@ export async function updateTask(formData: FormData) {
 
       const context = await loadTaskStatusGuardContext(taskId, orgId);
       assertTaskStatusTransitionContract(context, nextStatus);
+      const assigneeId = (formData.get("assigneeId") as string) || null;
+      await assertAssigneeInEvent(orgId, await loadTaskEventId(orgId, taskId), assigneeId);
 
       await dbAdmin
         .update(tasks)
@@ -135,7 +174,7 @@ export async function updateTask(formData: FormData) {
             | "lounge",
           estimatedDurationHours: parseEstimatedHours(formData.get("estimatedHours")),
           dueDate: (formData.get("dueDate") as string) || null,
-          assigneeId: (formData.get("assigneeId") as string) || null,
+          assigneeId,
         })
         .where(and(eq(tasks.id, taskId), eq(tasks.orgId, orgId)));
 

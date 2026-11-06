@@ -39,7 +39,7 @@ describe("MeetingsDashboard", () => {
   it("keeps the page usable when the list query throws", async () => {
     vi.mocked(loadAdminMeetings).mockRejectedValueOnce(new Error("destination stream closed early"));
 
-    const tree = await MeetingsDashboard({ orgId: "org-1", year: 2026 });
+    const tree = await MeetingsDashboard({ orgId: "org-1", scope: { year: 2026, eventId: null } });
 
     expect(collectText(tree)).toContain("Unable to load scheduled meetings");
     expect(logError).toHaveBeenCalledWith(expect.any(Error), { action: "admin.meetings.dashboard" });

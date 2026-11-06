@@ -1,6 +1,6 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { meetingDateOptions, meetingRsvps, meetings, profiles } from "@playa-os/db/schema";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 
 export interface MeetingRsvpView {
   id: string;
@@ -36,7 +36,16 @@ export function summarizeMeetings(meetingsList: AdminMeetingView[]): {
   };
 }
 
-export async function loadAdminMeetings(orgId: string, year: number): Promise<AdminMeetingView[]> {
+/** Which meetings a page shows: one event's, or the annual year's meetings that belong to no event (ADR-132). */
+export interface MeetingsScope {
+  year: number;
+  eventId: string | null;
+}
+
+export async function loadAdminMeetings(orgId: string, scope: MeetingsScope): Promise<AdminMeetingView[]> {
+  const scopeCondition = scope.eventId
+    ? eq(meetings.eventId, scope.eventId)
+    : and(eq(meetings.year, scope.year), isNull(meetings.eventId));
   const meetingsRows = await dbAdmin
     .select({
       id: meetings.id,
@@ -46,7 +55,7 @@ export async function loadAdminMeetings(orgId: string, year: number): Promise<Ad
       targetGroup: meetings.targetGroup,
     })
     .from(meetings)
-    .where(and(eq(meetings.year, year), eq(meetings.isActive, true), eq(meetings.orgId, orgId)))
+    .where(and(scopeCondition, eq(meetings.isActive, true), eq(meetings.orgId, orgId)))
     .orderBy(desc(meetings.createdAt));
 
   const meetingIds = meetingsRows.map((m) => m.id);
