@@ -54,6 +54,13 @@ const EventCandidateSchema = z
   })
   .openapi("EventCandidate");
 
+/** The event a scoped read answered for, or null on the annual path. */
+export const eventIdField = z
+  .string()
+  .uuid()
+  .nullable()
+  .openapi({ description: "The event read, or null on the annual path" });
+
 /** 409 body when a year-only request matches more than one event. */
 export const EventRequiredErrorSchema = z
   .object({
@@ -101,10 +108,7 @@ export async function resolveRequestEventScope(
         year: "Out of range",
       });
     case "scope_required":
-      throw new ValidationError("Specify eventId or year", {
-        eventId: "Required when year is absent",
-        year: "Required when eventId is absent",
-      });
+      throw scopeRequiredError();
     case "event_required":
       throw new EventRequiredError(
         resolution.year,
@@ -115,6 +119,13 @@ export async function resolveRequestEventScope(
       throw new Error(`Unexpected event scope resolution: ${JSON.stringify(unexpected)}`);
     }
   }
+}
+
+function scopeRequiredError() {
+  return new ValidationError("Specify eventId or year", {
+    eventId: "Required when year is absent",
+    year: "Required when eventId is absent",
+  });
 }
 
 /** The org's configured active camp year, for a request that sends no scope. Never the server clock (ADR-128, ADR-132). */
@@ -148,6 +159,18 @@ export async function resolveYearedEventScope(
     });
   }
   return { kind: "event", event: scope.event, year: eventYear };
+}
+
+/**
+ * Resolve the scope of a route that requires one (ADR-132 rule 3): neither `year` nor `eventId` is
+ * 400, never a defaulted year. Otherwise resolves like {@link resolveYearedEventScope}.
+ */
+export async function resolveRequiredYearedEventScope(
+  orgId: string,
+  params: { year?: number; eventId?: string },
+): Promise<YearedEventScope> {
+  if (params.year === undefined && params.eventId === undefined) throw scopeRequiredError();
+  return resolveYearedEventScope(orgId, params);
 }
 
 /**

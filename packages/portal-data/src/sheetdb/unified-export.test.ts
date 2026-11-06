@@ -6,6 +6,7 @@ import {
   type ProfileExport,
   type ShelterExport,
   type UnifiedExportInput,
+  withParticipationDietary,
 } from "./unified-export";
 
 function profile(over: Partial<ProfileExport> = {}): ProfileExport {
@@ -366,5 +367,22 @@ describe("buildUnifiedExportRows", () => {
       Description: "with toppings",
       "Per Capita Qty": "0.250",
     });
+  });
+});
+
+describe("withParticipationDietary", () => {
+  it("exports the participation's restrictions on the event path, matching the event Headcount tab", () => {
+    const profiles = withParticipationDietary(
+      [profile({ dietaryRestrictions: ["vegan"] }), profile({ id: "p2", dietaryRestrictions: ["vegan"] })],
+      [campYear({ dietaryRestrictions: ["gluten_free"] }), campYear({ userId: "p2", dietaryRestrictions: null })],
+    );
+    const rows = tab(input({ profiles, campYears: [campYear(), campYear({ userId: "p2" })] }), "Dietary").rows;
+    expect(rows).toEqual([{ Name: "Ada Lovelace", Email: "ada@example.com", Dietary: "gluten_free" }]);
+    expect(profiles[1]?.dietaryRestrictions).toBeNull();
+  });
+
+  it("leaves profiles without a participation unchanged", () => {
+    const original = profile({ id: "p9", dietaryRestrictions: ["vegan"] });
+    expect(withParticipationDietary([original], [campYear()])).toEqual([original]);
   });
 });
