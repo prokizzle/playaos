@@ -10,6 +10,7 @@ import { logError } from "@playa-os/portal-infra/errors/logger";
 import { deleteFile, getSignedDownloadUrl } from "@playa-os/portal-infra/storage/client";
 import { and, eq, sql } from "drizzle-orm";
 
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
 import { resolveRenderedAdminEvent } from "@/lib/request-event-context";
 
 interface CreateDocumentData {
@@ -26,7 +27,11 @@ export async function createDocument(renderedEventId: string | null, data: Creat
     async () => {
       const context = await requireAdminContext();
       const { orgId } = context;
-      const selectedEvent = await resolveRenderedAdminEvent({ ...context, role: "admin" }, renderedEventId, "manage");
+      const selectedEvent = await resolveRenderedAdminEvent(
+        delegatedScopeActor(context, true),
+        renderedEventId,
+        "manage",
+      );
       if (!selectedEvent) throw new ValidationError("Select an event before publishing a document.");
       const year = selectedEvent.startDate ? Number(selectedEvent.startDate.slice(0, 4)) : new Date().getFullYear();
 

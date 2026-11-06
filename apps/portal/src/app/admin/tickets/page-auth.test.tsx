@@ -2,19 +2,25 @@ import type { ReactNode } from "react";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockRequireAdminContext, mockGetScope, mockLoadRows, mockNotFound, mockGuard } = vi.hoisted(() => ({
-  mockRequireAdminContext: vi.fn(),
-  mockGuard: vi.fn(),
-  mockGetScope: vi.fn(),
-  mockLoadRows: vi.fn(),
-  mockNotFound: vi.fn(() => {
-    throw new Error("NEXT_NOT_FOUND");
-  }),
-}));
+const { mockRequireAdminContext, mockGetScope, mockLoadRows, mockNotFound, mockGuard, mockHasAdminRole, mockRedirect } =
+  vi.hoisted(() => ({
+    mockRequireAdminContext: vi.fn(),
+    mockHasAdminRole: vi.fn(),
+    mockRedirect: vi.fn((path: string) => {
+      throw new Error(`NEXT_REDIRECT ${path}`);
+    }),
+    mockGuard: vi.fn(),
+    mockGetScope: vi.fn(),
+    mockLoadRows: vi.fn(),
+    mockNotFound: vi.fn(() => {
+      throw new Error("NEXT_NOT_FOUND");
+    }),
+  }));
 
 // The capability guard has its own tests (lib/event-features.test.ts); here we check its scope.
 vi.mock("@/lib/event-features", () => ({ requireEventFeatureInScope: mockGuard }));
-vi.mock("next/navigation", () => ({ notFound: mockNotFound }));
+vi.mock("next/navigation", () => ({ notFound: mockNotFound, redirect: mockRedirect }));
+vi.mock("@playa-os/portal-auth/roles", () => ({ hasAdminRole: mockHasAdminRole }));
 
 vi.mock("@playa-os/portal-auth/context", () => ({
   requireAdminContext: mockRequireAdminContext,
@@ -107,6 +113,7 @@ describe("admin tickets page scope (ADR-132)", () => {
     mockRequireAdminContext.mockResolvedValue({ ...actor, email: "admin@example.com" });
     mockGetScope.mockResolvedValue({ kind: "annual", year: 2030 });
     mockGuard.mockResolvedValue(undefined);
+    mockHasAdminRole.mockResolvedValue(true);
   });
 
   it("guards on the year's single event the content reads, not the org's own features", async () => {
@@ -133,6 +140,24 @@ describe("admin tickets page scope (ADR-132)", () => {
     };
     expect(mockRequireAdminContext).toHaveBeenCalledTimes(1);
     expect(tree.props.children.props.actor).toEqual(actor);
+  });
+
+  it("scopes a verified operations delegate as an organizer for the manage scope", async () => {
+    mockRequireAdminContext.mockResolvedValue({ ...actor, profileId: "delegate-1", role: "member" });
+    const tree = (await AdminTicketsPage({ searchParams: Promise.resolve({}) })) as {
+      props: { children: { props: { actor: unknown } } };
+    };
+    const elevated = { ...actor, profileId: "delegate-1", role: "admin" };
+    expect(mockHasAdminRole).toHaveBeenCalledWith("operations");
+    expect(mockGetScope).toHaveBeenCalledWith(elevated, "manage");
+    expect(tree.props.children.props.actor).toEqual(elevated);
+  });
+
+  it("redirects a caller without the operations role before resolving any scope", async () => {
+    mockRequireAdminContext.mockResolvedValue({ ...actor, profileId: "delegate-1", role: "member" });
+    mockHasAdminRole.mockResolvedValue(false);
+    await expect(AdminTicketsPage({ searchParams: Promise.resolve({}) })).rejects.toThrow("NEXT_REDIRECT /admin");
+    expect(mockGetScope).not.toHaveBeenCalled();
   });
 
   it("renders EventRequiredNotice for an ambiguous year without loading any rows", async () => {

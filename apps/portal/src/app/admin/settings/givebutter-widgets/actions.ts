@@ -3,6 +3,7 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { givebutterWidgets } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import {
   assertValidTierKey,
   assertValidWidgetCategory,
@@ -10,10 +11,11 @@ import {
   type WidgetCategory,
 } from "@playa-os/portal-data/contracts";
 import { invalidate } from "@playa-os/portal-infra/cache";
-import { ValidationError } from "@playa-os/portal-infra/errors/errors";
+import { ForbiddenError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
 
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
 import { resolveRenderedAdminEvent } from "@/lib/request-event-context";
 
 /** The scope the widget form was rendered for: one event, or the annual (event-less) year. */
@@ -22,12 +24,26 @@ export interface WidgetScope {
   year: number;
 }
 
+// The page gates on hasAdminRole("finance"). Server Actions are independently callable POST
+// endpoints, so each one re-checks it: requireAdminContext alone admits any delegate, including
+// one without the finance role.
+async function requireFinanceContext() {
+  const ctx = await requireAdminContext();
+  if (!(await hasAdminRole("finance"))) throw new ForbiddenError("Finance role required");
+  return ctx;
+}
+
 export async function upsertWidget(scope: WidgetScope, formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId, profileId, role } = await requireAdminContext();
+      const { orgId, profileId, role } = await requireFinanceContext();
       // Never reread the event preference: another tab may have switched events since render.
-      const selectedEvent = await resolveRenderedAdminEvent({ orgId, profileId, role }, scope.eventId, "manage");
+      // requireFinanceContext threw unless the finance gate passed.
+      const selectedEvent = await resolveRenderedAdminEvent(
+        delegatedScopeActor({ orgId, profileId, role }, true),
+        scope.eventId,
+        "manage",
+      );
       if (!selectedEvent && !Number.isInteger(scope.year)) throw new ValidationError("Invalid widget year");
 
       const category = formData.get("category") as string;
@@ -87,7 +103,7 @@ export async function upsertWidget(scope: WidgetScope, formData: FormData) {
 export async function deleteWidget(id: string) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
+      const { orgId } = await requireFinanceContext();
 
       await dbAdmin
         .delete(givebutterWidgets)
@@ -102,7 +118,7 @@ export async function deleteWidget(id: string) {
 export async function toggleWidget(id: string, isActive: boolean) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
+      const { orgId } = await requireFinanceContext();
 
       await dbAdmin
         .update(givebutterWidgets)

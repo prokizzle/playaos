@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockRequireAdminContext, mockWrite, mockInvalidateAdminVehiclePasses } = vi.hoisted(() => ({
+const { mockRequireAdminContext, mockWrite, mockHasAdminRole, mockInvalidateAdminVehiclePasses } = vi.hoisted(() => ({
   mockRequireAdminContext: vi.fn(),
   mockWrite: vi.fn(),
+  mockHasAdminRole: vi.fn(),
   mockInvalidateAdminVehiclePasses: vi.fn(),
 }));
 
@@ -10,6 +11,8 @@ vi.mock("@playa-os/portal-auth/context", () => ({
   requireAdminContext: mockRequireAdminContext,
   requireOrgContext: mockRequireAdminContext,
 }));
+
+vi.mock("@playa-os/portal-auth/roles", () => ({ hasAdminRole: mockHasAdminRole }));
 
 vi.mock("@playa-os/portal-infra/cache", () => ({
   invalidate: { adminVehiclePasses: mockInvalidateAdminVehiclePasses },
@@ -35,6 +38,7 @@ describe("vehicle pass actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockRequireAdminContext.mockResolvedValue(ACTOR);
+    mockHasAdminRole.mockReset().mockResolvedValue(true);
     mockWrite.mockReset().mockResolvedValue(undefined);
   });
 
@@ -70,6 +74,32 @@ describe("vehicle pass actions", () => {
     const result = await updateVehiclePassStatus(passForm());
 
     expect(result).toMatchObject({ success: false, code: "NOT_FOUND" });
+    expect(mockInvalidateAdminVehiclePasses).not.toHaveBeenCalled();
+  });
+
+  it("scopes a verified operations delegate as an organizer for the write", async () => {
+    mockRequireAdminContext.mockResolvedValue({ ...ACTOR, profileId: "delegate-1", role: "member" });
+
+    const result = await updateVehiclePassStatus(passForm());
+
+    expect(result).toEqual({ success: true, data: undefined });
+    expect(mockHasAdminRole).toHaveBeenCalledWith("operations");
+    expect(mockWrite).toHaveBeenCalledWith(
+      { ...ACTOR, profileId: "delegate-1", role: "admin" },
+      "event-a",
+      USER_ID,
+      expect.any(Object),
+    );
+  });
+
+  it("returns FORBIDDEN without writing when the caller lacks the operations role", async () => {
+    mockRequireAdminContext.mockResolvedValue({ ...ACTOR, profileId: "delegate-1", role: "member" });
+    mockHasAdminRole.mockResolvedValue(false);
+
+    const result = await updateVehiclePassStatus(passForm());
+
+    expect(result).toMatchObject({ success: false, code: "FORBIDDEN" });
+    expect(mockWrite).not.toHaveBeenCalled();
     expect(mockInvalidateAdminVehiclePasses).not.toHaveBeenCalled();
   });
 });
