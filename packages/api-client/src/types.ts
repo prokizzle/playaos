@@ -213,6 +213,8 @@ export interface SummerCampAttendee {
 
 export interface SheetsSyncResult {
   year: number;
+  /** The event exported, or null when a camp year was exported (ADR-132). */
+  eventId: string | null;
   tabs: { name: string; rows: number }[];
 }
 export interface AdminWebhooksPage {
@@ -346,14 +348,33 @@ export interface CampYearWithCounts {
 /** Ops-binder export preview counts (`GET /bookkeeping/export-preview`, PLA-1345). */
 export interface BookkeepingExportPreview {
   year: number | null;
+  /** The event counted, or null on the annual path (ADR-132). */
+  eventId: string | null;
   memberCount: number;
   menuCount: number;
   shelterCount: number;
 }
 
+/** Financial rollup for an event or camp year (`GET /bookkeeping/summary`). Money fields are decimal strings. */
+export interface BookkeepingSummary {
+  year: number;
+  /** The event read, or null on the annual path (ADR-132). */
+  eventId: string | null;
+  revenue: string;
+  paymentCount: number;
+  budgetTotal: string;
+  budgetSpent: string;
+  vendorPaid: string;
+  vendorOutstanding: string;
+  vendorCount: number;
+  memberCount: number;
+}
+
 /** Admin dashboard rollup (`GET /reports/dashboard`). */
 export interface DashboardMetrics {
   year: number;
+  /** The event read, or null on the annual path (ADR-132). */
+  eventId: string | null;
   asOf: string;
   totalHeadcount: number;
   memberCount: number;
@@ -388,6 +409,8 @@ export interface BuildStrikeReportRow {
 /** Logistics dashboard rollup (`GET /logistics/summary`, PLA-1342). */
 export interface LogisticsSummary {
   year: number;
+  /** The event read, or null on the annual path (ADR-132). */
+  eventId: string | null;
   buildWeekCount: number;
   confirmedBuildWeek: number;
   strikeCrewCount: number;
@@ -451,6 +474,8 @@ export interface TshirtSizeTotal {
 
 /** The three logistics breakdown views, bundled (`GET /logistics/breakdowns`). */
 export interface LogisticsBreakdowns {
+  /** The event read, or null on the annual path (ADR-132). */
+  eventId: string | null;
   rvAmperage: RvAmperageTotal[];
   shelterTypes: ShelterTypeDistribution[];
   tshirtSizes: TshirtSizeTotal[];

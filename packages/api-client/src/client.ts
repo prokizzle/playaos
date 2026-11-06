@@ -63,6 +63,7 @@ import type {
   BookingToken,
   BookkeepingAdminOperation,
   BookkeepingExportPreview,
+  BookkeepingSummary,
   BookSlotInput,
   BookSlotResponse,
   BuildStrikeReportRow,
@@ -1070,24 +1071,41 @@ export class PlayaOSClient {
 
   /** Logistics dashboard reads (PLA-1342): rollup, daily headcount, unsure dates, area breakdowns. */
   readonly logistics = {
-    summary: (params: { year: number }, opts?: { signal?: AbortSignal }): Promise<LogisticsSummary> =>
+    /** Requires `eventId` or `year` (ADR-132); an ambiguous year rejects with EVENT_REQUIRED. */
+    summary: (params: EventScopeParams, opts?: { signal?: AbortSignal }): Promise<LogisticsSummary> =>
       request(buildUrl(this.baseUrl, "/logistics/summary", params), this.auth, opts?.signal),
-    headcount: (params?: PaginationParams, opts?: { signal?: AbortSignal }): Promise<Paginated<DailyHeadcount>> =>
+    /** Without a scope, the org's active camp year. */
+    headcount: (
+      params?: EventScopeParams & PaginationParams,
+      opts?: { signal?: AbortSignal },
+    ): Promise<Paginated<DailyHeadcount>> =>
       request(buildUrl(this.baseUrl, "/logistics/headcount", params), this.auth, opts?.signal),
+    /** Without a scope, every camp year. */
     unsureDates: (
-      params?: { year?: number } & PaginationParams,
+      params?: EventScopeParams & PaginationParams,
       opts?: { signal?: AbortSignal },
     ): Promise<Paginated<UnsureDateMember>> =>
       request(buildUrl(this.baseUrl, "/logistics/unsure-dates", params), this.auth, opts?.signal),
-    breakdowns: (opts?: { signal?: AbortSignal }): Promise<LogisticsBreakdowns> =>
-      request(buildUrl(this.baseUrl, "/logistics/breakdowns"), this.auth, opts?.signal),
+    /** Without a scope, the org's active camp year. */
+    breakdowns: (
+      params?: EventScopeParams & LegacySignalOption,
+      opts?: { signal?: AbortSignal },
+    ): Promise<LogisticsBreakdowns> => {
+      const { signal, ...scope } = params ?? {};
+      return request(buildUrl(this.baseUrl, "/logistics/breakdowns", scope), this.auth, opts?.signal ?? signal);
+    },
   };
 
   /** Admin reports (PLA-1343): dashboard rollup + build/strike availability. */
   readonly reports = {
-    dashboard: (params: { year: number; asOf: string }, opts?: { signal?: AbortSignal }): Promise<DashboardMetrics> =>
+    /** Requires `eventId` or `year` (ADR-132); an ambiguous year rejects with EVENT_REQUIRED. */
+    dashboard: (
+      params: { asOf: string } & EventScopeParams,
+      opts?: { signal?: AbortSignal },
+    ): Promise<DashboardMetrics> =>
       request(buildUrl(this.baseUrl, "/reports/dashboard", params), this.auth, opts?.signal),
-    buildStrike: (params: { year: number }, opts?: { signal?: AbortSignal }): Promise<BuildStrikeReportRow[]> =>
+    /** Requires `eventId` or `year` (ADR-132); an ambiguous year rejects with EVENT_REQUIRED. */
+    buildStrike: (params: EventScopeParams, opts?: { signal?: AbortSignal }): Promise<BuildStrikeReportRow[]> =>
       request<{ data: BuildStrikeReportRow[] }>(
         buildUrl(this.baseUrl, "/reports/build-strike", params),
         this.auth,
@@ -1097,8 +1115,19 @@ export class PlayaOSClient {
 
   /** Bookkeeping reads (PLA-1345): camp-year list + ops-binder export preview. */
   readonly bookkeeping = {
-    syncGoogleSheets: (opts?: { signal?: AbortSignal }): Promise<SheetsSyncResult> =>
-      post(buildUrl(this.baseUrl, "/admin/bookkeeping/sheets/sync"), this.auth, undefined, opts?.signal),
+    /** Without a scope, the camp's active year (ADR-132). */
+    syncGoogleSheets: (
+      params?: EventScopeParams & LegacySignalOption,
+      opts?: { signal?: AbortSignal },
+    ): Promise<SheetsSyncResult> => {
+      const { signal, ...scope } = params ?? {};
+      return post(
+        buildUrl(this.baseUrl, "/admin/bookkeeping/sheets/sync", scope),
+        this.auth,
+        undefined,
+        opts?.signal ?? signal,
+      );
+    },
     adminOperation: (payload: BookkeepingAdminOperation, opts?: { signal?: AbortSignal }): Promise<{ success: true }> =>
       post(buildUrl(this.baseUrl, "/admin/bookkeeping/operations"), this.auth, payload, opts?.signal),
     years: (opts?: { signal?: AbortSignal }): Promise<CampYearWithCounts[]> =>
@@ -1107,7 +1136,11 @@ export class PlayaOSClient {
         this.auth,
         opts?.signal,
       ).then((r) => r.data),
-    exportPreview: (params?: { year?: number }, opts?: { signal?: AbortSignal }): Promise<BookkeepingExportPreview> =>
+    /** Requires `eventId` or `year` (ADR-132); an ambiguous year rejects with EVENT_REQUIRED. */
+    summary: (params: EventScopeParams, opts?: { signal?: AbortSignal }): Promise<BookkeepingSummary> =>
+      request(buildUrl(this.baseUrl, "/bookkeeping/summary", params), this.auth, opts?.signal),
+    /** Without a scope, the org's operational year. */
+    exportPreview: (params?: EventScopeParams, opts?: { signal?: AbortSignal }): Promise<BookkeepingExportPreview> =>
       request(buildUrl(this.baseUrl, "/bookkeeping/export-preview", params), this.auth, opts?.signal),
   };
 

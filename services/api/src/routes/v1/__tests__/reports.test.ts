@@ -4,6 +4,12 @@ const validateApiKeyMock = vi.fn();
 const getDashboardMetricsMock = vi.fn();
 const getBuildStrikeReportMock = vi.fn();
 
+vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
+  ...(await original<typeof import("@playa-os/portal-data/org/event-scope")>()),
+  // A year with no event keeps the annual path (ADR-132); event cases live in event-scoped-reports.test.ts.
+  resolveEventScope: vi.fn(async ({ year }: { year?: number }) => ({ status: "annual", year })),
+}));
+
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
   return {

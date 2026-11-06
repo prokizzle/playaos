@@ -15,6 +15,7 @@ import { and, asc, eq, gte, lte } from "drizzle-orm";
 
 import { isRvType, type ShelterType } from "../contracts/shelters";
 import { joinList, strCell } from "./selectors";
+import { readEventExportSources } from "./unified-export-event";
 
 /**
  * Unified Google Sheets export (PLA-1187) — one-way DB → sheets.
@@ -69,6 +70,11 @@ export interface MemberCampYearExport {
   ticketConfirmationNumber: string | null;
   ticketNotes: string | null;
   vehiclePassStatus: string | null;
+  /**
+   * Event path only (ADR-132): the participation's own restrictions, which the event Headcount
+   * tab counts. Absent on the annual path, where the profile's restrictions stand.
+   */
+  dietaryRestrictions?: string[] | null;
 }
 
 export interface ProfileExport {
@@ -351,29 +357,65 @@ export function buildUnifiedExportRows(input: UnifiedExportInput): SheetTab[] {
   ];
 }
 
+/** The rows that change with the export scope: everything except shift types and profiles. */
+export interface ScopedExportSources {
+  campYears: MemberCampYearExport[];
+  assignments: AssignmentExport[];
+  shiftSignups: ShiftSignupExport[];
+  dues: DuesExport[];
+  headcounts: HeadcountExport[];
+  menu: MenuExport[];
+  shelters: Omit<ShelterExport, "assignments">[];
+}
+
 /**
- * Read the org's camp data for `year` and build the seven tabs. Every query is
- * scoped to `orgId`, including the join conditions — never rely on `orgId` alone
- * in the `where` once a join can cross tenants.
+ * Read the org's camp data and build the seven tabs. With `eventId` the scoped tabs read that
+ * event's rows (ADR-132), otherwise the camp year's. Every query is scoped to `orgId`, including
+ * the join conditions — never rely on `orgId` alone in the `where` once a join can cross tenants.
  */
-export async function buildUnifiedExportTabs(orgId: string, year: number): Promise<SheetTab[]> {
-  const [
-    shiftTypeRows,
-    campYearRows,
-    profileRows,
-    assignmentRows,
-    signupRows,
-    duesRows,
-    headcountRows,
-    menuRows,
-    shelterRows,
-  ] = await Promise.all([
+export async function buildUnifiedExportTabs(orgId: string, year: number, eventId?: string): Promise<SheetTab[]> {
+  const [shiftTypeRows, profileRows, sources] = await Promise.all([
     dbAdmin
       .select({ name: shiftTypes.name })
       .from(shiftTypes)
       .where(eq(shiftTypes.orgId, orgId))
       .orderBy(asc(shiftTypes.name)),
+    readExportProfiles(orgId),
+    eventId ? readEventExportSources(orgId, eventId) : readAnnualExportSources(orgId, year),
+  ]);
 
+  const assignmentsByShelter = groupBy(sources.assignments, (a) => a.shelterId);
+
+  return buildUnifiedExportRows({
+    shiftTypeNames: shiftTypeRows.map((r) => r.name),
+    profiles: eventId ? withParticipationDietary(profileRows, sources.campYears) : profileRows,
+    ...sources,
+    shelters: sources.shelters.map((s) => ({
+      ...s,
+      assignments: (assignmentsByShelter.get(s.id) ?? []).map((a) => ({
+        status: a.status,
+        profileName: a.profileName,
+      })),
+    })),
+  });
+}
+
+/**
+ * On the event path a participant's restrictions are their participation's, the same values the
+ * event Headcount tab counts, so the Members and Dietary tabs agree with it. A participant with no
+ * restrictions on the event exports none, even when their profile lists some.
+ */
+export function withParticipationDietary(
+  profiles: ProfileExport[],
+  campYears: MemberCampYearExport[],
+): ProfileExport[] {
+  const byProfile = new Map(campYears.map((cy) => [cy.userId, cy.dietaryRestrictions ?? null]));
+  return profiles.map((p) => (byProfile.has(p.id) ? { ...p, dietaryRestrictions: byProfile.get(p.id) ?? null } : p));
+}
+
+/** The camp year's rows, keyed by `year` (the annual path). */
+async function readAnnualExportSources(orgId: string, year: number): Promise<ScopedExportSources> {
+  const [campYearRows, assignmentRows, signupRows, duesRows, headcountRows, menuRows, shelterRows] = await Promise.all([
     dbAdmin
       .select({
         userId: memberCampYears.userId,
@@ -397,28 +439,6 @@ export async function buildUnifiedExportTabs(orgId: string, year: number): Promi
       })
       .from(memberCampYears)
       .where(and(eq(memberCampYears.orgId, orgId), eq(memberCampYears.year, year))),
-
-    dbAdmin
-      .select({
-        id: profiles.id,
-        name: profiles.name,
-        email: profiles.email,
-        phone: profiles.phone,
-        playaName: profiles.playaName,
-        emergencyContact: profiles.emergencyContact,
-        emergencyContactName: profiles.emergencyContactName,
-        emergencyContactPhone: profiles.emergencyContactPhone,
-        emergencyContactRelationship: profiles.emergencyContactRelationship,
-        dietaryRestrictions: profiles.dietaryRestrictions,
-        otherAllergies: profiles.otherAllergies,
-        hasEpipen: profiles.hasEpipen,
-        tshirtSize: profiles.tshirtSize,
-        teamInterests: profiles.teamInterests,
-        shiftCapabilities: profiles.shiftCapabilities,
-      })
-      .from(profiles)
-      .where(eq(profiles.orgId, orgId))
-      .orderBy(asc(profiles.name)),
 
     dbAdmin
       .select({
@@ -520,23 +540,37 @@ export async function buildUnifiedExportTabs(orgId: string, year: number): Promi
       .orderBy(asc(shelters.shelterType), asc(shelters.name)),
   ]);
 
-  const assignmentsByShelter = groupBy(assignmentRows, (a) => a.shelterId);
-
-  return buildUnifiedExportRows({
-    shiftTypeNames: shiftTypeRows.map((r) => r.name),
+  return {
     campYears: campYearRows,
-    profiles: profileRows,
     assignments: assignmentRows,
     shiftSignups: signupRows,
     dues: duesRows,
     headcounts: headcountRows,
     menu: menuRows,
-    shelters: shelterRows.map((s) => ({
-      ...s,
-      assignments: (assignmentsByShelter.get(s.id) ?? []).map((a) => ({
-        status: a.status,
-        profileName: a.profileName,
-      })),
-    })),
-  });
+    shelters: shelterRows,
+  };
+}
+
+function readExportProfiles(orgId: string) {
+  return dbAdmin
+    .select({
+      id: profiles.id,
+      name: profiles.name,
+      email: profiles.email,
+      phone: profiles.phone,
+      playaName: profiles.playaName,
+      emergencyContact: profiles.emergencyContact,
+      emergencyContactName: profiles.emergencyContactName,
+      emergencyContactPhone: profiles.emergencyContactPhone,
+      emergencyContactRelationship: profiles.emergencyContactRelationship,
+      dietaryRestrictions: profiles.dietaryRestrictions,
+      otherAllergies: profiles.otherAllergies,
+      hasEpipen: profiles.hasEpipen,
+      tshirtSize: profiles.tshirtSize,
+      teamInterests: profiles.teamInterests,
+      shiftCapabilities: profiles.shiftCapabilities,
+    })
+    .from(profiles)
+    .where(eq(profiles.orgId, orgId))
+    .orderBy(asc(profiles.name));
 }

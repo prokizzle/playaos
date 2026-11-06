@@ -8,7 +8,13 @@ const portalData = vi.hoisted(() => ({
 vi.mock("@playa-os/portal-data/org/event-scope", () => portalData);
 
 import { EventRequiredError, NotFoundError, ValidationError } from "./errors";
-import { EventRequiredErrorSchema, eventScopeBody, eventScopeQuery, resolveRequestEventScope } from "./event-scope";
+import {
+  EventRequiredErrorSchema,
+  eventScopeBody,
+  eventScopeQuery,
+  resolveRequestEventScope,
+  resolveRequiredYearedEventScope,
+} from "./event-scope";
 
 const EVENT_ID = "11111111-1111-4111-8111-111111111111";
 const main = { id: EVENT_ID, name: "Main", slug: "main", status: "published", startDate: "2027-08-29", endDate: null };
@@ -94,5 +100,31 @@ describe("resolveRequestEventScope (ADR-132)", () => {
     expect(eventScopeQuery.year.safeParse("99999").success).toBe(false);
     expect(eventScopeQuery.year.safeParse("1999").success).toBe(false);
     expect(eventScopeBody.year.safeParse(2101).success).toBe(false);
+  });
+});
+
+describe("resolveRequiredYearedEventScope (ADR-132)", () => {
+  beforeEach(() => portalData.resolveEventScope.mockReset());
+
+  it("rejects a request with neither year nor eventId without resolving a default year", async () => {
+    await expect(resolveRequiredYearedEventScope("org-1", {})).rejects.toBeInstanceOf(ValidationError);
+    expect(portalData.resolveEventScope).not.toHaveBeenCalled();
+  });
+
+  it("resolves an explicit event with its start year", async () => {
+    portalData.resolveEventScope.mockResolvedValue({ status: "event", event: main });
+    await expect(resolveRequiredYearedEventScope("org-1", { eventId: EVENT_ID })).resolves.toMatchObject({
+      kind: "event",
+      year: 2027,
+      event: { id: EVENT_ID },
+    });
+  });
+
+  it("keeps a year with no event on the annual path", async () => {
+    portalData.resolveEventScope.mockResolvedValue({ status: "annual", year: 2026 });
+    await expect(resolveRequiredYearedEventScope("org-1", { year: 2026 })).resolves.toEqual({
+      kind: "annual",
+      year: 2026,
+    });
   });
 });

@@ -455,6 +455,7 @@ const ACTIVE_YEAR_READERS: readonly string[] = [
   "services/api/src/routes/v1/documents-management.ts",
   "services/api/src/routes/v1/documents.ts",
   "services/api/src/routes/v1/dues.ts",
+  "services/api/src/routes/v1/logistics.ts",
   "services/api/src/routes/v1/member-payments.ts",
   "services/api/src/routes/v1/members.ts",
   "services/api/src/routes/v1/onboarding.ts",
@@ -464,6 +465,7 @@ const ACTIVE_YEAR_READERS: readonly string[] = [
   "services/api/src/routes/v1/payments-admin.ts",
   "services/api/src/routes/v1/scholarships-admin.ts",
   "services/api/src/routes/v1/scholarships.ts",
+  "services/api/src/routes/v1/sheetdb.ts",
 ];
 
 /** Files writing `member_camp_years` or `camp_years` through Drizzle. */
