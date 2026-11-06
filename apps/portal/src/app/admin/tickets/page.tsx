@@ -1,13 +1,15 @@
 import { Suspense } from "react";
 
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import type { EventAccessActor } from "@playa-os/portal-auth";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { Button, Card } from "@playaos/ui-kit";
 
 import { EventRequiredNotice } from "@/components/event-required-notice";
 import { PageSkeleton } from "@/components/skeletons";
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
 import { requireEventFeatureInScope } from "@/lib/event-features";
 import { eventScopeToken, getRequestEventScope, type RequestEventScope } from "@/lib/request-event-scope";
 
@@ -19,7 +21,10 @@ import { TICKET_STATUSES, ticketBadgeClass, ticketLabel, ticketStatusLabels } fr
 export default async function AdminTicketsPage(props: { searchParams: Promise<{ status?: string; search?: string }> }) {
   const searchParams = await props.searchParams;
   const { orgId, profileId, role } = await requireAdminContext();
-  const actor = { orgId, profileId, role };
+  const hasOperations = await hasAdminRole("operations");
+  if (!hasOperations) redirect("/admin");
+  // Operations delegates (role "member" + adminRoles ["operations"]) passed the gate above.
+  const actor = delegatedScopeActor({ orgId, profileId, role }, hasOperations);
   // The guard checks the same scope the content reads: the selected event, the year's single
   // event, or the annual path (org features). Unrenderable scopes keep the org-level check and
   // render their own notice or 404.

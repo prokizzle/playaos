@@ -65,6 +65,8 @@ Organization creation offers a Nonprofit preset alongside the camp presets. It d
 
 The admin and member portals show only the modules enabled for the organization and the selected event. A module turned off for either is gone from navigation, and its pages answer as not found. Packing and playa resources are modules of their own: on for camps, off for nonprofits. Meetings and announcements stay available to every organization. Tickets, early arrival, logistics and RV fees follow shelter management as camp logistics. The bike and vehicle-pass pages are not yet filtered: camps use them while their stored flags say off, so those flags need correcting first.
 
+Delegated admins (role "member" with sub-roles) keep the event scope of the admin pages their sub-role opens. Each page and Server Action checks its own gate first. Only then is the delegate treated as an organizer for the event scope check, through `delegatedScopeActor`. Tickets and vehicle passes now require the operations role, which already decided whether they appear in navigation. Givebutter widget writes require the finance role, which the page already did. Documents and the waiver builder stay open to every admin and delegate. The event, participation-decision and requirement pages stay limited to full admins. A guard test fails when an admin page passes a manage-level event scope check an actor that did not come through the helper.
+
 ## Related
 
 - [Project intent](project-intent.md)
