@@ -9,9 +9,12 @@ const m = vi.hoisted(() => ({
   remove: vi.fn(),
   insert: vi.fn(),
   addon: vi.fn(),
+  eligible: vi.fn(),
 }));
+vi.mock("./event-eligibility", () => ({ hasEventShelterEligibility: m.eligible }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: { transaction: m.transaction } }));
-vi.mock("./owner", () => ({
+vi.mock("./owner", async () => ({
+  addonFeeWhere: (await vi.importActual<typeof import("./owner")>("./owner")).addonFeeWhere,
   OwnerShelterError: class extends Error {
     constructor(
       readonly code: string,
@@ -30,6 +33,7 @@ const shelter = {
   id: "shelter",
   orgId: "org",
   year: 2027,
+  eventId: null,
   ownerUserId: "old",
   rvDuesPayerUserId: null,
   shelterType: "rv",
@@ -112,10 +116,70 @@ it("moves owner-paid RV fees using the shelter year", async () => {
   m.select.mockReturnValueOnce(query([{ id: "new" }])).mockReturnValueOnce(query([shelter]));
   m.assignment.mockResolvedValue({ id: "assignment", status: "confirmed" });
   await applyAdminShelterOperation("org", { action: "transfer", shelterId: "shelter", newOwnerUserId: "new" });
-  expect(m.addon).toHaveBeenCalledWith(expect.anything(), { orgId: "org", userId: "new" }, "rv", 30, 2027);
-  expect(new PgDialect().sqlToQuery(deletes.mock.calls[0][0]).params).toEqual(
-    expect.arrayContaining(["org", "old", 2027, "addon"]),
+  expect(m.addon).toHaveBeenCalledWith(expect.anything(), { orgId: "org", userId: "new" }, "rv", 30, {
+    year: 2027,
+    eventId: null,
+  });
+  const removed = new PgDialect().sqlToQuery(deletes.mock.calls[0][0]);
+  expect(removed.params).toEqual(expect.arrayContaining(["org", "old", 2027, "addon"]));
+  expect(removed.sql).toContain('"event_id" is null');
+});
+it("refuses to hand an event shelter to a non-participant", async () => {
+  m.eligible.mockResolvedValue(false);
+  m.select.mockReturnValueOnce(query([{ id: "new" }])).mockReturnValueOnce(query([{ ...shelter, eventId: "event-a" }]));
+  m.assignment.mockResolvedValue({ id: "assignment", status: "confirmed" });
+  await expect(
+    applyAdminShelterOperation(
+      "org",
+      { action: "transfer", shelterId: "shelter", newOwnerUserId: "new" },
+      { eventId: "event-a", year: 2027 },
+    ),
+  ).rejects.toMatchObject({ code: "validation" });
+  expect(m.eligible).toHaveBeenCalledWith(expect.anything(), { orgId: "org", eventId: "event-a", profileId: "new" });
+  expect(m.update).not.toHaveBeenCalled();
+});
+it("moves an event shelter's RV fee by event, never by year", async () => {
+  m.eligible.mockResolvedValue(true);
+  const eventShelter = { ...shelter, year: null, eventId: "event-a" };
+  m.select.mockReturnValueOnce(query([{ id: "new" }])).mockReturnValueOnce(query([eventShelter]));
+  m.assignment.mockResolvedValue({ id: "assignment", status: "confirmed" });
+  await applyAdminShelterOperation(
+    "org",
+    { action: "transfer", shelterId: "shelter", newOwnerUserId: "new" },
+    { eventId: "event-a", year: 2027 },
   );
+  expect(m.addon).toHaveBeenCalledWith(expect.anything(), { orgId: "org", userId: "new" }, "rv", 30, {
+    year: null,
+    eventId: "event-a",
+  });
+  const removed = new PgDialect().sqlToQuery(deletes.mock.calls[0][0]);
+  expect(removed.params).toEqual(expect.arrayContaining(["org", "old", "addon", "event-a"]));
+  expect(removed.params).not.toContain(2027);
+});
+it("refuses to approve an ineligible member into an event shelter, but allows a decline", async () => {
+  m.eligible.mockResolvedValue(false);
+  const eventShelter = { ...shelter, year: null, eventId: "event-a" };
+  const invite = { id: "assignment", shelterId: "shelter", userId: "member", status: "invited", isOwner: false };
+  m.assignment.mockResolvedValue(invite);
+  m.select.mockReturnValue(query([eventShelter]));
+  await expect(
+    applyAdminShelterOperation("org", { action: "approve", assignmentId: "assignment" }, { eventId: "event-a" }),
+  ).rejects.toMatchObject({ code: "validation" });
+  expect(m.eligible).toHaveBeenCalledWith(expect.anything(), { orgId: "org", eventId: "event-a", profileId: "member" });
+  expect(m.update).not.toHaveBeenCalled();
+
+  await applyAdminShelterOperation(
+    "org",
+    { action: "status", assignmentId: "assignment", status: "declined" },
+    { eventId: "event-a" },
+  );
+  expect(writes).toHaveBeenCalledWith({ status: "declined" });
+});
+it("404s an annual shelter outside the requested year", async () => {
+  m.select.mockReturnValueOnce(query([{ id: "member" }])).mockReturnValueOnce(query([shelter]));
+  await expect(
+    applyAdminShelterOperation("org", { action: "assign", shelterId: "shelter", userId: "member" }, { year: 2028 }),
+  ).rejects.toMatchObject({ code: "not_found" });
 });
 it("requires coordinates to be paired", async () => {
   m.select.mockReturnValue(query([shelter]));

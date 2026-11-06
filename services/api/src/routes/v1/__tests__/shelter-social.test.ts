@@ -4,6 +4,13 @@ const validateApiKeyMock = vi.fn();
 const updateMock = vi.fn();
 const listMock = vi.fn();
 const resolveMock = vi.fn();
+const resolveEventScopeMock = vi.fn();
+
+vi.mock("@playa-os/portal-data/org/event-scope", () => ({
+  resolveEventScope: resolveEventScopeMock,
+  MIN_EVENT_SCOPE_YEAR: 2000,
+  MAX_EVENT_SCOPE_YEAR: 2100,
+}));
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
@@ -40,10 +47,14 @@ const ORG = "11111111-1111-4111-8111-111111111111";
 // Existing tests call as a camp admin (org key + admin member token); the
 // org-key-only and non-admin cases live in the "member scoping" block below.
 const ORG_KEY_ONLY = { Authorization: "Bearer pk_live_test" };
+const EVENT_ID = "abababab-abab-4bab-8bab-abababababab";
+const event = { id: EVENT_ID, name: "Burn 2027", slug: "burn-2027", startDate: "2027-08-29", endDate: null };
 
 beforeEach(() => {
   vi.clearAllMocks();
   asAdmin();
+  resolveEventScopeMock.mockReset();
+  resolveEventScopeMock.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
@@ -61,7 +72,8 @@ describe("shelter social authorization", () => {
     expect((await onboardingRouter.request(`/shelters/${id}/request-join`, { method: "POST", headers })).status).toBe(
       200,
     );
-    expect(updateMock).toHaveBeenCalledWith({ orgId: ORG, userId: SELF_PROFILE_ID, shelterId: id });
+    expect(updateMock).toHaveBeenCalledWith({ orgId: ORG, userId: SELF_PROFILE_ID, shelterId: id, eventId: undefined });
+    expect(resolveEventScopeMock).not.toHaveBeenCalled();
   });
   it("requires member session for private invitation candidates", async () => {
     expect(
@@ -116,4 +128,43 @@ it("search returns only same-camp names through acting member context", async ()
   });
   expect(response.status).toBe(200);
   expect(listMock).toHaveBeenCalledWith({ orgId: ORG, userId: SELF_PROFILE_ID, q: "Casey" });
+});
+
+describe("shelter social event scope (ADR-132)", () => {
+  const id = "99999999-9999-4999-8999-999999999999";
+  const headers = { ...ORG_KEY_ONLY, ...MEMBER_HEADER, "Content-Type": "application/json" };
+  it("passes an explicit event to the join request", async () => {
+    asMember();
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    updateMock.mockResolvedValue({ id });
+    const res = await onboardingRouter.request(`/shelters/${id}/request-join?eventId=${EVENT_ID}`, {
+      method: "POST",
+      headers,
+    });
+    expect(res.status).toBe(200);
+    expect(updateMock).toHaveBeenCalledWith({ orgId: ORG, userId: SELF_PROFILE_ID, shelterId: id, eventId: EVENT_ID });
+  });
+  it("resolves an unambiguous year for invite candidates", async () => {
+    asMember();
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    listMock.mockResolvedValue([]);
+    const res = await onboardingRouter.request(`/shelters/${id}/invite-candidates?year=2027`, { headers });
+    expect(res.status).toBe(200);
+    expect(listMock).toHaveBeenCalledWith({ orgId: ORG, userId: SELF_PROFILE_ID, shelterId: id, eventId: EVENT_ID });
+  });
+  it("returns 409 EVENT_REQUIRED for an ambiguous year", async () => {
+    asMember();
+    resolveEventScopeMock.mockResolvedValue({ status: "event_required", year: 2027, candidates: [event] });
+    const res = await onboardingRouter.request(`/shelters/${id}/request-join?year=2027`, { method: "POST", headers });
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe("EVENT_REQUIRED");
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+  it("returns 404 for a foreign event", async () => {
+    asMember();
+    resolveEventScopeMock.mockResolvedValue({ status: "event_not_found", eventId: EVENT_ID });
+    const res = await onboardingRouter.request(`/shelters/${id}/invite-candidates?eventId=${EVENT_ID}`, { headers });
+    expect(res.status).toBe(404);
+    expect(listMock).not.toHaveBeenCalled();
+  });
 });

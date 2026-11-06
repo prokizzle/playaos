@@ -1,6 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ key: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(), page: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  key: vi.fn(),
+  create: vi.fn(),
+  update: vi.fn(),
+  remove: vi.fn(),
+  page: vi.fn(),
+  activeYear: vi.fn(),
+  resolveEventScope: vi.fn(),
+}));
+// No-scope requests read the configured active camp year, never the clock (ADR-132).
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: mocks.activeYear }));
+vi.mock("@playa-os/portal-data/org/event-scope", () => ({
+  resolveEventScope: mocks.resolveEventScope,
+  MIN_EVENT_SCOPE_YEAR: 2000,
+  MAX_EVENT_SCOPE_YEAR: 2100,
+}));
 vi.mock("@playa-os/db", async () => ({
   ...(await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db")),
   validateApiKey: mocks.key,
@@ -29,6 +44,8 @@ const orgId = "11111111-1111-4111-8111-111111111111";
 const shelterId = "22222222-2222-4222-8222-222222222222";
 const key = { Authorization: "Bearer pk_live_test", "Content-Type": "application/json" };
 const member = { ...key, ...MEMBER_HEADER };
+const eventId = "abababab-abab-4bab-8bab-abababababab";
+const event = { id: eventId, name: "Burn 2027", slug: "burn-2027", startDate: "2027-08-29", endDate: null };
 beforeEach(() => {
   vi.clearAllMocks();
   asMember();
@@ -36,6 +53,9 @@ beforeEach(() => {
   mocks.create.mockResolvedValue({ shelterId, shareUrl: null });
   mocks.page.mockResolvedValue({ currentAssignment: null, availableShelters: [], pendingInvites: [] });
   mocks.remove.mockResolvedValue({ shelterType: "tent" });
+  mocks.activeYear.mockResolvedValue({ year: 2026 });
+  mocks.resolveEventScope.mockReset();
+  mocks.resolveEventScope.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
 });
 describe("self shelter API", () => {
   it("binds shelter owner and marketplace identity to the member token", async () => {
@@ -46,7 +66,10 @@ describe("self shelter API", () => {
       body: JSON.stringify(body),
     });
     expect(response.status).toBe(201);
-    expect(mocks.create).toHaveBeenCalledWith({ orgId, userId: SELF_PROFILE_ID, supabaseUserId: SELF_SUB }, body);
+    expect(mocks.create).toHaveBeenCalledWith(
+      { orgId, userId: SELF_PROFILE_ID, supabaseUserId: SELF_SUB },
+      { ...body, year: 2026 },
+    );
   });
   it("rejects client supplied ownership", async () => {
     const response = await shelterSelfRouter.request("/members/me/shelters", {
@@ -79,5 +102,68 @@ describe("self shelter API", () => {
         .status,
     ).toBe(403);
     expect(mocks.remove).not.toHaveBeenCalled();
+  });
+});
+describe("self shelter event scope (ADR-132)", () => {
+  it("creates an event shelter from an explicit eventId with the event year as its label", async () => {
+    mocks.resolveEventScope.mockResolvedValue({ status: "event", event });
+    const response = await shelterSelfRouter.request("/members/me/shelters", {
+      method: "POST",
+      headers: member,
+      body: JSON.stringify({ shelterType: "tent", maxOccupants: 2, eventId }),
+    });
+    expect(response.status).toBe(201);
+    expect(mocks.activeYear).not.toHaveBeenCalled();
+    expect(mocks.create).toHaveBeenCalledWith(
+      { orgId, userId: SELF_PROFILE_ID, supabaseUserId: SELF_SUB },
+      { shelterType: "tent", maxOccupants: 2, year: 2027, eventId },
+    );
+  });
+  it("resolves an unambiguous year to its single event on the member page", async () => {
+    mocks.resolveEventScope.mockResolvedValue({ status: "event", event });
+    const response = await shelterSelfRouter.request("/members/me/shelters?year=2027", { headers: member });
+    expect(response.status).toBe(200);
+    expect(mocks.page).toHaveBeenCalledWith({ orgId, userId: SELF_PROFILE_ID, year: 2027, eventId });
+  });
+  it("reads an undated event's member page from eventId alone, without asking for a year", async () => {
+    mocks.resolveEventScope.mockResolvedValue({ status: "event", event: { ...event, startDate: null } });
+    const response = await shelterSelfRouter.request(`/members/me/shelters?eventId=${eventId}`, { headers: member });
+    expect(response.status).toBe(200);
+    expect(mocks.page).toHaveBeenCalledWith({ orgId, userId: SELF_PROFILE_ID, eventId });
+  });
+  it("returns 409 EVENT_REQUIRED for a year that matches two events", async () => {
+    mocks.resolveEventScope.mockResolvedValue({
+      status: "event_required",
+      year: 2027,
+      candidates: [event, { ...event, id: "cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd", slug: "regional-2027" }],
+    });
+    const response = await shelterSelfRouter.request("/members/me/shelters?year=2027", { headers: member });
+    expect(response.status).toBe(409);
+    expect((await response.json()).code).toBe("EVENT_REQUIRED");
+    expect(mocks.page).not.toHaveBeenCalled();
+  });
+  it("returns 404 for a foreign event and leaves the shelter alone", async () => {
+    mocks.resolveEventScope.mockResolvedValue({ status: "event_not_found", eventId });
+    const response = await shelterSelfRouter.request(`/members/me/shelters/${shelterId}?eventId=${eventId}`, {
+      method: "DELETE",
+      headers: member,
+    });
+    expect(response.status).toBe(404);
+    expect(mocks.remove).not.toHaveBeenCalled();
+  });
+  it("passes the resolved event to id-keyed deletes", async () => {
+    mocks.resolveEventScope.mockResolvedValue({ status: "event", event });
+    const response = await shelterSelfRouter.request(`/members/me/shelters/${shelterId}?eventId=${eventId}`, {
+      method: "DELETE",
+      headers: member,
+    });
+    expect(response.status).toBe(200);
+    expect(mocks.remove).toHaveBeenCalledWith({ orgId, userId: SELF_PROFILE_ID }, shelterId, eventId);
+  });
+  it("asks for a scope when no active camp year is configured", async () => {
+    mocks.activeYear.mockResolvedValue(null);
+    const response = await shelterSelfRouter.request("/members/me/shelters", { headers: member });
+    expect(response.status).toBe(400);
+    expect(mocks.page).not.toHaveBeenCalled();
   });
 });

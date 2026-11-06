@@ -1434,42 +1434,65 @@ export class PlayaOSClient {
       opts?: { signal?: AbortSignal },
     ): Promise<{ success: true; shelterId?: string; feesRecalculated?: boolean }> =>
       post(buildUrl(this.baseUrl, "/admin/shelters/operations"), this.auth, payload, opts?.signal),
+    /** With an event scope, the acting member and any mates must be confirmed, attending participants. */
     createForMember: (
-      payload: OwnerShelterCreate,
+      payload: OwnerShelterCreate & EventScopeParams,
       opts?: { signal?: AbortSignal },
     ): Promise<{ shelterId: string; shareUrl: string | null }> =>
       post(buildUrl(this.baseUrl, "/members/me/shelters"), this.auth, payload, opts?.signal),
+    /** A scope, when sent, must match the shelter's own event; without one, annual shelters only. */
     updateForMember: (
       id: string,
       payload: OwnerShelterPatch,
+      params?: EventScopeParams & LegacySignalOption,
       opts?: { signal?: AbortSignal },
-    ): Promise<{ updated: true }> =>
-      sendV1(
+    ): Promise<{ updated: true }> => {
+      const { signal, ...scope } = params ?? {};
+      return sendV1(
         "PATCH",
-        buildUrl(this.baseUrl, `/members/me/shelters/${encodeURIComponent(id)}`),
+        buildUrl(this.baseUrl, `/members/me/shelters/${encodeURIComponent(id)}`, scope),
         this.auth,
         payload,
-        opts?.signal,
-      ),
-    deleteForMember: (id: string, opts?: { signal?: AbortSignal }): Promise<{ shelterType: string }> =>
-      sendV1(
+        opts?.signal ?? signal,
+      );
+    },
+    deleteForMember: (
+      id: string,
+      params?: EventScopeParams & LegacySignalOption,
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ shelterType: string }> => {
+      const { signal, ...scope } = params ?? {};
+      return sendV1(
         "DELETE",
-        buildUrl(this.baseUrl, `/members/me/shelters/${encodeURIComponent(id)}`),
+        buildUrl(this.baseUrl, `/members/me/shelters/${encodeURIComponent(id)}`, scope),
         this.auth,
         {},
-        opts?.signal,
-      ),
-    memberPage: (params?: { year?: number }, opts?: { signal?: AbortSignal }): Promise<MemberShelterPage> =>
+        opts?.signal ?? signal,
+      );
+    },
+    memberPage: (params?: EventScopeParams, opts?: { signal?: AbortSignal }): Promise<MemberShelterPage> =>
       request(buildUrl(this.baseUrl, "/members/me/shelters", params), this.auth, opts?.signal),
     searchMembers: (
       params: { q: string },
       opts?: { signal?: AbortSignal },
     ): Promise<{ data: Array<{ id: string; name: string | null }> }> =>
       request(buildUrl(this.baseUrl, "/shelters/member-search", params), this.auth, opts?.signal),
-    requestJoin: (id: string, opts?: { signal?: AbortSignal }): Promise<{ id: string }> =>
-      post(buildUrl(this.baseUrl, `/shelters/${encodeURIComponent(id)}/request-join`), this.auth, {}, opts?.signal),
+    requestJoin: (
+      id: string,
+      params?: EventScopeParams & LegacySignalOption,
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ id: string }> => {
+      const { signal, ...scope } = params ?? {};
+      return post(
+        buildUrl(this.baseUrl, `/shelters/${encodeURIComponent(id)}/request-join`, scope),
+        this.auth,
+        {},
+        opts?.signal ?? signal,
+      );
+    },
     inviteCandidates: (
       id: string,
+      params?: EventScopeParams & LegacySignalOption,
       opts?: { signal?: AbortSignal },
     ): Promise<{
       data: Array<{
@@ -1480,8 +1503,14 @@ export class PlayaOSClient {
         email: string | null;
         profilePhotoPath: string | null;
       }>;
-    }> =>
-      request(buildUrl(this.baseUrl, `/shelters/${encodeURIComponent(id)}/invite-candidates`), this.auth, opts?.signal),
+    }> => {
+      const { signal, ...scope } = params ?? {};
+      return request(
+        buildUrl(this.baseUrl, `/shelters/${encodeURIComponent(id)}/invite-candidates`, scope),
+        this.auth,
+        opts?.signal ?? signal,
+      );
+    },
     previewJoinRequest: (
       token: string,
       opts?: { signal?: AbortSignal },
@@ -1493,71 +1522,112 @@ export class PlayaOSClient {
     ): Promise<{ success: true; status: "confirmed" | "declined" }> =>
       post(buildUrl(this.baseUrl, "/shelters/join-requests/decision"), this.auth, payload, opts?.signal),
     requestPayer: (
-      payload: { payerUserId: string; year?: number },
+      payload: { payerUserId: string } & EventScopeParams,
       opts?: { signal?: AbortSignal },
     ): Promise<{ existingShelterId: string | null }> =>
       post(buildUrl(this.baseUrl, "/shelters/payer-requests"), this.auth, payload, opts?.signal),
     pendingPayerRequests: (
-      params?: { year?: number },
+      params?: EventScopeParams,
       opts?: { signal?: AbortSignal },
     ): Promise<{ data: Array<{ assignmentId: string; userId: string; name: string }> }> =>
       request(buildUrl(this.baseUrl, "/shelters/payer-requests", params), this.auth, opts?.signal),
     resolvePayerRequests: (
-      payload: { shelterId: string; decisions: Array<{ assignmentId: string; approved: boolean }> },
+      payload: { shelterId: string; decisions: Array<{ assignmentId: string; approved: boolean }> } & EventScopeParams,
       opts?: { signal?: AbortSignal },
     ): Promise<{ success: true }> =>
       post(buildUrl(this.baseUrl, "/shelters/payer-requests/resolve"), this.auth, payload, opts?.signal),
-    /** Admin-only shelter table/map projection; requires members:read and a member token. */
+    /**
+     * Admin-only shelter table/map projection; requires members:read and a member token. Send
+     * `eventId` or `year` (ADR-132); a year matching several events is 409 EVENT_REQUIRED.
+     */
     adminList: (
-      params: { year: number } & PaginationParams,
+      params: EventScopeParams & PaginationParams,
       opts?: { signal?: AbortSignal },
     ): Promise<Paginated<AdminShelter>> =>
       request(buildUrl(this.baseUrl, "/shelters/admin", params), this.auth, opts?.signal),
 
     list: (
-      params?: { ownerId?: string; shelterType?: string; year?: number },
+      params?: { ownerId?: string; shelterType?: string } & EventScopeParams,
       opts?: { signal?: AbortSignal },
     ): Promise<Shelter[]> => request(buildUrl(this.baseUrl, "/shelters", params), this.auth, opts?.signal),
 
-    get: (id: string, opts?: { signal?: AbortSignal }): Promise<Shelter> =>
-      request(buildUrl(this.baseUrl, `/shelters/${encodeURIComponent(id)}`), this.auth, opts?.signal),
+    /** Without a scope only annual shelters match; send `eventId` to read an event's shelter. */
+    get: (
+      id: string,
+      params?: EventScopeParams & LegacySignalOption,
+      opts?: { signal?: AbortSignal },
+    ): Promise<Shelter> => {
+      const { signal, ...scope } = params ?? {};
+      return request(
+        buildUrl(this.baseUrl, `/shelters/${encodeURIComponent(id)}`, scope),
+        this.auth,
+        opts?.signal ?? signal,
+      );
+    },
 
-    /** Request to join a shelter (member). PLA-1260. */
-    join: (shelterId: string, opts?: { signal?: AbortSignal }): Promise<{ id: string }> =>
-      post(buildUrl(this.baseUrl, `/shelters/${encodeURIComponent(shelterId)}/join`), this.auth, {}, opts?.signal),
+    /** Request to join a shelter (member). PLA-1260. A scope must match the shelter's event. */
+    join: (
+      shelterId: string,
+      params?: EventScopeParams & LegacySignalOption,
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ id: string }> => {
+      const { signal, ...scope } = params ?? {};
+      return post(
+        buildUrl(this.baseUrl, `/shelters/${encodeURIComponent(shelterId)}/join`, scope),
+        this.auth,
+        {},
+        opts?.signal ?? signal,
+      );
+    },
 
-    /** Invite a member to a shelter the acting member owns. PLA-1260. */
-    invite: (shelterId: string, inviteeUserId: string, opts?: { signal?: AbortSignal }): Promise<{ id: string }> =>
-      post(
+    /** Invite a member to a shelter the acting member owns. PLA-1260. A scope must match the shelter's event. */
+    invite: (
+      shelterId: string,
+      inviteeUserId: string,
+      params?: EventScopeParams & LegacySignalOption,
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ id: string }> => {
+      const { signal, ...scope } = params ?? {};
+      return post(
         buildUrl(this.baseUrl, `/shelters/${encodeURIComponent(shelterId)}/invites`),
         this.auth,
-        { inviteeUserId },
-        opts?.signal,
-      ),
+        { inviteeUserId, ...scope },
+        opts?.signal ?? signal,
+      );
+    },
 
     /** Leave a shelter (deletes the acting member's own assignment). PLA-1260. */
-    leave: (assignmentId: string, opts?: { signal?: AbortSignal }): Promise<{ id: string; deleted: boolean }> =>
-      sendV1(
+    leave: (
+      assignmentId: string,
+      params?: EventScopeParams & LegacySignalOption,
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ id: string; deleted: boolean }> => {
+      const { signal, ...scope } = params ?? {};
+      return sendV1(
         "DELETE",
-        buildUrl(this.baseUrl, `/shelter-assignments/${encodeURIComponent(assignmentId)}`),
+        buildUrl(this.baseUrl, `/shelter-assignments/${encodeURIComponent(assignmentId)}`, scope),
         this.auth,
         undefined,
-        opts?.signal,
-      ),
+        opts?.signal ?? signal,
+      );
+    },
 
     /** Accept or decline a shelter invitation. PLA-1260. */
     respond: (
       assignmentId: string,
       accept: boolean,
+      params?: EventScopeParams & LegacySignalOption,
       opts?: { signal?: AbortSignal },
-    ): Promise<{ id: string; status: string }> =>
-      sendV1(
+    ): Promise<{ id: string; status: string }> => {
+      const { signal, ...scope } = params ?? {};
+      return sendV1(
         "PUT",
         buildUrl(this.baseUrl, `/shelter-assignments/${encodeURIComponent(assignmentId)}/response`),
         this.auth,
-        { accept },
-        opts?.signal,
-      ),
+        { accept, ...scope },
+        opts?.signal ?? signal,
+      );
+    },
   };
 
   readonly bikes = {
@@ -1871,9 +1941,11 @@ export class PlayaOSClient {
    * Admin/super_admin only; there is no member-facing SAP surface. Year is
    * the selected year when supplied, otherwise the org's active camp year.
    */
+  /** SAP reads and writes take an ADR-132 scope; without one, the configured active camp year. */
   readonly sap = {
+    /** With an event scope, the event's participants instead of the year's roster. */
     roster: (
-      params?: { year?: number },
+      params?: EventScopeParams,
       opts?: { signal?: AbortSignal },
     ): Promise<
       Array<{
@@ -1886,8 +1958,13 @@ export class PlayaOSClient {
       }>
     > => request(buildUrl(this.baseUrl, "/sap/roster", params), this.auth, opts?.signal),
     allocation: {
-      get: (opts?: { year?: number; signal?: AbortSignal }): Promise<SapAllocation> =>
-        request(buildUrl(this.baseUrl, "/sap/allocation", { year: opts?.year }), this.auth, opts?.signal),
+      get: (
+        params?: EventScopeParams & LegacySignalOption,
+        opts?: { signal?: AbortSignal },
+      ): Promise<SapAllocation> => {
+        const { signal, ...scope } = params ?? {};
+        return request(buildUrl(this.baseUrl, "/sap/allocation", scope), this.auth, opts?.signal ?? signal);
+      },
 
       update: (payload: UpdateSapAllocationInput, opts?: { signal?: AbortSignal }): Promise<SapAllocation> =>
         sendV1("PUT", buildUrl(this.baseUrl, "/sap/allocation"), this.auth, payload, opts?.signal),
@@ -1896,7 +1973,7 @@ export class PlayaOSClient {
     dayAllocations: {
       update: (
         id: string,
-        payload: { slotsAvailable: number; notes?: string | null },
+        payload: { slotsAvailable: number; notes?: string | null } & EventScopeParams,
         opts?: { signal?: AbortSignal },
       ): Promise<{ ok: true }> =>
         sendV1(
@@ -1906,25 +1983,42 @@ export class PlayaOSClient {
           payload,
           opts?.signal,
         ),
-      remove: (id: string, opts?: { signal?: AbortSignal }): Promise<{ ok: true }> =>
-        sendV1(
+      /** A scope, when sent, must match the row's own event or year. */
+      remove: (
+        id: string,
+        params?: EventScopeParams & LegacySignalOption,
+        opts?: { signal?: AbortSignal },
+      ): Promise<{ ok: true }> => {
+        const { signal, ...scope } = params ?? {};
+        return sendV1(
           "DELETE",
-          buildUrl(this.baseUrl, `/sap/day-allocations/${encodeURIComponent(id)}`),
+          buildUrl(this.baseUrl, `/sap/day-allocations/${encodeURIComponent(id)}`, scope),
           this.auth,
           {},
-          opts?.signal,
-        ),
-      list: (opts?: { year?: number; signal?: AbortSignal }): Promise<{ items: SapDayAllocation[] }> =>
-        request(buildUrl(this.baseUrl, "/sap/day-allocations", { year: opts?.year }), this.auth, opts?.signal),
+          opts?.signal ?? signal,
+        );
+      },
+      list: (
+        params?: EventScopeParams & LegacySignalOption,
+        opts?: { signal?: AbortSignal },
+      ): Promise<{ items: SapDayAllocation[] }> => {
+        const { signal, ...scope } = params ?? {};
+        return request(buildUrl(this.baseUrl, "/sap/day-allocations", scope), this.auth, opts?.signal ?? signal);
+      },
 
-      /** Upserts by (active year, accessDate); 409 on a cross-org date collision. */
+      /** Upserts by (scope, accessDate); 409 on a date collision or an ambiguous year. */
       upsert: (payload: UpsertSapDayAllocationInput, opts?: { signal?: AbortSignal }): Promise<SapDayAllocation> =>
         sendV1("PUT", buildUrl(this.baseUrl, "/sap/day-allocations"), this.auth, payload, opts?.signal),
     },
 
     assignments: {
-      list: (opts?: { year?: number; signal?: AbortSignal }): Promise<{ items: SapAssignment[] }> =>
-        request(buildUrl(this.baseUrl, "/sap/assignments", { year: opts?.year }), this.auth, opts?.signal),
+      list: (
+        params?: EventScopeParams & LegacySignalOption,
+        opts?: { signal?: AbortSignal },
+      ): Promise<{ items: SapAssignment[] }> => {
+        const { signal, ...scope } = params ?? {};
+        return request(buildUrl(this.baseUrl, "/sap/assignments", scope), this.auth, opts?.signal ?? signal);
+      },
 
       create: (payload: CreateSapAssignmentInput, opts?: { signal?: AbortSignal }): Promise<SapAssignment> =>
         post(buildUrl(this.baseUrl, "/sap/assignments"), this.auth, payload, opts?.signal),
@@ -1932,8 +2026,20 @@ export class PlayaOSClient {
       update: (payload: UpdateSapAssignmentInput, opts?: { signal?: AbortSignal }): Promise<SapAssignment> =>
         sendV1("PATCH", buildUrl(this.baseUrl, "/sap/assignments"), this.auth, payload, opts?.signal),
 
-      remove: (assignmentId: string, opts?: { signal?: AbortSignal }): Promise<{ ok: true }> =>
-        sendV1("DELETE", buildUrl(this.baseUrl, "/sap/assignments"), this.auth, { assignmentId }, opts?.signal),
+      remove: (
+        assignmentId: string,
+        params?: EventScopeParams & LegacySignalOption,
+        opts?: { signal?: AbortSignal },
+      ): Promise<{ ok: true }> => {
+        const { signal, ...scope } = params ?? {};
+        return sendV1(
+          "DELETE",
+          buildUrl(this.baseUrl, "/sap/assignments"),
+          this.auth,
+          { assignmentId, ...scope },
+          opts?.signal ?? signal,
+        );
+      },
     },
   };
 

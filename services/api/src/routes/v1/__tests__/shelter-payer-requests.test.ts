@@ -4,6 +4,17 @@ const validateApiKeyMock = vi.fn();
 const updateMock = vi.fn();
 const listMock = vi.fn();
 const resolveMock = vi.fn();
+const resolveEventScopeMock = vi.fn();
+const activeYearMock = vi.fn();
+vi.mock("@playa-os/portal-data/org/event-scope", () => ({
+  resolveEventScope: resolveEventScopeMock,
+  MIN_EVENT_SCOPE_YEAR: 2000,
+  MAX_EVENT_SCOPE_YEAR: 2100,
+}));
+// No-scope requests read the configured active camp year, never the clock (ADR-132).
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: activeYearMock }));
+const EVENT_ID = "abababab-abab-4bab-8bab-abababababab";
+const event = { id: EVENT_ID, name: "Burn 2027", slug: "burn-2027", startDate: "2027-08-29", endDate: null };
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
@@ -41,6 +52,9 @@ const ORG_KEY_ONLY = { Authorization: "Bearer pk_live_test" };
 beforeEach(() => {
   vi.clearAllMocks();
   asAdmin();
+  resolveEventScopeMock.mockReset();
+  resolveEventScopeMock.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
+  activeYearMock.mockResolvedValue({ year: 2026 });
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
@@ -106,5 +120,65 @@ describe("payer request endpoints", () => {
         })
       ).status,
     ).toBe(409);
+  });
+});
+
+describe("payer request event scope (ADR-132)", () => {
+  const id = "99999999-9999-4999-8999-999999999999";
+  const headers = { ...ORG_KEY_ONLY, ...MEMBER_HEADER, "Content-Type": "application/json" };
+  it("creates an event payer request from an explicit eventId", async () => {
+    asMember();
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    updateMock.mockResolvedValue({ ok: true, value: { existingShelterId: null } });
+    const response = await onboardingRouter.request("/shelters/payer-requests", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ payerUserId: id, eventId: EVENT_ID }),
+    });
+    expect(response.status).toBe(200);
+    expect(updateMock).toHaveBeenCalledWith({
+      orgId: ORG,
+      userId: SELF_PROFILE_ID,
+      payerUserId: id,
+      year: 2027,
+      eventId: EVENT_ID,
+    });
+  });
+  it("lists an unambiguous year's event requests", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    listMock.mockResolvedValue([]);
+    expect((await onboardingRouter.request("/shelters/payer-requests?year=2027", { headers })).status).toBe(200);
+    expect(listMock).toHaveBeenCalledWith({ orgId: ORG, userId: SELF_PROFILE_ID, eventId: EVENT_ID });
+  });
+  it("lists an undated event's requests from eventId alone, without asking for a year", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: { ...event, startDate: null } });
+    listMock.mockResolvedValue([]);
+    const res = await onboardingRouter.request(`/shelters/payer-requests?eventId=${EVENT_ID}`, { headers });
+    expect(res.status).toBe(200);
+    expect(listMock).toHaveBeenCalledWith({ orgId: ORG, userId: SELF_PROFILE_ID, eventId: EVENT_ID });
+  });
+  it("returns 409 EVENT_REQUIRED for an ambiguous year", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event_required", year: 2027, candidates: [event] });
+    const res = await onboardingRouter.request("/shelters/payer-requests?year=2027", { headers });
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe("EVENT_REQUIRED");
+    expect(listMock).not.toHaveBeenCalled();
+  });
+  it("returns 404 for a foreign event on resolution", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event_not_found", eventId: EVENT_ID });
+    const res = await onboardingRouter.request("/shelters/payer-requests/resolve", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ shelterId: id, eventId: EVENT_ID, decisions: [{ assignmentId: id, approved: true }] }),
+    });
+    expect(res.status).toBe(404);
+    expect(resolveMock).not.toHaveBeenCalled();
+  });
+  it("returns an empty list without a scope when no camp year is configured", async () => {
+    activeYearMock.mockResolvedValue(null);
+    const res = await onboardingRouter.request("/shelters/payer-requests", { headers });
+    expect(res.status).toBe(200);
+    expect((await res.json()).data).toEqual([]);
+    expect(listMock).not.toHaveBeenCalled();
   });
 });

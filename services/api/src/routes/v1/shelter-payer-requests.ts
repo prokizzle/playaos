@@ -1,4 +1,5 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
+import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import {
   listPendingPayerRequests,
   requestPayerShelter,
@@ -6,9 +7,18 @@ import {
 } from "@playa-os/portal-data/shelters/payer-requests";
 
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors";
+import {
+  eventRequiredOrConflict409,
+  eventScopeBody,
+  eventScopeQuery,
+  rejectInvalidScopeParams,
+  resolveOptionalEventIdentity,
+  resolveYearedEventScope,
+} from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireMember } from "../../middleware/member-auth";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
+import { requireShelterInAnnualScope } from "./shared/annual-shelter-scope";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
 const error = z.object({ error: z.string(), code: z.string() });
@@ -16,8 +26,11 @@ const errors = {
   400: { content: { "application/json": { schema: error } }, description: "Invalid input or camp year" },
   401: { content: { "application/json": { schema: error } }, description: "Member token required" },
   403: { content: { "application/json": { schema: error } }, description: "Forbidden" },
-  404: { content: { "application/json": { schema: error } }, description: "Not found" },
-  409: { content: { "application/json": { schema: error } }, description: "Shelter at capacity" },
+  404: {
+    content: { "application/json": { schema: error } },
+    description: "Event, member, shelter or request not found",
+  },
+  409: eventRequiredOrConflict409(error, "Shelter at capacity"),
   429: rateLimit429(error),
 };
 const requestRoute = createRoute({
@@ -25,13 +38,15 @@ const requestRoute = createRoute({
   path: "/shelters/payer-requests",
   tags: ["Shelters"],
   summary: "Request a shelter from another member before they register it",
+  description:
+    "Scope with `eventId` or `year` (ADR-132); with neither, the active camp year. An event request needs the acting member to be a confirmed, attending participant of the published event.",
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     body: {
       required: true,
       content: {
         "application/json": {
-          schema: z.object({ payerUserId: z.string().uuid(), year: z.number().int().optional() }).strict(),
+          schema: z.object({ payerUserId: z.string().uuid(), ...eventScopeBody }).strict(),
         },
       },
     },
@@ -49,8 +64,10 @@ const listRoute = createRoute({
   path: "/shelters/payer-requests",
   tags: ["Shelters"],
   summary: "List the acting payer's pending shelter requests",
+  description:
+    "Scope with `eventId` or `year` (ADR-132); with neither, the active camp year, or an empty list when none is configured.",
   security: [{ apiKey: [], memberToken: [] }],
-  request: { query: z.object({ year: z.coerce.number().int().optional() }) },
+  request: { query: z.object(eventScopeQuery) },
   responses: {
     200: {
       content: {
@@ -70,6 +87,8 @@ const resolveRoute = createRoute({
   path: "/shelters/payer-requests/resolve",
   tags: ["Shelters"],
   summary: "Resolve payer requests into the acting owner's shelter",
+  description:
+    "The shelter decides the scope: an event shelter resolves that event's requests. A sent `eventId` (or a year that resolves to an event) must match the shelter.",
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     body: {
@@ -78,6 +97,7 @@ const resolveRoute = createRoute({
         "application/json": {
           schema: z
             .object({
+              ...eventScopeBody,
               shelterId: z.string().uuid(),
               decisions: z
                 .array(z.object({ assignmentId: z.string().uuid(), approved: z.boolean() }).strict())
@@ -105,25 +125,56 @@ function fail(result: { code: string; error: string }): never {
 }
 export const shelterPayerRequestsRouter = new OpenAPIHono();
 shelterPayerRequestsRouter.use("*", ...withApiKeyAndMember());
-shelterPayerRequestsRouter.openapi(requestRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "members:write");
-  const member = requireMember(c);
-  const result = await requestPayerShelter({ ...c.req.valid("json"), orgId, userId: member.profileId });
-  if (!result.ok) fail(result);
-  return c.json(result.value, 200);
-});
-shelterPayerRequestsRouter.openapi(listRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "members:read");
-  const member = requireMember(c);
-  return c.json(
-    { data: await listPendingPayerRequests({ ...c.req.valid("query"), orgId, userId: member.profileId }) },
-    200,
-  );
-});
-shelterPayerRequestsRouter.openapi(resolveRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "members:write");
-  const member = requireMember(c);
-  const result = await resolvePayerRequests({ ...c.req.valid("json"), orgId, userId: member.profileId });
-  if (!result.ok) fail(result);
-  return c.json(result.value, 200);
-});
+/** Neither param: the active camp year, resolved like a year-only call. */
+async function payerScope(orgId: string, params: { year?: number; eventId?: string }) {
+  const scope = await resolveYearedEventScope(orgId, params);
+  return scope.kind === "event" ? { year: scope.year, eventId: scope.event.id } : { year: scope.year };
+}
+shelterPayerRequestsRouter.openapi(
+  requestRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:write");
+    const member = requireMember(c);
+    const { payerUserId, year, eventId } = c.req.valid("json");
+    const scope = await payerScope(orgId, { year, eventId });
+    const result = await requestPayerShelter({ payerUserId, ...scope, orgId, userId: member.profileId });
+    if (!result.ok) fail(result);
+    return c.json(result.value, 200);
+  },
+  rejectInvalidScopeParams,
+);
+shelterPayerRequestsRouter.openapi(
+  listRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:read");
+    const member = requireMember(c);
+    const params = c.req.valid("query");
+    let year = params.year;
+    if (year === undefined && !params.eventId) {
+      // No scope and no active camp year has always meant nothing pending. Otherwise resolve the
+      // active year once here and pass it on, so the scope resolver does not read it again.
+      const active = await getActiveYear(orgId);
+      if (!active) return c.json({ data: [] }, 200);
+      year = active.year;
+    }
+    // The event path filters on the event alone, so an undated event needs no year label.
+    const scope = await resolveOptionalEventIdentity(orgId, { year, eventId: params.eventId });
+    return c.json({ data: await listPendingPayerRequests({ ...scope, orgId, userId: member.profileId }) }, 200);
+  },
+  rejectInvalidScopeParams,
+);
+shelterPayerRequestsRouter.openapi(
+  resolveRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:write");
+    const member = requireMember(c);
+    const { year, eventId: requestedEventId, ...body } = c.req.valid("json");
+    const scope = await resolveOptionalEventIdentity(orgId, { year, eventId: requestedEventId });
+    // An annual year must name the shelter's own year; with no scope the shelter decides it.
+    await requireShelterInAnnualScope(orgId, body.shelterId, scope);
+    const result = await resolvePayerRequests({ ...body, eventId: scope.eventId, orgId, userId: member.profileId });
+    if (!result.ok) fail(result);
+    return c.json(result.value, 200);
+  },
+  rejectInvalidScopeParams,
+);

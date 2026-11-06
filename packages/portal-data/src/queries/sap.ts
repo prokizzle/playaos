@@ -1,9 +1,17 @@
 import type { Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import { memberCampYears, profiles, sapAllocations, sapAssignments, sapDayAllocations } from "@playa-os/db/schema";
+import {
+  campParticipationDetails,
+  eventParticipations,
+  memberCampYears,
+  profiles,
+  sapAllocations,
+  sapAssignments,
+  sapDayAllocations,
+} from "@playa-os/db/schema";
 import { isUniqueViolation } from "@playa-os/portal-infra/db/errors";
 import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, type SQL, sql } from "drizzle-orm";
 
 import { getActiveYear } from "./active-year";
 
@@ -14,7 +22,57 @@ import { getActiveYear } from "./active-year";
  * (V3: server derives year from the org's active camp year; legacy allocation
  * rows remain unique within the organization) so the v1 route stays a thin adapter
  * over org-scoped Drizzle (ADR-054, PLA-903).
+ *
+ * Event scope (ADR-132): every list and write takes a `SapScope`. With `eventId`
+ * it reads and writes that event's rows (`event_id = eventId`, year left null on
+ * insert) and `year` only labels the response; without it, the annual
+ * `event_id IS NULL` rows for `year`. The caller resolves the scope first, so an
+ * event is never inferred from a year here.
  */
+
+/** Resolved SAP scope. A bare number is the legacy year-only form. */
+export interface SapScope {
+  year?: number;
+  eventId?: string;
+}
+
+interface ResolvedSapScope {
+  year: number;
+  eventId?: string;
+}
+
+async function resolveSapScope(orgId: string, scope: number | SapScope | undefined): Promise<ResolvedSapScope> {
+  const input = typeof scope === "number" ? { year: scope } : (scope ?? {});
+  if (input.eventId) {
+    if (input.year === undefined) throw new ValidationError("A year label is required with eventId");
+    return { year: input.year, eventId: input.eventId };
+  }
+  return { year: input.year ?? (await requireActiveSapYear(orgId)) };
+}
+
+type ScopedTable = typeof sapAllocations | typeof sapAssignments | typeof sapDayAllocations;
+
+/** The event's rows, or the annual (`event_id IS NULL`) rows for the year. */
+function inScope(table: ScopedTable, scope: ResolvedSapScope): SQL {
+  return scope.eventId
+    ? eq(table.eventId, scope.eventId)
+    : (and(isNull(table.eventId), eq(table.year, scope.year)) as SQL);
+}
+
+/**
+ * An id-keyed row: the event's when `eventId` is sent, else an annual row — of `year` when one was
+ * requested, so a year-scoped annual request cannot reach another year's row by id.
+ */
+function rowScope(table: ScopedTable, scope: SapScope = {}): SQL {
+  if (scope.eventId) return eq(table.eventId, scope.eventId);
+  if (scope.year === undefined) return isNull(table.eventId);
+  return and(isNull(table.eventId), eq(table.year, scope.year)) as SQL;
+}
+
+/** Event rows store no year (they may predate or straddle one); annual rows keep theirs. */
+function scopeColumns(scope: ResolvedSapScope): { year: number | null; eventId: string | null } {
+  return scope.eventId ? { year: null, eventId: scope.eventId } : { year: scope.year, eventId: null };
+}
 
 export async function requireActiveSapYear(orgId: string): Promise<number> {
   const active = await getActiveYear(orgId);
@@ -22,9 +80,17 @@ export async function requireActiveSapYear(orgId: string): Promise<number> {
   return active.year;
 }
 
-function requireLegacyYear(year: number | null): number {
-  if (year === null) throw new Error("Legacy SAP record is missing its year");
-  return year;
+function requireLegacyYear(year: number | null, label?: number): number {
+  const value = year ?? label ?? null;
+  if (value === null) throw new Error("Legacy SAP record is missing its year");
+  return value;
+}
+
+/** An event day locks on its event whatever its stored year; an annual day on its year. */
+type SapDayLockScope = { eventId: string } | { year: number };
+
+function dayLockScope(scope: ResolvedSapScope): SapDayLockScope {
+  return scope.eventId ? { eventId: scope.eventId } : { year: scope.year };
 }
 
 /**
@@ -38,8 +104,12 @@ function requireLegacyYear(year: number | null): number {
  * can contend on before either writes. The advisory lock is held until the
  * transaction ends.
  */
-async function lockSapDayKey(tx: Tx, orgId: string, year: number, accessDate: string): Promise<void> {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`sap_day:${orgId}:${year}:${accessDate}`}))`);
+async function lockSapDayKey(tx: Tx, orgId: string, scope: SapDayLockScope, accessDate: string): Promise<void> {
+  const key =
+    "eventId" in scope
+      ? `sap_day:${orgId}:event:${scope.eventId}:${accessDate}`
+      : `sap_day:${orgId}:${scope.year}:${accessDate}`;
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${key}))`);
 }
 
 /**
@@ -60,8 +130,8 @@ async function lockSapDayKey(tx: Tx, orgId: string, year: number, accessDate: st
  * Different organizations can allocate the same date independently, so the
  * row read and advisory lock both include the organization.
  */
-async function assertSapDayCapacity(tx: Tx, orgId: string, year: number, accessDate: string): Promise<void> {
-  await lockSapDayKey(tx, orgId, year, accessDate);
+async function assertSapDayCapacity(tx: Tx, orgId: string, scope: ResolvedSapScope, accessDate: string): Promise<void> {
+  await lockSapDayKey(tx, orgId, dayLockScope(scope), accessDate);
 
   const [day] = await tx
     .select({
@@ -71,9 +141,8 @@ async function assertSapDayCapacity(tx: Tx, orgId: string, year: number, accessD
     .from(sapDayAllocations)
     .where(
       and(
-        isNull(sapDayAllocations.eventId),
+        inScope(sapDayAllocations, scope),
         eq(sapDayAllocations.orgId, orgId),
-        eq(sapDayAllocations.year, year),
         eq(sapDayAllocations.accessDate, accessDate),
       ),
     )
@@ -84,12 +153,7 @@ async function assertSapDayCapacity(tx: Tx, orgId: string, year: number, accessD
     .select({ assigned: sql<number>`count(*)::int` })
     .from(sapAssignments)
     .where(
-      and(
-        isNull(sapAssignments.eventId),
-        eq(sapAssignments.orgId, orgId),
-        eq(sapAssignments.year, year),
-        eq(sapAssignments.arrivalDate, accessDate),
-      ),
+      and(inScope(sapAssignments, scope), eq(sapAssignments.orgId, orgId), eq(sapAssignments.arrivalDate, accessDate)),
     );
   if ((assigned ?? 0) >= day.slotsAvailable) {
     throw new ConflictError(`No SAP slots remaining for ${accessDate}`);
@@ -98,35 +162,38 @@ async function assertSapDayCapacity(tx: Tx, orgId: string, year: number, accessD
 
 export interface SapAllocationSummary {
   year: number;
+  /** The event the summary is for; null on the annual path. */
+  eventId: string | null;
   totalAllocated: number;
   notes: string | null;
   totalAssigned: number;
 }
 
-/** Current-active-year allocation + derived totals for the org. */
-export async function getSapAllocation(orgId: string, selectedYear?: number): Promise<SapAllocationSummary> {
-  const year = selectedYear ?? (await requireActiveSapYear(orgId));
+/** Allocation + derived totals for the scope (default: the active camp year's annual rows). */
+export async function getSapAllocation(orgId: string, selected?: number | SapScope): Promise<SapAllocationSummary> {
+  const scope = await resolveSapScope(orgId, selected);
+  const { year } = scope;
 
   const allocation = await dbAdmin.query.sapAllocations.findFirst({
-    where: and(isNull(sapAllocations.eventId), eq(sapAllocations.year, year), eq(sapAllocations.orgId, orgId)),
+    where: and(inScope(sapAllocations, scope), eq(sapAllocations.orgId, orgId)),
     columns: { totalAllocated: true, notes: true },
   });
 
   const [{ assigned }] = await dbAdmin
     .select({ assigned: sql<number>`count(*)::int` })
     .from(sapAssignments)
-    .where(and(isNull(sapAssignments.eventId), eq(sapAssignments.orgId, orgId), eq(sapAssignments.year, year)));
+    .where(and(inScope(sapAssignments, scope), eq(sapAssignments.orgId, orgId)));
 
   return {
     year,
+    eventId: scope.eventId ?? null,
     totalAllocated: allocation?.totalAllocated ?? 0,
     notes: allocation?.notes ?? null,
     totalAssigned: assigned ?? 0,
   };
 }
 
-export interface UpdateSapAllocationInput {
-  year?: number;
+export interface UpdateSapAllocationInput extends SapScope {
   totalAllocated: number;
   notes?: string | null;
 }
@@ -143,10 +210,11 @@ export async function updateSapAllocation(
   orgId: string,
   input: UpdateSapAllocationInput,
 ): Promise<SapAllocationSummary> {
-  const year = input.year ?? (await requireActiveSapYear(orgId));
+  const scope = await resolveSapScope(orgId, { year: input.year, eventId: input.eventId });
+  const { year } = scope;
 
   const existing = await dbAdmin.query.sapAllocations.findFirst({
-    where: and(isNull(sapAllocations.eventId), eq(sapAllocations.orgId, orgId), eq(sapAllocations.year, year)),
+    where: and(inScope(sapAllocations, scope), eq(sapAllocations.orgId, orgId)),
     columns: { totalAllocated: true, notes: true },
   });
 
@@ -155,10 +223,10 @@ export async function updateSapAllocation(
       await dbAdmin
         .update(sapAllocations)
         .set({ totalAllocated: input.totalAllocated, notes: input.notes || null })
-        .where(and(isNull(sapAllocations.eventId), eq(sapAllocations.year, year), eq(sapAllocations.orgId, orgId)));
+        .where(and(inScope(sapAllocations, scope), eq(sapAllocations.orgId, orgId)));
     } else {
       await dbAdmin.insert(sapAllocations).values({
-        year,
+        ...scopeColumns(scope),
         totalAllocated: input.totalAllocated,
         notes: input.notes || null,
         orgId,
@@ -172,10 +240,11 @@ export async function updateSapAllocation(
   const [{ assigned }] = await dbAdmin
     .select({ assigned: sql<number>`count(*)::int` })
     .from(sapAssignments)
-    .where(and(isNull(sapAssignments.eventId), eq(sapAssignments.orgId, orgId), eq(sapAssignments.year, year)));
+    .where(and(inScope(sapAssignments, scope), eq(sapAssignments.orgId, orgId)));
 
   return {
     year,
+    eventId: scope.eventId ?? null,
     totalAllocated: input.totalAllocated,
     // Match the `|| null` coercion used in the write above — an empty string is
     // stored as null, so the returned summary must report null too, or a GET
@@ -188,29 +257,33 @@ export async function updateSapAllocation(
 export interface SapDayAllocationRow {
   id: string;
   year: number;
+  eventId: string | null;
   accessDate: string;
   slotsAvailable: number;
   notes: string | null;
 }
 
-/** Day allocations for the org's active year. */
-export async function listSapDayAllocations(orgId: string, selectedYear?: number): Promise<SapDayAllocationRow[]> {
-  const year = selectedYear ?? (await requireActiveSapYear(orgId));
+/** Day allocations for the scope (default: the active camp year's annual rows). */
+export async function listSapDayAllocations(
+  orgId: string,
+  selected?: number | SapScope,
+): Promise<SapDayAllocationRow[]> {
+  const scope = await resolveSapScope(orgId, selected);
   const rows = await dbAdmin.query.sapDayAllocations.findMany({
-    where: and(isNull(sapDayAllocations.eventId), eq(sapDayAllocations.orgId, orgId), eq(sapDayAllocations.year, year)),
+    where: and(inScope(sapDayAllocations, scope), eq(sapDayAllocations.orgId, orgId)),
     orderBy: (table, { asc }) => [asc(table.accessDate)],
   });
   return rows.map((row) => ({
     id: row.id,
-    year: requireLegacyYear(row.year),
+    year: requireLegacyYear(row.year, scope.year),
+    eventId: row.eventId ?? null,
     accessDate: row.accessDate,
     slotsAvailable: row.slotsAvailable,
     notes: row.notes ?? null,
   }));
 }
 
-export interface UpsertSapDayAllocationInput {
-  year?: number;
+export interface UpsertSapDayAllocationInput extends SapScope {
   accessDate: string;
   slotsAvailable: number;
   notes?: string | null;
@@ -228,22 +301,22 @@ export async function upsertSapDayAllocation(
   input: UpsertSapDayAllocationInput,
   expectedId?: string,
 ): Promise<SapDayAllocationRow> {
-  const year = input.year ?? (await requireActiveSapYear(orgId));
+  const scope = await resolveSapScope(orgId, { year: input.year, eventId: input.eventId });
+  const { year } = scope;
 
   return dbAdmin.transaction(async (tx) => {
     // Serialize with assignment creation on a not-yet-created day row, then lock
     // the row through the count + update below so a concurrent assignment insert
     // cannot slip in between them (PLA-1233) — `createSapAssignment` takes the
     // same advisory key and row lock before it inserts.
-    await lockSapDayKey(tx, orgId, year, input.accessDate);
+    await lockSapDayKey(tx, orgId, dayLockScope(scope), input.accessDate);
     const [existing] = await tx
       .select({ id: sapDayAllocations.id })
       .from(sapDayAllocations)
       .where(
         and(
-          isNull(sapDayAllocations.eventId),
+          inScope(sapDayAllocations, scope),
           eq(sapDayAllocations.orgId, orgId),
-          eq(sapDayAllocations.year, year),
           eq(sapDayAllocations.accessDate, input.accessDate),
         ),
       )
@@ -260,9 +333,8 @@ export async function upsertSapDayAllocation(
       .from(sapAssignments)
       .where(
         and(
-          isNull(sapAssignments.eventId),
+          inScope(sapAssignments, scope),
           eq(sapAssignments.orgId, orgId),
-          eq(sapAssignments.year, year),
           eq(sapAssignments.arrivalDate, input.accessDate),
         ),
       );
@@ -276,7 +348,7 @@ export async function upsertSapDayAllocation(
         .set({ slotsAvailable: input.slotsAvailable, notes: input.notes || null })
         .where(
           and(
-            isNull(sapDayAllocations.eventId),
+            rowScope(sapDayAllocations, { eventId: scope.eventId }),
             eq(sapDayAllocations.id, existing.id),
             eq(sapDayAllocations.orgId, orgId),
           ),
@@ -285,6 +357,7 @@ export async function upsertSapDayAllocation(
       return {
         id: existing.id,
         year,
+        eventId: scope.eventId ?? null,
         accessDate: input.accessDate,
         slotsAvailable: input.slotsAvailable,
         notes: input.notes || null,
@@ -297,7 +370,7 @@ export async function upsertSapDayAllocation(
       [row] = await tx
         .insert(sapDayAllocations)
         .values({
-          year,
+          ...scopeColumns(scope),
           accessDate: input.accessDate,
           slotsAvailable: input.slotsAvailable,
           notes: input.notes || null,
@@ -313,6 +386,7 @@ export async function upsertSapDayAllocation(
     return {
       id: row.id,
       year,
+      eventId: scope.eventId ?? null,
       accessDate: input.accessDate,
       slotsAvailable: input.slotsAvailable,
       notes: input.notes || null,
@@ -324,6 +398,7 @@ export interface SapAssignmentRow {
   id: string;
   userId: string;
   year: number;
+  eventId: string | null;
   sapNumber: string | null;
   vehicleDescription: string | null;
   licensePlate: string | null;
@@ -331,20 +406,25 @@ export interface SapAssignmentRow {
   notes: string | null;
 }
 
-function toAssignmentRow(row: {
-  id: string;
-  userId: string;
-  year: number | null;
-  sapNumber: string | null;
-  vehicleDescription: string | null;
-  licensePlate: string | null;
-  arrivalDate: string | null;
-  notes: string | null;
-}): SapAssignmentRow {
+function toAssignmentRow(
+  row: {
+    id: string;
+    userId: string;
+    year: number | null;
+    eventId?: string | null;
+    sapNumber: string | null;
+    vehicleDescription: string | null;
+    licensePlate: string | null;
+    arrivalDate: string | null;
+    notes: string | null;
+  },
+  yearLabel?: number,
+): SapAssignmentRow {
   return {
     id: row.id,
     userId: row.userId,
-    year: requireLegacyYear(row.year),
+    year: requireLegacyYear(row.year, yearLabel),
+    eventId: row.eventId ?? null,
     sapNumber: row.sapNumber ?? null,
     vehicleDescription: row.vehicleDescription ?? null,
     licensePlate: row.licensePlate ?? null,
@@ -353,17 +433,16 @@ function toAssignmentRow(row: {
   };
 }
 
-/** SAP assignments for the org's active year. */
-export async function listSapAssignments(orgId: string, selectedYear?: number): Promise<SapAssignmentRow[]> {
-  const year = selectedYear ?? (await requireActiveSapYear(orgId));
+/** SAP assignments for the scope (default: the active camp year's annual rows). */
+export async function listSapAssignments(orgId: string, selected?: number | SapScope): Promise<SapAssignmentRow[]> {
+  const scope = await resolveSapScope(orgId, selected);
   const rows = await dbAdmin.query.sapAssignments.findMany({
-    where: and(isNull(sapAssignments.eventId), eq(sapAssignments.orgId, orgId), eq(sapAssignments.year, year)),
+    where: and(inScope(sapAssignments, scope), eq(sapAssignments.orgId, orgId)),
   });
-  return rows.map(toAssignmentRow);
+  return rows.map((row) => toAssignmentRow(row, scope.year));
 }
 
-export interface CreateSapAssignmentInput {
-  year?: number;
+export interface CreateSapAssignmentInput extends SapScope {
   userId: string;
   sapNumber?: string | null;
   vehicleDescription?: string | null;
@@ -372,15 +451,29 @@ export interface CreateSapAssignmentInput {
   notes?: string | null;
 }
 
-/** Create a SAP assignment for the org's active year. `userId` must be a member of the org. */
+/**
+ * Create a SAP assignment in the scope. `userId` must be a member of the org and, for an event,
+ * a participant in it (the row's participant foreign key requires one).
+ */
 export async function createSapAssignment(orgId: string, input: CreateSapAssignmentInput): Promise<SapAssignmentRow> {
-  const year = input.year ?? (await requireActiveSapYear(orgId));
+  const scope = await resolveSapScope(orgId, { year: input.year, eventId: input.eventId });
 
   const member = await dbAdmin.query.profiles.findFirst({
     where: and(eq(profiles.id, input.userId), eq(profiles.orgId, orgId)),
     columns: { id: true },
   });
   if (!member) throw new NotFoundError("Member");
+  if (scope.eventId) {
+    const participation = await dbAdmin.query.eventParticipations.findFirst({
+      where: and(
+        eq(eventParticipations.orgId, orgId),
+        eq(eventParticipations.eventId, scope.eventId),
+        eq(eventParticipations.profileId, input.userId),
+      ),
+      columns: { id: true },
+    });
+    if (!participation) throw new NotFoundError("Event participant");
+  }
 
   return dbAdmin.transaction(async (tx) => {
     // Serialize against a concurrent slot reduction for the same access day and
@@ -388,7 +481,7 @@ export async function createSapAssignment(orgId: string, input: CreateSapAssignm
     // this lock across its count + update, so it either sees this insert or runs
     // entirely before it, and the lock makes this count authoritative.
     if (input.arrivalDate) {
-      await assertSapDayCapacity(tx, orgId, year, input.arrivalDate);
+      await assertSapDayCapacity(tx, orgId, scope, input.arrivalDate);
     }
 
     let row: typeof sapAssignments.$inferSelect | undefined;
@@ -397,7 +490,7 @@ export async function createSapAssignment(orgId: string, input: CreateSapAssignm
         .insert(sapAssignments)
         .values({
           userId: input.userId,
-          year,
+          ...scopeColumns(scope),
           sapNumber: input.sapNumber || null,
           vehicleDescription: input.vehicleDescription || null,
           licensePlate: input.licensePlate || null,
@@ -415,11 +508,15 @@ export async function createSapAssignment(orgId: string, input: CreateSapAssignm
       throw err;
     }
     if (!row) throw new Error("createSapAssignment: insert returned no row");
-    return toAssignmentRow(row);
+    return toAssignmentRow(row, scope.year);
   });
 }
 
 export interface UpdateSapAssignmentInput {
+  /** Reach an event's assignment; without it only annual rows match. */
+  eventId?: string;
+  /** Labels an event row's `year` in the response; on the annual path only that year's row matches. */
+  year?: number;
   sapNumber?: string | null;
   vehicleDescription?: string | null;
   licensePlate?: string | null;
@@ -452,14 +549,17 @@ export async function updateSapAssignment(
     const [current] = await tx
       .select({ id: sapAssignments.id, year: sapAssignments.year, arrivalDate: sapAssignments.arrivalDate })
       .from(sapAssignments)
-      .where(and(isNull(sapAssignments.eventId), eq(sapAssignments.id, assignmentId), eq(sapAssignments.orgId, orgId)))
+      .where(and(rowScope(sapAssignments, input), eq(sapAssignments.id, assignmentId), eq(sapAssignments.orgId, orgId)))
       .for("update")
       .limit(1);
     if (!current) throw new NotFoundError("Assignment", assignmentId);
 
     const nextArrival = updates.arrivalDate;
     if (nextArrival && nextArrival !== current.arrivalDate) {
-      await assertSapDayCapacity(tx, orgId, requireLegacyYear(current.year), nextArrival);
+      const scope = input.eventId
+        ? { year: requireLegacyYear(current.year, input.year), eventId: input.eventId }
+        : { year: requireLegacyYear(current.year) };
+      await assertSapDayCapacity(tx, orgId, scope, nextArrival);
     }
 
     let row: typeof sapAssignments.$inferSelect | undefined;
@@ -468,7 +568,7 @@ export async function updateSapAssignment(
         .update(sapAssignments)
         .set(updates)
         .where(
-          and(isNull(sapAssignments.eventId), eq(sapAssignments.id, assignmentId), eq(sapAssignments.orgId, orgId)),
+          and(rowScope(sapAssignments, input), eq(sapAssignments.id, assignmentId), eq(sapAssignments.orgId, orgId)),
         )
         .returning();
     } catch (err) {
@@ -477,51 +577,72 @@ export async function updateSapAssignment(
     }
 
     if (!row) throw new NotFoundError("Assignment", assignmentId);
-    return toAssignmentRow(row);
+    return toAssignmentRow(row, input.year);
   });
 }
 
-export async function deleteSapAssignment(orgId: string, assignmentId: string): Promise<void> {
+export async function deleteSapAssignment(orgId: string, assignmentId: string, scope: SapScope = {}): Promise<void> {
   const deleted = await dbAdmin
     .delete(sapAssignments)
-    .where(and(isNull(sapAssignments.eventId), eq(sapAssignments.id, assignmentId), eq(sapAssignments.orgId, orgId)))
+    .where(and(rowScope(sapAssignments, scope), eq(sapAssignments.id, assignmentId), eq(sapAssignments.orgId, orgId)))
     .returning({ id: sapAssignments.id });
 
   if (deleted.length === 0) throw new NotFoundError("Assignment", assignmentId);
 }
 
-/** Resolve a day by its tenant-scoped id; the stored year wins over active-year state. */
+/**
+ * Resolve a day by its tenant-scoped id; the stored year wins over active-year state. With
+ * `eventId` only that event's day matches and `year` labels the response.
+ */
 export async function updateSapDayAllocation(
   orgId: string,
   id: string,
-  input: { slotsAvailable: number; notes?: string | null },
+  input: { slotsAvailable: number; notes?: string | null; eventId?: string; year?: number },
 ): Promise<SapDayAllocationRow> {
+  const { eventId, year, ...values } = input;
   const row = await dbAdmin.query.sapDayAllocations.findFirst({
-    where: and(isNull(sapDayAllocations.eventId), eq(sapDayAllocations.id, id), eq(sapDayAllocations.orgId, orgId)),
+    where: and(
+      rowScope(sapDayAllocations, { eventId, year }),
+      eq(sapDayAllocations.id, id),
+      eq(sapDayAllocations.orgId, orgId),
+    ),
     columns: { year: true, accessDate: true },
   });
   if (!row) throw new NotFoundError("Day allocation", id);
-  return upsertSapDayAllocation(orgId, { ...input, year: requireLegacyYear(row.year), accessDate: row.accessDate }, id);
+  return upsertSapDayAllocation(
+    orgId,
+    { ...values, year: requireLegacyYear(row.year, year), eventId, accessDate: row.accessDate },
+    id,
+  );
 }
 
-export async function deleteSapDayAllocation(orgId: string, id: string): Promise<void> {
+export async function deleteSapDayAllocation(orgId: string, id: string, scope: SapScope = {}): Promise<void> {
+  const { eventId } = scope;
   await dbAdmin.transaction(async (tx) => {
     const row = await tx.query.sapDayAllocations.findFirst({
-      where: and(isNull(sapDayAllocations.eventId), eq(sapDayAllocations.id, id), eq(sapDayAllocations.orgId, orgId)),
+      where: and(rowScope(sapDayAllocations, scope), eq(sapDayAllocations.id, id), eq(sapDayAllocations.orgId, orgId)),
       columns: { year: true, accessDate: true },
     });
     if (!row) throw new NotFoundError("Day allocation", id);
-    await lockSapDayKey(tx, orgId, requireLegacyYear(row.year), row.accessDate);
+    // An event day locks on the event key, matching its writers.
+    const lockScope = eventId ? { eventId } : { year: requireLegacyYear(row.year) };
+    await lockSapDayKey(tx, orgId, lockScope, row.accessDate);
     const deleted = await tx
       .delete(sapDayAllocations)
-      .where(and(isNull(sapDayAllocations.eventId), eq(sapDayAllocations.id, id), eq(sapDayAllocations.orgId, orgId)))
+      .where(and(rowScope(sapDayAllocations, scope), eq(sapDayAllocations.id, id), eq(sapDayAllocations.orgId, orgId)))
       .returning({ id: sapDayAllocations.id });
     if (!deleted.length) throw new NotFoundError("Day allocation", id);
   });
 }
 
-export async function getSapRoster(orgId: string, selectedYear?: number) {
-  const year = selectedYear ?? (await requireActiveSapYear(orgId));
+/**
+ * Members with their build arrival date. For an event, only its participants, with the event's
+ * build arrival date; otherwise every member with the year's annual arrival.
+ */
+export async function getSapRoster(orgId: string, selected?: number | SapScope) {
+  const scope = await resolveSapScope(orgId, selected);
+  if (scope.eventId) return getEventSapRoster(orgId, scope.eventId);
+  const { year } = scope;
   return dbAdmin
     .select({
       id: profiles.id,
@@ -537,4 +658,28 @@ export async function getSapRoster(orgId: string, selectedYear?: number) {
       and(eq(memberCampYears.userId, profiles.id), eq(memberCampYears.orgId, orgId), eq(memberCampYears.year, year)),
     )
     .where(eq(profiles.orgId, orgId));
+}
+
+/** Event roster: the event's participants, org-scoped on every join. */
+async function getEventSapRoster(orgId: string, eventId: string) {
+  return dbAdmin
+    .select({
+      id: profiles.id,
+      name: profiles.name,
+      email: profiles.email,
+      role: profiles.role,
+      status: profiles.status,
+      buildArrivalDate: campParticipationDetails.buildArrivalDate,
+    })
+    .from(eventParticipations)
+    .innerJoin(profiles, and(eq(profiles.id, eventParticipations.profileId), eq(profiles.orgId, orgId)))
+    .leftJoin(
+      campParticipationDetails,
+      and(
+        eq(campParticipationDetails.participationId, eventParticipations.id),
+        eq(campParticipationDetails.orgId, orgId),
+        eq(campParticipationDetails.eventId, eventId),
+      ),
+    )
+    .where(and(eq(eventParticipations.orgId, orgId), eq(eventParticipations.eventId, eventId)));
 }

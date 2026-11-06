@@ -7,7 +7,9 @@ const {
   mockAssignmentsFindMany,
   mockInsertValues,
   mockInvalidate,
+  mockEligible,
 } = vi.hoisted(() => ({
+  mockEligible: vi.fn(),
   mockRequireAdminContext: vi.fn(),
   mockSheltersFindFirst: vi.fn(),
   mockAssignmentsFindFirst: vi.fn(),
@@ -42,8 +44,19 @@ vi.mock("@playa-os/db/client", () => ({
         return Promise.resolve(undefined);
       },
     }),
+    transaction: (fn: (tx: unknown) => Promise<unknown>) =>
+      fn({
+        insert: () => ({
+          values: (values: unknown) => {
+            mockInsertValues(values);
+            return Promise.resolve(undefined);
+          },
+        }),
+      }),
   },
 }));
+
+vi.mock("@playa-os/portal-data/shelters/event-eligibility", () => ({ hasEventShelterEligibility: mockEligible }));
 
 vi.mock("@playa-os/portal-data/analytics", () => ({
   EVENTS: { MEMBER_ASSIGNED_TO_SHELTER: "member_assigned_to_shelter" },
@@ -148,5 +161,43 @@ describe("adminAssignToShelter", () => {
     expect(result).toEqual({ success: false, error: "Member is already assigned to this shelter" });
     expect(mockAssignmentsFindMany).not.toHaveBeenCalled();
     expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("assigns into an event shelter only for an eligible participant, carrying the event", async () => {
+    mockSheltersFindFirst.mockResolvedValue({ maxOccupants: 2, eventId: "event-1" });
+    mockAssignmentsFindMany.mockResolvedValue([]);
+    mockEligible.mockResolvedValue(true);
+
+    const result = await adminAssignToShelter("shelter-1", "user-1");
+
+    expect(result).toEqual({ success: true });
+    expect(mockEligible).toHaveBeenCalledWith(expect.anything(), {
+      orgId: "org-1",
+      eventId: "event-1",
+      profileId: "user-1",
+    });
+    expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ eventId: "event-1" }));
+  });
+
+  it("refuses an ineligible member for an event shelter even with force", async () => {
+    mockSheltersFindFirst.mockResolvedValue({ maxOccupants: 1, eventId: "event-1" });
+    mockEligible.mockResolvedValue(false);
+
+    const result = await adminAssignToShelter("shelter-1", "user-1", true);
+
+    expect(result).toEqual({
+      success: false,
+      error: "Member must be a confirmed, attending participant of this event",
+    });
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("does not check event eligibility for an annual shelter", async () => {
+    mockSheltersFindFirst.mockResolvedValue({ maxOccupants: 2, eventId: null });
+    mockAssignmentsFindMany.mockResolvedValue([]);
+
+    await adminAssignToShelter("shelter-1", "user-1");
+
+    expect(mockEligible).not.toHaveBeenCalled();
   });
 });
