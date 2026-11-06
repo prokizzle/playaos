@@ -1,4 +1,5 @@
-import { discountCodes, scholarships } from "@playa-os/db/schema";
+import { discountCodeEvents, discountCodes, scholarships } from "@playa-os/db/schema";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const m = vi.hoisted(() => ({
@@ -16,6 +17,9 @@ const m = vi.hoisted(() => ({
   code: vi.fn(),
   update: vi.fn(),
   scholarship: vi.fn(),
+  event: vi.fn(),
+  participation: vi.fn(),
+  org: vi.fn(),
   log: vi.fn(),
 }));
 vi.mock("@playa-os/db/client", () => ({
@@ -24,6 +28,9 @@ vi.mock("@playa-os/db/client", () => ({
       profiles: { findFirst: m.profile },
       scholarships: { findFirst: m.scholarship },
       discountCodes: { findFirst: m.code },
+      events: { findFirst: m.event },
+      eventParticipations: { findFirst: m.participation },
+      organizations: { findFirst: m.org },
     },
     select: m.select,
     transaction: m.transaction,
@@ -43,7 +50,6 @@ vi.mock("../givebutter/client", () => ({
     statusCode = 422;
   },
 }));
-vi.mock("../queries/active-year", () => ({ getActiveCampYear: vi.fn().mockResolvedValue(2027) }));
 vi.mock("../payments/succeeded-payments", () => ({
   hasSucceededPayment: m.paid,
   NO_SUCCEEDED_PAYMENT_MESSAGE: "No payment",
@@ -72,6 +78,9 @@ beforeEach(() => {
   m.paid.mockResolvedValue(true);
   m.code.mockResolvedValue({ id: "code", givebutterCampaignId: "42", givebutterDiscountCodeId: "99" });
   m.scholarship.mockResolvedValue(assigned);
+  m.event.mockResolvedValue({ status: "published" });
+  m.participation.mockResolvedValue({ profileId: "member" });
+  m.org.mockResolvedValue({ preset: null, features: {} });
 });
 /**
  * A transaction whose locked re-read returns `locked`; records every write and when it ran.
@@ -104,7 +113,7 @@ it("targets the configured provider item for one use and durably queues failed r
   m.transaction.mockRejectedValue(new Error("local insert failed"));
   m.remove.mockRejectedValue(new Error("provider offline"));
   await expect(
-    createProviderScholarship("org", { userId: "member", promoCode: " new ", discountAmount: 50 }),
+    createProviderScholarship("org", { year: 2030 }, { userId: "member", promoCode: " new ", discountAmount: 50 }),
   ).rejects.toThrow("local insert failed");
   expect(m.create).toHaveBeenCalledWith("42", {
     code: "NEW",
@@ -128,24 +137,89 @@ it("still rethrows the original error when queueing the provider cleanup also fa
   m.remove.mockRejectedValue(new Error("provider offline"));
   m.enqueue.mockRejectedValue(new Error("queue down"));
   await expect(
-    createProviderScholarship("org", { userId: "member", promoCode: "CODE", discountAmount: 50 }),
+    createProviderScholarship("org", { year: 2030 }, { userId: "member", promoCode: "CODE", discountAmount: 50 }),
   ).rejects.toThrow("local insert failed");
   expect(m.log).toHaveBeenCalledWith(
     expect.objectContaining({ message: "queue down" }),
     expect.objectContaining({ action: "scholarships.providerCreate.cleanup.enqueue" }),
   );
 });
+it("maps the Base Dues tier for the caller's resolved year, never an active-year default", async () => {
+  const lookup = query([{ campaignId: "42", itemId: null }]);
+  m.select.mockReturnValue(lookup);
+  await expect(
+    createProviderScholarship("org", { year: 2030 }, { userId: "member", promoCode: "CODE", discountAmount: 50 }),
+  ).rejects.toMatchObject({ code: "CONFLICT" });
+  const where = new PgDialect().sqlToQuery(lookup.where.mock.calls[0][0]);
+  expect(where.sql).toContain('"fee_tiers"."year"');
+  // An event's Base Dues tier that keeps its year must never back an annual scholarship.
+  expect(where.sql).toContain('"fee_tiers"."event_id" is null');
+  expect(where.params).toEqual(expect.arrayContaining(["org", 2030, "base_dues"]));
+});
+it("maps an event scholarship to the event's Base Dues tier and writes event_id, not year", async () => {
+  const lookup = query([{ campaignId: "42", itemId: "17" }]);
+  m.select.mockReturnValue(lookup);
+  const inserts: { table: unknown; row: Record<string, unknown> }[] = [];
+  m.transaction.mockImplementation(async (callback) =>
+    callback({
+      insert: (table: unknown) => ({
+        values: (row: Record<string, unknown>) => {
+          inserts.push({ table, row });
+          const returning = async () =>
+            table === discountCodes ? [{ id: "new-code" }] : [{ id: "new-scholarship", ...row }];
+          return Object.assign(Promise.resolve(), { returning });
+        },
+      }),
+    }),
+  );
+  await expect(
+    createProviderScholarship(
+      "org",
+      { year: 2030, eventId: "event-1" },
+      { userId: "member", promoCode: "CODE", discountAmount: 50 },
+    ),
+  ).resolves.toMatchObject({ eventId: "event-1", year: null });
+  const where = new PgDialect().sqlToQuery(lookup.where.mock.calls[0][0]);
+  expect(where.sql).toContain('"fee_tiers"."event_id"');
+  expect(where.sql).not.toContain('"fee_tiers"."year"');
+  expect(where.params).toEqual(expect.arrayContaining(["org", "event-1", "base_dues"]));
+  expect(inserts.map((entry) => entry.table)).toEqual([discountCodes, discountCodeEvents, scholarships]);
+  expect(inserts[0].row).toMatchObject({ year: null });
+  expect(inserts[1].row).toEqual({ orgId: "org", discountCodeId: "new-code", eventId: "event-1" });
+  expect(inserts[2].row).toMatchObject({ eventId: "event-1", year: null, userId: "member" });
+});
+it.each([
+  ["an unpublished event", () => m.event.mockResolvedValue({ status: "archived" }), "CONFLICT"],
+  ["a member outside the event", () => m.participation.mockResolvedValue(undefined), "CONFLICT"],
+  ["an event missing from the org", () => m.event.mockResolvedValue(undefined), "NOT_FOUND"],
+  [
+    "an event with dues disabled",
+    () => m.event.mockResolvedValue({ status: "published", featureOverrides: { DuesPayments: false } }),
+    "FORBIDDEN",
+  ],
+])("refuses an event scholarship for %s before contacting the provider", async (_name, arrange, code) => {
+  arrange();
+  await expect(
+    createProviderScholarship(
+      "org",
+      { year: 2030, eventId: "event-1" },
+      { userId: "member", promoCode: "CODE", discountAmount: 50 },
+    ),
+  ).rejects.toMatchObject({ code });
+  expect(m.create).not.toHaveBeenCalled();
+  expect(m.transaction).not.toHaveBeenCalled();
+});
 it("rejects missing selected item without making a provider request", async () => {
   m.select.mockReturnValue(query([{ campaignId: "42", itemId: null }]));
   await expect(
-    createProviderScholarship("org", { userId: "member", promoCode: "CODE", discountAmount: 50 }),
+    createProviderScholarship("org", { year: 2030 }, { userId: "member", promoCode: "CODE", discountAmount: 50 }),
   ).rejects.toMatchObject({ code: "CONFLICT" });
   expect(m.create).not.toHaveBeenCalled();
 });
 it("rejects a foreign member before contacting provider", async () => {
   m.profile.mockResolvedValue(null);
   await expect(
-    createProviderScholarship("org", { userId: "foreign", promoCode: "CODE", discountAmount: 50 }),
+    createProviderScholarship("org", { year: 2030 }, { userId: "foreign", promoCode: "CODE", discountAmount: 50 }),
   ).rejects.toMatchObject({ code: "NOT_FOUND" });
   expect(m.create).not.toHaveBeenCalled();
 });
@@ -244,7 +318,7 @@ it("lets a deleted scholarship's promo code be issued again", async () => {
   await deleteProviderScholarship("org", "scholarship");
   m.create.mockResolvedValue({ id: "100", active: true, used: 0 });
   await expect(
-    createProviderScholarship("org", { userId: "member", promoCode: "reuse", discountAmount: 50 }),
+    createProviderScholarship("org", { year: 2030 }, { userId: "member", promoCode: "reuse", discountAmount: 50 }),
   ).resolves.toMatchObject({ id: "new-scholarship", promoCode: "REUSE" });
   expect([...codes.values()]).toEqual(["REUSE"]);
   expect(m.enqueue).not.toHaveBeenCalled();

@@ -8,7 +8,6 @@ const m = vi.hoisted(() => ({
   transaction: vi.fn(),
   secrets: vi.fn(),
   get: vi.fn(),
-  activeYear: vi.fn(),
   txSelect: vi.fn(),
   txUpdate: vi.fn(),
   txSet: vi.fn(),
@@ -27,7 +26,6 @@ vi.mock("../givebutter/client", () => ({
     getDiscountCode = m.get;
   },
 }));
-vi.mock("../queries/active-year", () => ({ getActiveCampYear: m.activeYear }));
 
 const { getScholarshipStats, readScholarshipProviderState, refreshScholarshipProviderState } = await import(
   "./admin-read"
@@ -59,7 +57,6 @@ function lockedScholarship(row: unknown) {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  m.activeYear.mockResolvedValue(2030);
   m.scholarship.mockResolvedValue({ discountCodeId: "code-1" });
   m.code.mockResolvedValue(linkedCode);
   m.secrets.mockResolvedValue({ apiKey: "key" });
@@ -68,7 +65,7 @@ beforeEach(() => {
 });
 
 describe("getScholarshipStats", () => {
-  it("totals one camp year, defaulting to the active year", async () => {
+  it("totals one camp year's annual rows", async () => {
     const c = chain([
       { status: "assigned", amount: "50.00" },
       { status: "used", amount: "25.50" },
@@ -76,27 +73,27 @@ describe("getScholarshipStats", () => {
       { status: "expired", amount: "5" },
     ]);
     m.select.mockReturnValue(c);
-    await expect(getScholarshipStats("org-1")).resolves.toEqual({
+    await expect(getScholarshipStats("org-1", { year: 2030 })).resolves.toEqual({
       totalAssigned: 1,
       totalUsed: 2,
       totalExpired: 1,
       totalAmount: 90.5,
       usedAmount: 35.5,
     });
-    expect(m.activeYear).toHaveBeenCalledWith("org-1");
+    const where = new PgDialect().sqlToQuery(c.where.mock.calls[0][0]);
+    expect(where.sql).toContain('"scholarships"."year"');
+    // Annual path excludes event rows, so a backfilled row that keeps its year is not mixed in.
+    expect(where.sql).toContain('"scholarships"."event_id" is null');
+    expect(where.params).toEqual(["org-1", 2030]);
   });
 
-  it("filters event scholarships by event id", async () => {
+  it("filters event scholarships by event id, not by year", async () => {
     const c = chain([]);
     m.select.mockReturnValue(c);
-    await getScholarshipStats("org-1", undefined, "event-1");
-    expect(new PgDialect().sqlToQuery(c.where.mock.calls[0][0]).params).toContain("event-1");
-  });
-
-  it("uses an explicit year without consulting the active year", async () => {
-    m.select.mockReturnValue(chain([]));
-    await expect(getScholarshipStats("org-1", 2029)).resolves.toMatchObject({ totalAssigned: 0, totalAmount: 0 });
-    expect(m.activeYear).not.toHaveBeenCalled();
+    await getScholarshipStats("org-1", { year: 2030, eventId: "event-1" });
+    const where = new PgDialect().sqlToQuery(c.where.mock.calls[0][0]);
+    expect(where.sql).toContain('"scholarships"."event_id"');
+    expect(where.params).toEqual(["org-1", "event-1"]);
   });
 });
 

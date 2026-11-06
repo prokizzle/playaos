@@ -1627,12 +1627,21 @@ export interface Scholarship {
 }
 
 export interface CreateScholarshipInput {
+  /**
+   * Givebutter-managed code. Scoped like any create: on an event it maps to the event's Base Dues
+   * tier and needs a published event the member takes part in (else 409 CONFLICT).
+   */
   providerManaged?: boolean;
   userId: string;
   promoCode: string;
   discountAmount: number;
   reason?: string;
+  /**
+   * Legacy camp year (ADR-132). A year with one event creates an event scholarship; a year with
+   * several is 409 `EVENT_REQUIRED`. With neither field, the camp's configured active year.
+   */
   year?: number;
+  /** Canonical event ID. When sent with `year`, both must agree (else 400). */
   eventId?: string;
 }
 
@@ -2380,6 +2389,8 @@ export interface ScholarshipStats {
 }
 export interface AdminScholarshipsPage {
   year: number;
+  /** The event read, or null on the annual path (ADR-132). */
+  eventId: string | null;
   scholarships: {
     id: string;
     userId: string;

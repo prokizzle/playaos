@@ -1,24 +1,28 @@
+import { isEventFeatureEnabled } from "@playa-os/casl/features";
 import type { Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import {
+  discountCodeEvents,
   discountCodes,
   discountsApplied,
+  eventParticipations,
+  events,
   feeTiers,
   givebutterTierMappings,
+  organizations,
   profiles,
   scholarships,
 } from "@playa-os/db/schema";
 import { isUniqueViolation } from "@playa-os/portal-infra/db/errors";
-import { ConflictError, NotFoundError } from "@playa-os/portal-infra/errors";
+import { ConflictError, ForbiddenError, NotFoundError } from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { enqueue } from "@playa-os/queue";
-import { and, eq, notExists, sql } from "drizzle-orm";
+import { and, eq, isNull, notExists, sql } from "drizzle-orm";
 
 import { assertValidScholarshipTransition, type ScholarshipStatus } from "../contracts/scholarship-status";
 import { GivebutterApiError, GivebutterClient } from "../givebutter/client";
 import { getGivebutterSecrets } from "../givebutter/credentials";
 import { hasSucceededPayment, NO_SUCCEEDED_PAYMENT_MESSAGE } from "../payments/succeeded-payments";
-import { getActiveCampYear } from "../queries/active-year";
 import type { CreateScholarshipInput } from "./write";
 
 async function provider(orgId: string) {
@@ -26,14 +30,72 @@ async function provider(orgId: string) {
   if (!secrets?.apiKey) throw new ConflictError("Givebutter is not configured");
   return new GivebutterClient(secrets.apiKey);
 }
-/** WAF provider-backed scholarships keep provider code identity across status changes. */
-export async function createProviderScholarship(orgId: string, data: CreateScholarshipInput) {
-  const year = data.year ?? (await getActiveCampYear(orgId));
+/**
+ * Resolved scope for a provider-managed create (ADR-132). With `eventId` the scholarship belongs to
+ * that event and its Givebutter code maps to the event's Base Dues tier; without it, the year's
+ * annual tier. `year` is the requested year or the event's start year, never a clock guess.
+ */
+export interface ProviderScholarshipScope {
+  year: number;
+  eventId?: string;
+}
+
+/**
+ * An event scholarship needs a published event with dues enabled (the `DuesPayments` capability,
+ * as `createScholarship` enforces) that the member takes part in (the participation FK).
+ */
+async function assertEventScholarshipTarget(orgId: string, eventId: string, userId: string) {
+  const [event, org, participation] = await Promise.all([
+    dbAdmin.query.events.findFirst({
+      where: and(eq(events.orgId, orgId), eq(events.id, eventId)),
+      columns: { status: true, preset: true, featureOverrides: true },
+    }),
+    dbAdmin.query.organizations.findFirst({
+      where: eq(organizations.id, orgId),
+      columns: { preset: true, features: true },
+    }),
+    dbAdmin.query.eventParticipations.findFirst({
+      where: and(
+        eq(eventParticipations.orgId, orgId),
+        eq(eventParticipations.eventId, eventId),
+        eq(eventParticipations.profileId, userId),
+      ),
+      columns: { profileId: true },
+    }),
+  ]);
+  if (!event) throw new NotFoundError("Event");
+  if (event.status !== "published") throw new ConflictError("Scholarships can only be created for published events");
+  if (
+    !isEventFeatureEnabled({
+      orgFeatures: org?.features as Record<string, unknown> | null,
+      orgPreset: org?.preset,
+      eventPreset: event.preset,
+      eventOverrides: event.featureOverrides,
+      feature: "DuesPayments",
+    })
+  )
+    throw new ForbiddenError("Dues and payments are disabled for this event");
+  if (!participation) throw new ConflictError("Member is not a participant of this event");
+}
+
+/**
+ * WAF provider-backed scholarships keep provider code identity across status changes. The caller
+ * resolves the scope (ADR-132), so a year that maps to one event writes an event scholarship
+ * (`event_id` set, no year) and a year with no event writes the annual one. No active-year default.
+ */
+export async function createProviderScholarship(
+  orgId: string,
+  scope: ProviderScholarshipScope,
+  data: CreateScholarshipInput,
+) {
+  const { year } = scope;
+  const eventId = scope.eventId ?? null;
   const member = await dbAdmin.query.profiles.findFirst({
     where: and(eq(profiles.orgId, orgId), eq(profiles.id, data.userId)),
     columns: { id: true },
   });
   if (!member) throw new NotFoundError("Member");
+  if (eventId) await assertEventScholarshipTarget(orgId, eventId, data.userId);
   const [mapping] = await dbAdmin
     .select({ campaignId: givebutterTierMappings.campaignId, itemId: givebutterTierMappings.itemId })
     .from(givebutterTierMappings)
@@ -41,7 +103,8 @@ export async function createProviderScholarship(orgId: string, data: CreateSchol
     .where(
       and(
         eq(givebutterTierMappings.orgId, orgId),
-        eq(feeTiers.year, year),
+        // Annual: only the year's annual tier, never an event's Base Dues tier that keeps its year.
+        eventId ? eq(feeTiers.eventId, eventId) : and(eq(feeTiers.year, year), isNull(feeTiers.eventId)),
         eq(feeTiers.name, "base_dues"),
         eq(feeTiers.isActive, true),
       ),
@@ -90,12 +153,13 @@ export async function createProviderScholarship(orgId: string, data: CreateSchol
           maxUses: 1,
           currentUses: created.used,
           isActive: created.active,
-          year,
+          year: eventId ? null : year,
           givebutterDiscountCodeId: created.id,
           givebutterCampaignId: mapping.campaignId,
         })
         .returning({ id: discountCodes.id });
       if (!discount) throw new Error("Discount insert returned no row");
+      if (eventId) await tx.insert(discountCodeEvents).values({ orgId, discountCodeId: discount.id, eventId });
       const [row] = await tx
         .insert(scholarships)
         .values({
@@ -105,7 +169,8 @@ export async function createProviderScholarship(orgId: string, data: CreateSchol
           discountAmount: String(data.discountAmount),
           discountCodeId: discount.id,
           reason: data.reason ?? null,
-          year,
+          year: eventId ? null : year,
+          eventId,
           status: "assigned",
         })
         .returning();
@@ -162,7 +227,7 @@ export async function updateProviderScholarshipStatus(orgId: string, id: string,
       if (status === "used")
         await tx
           .insert(discountsApplied)
-          .values({ orgId, userId: row.userId, year: row.year, discountCodeId: code.id })
+          .values({ orgId, userId: row.userId, year: row.year, eventId: row.eventId, discountCodeId: code.id })
           .onConflictDoNothing();
       return updated;
     });

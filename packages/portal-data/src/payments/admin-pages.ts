@@ -1,10 +1,9 @@
 import { listDuesSummary } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { duesPayments, eventParticipations, payments, profiles, scholarships } from "@playa-os/db/schema";
-import { and, asc, desc, eq, gt, inArray, ne } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, ne } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
-import { getActiveCampYear } from "../queries/active-year";
 import { getScholarshipStats } from "../scholarships/admin-read";
 import { getUnmatchedRefunds } from "./admin";
 import type { PaymentReadScope } from "./read-scope";
@@ -92,8 +91,13 @@ export async function getAdminPaymentsPage(orgId: string, scope: PaymentReadScop
       : [],
   };
 }
-export async function getAdminScholarshipsPage(orgId: string, requestedYear?: number, eventId?: string) {
-  const year = requestedYear ?? (await getActiveCampYear(orgId));
+/**
+ * Scholarship dashboard for one resolved scope (ADR-132). The event path lists the event's
+ * scholarships and applied discounts and offers only its active participants; the annual path reads
+ * the year's `event_id IS NULL` rows only. The caller resolves the scope, so there is no active-year or clock default here.
+ */
+export async function getAdminScholarshipsPage(orgId: string, scope: PaymentReadScope) {
+  const { year, eventId } = scope;
   const profileFields = { id: profiles.id, name: profiles.name, email: profiles.email };
   const [rows, members, discounts, stats] = await Promise.all([
     dbAdmin
@@ -113,7 +117,10 @@ export async function getAdminScholarshipsPage(orgId: string, requestedYear?: nu
       .from(scholarships)
       .leftJoin(profiles, and(eq(profiles.id, scholarships.userId), eq(profiles.orgId, orgId)))
       .where(
-        and(eq(scholarships.orgId, orgId), eventId ? eq(scholarships.eventId, eventId) : eq(scholarships.year, year)),
+        and(
+          eq(scholarships.orgId, orgId),
+          eventId ? eq(scholarships.eventId, eventId) : and(eq(scholarships.year, year), isNull(scholarships.eventId)),
+        ),
       )
       .orderBy(desc(scholarships.createdAt)),
     eventId
@@ -148,12 +155,12 @@ export async function getAdminScholarshipsPage(orgId: string, requestedYear?: nu
       .where(
         and(
           eq(duesPayments.orgId, orgId),
-          eventId ? eq(duesPayments.eventId, eventId) : eq(duesPayments.year, year),
+          eventId ? eq(duesPayments.eventId, eventId) : and(eq(duesPayments.year, year), isNull(duesPayments.eventId)),
           gt(duesPayments.discount, "0"),
         ),
       )
       .orderBy(desc(duesPayments.createdAt)),
-    getScholarshipStats(orgId, year, eventId),
+    getScholarshipStats(orgId, scope),
   ]);
   const ids = new Set(rows.map((row) => row.userId));
   const paymentLookup = await tryUsersWithSucceededPayment(
@@ -163,6 +170,7 @@ export async function getAdminScholarshipsPage(orgId: string, requestedYear?: nu
   );
   return {
     year,
+    eventId: eventId ?? null,
     scholarships: rows,
     availableMembers: members.filter((row) => !ids.has(row.id)),
     usersWithSucceededPayment: [...paymentLookup.users],

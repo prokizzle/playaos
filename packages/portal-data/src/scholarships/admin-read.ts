@@ -1,18 +1,27 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { discountCodes, scholarships } from "@playa-os/db/schema";
 import { ConflictError, NotFoundError } from "@playa-os/portal-infra/errors";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 
 import { GivebutterClient } from "../givebutter/client";
 import { getGivebutterSecrets } from "../givebutter/credentials";
-import { getActiveCampYear } from "../queries/active-year";
-export async function getScholarshipStats(orgId: string, requestedYear?: number, eventId?: string) {
-  const year = requestedYear ?? (await getActiveCampYear(orgId));
+import type { PaymentReadScope } from "../payments/read-scope";
+
+/**
+ * Scholarship totals for one resolved scope (ADR-132). The caller resolves the scope first, so the
+ * year is never a clock or active-year guess: with `eventId` the event's rows, else the year's
+ * annual (`event_id IS NULL`) rows, so a backfilled row that keeps its year is never mixed in.
+ */
+export async function getScholarshipStats(orgId: string, scope: PaymentReadScope) {
+  const { year, eventId } = scope;
   const rows = await dbAdmin
     .select({ status: scholarships.status, amount: scholarships.discountAmount })
     .from(scholarships)
     .where(
-      and(eq(scholarships.orgId, orgId), eventId ? eq(scholarships.eventId, eventId) : eq(scholarships.year, year)),
+      and(
+        eq(scholarships.orgId, orgId),
+        eventId ? eq(scholarships.eventId, eventId) : and(eq(scholarships.year, year), isNull(scholarships.eventId)),
+      ),
     );
   return {
     totalAssigned: rows.filter((r) => r.status === "assigned").length,

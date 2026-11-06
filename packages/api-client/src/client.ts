@@ -1285,6 +1285,11 @@ export class PlayaOSClient {
   };
 
   readonly scholarships = {
+    /**
+     * Scholarship dashboard for an event or year (ADR-132). A year with one event reads that event;
+     * a year with none reads the annual rows; a year with several fails with 409 `EVENT_REQUIRED`.
+     * With no params, the camp's configured active year (400 when none).
+     */
     adminPage: (params?: EventScopeParams, opts?: { signal?: AbortSignal }): Promise<AdminScholarshipsPage> =>
       request(buildUrl(this.baseUrl, "/scholarships/admin-page", params), this.auth, opts?.signal),
     refresh: (
@@ -1292,9 +1297,14 @@ export class PlayaOSClient {
       opts?: { signal?: AbortSignal },
     ): Promise<{ givebutterActive: boolean; givebutterUsed: number }> =>
       post(buildUrl(this.baseUrl, `/scholarships/${encodeURIComponent(id)}/refresh`), this.auth, {}, opts?.signal),
+    /** Scholarship totals for an event or year; same scope rules and 409 `EVENT_REQUIRED` as `adminPage`. */
     stats: (params?: EventScopeParams, opts?: { signal?: AbortSignal }): Promise<ScholarshipStats> =>
       request(buildUrl(this.baseUrl, "/scholarships/stats", params), this.auth, opts?.signal),
-    /** Create a scholarship (code + Givebutter sync). Admin-only (PLA-1266). */
+    /**
+     * Create a scholarship (code + Givebutter sync). Admin-only (PLA-1266). A year-only create on a
+     * single-event year writes an event scholarship; an ambiguous year is 409 `EVENT_REQUIRED`
+     * (ADR-132).
+     */
     create: (payload: CreateScholarshipInput, opts?: { signal?: AbortSignal }): Promise<Scholarship> =>
       post(buildUrl(this.baseUrl, "/scholarships"), this.auth, payload, opts?.signal),
 

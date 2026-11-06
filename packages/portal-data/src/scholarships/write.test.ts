@@ -1,14 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockGetActiveYear, mockSyncGivebutter, mockDeactivate, mockReactivate, mockSyncUsage } = vi.hoisted(() => ({
-  mockGetActiveYear: vi.fn(),
+const { mockSyncGivebutter, mockDeactivate, mockReactivate, mockSyncUsage } = vi.hoisted(() => ({
   mockSyncGivebutter: vi.fn(),
   mockDeactivate: vi.fn(),
   mockReactivate: vi.fn(),
   mockSyncUsage: vi.fn(),
 }));
 
-vi.mock("../queries/active-year", () => ({ getActiveYear: mockGetActiveYear }));
 vi.mock("../payments/succeeded-payments", () => ({
   hasSucceededPayment: vi.fn().mockResolvedValue(true),
   NO_SUCCEEDED_PAYMENT_MESSAGE: "No succeeded payment",
@@ -26,6 +24,8 @@ import { hasSucceededPayment } from "../payments/succeeded-payments";
 import { createScholarship, deleteScholarship, updateScholarshipStatus } from "./write";
 
 const ORG = "org-1";
+const ANNUAL = { kind: "annual", year: 2026 } as const;
+const EVENT = { kind: "event", eventId: "event-1" } as const;
 const SCHOLARSHIP_ROW = {
   id: "s1",
   orgId: ORG,
@@ -69,6 +69,7 @@ function makeDb(
           .mockResolvedValue({ id: "event-1", status: "published", preset: null, featureOverrides: {} }),
       },
       organizations: { findFirst: vi.fn().mockResolvedValue({ preset: null, features: {} }) },
+      eventParticipations: { findFirst: vi.fn().mockResolvedValue({ profileId: "u1" }) },
     },
     select: () => ({
       from: () => ({ where: () => ({ for: () => ({ limit: () => Promise.resolve(existing ? [existing] : []) }) }) }),
@@ -88,7 +89,6 @@ function makeDb(
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockGetActiveYear.mockResolvedValue({ year: 2026 });
   mockSyncGivebutter.mockResolvedValue(undefined);
   mockDeactivate.mockResolvedValue(undefined);
   mockReactivate.mockResolvedValue(undefined);
@@ -101,6 +101,7 @@ describe("createScholarship", () => {
     const res = await createScholarship({
       db: makeDb(),
       orgId: ORG,
+      scope: ANNUAL,
       data: { userId: "u1", promoCode: "camp50", discountAmount: 50 },
     });
     expect(res.ok).toBe(true);
@@ -112,10 +113,10 @@ describe("createScholarship", () => {
     const res = await createScholarship({
       db: makeDb(),
       orgId: ORG,
-      data: { userId: "u1", promoCode: "event50", discountAmount: 50, eventId: "event-1" },
+      scope: EVENT,
+      data: { userId: "u1", promoCode: "event50", discountAmount: 50 },
     });
     expect(res.ok).toBe(true);
-    expect(mockGetActiveYear).not.toHaveBeenCalled();
     expect(mockInsertValues).toHaveBeenCalledWith(discountCodes, expect.objectContaining({ year: null }));
     expect(mockInsertValues).toHaveBeenCalledWith(discountCodeEvents, {
       orgId: ORG,
@@ -137,9 +138,25 @@ describe("createScholarship", () => {
     const res = await createScholarship({
       db,
       orgId: ORG,
-      data: { userId: "u1", promoCode: "draft", discountAmount: 10, eventId: "event-1" },
+      scope: EVENT,
+      data: { userId: "u1", promoCode: "draft", discountAmount: 10 },
     });
     expect(res).toMatchObject({ ok: false, code: "conflict" });
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("rejects an event scholarship for a member who does not take part in the event", async () => {
+    const db = makeDb();
+    (
+      db as { query: { eventParticipations: { findFirst: ReturnType<typeof vi.fn> } } }
+    ).query.eventParticipations.findFirst = vi.fn().mockResolvedValue(undefined);
+    const res = await createScholarship({
+      db,
+      orgId: ORG,
+      scope: EVENT,
+      data: { userId: "u1", promoCode: "outsider", discountAmount: 10 },
+    });
+    expect(res).toMatchObject({ ok: false, code: "conflict", error: "Member is not a participant of this event" });
     expect(mockInsertValues).not.toHaveBeenCalled();
   });
 
@@ -151,7 +168,8 @@ describe("createScholarship", () => {
     const res = await createScholarship({
       db,
       orgId: ORG,
-      data: { userId: "u1", promoCode: "cross-org", discountAmount: 10, eventId: "event-2" },
+      scope: { kind: "event", eventId: "event-2" },
+      data: { userId: "u1", promoCode: "cross-org", discountAmount: 10 },
     });
     expect(res).toMatchObject({ ok: false, code: "not_found" });
     expect(mockInsertValues).not.toHaveBeenCalled();
@@ -170,7 +188,8 @@ describe("createScholarship", () => {
     const res = await createScholarship({
       db,
       orgId: ORG,
-      data: { userId: "u1", promoCode: "disabled", discountAmount: 10, eventId: "event-1" },
+      scope: EVENT,
+      data: { userId: "u1", promoCode: "disabled", discountAmount: 10 },
     });
     expect(res).toMatchObject({ ok: false, code: "forbidden" });
     expect(mockInsertValues).not.toHaveBeenCalled();
@@ -181,7 +200,12 @@ describe("createScholarship", () => {
     (db as { insert: unknown }).insert = () => ({
       values: () => ({ returning: () => Promise.reject(Object.assign(new Error("dup"), { code: "23505" })) }),
     });
-    const res = await createScholarship({ db, orgId: ORG, data: { userId: "u1", promoCode: "X", discountAmount: 10 } });
+    const res = await createScholarship({
+      db,
+      orgId: ORG,
+      scope: ANNUAL,
+      data: { userId: "u1", promoCode: "X", discountAmount: 10 },
+    });
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.code).toBe("conflict");
   });
@@ -191,6 +215,7 @@ describe("createScholarship", () => {
     const res = await createScholarship({
       db: makeDb(),
       orgId: ORG,
+      scope: ANNUAL,
       data: { userId: "u1", promoCode: "X", discountAmount: 10 },
     });
     expect(res.ok).toBe(false);
@@ -198,15 +223,17 @@ describe("createScholarship", () => {
     expect(mockDeleteWhere).toHaveBeenCalled();
   });
 
-  it("conflicts with no active camp year", async () => {
-    mockGetActiveYear.mockResolvedValue(null);
+  it("writes the resolved annual year to the code and the scholarship", async () => {
     const res = await createScholarship({
       db: makeDb(),
       orgId: ORG,
+      scope: { kind: "annual", year: 2024 },
       data: { userId: "u1", promoCode: "X", discountAmount: 1 },
     });
-    expect(res.ok).toBe(false);
-    if (!res.ok) expect(res.code).toBe("conflict");
+    expect(res.ok).toBe(true);
+    expect(mockInsertValues).toHaveBeenCalledWith(discountCodes, expect.objectContaining({ year: 2024 }));
+    expect(mockInsertValues).toHaveBeenCalledWith(scholarships, expect.objectContaining({ year: 2024, eventId: null }));
+    expect(mockInsertValues).not.toHaveBeenCalledWith(discountCodeEvents, expect.anything());
   });
 
   it("rejects a userId from another org", async () => {
@@ -217,6 +244,7 @@ describe("createScholarship", () => {
     const res = await createScholarship({
       db,
       orgId: ORG,
+      scope: ANNUAL,
       data: { userId: "other", promoCode: "X", discountAmount: 1 },
     });
     expect(res.ok).toBe(false);

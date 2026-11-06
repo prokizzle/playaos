@@ -16,6 +16,16 @@ import {
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { ApiError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors";
+import {
+  EventRequiredErrorSchema,
+  eventRequired409,
+  eventScopeBody,
+  eventScopeQuery,
+  rejectInvalidScopeParams,
+  requireConfiguredCampYear,
+  resolveRequestEventScope,
+  resolveYearedEventScope,
+} from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { canAccessMemberRow, requireMember, scopeToMember } from "../../middleware/member-auth";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
@@ -53,20 +63,7 @@ const CreateScholarshipBodySchema = z
     providerManaged: z.boolean().optional(),
     discountAmount: z.number().positive(),
     reason: z.string().optional(),
-    year: z.number().int().optional(),
-    eventId: z.string().uuid().optional(),
-  })
-  .superRefine((value, ctx) => {
-    if (value.eventId && value.year !== undefined) {
-      ctx.addIssue({ code: "custom", message: "Choose an event or a legacy year, not both", path: ["eventId"] });
-    }
-    if (value.eventId && value.providerManaged) {
-      ctx.addIssue({
-        code: "custom",
-        message: "Event-scoped scholarships must use an event-eligible discount code",
-        path: ["providerManaged"],
-      });
-    }
+    ...eventScopeBody,
   })
   .openapi("CreateScholarshipBody");
 
@@ -93,7 +90,7 @@ const createScholarshipRoute = createRoute({
   tags: ["Scholarships"],
   summary: "Create a scholarship",
   description:
-    "Admin-only. Creates the discount code and scholarship; annual codes sync to Givebutter, event codes stay event-eligible locally. Requires scholarships:write and a member token (PLA-1266).",
+    "Admin-only. Creates the discount code and scholarship; annual codes sync to Givebutter, event codes stay event-eligible locally. Requires scholarships:write and a member token (PLA-1266). Scope with `eventId` or `year` (ADR-132): a year with one event creates an event scholarship (`event_id` set, no year), a year with none creates an annual one, and with neither the org's configured active camp year is used (400 when none is configured). An unknown or foreign event is 404, a year that disagrees with `eventId` is 400, and a year matching several events is 409 EVENT_REQUIRED. An event scholarship needs a member who takes part in the event (else 409 CONFLICT). Provider-managed (Givebutter) scholarships follow the same rule: on an event their code maps to the event's Base Dues tier, the event must be published, and the member must take part in it (else 409 CONFLICT); an undated event also needs `year`.",
   security: [{ apiKey: [], memberToken: [] }],
   request: { body: { content: { "application/json": { schema: CreateScholarshipBodySchema } }, required: true } },
   responses: {
@@ -103,8 +100,9 @@ const createScholarshipRoute = createRoute({
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Forbidden" },
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Not found" },
     409: {
-      content: { "application/json": { schema: ErrorSchema } },
-      description: "No active camp year, or promo code already exists",
+      content: { "application/json": { schema: z.union([EventRequiredErrorSchema, ErrorSchema]) } },
+      description:
+        "EVENT_REQUIRED when the year matches several events; CONFLICT when the promo code already exists or the event cannot take a scholarship",
     },
     502: { content: { "application/json": { schema: ErrorSchema } }, description: "Givebutter sync failed" },
     429: rateLimit429(ErrorSchema),
@@ -161,12 +159,11 @@ const listRoute = createRoute({
   tags: ["Scholarships"],
   summary: "List scholarships",
   description:
-    "Returns assigned/used/expired scholarships. Requires the scholarships:read scope. Requires a member token; a non-admin member sees only their own rows, an admin may filter by any member or none.",
+    "Returns assigned/used/expired scholarships. Requires the scholarships:read scope. Requires a member token; a non-admin member sees only their own rows, an admin may filter by any member or none. With neither `eventId` nor `year` the list is organization-wide. Otherwise the scope resolves under ADR-132: a year with one event lists that event's rows, a year with none lists the annual rows, an unknown or foreign event is 404, a year that disagrees with `eventId` is 400, and a year matching several events is 409 EVENT_REQUIRED.",
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     query: z.object({
-      year: z.coerce.number().int().optional().openapi({ description: "Filter by camp year" }),
-      eventId: z.string().uuid().optional().openapi({ description: "Filter by event" }),
+      ...eventScopeQuery,
       status: z.enum(SCHOLARSHIP_STATUSES).optional().openapi({ description: "Filter by status" }),
       userId: z.string().uuid().optional().openapi({ description: "Filter to a single member" }),
       ...paginationQuery,
@@ -177,8 +174,11 @@ const listRoute = createRoute({
       content: { "application/json": { schema: ScholarshipListResponseSchema } },
       description: "List of scholarships",
     },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Validation error" },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Event not found" },
+    409: eventRequired409,
     429: rateLimit429(ErrorSchema),
   },
 });
@@ -220,22 +220,48 @@ function serializeScholarship(row: NonNullable<Awaited<ReturnType<typeof getScho
   };
 }
 
-scholarshipsRouter.openapi(listRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "scholarships:read");
-  const { year, eventId, status, userId, limit, cursor } = c.req.valid("query");
-  const offset = decodeCursor(cursor);
-  // Member-scoped (PLA-1195): non-admins are pinned to their own rows.
-  const rows = await listScholarships(orgId, {
-    year,
-    eventId,
-    status,
-    userId: scopeToMember(c, userId),
-    limit: limit + 1,
-    offset,
-  });
-  const page = paginate(rows, limit, offset);
-  return c.json({ data: page.data.map(serializeScholarship), nextCursor: page.nextCursor }, 200);
-});
+/**
+ * List filter for an optional scope: none is organization-wide, otherwise the resolved event or the
+ * year's annual (`event_id IS NULL`) rows, so an event row that keeps its year is never mixed in.
+ */
+async function listScopeFilter(orgId: string, params: { year?: number; eventId?: string }) {
+  if (params.year === undefined && params.eventId === undefined) return {};
+  const scope = await resolveRequestEventScope(orgId, params);
+  return scope.kind === "event" ? { eventId: scope.event.id } : { year: scope.year, annualOnly: true };
+}
+
+/**
+ * Scope for a create (ADR-132). With neither param, the configured active camp year (never the
+ * clock). This non-provider event path stores no year, so an undated event can take a scholarship by
+ * `eventId` alone. Only the provider-managed path (`resolveYearedEventScope`) needs `year` for an
+ * undated event, because its Givebutter code maps to a year's Base Dues tier.
+ */
+async function createScope(orgId: string, params: { year?: number; eventId?: string }) {
+  const year = params.year ?? (params.eventId ? undefined : await requireConfiguredCampYear(orgId));
+  return resolveRequestEventScope(orgId, { year, eventId: params.eventId });
+}
+
+scholarshipsRouter.openapi(
+  listRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "scholarships:read");
+    const { year, eventId, status, userId, limit, cursor } = c.req.valid("query");
+    const offset = decodeCursor(cursor);
+    // Member-scoped (PLA-1195): non-admins are pinned to their own rows. Authorize the member
+    // before resolving the scope, so a request without a member token gets 401, not a 409 listing events.
+    const memberUserId = scopeToMember(c, userId);
+    const rows = await listScholarships(orgId, {
+      ...(await listScopeFilter(orgId, { year, eventId })),
+      status,
+      userId: memberUserId,
+      limit: limit + 1,
+      offset,
+    });
+    const page = paginate(rows, limit, offset);
+    return c.json({ data: page.data.map(serializeScholarship), nextCursor: page.nextCursor }, 200);
+  },
+  rejectInvalidScopeParams,
+);
 
 scholarshipsRouter.openapi(getRoute, async (c) => {
   const { orgId } = requireApiScope(c, "scholarships:read");
@@ -246,18 +272,34 @@ scholarshipsRouter.openapi(getRoute, async (c) => {
   return c.json(serializeScholarship(scholarship), 200);
 });
 
-scholarshipsRouter.openapi(createScholarshipRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "scholarships:write");
-  await paymentOperation(() => requireFinanceProfile(orgId, requireMember(c).profileId));
-  const body = c.req.valid("json");
-  if (body.providerManaged)
-    return c.json(serializeScholarship(await paymentOperation(() => createProviderScholarship(orgId, body))), 201);
-  const result = await createScholarship({ db: dbAdmin, orgId, data: body });
-  if (!result.ok) throwScholarshipWriteError(result.code, result.error);
-  const row = await getScholarshipById(result.value.id, orgId);
-  if (!row) throw new NotFoundError("Scholarship", result.value.id);
-  return c.json(serializeScholarship(row), 201);
-});
+scholarshipsRouter.openapi(
+  createScholarshipRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "scholarships:write");
+    await paymentOperation(() => requireFinanceProfile(orgId, requireMember(c).profileId));
+    const { year, eventId, providerManaged, ...data } = c.req.valid("json");
+    if (providerManaged) {
+      // The Givebutter code needs a year for its Base Dues tier, so resolve a yeared scope.
+      const provider = await resolveYearedEventScope(orgId, { year, eventId });
+      const providerScope =
+        provider.kind === "event" ? { year: provider.year, eventId: provider.event.id } : { year: provider.year };
+      const created = await paymentOperation(() => createProviderScholarship(orgId, providerScope, data));
+      return c.json(serializeScholarship(created), 201);
+    }
+    const scope = await createScope(orgId, { year, eventId });
+    const result = await createScholarship({
+      db: dbAdmin,
+      orgId,
+      scope: scope.kind === "event" ? { kind: "event", eventId: scope.event.id } : { kind: "annual", year: scope.year },
+      data,
+    });
+    if (!result.ok) throwScholarshipWriteError(result.code, result.error);
+    const row = await getScholarshipById(result.value.id, orgId);
+    if (!row) throw new NotFoundError("Scholarship", result.value.id);
+    return c.json(serializeScholarship(row), 201);
+  },
+  rejectInvalidScopeParams,
+);
 
 scholarshipsRouter.openapi(updateScholarshipRoute, async (c) => {
   const { orgId } = requireApiScope(c, "scholarships:write");
