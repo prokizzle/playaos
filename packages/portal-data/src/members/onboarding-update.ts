@@ -1,3 +1,4 @@
+import type { Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { campYears } from "@playa-os/db/schema/camp-years";
 import { transportMode } from "@playa-os/db/schema/enums";
@@ -7,6 +8,7 @@ import { z } from "zod";
 
 import { ATTENDANCE_RESPONSES } from "../contracts/attendance";
 import { upsertCampYear } from "../queries/camp-years";
+import { lockAnnualYearRow, type MainEventYearPatch, syncMainEventParticipation } from "./main-event-sync";
 
 export const memberOnboardingUpdateSchema = z
   .object({
@@ -43,6 +45,8 @@ export async function updateMemberOnboarding(input: {
     ...(attendanceResponse !== undefined ? { attendanceResponse } : {}),
     ...(shelterWizardDone !== undefined ? { shelterWizardDone } : {}),
   };
+  // Only fields both stores share; transport and the shelter wizard are annual-only.
+  const eventPatch: MainEventYearPatch = attendanceResponse !== undefined ? { attendanceResponse } : {};
   return dbAdmin.transaction(async (tx) => {
     const profile = await tx.query.profiles.findFirst({
       columns: { id: true },
@@ -67,7 +71,31 @@ export async function updateMemberOnboarding(input: {
         .set(profileFields)
         .where(and(eq(profiles.id, input.profileId), eq(profiles.orgId, input.orgId)));
     }
-    if (resolvedYear !== null) await upsertCampYear(input.profileId, resolvedYear, input.orgId, yearFields, tx);
+    if (resolvedYear !== null) {
+      await writeCampYear(tx, input.orgId, input.profileId, resolvedYear, yearFields, eventPatch);
+    }
     return { ok: true as const, value: { profileId: input.profileId, year: resolvedYear } };
   });
+}
+
+/**
+ * Upserts the annual row and mirrors the main-event subset onto the year's main event in the same
+ * transaction, reading the pre-edit row first so the sync can carry older annual values (ADR-132).
+ * Every write takes the common member lock order (`lockAnnualYearRow`) first.
+ */
+async function writeCampYear(
+  tx: Tx,
+  orgId: string,
+  profileId: string,
+  year: number,
+  yearFields: Parameters<typeof upsertCampYear>[3],
+  eventPatch: MainEventYearPatch,
+): Promise<void> {
+  // Locked even for an annual-only edit: a first-save INSERT takes the profile's FK KEY SHARE lock
+  // after its unique-key entry, so without the common lock order it can deadlock against a
+  // mirroring save that holds the profile and waits on that key (Copilot #4490184006).
+  const before = await lockAnnualYearRow(tx, orgId, profileId, year);
+  await upsertCampYear(profileId, year, orgId, yearFields, tx);
+  if (Object.keys(eventPatch).length > 0)
+    await syncMainEventParticipation(tx, orgId, profileId, year, eventPatch, before, yearFields);
 }

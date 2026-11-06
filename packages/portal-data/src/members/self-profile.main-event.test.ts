@@ -1,0 +1,183 @@
+import { campParticipationDetails, eventParticipations, legacyCampYearDetails } from "@playa-os/db/schema";
+import { memberCampYears } from "@playa-os/db/schema/camp-years";
+import { profiles } from "@playa-os/db/schema/profiles";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Runs the real main-event mirror against an in-memory event row, so these tests prove the event
+// read sees the member's newer answer after PR #2262 removed the member_camp_years read fallback.
+const mocks = vi.hoisted(() => ({ transaction: vi.fn(), upsert: vi.fn(), notify: vi.fn() }));
+vi.mock("@playa-os/db/client", () => ({ dbAdmin: { transaction: mocks.transaction } }));
+vi.mock("../queries/camp-years", () => ({ upsertCampYear: mocks.upsert }));
+vi.mock("../notifications/logistics", () => ({ notifyAdminsOfMemberChange: mocks.notify }));
+
+import { updateMemberSelfProfile } from "./self-profile";
+
+const ORG = "11111111-1111-4111-8111-111111111111";
+const MEMBER = "22222222-2222-4222-8222-222222222222";
+const EVENT = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+const PARTICIPATION = "33333333-3333-4333-8333-333333333333";
+const OLDER = "2027-01-01T00:00:00.000Z";
+const NEWER = "2027-06-01T00:00:00.000Z";
+
+interface EventState {
+  participation: Record<string, unknown>;
+  details: Record<string, unknown> | undefined;
+  annual: Record<string, unknown>[];
+}
+let state: EventState;
+
+function rowsFor(table: unknown): unknown[] {
+  if (table === profiles) return [{ id: MEMBER }];
+  if (table === memberCampYears) return state.annual;
+  if (table === legacyCampYearDetails) return [{ eventId: EVENT }];
+  if (table === eventParticipations) return [state.participation];
+  if (table === campParticipationDetails) return state.details ? [state.details] : [];
+  return [];
+}
+
+/**
+ * A select chain that can be awaited directly or ended with `.limit()`, like Drizzle's builder.
+ * A projection keeps only the selected keys, so a narrow read cannot pass for a full row.
+ */
+function selectChain(fields?: Record<string, unknown>) {
+  let table: unknown;
+  const project = (rows: unknown[]) =>
+    fields
+      ? rows.map((row) =>
+          Object.fromEntries(Object.keys(fields).map((key) => [key, (row as Record<string, unknown>)[key]])),
+        )
+      : rows;
+  const chain = {
+    from: (from: unknown) => {
+      table = from;
+      return chain;
+    },
+    where: () => chain,
+    for: () => chain,
+    limit: async () => project(rowsFor(table)),
+    // biome-ignore lint/suspicious/noThenProperty: mimics Drizzle's awaitable query builder
+    then: (resolve: (rows: unknown[]) => unknown, reject: (error: unknown) => unknown) =>
+      Promise.resolve(project(rowsFor(table))).then(resolve, reject),
+  };
+  return chain;
+}
+
+const tx = {
+  // lockMemberYear's pg_advisory_xact_lock.
+  execute: async () => [],
+  select: (fields?: Record<string, unknown>) => selectChain(fields),
+  update: (table: unknown) => ({
+    set: (set: Record<string, unknown>) => ({
+      where: async () => {
+        if (table === eventParticipations) state.participation = { ...state.participation, ...set };
+      },
+    }),
+  }),
+  insert: () => ({
+    values: (values: Record<string, unknown>) => ({
+      onConflictDoUpdate: async ({ set }: { set: Record<string, unknown> }) => {
+        state.details = state.details ? { ...state.details, ...set } : values;
+      },
+    }),
+  }),
+  query: {
+    profiles: { findFirst: async () => ({ id: MEMBER, firstName: "Ada", lastName: "Lovelace" }) },
+    campYears: { findFirst: async () => ({ year: 2027 }) },
+    memberCampYears: { findFirst: async () => state.annual[0] },
+  },
+};
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  mocks.transaction.mockImplementation(async (fn: (t: typeof tx) => unknown) => fn(tx));
+  state = {
+    participation: {
+      id: PARTICIPATION,
+      attendanceResponse: "attending",
+      arrivalDate: null,
+      departureDate: null,
+      updatedAt: NEWER,
+    },
+    details: { wantsBikeRental: true, bikeTypePreference: "ebike", updatedAt: NEWER },
+    annual: [
+      {
+        year: 2027,
+        attendanceResponse: "attending",
+        arrivalDate: null,
+        departureDate: null,
+        wantsBikeRental: true,
+        bikeTypePreference: "ebike",
+        updatedAt: OLDER,
+      },
+    ],
+  };
+});
+
+describe("self-profile edit after an earlier main-event answer (playa-0i3qp.25)", () => {
+  it("replaces the event's older attendance and bike answer with the member's newer one", async () => {
+    const result = await updateMemberSelfProfile(ORG, MEMBER, {
+      campYear: { attendanceResponse: "not_attending", wantsBikeRental: false, bikeTypePreference: null },
+    });
+    expect(result.ok).toBe(true);
+    expect(state.participation.attendanceResponse).toBe("not_attending");
+    expect(state.details).toMatchObject({ wantsBikeRental: false, bikeTypePreference: null });
+  });
+
+  it("marks a year removed from attendance history as not attending on its main event", async () => {
+    state.annual = [{ ...state.annual[0], year: 2025 }];
+    const result = await updateMemberSelfProfile(ORG, MEMBER, { yearsAttended: [] });
+    expect(result.ok).toBe(true);
+    expect(state.participation.attendanceResponse).toBe("not_attending");
+    expect(state.details).toMatchObject({ wantsBikeRental: true, bikeTypePreference: "ebike" });
+  });
+
+  it("marks a year added to attendance history as attending on its main event", async () => {
+    state.participation = { ...state.participation, attendanceResponse: "not_attending" };
+    state.annual = [];
+    const result = await updateMemberSelfProfile(ORG, MEMBER, { yearsAttended: [2025] });
+    expect(result.ok).toBe(true);
+    expect(state.participation.attendanceResponse).toBe("attending");
+  });
+
+  it("leaves the main event alone for an unticked year the member never marked as attended", async () => {
+    state.annual = [{ ...state.annual[0], year: 2025, attendanceResponse: "undecided" }];
+    const result = await updateMemberSelfProfile(ORG, MEMBER, { yearsAttended: [] });
+    expect(result.ok).toBe(true);
+    expect(state.participation).toMatchObject({ attendanceResponse: "attending", updatedAt: NEWER });
+  });
+
+  // Copilot #4489974013: the final reconcile keeps every submitted annual field, not only the
+  // event subset, so an older event transport answer never overwrites the one just saved.
+  it("stores the submitted transport mode with a mixed travel edit", async () => {
+    state.details = { ...state.details, transportMode: "car" } as EventState["details"];
+    const result = await updateMemberSelfProfile(ORG, MEMBER, {
+      campYear: { arrivalDate: "2027-08-22", transportMode: "burner_bus" },
+    });
+    expect(result.ok).toBe(true);
+    expect(state.participation.arrivalDate).toBe("2027-08-22");
+    const stored = mocks.upsert.mock.calls.at(-1)?.[3];
+    expect(stored).toMatchObject({ arrivalDate: "2027-08-22", transportMode: "burner_bus" });
+  });
+
+  // Copilot #4489973989: the history edit hands the mirror the full pre-edit row, so annual-only
+  // camp details the event lacks are carried forward instead of reconciled to null.
+  it("keeps annual transport and shelter-wizard answers when attendance history changes", async () => {
+    state.annual = [{ ...state.annual[0], year: 2025, transportMode: "car", shelterWizardDone: true }];
+    const result = await updateMemberSelfProfile(ORG, MEMBER, { yearsAttended: [] });
+    expect(result.ok).toBe(true);
+    const stored = mocks.upsert.mock.calls.at(-1)?.[3];
+    expect(stored).toMatchObject({
+      attendanceResponse: "not_attending",
+      transportMode: "car",
+      shelterWizardDone: true,
+    });
+  });
+
+  it("does not re-assert an unchanged attended year over a newer event answer", async () => {
+    state.participation = { ...state.participation, attendanceResponse: "not_attending" };
+    state.annual = [{ ...state.annual[0], year: 2025 }];
+    const result = await updateMemberSelfProfile(ORG, MEMBER, { yearsAttended: [2025] });
+    expect(result.ok).toBe(true);
+    expect(state.participation).toMatchObject({ attendanceResponse: "not_attending", updatedAt: NEWER });
+  });
+});

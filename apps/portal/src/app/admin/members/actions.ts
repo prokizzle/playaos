@@ -20,6 +20,11 @@ import {
   statusCountsAgainstAdminCap,
   statusCountsAgainstMemberCap,
 } from "@playa-os/portal-data/gates/plan-limits";
+import {
+  lockAnnualYearRow,
+  type MainEventYearPatch,
+  syncMainEventParticipation,
+} from "@playa-os/portal-data/members/main-event-sync";
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { getCampYear, getYearsAttended, upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 import { invalidate } from "@playa-os/portal-infra/cache";
@@ -339,6 +344,24 @@ export async function updateAdminRoles(profileId: string, adminRoles: string[]) 
   );
 }
 
+/**
+ * Writes bike interest to the annual row and mirrors it onto the year's main event in one
+ * transaction, so the event tables hold the current answer. Event bike-interest reads still fall
+ * back to `member_camp_years` until every writer syncs (playa-0i3qp.25).
+ */
+async function writeBikeInterest(
+  orgId: string,
+  profileId: string,
+  year: number,
+  patch: Pick<MainEventYearPatch, "wantsBikeRental" | "bikeTypePreference">,
+): Promise<void> {
+  await dbAdmin.transaction(async (tx) => {
+    const before = await lockAnnualYearRow(tx, orgId, profileId, year);
+    await upsertCampYear(profileId, year, orgId, patch, tx);
+    await syncMainEventParticipation(tx, orgId, profileId, year, patch, before);
+  });
+}
+
 export async function setBikeInterest(
   profileId: string,
   wantsBikeRental: boolean,
@@ -351,7 +374,7 @@ export async function setBikeInterest(
       const currentYear = await getActiveCampYear(orgId);
       // A declined bike rental can't carry a type preference — normalize server-side so this
       // holds regardless of what a direct caller sends.
-      await upsertCampYear(profileId, currentYear, orgId, {
+      await writeBikeInterest(orgId, profileId, currentYear, {
         wantsBikeRental,
         bikeTypePreference: wantsBikeRental ? bikeTypePreference : null,
       });

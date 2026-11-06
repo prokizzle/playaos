@@ -1,9 +1,18 @@
 import type { Tx } from "@playa-os/db";
+import { memberCampYears, profiles } from "@playa-os/db/schema";
+import { and, eq } from "drizzle-orm";
 
-import { mirrorYearToMainEvent, type ParticipationPatch, type PreEditYearRow } from "../participation/mirror";
+import {
+  lockMemberYear,
+  mirrorYearToMainEvent,
+  type ParticipationPatch,
+  type PreEditYearRow,
+} from "../participation/mirror";
 import { upsertCampYear } from "../queries/camp-years";
 
 export { lockMemberYear, type PreEditYearRow } from "../participation/mirror";
+
+type AnnualYearPatch = Parameters<typeof upsertCampYear>[3];
 
 /** Annual fields an admin member edit mirrors onto the year's main event (ADR-132, playa-0i3qp.24). */
 export type MainEventYearPatch = Pick<
@@ -12,13 +21,48 @@ export type MainEventYearPatch = Pick<
 > & { bikeTypePreference?: "ebike" | "pedal" | null };
 
 /**
+ * Locks in the order every member writer uses: the org-scoped profile row (FOR UPDATE), then the
+ * member-year advisory lock (`lockMemberYear`), then the member's annual row for `year` (FOR
+ * UPDATE). The pre-edit snapshot a writer hands to syncMainEventParticipation then matches the row
+ * its annual write overwrites, even under concurrent edits. Undefined when the member has no row
+ * for the year yet; the advisory lock still serializes that case.
+ *
+ * The profile lock comes first because inserting a missing annual row takes a foreign-key KEY
+ * SHARE lock on the profile. A writer holding the advisory lock would then wait for a self-profile
+ * save that holds the profile row and waits for the advisory lock: a deadlock.
+ */
+export async function lockAnnualYearRow(
+  tx: Tx,
+  orgId: string,
+  profileId: string,
+  year: number,
+): Promise<typeof memberCampYears.$inferSelect | undefined> {
+  await tx
+    .select({ id: profiles.id })
+    .from(profiles)
+    .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)))
+    .for("update");
+  await lockMemberYear(tx, { orgId, profileId, year });
+  const [row] = await tx
+    .select()
+    .from(memberCampYears)
+    .where(and(eq(memberCampYears.orgId, orgId), eq(memberCampYears.userId, profileId), eq(memberCampYears.year, year)))
+    .for("update")
+    .limit(1);
+  return row;
+}
+
+/**
  * Mirrors an admin's annual edit onto the year's main event. Kept for the admin member edit;
  * the rules live in the shared participation writer (`mirrorYearToMainEvent`). An admin edit to
  * the annual record never creates an event participation. When the event is written, the annual
  * row then takes the event's resulting values under the patch, so the annual write's fresh
  * `updated_at` never lets an untouched stale annual value win over the event later.
  *
- * The caller holds `lockMemberYear` and has already written `patch` to the annual row.
+ * The caller holds `lockMemberYear` (directly or through `lockAnnualYearRow`) and has already
+ * written `annualPatch` to the annual row. `annualPatch` is the whole submitted annual patch, which
+ * can hold fields the event never receives (transport, tickets). It wins in the final reconcile so
+ * the event snapshot never overwrites a value the caller just saved. It defaults to `patch`.
  */
 export async function syncMainEventParticipation(
   tx: Tx,
@@ -27,7 +71,8 @@ export async function syncMainEventParticipation(
   year: number,
   patch: MainEventYearPatch,
   before?: PreEditYearRow,
+  annualPatch: AnnualYearPatch = patch,
 ): Promise<void> {
   const { snapshot } = await mirrorYearToMainEvent(tx, { orgId, profileId, year }, patch, { before, create: false });
-  if (snapshot) await upsertCampYear(profileId, year, orgId, { ...snapshot, ...patch }, tx);
+  if (snapshot) await upsertCampYear(profileId, year, orgId, { ...snapshot, ...annualPatch }, tx);
 }
