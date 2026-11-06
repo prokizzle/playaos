@@ -35,9 +35,9 @@ export type EventScopeResolution =
   | { status: "invalid_year"; year: number }
   | { status: "scope_required" };
 
-/** Camp years a contract may name. Matches the existing `/api/v1` year bounds. */
-export const MIN_EVENT_SCOPE_YEAR = 2000;
-export const MAX_EVENT_SCOPE_YEAR = 2100;
+import { MAX_EVENT_SCOPE_YEAR, MIN_EVENT_SCOPE_YEAR } from "./event-scope-fields";
+
+export { MAX_EVENT_SCOPE_YEAR, MIN_EVENT_SCOPE_YEAR };
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

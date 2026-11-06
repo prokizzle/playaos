@@ -290,3 +290,39 @@ export function rejectInvalidScopeParams<T>(
   // A root-level or `.refine` failure has no field; its message is the error itself.
   throw new ValidationError(formErrors[0] ?? "Invalid request parameters", fields);
 }
+
+/**
+ * `resolveYearedEventScope` as the `{ year, eventId? }` finance scope `@playa-os/portal-data` takes.
+ * Call it after authorization, so an unauthorized caller learns nothing about events.
+ */
+export async function resolvePaymentScope(
+  orgId: string,
+  params: { year?: number; eventId?: string },
+): Promise<{ year: number; eventId?: string }> {
+  const scope = await resolveYearedEventScope(orgId, params);
+  return scope.kind === "event" ? { year: scope.year, eventId: scope.event.id } : { year: scope.year };
+}
+
+/**
+ * Finance scope for a write keyed on the event alone (widget upsert, fee tier, catalog tier, manual
+ * payment, reminder, fee assignment, dues line). An event named by `eventId` is enough even when it
+ * has no start date: on the event path `year` is only a label, so it falls back to the event's start
+ * year, then the configured active camp year, and is 400 only when neither exists. Everything else
+ * resolves like `resolvePaymentScope`.
+ */
+export async function resolvePaymentWriteScope(
+  orgId: string,
+  params: { year?: number; eventId?: string },
+): Promise<{ year: number; eventId?: string }> {
+  if (!params.eventId || params.year !== undefined) return resolvePaymentScope(orgId, params);
+  const scope = await resolveRequestEventScope(orgId, { eventId: params.eventId });
+  if (scope.kind === "annual") return { year: scope.year };
+  const startYear = scope.event.startDate ? Number(scope.event.startDate.slice(0, 4)) : undefined;
+  const label = startYear ?? (await getActiveYear(orgId))?.year;
+  if (label === undefined) {
+    throw new ValidationError("This event has no start date and no camp year is configured. Specify year", {
+      year: "Required for an undated event when no camp year is configured",
+    });
+  }
+  return { year: label, eventId: scope.event.id };
+}

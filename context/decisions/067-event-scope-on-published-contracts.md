@@ -20,3 +20,4 @@
 - **Updated**: 2026-11-05. The annual ledger functions exclude event rows; year-only dues readers resolve the year first (`playa-0i3qp.29`). See ADR-132 "Annual ledger excludes event rows".
 - **Updated**: 2026-11-04. Production cutover (`playa-0i3qp.19`): fallback retirement criterion 1 is met for `wafflecamp` and `brc-pickleball-club`; `demo-camp-ember` (no `camp_years`) is the exception. See ADR-132 "Production cutover 2026-11-04".
 - **Updated**: 2026-11-05. MCP tools adopt the rule (`playa-0i3qp.11.3.13`): org-key dues, applications, shifts, documents and shelters tools and the camp packing tools take `eventId`, and return `EVENT_REQUIRED` / `NOT_FOUND` / `VALIDATION` in the `/api/v1` error envelope.
+- **Updated**: 2026-11-04. Finance writes and the ADR-129 configuration surfaces adopt the resolver (`playa-0i3qp.11.3.4`); `POST /dues` checks only the collection's scope. See ADR-132 "Finance writes".

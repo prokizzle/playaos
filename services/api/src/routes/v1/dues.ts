@@ -11,15 +11,17 @@ import {
 import { dbAdmin } from "@playa-os/db/client";
 import { duesType } from "@playa-os/db/schema";
 import { ContractError } from "@playa-os/portal-data/contracts";
-import { createDuesRecord, updateDuesRecord } from "@playa-os/portal-data/dues/admin";
+import { checkDuesCollectionScope, createDuesRecord, updateDuesRecord } from "@playa-os/portal-data/dues/admin";
 import { listEventDuesStatus } from "@playa-os/portal-data/payments/event-dues-status";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { ApiError, NotFoundError, ValidationError } from "../../lib/errors";
 import {
   eventRequired409,
+  eventScopeBody,
   eventScopeQuery,
   rejectInvalidScopeParams,
+  resolvePaymentWriteScope,
   resolveYearedEventScope,
 } from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
@@ -95,6 +97,7 @@ const CreateDuesBody = z
     amount: z.number().positive(),
     paymentMethod: z.string().optional(),
     duesCollectionId: z.string().uuid().optional(),
+    ...eventScopeBody,
   })
   .openapi("CreateDuesBody");
 
@@ -111,7 +114,8 @@ const createRouteDef = createRoute({
   path: "/dues",
   tags: ["Dues"],
   summary: "Create a manual dues record",
-  description: "Admin-only. Requires dues:write and a member token (ADR-087 / PLA-1203).",
+  description:
+    "Admin-only. Requires dues:write and a member token (ADR-087 / PLA-1203). Creates a pending payment root, which is organization-wide (ADR-129), and no dues line. `eventId` or `year` (ADR-132), when sent, only checks that `duesCollectionId` belongs to that event, or to that year with no event (400 otherwise). An unknown event is 404 and a year matching several events fails with 409 EVENT_REQUIRED. With neither, the collection only has to belong to the organization.",
   security: [{ apiKey: [], memberToken: [] }],
   request: { body: { content: { "application/json": { schema: CreateDuesBody } }, required: true } },
   responses: {
@@ -119,7 +123,11 @@ const createRouteDef = createRoute({
     400: { content: { "application/json": { schema: ErrorSchema } }, description: "Validation error" },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Forbidden" },
-    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Member not found" },
+    404: {
+      content: { "application/json": { schema: ErrorSchema } },
+      description: "Member, collection or event not found",
+    },
+    409: eventRequired409,
     429: rateLimit429(ErrorSchema),
   },
 });
@@ -298,7 +306,8 @@ const patchRouteDef = createRoute({
   path: "/dues/{id}",
   tags: ["Dues"],
   summary: "Update a dues record",
-  description: "Admin-only. Requires dues:write and a member token (ADR-087 / PLA-1203).",
+  description:
+    "Admin-only. Requires dues:write and a member token (ADR-087 / PLA-1203). Edits the organization-wide payment root (ADR-129) and takes no event or year.",
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     params: z.object({ id: z.string().uuid() }),
@@ -353,13 +362,15 @@ duesRouter.openapi(createRouteDef, async (c) => {
   const body = c.req.valid("json");
   const member = await getProfileById(body.userId, orgId);
   if (!member) throw new NotFoundError("Member", body.userId);
+  const scope =
+    body.year !== undefined || body.eventId !== undefined ? await resolvePaymentWriteScope(orgId, body) : undefined;
   if (body.duesCollectionId) {
-    const duesCollectionId = body.duesCollectionId;
-    const collection = await dbAdmin.query.duesCollections.findFirst({
-      columns: { id: true },
-      where: (t, { and, eq }) => and(eq(t.id, duesCollectionId), eq(t.orgId, orgId)),
-    });
-    if (!collection) throw new NotFoundError("Dues collection", duesCollectionId);
+    const outcome = await checkDuesCollectionScope(dbAdmin, orgId, body.duesCollectionId, scope);
+    if (outcome === "not_found") throw new NotFoundError("Dues collection", body.duesCollectionId);
+    if (outcome === "out_of_scope")
+      throw new ValidationError("Dues collection does not belong to the requested event or year", {
+        duesCollectionId: "Not in the requested event or year",
+      });
   }
   try {
     return c.json(await createDuesRecord(dbAdmin, orgId, body), 201);

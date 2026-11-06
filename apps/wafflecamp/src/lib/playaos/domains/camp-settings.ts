@@ -77,6 +77,8 @@ export function buildCampSettingsDomain(
       if (error) throw error;
       return {
         year,
+        // This legacy adapter reads the annual (year-keyed) tables only (ADR-132).
+        eventId: null,
         widgets: (data ?? []).map((row) => ({
           id: row.id,
           category: row.category,
@@ -126,6 +128,7 @@ export function buildCampSettingsDomain(
       for (const result of [limits, fees, config]) if (result.error) throw result.error;
       return {
         year,
+        eventId: null,
         slotLimits: parseShelterSlotLimitsJson(limits.data?.value),
         feeTiers: (fees.data ?? []).map((row) => ({
           id: row.id,

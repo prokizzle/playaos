@@ -6,6 +6,8 @@ const getCatalog = vi.fn();
 const updateCatalog = vi.fn();
 const getWidgets = vi.fn();
 const updateWidget = vi.fn();
+const activeYear = vi.fn();
+const resolveScope = vi.fn();
 vi.mock("@playa-os/db", async () => ({
   ...(await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db")),
   validateApiKey: validate,
@@ -16,6 +18,13 @@ vi.mock("@playa-os/db", async () => ({
 vi.mock("@playa-os/auth", async (original) => ({
   ...(await original<typeof import("@playa-os/auth")>()),
   verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
+}));
+// Unscoped reads resolve the configured active camp year (ADR-132); the scope rules are covered in
+// finance-config-scope.test.ts.
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: activeYear }));
+vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
+  ...(await original<typeof import("@playa-os/portal-data/org/event-scope")>()),
+  resolveEventScope: resolveScope,
 }));
 vi.mock("@playa-os/portal-data/payments/admin", () => ({ requireFinanceProfile: requireFinance }));
 vi.mock("@playa-os/portal-data/settings/givebutter-catalog-admin", async () => ({
@@ -59,6 +68,8 @@ beforeEach(() => {
   asAdmin();
   validate.mockResolvedValue({ orgId: ORG, keyId: "key", scopes: ["dues:read", "dues:write"], plan: "free" });
   requireFinance.mockResolvedValue(undefined);
+  activeYear.mockResolvedValue({ year: 2030 });
+  resolveScope.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
   getCatalog.mockResolvedValue(catalog);
   updateCatalog.mockResolvedValue({ campaigns: 1, items: 2 });
   getWidgets.mockResolvedValue({ year: 2030, widgets: [] });
@@ -71,7 +82,7 @@ describe("Givebutter catalog admin routes", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual(catalog);
     expect(requireFinance).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID);
-    expect(getCatalog).toHaveBeenCalledWith(ORG);
+    expect(getCatalog).toHaveBeenCalledWith(ORG, { year: 2030 });
   });
 
   it("returns 403 to an admin without the finance role and never touches the catalog", async () => {
@@ -105,7 +116,7 @@ describe("Givebutter catalog admin routes", () => {
     const payload = { action: "set_active_tier", tier: "base_dues", campaignId: 1, itemId: 2 };
     const ok = await call(givebutterCatalogAdminRouter, "/admin/givebutter-catalog", payload);
     expect(ok.status).toBe(200);
-    expect(updateCatalog).toHaveBeenCalledWith(ORG, payload);
+    expect(updateCatalog).toHaveBeenCalledWith(ORG, payload, { year: 2030 });
   });
 
   it("maps settings conflicts to 409 and missing rows to 404", async () => {
@@ -121,12 +132,12 @@ describe("Givebutter widgets admin routes", () => {
   it("reads and writes widgets for the key's camp only", async () => {
     const read = await call(givebutterWidgetsAdminRouter, "/admin/givebutter-widgets");
     expect(read.status).toBe(200);
-    expect(getWidgets).toHaveBeenCalledWith(ORG);
+    expect(getWidgets).toHaveBeenCalledWith(ORG, { year: 2030 });
 
     const payload = { action: "toggle", id: WIDGET_ID, isActive: false };
     const write = await call(givebutterWidgetsAdminRouter, "/admin/givebutter-widgets", payload);
     expect(write.status).toBe(200);
-    expect(updateWidget).toHaveBeenCalledWith(ORG, payload);
+    expect(updateWidget).toHaveBeenCalledWith(ORG, payload, undefined);
   });
 
   it("rejects a tier key that does not belong to the category and injected fields", async () => {

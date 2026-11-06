@@ -15,6 +15,7 @@ import {
   eventScopeBody,
   eventScopeQuery,
   resolveEmbedYearedEventScope,
+  resolvePaymentWriteScope,
   resolveRequestEventScope,
   resolveRequiredYearedEventScope,
 } from "./event-scope";
@@ -103,6 +104,41 @@ describe("resolveRequestEventScope (ADR-132)", () => {
     expect(eventScopeQuery.year.safeParse("99999").success).toBe(false);
     expect(eventScopeQuery.year.safeParse("1999").success).toBe(false);
     expect(eventScopeBody.year.safeParse(2101).success).toBe(false);
+  });
+});
+
+describe("resolvePaymentWriteScope (ADR-132)", () => {
+  beforeEach(() => {
+    portalData.resolveEventScope.mockReset();
+    activeYear.getActiveYear.mockReset().mockResolvedValue({ year: 2030 });
+  });
+
+  it("labels a dated event with its start year without reading the camp year", async () => {
+    portalData.resolveEventScope.mockResolvedValue({ status: "event", event: main });
+    await expect(resolvePaymentWriteScope("org-1", { eventId: EVENT_ID })).resolves.toEqual({
+      year: 2027,
+      eventId: EVENT_ID,
+    });
+    expect(activeYear.getActiveYear).not.toHaveBeenCalled();
+  });
+
+  it("accepts an undated event by id alone, labelled with the active camp year", async () => {
+    portalData.resolveEventScope.mockResolvedValue({ status: "event", event: { ...main, startDate: null } });
+    await expect(resolvePaymentWriteScope("org-1", { eventId: EVENT_ID })).resolves.toEqual({
+      year: 2030,
+      eventId: EVENT_ID,
+    });
+  });
+
+  it("is 400 for an undated event when no camp year is configured", async () => {
+    portalData.resolveEventScope.mockResolvedValue({ status: "event", event: { ...main, startDate: null } });
+    activeYear.getActiveYear.mockResolvedValue(null);
+    await expect(resolvePaymentWriteScope("org-1", { eventId: EVENT_ID })).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it("is 404 for another org's event", async () => {
+    portalData.resolveEventScope.mockResolvedValue({ status: "event_not_found", eventId: EVENT_ID });
+    await expect(resolvePaymentWriteScope("org-1", { eventId: EVENT_ID })).rejects.toBeInstanceOf(NotFoundError);
   });
 });
 

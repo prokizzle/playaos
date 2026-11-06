@@ -8,6 +8,13 @@ import {
 } from "@playa-os/portal-data/settings/givebutter-catalog-admin";
 
 import { ConflictError, NotFoundError } from "../../lib/errors";
+import {
+  eventRequiredOrConflict409,
+  eventScopeQuery,
+  rejectInvalidScopeParams,
+  resolvePaymentScope,
+  resolvePaymentWriteScope,
+} from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
@@ -17,6 +24,9 @@ import { rateLimit429 } from "./shared/rate-limit-response";
 const error = z.object({ error: z.string(), code: z.string() });
 const rejected = { description: "Request rejected", content: { "application/json": { schema: error } } };
 const errors = { 400: rejected, 401: rejected, 403: rejected, 404: rejected, 409: rejected, 429: rateLimit429(error) };
+const scopedErrors = { ...errors, 409: eventRequiredOrConflict409(error, "Request rejected") };
+const SCOPE_NOTE =
+  "The Base Dues tier is scoped with `eventId` or `year` (ADR-132). With neither, the org's configured active camp year; 400 when none is configured. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED. An event uses its own active `base_dues` tier; a year its annual one (no event). The cached campaigns and items are organization-wide.";
 const row = z.object({
   campaigns: z.array(z.object({ id: z.number(), title: z.string(), status: z.string(), lastSyncedAt: z.string() })),
   items: z.array(
@@ -29,14 +39,17 @@ const get = createRoute({
   path: "/admin/givebutter-catalog",
   tags: ["Givebutter catalog"],
   summary: "Read cached campaigns and exact Base Dues provider item",
+  description: SCOPE_NOTE,
   security: [{ apiKey: [], memberToken: [] }],
-  responses: { 200: { description: "Dates", content: { "application/json": { schema: row } } }, ...errors },
+  request: { query: z.object(eventScopeQuery) },
+  responses: { 200: { description: "Catalog", content: { "application/json": { schema: row } } }, ...scopedErrors },
 });
 const post = createRoute({
   method: "post",
   path: "/admin/givebutter-catalog",
   tags: ["Givebutter catalog"],
   summary: "Sync the catalog or select the Base Dues provider item",
+  description: `\`set_active_tier\` maps the item onto the Base Dues tier in the scope sent as \`eventId\` or \`year\`. ${SCOPE_NOTE} \`sync\` takes no scope.`,
   security: [{ apiKey: [], memberToken: [] }],
   request: { body: { required: true, content: { "application/json": { schema: catalogOperationSchema } } } },
   responses: {
@@ -52,7 +65,7 @@ const post = createRoute({
         },
       },
     },
-    ...errors,
+    ...scopedErrors,
   },
 });
 function reject(error: unknown): never {
@@ -64,22 +77,29 @@ function reject(error: unknown): never {
 }
 export const givebutterCatalogAdminRouter = new OpenAPIHono();
 givebutterCatalogAdminRouter.use("*", ...withApiKeyAndMember());
-givebutterCatalogAdminRouter.openapi(get, async (c) => {
-  const { orgId } = requireApiScope(c, "dues:read");
-  const actor = requireAdminMember(c);
-  await paymentOperation(() => requireFinanceProfile(orgId, actor.profileId));
-  try {
-    return c.json(await getAdminGivebutterCatalog(orgId), 200);
-  } catch (error) {
-    return reject(error);
-  }
-});
+givebutterCatalogAdminRouter.openapi(
+  get,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "dues:read");
+    const actor = requireAdminMember(c);
+    await paymentOperation(() => requireFinanceProfile(orgId, actor.profileId));
+    const scope = await resolvePaymentScope(orgId, c.req.valid("query"));
+    try {
+      return c.json(await getAdminGivebutterCatalog(orgId, scope), 200);
+    } catch (error) {
+      return reject(error);
+    }
+  },
+  rejectInvalidScopeParams,
+);
 givebutterCatalogAdminRouter.openapi(post, async (c) => {
   const { orgId } = requireApiScope(c, "dues:write");
   const actor = requireAdminMember(c);
   await paymentOperation(() => requireFinanceProfile(orgId, actor.profileId));
+  const operation = c.req.valid("json");
+  const scope = operation.action === "set_active_tier" ? await resolvePaymentWriteScope(orgId, operation) : undefined;
   try {
-    return c.json(await updateAdminGivebutterCatalog(orgId, c.req.valid("json")), 200);
+    return c.json(await updateAdminGivebutterCatalog(orgId, operation, scope), 200);
   } catch (error) {
     return reject(error);
   }

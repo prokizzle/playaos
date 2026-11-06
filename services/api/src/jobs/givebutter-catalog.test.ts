@@ -8,6 +8,7 @@ const m = vi.hoisted(() => ({
   getCatalog: vi.fn(),
   updateCatalog: vi.fn(),
   logError: vi.fn(),
+  scope: vi.fn(),
 }));
 
 vi.mock("@playa-os/db/client", () => ({
@@ -32,6 +33,7 @@ vi.mock("@playa-os/portal-data/settings/givebutter-catalog-admin", () => ({
   updateAdminGivebutterCatalog: m.updateCatalog,
 }));
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: m.logError }));
+vi.mock("../lib/event-scope", () => ({ resolvePaymentScope: m.scope }));
 
 import { sql } from "drizzle-orm";
 
@@ -93,6 +95,7 @@ beforeEach(() => {
   m.orgs.mockResolvedValue([{ orgId: "org-a" }, { orgId: "org-b" }]);
   m.updateCatalog.mockResolvedValue({ campaigns: 1, items: 1 });
   m.getCatalog.mockResolvedValue(catalog());
+  m.scope.mockImplementation(async (orgId: string) => ({ year: 2030, eventId: `event-${orgId}` }));
 });
 
 describe("runGivebutterCatalogSync", () => {
@@ -171,6 +174,18 @@ describe("runGivebutterTierDriftCheck", () => {
 
   it("reports nothing when the mapped campaign and item are active and the catalog is fresh", async () => {
     await expect(run()).resolves.toEqual({ orgs: 2, checked: 2, orgErrors: 0, deadlineHit: false, findings: [] });
+  });
+
+  it("checks the tier mapped for each camp's active-year scope (ADR-132)", async () => {
+    await run();
+    expect(m.scope).toHaveBeenCalledWith("org-a", {});
+    expect(m.getCatalog).toHaveBeenCalledWith("org-a", { year: 2030, eventId: "event-org-a" });
+  });
+
+  it("counts a camp whose active year matches several events as an org error and keeps going", async () => {
+    m.scope.mockRejectedValueOnce(new Error("Year 2030 matches more than one event; specify eventId"));
+    await expect(run()).resolves.toMatchObject({ checked: 1, orgErrors: 1 });
+    expect(m.logError).toHaveBeenCalledTimes(1);
   });
 
   it.each([
