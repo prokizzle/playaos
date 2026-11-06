@@ -1,7 +1,8 @@
-import type { NextRequest } from "next/server";
+import { type NextRequest, NextResponse } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
-import { payments, userPaymentStatus } from "@playa-os/db/schema";
+import { payments } from "@playa-os/db/schema";
+import { DuesEventRequiredError, getActiveYearDuesBalance } from "@playa-os/portal-data/payments/dues-scope";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, desc, eq } from "drizzle-orm";
@@ -19,16 +20,9 @@ export async function GET(request: NextRequest) {
 
   try {
     // Get payment status from calculated view and payment history in parallel
-    const [paymentStatusRows, paymentHistory] = await Promise.all([
-      dbAdmin
-        .select({
-          amountOwed: userPaymentStatus.amountOwed,
-          amountPaid: userPaymentStatus.amountPaid,
-          paymentStatus: userPaymentStatus.paymentStatus,
-        })
-        .from(userPaymentStatus)
-        .where(and(eq(userPaymentStatus.userId, user.id), eq(userPaymentStatus.orgId, user.orgId)))
-        .limit(1),
+    const [balance, paymentHistory] = await Promise.all([
+      // Active camp year balance from the ledger that owns it (playa-0i3qp.29).
+      getActiveYearDuesBalance(user.orgId, user.id),
 
       dbAdmin
         .select({
@@ -45,7 +39,7 @@ export async function GET(request: NextRequest) {
         .orderBy(desc(payments.createdAt)),
     ]);
 
-    const paymentStatus = paymentStatusRows[0] ?? null;
+    const paymentStatus = balance ?? null;
 
     // Get Givebutter campaign URL if configured
     const givebutterUrl = process.env.PLAYAOS_DEMO_MODE === "1" ? null : process.env.GIVEBUTTER_CAMPAIGN_URL;
@@ -74,6 +68,17 @@ export async function GET(request: NextRequest) {
       paymentUrl: givebutterUrl || null,
     });
   } catch (error) {
+    // Same machine-readable shape as /api/v1/dues and embed /dues/me.
+    if (error instanceof DuesEventRequiredError) {
+      return NextResponse.json(
+        {
+          error: error.message,
+          code: "EVENT_REQUIRED",
+          details: { year: error.year, candidateEventIds: error.candidateEventIds },
+        },
+        { status: 409 },
+      );
+    }
     logError(error, { action: "member/payments" });
     return apiError("Failed to fetch payment data", 500);
   }

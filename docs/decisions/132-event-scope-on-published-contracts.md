@@ -60,6 +60,21 @@ The canonical event backfill (Beads `playa-0i3qp.19`) ran in production on 2026-
   - Cleared one dangling `shelter_assignments.invited_by`.
 - Still unresolved: `demo-camp-ember` only (1 application, 5 shifts). That organization has no `camp_years`, so there is no event to attribute them to.
 
+### Annual ledger excludes event rows (playa-0i3qp.29, 2026-11-05)
+
+The 2026-11-04 cutover moved every dues line onto its event but kept `year` on the backfilled `fee_assignments`, `fee_tiers` and `dues_payments` rows. We keep it: `year` stays as provenance, and the backfilled rows are not rewritten to `year = NULL` (no data write). New event lines written by the portal and webhooks carry `year = NULL`.
+
+Because those rows keep a year, a year-keyed sum counts an event's dues twice: once on the event ledger and again on the annual one. So the annual ledger now keys on `event_id IS NULL`: `get_amount_owed` (assignment and tier), `get_amount_paid` and therefore `get_payment_status` and `user_payment_status` (migration `20261105120000`).
+
+The annual ledger is then empty for an event year, so every reader that takes a year resolves it first (`resolveDuesScope` in `@playa-os/portal-data/payments/dues-scope`): one event reads `event_user_payment_status`, no event reads the annual functions, and several events fail with `EVENT_REQUIRED`. This applies to:
+
+- `GET /api/v1/dues` with neither param, `GET /api/embed/v1/dues/me` and the mobile dashboard. They now resolve the configured active camp year: 400 when none is configured, 409 when it matches several events. The organization-wide no-param read on `GET /dues` is gone.
+- The portal member dashboard and payments routes, and the email audience payment-status filter.
+- Manual payments and refunds. The approved-to-active promotion and the active-to-approved demotion read the ledger the payment was written to.
+- The MCP stdio dues tools and the `playaos://dues` resource.
+
+The sibling annual views, queries and admin pages (bead playa-0i3qp.30) and the Givebutter replay demotion (bead playa-0i3qp.31) are out of scope here.
+
 ## Rationale
 
 Counting start dates as well as the legacy mapping is what makes ambiguity detectable for new events. A regional event created after the backfill has no provenance row; with the mapping alone, its year would still resolve to the old main event and its data would be invisible to year-only clients without any signal.

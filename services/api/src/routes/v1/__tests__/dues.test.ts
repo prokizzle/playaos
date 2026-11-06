@@ -157,12 +157,55 @@ describe("GET /dues with an event scope (ADR-132)", () => {
   const EVENT = "33333333-3333-4333-8333-333333333333";
   const event = { id: EVENT, name: "Burn 2027", slug: "burn-2027", startDate: "2027-08-29", endDate: null };
 
-  it("keeps the organization-wide annual read when neither eventId nor year is sent", async () => {
+  // playa-0i3qp.29: the annual ledger excludes event rows, so a no-param read must resolve the
+  // active camp year or an event-year org would read every member as unpaid.
+  it("resolves the configured active camp year when neither eventId nor year is sent", async () => {
     getDuesStatusMock.mockResolvedValue([]);
     await duesRouter.request("/dues", { headers: AUTH_HEADER });
-    expect(resolveEventScopeMock).not.toHaveBeenCalled();
-    expect(activeYearMock).not.toHaveBeenCalled();
-    expect(getDuesStatusMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ year: undefined }));
+    expect(activeYearMock).toHaveBeenCalledWith(ORG_ID);
+    expect(resolveEventScopeMock).toHaveBeenCalledWith({ orgId: ORG_ID, year: 2026, eventId: undefined });
+    expect(getDuesStatusMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ year: 2026 }));
+  });
+
+  it("reads the active year's single event when neither eventId nor year is sent", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    listEventDuesStatusMock.mockResolvedValue([
+      { userId: USER_ID, eventId: EVENT, paymentStatus: "paid", amountOwed: "100", amountPaid: "100", balance: "0" },
+    ]);
+    const res = await duesRouter.request("/dues", { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect(listEventDuesStatusMock).toHaveBeenCalledWith(ORG_ID, EVENT, expect.objectContaining({ offset: 0 }));
+    expect(getDuesStatusMock).not.toHaveBeenCalled();
+    expect((await res.json()).data[0]).toMatchObject({ eventId: EVENT, year: 2026, paymentStatus: "paid" });
+  });
+
+  it("400s a no-param read when no active camp year is configured", async () => {
+    activeYearMock.mockResolvedValue(null);
+    const res = await duesRouter.request("/dues", { headers: AUTH_HEADER });
+    expect(res.status).toBe(400);
+    expect(getDuesStatusMock).not.toHaveBeenCalled();
+  });
+
+  it("409s a no-param read when the active camp year matches several events", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event_required", year: 2026, candidates: [event] });
+    const res = await duesRouter.request("/dues", { headers: AUTH_HEADER });
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe("EVENT_REQUIRED");
+  });
+
+  // The BRC adapter calls dues.list({ userId, year, cursor }) (lib/playaos/member.ts). 2026 has
+  // one event per camp, so that call must resolve to the event ledger rather than 409.
+  it("serves the BRC adapter's userId + year call from the year's single event without a 409", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    listEventDuesStatusMock.mockResolvedValue([
+      { userId: USER_ID, eventId: EVENT, paymentStatus: "partial", amountOwed: "100", amountPaid: "40", balance: "60" },
+    ]);
+    const res = await duesRouter.request(`/dues?userId=${USER_ID}&year=2026`, { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect(resolveEventScopeMock).toHaveBeenCalledWith({ orgId: ORG_ID, year: 2026, eventId: undefined });
+    expect(listEventDuesStatusMock).toHaveBeenCalledWith(ORG_ID, EVENT, expect.objectContaining({ userId: USER_ID }));
+    expect(getDuesStatusMock).not.toHaveBeenCalled();
+    expect((await res.json()).data).toEqual([expect.objectContaining({ userId: USER_ID, paymentStatus: "partial" })]);
   });
 
   it("reads the annual view for a year with no event", async () => {

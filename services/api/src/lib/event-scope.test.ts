@@ -6,12 +6,15 @@ const portalData = vi.hoisted(() => ({
   MAX_EVENT_SCOPE_YEAR: 2100,
 }));
 vi.mock("@playa-os/portal-data/org/event-scope", () => portalData);
+const activeYear = vi.hoisted(() => ({ getActiveYear: vi.fn() }));
+vi.mock("@playa-os/portal-data/queries/active-year", () => activeYear);
 
 import { EventRequiredError, NotFoundError, ValidationError } from "./errors";
 import {
   EventRequiredErrorSchema,
   eventScopeBody,
   eventScopeQuery,
+  resolveEmbedYearedEventScope,
   resolveRequestEventScope,
   resolveRequiredYearedEventScope,
 } from "./event-scope";
@@ -126,5 +129,96 @@ describe("resolveRequiredYearedEventScope (ADR-132)", () => {
       kind: "annual",
       year: 2026,
     });
+  });
+});
+
+// Copilot 4490678906: a member embed must not disclose a draft (ADR-132 rule on public embeds,
+// ADR-128 drafts are admin-only).
+describe("resolveEmbedYearedEventScope", () => {
+  const draft = { ...main, id: "22222222-2222-4222-8222-222222222222", name: "Secret", status: "draft" };
+  const archived = { ...main, id: "44444444-4444-4444-8444-444444444444", status: "archived" };
+
+  beforeEach(() => {
+    portalData.resolveEventScope.mockReset();
+    activeYear.getActiveYear.mockReset().mockResolvedValue({ year: 2027 });
+  });
+
+  it("lists only published candidates in the 409", async () => {
+    const other = { ...main, id: "55555555-5555-4555-8555-555555555555" };
+    portalData.resolveEventScope.mockResolvedValue({
+      status: "event_required",
+      year: 2027,
+      candidates: [draft, main, other],
+    });
+
+    const error = await resolveEmbedYearedEventScope("org-1", {}).catch((err: unknown) => err);
+    expect(error).toBeInstanceOf(EventRequiredError);
+    const { candidates } = (error as EventRequiredError).extra as { candidates: { id: string }[] };
+    expect(candidates.map((c) => c.id)).toEqual([EVENT_ID, other.id]);
+    expect(JSON.stringify((error as EventRequiredError).extra)).not.toContain("Secret");
+    expect((error as Error).message).not.toContain("more than one");
+    expect(portalData.resolveEventScope).toHaveBeenCalledWith({ orgId: "org-1", year: 2027, eventId: undefined });
+  });
+
+  it("is 404 when no ambiguous candidate is published", async () => {
+    portalData.resolveEventScope.mockResolvedValue({
+      status: "event_required",
+      year: 2027,
+      candidates: [draft, archived],
+    });
+    await expect(resolveEmbedYearedEventScope("org-1", {})).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it("is 404 for a draft matched by year or by eventId, without naming it", async () => {
+    portalData.resolveEventScope.mockResolvedValue({ status: "event", event: draft });
+    const byYear = await resolveEmbedYearedEventScope("org-1", { year: 2027 }).catch((err: unknown) => err);
+    expect(byYear).toBeInstanceOf(NotFoundError);
+    expect((byYear as Error).message).not.toContain(draft.id);
+    await expect(resolveEmbedYearedEventScope("org-1", { eventId: draft.id })).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it("is 404 for a year that disagrees with eventId, so a hidden event is not confirmed", async () => {
+    portalData.resolveEventScope.mockResolvedValue({ status: "year_mismatch", eventId: draft.id, year: 2026 });
+    await expect(resolveEmbedYearedEventScope("org-1", { eventId: draft.id, year: 2026 })).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+  });
+
+  // Copilot 4490837413: a second lookup could see a draft created, or an event unpublished, after
+  // the visibility check and leak it through an unfiltered EVENT_REQUIRED.
+  it("resolves once and builds the scope and errors from that checked resolution", async () => {
+    portalData.resolveEventScope
+      .mockResolvedValueOnce({ status: "event", event: main })
+      .mockResolvedValueOnce({ status: "event_required", year: 2027, candidates: [draft, main] });
+    await expect(resolveEmbedYearedEventScope("org-1", {})).resolves.toMatchObject({
+      kind: "event",
+      event: { id: EVENT_ID },
+      year: 2027,
+    });
+    expect(portalData.resolveEventScope).toHaveBeenCalledTimes(1);
+
+    portalData.resolveEventScope
+      .mockReset()
+      .mockResolvedValue({ status: "event_required", year: 2027, candidates: [draft, main] });
+    await resolveEmbedYearedEventScope("org-1", {}).catch(() => undefined);
+    expect(portalData.resolveEventScope).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads published and archived events", async () => {
+    for (const event of [main, archived]) {
+      portalData.resolveEventScope.mockResolvedValue({ status: "event", event });
+      await expect(resolveEmbedYearedEventScope("org-1", {})).resolves.toMatchObject({
+        kind: "event",
+        event: { id: event.id },
+        year: 2027,
+      });
+    }
+  });
+
+  it("keeps the annual path and the 400 for no configured year", async () => {
+    portalData.resolveEventScope.mockResolvedValue({ status: "annual", year: 2027 });
+    await expect(resolveEmbedYearedEventScope("org-1", {})).resolves.toEqual({ kind: "annual", year: 2027 });
+    activeYear.getActiveYear.mockResolvedValue(null);
+    await expect(resolveEmbedYearedEventScope("org-1", {})).rejects.toBeInstanceOf(ValidationError);
   });
 });

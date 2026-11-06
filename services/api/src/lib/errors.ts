@@ -77,8 +77,9 @@ export class EventRequiredError extends ApiError {
   constructor(
     public readonly year: number,
     public readonly candidates: EventCandidate[],
+    message = `Year ${year} matches more than one event; specify eventId`,
   ) {
-    super(`Year ${year} matches more than one event; specify eventId`, "EVENT_REQUIRED", 409, { year, candidates });
+    super(message, "EVENT_REQUIRED", 409, { year, candidates });
   }
 }
 
