@@ -38,6 +38,8 @@ The first event reports now expose per-event registration totals and daily atten
 
 Logistics reconciliation keyset-pages source rows and checklist completions in bounded batches, validates event, participation and same-organization profile/document references per batch, and compares completion timestamps in PostgreSQL at full timestamp precision. Unresolved camp-year candidates do not establish event identity, and unchecked source rows remain blocked while matching completion evidence exists. Invalid candidate event IDs are cleared before writing unresolved ledger rows. Final reconciliation still requires legacy writers to be quiesced. No production backfill has been run.
 
+One shared participation writer now serves both scopes: an event-scoped write changes only that event's participation (and, when the event is the year's single main event, sets the annual record to the event's resulting values), and a year-scoped write updates the annual record and mirrors it onto the year's main event, mirroring nothing when the year has no main event or several. Callers still move to it in later slices.
+
 The first event participation report presents each event's own registration, attendance, response and camp crew counts. Events in the same year remain separate; admins select a specific event to read its totals.
 
 Event kitchen quantities use only the selected event's projected attendance for each menu date. Event shelter occupancy lists only confirmed placements for that event. Annual logistics views remain available for legacy consumers until their routes cut over.

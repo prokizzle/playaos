@@ -3,6 +3,9 @@ import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const upsertCampYear = vi.hoisted(() => vi.fn());
+vi.mock("../queries/camp-years", () => ({ upsertCampYear }));
+
 import { type PreEditYearRow, syncMainEventParticipation } from "./main-event-sync";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
@@ -79,6 +82,7 @@ beforeEach(() => {
   calls.locks = [];
   calls.updates = [];
   calls.inserts = [];
+  upsertCampYear.mockReset();
   warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 });
 
@@ -324,9 +328,38 @@ describe("syncMainEventParticipation (playa-0i3qp.24)", () => {
       attendanceResponse: "attending",
       wantsBikeRental: true,
     });
-    // Main-event lookup is not locked; participation and details reads are FOR UPDATE.
-    expect(calls.selectWhere).toHaveLength(3);
-    expect(calls.locks).toEqual(["update", "update"]);
+    // Main-event lookup is not locked; participation and details reads (and their re-reads for the
+    // annual snapshot) are FOR UPDATE.
+    expect(calls.selectWhere).toHaveLength(5);
+    expect(calls.locks).toEqual(["update", "update", "update", "update"]);
+  });
+
+  it("reconciles the annual row with the event's values under the patch (Copilot #4477827643)", async () => {
+    calls.selectResults = [
+      mainEvent,
+      epRow({ updatedAt: NEW }),
+      [{ transportMode: "bus", updatedAt: NEW }],
+      epRow({ attendanceResponse: "attending", updatedAt: NEW }),
+    ];
+    await syncMainEventParticipation(
+      tx,
+      ORG,
+      PROFILE,
+      2030,
+      { attendanceResponse: "attending" },
+      yearRow({ transportMode: "car", updatedAt: MID }),
+    );
+    expect(upsertCampYear).toHaveBeenCalledTimes(1);
+    const [profileId, year, orgId, values, txArg] = upsertCampYear.mock.calls[0] ?? [];
+    expect([profileId, year, orgId, txArg]).toEqual([PROFILE, 2030, ORG, tx]);
+    // The member's newer event transport replaces the stale annual one; the patch stays on top.
+    expect(values).toMatchObject({ attendanceResponse: "attending", transportMode: "bus", shelterWizardDone: false });
+  });
+
+  it("leaves the annual row alone when no main event was written", async () => {
+    calls.selectResults = [[]];
+    await syncMainEventParticipation(tx, ORG, PROFILE, 2030, { attendanceResponse: "attending" });
+    expect(upsertCampYear).not.toHaveBeenCalled();
   });
 
   it("leaves updated_at to the database triggers", async () => {
