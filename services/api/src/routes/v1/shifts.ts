@@ -14,10 +14,28 @@ import {
   updateShift,
 } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import { cancelShiftSignup, signUpForShift } from "@playa-os/portal-data/shifts/signup";
+import { loadShiftEventParticipation } from "@playa-os/portal-data/shifts/event-participation";
+import type { ShiftScope } from "@playa-os/portal-data/shifts/scope";
+import { cancelShiftSignup, isNotParticipantError, signUpForShift } from "@playa-os/portal-data/shifts/signup";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
-import { ApiError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors";
+import {
+  ApiError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  NotParticipantError,
+  ValidationError,
+} from "../../lib/errors";
+import {
+  EventRequiredErrorSchema,
+  eventRequired409,
+  eventScopeBody,
+  eventScopeQuery,
+  rejectInvalidScopeParams,
+  resolveRequestEventScope,
+  resolveYearedEventScope,
+} from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { isAdminMember, requireMember, resolveMemberTarget } from "../../middleware/member-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
@@ -58,12 +76,18 @@ const ShiftTypeSchema = z
   })
   .openapi("ShiftType");
 
+const EVENT_ID_FIELD = "Canonical event the shift belongs to, or null for an annual (untagged) shift";
+/** How the shift list reads choose rows (ADR-132), shared by GET /shifts and GET /shifts/admin. */
+const LIST_SCOPE_NOTE =
+  "Scope with `eventId` or `year` (ADR-132): an event reads only its own shifts, and a year with no event reads that year's untagged (`event_id IS NULL`) shifts. With neither, the read stays org-wide across every year and event, a documented exception like the dues definitions list. An unknown event is 404, a year that disagrees with eventId is 400, and a year matching several events fails with 409 EVENT_REQUIRED.";
+
 const ShiftSchema = z
   .object({
     id: z.string(),
     orgId: z.string(),
     shiftDate: z.string(),
     year: z.number().int(),
+    eventId: z.string().uuid().nullable().openapi({ description: EVENT_ID_FIELD }),
     startTime: z.string().nullable(),
     endTime: z.string().nullable(),
     maxSlots: z.number().nullable().openapi({
@@ -91,6 +115,7 @@ const AdminShiftSchema = z
     orgId: z.string(),
     shiftDate: z.string(),
     year: z.number().int(),
+    eventId: z.string().uuid().nullable().openapi({ description: EVENT_ID_FIELD }),
     startTime: z.string().nullable(),
     endTime: z.string().nullable(),
     maxSlots: z.number().nullable(),
@@ -136,7 +161,14 @@ const CreateShiftSchema = z
   .object({
     shiftTypeId: z.string().uuid().openapi({ description: "Shift type ID (uuid)" }),
     shiftDate: z.string().openapi({ description: "Shift date (YYYY-MM-DD)" }),
-    year: z.number().int().openapi({ description: "Year the shift belongs to" }),
+    year: z.number().int().openapi({
+      description:
+        "Year the shift belongs to. Without eventId it also scopes the shift: a year matching one event tags the shift with it, and a year matching several fails with EVENT_REQUIRED.",
+    }),
+    eventId: eventScopeBody.eventId.openapi({
+      description:
+        "Canonical event to create the shift in. Must agree with year, and shiftDate must fall in that year.",
+    }),
     startTime: z.string().nullish().openapi({ description: "Start time (HH:MM[:SS])" }),
     endTime: z.string().nullish().openapi({ description: "End time (HH:MM[:SS])" }),
     maxSlots: z
@@ -159,6 +191,10 @@ const UpdateShiftSchema = z
     maxSlots: z.number().int().nullish(),
     notes: z.string().nullish(),
     isPublished: z.boolean().optional(),
+    eventId: eventScopeBody.eventId.openapi({
+      description:
+        "Guard only: update the shift only when it belongs to this event, else 404. Never moves the shift to another event. When year is also sent it must agree with the event.",
+    }),
   })
   .openapi("UpdateShift");
 
@@ -193,16 +229,27 @@ const errorResponses = {
   429: rateLimit429(ErrorSchema),
 } as const;
 
+/** Responses for a route that accepts an event scope: adds the scope 400/404 and the 409 EVENT_REQUIRED body. */
+const scopedErrorResponses = {
+  ...errorResponses,
+  400: { content: { "application/json": { schema: ErrorSchema } }, description: "Invalid body or event scope" },
+  404: { content: { "application/json": { schema: ErrorSchema } }, description: "Shift or event not found" },
+  409: {
+    content: { "application/json": { schema: z.union([ErrorSchema, EventRequiredErrorSchema]) } },
+    description: "Conflict, or EVENT_REQUIRED when the year matches more than one event (resend with eventId)",
+  },
+} as const;
+
 const listRoute = createRoute({
   method: "get",
   path: "/shifts",
   tags: ["Shifts"],
   summary: "List shifts",
-  description: "Returns shifts with their type and signup list.",
+  description: `Returns shifts with their type and signup list. ${LIST_SCOPE_NOTE}`,
   security: [{ apiKey: [] }],
   request: {
     query: z.object({
-      year: z.coerce.number().int().optional().openapi({ description: "Filter by year" }),
+      ...eventScopeQuery,
       fromDate: z.string().optional().openapi({ description: "Filter from date (YYYY-MM-DD)" }),
       toDate: z.string().optional().openapi({ description: "Filter to date (YYYY-MM-DD)" }),
       // Explicit "true"/"false" rather than z.coerce.boolean(), which treats any non-empty
@@ -220,8 +267,11 @@ const listRoute = createRoute({
       content: { "application/json": { schema: ShiftListResponseSchema } },
       description: "List of shifts",
     },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Invalid query or event scope" },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Event not found" },
+    409: eventRequired409,
     429: rateLimit429(ErrorSchema),
   },
 });
@@ -231,17 +281,19 @@ const adminListRoute = createRoute({
   path: "/shifts/admin",
   tags: ["Shifts"],
   summary: "List shifts for admin planner",
-  description:
-    "Admin projection including notes, assignments, and attendee dietary restrictions. Requires shifts:read, members:read, and an admin member token.",
+  description: `Admin projection including notes, assignments, and attendee dietary restrictions. Requires shifts:read, members:read, and an admin member token. ${LIST_SCOPE_NOTE}`,
   security: [{ apiKey: [], memberToken: [] }],
-  request: { query: z.object({ year: z.coerce.number().int().optional(), ...paginationQuery }) },
+  request: { query: z.object({ ...eventScopeQuery, ...paginationQuery }) },
   responses: {
     200: {
       content: { "application/json": { schema: AdminShiftListResponseSchema } },
       description: "Admin planner shifts",
     },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Invalid query or event scope" },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Forbidden" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Event not found" },
+    409: eventRequired409,
     429: rateLimit429(ErrorSchema),
   },
 });
@@ -266,14 +318,15 @@ const createRouteDef = createRoute({
   path: "/shifts",
   tags: ["Shifts"],
   summary: "Create a shift",
-  description: "Admin-only. Creates a shift for the org. Requires the shifts:write scope.",
+  description:
+    "Admin-only. Creates a shift for the org. Requires the shifts:write scope. The shift is tagged with the resolved event (ADR-132): eventId, or the single event matching year. A year with no event creates an annual (untagged) shift; a year matching several events fails with 409 EVENT_REQUIRED and writes nothing. On the event path a shiftDate outside the event year is 400.",
   security: [{ apiKey: [] }],
   request: {
     body: { content: { "application/json": { schema: CreateShiftSchema } }, required: true },
   },
   responses: {
     201: { content: { "application/json": { schema: ShiftSchema } }, description: "Created shift" },
-    ...errorResponses,
+    ...scopedErrorResponses,
   },
 });
 
@@ -282,7 +335,8 @@ const updateRouteDef = createRoute({
   path: "/shifts/{id}",
   tags: ["Shifts"],
   summary: "Update a shift",
-  description: "Admin-only. Updates a shift's mutable fields. Requires the shifts:write scope.",
+  description:
+    "Admin-only. Updates a shift's mutable fields. Requires the shifts:write scope. `eventId` is a guard (ADR-132): a shift outside that event is 404, an unknown event is 404, and the shift's event is never changed. An event-tagged shift stays in its event's year: a shiftDate or year change that moves it out is 400, with or without eventId.",
   security: [{ apiKey: [] }],
   request: {
     params: shiftIdParam,
@@ -290,7 +344,7 @@ const updateRouteDef = createRoute({
   },
   responses: {
     200: { content: { "application/json": { schema: ShiftSchema } }, description: "Updated shift" },
-    ...errorResponses,
+    ...scopedErrorResponses,
   },
 });
 
@@ -383,6 +437,11 @@ const assignRouteDef = createRoute({
       description: "Self-signup rejected (shift started / unpublished), or an admin omitted memberId",
     },
     ...errorResponses,
+    403: {
+      content: { "application/json": { schema: ErrorSchema } },
+      description:
+        "Insufficient scope, or NOT_PARTICIPANT: the shift belongs to an event the member does not participate in",
+    },
   },
 });
 
@@ -429,53 +488,88 @@ export const shiftsRouter = new OpenAPIHono();
 // The schedule and shift CRUD stay org-level; POST /shifts/{id}/assign acts on a member and is member-scoped.
 shiftsRouter.use("*", ...withApiKeyAndMember());
 
-shiftsRouter.openapi(listRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "shifts:read");
-  const { year, fromDate, toDate, publishedOnly, openOnly, limit, cursor } = c.req.valid("query");
-  const offset = decodeCursor(cursor);
-  const rows = await listShifts(orgId, {
-    year,
-    fromDate,
-    toDate,
-    publishedOnly: publishedOnly === "true",
-    openOnly: openOnly === "true",
-    nullCapacityDefault: resolveSelfSignupCapacity(null),
-    limit: limit + 1,
-    offset,
-  });
-  const page = paginate(rows, limit, offset);
-  return c.json(
-    {
-      data: page.data.map((row) => ({
-        id: row.id,
-        orgId: row.orgId,
-        shiftDate: row.shiftDate,
-        year: row.year,
-        startTime: row.startTime,
-        endTime: row.endTime,
-        maxSlots: row.maxSlots,
-        selfSignupCapacity: resolveSelfSignupCapacity(row.maxSlots),
-        selfServiceOpen: !hasShiftStarted(row),
-        isPublished: row.isPublished,
-        shiftType: row.shiftType,
-        shiftSignups: row.shiftSignups,
-      })),
-      nextCursor: page.nextCursor,
-    },
-    200,
-  );
-});
+/** Map a resolved request scope to the portal-data shift scope. */
+function toShiftScope(scope: Awaited<ReturnType<typeof resolveYearedEventScope>>): ShiftScope {
+  return scope.kind === "event" ? { year: scope.year, eventId: scope.event.id } : { year: scope.year };
+}
 
-shiftsRouter.openapi(adminListRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "shifts:read");
-  requireApiScope(c, "members:read");
-  requireAdminMember(c);
-  const { year, limit, cursor } = c.req.valid("query");
-  const offset = decodeCursor(cursor);
-  const rows = await listAdminShifts(orgId, { year, limit: limit + 1, offset });
-  const page = paginate(rows, limit, offset);
-  return c.json({ data: page.data, nextCursor: page.nextCursor }, 200);
-});
+/**
+ * List filters for a shift read, resolved after authorization so an unauthorized caller learns
+ * nothing about events. Neither param keeps the org-wide read (Q1, documented in LIST_SCOPE_NOTE);
+ * the event path keys on `event_id`, and the annual path reads that year's untagged rows.
+ */
+async function listScopeFilters(
+  orgId: string,
+  params: { year?: number; eventId?: string },
+): Promise<{ eventId?: string | null; year?: number }> {
+  if (params.year === undefined && params.eventId === undefined) return {};
+  // eventId alone only needs the event to exist in this org; an undated event is still readable.
+  if (params.year === undefined) {
+    const resolved = await resolveRequestEventScope(orgId, params);
+    return resolved.kind === "event" ? { eventId: resolved.event.id } : { year: resolved.year, eventId: null };
+  }
+  const scope = toShiftScope(await resolveYearedEventScope(orgId, params));
+  return scope.eventId ? { eventId: scope.eventId } : { year: scope.year, eventId: null };
+}
+
+shiftsRouter.openapi(
+  listRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "shifts:read");
+    const { year, eventId, fromDate, toDate, publishedOnly, openOnly, limit, cursor } = c.req.valid("query");
+    const offset = decodeCursor(cursor);
+    const scopeFilters = await listScopeFilters(orgId, { year, eventId });
+    const rows = await listShifts(orgId, {
+      ...scopeFilters,
+      fromDate,
+      toDate,
+      publishedOnly: publishedOnly === "true",
+      openOnly: openOnly === "true",
+      nullCapacityDefault: resolveSelfSignupCapacity(null),
+      limit: limit + 1,
+      offset,
+    });
+    const page = paginate(rows, limit, offset);
+    return c.json(
+      {
+        data: page.data.map((row) => ({
+          id: row.id,
+          orgId: row.orgId,
+          shiftDate: row.shiftDate,
+          year: row.year,
+          eventId: row.eventId,
+          startTime: row.startTime,
+          endTime: row.endTime,
+          maxSlots: row.maxSlots,
+          selfSignupCapacity: resolveSelfSignupCapacity(row.maxSlots),
+          selfServiceOpen: !hasShiftStarted(row),
+          isPublished: row.isPublished,
+          shiftType: row.shiftType,
+          shiftSignups: row.shiftSignups,
+        })),
+        nextCursor: page.nextCursor,
+      },
+      200,
+    );
+  },
+  rejectInvalidScopeParams,
+);
+
+shiftsRouter.openapi(
+  adminListRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "shifts:read");
+    requireApiScope(c, "members:read");
+    requireAdminMember(c);
+    const { year, eventId, limit, cursor } = c.req.valid("query");
+    const offset = decodeCursor(cursor);
+    const scopeFilters = await listScopeFilters(orgId, { year, eventId });
+    const rows = await listAdminShifts(orgId, { ...scopeFilters, limit: limit + 1, offset });
+    const page = paginate(rows, limit, offset);
+    return c.json({ data: page.data, nextCursor: page.nextCursor }, 200);
+  },
+  rejectInvalidScopeParams,
+);
 
 shiftsRouter.openapi(adminTypesRoute, async (c) => {
   const { orgId } = requireApiScope(c, "shifts:read");
@@ -490,6 +584,7 @@ function serializeShift(row: NonNullable<Awaited<ReturnType<typeof getShiftById>
     orgId: row.orgId,
     shiftDate: row.shiftDate,
     year: row.year,
+    eventId: row.eventId,
     startTime: row.startTime,
     endTime: row.endTime,
     maxSlots: row.maxSlots,
@@ -508,22 +603,88 @@ function serializeShift(row: NonNullable<Awaited<ReturnType<typeof getShiftById>
   };
 }
 
-shiftsRouter.openapi(createRouteDef, async (c) => {
-  const { orgId } = requireApiScope(c, "shifts:write");
-  const body = c.req.valid("json");
-  const shift = await createShift(orgId, body);
-  if (!shift) throw new ConflictError("Failed to create shift");
-  return c.json(serializeShift(shift), 201);
-});
+/** On the event path a shift's date must fall in the event's year (Q2); the annual path keeps today's rule. */
+function assertShiftDateInScope(shiftDate: string, scope: ShiftScope): void {
+  if (!scope.eventId || Number(shiftDate.slice(0, 4)) === scope.year) return;
+  throw new ValidationError(`shiftDate ${shiftDate} is outside the event year ${scope.year}`, {
+    shiftDate: "Outside the event year",
+  });
+}
 
-shiftsRouter.openapi(updateRouteDef, async (c) => {
-  const { orgId } = requireApiScope(c, "shifts:write");
-  const { id } = c.req.valid("param");
-  const body = c.req.valid("json");
-  const shift = await updateShift(id, orgId, body);
-  if (!shift) throw new NotFoundError("Shift", id);
-  return c.json(serializeShift(shift), 200);
-});
+/**
+ * An event-tagged shift stays in its event's year (Q2, same rule as POST): when a PATCH changes
+ * shiftDate or year, the resulting shiftDate year and year must both equal the event's year. The
+ * event's year is its start year; an undated event takes the shift's year, as on create. Untagged
+ * shifts keep today's rule. Reads the shift org-scoped to learn its event; PATCH never writes event_id.
+ */
+async function assertUpdateStaysInEventYear(
+  orgId: string,
+  id: string,
+  input: { shiftDate?: string; year?: number },
+  guardEvent?: { id: string; startDate: string | null },
+): Promise<void> {
+  if (input.shiftDate === undefined && input.year === undefined) return;
+  const current = await getShiftById(id, orgId);
+  if (!current) throw new NotFoundError("Shift", id);
+  if (!current.eventId) return;
+  // A guard naming another event reads as not found, like the locked-row check in updateShift.
+  if (guardEvent && guardEvent.id !== current.eventId) throw new NotFoundError("Shift", id);
+  const event = guardEvent ?? (await shiftEvent(orgId, current.eventId));
+  const year = input.year ?? current.year;
+  const eventYear = event.startDate ? Number(event.startDate.slice(0, 4)) : year;
+  const shiftDate = input.shiftDate ?? current.shiftDate;
+  const fields: Record<string, string> = {};
+  if (year !== eventYear) fields.year = "Outside the event year";
+  if (Number(shiftDate.slice(0, 4)) !== eventYear) fields.shiftDate = "Outside the event year";
+  if (Object.keys(fields).length === 0) return;
+  throw new ValidationError(`An event shift must stay in the event year ${eventYear}`, fields);
+}
+
+/** The event a tagged shift belongs to; the shift's org owns it, so a miss is an integrity error. */
+async function shiftEvent(orgId: string, eventId: string): Promise<{ id: string; startDate: string | null }> {
+  const scope = await resolveRequestEventScope(orgId, { eventId });
+  if (scope.kind !== "event") throw new Error(`Shift event ${eventId} did not resolve to an event`);
+  return scope.event;
+}
+
+shiftsRouter.openapi(
+  createRouteDef,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "shifts:write");
+    const body = c.req.valid("json");
+    // `year` is required, so this never falls back to the configured year (and never the clock).
+    const scope = toShiftScope(await resolveYearedEventScope(orgId, { year: body.year, eventId: body.eventId }));
+    assertShiftDateInScope(body.shiftDate, scope);
+    const shift = await createShift(orgId, { ...body, year: scope.year, eventId: scope.eventId ?? null });
+    if (!shift) throw new ConflictError("Failed to create shift");
+    return c.json(serializeShift(shift), 201);
+  },
+  rejectInvalidScopeParams,
+);
+
+shiftsRouter.openapi(
+  updateRouteDef,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "shifts:write");
+    const { id } = c.req.valid("param");
+    const { eventId, ...input } = c.req.valid("json");
+    if (eventId === undefined) {
+      await assertUpdateStaysInEventYear(orgId, id, input);
+      const shift = await updateShift(id, orgId, input);
+      if (!shift) throw new NotFoundError("Shift", id);
+      return c.json(serializeShift(shift), 200);
+    }
+    // Guard only (Q4): an unknown event or a disagreeing year fails here; the locked row's
+    // event is then compared, so a shift in another event reads as not found. event_id is never written.
+    const scope = await resolveRequestEventScope(orgId, { eventId, year: input.year });
+    const expectedEventId = scope.kind === "event" ? scope.event.id : eventId;
+    await assertUpdateStaysInEventYear(orgId, id, input, scope.kind === "event" ? scope.event : undefined);
+    const shift = await updateShift(id, orgId, input, undefined, { expectedEventId });
+    if (!shift) throw new NotFoundError("Shift", id);
+    return c.json(serializeShift(shift), 200);
+  },
+  rejectInvalidScopeParams,
+);
 
 shiftsRouter.openapi(publishRouteDef, async (c) => {
   const { orgId } = requireApiScope(c, "shifts:write");
@@ -549,6 +710,19 @@ shiftsRouter.openapi(deleteRouteDef, async (c) => {
   return c.json({ id, deleted: true as const }, 200);
 });
 
+/**
+ * An admin assignment to an event-tagged shift needs a participating member (confirmed and not
+ * `not_attending`), the same rule as runShiftAdminWorkflow assign_member. The participation FK
+ * only proves a row exists, so a pending or declined participant would otherwise be assigned.
+ * A missing shift falls through to assignMemberToShift, which reports it as 404.
+ */
+async function assertAdminAssigneeParticipates(orgId: string, shiftId: string, memberId: string): Promise<void> {
+  const shift = await getShiftById(shiftId, orgId);
+  if (!shift?.eventId) return;
+  const participation = await loadShiftEventParticipation(dbAdmin, orgId, shift.eventId, memberId);
+  if (!participation.participates) throw new NotParticipantError();
+}
+
 shiftsRouter.openapi(assignRouteDef, async (c) => {
   const { orgId } = requireApiScope(c, "shifts:write");
   const { id } = c.req.valid("param");
@@ -572,6 +746,8 @@ shiftsRouter.openapi(assignRouteDef, async (c) => {
       role,
     });
     if (!result.ok) {
+      if (result.code === "not_participant") throw new NotParticipantError();
+      if (result.code === "event_read_only") throw new ForbiddenError(result.error);
       const status =
         result.code === "already_started" || result.code === "not_published"
           ? 400
@@ -592,6 +768,7 @@ shiftsRouter.openapi(assignRouteDef, async (c) => {
   }
 
   requireAdminMember(c);
+  await assertAdminAssigneeParticipates(orgId, id, memberId);
 
   try {
     const { id: signupId } = await assignMemberToShift({
@@ -603,6 +780,7 @@ shiftsRouter.openapi(assignRouteDef, async (c) => {
     });
     return c.json({ id: signupId, shiftId: id, memberId }, 201);
   } catch (err) {
+    if (isNotParticipantError(err)) throw new NotParticipantError();
     const message = err instanceof Error ? err.message : "Failed to assign member";
     if (message === "Shift not found") throw new NotFoundError("Shift", id);
     throw new ConflictError(message);
@@ -647,7 +825,7 @@ shiftsRouter.openapi(cancelSignupRouteDef, async (c) => {
   });
   if (!result.ok) {
     if (result.code === "shift_already_started") throw new ValidationError(result.error);
-    if (result.code === "not_your_signup") throw new ForbiddenError(result.error);
+    if (result.code === "not_your_signup" || result.code === "event_read_only") throw new ForbiddenError(result.error);
     if (result.code === "signup_not_found") throw new NotFoundError("Signup");
     throw new ApiError(result.error, "UNKNOWN", 500);
   }

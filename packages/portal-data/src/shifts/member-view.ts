@@ -1,20 +1,17 @@
 import { dbAdmin } from "@playa-os/db/client";
-import { memberCampYears, profiles, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
+import { profiles, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 
-import { getActiveYear } from "../queries/active-year";
+import { type ShiftScope, shiftScopeWhere } from "./scope";
+import { getShiftScopeTravel } from "./scope-travel";
 
-export async function getMemberShiftView(orgId: string, profileId: string) {
-  const active = await getActiveYear(orgId);
-  const travel = active
-    ? await dbAdmin.query.memberCampYears.findFirst({
-        where: and(
-          eq(memberCampYears.orgId, orgId),
-          eq(memberCampYears.userId, profileId),
-          eq(memberCampYears.year, active.year),
-        ),
-      })
-    : undefined;
+/**
+ * A member's published assignments, coworkers and travel dates for one resolved scope
+ * (ADR-132): an event's shifts, or a year's untagged shifts. The caller resolves the scope;
+ * this never picks a year itself.
+ */
+export async function getMemberShiftView(orgId: string, profileId: string, scope: ShiftScope) {
+  const travel = await getShiftScopeTravel(orgId, profileId, scope);
   const rows = await dbAdmin
     .select({
       signupId: shiftSignups.id,
@@ -34,6 +31,7 @@ export async function getMemberShiftView(orgId: string, profileId: string) {
         eq(shiftSignups.orgId, orgId),
         eq(shiftSignups.userId, profileId),
         eq(shifts.isPublished, true),
+        shiftScopeWhere(scope),
         isNull(shiftSignups.canceledAt),
         isNull(shiftSignups.waitlistedAt),
       ),
@@ -56,8 +54,10 @@ export async function getMemberShiftView(orgId: string, profileId: string) {
         )
     : [];
   return {
-    arrivalDate: travel?.arrivalDate ?? null,
-    departureDate: travel?.departureDate ?? null,
+    year: scope.year,
+    eventId: scope.eventId || null,
+    arrivalDate: travel.arrivalDate,
+    departureDate: travel.departureDate,
     shifts: rows.map((row) => ({
       ...row,
       coworkers: coworkers

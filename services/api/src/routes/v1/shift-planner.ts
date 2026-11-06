@@ -1,8 +1,13 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { ShiftAdminOperationError } from "@playa-os/portal-data/shifts/admin-operations";
 import { getShiftPlannerData } from "@playa-os/portal-data/shifts/planner";
+import type { ShiftScope } from "@playa-os/portal-data/shifts/scope";
 
-import { ConflictError } from "../../lib/errors";
+import {
+  eventRequired409,
+  eventScopeQuery,
+  rejectInvalidScopeParams,
+  resolveYearedEventScope,
+} from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
@@ -12,6 +17,7 @@ const Shelter = z.object({ id: z.string(), name: z.string(), shelterType: z.stri
 const Response = z
   .object({
     year: z.number(),
+    eventId: z.string().uuid().nullable().openapi({ description: "The event read, or null on the annual path" }),
     shelters: z.array(Shelter),
     members: z.array(
       z.object({
@@ -34,26 +40,35 @@ const route = createRoute({
   path: "/admin/shifts/planner",
   tags: ["Shifts"],
   summary: "Read member travel and shelter eligibility for shift planning",
+  description:
+    "Scope with `eventId` or `year` (ADR-132). With neither, the org's configured active camp year; 400 when none is configured. An event lists its confirmed, attending participants with their participation travel dates and that event's shelters; a year lists active members with that year's travel dates and the year's untagged shelters. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
   security: [{ apiKey: [], memberToken: [] }],
-  request: { query: z.object({ year: z.coerce.number().int().min(2000).max(2100).optional() }) },
+  request: { query: z.object(eventScopeQuery) },
   responses: {
     200: { description: "Planner membership snapshot", content: { "application/json": { schema: Response } } },
+    400: errorResponse,
     401: errorResponse,
     403: errorResponse,
-    409: errorResponse,
+    404: errorResponse,
+    409: eventRequired409,
     429: rateLimit429(ErrorSchema),
   },
 });
 export const shiftPlannerRouter = new OpenAPIHono();
 shiftPlannerRouter.use("*", ...withApiKeyAndMember());
-shiftPlannerRouter.openapi(route, async (c) => {
-  const { orgId } = requireApiScope(c, "shifts:read");
-  requireApiScope(c, "members:read");
-  requireAdminMember(c);
-  try {
-    return c.json(await getShiftPlannerData(orgId, c.req.valid("query").year), 200);
-  } catch (error) {
-    if (error instanceof ShiftAdminOperationError) throw new ConflictError(error.message);
-    throw error;
-  }
-});
+/** Resolve after authorization, so an unauthorized caller learns nothing about events. */
+async function plannerScope(orgId: string, params: { year?: number; eventId?: string }): Promise<ShiftScope> {
+  const scope = await resolveYearedEventScope(orgId, params);
+  return scope.kind === "event" ? { year: scope.year, eventId: scope.event.id } : { year: scope.year };
+}
+shiftPlannerRouter.openapi(
+  route,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "shifts:read");
+    requireApiScope(c, "members:read");
+    requireAdminMember(c);
+    const scope = await plannerScope(orgId, c.req.valid("query"));
+    return c.json(await getShiftPlannerData(orgId, scope), 200);
+  },
+  rejectInvalidScopeParams,
+);

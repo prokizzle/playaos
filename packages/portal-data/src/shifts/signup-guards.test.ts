@@ -11,6 +11,7 @@ const {
   mockExecute,
   mockGetActiveYear,
   mockPromote,
+  mockLockedEventFindFirst,
 } = vi.hoisted(() => ({
   mockProfilesFindFirst: vi.fn(),
   mockCampYearsFindFirst: vi.fn(),
@@ -22,6 +23,7 @@ const {
   mockExecute: vi.fn(),
   mockGetActiveYear: vi.fn(),
   mockPromote: vi.fn(),
+  mockLockedEventFindFirst: vi.fn(),
 }));
 
 vi.mock("@playa-os/db", async () => ({
@@ -41,6 +43,7 @@ vi.mock("@playa-os/db/schema", () => ({
   events: {
     id: "events.id",
     orgId: "events.org_id",
+    status: "events.status",
   },
   organizations: {
     id: "organizations.id",
@@ -95,6 +98,7 @@ vi.mock("@playa-os/db/client", () => {
           })),
           query: {
             eventParticipations: { findFirst: (...args: unknown[]) => mockEventParticipationFindFirst(...args) },
+            events: { findFirst: (...args: unknown[]) => mockLockedEventFindFirst(...args) },
             shiftSignups: { findFirst: (...args: unknown[]) => mockSignupFindFirst(...args) },
           },
         }),
@@ -103,6 +107,7 @@ vi.mock("@playa-os/db/client", () => {
         eventParticipations: { findFirst: (...args: unknown[]) => mockEventParticipationFindFirst(...args) },
         events: {
           findFirst: vi.fn().mockResolvedValue({
+            status: "published",
             preset: "theme_camp",
             featureOverrides: null,
             timezone: "America/New_York",
@@ -141,6 +146,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date("2026-07-01T12:00:00Z"));
   vi.clearAllMocks();
   mockPromote.mockResolvedValue([]);
+  mockLockedEventFindFirst.mockResolvedValue({ status: "published" });
   mockGetActiveYear.mockResolvedValue({ year: 2025, orgId: "org-1", status: "active" });
   mockProfilesFindFirst.mockResolvedValue({ id: "member-1", status: "active" });
   mockCampYearsFindFirst.mockResolvedValue({ arrivalDate: null, departureDate: null });
@@ -325,6 +331,28 @@ describe("signUpMemberForShift — canonical event signup", () => {
     expect(mockInsertValues).not.toHaveBeenCalled();
   });
 
+  it("answers a draft event as not found before checking participation (ADR-128)", async () => {
+    vi.mocked(dbAdmin.query.events.findFirst).mockResolvedValueOnce({ status: "draft" } as never);
+    mockEventParticipationFindFirst.mockResolvedValue(undefined);
+
+    await expect(signUpMemberForShift({ ...SELF, eventId })).rejects.toThrow(/^Event$/);
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("refuses a signup on an archived event as read-only (ADR-128)", async () => {
+    vi.mocked(dbAdmin.query.events.findFirst).mockResolvedValueOnce({ status: "archived" } as never);
+
+    await expect(signUpMemberForShift({ ...SELF, eventId })).rejects.toThrow(/archived/);
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("re-checks the event lifecycle under the shift lock", async () => {
+    mockLockedEventFindFirst.mockResolvedValue({ status: "archived" });
+
+    await expect(signUpMemberForShift({ ...SELF, eventId })).rejects.toThrow(/archived/);
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
   it("rejects a participation that has not been confirmed", async () => {
     mockEventParticipationFindFirst.mockResolvedValue({
       arrivalDate: "2026-08-25",
@@ -365,6 +393,7 @@ describe("signUpMemberForShift — canonical event signup", () => {
 
   it("rejects when the event override disables shift scheduling", async () => {
     vi.mocked(dbAdmin.query.events.findFirst).mockResolvedValueOnce({
+      status: "published",
       preset: "theme_camp",
       featureOverrides: { ShiftScheduling: false },
       timezone: "America/New_York",
@@ -372,6 +401,127 @@ describe("signUpMemberForShift — canonical event signup", () => {
 
     await expect(signUpMemberForShift({ ...SELF, eventId })).rejects.toThrow(/Shift scheduling is disabled/);
     expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+});
+
+describe("signUpMemberForShift — annual path reaching an event-tagged shift (ADR-132)", () => {
+  const taggedEventId = "event-9";
+  const confirmed = {
+    arrivalDate: "2026-08-25",
+    departureDate: "2026-09-02",
+    attendanceResponse: "attending",
+    status: "confirmed",
+  };
+
+  function tagShift({ preCheck, locked }: { preCheck: string | null; locked: string | null }) {
+    mockShiftFindFirst.mockResolvedValue({
+      id: "shift-1",
+      shiftDate: "2026-08-30",
+      maxSlots: 5,
+      isPublished: true,
+      eventId: preCheck,
+    });
+    mockExecute.mockResolvedValue([
+      {
+        id: "shift-1",
+        event_id: locked,
+        max_slots: 5,
+        is_published: true,
+        shift_date: "2026-08-30",
+        start_time: null,
+        year: 2025,
+      },
+    ]);
+  }
+
+  it("refuses a member with no participation in the shift's event", async () => {
+    tagShift({ preCheck: taggedEventId, locked: taggedEventId });
+    mockEventParticipationFindFirst.mockResolvedValue(undefined);
+
+    await expect(signUpMemberForShift(SELF)).rejects.toThrow(/participation is required/);
+    expect(JSON.stringify(mockEventParticipationFindFirst.mock.calls)).toContain(taggedEventId);
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("answers a draft event's shift as not found (ADR-128)", async () => {
+    tagShift({ preCheck: taggedEventId, locked: taggedEventId });
+    vi.mocked(dbAdmin.query.events.findFirst).mockResolvedValueOnce({ status: "draft" } as never);
+    mockEventParticipationFindFirst.mockResolvedValue(confirmed);
+
+    await expect(signUpMemberForShift(SELF)).rejects.toThrow(/^Shift$/);
+    expect(mockEventParticipationFindFirst).not.toHaveBeenCalled();
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("answers a shift tagged to a draft event after the pre-check as not found", async () => {
+    tagShift({ preCheck: null, locked: taggedEventId });
+    mockLockedEventFindFirst.mockResolvedValue({ status: "draft" });
+    mockEventParticipationFindFirst.mockResolvedValue(confirmed);
+
+    await expect(signUpMemberForShift(SELF)).rejects.toThrow(/^Shift$/);
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("refuses a pending participant", async () => {
+    tagShift({ preCheck: taggedEventId, locked: taggedEventId });
+    mockEventParticipationFindFirst.mockResolvedValue({ ...confirmed, status: "pending" });
+
+    await expect(signUpMemberForShift(SELF)).rejects.toThrow(/participation is required/);
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("refuses a confirmed participant marked not attending", async () => {
+    tagShift({ preCheck: taggedEventId, locked: taggedEventId });
+    mockEventParticipationFindFirst.mockResolvedValue({ ...confirmed, attendanceResponse: "not_attending" });
+
+    await expect(signUpMemberForShift(SELF)).rejects.toThrow(/participation is required/);
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("re-checks under the lock when the shift was tagged after the pre-check read", async () => {
+    tagShift({ preCheck: null, locked: taggedEventId });
+    mockEventParticipationFindFirst.mockResolvedValue(undefined);
+
+    await expect(signUpMemberForShift(SELF)).rejects.toThrow(/participation is required/);
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("refuses a group leader booking a non-participant (checks the TARGET)", async () => {
+    tagShift({ preCheck: taggedEventId, locked: taggedEventId });
+    mockProfilesFindFirst.mockResolvedValue({ id: "member-2", status: "active" });
+    mockEventParticipationFindFirst.mockResolvedValue(undefined);
+
+    await expect(signUpMemberForShift(ON_BEHALF)).rejects.toThrow(/participation is required/);
+    expect(JSON.stringify(mockEventParticipationFindFirst.mock.calls)).toContain("member-2");
+    expect(JSON.stringify(mockEventParticipationFindFirst.mock.calls)).not.toContain("leader-1");
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("books a confirmed participant", async () => {
+    tagShift({ preCheck: taggedEventId, locked: taggedEventId });
+    mockEventParticipationFindFirst.mockResolvedValue(confirmed);
+
+    await expect(signUpMemberForShift(SELF)).resolves.toEqual({ id: "signup-1" });
+    expect(mockInsertValues).toHaveBeenCalled();
+  });
+
+  it("applies the participation's dates, not the camp year's, to an event-tagged shift", async () => {
+    tagShift({ preCheck: taggedEventId, locked: taggedEventId });
+    mockEventParticipationFindFirst.mockResolvedValue({
+      ...confirmed,
+      arrivalDate: "2026-09-01",
+      departureDate: "2026-09-05",
+    });
+
+    await expect(signUpMemberForShift(SELF)).rejects.toThrow(/attendance dates/);
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("does not consult participation for an untagged annual shift", async () => {
+    await signUpMemberForShift(SELF);
+
+    expect(mockEventParticipationFindFirst).not.toHaveBeenCalled();
+    expect(mockInsertValues).toHaveBeenCalled();
   });
 });
 

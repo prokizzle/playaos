@@ -481,6 +481,12 @@ const ACTIVE_YEAR_READERS: readonly string[] = [
   "services/api/src/routes/v1/shelter-self.ts",
   "services/api/src/routes/v1/shelters-admin-operations.ts",
   "services/api/src/routes/v1/shelters.ts",
+  "services/api/src/routes/v1/shift-member-mobile.ts",
+  "services/api/src/routes/v1/shift-member-view.ts",
+  "services/api/src/routes/v1/shift-operations.ts",
+  "services/api/src/routes/v1/shift-planner.ts",
+  "services/api/src/routes/v1/shift-workflow.ts",
+  "services/api/src/routes/v1/shifts.ts",
   "services/api/src/routes/v1/tickets.ts",
   "services/api/src/routes/v1/vehicle-passes.ts",
 ];

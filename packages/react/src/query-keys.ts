@@ -3,7 +3,13 @@ import type { ApplicationStatus, MemberRole } from "@playaos/api-client";
 type MembersListParams = { role?: MemberRole; status?: string };
 type ApplicationsListParams = { status?: ApplicationStatus; year?: number; eventId?: string };
 type DuesListParams = { userId?: string; year?: number; eventId?: string };
-type ShiftsListParams = { year?: number; fromDate?: string; toDate?: string; publishedOnly?: boolean };
+type ShiftsListParams = {
+  year?: number;
+  eventId?: string;
+  fromDate?: string;
+  toDate?: string;
+  publishedOnly?: boolean;
+};
 
 export function normalizeMembersParams(params?: MembersListParams): MembersListParams | undefined {
   if (!params) return undefined;
@@ -39,6 +45,7 @@ export function normalizeShiftsParams(params?: ShiftsListParams): ShiftsListPara
 
   return {
     ...(params.year !== undefined ? { year: params.year } : {}),
+    ...(params.eventId !== undefined ? { eventId: params.eventId } : {}),
     ...(params.fromDate !== undefined ? { fromDate: params.fromDate } : {}),
     ...(params.toDate !== undefined ? { toDate: params.toDate } : {}),
     ...(params.publishedOnly !== undefined ? { publishedOnly: params.publishedOnly } : {}),

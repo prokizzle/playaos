@@ -74,6 +74,15 @@ describe("query-keys", () => {
     expect(shiftKey[3]).not.toBe(shiftParams);
   });
 
+  it("keeps eventId in the shifts cache key so same-year events never share an entry", () => {
+    const first = keys.shifts.list({ year: 2027, eventId: "event-1" });
+    const second = keys.shifts.list({ year: 2027, eventId: "event-2" });
+
+    expect(first[3]).toEqual({ year: 2027, eventId: "event-1" });
+    expect(JSON.stringify(first)).not.toBe(JSON.stringify(second));
+    expect(JSON.stringify(first)).not.toBe(JSON.stringify(keys.shifts.list({ year: 2027 })));
+  });
+
   it("org keys", () => {
     expect(keys.org.all()).toEqual(["@playaos", "org"]);
     expect(keys.org.get()).toEqual(["@playaos", "org", "get"]);
