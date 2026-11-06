@@ -1196,6 +1196,17 @@
           "duesCollectionId": {
             "type": "string",
             "format": "uuid"
+          },
+          "year": {
+            "type": "integer",
+            "minimum": 2000,
+            "maximum": 2100,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
           }
         },
         "required": ["userId", "amount"]
@@ -9762,6 +9773,12 @@
           "year": {
             "type": "number"
           },
+          "eventId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "The event read, or null on the annual path"
+          },
           "slotLimits": {
             "type": "object",
             "additionalProperties": {
@@ -9833,7 +9850,7 @@
             "required": ["campName", "legalEntity", "logoUrl", "addressLines", "footerText"]
           }
         },
-        "required": ["year", "slotLimits", "feeTiers", "reminders", "contract"]
+        "required": ["year", "eventId", "slotLimits", "feeTiers", "reminders", "contract"]
       },
       "AdminPaymentOperationResult": {
         "type": "object",
@@ -9891,7 +9908,13 @@
               "year": {
                 "type": "integer",
                 "minimum": 2000,
-                "maximum": 2100
+                "maximum": 2100,
+                "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+              },
+              "eventId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
               }
             },
             "required": ["action", "payerId", "amount", "method"],
@@ -9915,6 +9938,17 @@
               "feeType": {
                 "type": "string",
                 "enum": ["base", "addon"]
+              },
+              "year": {
+                "type": "integer",
+                "minimum": 2000,
+                "maximum": 2100,
+                "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+              },
+              "eventId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
               }
             },
             "required": ["action", "memberId", "feeTierId", "feeType"],
@@ -9968,6 +10002,17 @@
                   "format": "uuid"
                 },
                 "maxItems": 500
+              },
+              "year": {
+                "type": "integer",
+                "minimum": 2000,
+                "maximum": 2100,
+                "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+              },
+              "eventId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
               }
             },
             "required": ["action", "memberIds"],
@@ -12467,7 +12512,7 @@
       "post": {
         "tags": ["Dues"],
         "summary": "Create a manual dues record",
-        "description": "Admin-only. Requires dues:write and a member token (ADR-087 / PLA-1203).",
+        "description": "Admin-only. Requires dues:write and a member token (ADR-087 / PLA-1203). Creates a pending payment root, which is organization-wide (ADR-129), and no dues line. `eventId` or `year` (ADR-132), when sent, only checks that `duesCollectionId` belongs to that event, or to that year with no event (400 otherwise). An unknown event is 404 and a year matching several events fails with 409 EVENT_REQUIRED. With neither, the collection only has to belong to the organization.",
         "security": [
           {
             "apiKey": [],
@@ -12526,11 +12571,21 @@
             }
           },
           "404": {
-            "description": "Member not found",
+            "description": "Member, collection or event not found",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DuesError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -12552,7 +12607,7 @@
       "patch": {
         "tags": ["Dues"],
         "summary": "Update a dues record",
-        "description": "Admin-only. Requires dues:write and a member token (ADR-087 / PLA-1203).",
+        "description": "Admin-only. Requires dues:write and a member token (ADR-087 / PLA-1203). Edits the organization-wide payment root (ADR-129) and takes no event or year.",
         "security": [
           {
             "apiKey": [],
@@ -48595,10 +48650,36 @@
       "get": {
         "tags": ["Organization"],
         "summary": "Read operational camp settings",
+        "description": "Fee tiers are scoped with `eventId` or `year` (ADR-132). With neither, the org's configured active camp year; 400 when none is configured. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED. An event reads its own tiers; a year reads its annual tiers (no event). Slot limits, reminders and the contract letterhead are organization-wide.",
         "security": [
           {
             "apiKey": [],
             "memberToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+            },
+            "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
+            "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
+            "in": "query"
           }
         ],
         "responses": {
@@ -48689,20 +48770,27 @@
             }
           },
           "409": {
-            "description": "Request rejected",
+            "description": "Request rejected; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }
@@ -48731,6 +48819,7 @@
       "post": {
         "tags": ["Organization"],
         "summary": "Update scoped fee, shelter, reminder, or contract settings",
+        "description": "A `fee_tier` edit takes `eventId` or `year` like the read, and the tier must be in that scope (404 otherwise). Fee tiers are scoped with `eventId` or `year` (ADR-132). With neither, the org's configured active camp year; 400 when none is configured. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED. An event reads its own tiers; a year reads its annual tiers (no event). Slot limits, reminders and the contract letterhead are organization-wide.",
         "security": [
           {
             "apiKey": [],
@@ -48814,6 +48903,15 @@
                         "type": "number",
                         "minimum": 0,
                         "maximum": 99999999.99
+                      },
+                      "year": {
+                        "type": "integer",
+                        "minimum": 2000,
+                        "maximum": 2100
+                      },
+                      "eventId": {
+                        "type": "string",
+                        "format": "uuid"
                       }
                     },
                     "required": ["action", "id", "displayName", "amount"],
@@ -48978,20 +49076,27 @@
             }
           },
           "409": {
-            "description": "Request rejected",
+            "description": "Request rejected; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }
@@ -49346,6 +49451,7 @@
           }
         ],
         "summary": "Manage payments and payment reminders",
+        "description": "`manual_payment` and `nudge` are scoped with `eventId` or `year` (ADR-132). With neither, the org's configured active camp year; 400 when none is configured. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED. On an event, a manual payment's dues line carries the event and its recipient must participate in it (400 otherwise); a reminder goes to the event's participants with a balance in `event_user_payment_status`. `assign_fee` takes its scope from the fee tier: an event tier is assigned for its event (the member must participate), an annual tier for its year; `eventId`/`year`, when sent, must agree with the tier (400). `refund` and `link_refund` act on an org-wide payment and take no scope.",
         "requestBody": {
           "required": true,
           "content": {
@@ -49444,20 +49550,27 @@
             }
           },
           "409": {
-            "description": "Conflict",
+            "description": "Conflict; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }
@@ -49979,11 +50092,27 @@
             }
           },
           "409": {
-            "description": "The year matches more than one event; resend with eventId",
+            "description": "Conflict; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EventRequiredError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
+                    }
+                  ]
                 }
               }
             }
@@ -50158,11 +50287,27 @@
             }
           },
           "409": {
-            "description": "The year matches more than one event; resend with eventId",
+            "description": "Conflict; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EventRequiredError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
+                    }
+                  ]
                 }
               }
             }
@@ -50498,11 +50643,27 @@
             }
           },
           "409": {
-            "description": "The year matches more than one event; resend with eventId",
+            "description": "Conflict; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EventRequiredError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
+                    }
+                  ]
                 }
               }
             }
@@ -51907,16 +52068,42 @@
     "/admin/givebutter-widgets": {
       "get": {
         "tags": ["Givebutter widgets"],
-        "summary": "Read active-year payment widget configuration",
+        "summary": "Read payment widget configuration for an event or year",
+        "description": "Scoped with `eventId` or `year` (ADR-132). With neither, the org's configured active camp year; 400 when none is configured. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED. An event has its own widgets (stored with no year); a year has its annual widgets (no event).",
         "security": [
           {
             "apiKey": [],
             "memberToken": []
           }
         ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+            },
+            "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
+            "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
+            "in": "query"
+          }
+        ],
         "responses": {
           "200": {
-            "description": "Dates",
+            "description": "Widgets",
             "content": {
               "application/json": {
                 "schema": {
@@ -51924,6 +52111,12 @@
                   "properties": {
                     "year": {
                       "type": "number"
+                    },
+                    "eventId": {
+                      "type": "string",
+                      "nullable": true,
+                      "format": "uuid",
+                      "description": "The event read, or null on the annual path"
                     },
                     "widgets": {
                       "type": "array",
@@ -51958,7 +52151,7 @@
                       }
                     }
                   },
-                  "required": ["year", "widgets"]
+                  "required": ["year", "eventId", "widgets"]
                 }
               }
             }
@@ -52040,20 +52233,27 @@
             }
           },
           "409": {
-            "description": "Request rejected",
+            "description": "Request rejected; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }
@@ -52082,6 +52282,7 @@
       "post": {
         "tags": ["Givebutter widgets"],
         "summary": "Create, delete, or toggle a payment widget",
+        "description": "`upsert` writes into the scope sent as `eventId` or `year`. Scoped with `eventId` or `year` (ADR-132). With neither, the org's configured active camp year; 400 when none is configured. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED. An event has its own widgets (stored with no year); a year has its annual widgets (no event). `delete` and `toggle` act on one widget by id.",
         "security": [
           {
             "apiKey": [],
@@ -52115,6 +52316,15 @@
                       "label": {
                         "type": "string",
                         "nullable": true
+                      },
+                      "year": {
+                        "type": "integer",
+                        "minimum": 2000,
+                        "maximum": 2100
+                      },
+                      "eventId": {
+                        "type": "string",
+                        "format": "uuid"
                       }
                     },
                     "required": ["action", "category", "tierKey", "widgetId", "label"],
@@ -52253,20 +52463,27 @@
             }
           },
           "409": {
-            "description": "Request rejected",
+            "description": "Request rejected; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }
@@ -52297,15 +52514,41 @@
       "get": {
         "tags": ["Givebutter catalog"],
         "summary": "Read cached campaigns and exact Base Dues provider item",
+        "description": "The Base Dues tier is scoped with `eventId` or `year` (ADR-132). With neither, the org's configured active camp year; 400 when none is configured. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED. An event uses its own active `base_dues` tier; a year its annual one (no event). The cached campaigns and items are organization-wide.",
         "security": [
           {
             "apiKey": [],
             "memberToken": []
           }
         ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+            },
+            "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
+            "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
+            "in": "query"
+          }
+        ],
         "responses": {
           "200": {
-            "description": "Dates",
+            "description": "Catalog",
             "content": {
               "application/json": {
                 "schema": {
@@ -52456,20 +52699,27 @@
             }
           },
           "409": {
-            "description": "Request rejected",
+            "description": "Request rejected; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }
@@ -52498,6 +52748,7 @@
       "post": {
         "tags": ["Givebutter catalog"],
         "summary": "Sync the catalog or select the Base Dues provider item",
+        "description": "`set_active_tier` maps the item onto the Base Dues tier in the scope sent as `eventId` or `year`. The Base Dues tier is scoped with `eventId` or `year` (ADR-132). With neither, the org's configured active camp year; 400 when none is configured. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED. An event uses its own active `base_dues` tier; a year its annual one (no event). The cached campaigns and items are organization-wide. `sync` takes no scope.",
         "security": [
           {
             "apiKey": [],
@@ -52541,6 +52792,15 @@
                         "type": "integer",
                         "minimum": 0,
                         "exclusiveMinimum": true
+                      },
+                      "year": {
+                        "type": "integer",
+                        "minimum": 2000,
+                        "maximum": 2100
+                      },
+                      "eventId": {
+                        "type": "string",
+                        "format": "uuid"
                       }
                     },
                     "required": ["action", "tier", "campaignId", "itemId"],
@@ -52650,20 +52910,27 @@
             }
           },
           "409": {
-            "description": "Request rejected",
+            "description": "Request rejected; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }

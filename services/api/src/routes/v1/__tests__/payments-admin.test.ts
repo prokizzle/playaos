@@ -60,12 +60,16 @@ beforeEach(() => {
   financeMock.mockResolvedValue(undefined);
   updateMock.mockResolvedValue({ success: true });
   validateApiKeyMock.mockResolvedValue({ orgId, keyId: "key", scopes: ["members:write"], plan: "free" });
+  activeYearMock.mockReset();
+  activeYearMock.mockResolvedValue({ year: 2027 });
+  resolveScopeMock.mockReset();
+  resolveScopeMock.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
 });
 describe("finance operations", () => {
   it("permits a finance-capable member using their acting identity", async () => {
     expect((await request()).status).toBe(200);
     expect(financeMock).toHaveBeenCalledWith(orgId, SELF_PROFILE_ID);
-    expect(updateMock).toHaveBeenCalledWith(orgId, SELF_PROFILE_ID, body);
+    expect(updateMock).toHaveBeenCalledWith(orgId, SELF_PROFILE_ID, body, { year: 2027 });
   });
   it("denies callers without finance capability", async () => {
     financeMock.mockRejectedValue(new ForbiddenError("Finance role required"));
@@ -91,6 +95,80 @@ describe("finance operations", () => {
 
 const EVENT_ID = "22222222-2222-4222-8222-222222222222";
 const event = { id: EVENT_ID, name: "Burn 2027", slug: "burn-2027", startDate: "2027-08-29", endDate: null };
+
+describe("event-scoped finance operations (ADR-132)", () => {
+  const member = "33333333-3333-4333-8333-333333333333";
+  const tier = "44444444-4444-4444-8444-444444444444";
+
+  it("records a manual payment against an explicit event", async () => {
+    resolveScopeMock.mockResolvedValue({ status: "event", event });
+    expect((await request({ ...body, eventId: EVENT_ID })).status).toBe(200);
+    expect(resolveScopeMock).toHaveBeenCalledWith({ orgId, year: undefined, eventId: EVENT_ID });
+    expect(updateMock).toHaveBeenCalledWith(
+      orgId,
+      SELF_PROFILE_ID,
+      { ...body, eventId: EVENT_ID },
+      { year: 2027, eventId: EVENT_ID },
+    );
+  });
+
+  it("resolves a year-only manual payment to that year's single event", async () => {
+    resolveScopeMock.mockResolvedValue({ status: "event", event });
+    expect((await request({ ...body, year: 2027 })).status).toBe(200);
+    expect(updateMock).toHaveBeenCalledWith(orgId, SELF_PROFILE_ID, expect.anything(), {
+      year: 2027,
+      eventId: EVENT_ID,
+    });
+  });
+
+  it("answers 409 EVENT_REQUIRED for a year with several events, before any write", async () => {
+    resolveScopeMock.mockResolvedValue({
+      status: "event_required",
+      year: 2027,
+      candidates: [event, { ...event, id: tier }],
+    });
+    const response = await request({ action: "nudge", memberIds: [member], year: 2027 });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      code: "EVENT_REQUIRED",
+      details: { year: 2027, candidates: [{ id: EVENT_ID }, { id: tier }] },
+    });
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+
+  it("answers 404 for another org's event and 400 for a year that disagrees with the event", async () => {
+    resolveScopeMock.mockResolvedValueOnce({ status: "event_not_found", eventId: EVENT_ID });
+    expect((await request({ ...body, eventId: EVENT_ID })).status).toBe(404);
+    resolveScopeMock.mockResolvedValueOnce({ status: "year_mismatch", eventId: EVENT_ID, year: 2026 });
+    expect((await request({ ...body, eventId: EVENT_ID, year: 2026 })).status).toBe(400);
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+
+  it("leaves a fee assignment's scope to its tier unless one is sent", async () => {
+    const assign = { action: "assign_fee", memberId: member, feeTierId: tier, feeType: "base" };
+    expect((await request(assign)).status).toBe(200);
+    expect(updateMock).toHaveBeenLastCalledWith(orgId, SELF_PROFILE_ID, assign, undefined);
+    expect(resolveScopeMock).not.toHaveBeenCalled();
+
+    resolveScopeMock.mockResolvedValue({ status: "event", event });
+    expect((await request({ ...assign, eventId: EVENT_ID })).status).toBe(200);
+    expect(updateMock).toHaveBeenLastCalledWith(orgId, SELF_PROFILE_ID, expect.anything(), {
+      year: 2027,
+      eventId: EVENT_ID,
+    });
+  });
+
+  it("refunds an org-wide payment without resolving a scope", async () => {
+    expect((await request({ action: "refund", paymentId: member })).status).toBe(200);
+    expect(updateMock).toHaveBeenCalledWith(orgId, SELF_PROFILE_ID, { action: "refund", paymentId: member }, undefined);
+    expect(activeYearMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects a scope on a refund", async () => {
+    expect((await request({ action: "refund", paymentId: member, eventId: EVENT_ID })).status).toBe(400);
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+});
 const get = (path: string) => router.request(path, { headers });
 describe("event-scoped finance reads (ADR-132)", () => {
   beforeEach(() => {

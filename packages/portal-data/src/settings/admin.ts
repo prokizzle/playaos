@@ -1,9 +1,11 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { campSettings, feeTiers, organizations, reminderSettings } from "@playa-os/db/schema";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { ValidationError } from "@playa-os/portal-infra/errors";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { getActiveYear } from "../queries/active-year";
+import { eventScopeFields } from "../org/event-scope-fields";
+import type { PaymentReadScope } from "../payments/read-scope";
 import { REMINDER_TYPES } from "./reminder-settings";
 export const letterheadSchema = z.object({
   campName: z.string().trim().min(1),
@@ -28,6 +30,7 @@ export const settingsOperationSchema = z.discriminatedUnion("action", [
       id: z.string().uuid(),
       displayName: z.string().trim().min(1),
       amount: z.number().nonnegative().max(99999999.99),
+      ...eventScopeFields,
     })
     .strict(),
   z.object({ action: z.literal("reminder"), type: z.enum(REMINDER_TYPES), enabled: z.boolean() }).strict(),
@@ -42,9 +45,18 @@ export class SettingsError extends Error {
     super(message);
   }
 }
-export async function getAdminCampSettings(orgId: string) {
-  const active = await getActiveYear(orgId);
-  if (!active) throw new SettingsError("conflict", "No active camp year");
+/** Fee tiers in a resolved scope: the event's own tiers, or the year's annual (`event_id IS NULL`) tiers. */
+export function feeTierScope(scope: PaymentReadScope) {
+  return scope.eventId
+    ? eq(feeTiers.eventId, scope.eventId)
+    : and(eq(feeTiers.year, scope.year), isNull(feeTiers.eventId));
+}
+
+/**
+ * Operational settings. Fee tiers follow `scope` (ADR-132); slot limits, reminders and the
+ * contract letterhead are organization-wide.
+ */
+export async function getAdminCampSettings(orgId: string, scope: PaymentReadScope) {
   const [limits, fees, reminders, org] = await Promise.all([
     dbAdmin.query.campSettings.findFirst({
       where: and(eq(campSettings.orgId, orgId), eq(campSettings.key, "shelter_slot_limits_by_type")),
@@ -55,7 +67,7 @@ export async function getAdminCampSettings(orgId: string) {
       .where(
         and(
           eq(feeTiers.orgId, orgId),
-          eq(feeTiers.year, active.year),
+          feeTierScope(scope),
           eq(feeTiers.isActive, true),
           inArray(feeTiers.name, ["rv_30amp", "rv_50amp"]),
         ),
@@ -73,7 +85,8 @@ export async function getAdminCampSettings(orgId: string) {
   }
   const branding = z.object({ contractTemplate: letterheadSchema.optional() }).safeParse(org?.settings);
   return {
-    year: active.year,
+    year: scope.year,
+    eventId: scope.eventId ?? null,
     slotLimits,
     feeTiers: fees,
     reminders: REMINDER_TYPES.map((type) => ({
@@ -92,7 +105,13 @@ export async function getAdminCampSettings(orgId: string) {
           },
   };
 }
-export async function updateAdminCampSettings(orgId: string, profileId: string, operation: SettingsOperation) {
+/** Apply one settings operation. A `fee_tier` edit needs the resolved `scope`, and the tier must be in it. */
+export async function updateAdminCampSettings(
+  orgId: string,
+  profileId: string,
+  operation: SettingsOperation,
+  scope?: PaymentReadScope,
+) {
   const now = new Date().toISOString();
   if (operation.action === "slot_limits") {
     const value = JSON.stringify(operation.limits);
@@ -104,10 +123,11 @@ export async function updateAdminCampSettings(orgId: string, profileId: string, 
         set: { value, updatedBy: profileId, updatedAt: now },
       });
   } else if (operation.action === "fee_tier") {
+    if (!scope) throw new ValidationError("A fee tier edit needs a resolved event or year");
     const rows = await dbAdmin
       .update(feeTiers)
       .set({ displayName: operation.displayName, amount: operation.amount.toFixed(2), updatedAt: now })
-      .where(and(eq(feeTiers.orgId, orgId), eq(feeTiers.id, operation.id)))
+      .where(and(eq(feeTiers.orgId, orgId), eq(feeTiers.id, operation.id), feeTierScope(scope)))
       .returning({ id: feeTiers.id });
     if (!rows.length) throw new SettingsError("not_found", "Fee tier not found");
   } else if (operation.action === "reminder") {

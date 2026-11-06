@@ -160,6 +160,22 @@ demotion and the MCP dues tools use `resolveDuesScope`. The email payment-status
 filter uses the audience scope the API resolves for it. New event dues lines
 carry `year = NULL`.
 
+The finance writes resolve scope the same way (playa-0i3qp.11.3.4, ADR-132):
+
+- `manual_payment` and `nudge` on `POST /admin/payments/operations` require a
+  resolved event or year. An event manual payment writes a dues line with the
+  event and refuses a recipient with no visible participation. An event nudge
+  reads `event_user_payment_status`.
+- `assign_fee` follows its fee tier. An event tier writes an event assignment
+  that the event status views count; before this change it wrote an annual row
+  that every event projection ignored. A sent scope must agree with the tier.
+- Camp-settings fee tiers, Givebutter widgets and the Base Dues catalog mapping
+  read and write the resolved event's rows, or the year's annual rows.
+- `POST /dues` creates an org-wide payment root with no line; a sent scope only
+  checks the dues collection. `PATCH /dues/{id}` takes no scope.
+- Manual payments use the scope the route resolved rather than calling
+  `resolveDuesScope` again; for a year with one event both give that event.
+
 Event dues selection belongs to the `(org, event, profile)` participation, not
 the organization-wide `profiles.selected_dues_tier` field. Event checkout,
 widgets, payment lines, and status use the explicitly authorized event. A

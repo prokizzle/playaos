@@ -1896,4 +1896,19 @@ describe("admin.dues event scope (ADR-132)", () => {
       "https://x/api/v1/admin/dues/payors?duesType=base_dues&eventId=e-1",
     ]);
   });
+
+  it("dues.create sends eventId and year in the body on both transports", async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => json({ paymentId: "p-1" }));
+    vi.stubGlobal("fetch", fetchMock);
+    const payload = { userId: "u-1", amount: 100, duesCollectionId: "c-1", eventId: "e-1", year: 2027 };
+
+    await createClient({ baseUrl: "https://x", apiKey: "pk" }).withMember("member-jwt").admin.dues.create(payload);
+    await createClient({ baseUrl: "https://x", apiKey: "pk" }).admin.dues.create(payload, { accessToken: "jwt" });
+
+    const calls = fetchMock.mock.calls.map(([url, init]) => [url, JSON.parse(String(init.body))]);
+    expect(calls).toEqual([
+      ["https://x/api/v1/dues", payload],
+      ["https://x/api/embed/v1/admin/dues", payload],
+    ]);
+  });
 });

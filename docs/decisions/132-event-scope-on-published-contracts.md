@@ -75,6 +75,16 @@ The annual ledger is then empty for an event year, so every reader that takes a 
 
 The sibling annual views, queries and admin pages (bead playa-0i3qp.30) and the Givebutter replay demotion (bead playa-0i3qp.31) are out of scope here.
 
+### Finance writes (playa-0i3qp.11.3.4)
+
+The finance writes and the ADR-129 configuration surfaces resolve scope through the same rule. With neither param, they use the configured active camp year (400 when none is configured), never the clock.
+
+- `POST /admin/payments/operations`: `manual_payment` and `nudge` require a resolved scope. An event manual payment writes a dues line carrying `event_id` and accepts only a recipient who participates in the event. An event nudge reads `event_user_payment_status`. `assign_fee` takes its scope from the fee tier. An event tier writes an event assignment (`event_id` set, conflict target `(org_id, event_id, user_id, fee_type)`) for a participant only. A sent `eventId`/`year` must agree with the tier (400). Refunds act on the org-wide payment root and take no scope.
+- Camp-settings fee tiers, Givebutter widgets and the Base Dues catalog mapping read and write in the resolved scope: an event's own rows, or a year's annual rows with no event. Event widgets are stored with no year. Slot limits, reminders, contract, widget toggle/delete and catalog sync stay organization-wide.
+- `POST /dues` (and `POST /api/embed/v1/admin/dues`) creates a pending org-wide payment root with no dues line. `eventId`/`year` are accepted only to check that `duesCollectionId` belongs to that event, or to that year with no event (400 otherwise); a collection outside the organization is 404. `PATCH /dues/{id}` acts on the root and takes no scope.
+- On the event path `year` is only a label. A write that names an event by `eventId` alone resolves it without a year: the label is the event's start year, else the configured active camp year, and the request is 400 only when neither exists. An event dues line and an event fee assignment store `year` NULL, so year-keyed annual totals (`get_amount_owed`, `get_amount_paid`, `user_payment_status`) never count them.
+- Manual payments take the scope the route already resolved instead of calling `resolveDuesScope` a second time. A year with one event resolves to that event on both paths, so the payment line and the promotion check read the same ledger.
+
 ## Rationale
 
 Counting start dates as well as the legacy mapping is what makes ambiguity detectable for new events. A regional event created after the backfill has no provenance row; with the mapping alone, its year would still resolve to the old main event and its data would be invisible to year-only clients without any signal.

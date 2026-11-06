@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const m = vi.hoisted(() => ({
-  year: vi.fn(),
   orderBy: vi.fn(),
   selectWhere: vi.fn(),
   values: vi.fn(),
@@ -31,17 +30,16 @@ vi.mock("drizzle-orm", () => ({
   asc: (c: unknown) => ({ asc: c }),
   eq: (col: unknown, val: unknown) => ({ eq: [col, val] }),
   isNull: (col: unknown) => ({ isNull: col }),
+  isNotNull: (col: unknown) => ({ isNotNull: col }),
 }));
 vi.mock("@playa-os/db/schema", () => ({
   givebutterWidgets: new Proxy({}, { get: (_t, key) => `givebutterWidgets.${String(key)}` }),
 }));
-vi.mock("../queries/active-year", () => ({ getActiveYear: m.year }));
 
 const { getAdminWidgets, updateAdminWidget, widgetOperationSchema } = await import("./givebutter-widgets-admin");
 
 beforeEach(() => {
   vi.resetAllMocks();
-  m.year.mockResolvedValue({ year: 2030 });
   m.orderBy.mockResolvedValue([{ id: "w1", category: "dues", tierKey: "base" }]);
   m.upsert.mockResolvedValue(undefined);
   m.returning.mockResolvedValue([{ id: "w1" }]);
@@ -64,47 +62,74 @@ describe("widgetOperationSchema", () => {
 });
 
 describe("getAdminWidgets", () => {
-  it("lists the active year's widgets for this camp only", async () => {
-    await expect(getAdminWidgets("org-1")).resolves.toEqual({
+  it("lists a year's annual widgets for this camp only", async () => {
+    await expect(getAdminWidgets("org-1", { year: 2030 })).resolves.toEqual({
       year: 2030,
+      eventId: null,
       widgets: [{ id: "w1", category: "dues", tierKey: "base" }],
     });
     expect(m.selectWhere).toHaveBeenCalledWith({
       and: [
         { eq: ["givebutterWidgets.orgId", "org-1"] },
-        { eq: ["givebutterWidgets.year", 2030] },
-        { isNull: "givebutterWidgets.eventId" },
+        { and: [{ eq: ["givebutterWidgets.year", 2030] }, { isNull: "givebutterWidgets.eventId" }] },
       ],
     });
   });
 
-  it("refuses when the camp has no active year", async () => {
-    m.year.mockResolvedValue(null);
-    await expect(getAdminWidgets("org-1")).rejects.toMatchObject({ code: "conflict" });
+  it("lists an event's own widgets, whatever their year", async () => {
+    await expect(getAdminWidgets("org-1", { year: 2030, eventId: "event-1" })).resolves.toMatchObject({
+      year: 2030,
+      eventId: "event-1",
+    });
+    expect(m.selectWhere).toHaveBeenCalledWith({
+      and: [{ eq: ["givebutterWidgets.orgId", "org-1"] }, { eq: ["givebutterWidgets.eventId", "event-1"] }],
+    });
   });
 });
 
 describe("updateAdminWidget", () => {
-  it("upserts into the active year, reactivating an existing widget for the same key", async () => {
-    await expect(
-      updateAdminWidget("org-1", { action: "upsert", category: "dues", tierKey: "base", widgetId: "w9", label: "B" }),
-    ).resolves.toEqual({ success: true });
+  const upsert = { action: "upsert" as const, category: "dues" as const, tierKey: "base", widgetId: "w9", label: "B" };
+
+  it("upserts an annual widget into the year, reactivating an existing widget for the same key", async () => {
+    await expect(updateAdminWidget("org-1", upsert, { year: 2030 })).resolves.toEqual({ success: true });
     expect(m.values).toHaveBeenCalledWith(
-      expect.objectContaining({ orgId: "org-1", year: 2030, category: "dues", tierKey: "base", isActive: true }),
+      expect.objectContaining({ orgId: "org-1", eventId: null, year: 2030, category: "dues", isActive: true }),
     );
     expect(m.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
+        target: [
+          "givebutterWidgets.orgId",
+          "givebutterWidgets.category",
+          "givebutterWidgets.tierKey",
+          "givebutterWidgets.year",
+        ],
         targetWhere: { isNull: "givebutterWidgets.eventId" },
         set: expect.objectContaining({ widgetId: "w9", label: "B", isActive: true }),
       }),
     );
   });
 
-  it("does not upsert without an active year", async () => {
-    m.year.mockResolvedValue(null);
-    await expect(
-      updateAdminWidget("org-1", { action: "upsert", category: "dues", tierKey: "base", widgetId: "w9", label: null }),
-    ).rejects.toMatchObject({ code: "conflict" });
+  it("upserts an event widget with the event and no year, on the event unique index", async () => {
+    await updateAdminWidget("org-1", upsert, { year: 2030, eventId: "event-1" });
+    expect(m.values).toHaveBeenCalledWith(expect.objectContaining({ orgId: "org-1", eventId: "event-1", year: null }));
+    expect(m.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        target: [
+          "givebutterWidgets.orgId",
+          "givebutterWidgets.eventId",
+          "givebutterWidgets.category",
+          "givebutterWidgets.tierKey",
+        ],
+        targetWhere: { isNotNull: "givebutterWidgets.eventId" },
+      }),
+    );
+  });
+
+  it("does not upsert without a resolved scope", async () => {
+    await expect(updateAdminWidget("org-1", upsert)).rejects.toMatchObject({
+      code: "VALIDATION",
+      message: expect.stringContaining("needs a resolved event or year"),
+    });
     expect(m.values).not.toHaveBeenCalled();
   });
 
