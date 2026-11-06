@@ -137,7 +137,7 @@ root/
 - Add/update a `context/decisions/` index when the technical approach changed (ADR lives in `docs/decisions/`)
 - Bidirectional links: feature ↔ decision ↔ pattern. One-way links are a bug
 - Add `Outcomes` to a decision file if the approach differed from what was recorded
-- Update `context/evolution/changelog.md`
+- Add a changelog fragment in `context/evolution/changelog.d/` (one file per change; `changelog.md` is a frozen archive)
 - Record a new anti-pattern if a mistake is likely to recur
 - **Changelog-only is incomplete** when a matching `intent/feature-*.md` exists — update the feature too
 

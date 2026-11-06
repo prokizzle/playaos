@@ -400,7 +400,7 @@ Reviewer-prioritization guidance based on direct evidence from PRs #154–#163: 
 
 **Hard gate before implementing:** load `@context/.context-mesh-framework.md`, `@context/intent/project-intent.md`, and the matching `feature-*.md` for the area (path→feature map in **[.cursor/rules/context-mesh.mdc](./.cursor/rules/context-mesh.mdc)**). Name those files in the plan. Do not jump to code or only to `docs/decisions/` and skip the mesh.
 
-**Hard gate before done / PR:** changelog-only is incomplete when behaviour changed. Update matching feature intent, decision index + bidirectional links, patterns/anti-patterns when warranted, and `context/evolution/changelog.md`. Full checklist: **[.cursor/rules/context-mesh.mdc](./.cursor/rules/context-mesh.mdc)**. Supplement: **[context/AGENTS.md](./context/AGENTS.md)**. Local hookify install: **[context/agents/context-mesh-hooks.md](./context/agents/context-mesh-hooks.md)**.
+**Hard gate before done / PR:** changelog-only is incomplete when behaviour changed. Update matching feature intent, decision index + bidirectional links, patterns/anti-patterns when warranted, and a changelog fragment in `context/evolution/changelog.d/` (one file per change; `changelog.md` is a frozen archive). Full checklist: **[.cursor/rules/context-mesh.mdc](./.cursor/rules/context-mesh.mdc)**. Supplement: **[context/AGENTS.md](./context/AGENTS.md)**. Local hookify install: **[context/agents/context-mesh-hooks.md](./context/agents/context-mesh-hooks.md)**.
 
 New architectural decisions still go in `docs/decisions/NNN-slug.md` first; `context/decisions/` only indexes them.
 
