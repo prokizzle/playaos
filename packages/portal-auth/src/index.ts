@@ -11,8 +11,10 @@ export {
   type EventAccessRecord,
 } from "./event-access";
 export {
+  type EventContextResolution,
   type EventContextSelection,
   type EventContextSource,
+  resolveEventContextAccess,
   resolveEventContextSelection,
 } from "./event-context";
 export { extractSubdomain, type ResolvedOrg, resolveOrgFromHost } from "./org-context";

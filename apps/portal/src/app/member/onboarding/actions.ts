@@ -55,8 +55,10 @@ export interface RequiredProfileFields {
   phone: string;
   emergency_contact_name: string;
   emergency_contact_phone: string;
-  dietary_restrictions: string[];
-  tshirt_size: string;
+  /** Omitted when the event does not ask for it; the stored value is left unchanged. */
+  dietary_restrictions?: string[];
+  /** Omitted when the event does not ask for it; the stored value is left unchanged. */
+  tshirt_size?: string;
   transport_mode?: string;
 }
 

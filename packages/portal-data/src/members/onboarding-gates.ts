@@ -35,11 +35,17 @@ export interface MemberGateFacts {
   documents: { id: string }[];
   signedDocumentIds: string[];
   hasConfirmedShelter: boolean;
+  /**
+   * Which profile fields the year's event asks for. Omitted (no single main event for the year)
+   * keeps the annual behavior and requires both.
+   */
+  profileFieldApplicability?: { dietary: boolean; tshirtSize: boolean };
 }
 const hasText = (value: unknown) => typeof value === "string" && value.trim().length > 0;
 
 export function buildMemberGatePlan(facts: MemberGateFacts): MemberGatePlan {
   const { profile, campYear } = facts;
+  const applicability = facts.profileFieldApplicability ?? { dietary: true, tshirtSize: true };
   const member = profile.role !== "applicant";
   const preparationApplies = member && campYear?.attendanceResponse !== "not_attending";
   const signed = new Set(facts.signedDocumentIds);
@@ -69,8 +75,10 @@ export function buildMemberGatePlan(facts: MemberGateFacts): MemberGatePlan {
         id: "emergency_contact",
         complete: hasText(profile.emergencyContactName) && hasText(profile.emergencyContactPhone),
       },
-      { id: "dietary_restrictions", complete: (profile.dietaryRestrictions?.length ?? 0) > 0 },
-      { id: "tshirt_size", complete: hasText(profile.tshirtSize) },
+      ...(applicability.dietary
+        ? [{ id: "dietary_restrictions", complete: (profile.dietaryRestrictions?.length ?? 0) > 0 }]
+        : []),
+      ...(applicability.tshirtSize ? [{ id: "tshirt_size", complete: hasText(profile.tshirtSize) }] : []),
       { id: "transport_mode", complete: hasText(campYear?.transportMode) },
     ]),
     step(

@@ -5,6 +5,7 @@ const { execute, getActiveYear } = vi.hoisted(() => ({ execute: vi.fn(), getActi
 const status = vi.hoisted(() => ({
   loadEventCapabilityContext: vi.fn(),
   isEventCampLogisticsEnabled: vi.fn(),
+  isEventKitchenEnabled: vi.fn(),
   listRequiredEventRequirements: vi.fn(),
   listEventRequirementCompletions: vi.fn(),
   listProfilesWithPriorAttendance: vi.fn(),
@@ -26,6 +27,7 @@ beforeEach(() => {
   getActiveYear.mockReset().mockResolvedValue({ year: 2026 });
   status.loadEventCapabilityContext.mockReset().mockResolvedValue({ org: {}, event: { startDate: "2026-08-30" } });
   status.isEventCampLogisticsEnabled.mockReset().mockReturnValue(true);
+  status.isEventKitchenEnabled.mockReset().mockReturnValue(true);
   status.listRequiredEventRequirements.mockReset().mockResolvedValue([]);
   status.listEventRequirementCompletions.mockReset().mockResolvedValue([]);
   status.listProfilesWithPriorAttendance.mockReset().mockResolvedValue(new Set());
@@ -275,6 +277,45 @@ it("keeps the annual transport requirement unchanged", async () => {
   expect(member?.outstandingItems).toContain("Transport Mode");
   expect(member?.eventRequirements).toEqual([]);
   expect(status.loadEventCapabilityContext).not.toHaveBeenCalled();
+});
+
+describe("event dietary and shirt-size requirements", () => {
+  const unanswered = { ...completeMember, transport_mode: "car", dietary_restrictions: null, tshirt_size: null };
+
+  it("requires both for a camp event (camp logistics and kitchen on)", async () => {
+    execute.mockResolvedValueOnce([unanswered]);
+    const [member] = await fetchEventMemberReadiness("org-1", "event-1");
+    expect(member?.outstandingItems).toEqual(
+      expect.arrayContaining(["Dietary Restrictions (or None)", "T-Shirt Size"]),
+    );
+  });
+
+  it("requires neither for a nonprofit event (camp logistics and kitchen off)", async () => {
+    status.isEventCampLogisticsEnabled.mockReturnValue(false);
+    status.isEventKitchenEnabled.mockReturnValue(false);
+    execute.mockResolvedValueOnce([unanswered]);
+    const [member] = await fetchEventMemberReadiness("org-1", "event-1");
+    const ids = member?.gateResults.profile.requirements.map((r) => r.id);
+    expect(ids).not.toContain("dietary");
+    expect(ids).not.toContain("tshirt");
+    expect(member?.readinessPercent).toBe(100);
+  });
+
+  it("follows each capability on its own: shirts with camp logistics, dietary with the kitchen", async () => {
+    status.isEventKitchenEnabled.mockReturnValue(false);
+    execute.mockResolvedValueOnce([unanswered]);
+    const [member] = await fetchEventMemberReadiness("org-1", "event-1");
+    expect(member?.outstandingItems).toContain("T-Shirt Size");
+    expect(member?.outstandingItems).not.toContain("Dietary Restrictions (or None)");
+  });
+
+  it("keeps both annual requirements unchanged", async () => {
+    execute.mockResolvedValueOnce([unanswered]);
+    const [member] = await fetchAllMemberReadiness("org-1");
+    expect(member?.outstandingItems).toEqual(
+      expect.arrayContaining(["Dietary Restrictions (or None)", "T-Shirt Size"]),
+    );
+  });
 });
 
 const requirement = (id: string, overrides: Record<string, unknown> = {}) => ({

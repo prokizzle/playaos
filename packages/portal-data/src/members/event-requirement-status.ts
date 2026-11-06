@@ -82,8 +82,10 @@ export async function loadEventCapabilityContext(orgId: string, eventId: string)
   return { org, event };
 }
 
-/** Camp logistics (shelters, transport) follow the event's effective ShelterManagement capability. */
-export function isEventCampLogisticsEnabled({ org, event }: EventCapabilityContext): boolean {
+function isEventCapabilityEnabled(
+  { org, event }: EventCapabilityContext,
+  feature: "ShelterManagement" | "KitchenManagement",
+): boolean {
   return (
     !!org &&
     !!event &&
@@ -92,9 +94,50 @@ export function isEventCampLogisticsEnabled({ org, event }: EventCapabilityConte
       orgPreset: org.preset,
       eventPreset: event.preset,
       eventOverrides: event.featureOverrides,
-      feature: "ShelterManagement",
+      feature,
     })
   );
+}
+
+/**
+ * Camp logistics (shelters, transport, attendance dates, shirt size) follow the event's effective
+ * ShelterManagement capability.
+ */
+export function isEventCampLogisticsEnabled(ctx: EventCapabilityContext): boolean {
+  return isEventCapabilityEnabled(ctx, "ShelterManagement");
+}
+
+/** Dietary restrictions follow the event's effective KitchenManagement capability. */
+export function isEventKitchenEnabled(ctx: EventCapabilityContext): boolean {
+  return isEventCapabilityEnabled(ctx, "KitchenManagement");
+}
+
+export interface ProfileFieldApplicability {
+  dietary: boolean;
+  tshirtSize: boolean;
+}
+
+/** Profile fields an event asks for: shirt size with camp logistics, dietary with the kitchen. */
+export function profileFieldApplicability(ctx: EventCapabilityContext): ProfileFieldApplicability {
+  return { dietary: isEventKitchenEnabled(ctx), tshirtSize: isEventCampLogisticsEnabled(ctx) };
+}
+
+/**
+ * Profile-field applicability for an annual (year-keyed) surface, from the year's single legacy
+ * main event. No main event, or more than one, returns undefined so callers keep requiring both
+ * (ADR-132: never choose between candidate events).
+ */
+export async function loadYearMainEventProfileFieldApplicability(
+  orgId: string,
+  year: number,
+): Promise<ProfileFieldApplicability | undefined> {
+  const mainEvents = await dbAdmin
+    .select({ eventId: legacyCampYearDetails.eventId })
+    .from(legacyCampYearDetails)
+    .where(and(eq(legacyCampYearDetails.orgId, orgId), eq(legacyCampYearDetails.sourceYear, year)))
+    .limit(2);
+  if (mainEvents.length !== 1) return undefined;
+  return profileFieldApplicability(await loadEventCapabilityContext(orgId, mainEvents[0].eventId));
 }
 
 /** Year an event compares against for legacy prior attendance: its camp-year provenance, else its start year. */

@@ -46,6 +46,13 @@ describe("member onboarding updates", () => {
     expect(dialect.sqlToQuery(mocks.where.mock.calls[0][0]).params).toEqual([base.profileId, base.orgId]);
     expect(dialect.sqlToQuery(mocks.year.mock.calls[0][0].where).params).toEqual([base.orgId, "active"]);
   });
+  it("never writes dietary or shirt size when the save leaves them out, so a stored null stays null", async () => {
+    const result = await updateMemberOnboarding({ ...base, payload: { firstName: "Casey", phone: "555" } });
+    expect(result.ok).toBe(true);
+    expect(mocks.set).toHaveBeenCalledWith({ firstName: "Casey", phone: "555" });
+    expect(mocks.set.mock.calls[0][0]).not.toHaveProperty("dietaryRestrictions");
+    expect(mocks.set.mock.calls[0][0]).not.toHaveProperty("tshirtSize");
+  });
   it("checks an explicit year against the camp", async () => {
     mocks.year.mockResolvedValue({ year: 2027 });
     await updateMemberOnboarding({ ...base, payload: { year: 2027, attendanceResponse: "undecided" } });

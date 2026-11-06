@@ -151,6 +151,9 @@ export default async function MemberLayout({ children }: { children: React.React
     transport_mode: eventReadiness?.campDetails?.transportMode ?? null,
   };
   const requiresTransportMode = !!selectedEvent && !!eventReadiness?.campLogisticsEnabled;
+  // Shirts ship with camp logistics; dietary feeds the kitchen. The annual view (no event) asks for both.
+  const requiresTshirtSize = !selectedEvent || !!eventReadiness?.campLogisticsEnabled;
+  const requiresDietary = !selectedEvent || !!eventReadiness?.kitchenEnabled;
   const hasIncompleteProfile =
     !needsPasswordSetup &&
     !needsAttendanceConfirmation &&
@@ -162,8 +165,8 @@ export default async function MemberLayout({ children }: { children: React.React
       !profileFields.phone ||
       !profileFields.emergency_contact_name ||
       !profileFields.emergency_contact_phone ||
-      !profileFields.dietary_restrictions?.length ||
-      !profileFields.tshirt_size ||
+      (requiresDietary && !profileFields.dietary_restrictions?.length) ||
+      (requiresTshirtSize && !profileFields.tshirt_size) ||
       (requiresTransportMode && !profileFields.transport_mode));
 
   const sharedQuestionnaireValues =
@@ -311,6 +314,8 @@ export default async function MemberLayout({ children }: { children: React.React
       <ProfileGate
         profile={profileFields}
         requireTransportMode={requiresTransportMode}
+        requireDietary={requiresDietary}
+        requireTshirtSize={requiresTshirtSize}
         eventName={selectedEvent?.name}
         actions={{ updateRequiredFields: updateRequiredFields.bind(null, renderedEventId) }}
         logoSrc={logo.src}

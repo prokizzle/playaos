@@ -12,6 +12,7 @@ import { and, eq } from "drizzle-orm";
 
 import {
   isEventCampLogisticsEnabled,
+  isEventKitchenEnabled,
   listEventRequirementCompletions,
   listProfilesWithPriorAttendance,
   listRequiredEventRequirements,
@@ -111,6 +112,7 @@ export async function getMemberEventReadiness(input: { orgId: string; eventId: s
     participation,
     campDetails: campDetails ?? null,
     campLogisticsEnabled: isEventCampLogisticsEnabled(capability),
+    kitchenEnabled: isEventKitchenEnabled(capability),
     requirements: resolveMemberEventRequirements(requirements, completions, priorAttendees.has(input.profileId)),
     hasConfirmedShelter: shelterRows.length > 0,
   };

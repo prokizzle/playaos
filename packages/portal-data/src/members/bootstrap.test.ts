@@ -25,6 +25,8 @@ vi.mock("../waivers/vars", () => ({
   getWaiverVars: vi.fn().mockResolvedValue({ campName: "Canonical Camp", eventYear: 2027 }),
 }));
 vi.mock("../gates/server", () => ({ fetchGateCheckInput: vi.fn() }));
+const { profileFields } = vi.hoisted(() => ({ profileFields: vi.fn() }));
+vi.mock("./event-requirement-status", () => ({ loadYearMainEventProfileFieldApplicability: profileFields }));
 const { getMemberBootstrap, getMemberGatePlan } = await import("./bootstrap");
 const context = { orgId: "org-a", profileId: "self" };
 beforeEach(() => {
@@ -34,6 +36,7 @@ beforeEach(() => {
   assignment.mockReturnValue({ limit: vi.fn().mockResolvedValue([]) });
   signatures.mockResolvedValue([]);
   documents.mockResolvedValue([]);
+  profileFields.mockReset().mockResolvedValue(undefined);
 });
 describe("member bootstrap query", () => {
   it("scopes self profile, camp year, signatures and assignments to organization and acting member", async () => {
@@ -153,4 +156,27 @@ it("interpolates legal text from the authenticated camp and canonical year", asy
   });
   const { getWaiverVars } = await import("../waivers/vars");
   expect(getWaiverVars).toHaveBeenCalledWith("org-a", 2027);
+});
+
+describe("member gate plan profile fields", () => {
+  const profileRequirementIds = async () =>
+    (await getMemberGatePlan(context)).steps.find((step) => step.id === "profile")?.requirements.map((r) => r.id);
+
+  it("asks for dietary and shirt size when the year's main event is a camp", async () => {
+    profileFields.mockResolvedValue({ dietary: true, tshirtSize: true });
+    expect(await profileRequirementIds()).toEqual(expect.arrayContaining(["dietary_restrictions", "tshirt_size"]));
+    expect(profileFields).toHaveBeenCalledWith("org-a", 2027);
+  });
+
+  it("asks for neither when the year's main event is a nonprofit event", async () => {
+    profileFields.mockResolvedValue({ dietary: false, tshirtSize: false });
+    const ids = await profileRequirementIds();
+    expect(ids).not.toContain("dietary_restrictions");
+    expect(ids).not.toContain("tshirt_size");
+    expect(ids).toEqual(expect.arrayContaining(["name", "phone", "emergency_contact", "transport_mode"]));
+  });
+
+  it("keeps requiring both when the year has no single main event", async () => {
+    expect(await profileRequirementIds()).toEqual(expect.arrayContaining(["dietary_restrictions", "tshirt_size"]));
+  });
 });
