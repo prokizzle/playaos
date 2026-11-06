@@ -61,6 +61,8 @@ details is the only approach that scales.
 - [x] Profile status changes do not depend on a silent-skip pg_net GUC webhook; side effects stay on the portal approval path (PLA-1220)
 - [x] An application invitation cannot be stuck forever. A definite send failure releases the delivery claim so the next attempt can send. An admin can release uncertain claims, and pending claims older than 10 minutes, for one application. Accepted sends are never released. Before releasing an `uncertain` claim, the admin checks the provider (Resend) for the message: if it was sent, releasing lets the next attempt send a duplicate.
 - [x] Admin member operations that take a year (attendance, bike interest) default to the active camp year. An explicit year must already exist.
+- [x] Application lists and capacity can be read for one event; two events in the same year never mix applications or share an approval cap (ADR-132, playa-0i3qp.11.3.7)
+- [x] New applications (embed, portal, promote) record their event, so event-scoped lists and capacity include them; the year is the active camp year, never the clock (ADR-132, playa-0i3qp.11.3.7)
 - [x] Deleting a camp profile cannot break at runtime because a new profile FK was added. A schema-driven test fails when a restricting FK to `profiles` is not handled by `deleteCampProfile`.
 - [ ] Members can verify a phone number by SMS OTP — domain + provider landed (PLA-1272); `/api/v1` endpoints + member UI still to come
 
@@ -161,4 +163,5 @@ and [BRC identity decision](../decisions/047-brc-api-identity.md).
 - **Updated**: 2026-11-02 (event attendance and readiness are independent per event; profile saves bind to the rendered event)
 - **Updated**: 2026-10-07 (Waffles cutover: invitation delivery-claim release, active-year default for member operations, profile-delete FK guard)
 - **Updated**: 2026-10-09 (WAF-380 nondestructive attendance history)
+- **Updated**: 2026-11-05 (application lists and capacity are event-scoped; the approval cap counts per event)
 - **Status**: Active (already implemented)

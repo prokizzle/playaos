@@ -1,15 +1,17 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { applications, memberCampYears, profiles } from "@playa-os/db/schema";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { ValidationError } from "@playa-os/portal-infra/errors";
-import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
+
+import { resolveApplicationScope } from "../applications/application-scope";
 
 /**
  * Promotes one or more stuck profiles to active membership:
  * - Sets status → "active"
  * - Upgrades role from "applicant" → "member" (leaves member/admin/super_admin untouched)
  * - Upserts a member_camp_years row for the active year (no-op if already exists)
- * - Marks draft applications for the active year as approved
+ * - Approves each profile's active-year application, keeping its event (ADR-132); a profile with
+ *   none gets one in the year's event, or on the annual path when the year has no event
  *
  * All DB writes are wrapped in a transaction to ensure atomicity.
  */
@@ -34,21 +36,15 @@ export async function promoteToActive(orgId: string, profileIds: string[]): Prom
     throw new ValidationError("One or more profiles are already active and cannot be re-promoted.");
   }
 
-  const activeYear = await getActiveYear(orgId);
-  if (!activeYear) throw new ValidationError("Configure an active camp year before promoting profiles");
+  const scope = await resolveApplicationScope(orgId);
+  if (scope.status === "no_active_year" || scope.status === "event_not_found") {
+    throw new ValidationError("Configure an active camp year before promoting profiles");
+  }
 
   const promoted = await dbAdmin.transaction(async (tx) => {
     // Approve the active-year application before changing profile status: the
     // database's application/profile sync trigger validates this ordering.
-    await tx
-      .insert(applications)
-      .values(uniqueIds.map((userId) => ({ userId, year: activeYear.year, orgId, status: "approved" })))
-      .onConflictDoUpdate({
-        target: [applications.userId, applications.year],
-        targetWhere: isNull(applications.eventId),
-        set: { status: "approved" },
-        setWhere: eq(applications.orgId, orgId),
-      });
+    await approveActiveYearApplications(tx, orgId, uniqueIds, scope);
     // Atomic guard: ne(status, "active") in the WHERE clause prevents re-promoting a profile
     // that became active between the pre-check above and this UPDATE (TOCTOU race).
     const updatedProfiles = await tx
@@ -65,21 +61,87 @@ export async function promoteToActive(orgId: string, profileIds: string[]): Prom
       throw new ValidationError("One or more profiles are already active and cannot be re-promoted.");
     }
 
-    // Upsert member_camp_years for the active year if one exists
-    if (activeYear) {
-      const insertRows = uniqueIds.map((userId) => ({
-        userId,
-        year: activeYear.year,
-        orgId,
-      }));
-      await tx
-        .insert(memberCampYears)
-        .values(insertRows)
-        .onConflictDoNothing({ target: [memberCampYears.userId, memberCampYears.year, memberCampYears.orgId] });
-    }
+    // Upsert member_camp_years for the active year
+    await tx
+      .insert(memberCampYears)
+      .values(uniqueIds.map((userId) => ({ userId, year: scope.year, orgId })))
+      .onConflictDoNothing({ target: [memberCampYears.userId, memberCampYears.year, memberCampYears.orgId] });
 
     return updatedProfiles.length;
   });
 
   return { promoted };
+}
+
+type PromoteTx = Parameters<Parameters<typeof dbAdmin.transaction>[0]>[0];
+type PromoteScope = Exclude<
+  Awaited<ReturnType<typeof resolveApplicationScope>>,
+  { status: "no_active_year" | "event_not_found" }
+>;
+
+/**
+ * An existing application keeps its own event_id: it is approved in place. Only a profile with no
+ * application this year gets a new one, in the year's resolved scope. An ambiguous year cannot
+ * pick an event for it, and a profile with applications to several events is ambiguous too.
+ */
+async function approveActiveYearApplications(tx: PromoteTx, orgId: string, userIds: string[], scope: PromoteScope) {
+  const existing = await tx
+    .select({ id: applications.id, userId: applications.userId })
+    .from(applications)
+    .where(and(eq(applications.orgId, orgId), eq(applications.year, scope.year), inArray(applications.userId, userIds)))
+    .for("update");
+
+  const countByUser = new Map<string, number>();
+  for (const row of existing) countByUser.set(row.userId, (countByUser.get(row.userId) ?? 0) + 1);
+  if ([...countByUser.values()].some((count) => count > 1)) {
+    throw new ValidationError("A profile has applications to several events this year; approve it in its event");
+  }
+
+  if (existing.length > 0) {
+    await tx
+      .update(applications)
+      .set({ status: "approved" })
+      .where(
+        and(
+          eq(applications.orgId, orgId),
+          inArray(
+            applications.id,
+            existing.map((row) => row.id),
+          ),
+        ),
+      );
+  }
+
+  const missing = userIds.filter((userId) => !countByUser.has(userId));
+  if (missing.length === 0) return;
+  if (scope.status === "event_required") {
+    throw new ValidationError(
+      "This camp has several events this year; approve each profile's application in its event",
+    );
+  }
+
+  const rows = missing.map((userId) => ({
+    userId,
+    year: scope.year,
+    eventId: scope.eventId,
+    orgId,
+    status: "approved",
+  }));
+  await tx
+    .insert(applications)
+    .values(rows)
+    .onConflictDoUpdate(
+      scope.eventId
+        ? {
+            target: [applications.orgId, applications.eventId, applications.userId],
+            targetWhere: isNotNull(applications.eventId),
+            set: { status: "approved" },
+          }
+        : {
+            target: [applications.userId, applications.year],
+            targetWhere: isNull(applications.eventId),
+            set: { status: "approved" },
+            setWhere: eq(applications.orgId, orgId),
+          },
+    );
 }

@@ -1,7 +1,11 @@
 import { findEligibleReferrerByCode } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { applications, profiles, publicApplicationSubmissionReceipts } from "@playa-os/db/schema";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
+import {
+  applicationScopeCondition,
+  resolveApplicationScope,
+  restrictApplicationScopeForApplicant,
+} from "@playa-os/portal-data/applications/application-scope";
 import { resolveCampKey } from "@playa-os/portal-infra/embed/camp-key";
 import { applicationSchema } from "@playaos/api-client/schemas";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -112,14 +116,44 @@ embedApplications.post("/", async (c) => {
   try {
     const receipt = await findReceipt();
     if (receipt) return receipt;
-    const activeYear = await getActiveYear(orgId);
-    if (!activeYear) {
+    // An anonymous submission: drafts stay hidden and archived events are read-only (ADR-128), and
+    // an ambiguous year lists only published events (ADR-132, as resolveEmbedYearedEventScope).
+    const scope = restrictApplicationScopeForApplicant(await resolveApplicationScope(orgId, data.event_id), "write");
+    if (scope.status === "no_active_year") {
       return c.json(
         { error: "Applications are unavailable until a camp year is configured", code: "camp_year_unavailable" },
         503,
       );
     }
-    const year = activeYear.year;
+    if (scope.status === "event_required") {
+      return c.json(
+        {
+          error: "This camp has several events this year; send event_id",
+          code: "EVENT_REQUIRED",
+          details: {
+            year: scope.year,
+            candidates: scope.candidates.map(({ id, name, slug, startDate, endDate }) => ({
+              id,
+              name,
+              slug,
+              startDate,
+              endDate,
+            })),
+          },
+        },
+        409,
+      );
+    }
+    if (scope.status === "event_not_found") {
+      return c.json({ error: "Event not found", code: "event_not_found" }, 404);
+    }
+    if (scope.status === "event_read_only") {
+      return c.json(
+        { error: "This event is archived and no longer accepts applications", code: "event_read_only" },
+        403,
+      );
+    }
+    const { year, eventId } = scope;
     const existingProfile = await dbAdmin.query.profiles.findFirst({
       columns: { id: true, role: true, status: true },
       where: and(eq(profiles.email, email), eq(profiles.orgId, orgId)),
@@ -137,7 +171,7 @@ embedApplications.post("/", async (c) => {
 
       const existingApp = await dbAdmin.query.applications.findFirst({
         columns: { id: true, status: true },
-        where: and(eq(applications.userId, userId), eq(applications.year, year), eq(applications.orgId, orgId)),
+        where: and(eq(applications.userId, userId), applicationScopeCondition(orgId, scope)),
       });
 
       if (existingApp && existingApp.status !== "draft") {
@@ -152,6 +186,7 @@ embedApplications.post("/", async (c) => {
     const applicationData = {
       orgId,
       year,
+      eventId,
       status: "pending",
       referredByUserId: referrer?.id ?? null,
       howHeard: data.how_heard ?? null,
@@ -269,8 +304,8 @@ embedApplications.post("/", async (c) => {
       try {
         await tx.insert(applications).values({ id: newAppId, ...applicationData, userId });
       } catch (insertErr) {
-        // A concurrent submit can win the legacy applications_user_year_legacy_key index — surface a
-        // recoverable 409 rather than a generic 500.
+        // A concurrent submit can win the per-event (applications_org_event_user_key) or annual
+        // (applications_user_year_legacy_key) unique index — surface a recoverable 409, not a 500.
         if (isUniqueViolation(insertErr)) throw new EmbedApplicationConflict();
         throw insertErr;
       }

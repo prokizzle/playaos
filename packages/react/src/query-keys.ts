@@ -1,7 +1,7 @@
 import type { ApplicationStatus, MemberRole } from "@playaos/api-client";
 
 type MembersListParams = { role?: MemberRole; status?: string };
-type ApplicationsListParams = { status?: ApplicationStatus; year?: number };
+type ApplicationsListParams = { status?: ApplicationStatus; year?: number; eventId?: string };
 type DuesListParams = { userId?: string; year?: number; eventId?: string };
 type ShiftsListParams = { year?: number; fromDate?: string; toDate?: string; publishedOnly?: boolean };
 
@@ -20,6 +20,7 @@ export function normalizeApplicationsParams(params?: ApplicationsListParams): Ap
   return {
     ...(params.status !== undefined ? { status: params.status } : {}),
     ...(params.year !== undefined ? { year: params.year } : {}),
+    ...(params.eventId !== undefined ? { eventId: params.eventId } : {}),
   };
 }
 

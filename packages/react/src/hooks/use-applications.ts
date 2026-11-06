@@ -7,6 +7,8 @@ import { keys, normalizeApplicationsParams } from "../query-keys.js";
 interface UseApplicationsParams {
   status?: ApplicationStatus;
   year?: number;
+  /** One event's applications (ADR-132). */
+  eventId?: string;
 }
 
 export function useApplications(params?: UseApplicationsParams): UseQueryResult<Application[], ApiClientError> {

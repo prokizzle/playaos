@@ -8,10 +8,17 @@ import { ApplicationWorkflowError, runApplicationWorkflow } from "@playa-os/port
 import { getApplicationWorkflowOptions } from "@playa-os/portal-data/applications/workflow-options";
 import { ContractError } from "@playa-os/portal-data/contracts";
 import { APPLICATION_STATUSES } from "@playa-os/portal-data/contracts/application-status";
-import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { ApiError, ConflictError, NotFoundError, ValidationError } from "../../lib/errors";
+import {
+  eventRequired409,
+  eventScopeQuery,
+  rejectInvalidScopeParams,
+  requireConfiguredCampYear,
+  resolveOptionalListScope,
+  resolveRequestEventScope,
+} from "../../lib/event-scope";
 import { getApiKey, requireApiScope } from "../../middleware/api-key-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
@@ -20,6 +27,12 @@ import { ApplicationAdminSchema, ApplicationCapacitySchema } from "./application
 import { rateLimit429 } from "./shared/rate-limit-response";
 
 const ErrorSchema = z.object({ error: z.string(), code: z.string() }).openapi("ApplicationsAdminError");
+
+const scopeResponses = {
+  400: { content: { "application/json": { schema: ErrorSchema } }, description: "Invalid scope" },
+  404: { content: { "application/json": { schema: ErrorSchema } }, description: "Event not found" },
+  409: eventRequired409,
+};
 
 const authResponses = {
   401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
@@ -82,12 +95,12 @@ const listAdminRoute = createRoute({
   tags: ["Applications"],
   summary: "List applications (admin)",
   description:
-    "Admin-only (PLA-1322). The member-safe application shape plus the applicant phone, referrer name and admin-managed metadata. Requires applications:read and a member token.",
+    "Admin-only (PLA-1322). The member-safe application shape plus the applicant phone, referrer name and admin-managed metadata. Requires applications:read and a member token. Scoped with `eventId` or `year` (ADR-132): an event's applications, or a year's when it has no event. With neither, every year. An unknown event is 404; a year matching several events is 409 EVENT_REQUIRED.",
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     query: z.object({
       status: z.enum(APPLICATION_STATUSES).optional().openapi({ description: "Filter by status" }),
-      year: z.coerce.number().int().optional().openapi({ description: "Filter by year (e.g. 2025)" }),
+      ...eventScopeQuery,
       virginBurner: z
         .enum(["true", "false"])
         .optional()
@@ -105,6 +118,7 @@ const listAdminRoute = createRoute({
       content: { "application/json": { schema: ApplicationsAdminListResponseSchema } },
       description: "List of applications",
     },
+    ...scopeResponses,
     ...authResponses,
   },
 });
@@ -113,21 +127,16 @@ const capacityRoute = createRoute({
   method: "get",
   path: "/admin/applications/capacity",
   tags: ["Applications"],
-  summary: "Application capacity for a camp year",
+  summary: "Application capacity for an event or camp year",
   description:
-    "Admin-only (PLA-1328). The approved-application count against the camp cap for the given year, defaulting to the org's active camp year. Requires applications:read and a member token.",
+    "Admin-only (PLA-1328). The approved-application count against the camp cap, scoped with `eventId` or `year` (ADR-132): an event's applications, or a year's when it has no event. With neither, the org's configured active camp year; 400 when none is configured. An unknown event is 404; a year matching several events is 409 EVENT_REQUIRED. Requires applications:read and a member token.",
   security: [{ apiKey: [], memberToken: [] }],
   request: {
-    query: z.object({
-      year: z.coerce
-        .number()
-        .int()
-        .optional()
-        .openapi({ description: "Camp year (defaults to the org's active camp year)" }),
-    }),
+    query: z.object(eventScopeQuery),
   },
   responses: {
     200: { content: { "application/json": { schema: ApplicationCapacitySchema } }, description: "Capacity" },
+    ...scopeResponses,
     ...authResponses,
   },
 });
@@ -258,38 +267,53 @@ applicationsAdminRouter.openapi(transitionRoute, async (c) => {
   return c.json({ applicationId: result.value.applicationId, status: result.value.status }, 200);
 });
 
-applicationsAdminRouter.openapi(listAdminRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "applications:read");
-  requireAdminMember(c);
-  const { status, year, virginBurner, hasReferral, q, limit, cursor } = c.req.valid("query");
-  const offset = decodeCursor(cursor);
-  const apps = await listApplications(orgId, {
-    status,
-    year,
-    search: q,
-    virginBurner: virginBurner === undefined ? undefined : virginBurner === "true",
-    hasReferral: hasReferral === undefined ? undefined : hasReferral === "true",
-    limit: limit + 1,
-    offset,
-  });
-  const page = paginate(apps, limit, offset);
-  return c.json(
-    {
-      data: page.data.map((app) => presentApplicationAdmin(app, getApiKey(c).scopes.includes("applications:write"))),
-      nextCursor: page.nextCursor,
-    },
-    200,
-  );
-});
+applicationsAdminRouter.openapi(
+  listAdminRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "applications:read");
+    requireAdminMember(c);
+    const { status, year, eventId, virginBurner, hasReferral, q, limit, cursor } = c.req.valid("query");
+    const offset = decodeCursor(cursor);
+    const scope = await resolveOptionalListScope(orgId, { year, eventId });
+    const apps = await listApplications(orgId, {
+      status,
+      ...scope,
+      search: q,
+      virginBurner: virginBurner === undefined ? undefined : virginBurner === "true",
+      hasReferral: hasReferral === undefined ? undefined : hasReferral === "true",
+      limit: limit + 1,
+      offset,
+    });
+    const page = paginate(apps, limit, offset);
+    return c.json(
+      {
+        data: page.data.map((app) => presentApplicationAdmin(app, getApiKey(c).scopes.includes("applications:write"))),
+        nextCursor: page.nextCursor,
+      },
+      200,
+    );
+  },
+  rejectInvalidScopeParams,
+);
 
 // Registered before the `{id}` detail route so `capacity` is not read as an id.
-applicationsAdminRouter.openapi(capacityRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "applications:read");
-  requireAdminMember(c);
-  const { year } = c.req.valid("query");
-  const resolvedYear = year ?? (await getActiveCampYear(orgId));
-  return c.json(await getApplicationCapacityForOrg(orgId, dbAdmin, resolvedYear), 200);
-});
+applicationsAdminRouter.openapi(
+  capacityRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "applications:read");
+    requireAdminMember(c);
+    const params = c.req.valid("query");
+    // Neither param: the configured active camp year. An event needs no year here, so an undated
+    // event still reports its capacity.
+    const scope = await resolveRequestEventScope(
+      orgId,
+      params.year === undefined && !params.eventId ? { year: await requireConfiguredCampYear(orgId) } : params,
+    );
+    const capacityScope = scope.kind === "event" ? { eventId: scope.event.id } : { year: scope.year };
+    return c.json(await getApplicationCapacityForOrg(orgId, dbAdmin, capacityScope), 200);
+  },
+  rejectInvalidScopeParams,
+);
 
 const workflowOptionsRoute = createRoute({
   method: "get",

@@ -292,6 +292,21 @@ export function rejectInvalidScopeParams<T>(
 }
 
 /**
+ * Filter for a list that is organization-wide by default: neither param keeps the unscoped list,
+ * otherwise the request resolves like any other (404, 400, 409 EVENT_REQUIRED) and narrows to one
+ * event, or to a year with no event.
+ */
+export async function resolveOptionalListScope(
+  orgId: string,
+  params: { year?: number; eventId?: string },
+): Promise<{ eventId?: string; year?: number; annualOnly?: true }> {
+  if (params.year === undefined && !params.eventId) return {};
+  const scope = await resolveRequestEventScope(orgId, params);
+  // The annual path is `event_id IS NULL`: backfilled event rows keep their year (ADR-132).
+  return scope.kind === "event" ? { eventId: scope.event.id } : { year: scope.year, annualOnly: true };
+}
+
+/**
  * `resolveYearedEventScope` as the `{ year, eventId? }` finance scope `@playa-os/portal-data` takes.
  * Call it after authorization, so an unauthorized caller learns nothing about events.
  */

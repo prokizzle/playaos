@@ -309,6 +309,60 @@
         },
         "required": ["error", "code"]
       },
+      "EventRequiredError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "enum": ["EVENT_REQUIRED"]
+          },
+          "details": {
+            "type": "object",
+            "properties": {
+              "year": {
+                "type": "integer"
+              },
+              "candidates": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EventCandidate"
+                }
+              }
+            },
+            "required": ["year", "candidates"]
+          }
+        },
+        "required": ["error", "code", "details"]
+      },
+      "EventCandidate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "startDate": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "endDate": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          }
+        },
+        "required": ["id", "name", "slug", "startDate", "endDate"]
+      },
       "ApplicationsAdminError": {
         "type": "object",
         "properties": {
@@ -939,60 +993,6 @@
           }
         },
         "required": ["error", "code"]
-      },
-      "EventRequiredError": {
-        "type": "object",
-        "properties": {
-          "error": {
-            "type": "string"
-          },
-          "code": {
-            "type": "string",
-            "enum": ["EVENT_REQUIRED"]
-          },
-          "details": {
-            "type": "object",
-            "properties": {
-              "year": {
-                "type": "integer"
-              },
-              "candidates": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/EventCandidate"
-                }
-              }
-            },
-            "required": ["year", "candidates"]
-          }
-        },
-        "required": ["error", "code", "details"]
-      },
-      "EventCandidate": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "slug": {
-            "type": "string"
-          },
-          "startDate": {
-            "type": "string",
-            "nullable": true,
-            "format": "date"
-          },
-          "endDate": {
-            "type": "string",
-            "nullable": true,
-            "format": "date"
-          }
-        },
-        "required": ["id", "name", "slug", "startDate", "endDate"]
       },
       "CampYearWithCounts": {
         "type": "object",
@@ -10574,7 +10574,7 @@
       "get": {
         "tags": ["Applications"],
         "summary": "List camp applications",
-        "description": "List applications with optional status and year filters. Includes profile info and custom fields. Requires a member token; applicants and members see only their own application, admins the whole camp.",
+        "description": "List applications with optional status and event filters. Includes profile info and custom fields. Requires a member token; applicants and members see only their own application, admins the whole camp. Scoped with `eventId` or `year` (ADR-132): an event's applications, or a year's when it has no event. With neither, every year. An unknown event is 404; a year matching several events is 409 EVENT_REQUIRED.",
         "security": [
           {
             "apiKey": [],
@@ -10606,12 +10606,24 @@
           {
             "schema": {
               "type": "integer",
-              "nullable": true,
-              "description": "Filter by year (e.g. 2025)"
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
             "required": false,
-            "description": "Filter by year (e.g. 2025)",
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           },
           {
@@ -10649,6 +10661,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -10665,6 +10687,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApplicationError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Event not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -10866,7 +10908,7 @@
       "get": {
         "tags": ["Applications"],
         "summary": "List applications (admin)",
-        "description": "Admin-only (PLA-1322). The member-safe application shape plus the applicant phone, referrer name and admin-managed metadata. Requires applications:read and a member token.",
+        "description": "Admin-only (PLA-1322). The member-safe application shape plus the applicant phone, referrer name and admin-managed metadata. Requires applications:read and a member token. Scoped with `eventId` or `year` (ADR-132): an event's applications, or a year's when it has no event. With neither, every year. An unknown event is 404; a year matching several events is 409 EVENT_REQUIRED.",
         "security": [
           {
             "apiKey": [],
@@ -10898,12 +10940,24 @@
           {
             "schema": {
               "type": "integer",
-              "nullable": true,
-              "description": "Filter by year (e.g. 2025)"
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
             "required": false,
-            "description": "Filter by year (e.g. 2025)",
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           },
           {
@@ -10973,6 +11027,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationsAdminError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -10989,6 +11053,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApplicationsAdminError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Event not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationsAdminError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -11009,8 +11093,8 @@
     "/admin/applications/capacity": {
       "get": {
         "tags": ["Applications"],
-        "summary": "Application capacity for a camp year",
-        "description": "Admin-only (PLA-1328). The approved-application count against the camp cap for the given year, defaulting to the org's active camp year. Requires applications:read and a member token.",
+        "summary": "Application capacity for an event or camp year",
+        "description": "Admin-only (PLA-1328). The approved-application count against the camp cap, scoped with `eventId` or `year` (ADR-132): an event's applications, or a year's when it has no event. With neither, the org's configured active camp year; 400 when none is configured. An unknown event is 404; a year matching several events is 409 EVENT_REQUIRED. Requires applications:read and a member token.",
         "security": [
           {
             "apiKey": [],
@@ -11021,12 +11105,24 @@
           {
             "schema": {
               "type": "integer",
-              "nullable": true,
-              "description": "Camp year (defaults to the org's active camp year)"
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
             "required": false,
-            "description": "Camp year (defaults to the org's active camp year)",
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           }
         ],
@@ -11037,6 +11133,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApplicationCapacity"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationsAdminError"
                 }
               }
             }
@@ -11057,6 +11163,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApplicationsAdminError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Event not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationsAdminError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }

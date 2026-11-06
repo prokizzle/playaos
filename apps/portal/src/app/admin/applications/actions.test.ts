@@ -152,6 +152,11 @@ vi.mock("@playa-os/portal-data/applications/capacity", () => ({
   getApprovedApplicationCount: h.mockApprovedCount,
   getApplicationCapacityForOrg: h.mockCapacity,
 }));
+vi.mock("@playa-os/portal-data/applications/application-scope", () => ({
+  // Shaped like the drizzle-orm mock's eq so the org-scope assertions can read its bound value.
+  applicationScopeCondition: vi.fn((orgId: string) => ({ type: "eq", left: "applications.org_id", right: orgId })),
+  resolveApplicationScope: vi.fn().mockResolvedValue({ status: "resolved", year: 2026, eventId: null }),
+}));
 vi.mock("@playa-os/portal-data/config/org-branding", () => ({ getOrgName: h.mockGetOrgName }));
 vi.mock("@playa-os/portal-data/config/camp", () => ({ getCampBranding: () => ({ inboundDomain: "inbound.test" }) }));
 vi.mock("@playa-os/portal-data/crowded/sync", () => ({ syncMembersToContacts: h.mockSyncContacts }));

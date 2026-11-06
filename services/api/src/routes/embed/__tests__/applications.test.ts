@@ -9,6 +9,7 @@ const dbMock = vi.hoisted(() => {
       status: "applications.status",
       userId: "applications.user_id",
       year: "applications.year",
+      eventId: "applications.event_id",
     },
     publicApplicationSubmissionReceipts: {
       orgId: "receipts.org_id",
@@ -85,6 +86,10 @@ vi.mock("@playa-os/portal-data/queries/active-year", () => ({
   getActiveYear: vi.fn().mockResolvedValue({ year: 2030 }),
 }));
 
+vi.mock("@playa-os/portal-data/org/event-scope", () => ({
+  resolveEventScope: vi.fn().mockResolvedValue({ status: "annual", year: 2030 }),
+}));
+
 vi.mock("@playa-os/db", () => ({
   findEligibleReferrerByCode: vi.fn().mockResolvedValue(null),
 }));
@@ -102,6 +107,7 @@ vi.mock("drizzle-orm", () => ({
 }));
 
 import { canApprove } from "@playa-os/portal-data/contracts/application-status";
+import { resolveEventScope } from "@playa-os/portal-data/org/event-scope";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 
 import { presentApplicationAdmin } from "../../v1/application-presenter";
@@ -126,6 +132,7 @@ function submit(body: unknown = validBody) {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(getActiveYear).mockResolvedValue({ year: 2030 } as Awaited<ReturnType<typeof getActiveYear>>);
+  vi.mocked(resolveEventScope).mockResolvedValue({ status: "annual", year: 2030 });
   dbMock.query.profiles.findFirst.mockResolvedValue(undefined);
   dbMock.query.applications.findFirst.mockResolvedValue(undefined);
   dbMock.query.publicApplicationSubmissionReceipts.findFirst.mockResolvedValue(undefined);
@@ -136,6 +143,117 @@ beforeEach(() => {
 });
 
 describe("POST /", () => {
+  describe("event scope (ADR-132)", () => {
+    const EVENT_ID = "11111111-1111-4111-8111-111111111111";
+    const event = { id: EVENT_ID, name: "Main", slug: "main", status: "published", startDate: null, endDate: null };
+
+    it("sets event_id when the active year has one event", async () => {
+      vi.mocked(resolveEventScope).mockResolvedValue({ status: "event", event });
+      const response = await submit();
+      expect(response.status).toBe(201);
+      expect(resolveEventScope).toHaveBeenCalledWith({ orgId: "org-1", year: 2030, eventId: undefined });
+      expect(dbMock.applicationInsertValues).toHaveBeenCalledWith(
+        expect.objectContaining({ year: 2030, eventId: EVENT_ID }),
+      );
+    });
+
+    it("keeps event_id null when the active year has no event", async () => {
+      const response = await submit();
+      expect(response.status).toBe(201);
+      expect(dbMock.applicationInsertValues).toHaveBeenCalledWith(
+        expect.objectContaining({ year: 2030, eventId: null }),
+      );
+    });
+
+    it("looks for an existing application in the resolved event, not the whole year", async () => {
+      vi.mocked(resolveEventScope).mockResolvedValue({ status: "event", event });
+      dbMock.query.profiles.findFirst.mockResolvedValue({ id: "profile-1", role: "applicant", status: "registered" });
+      await submit();
+      expect(dbMock.query.applications.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            and: [
+              { eq: ["applications.user_id", "profile-1"] },
+              { and: [{ eq: ["applications.org_id", "org-1"] }, { eq: ["applications.event_id", EVENT_ID] }] },
+            ],
+          },
+        }),
+      );
+    });
+
+    it("409 EVENT_REQUIRED with candidates for an ambiguous year, before any write", async () => {
+      vi.mocked(resolveEventScope).mockResolvedValue({ status: "event_required", year: 2030, candidates: [event] });
+      const response = await submit();
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({
+        code: "EVENT_REQUIRED",
+        details: { year: 2030, candidates: [{ id: EVENT_ID, slug: "main" }] },
+      });
+      expect(dbMock.transaction).not.toHaveBeenCalled();
+    });
+
+    it("uses an explicit event_id and 404s a foreign one", async () => {
+      vi.mocked(resolveEventScope).mockResolvedValue({ status: "event", event });
+      await submit({ ...validBody, event_id: EVENT_ID });
+      expect(resolveEventScope).toHaveBeenCalledWith({ orgId: "org-1", year: 2030, eventId: EVENT_ID });
+      expect(dbMock.applicationInsertValues).toHaveBeenCalledWith(expect.objectContaining({ eventId: EVENT_ID }));
+
+      vi.mocked(resolveEventScope).mockResolvedValue({ status: "event_not_found", eventId: EVENT_ID });
+      const response = await submit({ ...validBody, event_id: EVENT_ID });
+      expect(response.status).toBe(404);
+      expect(await response.json()).toMatchObject({ code: "event_not_found" });
+    });
+
+    it("404s a draft event like a foreign one, before any write (ADR-128)", async () => {
+      vi.mocked(resolveEventScope).mockResolvedValue({ status: "event", event: { ...event, status: "draft" } });
+      const response = await submit({ ...validBody, event_id: EVENT_ID });
+      expect(response.status).toBe(404);
+      expect(await response.json()).toMatchObject({ code: "event_not_found" });
+      expect(dbMock.transaction).not.toHaveBeenCalled();
+      expect(dbMock.applicationInsertValues).not.toHaveBeenCalled();
+    });
+
+    it("403s a submission to an archived event, which is read-only (ADR-128)", async () => {
+      vi.mocked(resolveEventScope).mockResolvedValue({ status: "event", event: { ...event, status: "archived" } });
+      const response = await submit({ ...validBody, event_id: EVENT_ID });
+      expect(response.status).toBe(403);
+      expect(await response.json()).toMatchObject({ code: "event_read_only" });
+      expect(dbMock.transaction).not.toHaveBeenCalled();
+      expect(dbMock.applicationInsertValues).not.toHaveBeenCalled();
+    });
+
+    it("lists only published candidates and keeps the 409 when one remains", async () => {
+      const draft = { ...event, id: "22222222-2222-4222-8222-222222222222", slug: "draft", status: "draft" };
+      vi.mocked(resolveEventScope).mockResolvedValue({
+        status: "event_required",
+        year: 2030,
+        candidates: [event, draft],
+      });
+      const response = await submit();
+      expect(response.status).toBe(409);
+      const body = await response.json();
+      expect(body.details.candidates).toEqual([expect.objectContaining({ id: EVENT_ID, slug: "main" })]);
+      expect(JSON.stringify(body)).not.toContain(draft.id);
+      expect(dbMock.transaction).not.toHaveBeenCalled();
+    });
+
+    it("404s an ambiguous year with no published candidate, without listing hidden events", async () => {
+      const draft = { ...event, status: "draft" };
+      const archived = { ...event, id: "22222222-2222-4222-8222-222222222222", status: "archived" };
+      vi.mocked(resolveEventScope).mockResolvedValue({
+        status: "event_required",
+        year: 2030,
+        candidates: [draft, archived],
+      });
+      const response = await submit();
+      expect(response.status).toBe(404);
+      const body = await response.json();
+      expect(body).toMatchObject({ code: "event_not_found" });
+      expect(JSON.stringify(body)).not.toContain(EVENT_ID);
+      expect(dbMock.transaction).not.toHaveBeenCalled();
+    });
+  });
+
   it("rejects existing non-applicant profiles without demoting their status", async () => {
     dbMock.query.profiles.findFirst.mockResolvedValue({ id: "member-1", role: "member", status: "active" });
 
