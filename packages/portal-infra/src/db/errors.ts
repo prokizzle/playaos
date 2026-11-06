@@ -4,9 +4,35 @@
 // already exists.
 const PG_UNIQUE_VIOLATION = "23505";
 
-export function isUniqueViolation(err: unknown): boolean {
-  if (typeof err !== "object" || err === null) return false;
+/** How far down an error's `cause` chain to look; Drizzle wraps once, a caller may wrap again. */
+const MAX_CAUSE_DEPTH = 3;
 
+/**
+ * Drizzle (>= 0.44) throws `DrizzleQueryError("Failed query: …")` with the driver's error as
+ * `cause`, so the SQLSTATE is never on the error a caller catches. Check the cause chain too.
+ */
+export function isUniqueViolation(err: unknown): boolean {
+  return someInCauseChain(err, isUniqueViolationError);
+}
+
+/** Postgres SQLSTATE 40P01: this transaction was chosen as a deadlock victim and rolled back. */
+const PG_DEADLOCK_DETECTED = "40P01";
+
+/** True when the error, or one it wraps, is a deadlock abort. The transaction is safe to retry. */
+export function isDeadlockDetected(err: unknown): boolean {
+  return someInCauseChain(err, (candidate) => (candidate as { code?: unknown }).code === PG_DEADLOCK_DETECTED);
+}
+
+function someInCauseChain(err: unknown, matches: (candidate: object) => boolean): boolean {
+  let current: unknown = err;
+  for (let depth = 0; depth <= MAX_CAUSE_DEPTH && typeof current === "object" && current !== null; depth++) {
+    if (matches(current)) return true;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
+function isUniqueViolationError(err: object): boolean {
   const code = (err as { code?: unknown }).code;
   if (typeof code === "string" && code === PG_UNIQUE_VIOLATION) return true;
 

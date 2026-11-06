@@ -102,6 +102,13 @@ describe("invalidate", () => {
       expect(revalidatePath).toHaveBeenCalledTimes(2);
     });
 
+    it("events invalidates the admin layout (event context) AND the member event picker", () => {
+      invalidate.events();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin", "layout");
+      expect(revalidatePath).toHaveBeenCalledWith("/member", "layout");
+      expect(revalidatePath).toHaveBeenCalledTimes(2);
+    });
+
     it("memberRideshare invalidates /member/rideshare", () => {
       invalidate.memberRideshare();
       expect(revalidatePath).toHaveBeenCalledWith("/member/rideshare");
