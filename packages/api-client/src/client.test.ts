@@ -32,7 +32,7 @@ describe("PlayaOSClient", () => {
   it("omits false and undefined query params", async () => {
     vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify([]), { status: 200 }));
     const c = createClient({ baseUrl: "https://x", apiKey: "pk" });
-    await c.shifts.list({ year: 2024, publishedOnly: false, fromDate: undefined });
+    await c.shifts.list({ year: 2024, eventId: undefined, publishedOnly: false, fromDate: undefined });
     expect(vi.mocked(fetch).mock.calls[0]?.[0]).toBe("https://x/api/v1/shifts?year=2024");
   });
 
@@ -1597,6 +1597,19 @@ describe("admin shifts read", () => {
     const client = createClient({ baseUrl: "https://x/", apiKey: "pk", memberToken: "member-jwt" });
     await client.shifts.adminList({ year: 2026, limit: 100, cursor: "next" });
     expect(fetchMock.mock.calls[0][0]).toBe("https://x/api/v1/shifts/admin?year=2026&limit=100&cursor=next");
+  });
+
+  it("sends the event scope with the admin planner projection", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ data: [], nextCursor: null }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const client = createClient({ baseUrl: "https://x/", apiKey: "pk", memberToken: "member-jwt" });
+    await client.shifts.adminList({ eventId: "event-1", limit: 100 });
+    expect(fetchMock.mock.calls[0][0]).toBe("https://x/api/v1/shifts/admin?eventId=event-1&limit=100");
   });
 });
 

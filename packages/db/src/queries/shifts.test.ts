@@ -141,6 +141,23 @@ describe("listShifts", () => {
     expect(query.sql).not.toContain('"shifts"."year"');
   });
 
+  it("reads only untagged rows of the year on the annual path (eventId null)", async () => {
+    await listShifts("org-1", { eventId: null, year: 2026 });
+
+    const query = new PgDialect().sqlToQuery(mockShiftsFindMany.mock.calls[0][0].where);
+    expect(query.params).toEqual(["org-1", 2026]);
+    expect(query.sql).toContain('"shifts"."year" =');
+    expect(query.sql).toContain('"shifts"."event_id" is null');
+  });
+
+  it("keeps the legacy year-only filter when eventId is omitted", async () => {
+    await listShifts("org-1", { year: 2026 });
+
+    const query = new PgDialect().sqlToQuery(mockShiftsFindMany.mock.calls[0][0].where);
+    expect(query.params).toEqual(["org-1", 2026]);
+    expect(query.sql).not.toContain('"shifts"."event_id"');
+  });
+
   it("annualOnly limits a year read to the year-scoped rows and is ignored on the event path", async () => {
     await listShifts("org-1", { year: 2019, annualOnly: true });
     await listShifts("org-1", { eventId: "event-1", annualOnly: true });
@@ -295,6 +312,16 @@ describe("listAdminShifts", () => {
     expect(query.sql).toContain('"shifts"."event_id" =');
     expect(query.sql).not.toContain('"shifts"."year"');
   });
+
+  it("limits the annual path to untagged rows of the year", async () => {
+    mockShiftWhere.mockReset();
+    await listAdminShifts("org-1", { eventId: null, year: 2026 });
+
+    const query = new PgDialect().sqlToQuery(mockShiftWhere.mock.calls[0][0]);
+    expect(query.params).toEqual(["org-1", 2026]);
+    expect(query.sql).toContain('"shifts"."year" =');
+    expect(query.sql).toContain('"shifts"."event_id" is null');
+  });
 });
 
 describe("getShiftById", () => {
@@ -345,9 +372,19 @@ describe("createShift", () => {
         year: 2026,
         maxSlots: 4,
         isPublished: true,
+        eventId: null,
       }),
     );
     expect(result).toEqual({ id: "shift-new", orgId: "org-1" });
+  });
+
+  it("writes the event id when one is given", async () => {
+    mockTopInsertReturning.mockResolvedValue([{ id: "shift-new" }]);
+    mockShiftsFindFirst.mockResolvedValue({ id: "shift-new", orgId: "org-1" });
+
+    await createShift("org-1", { shiftTypeId: "t", shiftDate: "2027-08-30", year: 2027, eventId: "event-1" });
+
+    expect(mockTopInsertValues).toHaveBeenCalledWith(expect.objectContaining({ eventId: "event-1", year: 2027 }));
   });
 
   it("returns undefined when the insert yields no row", async () => {
@@ -383,6 +420,30 @@ describe("updateShift", () => {
     expect(queueMocks.promote.mock.invocationCallOrder[0]).toBeLessThan(
       mockShiftsFindFirst.mock.invocationCallOrder[0],
     );
+  });
+
+  it("updates when the locked row belongs to the expected event", async () => {
+    queueMocks.lock.mockResolvedValue([{ id: "shift-1", event_id: "event-1" }]);
+    mockUpdateReturning.mockResolvedValue([{ id: "shift-1" }]);
+    mockShiftsFindFirst.mockResolvedValue({ id: "shift-1", orgId: "org-1", eventId: "event-1" });
+
+    const result = await updateShift("shift-1", "org-1", { maxSlots: 3 }, undefined, { expectedEventId: "event-1" });
+
+    expect(result).toEqual({ id: "shift-1", orgId: "org-1", eventId: "event-1" });
+    expect(mockUpdateSet).toHaveBeenCalledWith(expect.not.objectContaining({ eventId: expect.anything() }));
+  });
+
+  it.each([
+    ["another event", "event-2"],
+    ["no event", null],
+  ])("returns undefined without writing when the locked row has %s", async (_label, lockedEventId) => {
+    queueMocks.lock.mockResolvedValue([{ id: "shift-1", event_id: lockedEventId }]);
+
+    await expect(
+      updateShift("shift-1", "org-1", { maxSlots: 3 }, undefined, { expectedEventId: "event-1" }),
+    ).resolves.toBeUndefined();
+    expect(mockUpdateSet).not.toHaveBeenCalled();
+    expect(queueMocks.promote).not.toHaveBeenCalled();
   });
 
   it("returns undefined when no row matches (wrong org)", async () => {

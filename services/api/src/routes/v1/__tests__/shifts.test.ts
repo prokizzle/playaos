@@ -14,6 +14,14 @@ const listShiftsMock = vi.fn();
 const listAdminShiftsMock = vi.fn();
 const listAdminShiftTypesMock = vi.fn();
 const getProfileByIdMock = vi.fn();
+// Event scope (ADR-132): a year with no event resolves to the annual path; the event-scope
+// matrix lives in shifts-event-scope.test.ts.
+const { activeYearMock, resolveScopeMock } = vi.hoisted(() => ({ activeYearMock: vi.fn(), resolveScopeMock: vi.fn() }));
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: activeYearMock }));
+vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
+  ...(await original<typeof import("@playa-os/portal-data/org/event-scope")>()),
+  resolveEventScope: resolveScopeMock,
+}));
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
@@ -55,6 +63,29 @@ const { asAdmin, asInactiveAdmin, asMember, MEMBER_HEADER, OTHER_PROFILE_ID, SEL
   "./member-token-helpers"
 );
 const { encodeCursor, decodeCursor } = await import("../../../lib/cursor");
+const { cancelShiftSignup } = await import("@playa-os/portal-data/shifts/signup");
+
+/** A db whose only signup belongs to another member, on a shift of a draft event. */
+function draftEventForeignSignupDb() {
+  const db = {
+    query: {
+      shiftSignups: {
+        findFirst: vi
+          .fn()
+          .mockResolvedValue({ id: "signup-1", userId: "someone-else", shiftId: "shift-1", eventId: "event-1" }),
+      },
+      events: { findFirst: vi.fn().mockResolvedValue({ status: "draft" }) },
+    },
+    execute: vi
+      .fn()
+      .mockResolvedValue([
+        { id: "shift-1", event_id: "event-1", shift_date: "2026-08-25", start_time: "09:00", max_slots: 6 },
+      ]),
+    delete: vi.fn(),
+    transaction: <T>(fn: (tx: unknown) => Promise<T>) => fn(db),
+  };
+  return db;
+}
 
 shiftsRouter.onError(errorHandler);
 
@@ -98,6 +129,8 @@ beforeEach(() => {
   });
   // Default: the assigned member belongs to the org (cross-tenant guard passes).
   getProfileByIdMock.mockResolvedValue({ id: MEMBER_ID, orgId: ORG_ID });
+  activeYearMock.mockResolvedValue({ year: 2026 });
+  resolveScopeMock.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
 });
 
 describe("GET /shifts/admin", () => {
@@ -128,7 +161,7 @@ describe("GET /shifts/admin", () => {
         { notes: "Bring gloves", shiftSignups: [{ forceAssigned: true, member: { dietaryRestrictions: ["nuts"] } }] },
       ],
     });
-    expect(listAdminShiftsMock).toHaveBeenCalledWith(ORG_ID, { year: 2026, limit: 2, offset: 0 });
+    expect(listAdminShiftsMock).toHaveBeenCalledWith(ORG_ID, { year: 2026, eventId: null, limit: 2, offset: 0 });
   });
 
   it("requires members:read", async () => {
@@ -724,4 +757,21 @@ describe("server-owned self-service time windows", () => {
       }
     },
   );
+});
+
+describe("DELETE /shifts/signups/:signupId", () => {
+  it("answers another member's signup on a draft event as 404, not 403 (ADR-128)", async () => {
+    asMember();
+    const actual = await vi.importActual<typeof import("@playa-os/portal-data/shifts/signup")>(
+      "@playa-os/portal-data/shifts/signup",
+    );
+    const db = draftEventForeignSignupDb();
+    vi.mocked(cancelShiftSignup).mockImplementation((input) => actual.cancelShiftSignup({ ...input, db: db as never }));
+    const res = await shiftsRouter.request("/shifts/signups/dddddddd-dddd-4ddd-8ddd-dddddddddddd", {
+      method: "DELETE",
+      headers: AUTH_HEADER,
+    });
+    expect(res.status).toBe(404);
+    expect(db.delete).not.toHaveBeenCalled();
+  });
 });

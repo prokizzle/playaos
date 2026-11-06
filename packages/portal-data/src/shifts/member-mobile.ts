@@ -5,33 +5,62 @@ import { and, asc, eq, gte, inArray, isNotNull, isNull } from "drizzle-orm";
 
 import { getActiveYear } from "../queries/active-year";
 import { ShiftAdminOperationError } from "./admin-operations";
-import { cancelShiftSignup } from "./signup";
+import { loadShiftEventParticipation, loadShiftEventWriteAccess, SHIFT_EVENT_READ_ONLY } from "./event-participation";
+import { type ShiftScope, shiftScopeWhere } from "./scope";
+import { getShiftScopeTravel } from "./scope-travel";
+import { cancelShiftSignup, isNotParticipantError } from "./signup";
+
+/** A member tried to take an event-tagged shift without participating in that event. */
+export class ShiftNotParticipantError extends Error {
+  constructor(message = "Event participation is required to sign up for this shift") {
+    super(message);
+    this.name = "ShiftNotParticipantError";
+  }
+}
+
+/** A member tried to sign up for or cancel a shift on an archived event (ADR-128: read-only). */
+export class ShiftEventReadOnlyError extends Error {
+  constructor(message = SHIFT_EVENT_READ_ONLY) {
+    super(message);
+    this.name = "ShiftEventReadOnlyError";
+  }
+}
+
+/**
+ * Which shifts a mobile read covers.
+ *
+ * A `ShiftScope` (the API route, ADR-132) reads that event's shifts or that year's untagged
+ * shifts. A bare `number` keeps the legacy whole-year read for the annual mobile dashboard,
+ * and `undefined` falls back to the configured active year for that caller only.
+ */
+export type MobileShiftScope = number | ShiftScope | undefined;
+
+async function resolveMobileRead(orgId: string, scope: MobileShiftScope) {
+  if (typeof scope === "object") return { scope, where: shiftScopeWhere(scope) };
+  const active = scope === undefined ? await getActiveYear(orgId) : { year: scope };
+  if (!active) return null;
+  return { scope: { year: active.year }, where: eq(shifts.year, active.year) };
+}
 
 export async function getMobileShifts(
   orgId: string,
   profileId: string,
   type: "available" | "my-shifts",
   date: string,
-  year?: number,
+  scope?: MobileShiftScope,
 ) {
-  const active = year === undefined ? await getActiveYear(orgId) : { year };
+  const read = await resolveMobileRead(orgId, scope);
   const profile = await dbAdmin.query.profiles.findFirst({
     where: and(eq(profiles.orgId, orgId), eq(profiles.id, profileId)),
   });
   if (!profile) throw new ShiftAdminOperationError("not_found", "Profile not found");
-  if (!active) {
+  if (!read) {
     return {
       shifts: [],
       profile: { arrivalDate: null, departureDate: null, status: profile.status },
     };
   }
-  const travel = await dbAdmin.query.memberCampYears.findFirst({
-    where: and(
-      eq(memberCampYears.orgId, orgId),
-      eq(memberCampYears.userId, profileId),
-      eq(memberCampYears.year, active.year),
-    ),
-  });
+  const travel = await getShiftScopeTravel(orgId, profileId, read.scope);
   const rows = await dbAdmin
     .select({
       id: shifts.id,
@@ -43,14 +72,7 @@ export async function getMobileShifts(
     })
     .from(shifts)
     .innerJoin(shiftTypes, and(eq(shiftTypes.id, shifts.shiftTypeId), eq(shiftTypes.orgId, orgId)))
-    .where(
-      and(
-        eq(shifts.orgId, orgId),
-        eq(shifts.isPublished, true),
-        gte(shifts.shiftDate, date),
-        eq(shifts.year, active.year),
-      ),
-    )
+    .where(and(eq(shifts.orgId, orgId), eq(shifts.isPublished, true), gte(shifts.shiftDate, date), read.where))
     .orderBy(asc(shifts.shiftDate), asc(shifts.startTime));
   const signups = rows.length
     ? await dbAdmin
@@ -83,7 +105,8 @@ export async function getMobileShifts(
           isSignedUp: !!mine,
           isEligible:
             profile.status === "active" &&
-            (!travel?.arrivalDate ||
+            travel.participates &&
+            (!travel.arrivalDate ||
               !travel.departureDate ||
               (row.date >= travel.arrivalDate && row.date <= travel.departureDate)),
           ...(mine ? { signupId: mine.id, signupStatus: mine.status } : {}),
@@ -91,8 +114,8 @@ export async function getMobileShifts(
       ];
     }),
     profile: {
-      arrivalDate: travel?.arrivalDate ?? null,
-      departureDate: travel?.departureDate ?? null,
+      arrivalDate: travel.arrivalDate,
+      departureDate: travel.departureDate,
       status: profile.status,
     },
   };
@@ -114,11 +137,23 @@ export async function runMemberShiftAction(
     if (!result.ok) {
       if (result.code === "signup_not_found" || result.code === "not_your_signup")
         throw new ShiftAdminOperationError("not_found", "Signup not found");
+      if (result.code === "event_read_only") throw new ShiftEventReadOnlyError();
       throw new Error(result.error);
     }
     return { success: true as const };
   }
-  const denial = await dbAdmin.transaction(async (tx) => {
+  const denial = await signUpInTransaction(orgId, profileId, operation.shiftId).catch((error: unknown) => {
+    // An event-tagged shift needs the member's participation row (composite FK); without it
+    // the insert raises 23503. That is a permission outcome, not a server error.
+    if (isNotParticipantError(error)) throw new ShiftNotParticipantError();
+    throw error;
+  });
+  if (denial) throw denial;
+  return { success: true as const };
+}
+
+function signUpInTransaction(orgId: string, profileId: string, shiftId: string) {
+  return dbAdmin.transaction(async (tx) => {
     const profile = await tx.query.profiles.findFirst({
       where: and(eq(profiles.orgId, orgId), eq(profiles.id, profileId)),
     });
@@ -126,8 +161,18 @@ export async function runMemberShiftAction(
     if (profile.status !== "active")
       throw new ShiftAdminOperationError("validation", "Only active members can sign up for shifts");
     // Serialize capacity checks with all other API self-signups on the same shift.
-    const [row] = await lockShiftRows(tx, orgId, [operation.shiftId]);
+    const [row] = await lockShiftRows(tx, orgId, [shiftId]);
     if (!row?.is_published) throw new ShiftAdminOperationError("not_found", "Shift not found");
+    // ADR-128: a draft event's shift is answered like a foreign one; an archived event is read-only.
+    const access = row.event_id ? await loadShiftEventWriteAccess(tx, orgId, row.event_id) : "open";
+    if (access === "hidden") throw new ShiftAdminOperationError("not_found", "Shift not found");
+    if (access === "read_only") throw new ShiftEventReadOnlyError();
+    // Event-tagged shifts (ADR-132): same participant rule and travel source as the GET
+    // `isEligible` flag, so read and write agree. Annual shifts keep the camp-year row.
+    const eventParticipation = row.event_id
+      ? await loadShiftEventParticipation(tx, orgId, row.event_id, profileId)
+      : null;
+    if (eventParticipation && !eventParticipation.participates) throw new ShiftNotParticipantError();
     await promoteShiftWaitlist(tx, orgId, row.id, { nullCapacity: 2 });
     const queued = await tx.query.shiftSignups.findFirst({
       columns: { userId: true },
@@ -155,13 +200,15 @@ export async function runMemberShiftAction(
         ),
       );
     if (signups.length >= (row.max_slots ?? 2)) return new ShiftAdminOperationError("conflict", "Shift is full");
-    const travel = await tx.query.memberCampYears.findFirst({
-      where: and(
-        eq(memberCampYears.orgId, orgId),
-        eq(memberCampYears.userId, profileId),
-        eq(memberCampYears.year, row.year),
-      ),
-    });
+    const travel =
+      eventParticipation ??
+      (await tx.query.memberCampYears.findFirst({
+        where: and(
+          eq(memberCampYears.orgId, orgId),
+          eq(memberCampYears.userId, profileId),
+          eq(memberCampYears.year, row.year),
+        ),
+      }));
     if (
       travel?.arrivalDate &&
       travel.departureDate &&
@@ -192,6 +239,4 @@ export async function runMemberShiftAction(
       .returning({ id: shiftSignups.id });
     if (!inserted.length) return new ShiftAdminOperationError("conflict", "Already signed up for this shift");
   });
-  if (denial) throw denial;
-  return { success: true as const };
 }

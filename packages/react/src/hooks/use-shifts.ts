@@ -6,6 +6,8 @@ import { keys, normalizeShiftsParams } from "../query-keys.js";
 
 interface UseShiftsParams {
   year?: number;
+  /** Canonical event (ADR-132); takes precedence over `year` on the server. */
+  eventId?: string;
   fromDate?: string;
   toDate?: string;
   publishedOnly?: boolean;

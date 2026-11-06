@@ -1,11 +1,19 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { runShiftAdminOperation, ShiftAdminOperationError } from "@playa-os/portal-data/shifts/admin-operations";
+import { runShiftAdminOperation } from "@playa-os/portal-data/shifts/admin-operations";
+import type { ShiftScope } from "@playa-os/portal-data/shifts/scope";
 
-import { ApiError } from "../../lib/errors";
+import { ValidationError } from "../../lib/errors";
+import {
+  EventRequiredErrorSchema,
+  eventScopeBody,
+  rejectInvalidScopeParams,
+  resolveYearedEventScope,
+} from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
+import { toShiftApiError } from "./shared/shift-operation-error";
 
 const SIGNUP_ROLES = [
   "lead",
@@ -43,9 +51,22 @@ const Body = z
       .strict(),
     z.object({ action: z.literal("delete_type"), id }).strict(),
     z
-      .object({ action: z.literal("create_shift"), ...shiftFields, shiftDate: date, notes: z.string().optional() })
+      .object({
+        action: z.literal("create_shift"),
+        ...shiftFields,
+        shiftDate: date,
+        notes: z.string().optional(),
+        ...eventScopeBody,
+      })
       .strict(),
-    z.object({ action: z.literal("bulk_create"), ...shiftFields, dates: z.array(date).min(1).max(500) }).strict(),
+    z
+      .object({
+        action: z.literal("bulk_create"),
+        ...shiftFields,
+        dates: z.array(date).min(1).max(500),
+        ...eventScopeBody,
+      })
+      .strict(),
     z
       .object({
         action: z.literal("update_shift"),
@@ -57,8 +78,8 @@ const Body = z
       })
       .strict(),
     z.object({ action: z.literal("delete_shift"), id }).strict(),
-    z.object({ action: z.literal("clear_day"), date }).strict(),
-    z.object({ action: z.literal("copy_day"), sourceDate: date, targetDate: date }).strict(),
+    z.object({ action: z.literal("clear_day"), date, ...eventScopeBody }).strict(),
+    z.object({ action: z.literal("copy_day"), sourceDate: date, targetDate: date, ...eventScopeBody }).strict(),
     z.object({ action: z.literal("remove_signup"), id }).strict(),
     z.object({ action: z.literal("signup_role"), id, role: z.enum(SIGNUP_ROLES) }).strict(),
   ])
@@ -73,6 +94,13 @@ const route = createRoute({
   path: "/admin/shifts/operations",
   tags: ["Shifts"],
   summary: "Update the camp shift planner",
+  description:
+    "`create_shift`, `bulk_create`, `clear_day` and `copy_day` are event-scoped (ADR-132): send `eventId`, or a " +
+    "legacy `year`. With neither, the year comes from the operation's own dates (`shiftDate`, `dates`, `date` or " +
+    "`targetDate`; `bulk_create` dates must share one year), never the server clock, and then resolves like a " +
+    "year-only request. An event-scoped write tags new shifts with the event, rejects a date outside the event's " +
+    "year, and clears or copies only that event's shifts; the annual path touches only untagged shifts. A year that " +
+    "matches several events is 409 EVENT_REQUIRED. Id-keyed actions are scoped by the row itself.",
   security: [{ apiKey: [], memberToken: [] }],
   request: { body: { required: true, content: { "application/json": { schema: Body } } } },
   responses: {
@@ -94,24 +122,63 @@ const route = createRoute({
     401: errorResponse,
     403: errorResponse,
     404: errorResponse,
-    409: errorResponse,
+    409: {
+      description: "Conflict, or EVENT_REQUIRED when the year matches more than one event (resend with eventId)",
+      content: { "application/json": { schema: z.union([ErrorSchema, EventRequiredErrorSchema]) } },
+    },
     429: rateLimit429(ErrorSchema),
   },
 });
+type Operation = z.infer<typeof Body>;
+type ScopedOperation = Extract<Operation, { action: "create_shift" | "bulk_create" | "clear_day" | "copy_day" }>;
+
+const isScoped = (operation: Operation): operation is ScopedOperation =>
+  ["create_shift", "bulk_create", "clear_day", "copy_day"].includes(operation.action);
+
+/** The dates a scoped operation writes or clears; their year is the legacy scope when none is sent. */
+function operationDates(operation: ScopedOperation): string[] {
+  if (operation.action === "create_shift") return [operation.shiftDate];
+  if (operation.action === "bulk_create") return operation.dates;
+  if (operation.action === "clear_day") return [operation.date];
+  return [operation.targetDate];
+}
+
+/** The year implied by the operation's dates: data, never the server clock (ADR-128, ADR-132). */
+function yearFromDates(operation: ScopedOperation): number {
+  const years = [...new Set(operationDates(operation).map((value) => Number(value.slice(0, 4))))];
+  if (years.length > 1)
+    throw new ValidationError("Dates span more than one year; send eventId or year, or split the request", {
+      dates: "Must share one year",
+    });
+  return years[0];
+}
+
+/** Resolve a scoped operation's event scope. Call only after authorization. */
+async function operationScope(orgId: string, operation: ScopedOperation): Promise<ShiftScope> {
+  const year = operation.year ?? (operation.eventId ? undefined : yearFromDates(operation));
+  const scope = await resolveYearedEventScope(orgId, { year, eventId: operation.eventId });
+  return scope.kind === "event" ? { year: scope.year, eventId: scope.event.id } : { year: scope.year };
+}
+
+async function runOperation(orgId: string, operation: Operation) {
+  if (!isScoped(operation)) return runShiftAdminOperation(orgId, operation);
+  const scope = await operationScope(orgId, operation);
+  const { year: _year, eventId: _eventId, ...domainOperation } = operation;
+  return runShiftAdminOperation(orgId, domainOperation, scope);
+}
+
 export const shiftOperationsRouter = new OpenAPIHono();
 shiftOperationsRouter.use("*", ...withApiKeyAndMember());
-shiftOperationsRouter.openapi(route, async (c) => {
-  const { orgId } = requireApiScope(c, "shifts:write");
-  requireAdminMember(c);
-  try {
-    return c.json(await runShiftAdminOperation(orgId, c.req.valid("json")), 200);
-  } catch (error) {
-    if (error instanceof ShiftAdminOperationError)
-      throw new ApiError(
-        error.message,
-        error.code === "not_found" ? "NOT_FOUND" : error.code === "conflict" ? "CONFLICT" : "VALIDATION",
-        error.code === "not_found" ? 404 : error.code === "conflict" ? 409 : 400,
-      );
-    throw error;
-  }
-});
+shiftOperationsRouter.openapi(
+  route,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "shifts:write");
+    requireAdminMember(c);
+    try {
+      return c.json(await runOperation(orgId, c.req.valid("json")), 200);
+    } catch (error) {
+      throw toShiftApiError(error);
+    }
+  },
+  rejectInvalidScopeParams,
+);

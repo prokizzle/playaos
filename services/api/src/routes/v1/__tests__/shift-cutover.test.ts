@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   view: vi.fn(),
   mobile: vi.fn(),
   memberAction: vi.fn(),
+  activeYear: vi.fn(),
+  resolveScope: vi.fn(),
 }));
 vi.mock("@playa-os/db", async () => ({
   validateApiKey: mocks.key,
@@ -28,6 +30,11 @@ vi.mock("@playa-os/portal-data/shifts/admin-operations", () => ({
       super(message);
     }
   },
+}));
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: mocks.activeYear }));
+vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
+  ...(await original<typeof import("@playa-os/portal-data/org/event-scope")>()),
+  resolveEventScope: mocks.resolveScope,
 }));
 vi.mock("@playa-os/portal-data/shifts/admin-workflow", () => ({ runShiftAdminWorkflow: mocks.workflow }));
 vi.mock("@playa-os/portal-data/shifts/planner", () => ({ getShiftPlannerData: mocks.planner }));
@@ -67,6 +74,8 @@ beforeEach(() => {
   mocks.workflow.mockResolvedValue({ assignedCount: 1 });
   mocks.planner.mockResolvedValue({ year: 2030, shelters: [], members: [] });
   mocks.view.mockResolvedValue({ arrivalDate: null, departureDate: null, shifts: [] });
+  mocks.activeYear.mockResolvedValue({ year: 2030 });
+  mocks.resolveScope.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
 });
 describe("shift cutover authorization and validation", () => {
   it.each([asMember, asInactiveAdmin])("rejects non-active-admin operations and planning", async (actor) => {
@@ -148,7 +157,7 @@ describe("shift cutover authorization and validation", () => {
   it("reads member assignments only for the verified self", async () => {
     asMember();
     expect((await shiftMemberViewRouter.request(`/members/shifts/view?memberId=${ID}`, { headers })).status).toBe(200);
-    expect(mocks.view).toHaveBeenCalledWith("org-a", SELF_PROFILE_ID);
+    expect(mocks.view).toHaveBeenCalledWith("org-a", SELF_PROFILE_ID, { year: 2030 });
   });
 });
 

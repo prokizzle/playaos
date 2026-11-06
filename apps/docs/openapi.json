@@ -1676,6 +1676,12 @@
           "year": {
             "type": "integer"
           },
+          "eventId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "Canonical event the shift belongs to, or null for an annual (untagged) shift"
+          },
           "startTime": {
             "type": "string",
             "nullable": true
@@ -1716,6 +1722,7 @@
           "orgId",
           "shiftDate",
           "year",
+          "eventId",
           "startTime",
           "endTime",
           "maxSlots",
@@ -1814,6 +1821,12 @@
           },
           "year": {
             "type": "integer"
+          },
+          "eventId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "Canonical event the shift belongs to, or null for an annual (untagged) shift"
           },
           "startTime": {
             "type": "string",
@@ -1918,6 +1931,7 @@
           "orgId",
           "shiftDate",
           "year",
+          "eventId",
           "startTime",
           "endTime",
           "maxSlots",
@@ -1961,7 +1975,12 @@
           },
           "year": {
             "type": "integer",
-            "description": "Year the shift belongs to"
+            "description": "Year the shift belongs to. Without eventId it also scopes the shift: a year matching one event tags the shift with it, and a year matching several fails with EVENT_REQUIRED."
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Canonical event to create the shift in. Must agree with year, and shiftDate must fall in that year."
           },
           "startTime": {
             "type": "string",
@@ -2021,6 +2040,11 @@
           },
           "isPublished": {
             "type": "boolean"
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Guard only: update the shift only when it belongs to this event, else 404. Never moves the shift to another event. When year is also sent it must agree with the event."
           }
         }
       },
@@ -8902,6 +8926,17 @@
               },
               "notes": {
                 "type": "string"
+              },
+              "year": {
+                "type": "integer",
+                "minimum": 2000,
+                "maximum": 2100,
+                "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+              },
+              "eventId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
               }
             },
             "required": ["action", "shiftTypeId", "startTime", "endTime", "maxSlots", "shiftDate"],
@@ -8939,6 +8974,17 @@
                 },
                 "minItems": 1,
                 "maxItems": 500
+              },
+              "year": {
+                "type": "integer",
+                "minimum": 2000,
+                "maximum": 2100,
+                "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+              },
+              "eventId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
               }
             },
             "required": ["action", "shiftTypeId", "startTime", "endTime", "maxSlots", "dates"],
@@ -9000,6 +9046,17 @@
               "date": {
                 "type": "string",
                 "format": "date"
+              },
+              "year": {
+                "type": "integer",
+                "minimum": 2000,
+                "maximum": 2100,
+                "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+              },
+              "eventId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
               }
             },
             "required": ["action", "date"],
@@ -9019,6 +9076,17 @@
               "targetDate": {
                 "type": "string",
                 "format": "date"
+              },
+              "year": {
+                "type": "integer",
+                "minimum": 2000,
+                "maximum": 2100,
+                "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+              },
+              "eventId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
               }
             },
             "required": ["action", "sourceDate", "targetDate"],
@@ -9077,6 +9145,12 @@
         "properties": {
           "year": {
             "type": "number"
+          },
+          "eventId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "The event read, or null on the annual path"
           },
           "shelters": {
             "type": "array",
@@ -9165,7 +9239,7 @@
             }
           }
         },
-        "required": ["year", "shelters", "members"]
+        "required": ["year", "eventId", "shelters", "members"]
       },
       "ShiftAdminWorkflow": {
         "oneOf": [
@@ -9219,6 +9293,17 @@
               "action": {
                 "type": "string",
                 "enum": ["publish"]
+              },
+              "year": {
+                "type": "integer",
+                "minimum": 2000,
+                "maximum": 2100,
+                "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+              },
+              "eventId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
               }
             },
             "required": ["action"],
@@ -9229,6 +9314,15 @@
       "MemberShiftView": {
         "type": "object",
         "properties": {
+          "year": {
+            "type": "integer"
+          },
+          "eventId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "The event read, or null on the annual path"
+          },
           "arrivalDate": {
             "type": "string",
             "nullable": true
@@ -9286,11 +9380,20 @@
             }
           }
         },
-        "required": ["arrivalDate", "departureDate", "shifts"]
+        "required": ["year", "eventId", "arrivalDate", "departureDate", "shifts"]
       },
       "MobileShifts": {
         "type": "object",
         "properties": {
+          "year": {
+            "type": "integer"
+          },
+          "eventId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "The event read, or null on the annual path"
+          },
           "shifts": {
             "type": "array",
             "items": {
@@ -9382,7 +9485,7 @@
             "required": ["arrivalDate", "departureDate", "status"]
           }
         },
-        "required": ["shifts", "profile"]
+        "required": ["year", "eventId", "shifts", "profile"]
       },
       "AdminShelterOperationResult": {
         "type": "object",
@@ -16999,7 +17102,7 @@
       "get": {
         "tags": ["Shifts"],
         "summary": "List shifts",
-        "description": "Returns shifts with their type and signup list.",
+        "description": "Returns shifts with their type and signup list. Scope with `eventId` or `year` (ADR-132): an event reads only its own shifts, and a year with no event reads that year's untagged (`event_id IS NULL`) shifts. With neither, the read stays org-wide across every year and event, a documented exception like the dues definitions list. An unknown event is 404, a year that disagrees with eventId is 400, and a year matching several events fails with 409 EVENT_REQUIRED.",
         "security": [
           {
             "apiKey": []
@@ -17009,12 +17112,24 @@
           {
             "schema": {
               "type": "integer",
-              "nullable": true,
-              "description": "Filter by year"
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
             "required": false,
-            "description": "Filter by year",
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           },
           {
@@ -17094,6 +17209,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid query or event scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -17114,6 +17239,26 @@
               }
             }
           },
+          "404": {
+            "description": "Event not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
             "content": {
@@ -17129,7 +17274,7 @@
       "post": {
         "tags": ["Shifts"],
         "summary": "Create a shift",
-        "description": "Admin-only. Creates a shift for the org. Requires the shifts:write scope.",
+        "description": "Admin-only. Creates a shift for the org. Requires the shifts:write scope. The shift is tagged with the resolved event (ADR-132): eventId, or the single event matching year. A year with no event creates an annual (untagged) shift; a year matching several events fails with 409 EVENT_REQUIRED and writes nothing. On the event path a shiftDate outside the event year is 400.",
         "security": [
           {
             "apiKey": []
@@ -17156,6 +17301,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid body or event scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -17177,7 +17332,7 @@
             }
           },
           "404": {
-            "description": "Shift not found",
+            "description": "Shift or event not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -17187,11 +17342,18 @@
             }
           },
           "409": {
-            "description": "Conflict",
+            "description": "Conflict, or EVENT_REQUIRED when the year matches more than one event (resend with eventId)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ShiftError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ShiftError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
+                    }
+                  ]
                 }
               }
             }
@@ -17213,7 +17375,7 @@
       "get": {
         "tags": ["Shifts"],
         "summary": "List shifts for admin planner",
-        "description": "Admin projection including notes, assignments, and attendee dietary restrictions. Requires shifts:read, members:read, and an admin member token.",
+        "description": "Admin projection including notes, assignments, and attendee dietary restrictions. Requires shifts:read, members:read, and an admin member token. Scope with `eventId` or `year` (ADR-132): an event reads only its own shifts, and a year with no event reads that year's untagged (`event_id IS NULL`) shifts. With neither, the read stays org-wide across every year and event, a documented exception like the dues definitions list. An unknown event is 404, a year that disagrees with eventId is 400, and a year matching several events fails with 409 EVENT_REQUIRED.",
         "security": [
           {
             "apiKey": [],
@@ -17224,10 +17386,24 @@
           {
             "schema": {
               "type": "integer",
-              "nullable": true
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
             "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           },
           {
@@ -17265,6 +17441,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid query or event scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -17281,6 +17467,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ShiftError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Event not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -17360,7 +17566,7 @@
       "patch": {
         "tags": ["Shifts"],
         "summary": "Update a shift",
-        "description": "Admin-only. Updates a shift's mutable fields. Requires the shifts:write scope.",
+        "description": "Admin-only. Updates a shift's mutable fields. Requires the shifts:write scope. `eventId` is a guard (ADR-132): a shift outside that event is 404, an unknown event is 404, and the shift's event is never changed. An event-tagged shift stays in its event's year: a shiftDate or year change that moves it out is 400, with or without eventId.",
         "security": [
           {
             "apiKey": []
@@ -17400,6 +17606,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid body or event scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -17421,7 +17637,7 @@
             }
           },
           "404": {
-            "description": "Shift not found",
+            "description": "Shift or event not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -17431,11 +17647,18 @@
             }
           },
           "409": {
-            "description": "Conflict",
+            "description": "Conflict, or EVENT_REQUIRED when the year matches more than one event (resend with eventId)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ShiftError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ShiftError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
+                    }
+                  ]
                 }
               }
             }
@@ -17828,7 +18051,7 @@
             }
           },
           "403": {
-            "description": "Insufficient scope",
+            "description": "Insufficient scope, or NOT_PARTICIPANT: the shift belongs to an event the member does not participate in",
             "content": {
               "application/json": {
                 "schema": {
@@ -45783,6 +46006,7 @@
       "post": {
         "tags": ["Shifts"],
         "summary": "Update the camp shift planner",
+        "description": "`create_shift`, `bulk_create`, `clear_day` and `copy_day` are event-scoped (ADR-132): send `eventId`, or a legacy `year`. With neither, the year comes from the operation's own dates (`shiftDate`, `dates`, `date` or `targetDate`; `bulk_create` dates must share one year), never the server clock, and then resolves like a year-only request. An event-scoped write tags new shifts with the event, rejects a date outside the event's year, and clears or copies only that event's shifts; the annual path touches only untagged shifts. A year that matches several events is 409 EVENT_REQUIRED. Id-keyed actions are scoped by the row itself.",
         "security": [
           {
             "apiKey": [],
@@ -45904,20 +46128,27 @@
             }
           },
           "409": {
-            "description": "Operation rejected",
+            "description": "Conflict, or EVENT_REQUIRED when the year matches more than one event (resend with eventId)",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }
@@ -45948,6 +46179,7 @@
       "get": {
         "tags": ["Shifts"],
         "summary": "Read member travel and shelter eligibility for shift planning",
+        "description": "Scope with `eventId` or `year` (ADR-132). With neither, the org's configured active camp year; 400 when none is configured. An event lists its confirmed, attending participants with their participation travel dates and that event's shelters; a year lists active members with that year's travel dates and the year's untagged shelters. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
         "security": [
           {
             "apiKey": [],
@@ -45959,10 +46191,23 @@
             "schema": {
               "type": "integer",
               "minimum": 2000,
-              "maximum": 2100
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
             "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           }
         ],
@@ -45973,6 +46218,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ShiftPlannerData"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error", "code"]
                 }
               }
             }
@@ -46015,7 +46279,7 @@
               }
             }
           },
-          "409": {
+          "404": {
             "description": "Request rejected",
             "content": {
               "application/json": {
@@ -46030,6 +46294,16 @@
                     }
                   },
                   "required": ["error", "code"]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -46060,6 +46334,7 @@
       "post": {
         "tags": ["Shifts"],
         "summary": "Assign members or publish shift notifications",
+        "description": "`publish` is event-scoped (ADR-132): send `eventId`, or a legacy `year`; with neither it uses the configured active camp year (400 when none is configured), never the server clock. It publishes and notifies only that event's shifts, or on the annual path only the year's untagged shifts. A year that matches several events is 409 EVENT_REQUIRED. `assign_member` and `assign_shelter` follow the shift's own event: on an event-tagged shift the member's event participation dates apply, a shelter's non-participants are skipped, and a single non-participant is 403 NOT_PARTICIPANT.",
         "security": [
           {
             "apiKey": [],
@@ -46143,7 +46418,7 @@
             }
           },
           "403": {
-            "description": "Operation rejected",
+            "description": "Admin required, or NOT_PARTICIPANT for a non-participant member",
             "content": {
               "application/json": {
                 "schema": {
@@ -46181,20 +46456,27 @@
             }
           },
           "409": {
-            "description": "Operation rejected",
+            "description": "Conflict, or EVENT_REQUIRED when the year matches more than one event (resend with eventId)",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }
@@ -47843,11 +48125,37 @@
     "/members/shifts/view": {
       "get": {
         "tags": ["Shifts"],
-        "summary": "Read your published assignments, coworkers and active-year travel dates",
+        "summary": "Read your published assignments, coworkers and travel dates for an event or year",
+        "description": "Scope with `eventId` or `year` (ADR-132). With neither, the configured active camp year; 400 when none is configured. An event reads that event's shifts and the member's participation travel dates; a year reads that year's shifts not tied to an event and the member's camp-year travel dates. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
         "security": [
           {
             "apiKey": [],
             "memberToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+            },
+            "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
+            "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
+            "in": "query"
           }
         ],
         "responses": {
@@ -47857,6 +48165,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MemberShiftView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error", "code"]
                 }
               }
             }
@@ -47899,6 +48226,35 @@
               }
             }
           },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error", "code"]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
             "content": {
@@ -47924,7 +48280,8 @@
     "/members/shifts/mobile": {
       "get": {
         "tags": ["Shifts"],
-        "summary": "Read member mobile shifts with attendance eligibility",
+        "summary": "Read member mobile shifts with attendance eligibility for an event or year",
+        "description": "Scope with `eventId` or `year` (ADR-132). With neither, the configured active camp year; 400 when none is configured. An event reads that event's shifts, with eligibility from the member's participation; a year reads that year's shifts not tied to an event. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
         "security": [
           {
             "apiKey": [],
@@ -47949,6 +48306,29 @@
             },
             "required": true,
             "name": "date",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+            },
+            "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
+            "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           }
         ],
@@ -48040,20 +48420,11 @@
             }
           },
           "409": {
-            "description": "Request rejected",
+            "description": "The year matches more than one event; resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    },
-                    "code": {
-                      "type": "string"
-                    }
-                  },
-                  "required": ["error", "code"]
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }

@@ -1,5 +1,5 @@
 import { PgDialect } from "drizzle-orm/pg-core";
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   type: vi.fn(),
@@ -16,11 +16,15 @@ const mocks = vi.hoisted(() => ({
   lock: vi.fn(),
   updateShift: vi.fn(),
   removeSignup: vi.fn(),
+  yearOnly: vi.fn(),
 }));
 vi.mock("@playa-os/db", () => ({
   lockShiftRows: mocks.lock,
   updateShift: mocks.updateShift,
   removeShiftSignupAsAdmin: mocks.removeSignup,
+  resolveYearOnlyEvent: mocks.yearOnly,
+  getEventById: vi.fn(),
+  eventMatchesYear: vi.fn(),
 }));
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
@@ -57,6 +61,7 @@ beforeEach(() => {
   mocks.set.mockReturnValue({ where: mocks.where });
   mocks.select.mockReturnValue({ from: () => ({ where: mocks.where }) });
   mocks.where.mockResolvedValue([]);
+  mocks.yearOnly.mockResolvedValue({ status: "missing" });
 });
 it("rejects missing or foreign tenant shift types before writing", async () => {
   mocks.type.mockResolvedValue(undefined);
@@ -237,4 +242,194 @@ it("locks a role-only update's parent and guards the child against movement or c
   expect(mocks.lock).toHaveBeenCalledWith(expect.anything(), "org", ["parent"]);
   expect(mocks.lock.mock.invocationCallOrder[0]).toBeLessThan(mocks.set.mock.invocationCallOrder[0]);
   expect(new PgDialect().sqlToQuery(mocks.where.mock.calls[0][0]).params).toEqual(["signup", "org", "parent"]);
+});
+
+describe("event scope (ADR-132)", () => {
+  const EVENT_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const EVENT_B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const createShift = {
+    action: "create_shift" as const,
+    shiftTypeId: "type",
+    shiftDate: "2030-08-25",
+    startTime: "09:00",
+    endTime: "11:00",
+    maxSlots: 2,
+  };
+  const params = (call: number) => new PgDialect().sqlToQuery(mocks.where.mock.calls[call][0]);
+
+  it("tags a created shift with the scoped event", async () => {
+    await runShiftAdminOperation("org", createShift, { year: 2030, eventId: EVENT_A });
+    expect(mocks.values).toHaveBeenCalledWith([expect.objectContaining({ year: 2030, eventId: EVENT_A })]);
+  });
+  it("leaves an annual-path shift untagged", async () => {
+    await runShiftAdminOperation(
+      "org",
+      { ...createShift, action: "bulk_create", dates: ["2030-08-25"] },
+      { year: 2030 },
+    );
+    expect(mocks.values).toHaveBeenCalledWith([expect.objectContaining({ year: 2030, eventId: null })]);
+  });
+  it.each([{ year: 2030, eventId: EVENT_A }, { year: 2030 }])(
+    "rejects a date outside the scope year before writing (%j)",
+    async (scope) => {
+      await expect(
+        runShiftAdminOperation("org", { ...createShift, shiftDate: "2031-01-02" }, scope),
+      ).rejects.toMatchObject({ code: "validation" });
+      expect(mocks.insert).not.toHaveBeenCalled();
+    },
+  );
+  it("rejects a scoped bulk create whose dates leave the scope year", async () => {
+    const bulk = { ...createShift, action: "bulk_create" as const, dates: ["2030-12-31", "2031-01-01"] };
+    await expect(runShiftAdminOperation("org", bulk, { year: 2030 })).rejects.toMatchObject({ code: "validation" });
+    expect(mocks.insert).not.toHaveBeenCalled();
+  });
+  it("clears only the scoped event's shifts, re-checked after the lock", async () => {
+    mocks.where.mockResolvedValueOnce([{ id: "a" }, { id: "b" }]);
+    mocks.lock.mockResolvedValue([
+      { id: "a", event_id: EVENT_A, year: 2030, shift_date: "2030-08-25" },
+      { id: "b", event_id: EVENT_B, year: 2030, shift_date: "2030-08-25" },
+    ]);
+    expect(
+      await runShiftAdminOperation(
+        "org",
+        { action: "clear_day", date: "2030-08-25" },
+        { year: 2030, eventId: EVENT_A },
+      ),
+    ).toEqual({ deletedCount: 1 });
+    expect(params(0).params).toEqual(["org", "2030-08-25", EVENT_A]);
+    expect(params(1).params).toEqual(["org", "a"]);
+  });
+  it.each([
+    ["an event's", { year: 2030, eventId: EVENT_A }],
+    ["the annual", { year: 2030 }],
+  ])("rejects a clear_day outside %s scope year before reading or deleting", async (_label, scope) => {
+    await expect(
+      runShiftAdminOperation("org", { action: "clear_day", date: "2031-01-02" }, scope),
+    ).rejects.toMatchObject({ code: "validation", message: expect.stringContaining("2031-01-02") });
+    expect(mocks.where).not.toHaveBeenCalled();
+    expect(mocks.lock).not.toHaveBeenCalled();
+  });
+  it("clears only untagged shifts of the year on the annual path", async () => {
+    mocks.where.mockResolvedValueOnce([{ id: "a" }, { id: "b" }]);
+    mocks.lock.mockResolvedValue([
+      { id: "a", event_id: null, year: 2030, shift_date: "2030-08-25" },
+      { id: "b", event_id: EVENT_B, year: 2030, shift_date: "2030-08-25" },
+    ]);
+    expect(await runShiftAdminOperation("org", { action: "clear_day", date: "2030-08-25" }, { year: 2030 })).toEqual({
+      deletedCount: 1,
+    });
+    const read = params(0);
+    expect(read.params).toEqual(["org", "2030-08-25", 2030]);
+    expect(read.sql).toContain('"event_id" is null');
+    expect(params(1).params).toEqual(["org", "a"]);
+  });
+  it("keeps the legacy org-wide day clear when no scope is given", async () => {
+    mocks.where.mockResolvedValueOnce([{ id: "a" }]);
+    mocks.lock.mockResolvedValue([{ id: "a", event_id: EVENT_B, year: 2030, shift_date: "2030-08-25" }]);
+    expect(await runShiftAdminOperation("org", { action: "clear_day", date: "2030-08-25" })).toEqual({
+      deletedCount: 1,
+    });
+    expect(params(0).params).toEqual(["org", "2030-08-25"]);
+  });
+  it("copies within one event: both day reads and the insert carry the event", async () => {
+    mocks.where.mockResolvedValueOnce(sourceDay).mockResolvedValueOnce([]);
+    await runShiftAdminOperation(
+      "org",
+      { action: "copy_day", sourceDate: "2030-08-25", targetDate: "2030-08-26" },
+      { year: 2030, eventId: EVENT_A },
+    );
+    expect(params(0).params).toEqual(["org", "2030-08-25", EVENT_A]);
+    expect(params(1).params).toEqual(["org", "2030-08-26", EVENT_A]);
+    expect(mocks.values).toHaveBeenCalledWith([
+      expect.objectContaining({ eventId: EVENT_A, year: 2030 }),
+      expect.objectContaining({ eventId: EVENT_A, year: 2030 }),
+    ]);
+  });
+  it("annual copy reads the source date's own year's untagged shifts", async () => {
+    mocks.where.mockResolvedValueOnce(sourceDay).mockResolvedValueOnce([]);
+    await runShiftAdminOperation(
+      "org",
+      { action: "copy_day", sourceDate: "2030-08-25", targetDate: "2031-08-25" },
+      { year: 2031 },
+    );
+    expect(params(0).params).toEqual(["org", "2030-08-25", 2030]);
+    expect(params(1).params).toEqual(["org", "2031-08-25", 2031]);
+    expect(mocks.values).toHaveBeenCalledWith([
+      expect.objectContaining({ eventId: null, year: 2031 }),
+      expect.objectContaining({ eventId: null, year: 2031 }),
+    ]);
+  });
+  it("same-year copy reads the target scope without resolving the source year", async () => {
+    mocks.where.mockResolvedValueOnce(sourceDay).mockResolvedValueOnce([]);
+    await runShiftAdminOperation(
+      "org",
+      { action: "copy_day", sourceDate: "2030-08-25", targetDate: "2030-08-26" },
+      { year: 2030 },
+    );
+    expect(mocks.yearOnly).not.toHaveBeenCalled();
+    expect(params(0).params).toEqual(["org", "2030-08-25", 2030]);
+  });
+  it("copies last year's event layout into this year's event", async () => {
+    mocks.yearOnly.mockResolvedValue({ status: "matched", event: { id: EVENT_B, slug: "burn-2029" } });
+    mocks.where.mockResolvedValueOnce(sourceDay).mockResolvedValueOnce([]);
+    await expect(
+      runShiftAdminOperation(
+        "org",
+        { action: "copy_day", sourceDate: "2029-08-25", targetDate: "2030-08-25" },
+        { year: 2030, eventId: EVENT_A },
+      ),
+    ).resolves.toEqual({ copiedCount: 2, skippedCount: 0 });
+    expect(mocks.yearOnly).toHaveBeenCalledWith("org", 2029);
+    expect(params(0).params).toEqual(["org", "2029-08-25", EVENT_B]);
+    expect(params(1).params).toEqual(["org", "2030-08-25", EVENT_A]);
+    expect(mocks.values).toHaveBeenCalledWith([
+      expect.objectContaining({ eventId: EVENT_A, year: 2030, shiftDate: "2030-08-25" }),
+      expect.objectContaining({ eventId: EVENT_A, year: 2030, shiftDate: "2030-08-25" }),
+    ]);
+  });
+  it("copies an annual year's layout into an event", async () => {
+    mocks.where.mockResolvedValueOnce(sourceDay).mockResolvedValueOnce([]);
+    await expect(
+      runShiftAdminOperation(
+        "org",
+        { action: "copy_day", sourceDate: "2029-08-25", targetDate: "2030-08-25" },
+        { year: 2030, eventId: EVENT_A },
+      ),
+    ).resolves.toEqual({ copiedCount: 2, skippedCount: 0 });
+    const read = params(0);
+    expect(read.params).toEqual(["org", "2029-08-25", 2029]);
+    expect(read.sql).toContain('"event_id" is null');
+    expect(mocks.values).toHaveBeenCalledWith([
+      expect.objectContaining({ eventId: EVENT_A, year: 2030 }),
+      expect.objectContaining({ eventId: EVENT_A, year: 2030 }),
+    ]);
+  });
+  it("refuses a source year with several events and writes nothing", async () => {
+    mocks.yearOnly.mockResolvedValue({
+      status: "ambiguous",
+      candidates: [
+        { id: EVENT_A, slug: "regional" },
+        { id: EVENT_B, slug: "main" },
+      ],
+    });
+    await expect(
+      runShiftAdminOperation(
+        "org",
+        { action: "copy_day", sourceDate: "2029-08-25", targetDate: "2030-08-25" },
+        { year: 2030, eventId: EVENT_A },
+      ),
+    ).rejects.toMatchObject({ code: "validation", message: expect.stringContaining("regional, main") });
+    expect(mocks.where).not.toHaveBeenCalled();
+    expect(mocks.insert).not.toHaveBeenCalled();
+  });
+  it("rejects a copy target outside the event year before reading", async () => {
+    await expect(
+      runShiftAdminOperation(
+        "org",
+        { action: "copy_day", sourceDate: "2030-08-25", targetDate: "2031-08-25" },
+        { year: 2030, eventId: EVENT_A },
+      ),
+    ).rejects.toMatchObject({ code: "validation" });
+    expect(mocks.where).not.toHaveBeenCalled();
+  });
 });

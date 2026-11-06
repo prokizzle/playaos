@@ -1,19 +1,12 @@
 import { isEventFeatureEnabled } from "@playa-os/casl/features";
 import { hasShiftStarted, lockShiftRows, promoteShiftWaitlist, SHIFT_TIMEZONE } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import {
-  eventParticipations,
-  events,
-  memberCampYears,
-  organizations,
-  profiles,
-  shiftSignups,
-  shifts,
-} from "@playa-os/db/schema";
+import { events, memberCampYears, organizations, profiles, shiftSignups, shifts } from "@playa-os/db/schema";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
 import { and, count, eq, isNotNull, isNull } from "drizzle-orm";
 
 import { getActiveYear } from "../queries/active-year";
+import { loadShiftEventParticipation, loadShiftEventWriteAccess, SHIFT_EVENT_READ_ONLY } from "./event-participation";
 
 /**
  * The single shift-signup guard (PLA-979).
@@ -41,6 +34,9 @@ import { getActiveYear } from "../queries/active-year";
  */
 
 export { SHIFT_TIMEZONE };
+
+/** Refusal for a member who is not a participant of the shift's event (ADR-132). */
+const PARTICIPATION_REQUIRED = "Event participation is required to sign up for shifts";
 
 /**
  * A shift date is eligible when it falls within the member's arrival/departure window
@@ -93,6 +89,8 @@ export interface SignUpForShiftInput {
  *  1. an active camp year exists
  *  2. the target profile exists in this org and is `active` (ForbiddenError if not)
  *  3. the shift exists in this org, in the active year, and is published
+ *  3a. an event-tagged shift requires the target to participate in that event — on the
+ *      annual path too, which only scopes by year (ADR-132)
  *  4. the shift has not already started
  *  5. the target is not already signed up
  *  6. the shift date falls inside the target's attendance window
@@ -115,16 +113,7 @@ export async function signUpMemberForShift(input: SignUpForShiftInput): Promise<
       columns: { id: true, status: true },
       where: and(eq(profiles.id, targetProfileId), eq(profiles.orgId, orgId)),
     }),
-    eventId
-      ? dbAdmin.query.eventParticipations.findFirst({
-          columns: { arrivalDate: true, departureDate: true, attendanceResponse: true, status: true },
-          where: and(
-            eq(eventParticipations.orgId, orgId),
-            eq(eventParticipations.eventId, eventId),
-            eq(eventParticipations.profileId, targetProfileId),
-          ),
-        })
-      : Promise.resolve(null),
+    eventId ? loadShiftEventParticipation(dbAdmin, orgId, eventId, targetProfileId) : Promise.resolve(null),
     !eventId && activeYear
       ? dbAdmin.query.memberCampYears.findFirst({
           columns: { arrivalDate: true, departureDate: true },
@@ -142,15 +131,17 @@ export async function signUpMemberForShift(input: SignUpForShiftInput): Promise<
   ]);
 
   if (!profile) throw new NotFoundError("Profile");
+  // ADR-128: a draft event is admin-only, so it is answered like a foreign event; an archived
+  // event is read-only. Checked before participation so a 403 cannot confirm a draft exists.
+  if (eventId && event?.status !== "published") {
+    if (event?.status === "archived") throw new ForbiddenError(SHIFT_EVENT_READ_ONLY);
+    throw new NotFoundError("Event");
+  }
   // ForbiddenError, not ValidationError: the request is well-formed, the member just
   // isn't permitted. This also keeps the REST route's historical 403 without matching on
   // a message string.
   if (profile.status !== "active") throw new ForbiddenError("Only active members can sign up for shifts");
-  if (
-    eventId &&
-    (eventParticipation?.status !== "confirmed" || eventParticipation?.attendanceResponse === "not_attending")
-  )
-    throw new ForbiddenError("Event participation is required to sign up for shifts");
+  if (eventId && !eventParticipation?.participates) throw new ForbiddenError(PARTICIPATION_REQUIRED);
   if (
     event &&
     org &&
@@ -186,10 +177,23 @@ export async function signUpMemberForShift(input: SignUpForShiftInput): Promise<
   if (!shiftWhere) throw new ValidationError("No active camp year");
 
   const shift = await dbAdmin.query.shifts.findFirst({
-    columns: { id: true, shiftDate: true, maxSlots: true, isPublished: true },
+    columns: { id: true, shiftDate: true, maxSlots: true, isPublished: true, eventId: true },
     where: shiftWhere,
   });
   if (!shift?.isPublished) throw new NotFoundError("Shift");
+
+  // The annual path scopes by year only, so it can reach an event-tagged shift. The DB
+  // trigger copies the shift's event_id onto the signup and the participation FK only
+  // proves a row exists — neither enforces the participant rule, so apply it here.
+  const taggedAccess =
+    !eventId && shift.eventId ? await loadShiftEventWriteAccess(dbAdmin, orgId, shift.eventId) : null;
+  if (taggedAccess === "hidden") throw new NotFoundError("Shift");
+  if (taggedAccess === "read_only") throw new ForbiddenError(SHIFT_EVENT_READ_ONLY);
+  const taggedParticipation =
+    !eventId && shift.eventId
+      ? await loadShiftEventParticipation(dbAdmin, orgId, shift.eventId, targetProfileId)
+      : null;
+  if (taggedParticipation && !taggedParticipation.participates) throw new ForbiddenError(PARTICIPATION_REQUIRED);
 
   const timezone = timeZone ?? SHIFT_TIMEZONE;
   const today = new Date().toLocaleDateString("sv-SE", { timeZone: timezone });
@@ -205,7 +209,7 @@ export async function signUpMemberForShift(input: SignUpForShiftInput): Promise<
   });
   if (existing) throw new ConflictError("Already signed up for this shift");
 
-  const attendance = eventId ? eventParticipation : campYear;
+  const attendance = eventId ? eventParticipation : (taggedParticipation ?? campYear);
   if (!isEligibleForShiftDate(shift.shiftDate, attendance?.arrivalDate ?? null, attendance?.departureDate ?? null)) {
     throw new ValidationError("This shift is outside the member's attendance dates");
   }
@@ -218,14 +222,30 @@ export async function signUpMemberForShift(input: SignUpForShiftInput): Promise<
       ? lockedShift?.event_id !== eventId
       : !activeYear || lockedShift?.year !== activeYear.year;
     if (!lockedShift?.is_published || outsideScope) throw new NotFoundError("Shift");
+    // Authoritative lifecycle check: the event may have been unpublished or archived since the
+    // pre-check, and the annual path may reach an event-tagged shift.
+    if (lockedShift.event_id) {
+      const access = await loadShiftEventWriteAccess(tx, orgId, lockedShift.event_id);
+      if (access === "hidden") return new NotFoundError("Shift");
+      if (access === "read_only") return new ForbiddenError(SHIFT_EVENT_READ_ONLY);
+    }
     if (hasShiftStarted({ shiftDate: lockedShift.shift_date, startTime: lockedShift.start_time, timeZone: timezone }))
       throw new ValidationError("This shift has already started");
+    // Authoritative participant check against the locked row: the shift may have been
+    // tagged to an event after the pre-check read. The event path already matched
+    // event_id === eventId above and checked participation for that event.
+    let lockedAttendance = attendance;
+    if (!eventId && lockedShift.event_id) {
+      const participation = await loadShiftEventParticipation(tx, orgId, lockedShift.event_id, targetProfileId);
+      if (!participation.participates) return new ForbiddenError(PARTICIPATION_REQUIRED);
+      lockedAttendance = participation;
+    }
     await promoteShiftWaitlist(tx, orgId, shiftId, { nullCapacity: null, timeZone: timezone });
     if (
       !isEligibleForShiftDate(
         lockedShift.shift_date,
-        attendance?.arrivalDate ?? null,
-        attendance?.departureDate ?? null,
+        lockedAttendance?.arrivalDate ?? null,
+        lockedAttendance?.departureDate ?? null,
       )
     ) {
       return new ValidationError("This shift is outside the member's attendance dates");

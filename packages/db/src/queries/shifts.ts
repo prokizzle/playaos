@@ -9,8 +9,11 @@ type ShiftFilters = {
   /** Filter by shift date range (inclusive). ISO date strings (YYYY-MM-DD). */
   fromDate?: string;
   toDate?: string;
-  /** Filter to a canonical organization event. Takes precedence over the legacy year filter. */
-  eventId?: string;
+  /**
+   * Filter to a canonical organization event. Takes precedence over the legacy year filter.
+   * `null` selects untagged rows only (`event_id IS NULL`): the ADR-132 annual path, paired with `year`.
+   */
+  eventId?: string | null;
   /** Filter to a legacy calendar year while callers migrate to event identity. */
   year?: number;
   /**
@@ -47,6 +50,17 @@ export type ShiftSignupRole =
   | "compost_recycling";
 
 /**
+ * Event/year condition shared by the list queries. A string `eventId` selects that event and
+ * ignores `year`; `null` (or `annualOnly`) selects untagged rows (`event_id IS NULL`), narrowed to
+ * `year` when given; omitted falls back to the legacy year-only filter.
+ */
+function shiftScopeCondition(filters: Pick<ShiftFilters, "eventId" | "year" | "annualOnly">): SQL | undefined {
+  if (typeof filters.eventId === "string") return eq(shifts.eventId, filters.eventId);
+  const year = filters.year === undefined ? undefined : eq(shifts.year, filters.year);
+  return filters.eventId === null || filters.annualOnly ? and(year, isNull(shifts.eventId)) : year;
+}
+
+/**
  * List shifts with optional filters. Each shift includes its type and
  * an array of signups (id, userId, status, role) so callers can compute
  * counts or display assignees without a second query.
@@ -56,11 +70,8 @@ export async function listShifts(orgId: string, filters: ShiftFilters = {}) {
 
   if (filters.fromDate !== undefined) conditions.push(gte(shifts.shiftDate, filters.fromDate));
   if (filters.toDate !== undefined) conditions.push(lte(shifts.shiftDate, filters.toDate));
-  if (filters.eventId !== undefined) conditions.push(eq(shifts.eventId, filters.eventId));
-  else {
-    if (filters.year !== undefined) conditions.push(eq(shifts.year, filters.year));
-    if (filters.annualOnly) conditions.push(isNull(shifts.eventId));
-  }
+  const scope = shiftScopeCondition(filters);
+  if (scope) conditions.push(scope);
   if (filters.shiftTypeId !== undefined) conditions.push(eq(shifts.shiftTypeId, filters.shiftTypeId));
   if (filters.publishedOnly) conditions.push(eq(shifts.isPublished, true));
   // Count only occupying rows in SQL so pagination applies to the open set.
@@ -115,16 +126,7 @@ export async function listAdminShifts(
     })
     .from(shifts)
     .leftJoin(shiftTypes, and(eq(shiftTypes.id, shifts.shiftTypeId), eq(shiftTypes.orgId, orgId)))
-    .where(
-      and(
-        eq(shifts.orgId, orgId),
-        filters.eventId !== undefined
-          ? eq(shifts.eventId, filters.eventId)
-          : filters.year === undefined
-            ? undefined
-            : eq(shifts.year, filters.year),
-      ),
-    )
+    .where(and(eq(shifts.orgId, orgId), shiftScopeCondition(filters)))
     .orderBy(shifts.shiftDate, shifts.id)
     .limit(filters.limit ?? 50)
     .offset(filters.offset ?? 0);
@@ -223,6 +225,8 @@ export type CreateShiftInput = {
   shiftTypeId: string;
   shiftDate: string;
   year: number;
+  /** Canonical event the shift belongs to (ADR-132). Omitted or null leaves the shift untagged. */
+  eventId?: string | null;
   startTime?: string | null;
   endTime?: string | null;
   maxSlots?: number | null;
@@ -230,8 +234,18 @@ export type CreateShiftInput = {
   isPublished?: boolean;
 };
 
-/** Columns an admin may change when updating a shift. */
-export type UpdateShiftInput = Partial<Omit<CreateShiftInput, "year">> & { year?: number };
+/**
+ * Columns an admin may change when updating a shift. `event_id` is never writable here:
+ * the composite `shift_signups(org_id, event_id, shift_id)` FK would reject the move once
+ * the shift has signups.
+ */
+export type UpdateShiftInput = Partial<Omit<CreateShiftInput, "year" | "eventId">> & { year?: number };
+
+/** Optional guards checked against the locked shift row before an update. */
+export type UpdateShiftOptions = {
+  /** Only update when the locked row belongs to this event; a mismatch reads as not found. */
+  expectedEventId?: string;
+};
 
 /**
  * Create a shift for an org. Returns the inserted row (with type + empty
@@ -243,6 +257,7 @@ export async function createShift(orgId: string, input: CreateShiftInput) {
     shiftTypeId: input.shiftTypeId,
     shiftDate: input.shiftDate,
     year: input.year,
+    eventId: input.eventId ?? null,
     startTime: input.startTime ?? null,
     endTime: input.endTime ?? null,
     notes: input.notes ?? null,
@@ -260,9 +275,16 @@ export async function createShift(orgId: string, input: CreateShiftInput) {
 
 /**
  * Update a shift's mutable columns, scoped to org. Returns the refreshed
- * shift, or undefined if no shift with that id exists in the org.
+ * shift, or undefined if no shift with that id exists in the org, or when
+ * `options.expectedEventId` does not match the locked row's event.
  */
-export async function updateShift(id: string, orgId: string, input: UpdateShiftInput, transaction?: Tx) {
+export async function updateShift(
+  id: string,
+  orgId: string,
+  input: UpdateShiftInput,
+  transaction?: Tx,
+  options: UpdateShiftOptions = {},
+) {
   const values: Partial<typeof shifts.$inferInsert> = { updatedAt: new Date().toISOString() };
   if (input.shiftTypeId !== undefined) values.shiftTypeId = input.shiftTypeId;
   if (input.shiftDate !== undefined) values.shiftDate = input.shiftDate;
@@ -274,8 +296,9 @@ export async function updateShift(id: string, orgId: string, input: UpdateShiftI
   if (input.isPublished !== undefined) values.isPublished = input.isPublished;
 
   const apply = async (tx: Tx) => {
-    const locked = await lockShiftRows(tx, orgId, [id]);
-    if (!locked.length) return undefined;
+    const [locked] = await lockShiftRows(tx, orgId, [id]);
+    if (!locked) return undefined;
+    if (options.expectedEventId !== undefined && locked.event_id !== options.expectedEventId) return undefined;
     const [row] = await tx
       .update(shifts)
       .set(values)
