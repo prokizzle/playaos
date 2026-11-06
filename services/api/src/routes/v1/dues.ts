@@ -62,7 +62,7 @@ const listRoute = createRoute({
   tags: ["Dues"],
   summary: "List dues payment status",
   description:
-    "Returns per-member dues rows with owed/paid/balance amounts. Requires a member token; members see only their own rows, admins may filter by any member or none. Scope with `eventId` or `year` (ADR-132): an event reads its participants from `event_user_payment_status` and adds `eventId`; a year with no event reads the annual `user_payment_status`. With neither, the annual rows unfiltered by year (organization-wide). An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
+    "Returns per-member dues rows with owed/paid/balance amounts. Requires a member token; members see only their own rows, admins may filter by any member or none. Scope with `eventId` or `year` (ADR-132): an event reads its participants from `event_user_payment_status` and adds `eventId`; a year with no event reads the annual `user_payment_status`, which counts annual (`event_id IS NULL`) rows only. With neither, the organization's configured active camp year is used and resolved the same way; when no active year is configured the request is 400. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     query: z.object({
@@ -326,9 +326,11 @@ duesRouter.openapi(
     const offset = decodeCursor(cursor);
     // Member-scoped (PLA-1195): a non-admin caller is pinned to their own profile id.
     const filters = { userId: scopeToMember(c, userId), paymentStatus, limit: limit + 1, offset };
-    // Neither param is the documented organization-wide read: the annual rows for every year.
-    const scope = year === undefined && !eventId ? undefined : await resolveYearedEventScope(orgId, { year, eventId });
-    if (scope?.kind === "event") {
+    // Neither param reads the configured active camp year, resolved like a year-only request
+    // (playa-0i3qp.29): the annual ledger now excludes event rows, so an event year must read
+    // its event or its dues would show as unpaid.
+    const scope = await resolveYearedEventScope(orgId, { year, eventId });
+    if (scope.kind === "event") {
       const rows = await listEventDuesStatus(orgId, scope.event.id, filters);
       return c.json(
         paginate(
@@ -339,7 +341,7 @@ duesRouter.openapi(
         200,
       );
     }
-    const rows = await getDuesStatus(orgId, { ...filters, year: scope?.year });
+    const rows = await getDuesStatus(orgId, { ...filters, year: scope.year });
     return c.json(paginate(rows, limit, offset), 200);
   },
   rejectInvalidScopeParams,

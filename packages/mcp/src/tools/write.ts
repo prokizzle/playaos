@@ -23,7 +23,7 @@ import { z } from "zod";
 import { withScope } from "../auth.js";
 import { safeHandler } from "../tool-helpers.js";
 import { CREATES, READS, SENDS_EXTERNAL, UPDATES } from "./annotations.js";
-import { readAnnualDuesStatus } from "./annual-dues-status.js";
+import { readActiveDuesStatus, readAnnualDuesStatus, resolveActiveDuesScope } from "./annual-dues-status.js";
 import {
   describeScope,
   EventScopeError,
@@ -32,6 +32,7 @@ import {
   resolveYearedToolEventScope,
   shelterToolScope,
   type ToolEventScope,
+  type YearedToolEventScope,
 } from "./event-scope.js";
 
 /** Application statuses settable via the MCP write tool. */
@@ -152,13 +153,23 @@ export function registerWriteTools(server: McpServer): void {
           const baseUrl = process.env.PLAYAOS_API_URL?.trim();
           if (!baseUrl) throw new Error("PLAYAOS_API_URL is not configured");
 
-          const scope = await resolveOptionalToolEventScope(ctx.orgId, { year: input.year, eventId: input.eventId });
+          const requested = await resolveOptionalToolEventScope(ctx.orgId, {
+            year: input.year,
+            eventId: input.eventId,
+          });
+          // One scope for both the balance and the checkout link: with neither param the active
+          // year's event (playa-0i3qp.29), so the link never charges a different ledger.
+          let scope: ToolEventScope | YearedToolEventScope | undefined = requested;
           let duesStatus: unknown;
-          if (scope?.kind === "event") {
+          if (!requested) {
+            const active = await resolveActiveDuesScope(ctx.orgId);
+            scope = active;
+            duesStatus = await readActiveDuesStatus(ctx.orgId, active, input.memberId);
+          } else if (requested.kind === "event") {
             const { listEventDuesStatus } = await import("@playa-os/portal-data/payments/event-dues-status");
-            duesStatus = await listEventDuesStatus(ctx.orgId, scope.event.id, { userId: input.memberId });
+            duesStatus = await listEventDuesStatus(ctx.orgId, requested.event.id, { userId: input.memberId });
           } else {
-            duesStatus = await readAnnualDuesStatus(ctx.orgId, { userId: input.memberId, year: scope?.year });
+            duesStatus = await readAnnualDuesStatus(ctx.orgId, { userId: input.memberId, year: requested.year });
           }
 
           return {
@@ -371,7 +382,7 @@ export function registerWriteTools(server: McpServer): void {
  * The member's checkout link. On the event path it names the event (the portal reads `eventId`
  * from the query before the saved event preference), so checkout matches the returned balance.
  */
-function duesPaymentLink(baseUrl: string, scope: ToolEventScope | undefined): string {
+function duesPaymentLink(baseUrl: string, scope: ToolEventScope | YearedToolEventScope | undefined): string {
   const url = new URL("/member/pay-dues", baseUrl);
   if (scope?.kind === "event") url.searchParams.set("eventId", scope.event.id);
   return url.href;

@@ -12,6 +12,7 @@ const mockListEventParticipations = vi.fn();
 const mockListEventDuesStatus = vi.fn();
 const mockResolveEventScope = vi.fn();
 const mockGetEventCampYear = vi.fn();
+const mockGetActiveYear = vi.fn();
 
 vi.mock("@playa-os/portal-data/org/event-scope", () => ({
   MIN_EVENT_SCOPE_YEAR: 2000,
@@ -21,6 +22,10 @@ vi.mock("@playa-os/portal-data/org/event-scope", () => ({
 }));
 vi.mock("@playa-os/portal-data/payments/event-dues-status", () => ({
   listEventDuesStatus: (...args: unknown[]) => mockListEventDuesStatus(...args),
+}));
+// No active camp year unless a test queues one: the no-year collect_dues path then reads the annual view.
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+  getActiveYear: (...args: unknown[]) => mockGetActiveYear(...args),
 }));
 
 vi.mock("@playa-os/portal-data/shifts/signup-guards", () => ({
@@ -105,6 +110,7 @@ describe("registerWriteTools", () => {
     mockListEventParticipations.mockReset().mockResolvedValue([]);
     mockListEventDuesStatus.mockReset().mockResolvedValue([]);
     mockResolveEventScope.mockReset().mockImplementation(mockEventScope);
+    mockGetActiveYear.mockReset().mockResolvedValue(null);
     mockGetEventCampYear.mockReset().mockImplementation(mockEventCampYear);
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     server = new McpServer({ name: "test", version: "0.0.0" });
@@ -324,6 +330,40 @@ describe("registerWriteTools", () => {
       expect(mockGetDuesStatus).not.toHaveBeenCalled();
       // Checkout must open the same event as the returned balance, not the saved event preference.
       expect(parsed.paymentLink).toBe(`https://wafflecamp.playaos.app/member/pay-dues?eventId=${EVENT.id}`);
+    });
+
+    // playa-0i3qp.29: with neither param the balance comes from the active year's event, so the
+    // checkout link must name that event or /member/pay-dues could charge another event's ledger.
+    it("uses the active year's event for both the balance and the payment link with neither param", async () => {
+      vi.stubEnv("PLAYAOS_API_URL", "https://wafflecamp.playaos.app");
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+      mockGetProfileById.mockResolvedValueOnce(MOCK_PROFILE);
+      mockGetActiveYear.mockResolvedValue({ year: MATCHED_YEAR });
+      mockListEventDuesStatus.mockResolvedValueOnce([{ userId: MEMBER_ID, eventId: EVENT.id, balance: "50" }]);
+
+      const result = (await callTool(server, "playaos_collect_dues", { memberId: MEMBER_ID })) as ToolResultLike;
+
+      expect(result.isError).toBeUndefined();
+      const parsed = JSON.parse(result.content[0]!.text);
+      expect(parsed.scope).toMatchObject({ kind: "event", eventId: EVENT.id, year: MATCHED_YEAR });
+      expect(parsed.duesStatus).toEqual([{ userId: MEMBER_ID, eventId: EVENT.id, balance: "50", year: MATCHED_YEAR }]);
+      expect(mockListEventDuesStatus).toHaveBeenCalledWith("org-1", EVENT.id, { userId: MEMBER_ID });
+      expect(mockGetDuesStatus).not.toHaveBeenCalled();
+      expect(parsed.paymentLink).toBe(`https://wafflecamp.playaos.app/member/pay-dues?eventId=${EVENT.id}`);
+    });
+
+    it("returns EVENT_REQUIRED, not an internal error, when the active year has several events", async () => {
+      vi.stubEnv("PLAYAOS_API_URL", "https://wafflecamp.playaos.app");
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+      mockGetProfileById.mockResolvedValueOnce(MOCK_PROFILE);
+      mockGetActiveYear.mockResolvedValue({ year: AMBIGUOUS_YEAR });
+
+      const result = (await callTool(server, "playaos_collect_dues", { memberId: MEMBER_ID })) as ToolResultLike;
+
+      expect(result.isError).toBe(true);
+      expect(JSON.parse(result.content[0]!.text)).toMatchObject({ code: "EVENT_REQUIRED" });
+      expect(mockGetDuesStatus).not.toHaveBeenCalled();
+      expect(mockListEventDuesStatus).not.toHaveBeenCalled();
     });
 
     it("keeps the annual read for a year with no event", async () => {

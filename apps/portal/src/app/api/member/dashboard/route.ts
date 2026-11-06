@@ -11,9 +11,9 @@ import {
   shiftSignups,
   shifts,
   shiftTypes,
-  userPaymentStatus,
 } from "@playa-os/db/schema";
 import { SIGNABLE_DOCUMENT_TYPES } from "@playa-os/portal-data/documents/document-types";
+import { DuesEventRequiredError, getActiveYearDuesBalance } from "@playa-os/portal-data/payments/dues-scope";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -39,7 +39,7 @@ export async function GET(request: NextRequest) {
     const today = new Date().toISOString().split("T")[0];
 
     // Fetch all dashboard data in parallel using Drizzle
-    const [profile, paymentRow, shelterRow, upcomingShiftsRows, unsignedDocsRows, importantDatesRows] =
+    const [profile, paymentData, shelterRow, upcomingShiftsRows, unsignedDocsRows, importantDatesRows] =
       await Promise.all([
         // Profile
         dbAdmin.query.profiles.findFirst({
@@ -47,16 +47,13 @@ export async function GET(request: NextRequest) {
           where: and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)),
         }),
 
-        // Payment status from view
-        dbAdmin
-          .select({
-            amountOwed: userPaymentStatus.amountOwed,
-            amountPaid: userPaymentStatus.amountPaid,
-            paymentStatus: userPaymentStatus.paymentStatus,
-          })
-          .from(userPaymentStatus)
-          .where(and(eq(userPaymentStatus.userId, user.id), eq(userPaymentStatus.orgId, orgId)))
-          .limit(1),
+        // Dues balance for the active camp year, from the ledger that owns it (playa-0i3qp.29):
+        // the annual ledger excludes event rows, so an event year reads the event. A year with
+        // several events has no single balance; the dashboard shows none instead of failing.
+        getActiveYearDuesBalance(orgId, user.id).catch((err: unknown) => {
+          if (err instanceof DuesEventRequiredError) return undefined;
+          throw err;
+        }),
 
         // Shelter assignment with shelter info
         dbAdmin
@@ -132,7 +129,6 @@ export async function GET(request: NextRequest) {
       request.headers,
       `/apply?ref=${encodeURIComponent(profile.referralCode ?? "")}`,
     );
-    const paymentData = paymentRow[0] ?? null;
     const shelterData = shelterRow[0] ?? null;
 
     return apiSuccess({

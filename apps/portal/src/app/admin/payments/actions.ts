@@ -22,6 +22,8 @@ import {
 import { GivebutterClient } from "@playa-os/portal-data/givebutter/client";
 import { getGivebutterSecrets } from "@playa-os/portal-data/givebutter/credentials";
 import { requireVerifiedGivebutterRefund } from "@playa-os/portal-data/givebutter/verify-refund";
+import { getMemberDuesBalance, isDuesPaid, resolveDuesScope } from "@playa-os/portal-data/payments/dues-scope";
+import type { PaymentReadScope } from "@playa-os/portal-data/payments/read-scope";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { isUniqueViolation } from "@playa-os/portal-infra/db/errors";
@@ -40,6 +42,17 @@ import { z } from "zod";
  * profile row (see `apps/portal/src/app/admin/vendors/actions.ts` for the
  * established pattern).
  */
+/**
+ * The dues lines that belong to `scope`: the event's lines, or the year's annual
+ * (`event_id IS NULL`) lines. Backfilled event lines keep their year as provenance, so the year
+ * alone no longer separates the two ledgers (playa-0i3qp.29, ADR-132).
+ */
+function duesLinesInScope(scope: PaymentReadScope) {
+  return scope.eventId
+    ? eq(duesPayments.eventId, scope.eventId)
+    : and(eq(duesPayments.year, scope.year), isNull(duesPayments.eventId));
+}
+
 async function requireFinanceAdmin(message: string) {
   const ctx = await requireAdminContext();
   const profile = await dbAdmin.query.profiles.findFirst({
@@ -59,6 +72,9 @@ export async function recordManualPayment(formData: FormData) {
       const activeCampYear = await getActiveYear(orgId);
       if (!activeCampYear) throw new ValidationError("No active camp year");
       const ledgerYear = activeCampYear.year;
+      // The active year's ledger: its event when it has one, else the annual ledger. Recording
+      // an annual line for an event year would leave the event balance unpaid (playa-0i3qp.29).
+      const scope = await resolveDuesScope(orgId, ledgerYear);
 
       // Validate inputs before parsing — bare parseFloat on a missing input
       // becomes NaN, and NaN.toString() inserts the literal "NaN" into a
@@ -96,6 +112,12 @@ export async function recordManualPayment(formData: FormData) {
 
       // Wrap all database operations in a transaction to ensure atomicity
       await dbAdmin.transaction(async (tx) => {
+        // An event line only counts for a participant: event_user_payment_status lists
+        // participants only, so a line for anyone else would be money no balance shows.
+        if (scope.eventId && !(await getMemberDuesBalance(orgId, recipientId, scope, tx))) {
+          throw new ValidationError("This member is not a participant of the active event");
+        }
+
         // Record the payment (user_id = payer)
         const [payment] = await tx
           .insert(payments)
@@ -126,7 +148,8 @@ export async function recordManualPayment(formData: FormData) {
           quantity: 1,
           category: "base_dues",
           duesType: "base_dues",
-          year: ledgerYear,
+          eventId: scope.eventId ?? null,
+          year: scope.eventId ? null : ledgerYear,
           orgId,
         });
 
@@ -136,12 +159,7 @@ export async function recordManualPayment(formData: FormData) {
           columns: { status: true },
         });
 
-        const paymentStatusRows = await tx.execute<{ get_payment_status: string }>(
-          sql`SELECT get_payment_status(${recipientId}::uuid, ${ledgerYear}::int) AS get_payment_status`,
-        );
-        const paymentStatusResult = paymentStatusRows[0];
-
-        if (profile?.status === "approved" && paymentStatusResult?.get_payment_status === "paid") {
+        if (profile?.status === "approved" && (await isDuesPaid(tx, orgId, recipientId, scope))) {
           // Contract: Validate profile status transition (approved -> active)
           assertValidProfileTransition(profile.status as ProfileStatus, "active");
           await tx
@@ -197,6 +215,9 @@ export async function recordRefund(formData: FormData) {
       const activeCampYear = await getActiveYear(orgId);
       if (!activeCampYear) throw new ValidationError("No active camp year");
       const ledgerYear = activeCampYear.year;
+      // Refunds act on the active year's ledger: its event's lines, or its annual lines.
+      const scope = await resolveDuesScope(orgId, ledgerYear);
+      const scopeLines = duesLinesInScope(scope);
 
       // Scope the pre-flight lookup to this member's dues, not just the org. The transaction
       // below is what authoritatively decides refundability, but it runs after the Givebutter
@@ -213,7 +234,7 @@ export async function recordRefund(formData: FormData) {
           and(
             eq(duesPayments.paymentId, payments.id),
             eq(duesPayments.userId, memberId),
-            eq(duesPayments.year, ledgerYear),
+            scopeLines,
             eq(duesPayments.orgId, orgId),
           ),
         )
@@ -250,7 +271,11 @@ export async function recordRefund(formData: FormData) {
           FROM payments pay
           INNER JOIN dues_payments dp ON dp.payment_id = pay.id
           WHERE dp.user_id = ${memberId}::uuid
-            AND dp.year = ${ledgerYear}::int
+            AND ${
+              scope.eventId
+                ? sql`dp.event_id = ${scope.eventId}::uuid`
+                : sql`dp.year = ${ledgerYear}::int AND dp.event_id IS NULL`
+            }
             AND dp.org_id = ${orgId}::uuid
             AND pay.org_id = ${orgId}::uuid
           FOR UPDATE
@@ -272,9 +297,7 @@ export async function recordRefund(formData: FormData) {
           .from(duesPayments)
           .innerJoin(payments, and(eq(duesPayments.paymentId, payments.id), eq(payments.orgId, orgId)))
           .leftJoin(payerProfiles, and(eq(payments.userId, payerProfiles.id), eq(payerProfiles.orgId, orgId)))
-          .where(
-            and(eq(duesPayments.userId, memberId), eq(duesPayments.year, ledgerYear), eq(duesPayments.orgId, orgId)),
-          );
+          .where(and(eq(duesPayments.userId, memberId), scopeLines, eq(duesPayments.orgId, orgId)));
 
         const originalPayment = buildRefundablePaymentOptions(refundLedgerRows).find(
           (option) => option.paymentId === originalPaymentId,
@@ -318,7 +341,7 @@ export async function recordRefund(formData: FormData) {
           throw new Error("Failed to record refund");
         }
 
-        // Create a dues_payment record for the refund (ledger year = org active camp year when set)
+        // The refund line joins the original's ledger: the active event, or the annual year.
         await tx.insert(duesPayments).values({
           paymentId: payment.id,
           userId: memberId,
@@ -330,19 +353,15 @@ export async function recordRefund(formData: FormData) {
           quantity: 1,
           category: "base_dues",
           duesType: "base_dues",
-          year: ledgerYear,
+          eventId: scope.eventId ?? null,
+          year: scope.eventId ? null : ledgerYear,
           orgId,
         });
 
-        // Recalculate payment status
-        const paymentStatusRows = await tx.execute<{ get_payment_status: string }>(
-          sql`SELECT get_payment_status(${memberId}::uuid, ${ledgerYear}::int) AS get_payment_status`,
-        );
-        const paymentStatusResult = paymentStatusRows[0];
-
-        // If refund causes member to no longer be "paid", optionally revert to approved.
-        // The admin confirms this choice in the refund dialog (revert_status flag).
-        if (revertStatus && memberProfile.status === "active" && paymentStatusResult?.get_payment_status !== "paid") {
+        // If refund causes member to no longer be "paid" in that ledger, optionally revert to
+        // approved. The admin confirms this choice in the refund dialog (revert_status flag).
+        const stillPaid = await isDuesPaid(tx, orgId, memberId, scope);
+        if (revertStatus && memberProfile.status === "active" && !stillPaid) {
           assertValidProfileTransition(memberProfile.status as ProfileStatus, "approved");
           await tx
             .update(profiles)

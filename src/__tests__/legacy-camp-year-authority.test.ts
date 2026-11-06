@@ -21,7 +21,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
  *     getPlanningYear / hasNoCampYears from portal-data `queries/active-year`,
  *     getOperationalCampYear from `@playa-os/db`, or a wrapper that reads the active year
  *     for its caller: the portal member dashboard's resolveActiveYear, and services/api's
- *     requireConfiguredCampYear / resolveYearedEventScope (whose no-scope default is the
+ *     requireConfiguredCampYear / resolveYearedEventScope / resolveEmbedYearedEventScope (whose no-scope default is the
  *     configured active camp year). A new wrapper over a legacy helper is itself a reader:
  *     add it to ACTIVE_YEAR_MODULES so its importers are counted too.
  *  3. CAMP_YEAR_WRITERS — files calling Drizzle insert / update / delete on the
@@ -118,7 +118,7 @@ const DASHBOARD_ACTIVE_YEAR_MODULE: LegacyModule = {
 const API_EVENT_SCOPE_MODULE: LegacyModule = {
   files: ["services/api/src/lib/event-scope"],
   specifiers: [],
-  names: ["requireConfiguredCampYear", "resolveYearedEventScope"],
+  names: ["requireConfiguredCampYear", "resolveEmbedYearedEventScope", "resolveYearedEventScope"],
 };
 
 const CAMP_YEARS_MODULES: readonly LegacyModule[] = [CAMP_YEARS_MODULE, DB_CAMP_YEARS_MODULE];
@@ -407,6 +407,7 @@ const ACTIVE_YEAR_READERS: readonly string[] = [
   "apps/portal/src/lib/request-event-scope.ts",
   "packages/db/src/index.ts",
   "packages/db/src/queries/index.ts",
+  "packages/mcp/src/tools/annual-dues-status.ts",
   "packages/mcp/src/tools/camp-read.ts",
   "packages/mcp/src/tools/event-scope.ts",
   "packages/mcp/src/tools/read.ts",
@@ -423,6 +424,7 @@ const ACTIVE_YEAR_READERS: readonly string[] = [
   "packages/portal-data/src/members/mobile-dashboard.ts",
   "packages/portal-data/src/payments/admin-pages.ts",
   "packages/portal-data/src/payments/admin.ts",
+  "packages/portal-data/src/payments/dues-scope.ts",
   "packages/portal-data/src/payments/member-page.ts",
   "packages/portal-data/src/queries/index.ts",
   "packages/portal-data/src/queries/member-groups-dashboard.ts",
@@ -447,6 +449,7 @@ const ACTIVE_YEAR_READERS: readonly string[] = [
   "packages/portal-data/src/waivers/vars.ts",
   "services/api/src/lib/event-scope.ts",
   "services/api/src/routes/embed/applications.ts",
+  "services/api/src/routes/embed/dues.ts",
   "services/api/src/routes/v1/applications-admin.ts",
   "services/api/src/routes/v1/bike-interest-admin.ts",
   "services/api/src/routes/v1/bike-rentals.ts",

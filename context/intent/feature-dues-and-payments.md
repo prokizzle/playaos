@@ -116,8 +116,9 @@ unknown event is 404 and an ambiguous year is 409 `EVENT_REQUIRED`. On the event
 path:
 
 - `GET /dues` reads the event's participants from `event_user_payment_status`;
-  rows add `eventId`. With neither param it keeps the organization-wide annual
-  read; a year with no event reads `user_payment_status` for that year.
+  rows add `eventId`. With neither param it resolves the configured active camp
+  year (400 when none is configured, 409 when the year has several events); a
+  year with no event reads `user_payment_status` for that year.
 - The payments summary totals `event_user_payment_status` for the event.
 - The Monarch export lists the event's dues lines on succeeded payments at the
   line total, since a payment can pay for several events. The merchant is the
@@ -148,6 +149,16 @@ must be published and the member a participant. The annual path reads only
 rows with no event, so a backfilled row that keeps its year is never mixed in.
 Nothing in the scholarship reads or writes falls back to the active year or the
 clock.
+
+The annual ledger functions (`get_amount_owed`, `get_amount_paid`,
+`get_payment_status`) and `user_payment_status` count only `event_id IS NULL`
+rows (playa-0i3qp.29). Backfilled event rows keep `year` as provenance, so a
+year-keyed read would otherwise count event dues twice. Every reader that takes a
+year resolves it to its event first. Embed `/dues/me`, the mobile and portal
+member dashboards, the portal payments route, manual payment promotion, refund
+demotion and the MCP dues tools use `resolveDuesScope`. The email payment-status
+filter uses the audience scope the API resolves for it. New event dues lines
+carry `year = NULL`.
 
 Event dues selection belongs to the `(org, event, profile)` participation, not
 the organization-wide `profiles.selected_dues_tier` field. Event checkout,
