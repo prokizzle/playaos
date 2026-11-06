@@ -1702,16 +1702,23 @@ export interface CreateScholarshipInput {
 export type TicketStatus = "have_ticket" | "need_ticket" | "step_enrolled" | "low_income_approved";
 
 export interface AdminTicketRow extends Ticket {
+  /** Event rows: the participation status (e.g. `confirmed`, `pending`). Null for annual rows. */
+  participationStatus: string | null;
+  /** Event rows: the participation's attendance response. Null for annual rows. */
+  attendanceResponse: string | null;
   vehiclePassStatus: VehiclePassStatus | null;
   vehiclePassConfirmation: string | null;
   member: { id: string; name: string | null; email: string | null } | null;
 }
 
 export interface Ticket {
+  /** Annual rows: the member_camp_years id (usable with `update`). Event rows: the event participation id. */
   id: string;
   orgId: string;
   userId: string;
   year: number;
+  /** The event this row belongs to; null for an annual row (ADR-132). */
+  eventId: string | null;
   ticketStatus: string | null;
   ticketConfirmationNumber: string | null;
   ticketNotes: string | null;
@@ -1726,10 +1733,13 @@ export interface TicketUpdateInput {
 export type VehiclePassStatus = "need_pass" | "have_pass" | "not_needed";
 
 export interface VehiclePass {
+  /** Annual rows: the member_camp_years id (usable with `update`). Event rows: the event participation id. */
   id: string;
   orgId: string;
   userId: string;
   year: number;
+  /** The event this row belongs to; null for an annual row (ADR-132). */
+  eventId: string | null;
   vehiclePassStatus: VehiclePassStatus | null;
   vehiclePassConfirmation: string | null;
 }

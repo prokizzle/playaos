@@ -14,6 +14,8 @@ interface TicketStatusSelectProps {
   /** Year passed in so the placeholder text matches the camp's operating
    *  year (V3 — don't pull from server clock at render time). */
   year: number;
+  /** The scope token the page rendered (eventScopeToken); the action re-authorizes it. */
+  scope: string;
   updateAction: (formData: FormData) => Promise<Result<void>>;
 }
 
@@ -24,6 +26,7 @@ export function TicketStatusSelect({
   statuses,
   statusLabels,
   year,
+  scope,
   updateAction,
 }: TicketStatusSelectProps) {
   const [isOpen, setIsOpen] = useState(false);
@@ -56,6 +59,7 @@ export function TicketStatusSelect({
         <div className="dropdown-content menu z-10 w-72 rounded-box bg-base-100 p-4 shadow">
           <form ref={formRef} action={handleSubmit} className="space-y-4">
             <input type="hidden" name="userId" value={userId} />
+            <input type="hidden" name="scope" value={scope} />
 
             <fieldset className="fieldset">
               <label className="fieldset-legend font-medium text-sm" htmlFor="ticket-status">

@@ -1427,9 +1427,36 @@ export class PlayaOSClient {
         opts?.signal,
       ),
 
-    /** Admin ticket-page projection; requires ticket, vehicle-pass, and member read scopes. */
+    /**
+     * Admin upsert for one event (ADR-132). Never creates a participation: a member with none in
+     * the event fails with 404 `PARTICIPATION_NOT_FOUND`. Pass `year` to label an event with no
+     * start date (400 without one); a `year` that disagrees with a dated event is 400.
+     */
+    upsertForEvent: (
+      memberId: string,
+      eventId: string,
+      payload: TicketUpdateInput,
+      opts?: { year?: number; signal?: AbortSignal },
+    ): Promise<Ticket> =>
+      sendV1(
+        "PUT",
+        buildUrl(
+          this.baseUrl,
+          `/members/${encodeURIComponent(memberId)}/events/${encodeURIComponent(eventId)}/tickets`,
+          { year: opts?.year },
+        ),
+        this.auth,
+        payload,
+        opts?.signal,
+      ),
+
+    /**
+     * Admin ticket-page projection; requires ticket, vehicle-pass, and member read scopes. Pass
+     * `eventId` for one event's participations; a year with several events fails with
+     * `EVENT_REQUIRED` (ADR-132).
+     */
     adminList: (
-      params?: { year?: number } & PaginationParams,
+      params?: EventScopeParams & PaginationParams,
       opts?: { signal?: AbortSignal },
     ): Promise<Paginated<AdminTicketRow>> =>
       request(buildUrl(this.baseUrl, "/tickets/admin", params), this.auth, opts?.signal),
@@ -1450,6 +1477,29 @@ export class PlayaOSClient {
       sendV1(
         "PUT",
         buildUrl(this.baseUrl, `/members/${encodeURIComponent(memberId)}/vehicle-passes/${year}`),
+        this.auth,
+        payload,
+        opts?.signal,
+      ),
+
+    /**
+     * Admin upsert for one event (ADR-132). Never creates a participation: a member with none in
+     * the event fails with 404 `PARTICIPATION_NOT_FOUND`. Pass `year` to label an event with no
+     * start date (400 without one); a `year` that disagrees with a dated event is 400.
+     */
+    upsertForEvent: (
+      memberId: string,
+      eventId: string,
+      payload: VehiclePassUpdateInput,
+      opts?: { year?: number; signal?: AbortSignal },
+    ): Promise<VehiclePass> =>
+      sendV1(
+        "PUT",
+        buildUrl(
+          this.baseUrl,
+          `/members/${encodeURIComponent(memberId)}/events/${encodeURIComponent(eventId)}/vehicle-passes`,
+          { year: opts?.year },
+        ),
         this.auth,
         payload,
         opts?.signal,

@@ -1,124 +1,80 @@
 import { Suspense } from "react";
 
-import { dbAdmin } from "@playa-os/db/client";
-import { memberCampYears, profiles } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
-import { Button, Card } from "@playaos/ui-kit";
-import { and, eq, isNull, or, sql } from "drizzle-orm";
+import { notFound } from "next/navigation";
 
+import type { EventAccessActor } from "@playa-os/portal-auth";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { Button, Card } from "@playaos/ui-kit";
+
+import { EventRequiredNotice } from "@/components/event-required-notice";
 import { PageSkeleton } from "@/components/skeletons";
+import { eventScopeToken, getRequestEventScope, type RequestEventScope } from "@/lib/request-event-scope";
 
 import { updateTicketStatus } from "./actions";
+import { loadTicketRows } from "./ticket-rows";
 import { TicketStatusSelect } from "./ticket-status-select";
-import {
-  TICKET_STATUSES,
-  type TicketStatus,
-  ticketBadgeClass,
-  ticketLabel,
-  ticketStatusLabels,
-} from "./ticket-statuses";
+import { TICKET_STATUSES, ticketBadgeClass, ticketLabel, ticketStatusLabels } from "./ticket-statuses";
 
 export default async function AdminTicketsPage(props: { searchParams: Promise<{ status?: string; search?: string }> }) {
   const searchParams = await props.searchParams;
-  const { orgId } = await requireAdminContext();
+  const { orgId, profileId, role } = await requireAdminContext();
 
   return (
     <Suspense fallback={<PageSkeleton />}>
-      <TicketsContent orgId={orgId} searchParams={searchParams} />
+      <TicketsContent actor={{ orgId, profileId, role }} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-export async function TicketsContent({
-  orgId,
-  searchParams,
-}: {
-  orgId: string;
-  searchParams: { status?: string; search?: string };
-}) {
-  // V3: active year. Render an explicit empty state when no year is active
-  // so the page still renders rather than 500ing on a missing currentYear.
-  const activeYear = await getActiveYear(orgId);
-  if (!activeYear) {
+function TicketsHeader({ subtitle }: { subtitle?: string }) {
+  return (
+    <div>
+      <h1 className="font-bold text-3xl">Ticket Tracking</h1>
+      <p className="text-base-content/60">{subtitle ?? "Track member ticket status for Burning Man entry"}</p>
+    </div>
+  );
+}
+
+/** A scope the page cannot render a form for: choose an event, set a year, or 404. */
+function UnrenderableScope({ scope }: { scope: Exclude<RequestEventScope, { kind: "event" | "annual" }> }) {
+  if (scope.kind === "event_not_found") notFound();
+  if (scope.kind === "event_required") {
     return (
       <div className="space-y-6">
-        <div>
-          <h1 className="font-bold text-3xl">Ticket Tracking</h1>
-          <p className="text-base-content/60">Track member ticket status for Burning Man entry</p>
-        </div>
-        <Card>
-          <p className="text-base-content/60">
-            No active camp year — set one in Bookkeeping to enable ticket tracking.
-          </p>
-        </Card>
+        <TicketsHeader />
+        <EventRequiredNotice year={scope.year} candidates={scope.candidates} action="/admin/tickets" />
       </div>
     );
   }
-  const currentYear = activeYear.year;
+  return (
+    <div className="space-y-6">
+      <TicketsHeader />
+      <Card>
+        <p className="text-base-content/60">
+          {scope.reason === "undated_event"
+            ? "This event has no dates or camp year — set its dates to enable ticket tracking."
+            : "No active camp year — set one in Bookkeeping to enable ticket tracking."}
+        </p>
+      </Card>
+    </div>
+  );
+}
 
-  const whereConditions = [eq(memberCampYears.year, currentYear), eq(memberCampYears.orgId, orgId)];
+export async function TicketsContent({
+  actor,
+  searchParams,
+}: {
+  actor: EventAccessActor;
+  searchParams: { status?: string; search?: string };
+}) {
+  // ADR-132: the selected event, the year's single event, or the annual path; never the clock.
+  const scope = await getRequestEventScope(actor, "manage");
+  if (scope.kind !== "event" && scope.kind !== "annual") return <UnrenderableScope scope={scope} />;
 
-  if (searchParams.status && searchParams.status !== "all") {
-    if (searchParams.status === "not_set") {
-      whereConditions.push(isNull(memberCampYears.ticketStatus));
-    } else {
-      whereConditions.push(eq(memberCampYears.ticketStatus, searchParams.status as TicketStatus));
-    }
-  }
-
-  const rowsRaw = await dbAdmin
-    .select({
-      ticketStatus: memberCampYears.ticketStatus,
-      ticketConfirmationNumber: memberCampYears.ticketConfirmationNumber,
-      profileId: profiles.id,
-      profileName: profiles.name,
-      profileEmail: profiles.email,
-      profileStatus: profiles.status,
-      profileRole: profiles.role,
-    })
-    .from(memberCampYears)
-    // V1: scope the JOIN by orgId so the profile row also has to belong to
-    // the current org (the WHERE clause already filters memberCampYears,
-    // but joining unconstrained would cross-leak profiles in the unlikely
-    // case of a userId collision across orgs).
-    .innerJoin(profiles, and(eq(memberCampYears.userId, profiles.id), eq(profiles.orgId, orgId)))
-    .where(and(...whereConditions));
-
-  let rows = rowsRaw.filter((r) => r.profileId !== null);
-
-  if (searchParams.search) {
-    const search = searchParams.search.toLowerCase();
-    rows = rows.filter(
-      (r) => r.profileName?.toLowerCase().includes(search) || r.profileEmail?.toLowerCase().includes(search),
-    );
-  }
-
-  const members = rows
-    .map((r) => ({
-      id: r.profileId ?? "",
-      name: r.profileName ?? "",
-      email: r.profileEmail ?? "",
-      ticket_status: r.ticketStatus,
-      ticket_confirmation_number: r.ticketConfirmationNumber,
-    }))
-    .sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""));
-
-  const gapCountResult = await dbAdmin
-    .select({ count: sql<number>`count(*)` })
-    .from(memberCampYears)
-    // V1: join profiles so the count matches the table below (which also
-    // requires the profile to exist in this org). Orphan memberCampYears
-    // rows would otherwise inflate the gap count.
-    .innerJoin(profiles, and(eq(memberCampYears.userId, profiles.id), eq(profiles.orgId, orgId)))
-    .where(
-      and(
-        eq(memberCampYears.year, currentYear),
-        eq(memberCampYears.orgId, orgId),
-        or(eq(memberCampYears.ticketStatus, "need_ticket"), isNull(memberCampYears.ticketStatus)),
-      ),
-    );
-  const gapCount = Number(gapCountResult[0]?.count ?? 0);
+  const currentYear = scope.year;
+  const scopeToken = eventScopeToken(scope);
+  const isEvent = scope.kind === "event";
+  const { members, gapCount } = await loadTicketRows(actor.orgId, scope, searchParams);
 
   const stats = {
     total: members.length,
@@ -133,7 +89,9 @@ export async function TicketsContent({
     <div className="space-y-6">
       <div>
         <h1 className="font-bold text-3xl">Ticket Tracking</h1>
-        <p className="text-base-content/60">Track member ticket status for Burning Man entry</p>
+        <p className="text-base-content/60">
+          {isEvent ? `Ticket status for ${scope.event.name}` : "Track member ticket status for Burning Man entry"}
+        </p>
       </div>
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-6">
@@ -191,17 +149,24 @@ export async function TicketsContent({
               d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
             />
           </svg>
-          <span>
-            <strong>
-              {gapCount} member{gapCount !== 1 ? "s" : ""}
-            </strong>{" "}
-            still need tickets!
-          </span>
+          {isEvent ? (
+            <span>
+              <strong>{`${gapCount} confirmed attendee${gapCount !== 1 ? "s" : ""} without tickets`}</strong>
+            </span>
+          ) : (
+            <span>
+              <strong>
+                {gapCount} member{gapCount !== 1 ? "s" : ""}
+              </strong>{" "}
+              still need tickets!
+            </span>
+          )}
         </div>
       )}
 
       <Card title="Filters">
         <form className="flex flex-wrap gap-4">
+          {isEvent && <input type="hidden" name="eventId" value={scope.event.id} />}
           <fieldset className="fieldset">
             <label className="fieldset-legend sr-only" htmlFor="search">
               Search
@@ -238,7 +203,7 @@ export async function TicketsContent({
             Filter
           </Button>
           <Button asChild variant="outline">
-            <a href="/admin/tickets">Clear</a>
+            <a href={isEvent ? `/admin/tickets?eventId=${scope.event.id}` : "/admin/tickets"}>Clear</a>
           </Button>
         </form>
       </Card>
@@ -249,6 +214,7 @@ export async function TicketsContent({
             <tr>
               <th>Name</th>
               <th className="hidden sm:table-cell">Email</th>
+              {isEvent && <th>Participation</th>}
               <th>Status</th>
               <th className="hidden md:table-cell">Confirmation #</th>
               <th>Actions</th>
@@ -257,7 +223,7 @@ export async function TicketsContent({
           <tbody>
             {!members || members.length === 0 ? (
               <tr>
-                <td colSpan={5} className="py-8 text-center text-base-content/60">
+                <td colSpan={isEvent ? 6 : 5} className="py-8 text-center text-base-content/60">
                   No members found
                 </td>
               </tr>
@@ -265,7 +231,15 @@ export async function TicketsContent({
               members.map((member) => (
                 <tr key={member.id}>
                   <td className="font-medium">{member.name}</td>
-                  <td className="hidden sm:table-cell">{member.email ?? "No email on file"}</td>
+                  <td className="hidden sm:table-cell">{member.email || "No email on file"}</td>
+                  {member.participation && (
+                    <td className="text-sm">
+                      <span className="badge badge-ghost">{member.participation.status}</span>
+                      <span className="ml-1 text-base-content/60">
+                        {member.participation.attendance ?? "no response"}
+                      </span>
+                    </td>
+                  )}
                   <td>
                     <span className={`badge ${ticketBadgeClass(member.ticket_status)}`}>
                       {ticketLabel(member.ticket_status)}
@@ -275,13 +249,17 @@ export async function TicketsContent({
                     {member.ticket_confirmation_number || "-"}
                   </td>
                   <td>
+                    {/* Keyed by scope: switching events remounts the editor, so a draft typed for one
+                        event can never be submitted with the next event's token. */}
                     <TicketStatusSelect
+                      key={scopeToken}
                       userId={member.id}
                       currentStatus={member.ticket_status ?? ""}
                       currentConfirmation={member.ticket_confirmation_number}
                       statuses={TICKET_STATUSES}
                       statusLabels={ticketStatusLabels}
                       year={currentYear}
+                      scope={scopeToken}
                       updateAction={updateTicketStatus}
                     />
                   </td>

@@ -18,6 +18,7 @@ export * from "./documents";
 export * from "./event-finance-summary";
 export * from "./event-logistics";
 export * from "./event-reports";
+export * from "./event-tickets";
 export * from "./events";
 export * from "./finance-summary";
 export * from "./important-dates";
