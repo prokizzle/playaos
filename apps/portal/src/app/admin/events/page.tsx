@@ -30,17 +30,30 @@ function formatDate(date: string | null) {
   );
 }
 
+function NewEventLink() {
+  return (
+    <Link className="btn btn-primary" href="/admin/events/new" prefetch={false}>
+      New event
+    </Link>
+  );
+}
+
 function EventPicker({
   events,
   selectedEventId,
+  canManage,
 }: {
   events: Awaited<ReturnType<typeof listEvents>>;
   selectedEventId?: string;
+  canManage: boolean;
 }) {
   if (events.length === 0) {
     return (
       <Card title="No events yet">
-        <p>Create an event to start organizing participation and operations for it.</p>
+        <div className="space-y-4">
+          <p>Create an event to start organizing participation and operations for it.</p>
+          {canManage ? <NewEventLink /> : null}
+        </div>
       </Card>
     );
   }
@@ -55,13 +68,25 @@ function EventPicker({
                 {formatDate(event.startDate)} – {formatDate(event.endDate)}
               </p>
               <p className="text-sm">{event.status}</p>
-              <Link
-                className="link link-primary"
-                href={`/admin/events?eventId=${encodeURIComponent(event.id)}`}
-                prefetch={false}
-              >
-                Open event workspace
-              </Link>
+              <div className="flex flex-wrap gap-x-4 gap-y-2">
+                <Link
+                  className="link link-primary"
+                  href={`/admin/events?eventId=${encodeURIComponent(event.id)}`}
+                  prefetch={false}
+                >
+                  Open event workspace
+                </Link>
+                {canManage ? (
+                  <Link
+                    aria-label={`Manage ${event.name}`}
+                    className="link"
+                    href={`/admin/events/${encodeURIComponent(event.id)}`}
+                    prefetch={false}
+                  >
+                    Manage event
+                  </Link>
+                ) : null}
+              </div>
             </div>
           </Card>
         ))}
@@ -110,11 +135,14 @@ export default async function AdminEventsPage() {
   if (!event) {
     return (
       <section className="space-y-6">
-        <header className="space-y-2">
-          <h1 className="font-semibold text-2xl">Events</h1>
-          <p className="text-base-content/70">Choose an event to see its participation and finance.</p>
+        <header className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-2">
+            <h1 className="font-semibold text-2xl">Events</h1>
+            <p className="text-base-content/70">Choose an event to see its participation and finance.</p>
+          </div>
+          {isFullAdmin && events.length > 0 ? <NewEventLink /> : null}
         </header>
-        <EventPicker events={events} />
+        <EventPicker canManage={isFullAdmin} events={events} />
       </section>
     );
   }
@@ -135,9 +163,23 @@ export default async function AdminEventsPage() {
           {formatDate(event.startDate)} – {formatDate(event.endDate)}
           {event.location ? ` · ${event.location}` : ""}
         </p>
+        {isFullAdmin ? (
+          <div className="flex flex-wrap gap-2 pt-2">
+            <Link
+              className="btn btn-outline btn-sm"
+              href={`/admin/events/${encodeURIComponent(event.id)}`}
+              prefetch={false}
+            >
+              Manage event
+            </Link>
+            <Link className="btn btn-ghost btn-sm" href="/admin/events/new" prefetch={false}>
+              New event
+            </Link>
+          </div>
+        ) : null}
       </header>
 
-      <EventPicker events={events} selectedEventId={event.id} />
+      <EventPicker canManage={isFullAdmin} events={events} selectedEventId={event.id} />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <StatCard label="Confirmed participants" value={String(summary.confirmedParticipants)} />

@@ -11,6 +11,9 @@ export function isEventStatusTransitionAllowed(from: EventStatus, to: EventStatu
   return from === to || (from === "draft" && to === "published") || (from !== "archived" && to === "archived");
 }
 
+/** `events.capacity` is a Postgres int4; a larger value would fail the write as a 500. */
+export const EVENT_CAPACITY_MAX = 2_147_483_647;
+
 const slugSchema = z
   .string()
   .max(80)
@@ -40,7 +43,7 @@ export const eventConfigurationSchema = z
     registrationMode: eventRegistrationModeSchema.default("open"),
     registrationOpensAt: z.iso.datetime({ offset: true }).nullable().default(null),
     registrationClosesAt: z.iso.datetime({ offset: true }).nullable().default(null),
-    capacity: z.number().int().positive().nullable().default(null),
+    capacity: z.number().int().positive().max(EVENT_CAPACITY_MAX).nullable().default(null),
     preset: z.enum(ORG_PRESETS).nullable().default(null),
     featureOverrides: z.partialRecord(z.enum(ORG_FEATURES), z.boolean()).default({}),
     referenceSource: z.string().trim().min(1).nullable().default(null),
