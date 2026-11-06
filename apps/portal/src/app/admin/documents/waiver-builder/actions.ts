@@ -10,6 +10,7 @@ import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import type { Result } from "@playa-os/portal-infra/errors/result";
 import { and, eq, ilike, or, sql } from "drizzle-orm";
 
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
 import { resolveRenderedAdminEvent } from "@/lib/request-event-context";
 
 interface PublishWaiverInput {
@@ -29,7 +30,11 @@ export async function publishWaiver(
     async () => {
       const context = await requireAdminContext();
       const { orgId } = context;
-      const selectedEvent = await resolveRenderedAdminEvent({ ...context, role: "admin" }, renderedEventId, "manage");
+      const selectedEvent = await resolveRenderedAdminEvent(
+        delegatedScopeActor(context, true),
+        renderedEventId,
+        "manage",
+      );
       if (!selectedEvent) throw new ValidationError("Select an event before publishing a waiver.");
       const year = selectedEvent.startDate ? Number(selectedEvent.startDate.slice(0, 4)) : new Date().getFullYear();
       const parsed = waiverContentSchema.safeParse(input.content);

@@ -1,13 +1,15 @@
 import { Suspense } from "react";
 
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import type { EventAccessActor } from "@playa-os/portal-auth";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { Card } from "@playaos/ui-kit";
 
 import { EventRequiredNotice } from "@/components/event-required-notice";
 import { PageSkeleton } from "@/components/skeletons";
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
 import { eventScopeToken, getRequestEventScope, type RequestEventScope } from "@/lib/request-event-scope";
 
 import { updateVehiclePassStatus } from "./actions";
@@ -22,10 +24,14 @@ import {
 
 export default async function AdminVehiclePassesPage() {
   const { orgId, profileId, role } = await requireAdminContext();
+  const hasOperations = await hasAdminRole("operations");
+  if (!hasOperations) redirect("/admin");
+  // Operations delegates (role "member" + adminRoles ["operations"]) passed the gate above.
+  const actor = delegatedScopeActor({ orgId, profileId, role }, hasOperations);
 
   return (
     <Suspense fallback={<PageSkeleton />}>
-      <VehiclePassesContent actor={{ orgId, profileId, role }} />
+      <VehiclePassesContent actor={actor} />
     </Suspense>
   );
 }

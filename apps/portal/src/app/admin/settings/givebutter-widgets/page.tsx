@@ -4,6 +4,7 @@ import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
 import { getRequestEventContext } from "@/lib/request-event-context";
 
 import { loadWidgetSettings } from "./data";
@@ -16,7 +17,11 @@ export default async function AdminGivebutterWidgetsPage() {
   }
 
   const { orgId, profileId, role } = await requireOrgContext();
-  const selectedEvent = await getRequestEventContext({ orgId, profileId, role }, "manage");
+  // Finance delegates (role "member" + adminRoles ["finance"]) passed the gate above.
+  const selectedEvent = await getRequestEventContext(
+    delegatedScopeActor({ orgId, profileId, role }, hasFinance),
+    "manage",
+  );
   const year = selectedEvent?.startDate ? Number(selectedEvent.startDate.slice(0, 4)) : await getActiveCampYear(orgId);
   const sections = await loadWidgetSettings(orgId, year, selectedEvent?.id);
   const scope = { eventId: selectedEvent?.id ?? null, year };

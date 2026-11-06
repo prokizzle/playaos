@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockRequireAdminContext, mockWrite, mockInvalidateAdminTickets } = vi.hoisted(() => ({
+const { mockRequireAdminContext, mockWrite, mockHasAdminRole, mockInvalidateAdminTickets } = vi.hoisted(() => ({
   mockRequireAdminContext: vi.fn(),
   mockWrite: vi.fn(),
+  mockHasAdminRole: vi.fn(),
   mockInvalidateAdminTickets: vi.fn(),
 }));
 
@@ -10,6 +11,8 @@ vi.mock("@playa-os/portal-auth/context", () => ({
   requireAdminContext: mockRequireAdminContext,
   requireOrgContext: mockRequireAdminContext,
 }));
+
+vi.mock("@playa-os/portal-auth/roles", () => ({ hasAdminRole: mockHasAdminRole }));
 
 vi.mock("@playa-os/portal-infra/cache", () => ({
   invalidate: { adminTickets: mockInvalidateAdminTickets },
@@ -36,6 +39,7 @@ describe("ticket actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockRequireAdminContext.mockResolvedValue(ACTOR);
+    mockHasAdminRole.mockReset().mockResolvedValue(true);
     mockWrite.mockReset().mockResolvedValue(undefined);
   });
 
@@ -88,6 +92,32 @@ describe("ticket actions", () => {
     const result = await updateTicketStatus(ticketForm({ scope: "annual:2026" }));
 
     expect(result).toMatchObject({ success: false, code: "FORBIDDEN" });
+    expect(mockInvalidateAdminTickets).not.toHaveBeenCalled();
+  });
+
+  it("scopes a verified operations delegate as an organizer for the write", async () => {
+    mockRequireAdminContext.mockResolvedValue({ ...ACTOR, profileId: "delegate-1", role: "member" });
+
+    const result = await updateTicketStatus(ticketForm());
+
+    expect(result).toEqual({ success: true, data: undefined });
+    expect(mockHasAdminRole).toHaveBeenCalledWith("operations");
+    expect(mockWrite).toHaveBeenCalledWith(
+      { ...ACTOR, profileId: "delegate-1", role: "admin" },
+      "event-a",
+      USER_ID,
+      expect.any(Object),
+    );
+  });
+
+  it("returns FORBIDDEN without writing when the caller lacks the operations role", async () => {
+    mockRequireAdminContext.mockResolvedValue({ ...ACTOR, profileId: "delegate-1", role: "member" });
+    mockHasAdminRole.mockResolvedValue(false);
+
+    const result = await updateTicketStatus(ticketForm());
+
+    expect(result).toMatchObject({ success: false, code: "FORBIDDEN" });
+    expect(mockWrite).not.toHaveBeenCalled();
     expect(mockInvalidateAdminTickets).not.toHaveBeenCalled();
   });
 });

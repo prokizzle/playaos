@@ -85,6 +85,8 @@ vi.mock("@playa-os/db/client", () => ({
 }));
 
 vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: h.mockRequireAdminContext }));
+const mockHasAdminRole = vi.hoisted(() => vi.fn());
+vi.mock("@playa-os/portal-auth/roles", () => ({ hasAdminRole: mockHasAdminRole }));
 const mockResolveRenderedAdminEvent = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/request-event-context", () => ({ resolveRenderedAdminEvent: mockResolveRenderedAdminEvent }));
 vi.mock("@playa-os/portal-infra/cache", () => ({
@@ -134,6 +136,7 @@ beforeEach(() => {
   h.mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "admin-1", role: "admin" });
   mockResolveRenderedAdminEvent.mockReset();
   mockResolveRenderedAdminEvent.mockResolvedValue(undefined);
+  mockHasAdminRole.mockReset().mockResolvedValue(true);
 });
 
 describe("upsertWidget", () => {
@@ -232,5 +235,38 @@ describe("toggleWidget", () => {
     expect(h.state.updateSets).toHaveBeenCalledWith(expect.objectContaining({ isActive: false }));
     expect(hasEq(h.state.updateWheres[0], "givebutterWidgets.id", "gw-1")).toBe(true);
     expect(hasEq(h.state.updateWheres[0], "givebutterWidgets.orgId", "org-1")).toBe(true);
+  });
+});
+
+describe("finance gate (playa-0i3qp.11.2.27)", () => {
+  const DELEGATE = { orgId: "org-1", profileId: "delegate-1", role: "member" };
+
+  it("scopes a verified finance delegate as an organizer for the manage check", async () => {
+    h.mockRequireAdminContext.mockResolvedValue(DELEGATE);
+    mockResolveRenderedAdminEvent.mockResolvedValue({ id: "event-a" });
+
+    const result = await upsertWidget({ eventId: "event-a", year: 2026 }, form());
+
+    expect(result.success).toBe(true);
+    expect(mockHasAdminRole).toHaveBeenCalledWith("finance");
+    expect(mockResolveRenderedAdminEvent).toHaveBeenCalledWith({ ...DELEGATE, role: "admin" }, "event-a", "manage");
+  });
+
+  it("refuses every widget mutation for an admin delegate without the finance role", async () => {
+    h.mockRequireAdminContext.mockResolvedValue(DELEGATE);
+    mockHasAdminRole.mockResolvedValue(false);
+
+    const results = [await upsertWidget(ANNUAL, form()), await deleteWidget("gw-1"), await toggleWidget("gw-1", false)];
+
+    expect(results.map((result) => result.success)).toEqual([false, false, false]);
+    expect(results.map((result) => (result.success ? null : result.code))).toEqual([
+      "FORBIDDEN",
+      "FORBIDDEN",
+      "FORBIDDEN",
+    ]);
+    expect(mockResolveRenderedAdminEvent).not.toHaveBeenCalled();
+    expect(h.state.insertValues).not.toHaveBeenCalled();
+    expect(h.mockDelete).not.toHaveBeenCalled();
+    expect(h.mockUpdate).not.toHaveBeenCalled();
   });
 });

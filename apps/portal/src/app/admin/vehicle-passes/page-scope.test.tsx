@@ -2,8 +2,9 @@ import type { ReactNode } from "react";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockRequireAdminContext, mockGetScope, mockLoadRows } = vi.hoisted(() => ({
+const { mockRequireAdminContext, mockGetScope, mockLoadRows, mockHasAdminRole } = vi.hoisted(() => ({
   mockRequireAdminContext: vi.fn(),
+  mockHasAdminRole: vi.fn(),
   mockGetScope: vi.fn(),
   mockLoadRows: vi.fn(),
 }));
@@ -12,7 +13,11 @@ vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
+  redirect: (path: string) => {
+    throw new Error(`NEXT_REDIRECT ${path}`);
+  },
 }));
+vi.mock("@playa-os/portal-auth/roles", () => ({ hasAdminRole: mockHasAdminRole }));
 vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: mockRequireAdminContext }));
 vi.mock("@/lib/request-event-scope", () => ({
   getRequestEventScope: mockGetScope,
@@ -29,7 +34,7 @@ vi.mock("./vehicle-pass-status-select", () => ({
   VehiclePassStatusSelect: (props: Record<string, unknown>) => ({ props: { ...props, children: null } }),
 }));
 
-const { VehiclePassesContent } = await import("./page");
+const { default: AdminVehiclePassesPage, VehiclePassesContent } = await import("./page");
 
 function collectText(node: unknown): string {
   if (node == null || typeof node === "boolean") return "";
@@ -114,5 +119,19 @@ describe("admin vehicle passes page scope (ADR-132)", () => {
     // A new key makes React drop the old editor's state instead of carrying it to event B.
     expect(first).toEqual(["event-a"]);
     expect(second).toEqual(["event-b"]);
+  });
+
+  it("scopes a verified operations delegate as an organizer for the content", async () => {
+    mockRequireAdminContext.mockResolvedValue({ ...actor, profileId: "delegate-1", role: "member" });
+    mockHasAdminRole.mockResolvedValue(true);
+    const tree = (await AdminVehiclePassesPage()) as { props: { children: { props: { actor: unknown } } } };
+    expect(mockHasAdminRole).toHaveBeenCalledWith("operations");
+    expect(tree.props.children.props.actor).toEqual({ ...actor, profileId: "delegate-1", role: "admin" });
+  });
+
+  it("redirects a caller without the operations role", async () => {
+    mockRequireAdminContext.mockResolvedValue({ ...actor, profileId: "delegate-1", role: "member" });
+    mockHasAdminRole.mockResolvedValue(false);
+    await expect(AdminVehiclePassesPage()).rejects.toThrow("NEXT_REDIRECT /admin");
   });
 });
