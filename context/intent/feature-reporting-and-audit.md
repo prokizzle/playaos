@@ -27,13 +27,16 @@ questions that would otherwise become interpersonal disputes.
     the camp's SheetDB config is an `org_integrations` row with the API ID in Vault
     ([decision 030](../decisions/030-per-org-integration-config-without-credentials.md)). The
     admin export page and member-admin `POST /api/v1/admin/bookkeeping/sheets/sync` use the
-    seven-tab Vault-backed service. Waffles uses the same trigger. Production integration
+    seven-tab Vault-backed service. The API sync can export one selected event instead of the
+    active year. With no event chosen, both triggers resolve the active year to its single event and
+    refuse a year with several, so two events in the same year never share a sheet. Waffles uses the same trigger. Production integration
     configuration and a real seven-tab rehearsal remain pending; see the
     [cutover evidence runbook](../../docs/runbooks/waffles-final-cutover-readiness.md).
 - [ ] Significant changes are recorded with who made them
 - [ ] Operators can verify database-change audit metadata without exposing credentials or query values
 - [ ] Audit delivery and retention are verified independently of event generation
 - [ ] Figures reflect the correct camp year
+- [x] Logistics, dashboard, build/strike and bookkeeping reports can be read for one selected event, and a year with several events is refused rather than combined
 - [ ] Application-audit findings reach each camp's admins (digest), and webhook / scheduled-job failures reach a watched ops channel (Sentry)
 
 ## Related
@@ -56,5 +59,5 @@ questions that would otherwise become interpersonal disputes.
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
-- **Updated**: 2026-09-17 (SheetDB seven-tab export ported to portal-data; PLA-1218 cron findings → Sentry / admin digest)
+- **Updated**: 2026-11-05 (event-scoped logistics, reports, bookkeeping summary and sheet sync over the API)
 - **Status**: Active (already implemented)

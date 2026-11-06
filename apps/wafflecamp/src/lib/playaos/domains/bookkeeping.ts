@@ -70,7 +70,8 @@ function legacyBookkeeping(): BookkeepingDomain {
       const { syncGoogleSheets } = await import("@/app/(portal)/admin/bookkeeping/exports/sheets-actions");
       const result = await syncGoogleSheets();
       if (!result.success) throw new Error(result.error);
-      return result.data;
+      // The legacy export is always the camp's active year, never an event.
+      return { ...result.data, eventId: null };
     },
     async adminOperation(input) {
       const legacy = await import("./bookkeeping-legacy-writes");

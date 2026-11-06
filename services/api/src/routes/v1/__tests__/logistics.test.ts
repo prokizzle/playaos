@@ -8,6 +8,15 @@ const getRvAmperageTotalsMock = vi.fn();
 const getShelterTypeDistributionMock = vi.fn();
 const getTshirtSizeTotalsMock = vi.fn();
 
+vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
+  ...(await original<typeof import("@playa-os/portal-data/org/event-scope")>()),
+  // A year with no event keeps the annual path (ADR-132); event cases live in event-scoped-reports.test.ts.
+  resolveEventScope: vi.fn(async ({ year }: { year?: number }) => ({ status: "annual", year })),
+}));
+
+// Headcount and breakdowns default to the active camp year (ADR-132 rule 2).
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: vi.fn(async () => ({ year: 2026 })) }));
+
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
   return {
@@ -130,6 +139,7 @@ describe("GET /logistics/breakdowns (PLA-1342)", () => {
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
+      eventId: null,
       rvAmperage: [{ orgId: ORG, amperage: "30", rvCount: 2, totalLengthFt: 40 }],
       shelterTypes: [{ orgId: ORG, shelterType: "rv", shelterCount: 2, totalCapacity: 4, currentOccupants: 3 }],
       tshirtSizes: [{ orgId: ORG, size: "M", count: 5 }],

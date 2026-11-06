@@ -6,6 +6,12 @@ const listCampYearsWithCountsMock = vi.fn();
 const getExportPreviewCountsMock = vi.fn();
 const getOperationalCampYearMock = vi.fn();
 
+vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
+  ...(await original<typeof import("@playa-os/portal-data/org/event-scope")>()),
+  // A year with no event keeps the annual path (ADR-132); event cases live in event-scoped-reports.test.ts.
+  resolveEventScope: vi.fn(async ({ year }: { year?: number }) => ({ status: "annual", year })),
+}));
+
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
   return {
@@ -84,7 +90,7 @@ describe("GET /bookkeeping/export-preview (PLA-1345)", () => {
     getExportPreviewCountsMock.mockResolvedValueOnce({ memberCount: 42, menuCount: 5, shelterCount: 9 });
     const res = await bookkeepingRouter.request("/bookkeeping/export-preview", { headers: AUTH_HEADER });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ year: 2026, memberCount: 42, menuCount: 5, shelterCount: 9 });
+    expect(await res.json()).toEqual({ year: 2026, eventId: null, memberCount: 42, menuCount: 5, shelterCount: 9 });
     expect(getExportPreviewCountsMock).toHaveBeenCalledWith(ORG, 2026);
   });
 
