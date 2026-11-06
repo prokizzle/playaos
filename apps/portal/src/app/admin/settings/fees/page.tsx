@@ -1,12 +1,17 @@
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { dbAdmin } from "@playa-os/db/client";
 import { addOns, commitments, feeTiers } from "@playa-os/db/schema";
-import { requireOrgContext } from "@playa-os/portal-auth/context";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { tierEligibilityRules as tierEligibilityRulesSchema } from "@playa-os/portal-data/contracts/tier-eligibility-rule";
-import { Button } from "@playaos/ui-kit";
+import { definitionScope, effectiveDefinitionsByName } from "@playa-os/portal-data/dues/definition-scope";
+import { Button, Card } from "@playaos/ui-kit";
 import { and, asc, eq } from "drizzle-orm";
+
+import { EventRequiredNotice } from "@/components/event-required-notice";
+import { financeScopeActor } from "@/lib/finance-event-scope";
+import { eventScopeToken, getRequestEventScope, type RequestEventScope } from "@/lib/request-event-scope";
 
 import {
   createFeeTier,
@@ -16,49 +21,102 @@ import {
   updateFeeTier,
   updateTierEligibilityRules,
 } from "./actions";
+import { feeTierScope, scopeColumns } from "./fee-scope";
 import { RuleBuilder } from "./rule-builder";
+
+function FeesHeader() {
+  return <h1 className="font-bold text-2xl">Dues Tiers</h1>;
+}
+
+/** A scope the page cannot render a form for: choose an event, set a year, or 404. */
+function UnrenderableScope({ scope }: { scope: Exclude<RequestEventScope, { kind: "event" | "annual" }> }) {
+  if (scope.kind === "event_not_found") notFound();
+  if (scope.kind === "event_required") {
+    return (
+      <div className="space-y-6">
+        <FeesHeader />
+        <EventRequiredNotice year={scope.year} candidates={scope.candidates} action="/admin/settings/fees" />
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-6">
+      <FeesHeader />
+      <Card>
+        <p className="text-base-content/60">
+          {scope.reason === "undated_event"
+            ? "This event has no dates or camp year — set its dates to configure dues tiers."
+            : "No active camp year — set one in Bookkeeping to configure dues tiers."}
+        </p>
+      </Card>
+    </div>
+  );
+}
+
 export default async function AdminFeesPage() {
   const hasFinance = await hasAdminRole("finance");
   if (!hasFinance) {
     redirect("/admin");
   }
 
-  const { orgId } = await requireOrgContext();
-  const year = new Date().getFullYear();
+  const { orgId, profileId, role } = await requireAdminContext();
+  // ADR-132: the selected event, the year's single event, or the annual path; never the clock.
+  // Finance delegates (role "member" + adminRoles ["finance"]) passed the gate above.
+  const scope = await getRequestEventScope(financeScopeActor({ orgId, profileId, role }, hasFinance), "manage");
+  if (scope.kind !== "event" && scope.kind !== "annual") return <UnrenderableScope scope={scope} />;
+
+  const scopeLabel = scope.kind === "event" ? scope.event.name : String(scope.year);
+  // Bound into every form so its action writes the scope rendered here, not the current cookie.
+  const scopeToken = eventScopeToken(scope);
+  const definitions = scopeColumns(scope);
 
   // Load ALL commitments + add-ons (incl. inactive) so existing rules
   // referencing deactivated defs still render with their displayName instead
   // of falling back to a raw UUID. The rule builder filters the "Add rule"
-  // picker to active-only on the client side.
-  const [feeTierRows, commitmentRows, addOnRows] = await Promise.all([
+  // picker to active-only on the client side. ADR-129: the event path offers
+  // the event's own definitions plus reusable ones (event-owned wins by name);
+  // the annual path that year's only.
+  const [feeTierRows, scopedCommitments, scopedAddOns] = await Promise.all([
     dbAdmin
       .select()
       .from(feeTiers)
-      .where(and(eq(feeTiers.year, year), eq(feeTiers.orgId, orgId)))
+      .where(and(eq(feeTiers.orgId, orgId), feeTierScope(scope)))
       .orderBy(asc(feeTiers.amount)),
     dbAdmin
       .select({
         id: commitments.id,
+        eventId: commitments.eventId,
         name: commitments.name,
         displayName: commitments.displayName,
         dataType: commitments.dataType,
         isActive: commitments.isActive,
       })
       .from(commitments)
-      .where(and(eq(commitments.orgId, orgId), eq(commitments.year, year)))
+      .where(and(eq(commitments.orgId, orgId), definitionScope(commitments, definitions)))
       .orderBy(asc(commitments.displayName)),
     dbAdmin
       .select({
         id: addOns.id,
+        eventId: addOns.eventId,
         name: addOns.name,
         displayName: addOns.displayName,
         isActive: addOns.isActive,
         countsForTierEligibility: addOns.countsForTierEligibility,
       })
       .from(addOns)
-      .where(and(eq(addOns.orgId, orgId), eq(addOns.year, year)))
+      .where(and(eq(addOns.orgId, orgId), definitionScope(addOns, definitions)))
       .orderBy(asc(addOns.displayName)),
   ]);
+  const commitmentRows = effectiveDefinitionsByName(scopedCommitments);
+  const addOnRows = effectiveDefinitionsByName(scopedAddOns).map(
+    ({ id, name, displayName, isActive, countsForTierEligibility }) => ({
+      id,
+      name,
+      displayName,
+      isActive,
+      countsForTierEligibility,
+    }),
+  );
 
   const duesTiers = feeTierRows.filter((t) => !t.name.startsWith("rv_"));
   const rvTiers = feeTierRows.filter((t) => t.name.startsWith("rv_"));
@@ -73,9 +131,9 @@ export default async function AdminFeesPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="font-bold text-2xl">Dues Tiers</h1>
+      <FeesHeader />
       <p className="text-base-content/60">
-        Configure membership dues tiers for {year}. One or more tiers; names and amounts are configurable. Changes
+        Configure membership dues tiers for {scopeLabel}. One or more tiers; names and amounts are configurable. Changes
         affect pay-dues and new signups.
       </p>
 
@@ -106,7 +164,7 @@ export default async function AdminFeesPage() {
               <form
                 action={async (fd: FormData) => {
                   "use server";
-                  await updateFeeTier.bind(null, tier.id)(fd);
+                  await updateFeeTier(scopeToken, tier.id, fd);
                 }}
                 className="space-y-4"
               >
@@ -190,7 +248,7 @@ export default async function AdminFeesPage() {
                           addOns={addOnRows}
                           saveAction={async (rulesJson: string) => {
                             "use server";
-                            return updateTierEligibilityRules(tier.id, rulesJson);
+                            return updateTierEligibilityRules(scopeToken, tier.id, rulesJson);
                           }}
                         />
                       </div>
@@ -201,7 +259,7 @@ export default async function AdminFeesPage() {
                 <form
                   action={async () => {
                     "use server";
-                    await setFeeTierActive(tier.id, !tier.isActive);
+                    await setFeeTierActive(scopeToken, tier.id, !tier.isActive);
                   }}
                 >
                   <Button variant="ghost" size="sm" type="submit">
@@ -211,7 +269,7 @@ export default async function AdminFeesPage() {
                 <form
                   action={async () => {
                     "use server";
-                    await deleteFeeTier(tier.id);
+                    await deleteFeeTier(scopeToken, tier.id);
                   }}
                 >
                   <Button variant="error" size="sm" type="submit" aria-label={`Delete ${tier.displayName}`}>
@@ -227,10 +285,12 @@ export default async function AdminFeesPage() {
       <div className="card bg-base-100 shadow">
         <div className="card-body">
           <h2 className="card-title">Add tier</h2>
+          {/* Keyed by scope: a draft typed under one event remounts empty when the scope changes. */}
           <form
+            key={scopeToken}
             action={async (fd: FormData) => {
               "use server";
-              await createFeeTier(fd);
+              await createFeeTier(scopeToken, fd);
             }}
             className="space-y-4"
           >
@@ -305,7 +365,7 @@ export default async function AdminFeesPage() {
 
       <h2 className="font-bold text-2xl">RV Dues</h2>
       <p className="text-base-content/60">
-        Configure RV hookup fees for {year}. Each tier corresponds to an amperage type (e.g. 30-amp, 50-amp).
+        Configure RV hookup fees for {scopeLabel}. Each tier corresponds to an amperage type (e.g. 30-amp, 50-amp).
       </p>
 
       {rvTiers.length === 0 && (
@@ -329,7 +389,7 @@ export default async function AdminFeesPage() {
               <form
                 action={async (fd: FormData) => {
                   "use server";
-                  await updateFeeTier.bind(null, tier.id)(fd);
+                  await updateFeeTier(scopeToken, tier.id, fd);
                 }}
                 className="space-y-4"
               >
@@ -369,7 +429,7 @@ export default async function AdminFeesPage() {
                 <form
                   action={async () => {
                     "use server";
-                    await setFeeTierActive(tier.id, !tier.isActive);
+                    await setFeeTierActive(scopeToken, tier.id, !tier.isActive);
                   }}
                 >
                   <Button variant="ghost" size="sm" type="submit">
@@ -379,7 +439,7 @@ export default async function AdminFeesPage() {
                 <form
                   action={async () => {
                     "use server";
-                    await deleteFeeTier(tier.id);
+                    await deleteFeeTier(scopeToken, tier.id);
                   }}
                 >
                   <Button variant="error" size="sm" type="submit" aria-label={`Delete ${tier.displayName}`}>
@@ -395,10 +455,12 @@ export default async function AdminFeesPage() {
       <div className="card bg-base-100 shadow">
         <div className="card-body">
           <h2 className="card-title">Add RV tier</h2>
+          {/* Keyed by scope: a draft typed under one event remounts empty when the scope changes. */}
           <form
+            key={scopeToken}
             action={async (fd: FormData) => {
               "use server";
-              await createRvFeeTier(fd);
+              await createRvFeeTier(scopeToken, fd);
             }}
             className="space-y-4"
           >
