@@ -1,0 +1,418 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const db = vi.hoisted(() => ({
+  headers: vi.fn(),
+  resolveEventContextSelection: vi.fn(),
+  activeYear: vi.fn(),
+  legacyYear: vi.fn(),
+  resolveYearOnlyEvent: vi.fn(),
+  getEventById: vi.fn(),
+  eventMatchesYear: vi.fn(),
+}));
+
+vi.mock("next/headers", () => ({ headers: db.headers }));
+vi.mock("next/navigation", () => ({
+  notFound: () => {
+    throw new Error("not-found");
+  },
+}));
+vi.mock("@playa-os/portal-auth", () => ({ resolveEventContextSelection: db.resolveEventContextSelection }));
+// The shared ADR-132 rule (portal-data) runs for real against these mocked queries.
+vi.mock("@playa-os/db", () => ({
+  resolveYearOnlyEvent: db.resolveYearOnlyEvent,
+  getEventById: db.getEventById,
+  eventMatchesYear: db.eventMatchesYear,
+}));
+vi.mock("@playa-os/db/client", () => ({
+  dbAdmin: {
+    query: {
+      campYears: { findFirst: db.activeYear },
+      legacyCampYearDetails: { findFirst: db.legacyYear },
+    },
+  },
+}));
+
+import {
+  apiEventScopeError,
+  eventScopeToken,
+  getRequestEventScope,
+  type RequestEventScope,
+  resolveRenderedEventScope,
+} from "./request-event-scope";
+
+const actor = { orgId: "org-1", profileId: "profile-1", role: "member" };
+const EVENT_A = "11111111-1111-4111-8111-111111111111";
+const EVENT_B = "22222222-2222-4222-8222-222222222222";
+
+function event(id: string, overrides: Record<string, unknown> = {}) {
+  return {
+    id,
+    orgId: "org-1",
+    name: id === EVENT_A ? "Burning Man" : "Love Burn",
+    slug: id === EVENT_A ? "burning-man" : "love-burn",
+    status: "published",
+    startDate: "2027-08-22",
+    endDate: "2027-09-07",
+    ...overrides,
+  };
+}
+
+function candidate(id: string) {
+  const { name, slug, status, startDate, endDate } = event(id);
+  return { id, name, slug, status, startDate, endDate };
+}
+
+function selectEvent(id: string | undefined, source = "preference") {
+  db.headers.mockResolvedValue(
+    new Headers(id ? { "x-playaos-event-id": id, "x-playaos-event-context-source": source } : {}),
+  );
+}
+
+/** Every accessible event resolves to its fixture; ids in `denied` are refused. */
+function allowEvents(fixtures: Record<string, ReturnType<typeof event>>, denied: string[] = []) {
+  db.resolveEventContextSelection.mockImplementation(async (_actor, selection: { eventId: string }) =>
+    denied.includes(selection.eventId) ? undefined : fixtures[selection.eventId],
+  );
+}
+
+beforeEach(() => {
+  for (const mock of Object.values(db)) mock.mockReset();
+  db.legacyYear.mockResolvedValue(undefined);
+  db.activeYear.mockResolvedValue({ year: 2027, status: "active" });
+});
+
+describe("getRequestEventScope", () => {
+  it("uses a selected dated event and its start year", async () => {
+    selectEvent(EVENT_A);
+    allowEvents({ [EVENT_A]: event(EVENT_A) });
+
+    const scope = await getRequestEventScope(actor, "read_member_event");
+
+    expect(scope).toMatchObject({ kind: "event", year: 2027, event: { id: EVENT_A } });
+    expect(db.resolveYearOnlyEvent).not.toHaveBeenCalled();
+  });
+
+  it("takes an undated event's year from its legacy camp-year mapping", async () => {
+    selectEvent(EVENT_A);
+    allowEvents({ [EVENT_A]: event(EVENT_A, { startDate: null, endDate: null }) });
+    db.legacyYear.mockResolvedValue({ sourceYear: 2025 });
+
+    await expect(getRequestEventScope(actor, "read_member_event")).resolves.toMatchObject({
+      kind: "event",
+      year: 2025,
+      event: { id: EVENT_A },
+    });
+  });
+
+  it("asks for a year when the selected event has no date and no mapping", async () => {
+    selectEvent(EVENT_A);
+    allowEvents({ [EVENT_A]: event(EVENT_A, { startDate: null, endDate: null }) });
+
+    await expect(getRequestEventScope(actor, "read_member_event")).resolves.toEqual({
+      kind: "year_required",
+      reason: "undated_event",
+    });
+  });
+
+  it("resolves the configured year's single candidate when nothing is selected", async () => {
+    selectEvent(undefined);
+    db.resolveYearOnlyEvent.mockResolvedValue({ status: "matched", event: candidate(EVENT_A) });
+    allowEvents({ [EVENT_A]: event(EVENT_A) });
+
+    const scope = await getRequestEventScope(actor, "read_member_event");
+
+    expect(scope).toMatchObject({ kind: "event", year: 2027, event: { id: EVENT_A } });
+    expect(db.resolveYearOnlyEvent).toHaveBeenCalledWith("org-1", 2027);
+    // The matched event is still checked for this actor and operation.
+    expect(db.resolveEventContextSelection).toHaveBeenCalledWith(
+      actor,
+      { eventId: EVENT_A, source: "url" },
+      "read_member_event",
+    );
+  });
+
+  it("keeps the annual path with the configured active year when the year has no event", async () => {
+    selectEvent(undefined);
+    db.activeYear.mockResolvedValue({ year: 2024, status: "active" });
+    db.resolveYearOnlyEvent.mockResolvedValue({ status: "missing" });
+
+    await expect(getRequestEventScope(actor, "read_member_event")).resolves.toEqual({ kind: "annual", year: 2024 });
+    expect(db.resolveYearOnlyEvent).toHaveBeenCalledWith("org-1", 2024);
+  });
+
+  it("requires an event, listing both, when two events share the configured year", async () => {
+    selectEvent(undefined);
+    db.resolveYearOnlyEvent.mockResolvedValue({
+      status: "ambiguous",
+      candidates: [candidate(EVENT_A), candidate(EVENT_B)],
+    });
+    allowEvents({ [EVENT_A]: event(EVENT_A), [EVENT_B]: event(EVENT_B) });
+
+    await expect(getRequestEventScope(actor, "read_member_event")).resolves.toEqual({
+      kind: "event_required",
+      year: 2027,
+      candidates: [
+        { id: EVENT_A, name: "Burning Man", slug: "burning-man", startDate: "2027-08-22", endDate: "2027-09-07" },
+        { id: EVENT_B, name: "Love Burn", slug: "love-burn", startDate: "2027-08-22", endDate: "2027-09-07" },
+      ],
+    });
+  });
+
+  it("lists only candidates the actor can use and still never picks the remaining one", async () => {
+    selectEvent(undefined);
+    db.resolveYearOnlyEvent.mockResolvedValue({
+      status: "ambiguous",
+      candidates: [candidate(EVENT_A), candidate(EVENT_B)],
+    });
+    allowEvents({ [EVENT_A]: event(EVENT_A), [EVENT_B]: event(EVENT_B) }, [EVENT_B]);
+
+    const scope = await getRequestEventScope(actor, "read_member_event");
+
+    expect(scope.kind).toBe("event_required");
+    expect(scope.kind === "event_required" && scope.candidates.map((c) => c.id)).toEqual([EVENT_A]);
+  });
+
+  it("does not fall back to annual rows when the year's only event is not available to the actor", async () => {
+    selectEvent(undefined);
+    db.resolveYearOnlyEvent.mockResolvedValue({ status: "matched", event: candidate(EVENT_A) });
+    allowEvents({}, [EVENT_A]);
+
+    await expect(getRequestEventScope(actor, "read_member_event")).resolves.toEqual({
+      kind: "event_required",
+      year: 2027,
+      candidates: [],
+    });
+  });
+
+  it("asks for a year when no camp year is configured, without consulting the clock", async () => {
+    selectEvent(undefined);
+    db.activeYear.mockResolvedValue(undefined);
+
+    await expect(getRequestEventScope(actor, "read_member_event")).resolves.toEqual({
+      kind: "year_required",
+      reason: "no_active_year",
+    });
+    expect(db.resolveYearOnlyEvent).not.toHaveBeenCalled();
+  });
+
+  it("asks for a year instead of throwing when the configured camp year is out of range", async () => {
+    selectEvent(undefined);
+    db.activeYear.mockResolvedValue({ year: 1999, status: "active" });
+
+    await expect(getRequestEventScope(actor, "read_member_event")).resolves.toEqual({
+      kind: "year_required",
+      reason: "invalid_active_year",
+    });
+    expect(db.resolveYearOnlyEvent).not.toHaveBeenCalled();
+  });
+
+  it("returns event_not_found for a foreign or unknown explicit eventId, without falling back", async () => {
+    selectEvent(EVENT_B, "url");
+    allowEvents({});
+
+    await expect(getRequestEventScope(actor, "read_member_event")).resolves.toEqual({ kind: "event_not_found" });
+    expect(db.activeYear).not.toHaveBeenCalled();
+    expect(db.resolveYearOnlyEvent).not.toHaveBeenCalled();
+  });
+
+  it("ignores an unusable remembered preference and resolves the configured year", async () => {
+    selectEvent(EVENT_B, "preference");
+    allowEvents({}, [EVENT_B]);
+    db.resolveYearOnlyEvent.mockResolvedValue({ status: "missing" });
+
+    await expect(getRequestEventScope(actor, "read_member_event")).resolves.toEqual({ kind: "annual", year: 2027 });
+  });
+
+  describe("with fake timers in another year", () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      vi.setSystemTime(new Date("2031-06-15T12:00:00Z"));
+    });
+    afterEach(() => {
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    });
+
+    it("never changes the resolved scope", async () => {
+      selectEvent(undefined);
+      db.resolveYearOnlyEvent.mockResolvedValue({ status: "missing" });
+      await expect(getRequestEventScope(actor, "read_member_event")).resolves.toEqual({ kind: "annual", year: 2027 });
+      expect(db.resolveYearOnlyEvent).toHaveBeenCalledWith("org-1", 2027);
+
+      selectEvent(EVENT_A);
+      allowEvents({ [EVENT_A]: event(EVENT_A) });
+      await expect(getRequestEventScope(actor, "read_member_event")).resolves.toMatchObject({
+        kind: "event",
+        year: 2027,
+      });
+
+      selectEvent(undefined);
+      db.activeYear.mockResolvedValue(undefined);
+      await expect(getRequestEventScope(actor, "read_member_event")).resolves.toEqual({
+        kind: "year_required",
+        reason: "no_active_year",
+      });
+    });
+  });
+});
+
+describe("eventScopeToken / resolveRenderedEventScope", () => {
+  it("encodes an event as its id and the annual path as annual:<year>", () => {
+    const scope = { kind: "event", event: event(EVENT_A), year: 2027 } as Extract<RequestEventScope, { kind: "event" }>;
+    expect(eventScopeToken(scope)).toBe(EVENT_A);
+    expect(eventScopeToken({ kind: "annual", year: 2024 })).toBe("annual:2024");
+  });
+
+  it("re-authorizes the rendered event B even when the cookie now says A", async () => {
+    selectEvent(EVENT_A);
+    allowEvents({ [EVENT_A]: event(EVENT_A), [EVENT_B]: event(EVENT_B, { startDate: "2027-02-12" }) });
+
+    const scope = await resolveRenderedEventScope(actor, EVENT_B, "mutate_own");
+
+    expect(scope).toMatchObject({ kind: "event", year: 2027, event: { id: EVENT_B } });
+    expect(db.headers).not.toHaveBeenCalled();
+    expect(db.resolveEventContextSelection).toHaveBeenCalledWith(
+      actor,
+      { eventId: EVENT_B, source: "url" },
+      "mutate_own",
+    );
+  });
+
+  it("refuses a rendered event the actor can no longer use instead of swapping in the preference", async () => {
+    selectEvent(EVENT_A);
+    allowEvents({ [EVENT_A]: event(EVENT_A) }, [EVENT_B]);
+
+    await expect(resolveRenderedEventScope(actor, EVENT_B, "mutate_own")).rejects.toThrow("Event is not available");
+  });
+
+  it("applies the caller's event policy to the rendered event", async () => {
+    allowEvents({ [EVENT_B]: event(EVENT_B, { status: "archived" }) });
+
+    await expect(
+      resolveRenderedEventScope(actor, EVENT_B, "read_own", { allowEvent: (e) => e.status === "published" }),
+    ).rejects.toThrow("Event is not available");
+  });
+
+  it("accepts an annual token only while that year still has no event", async () => {
+    db.activeYear.mockResolvedValue({ year: 2024, status: "active" });
+    db.resolveYearOnlyEvent.mockResolvedValueOnce({ status: "missing" });
+    await expect(resolveRenderedEventScope(actor, "annual:2024", "mutate_own")).resolves.toEqual({
+      kind: "annual",
+      year: 2024,
+    });
+
+    db.activeYear.mockResolvedValue({ year: 2027, status: "active" });
+
+    db.resolveYearOnlyEvent.mockResolvedValueOnce({ status: "matched", event: candidate(EVENT_A) });
+    await expect(resolveRenderedEventScope(actor, "annual:2027", "mutate_own")).rejects.toThrow(
+      "Choose an event for this year",
+    );
+  });
+
+  it("refuses an annual token for a year other than the configured active year, even with no event", async () => {
+    db.resolveYearOnlyEvent.mockResolvedValue({ status: "missing" });
+
+    await expect(resolveRenderedEventScope(actor, "annual:2019", "mutate_own")).rejects.toThrow(
+      "Event scope is no longer current",
+    );
+    expect(db.resolveYearOnlyEvent).not.toHaveBeenCalled();
+  });
+
+  it("refuses an annual token when no camp year is configured", async () => {
+    db.activeYear.mockResolvedValue(undefined);
+
+    await expect(resolveRenderedEventScope(actor, "annual:2027", "mutate_own")).rejects.toThrow(
+      "Event scope is no longer current",
+    );
+  });
+
+  it.each([undefined, "", "annual:", "annual:1999", "annual:20x4", 42])("refuses malformed token %s", async (token) => {
+    await expect(resolveRenderedEventScope(actor, token, "mutate_own")).rejects.toThrow(/event scope/i);
+    expect(db.resolveYearOnlyEvent).not.toHaveBeenCalled();
+  });
+});
+
+describe("apiEventScopeError", () => {
+  it("returns 409 EVENT_REQUIRED with every candidate", async () => {
+    const candidates = [
+      { id: EVENT_A, name: "Burning Man", slug: "burning-man", startDate: "2027-08-22", endDate: "2027-09-07" },
+      { id: EVENT_B, name: "Love Burn", slug: "love-burn", startDate: "2027-02-12", endDate: "2027-02-15" },
+    ];
+    const response = apiEventScopeError({ kind: "event_required", year: 2027, candidates });
+
+    expect(response?.status).toBe(409);
+    await expect(response?.json()).resolves.toEqual({
+      error: expect.any(String),
+      code: "EVENT_REQUIRED",
+      details: { year: 2027, candidates },
+    });
+  });
+
+  it("does not tell the client to specify eventId when no candidate is available", async () => {
+    const response = apiEventScopeError({ kind: "event_required", year: 2027, candidates: [] });
+
+    expect(response?.status).toBe(409);
+    const body = await response?.json();
+    expect(body).toMatchObject({ code: "EVENT_REQUIRED", details: { year: 2027, candidates: [] } });
+    expect(body.error).not.toContain("specify eventId");
+  });
+
+  it("returns 400 with an actionable message when the configured camp year is out of range", async () => {
+    const response = apiEventScopeError({ kind: "year_required", reason: "invalid_active_year" });
+
+    expect(response?.status).toBe(400);
+    await expect(response?.json()).resolves.toMatchObject({
+      code: "VALIDATION",
+      error: expect.stringContaining("outside the supported range"),
+      details: { reason: "invalid_active_year" },
+    });
+  });
+
+  it("returns 400 asking for eventId when no camp year is configured", async () => {
+    const response = apiEventScopeError({ kind: "year_required", reason: "no_active_year" });
+
+    expect(response?.status).toBe(400);
+    await expect(response?.json()).resolves.toMatchObject({
+      code: "VALIDATION",
+      error: expect.stringContaining("Specify eventId"),
+      details: { reason: "no_active_year" },
+    });
+  });
+
+  it("returns 400 that does not suggest retrying with eventId when the selected event is undated", async () => {
+    const response = apiEventScopeError({ kind: "year_required", reason: "undated_event" });
+
+    expect(response?.status).toBe(400);
+    const body = await response?.json();
+    expect(body).toMatchObject({ code: "VALIDATION", details: { reason: "undated_event" } });
+    expect(body.error).not.toContain("Specify eventId");
+  });
+
+  it("returns a JSON 404 NOT_FOUND for an unknown or foreign eventId", async () => {
+    const response = apiEventScopeError({ kind: "event_not_found" });
+
+    expect(response?.status).toBe(404);
+    expect(response?.headers.get("content-type")).toContain("application/json");
+    await expect(response?.json()).resolves.toEqual({ error: "Event not found", code: "NOT_FOUND" });
+  });
+
+  it("maps a foreign ?eventId= on an /api request to the JSON 404", async () => {
+    selectEvent(EVENT_B, "url");
+    allowEvents({});
+
+    const response = apiEventScopeError(await getRequestEventScope(actor, "read_member_event"));
+
+    expect(response?.status).toBe(404);
+    await expect(response?.json()).resolves.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("lets event and annual scopes through", () => {
+    expect(apiEventScopeError({ kind: "annual", year: 2024 })).toBeNull();
+    expect(
+      apiEventScopeError({ kind: "event", event: event(EVENT_A), year: 2027 } as Extract<
+        RequestEventScope,
+        { kind: "event" }
+      >),
+    ).toBeNull();
+  });
+});
