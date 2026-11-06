@@ -1,13 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockRequireAdminContext, mockGetActiveYear, mockUpsertCampYear, mockInvalidateAdminTickets } = vi.hoisted(
-  () => ({
-    mockRequireAdminContext: vi.fn(),
-    mockGetActiveYear: vi.fn(),
-    mockUpsertCampYear: vi.fn(),
-    mockInvalidateAdminTickets: vi.fn(),
-  }),
-);
+const { mockRequireAdminContext, mockWrite, mockInvalidateAdminTickets } = vi.hoisted(() => ({
+  mockRequireAdminContext: vi.fn(),
+  mockWrite: vi.fn(),
+  mockInvalidateAdminTickets: vi.fn(),
+}));
 
 vi.mock("@playa-os/portal-auth/context", () => ({
   requireAdminContext: mockRequireAdminContext,
@@ -18,96 +15,79 @@ vi.mock("@playa-os/portal-infra/cache", () => ({
   invalidate: { adminTickets: mockInvalidateAdminTickets },
 }));
 
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
-  getActiveYear: mockGetActiveYear,
-}));
-
-vi.mock("@playa-os/portal-data/queries/camp-years", () => ({
-  upsertCampYear: mockUpsertCampYear,
-}));
+vi.mock("@/lib/write-rendered-scope", () => ({ writeRenderedScopeFields: mockWrite }));
 
 const { updateTicketStatus } = await import("./actions");
 
+const USER_ID = "11111111-1111-4111-8111-111111111111";
+const ACTOR = { orgId: "org-1", profileId: "admin-1", role: "admin" };
+
 function ticketForm(overrides?: Record<string, string>) {
   const formData = new FormData();
-  formData.set("userId", "11111111-1111-4111-8111-111111111111");
+  formData.set("userId", USER_ID);
   formData.set("status", "have_ticket");
   formData.set("confirmationNumber", "BM2026-12345");
-  for (const [key, value] of Object.entries(overrides ?? {})) {
-    if (value === "") formData.set(key, "");
-    else formData.set(key, value);
-  }
+  formData.set("scope", "event-a");
+  for (const [key, value] of Object.entries(overrides ?? {})) formData.set(key, value);
   return formData;
 }
 
 describe("ticket actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "admin-1" });
-    mockGetActiveYear.mockResolvedValue({ year: 2026, label: "2026" });
-    mockUpsertCampYear.mockResolvedValue(undefined);
+    mockRequireAdminContext.mockResolvedValue(ACTOR);
+    mockWrite.mockReset().mockResolvedValue(undefined);
   });
 
-  it("requires admin context before updating ticket status", async () => {
-    await updateTicketStatus(ticketForm());
-
-    expect(mockRequireAdminContext).toHaveBeenCalledTimes(1);
-    expect(mockUpsertCampYear).toHaveBeenCalledTimes(1);
-  });
-
-  it("derives the year from getActiveYear and passes it to upsertCampYear", async () => {
+  it("requires admin context and writes the scope the page rendered", async () => {
     const result = await updateTicketStatus(ticketForm());
 
     expect(result).toEqual({ success: true, data: undefined });
-    expect(mockGetActiveYear).toHaveBeenCalledWith("org-1");
-    expect(mockUpsertCampYear).toHaveBeenCalledWith("11111111-1111-4111-8111-111111111111", 2026, "org-1", {
+    expect(mockRequireAdminContext).toHaveBeenCalledTimes(1);
+    expect(mockWrite).toHaveBeenCalledWith(ACTOR, "event-a", USER_ID, {
       ticketStatus: "have_ticket",
       ticketConfirmationNumber: "BM2026-12345",
     });
     expect(mockInvalidateAdminTickets).toHaveBeenCalledTimes(1);
   });
 
+  it("passes an annual token through unchanged", async () => {
+    await updateTicketStatus(ticketForm({ scope: "annual:2026" }));
+    expect(mockWrite).toHaveBeenCalledWith(ACTOR, "annual:2026", USER_ID, expect.any(Object));
+  });
+
   it("returns VALIDATION when userId is missing", async () => {
     const result = await updateTicketStatus(ticketForm({ userId: "" }));
 
     expect(result).toMatchObject({ success: false, code: "VALIDATION" });
-    expect(mockUpsertCampYear).not.toHaveBeenCalled();
+    expect(mockWrite).not.toHaveBeenCalled();
     expect(mockInvalidateAdminTickets).not.toHaveBeenCalled();
   });
 
   it("returns VALIDATION when ticket status is unknown", async () => {
-    const result = await updateTicketStatus(ticketForm({ status: "bogus_status" }));
+    const result = await updateTicketStatus(ticketForm({ status: "nope" }));
 
     expect(result).toMatchObject({ success: false, code: "VALIDATION" });
-    expect(mockUpsertCampYear).not.toHaveBeenCalled();
+    expect(mockWrite).not.toHaveBeenCalled();
   });
 
-  it("allows empty status (Not Set) to clear the ticket status field", async () => {
-    const result = await updateTicketStatus(ticketForm({ status: "" }));
+  it("allows empty status (Not Set) and empty confirmation to clear the fields", async () => {
+    const result = await updateTicketStatus(ticketForm({ status: "", confirmationNumber: "" }));
 
     expect(result).toEqual({ success: true, data: undefined });
-    expect(mockUpsertCampYear).toHaveBeenCalledWith("11111111-1111-4111-8111-111111111111", 2026, "org-1", {
+    expect(mockWrite).toHaveBeenCalledWith(ACTOR, "event-a", USER_ID, {
       ticketStatus: null,
-      ticketConfirmationNumber: "BM2026-12345",
-    });
-  });
-
-  it("allows empty confirmation number to clear the field", async () => {
-    const result = await updateTicketStatus(ticketForm({ confirmationNumber: "" }));
-
-    expect(result).toEqual({ success: true, data: undefined });
-    expect(mockUpsertCampYear).toHaveBeenCalledWith("11111111-1111-4111-8111-111111111111", 2026, "org-1", {
-      ticketStatus: "have_ticket",
       ticketConfirmationNumber: null,
     });
   });
 
-  it("returns VALIDATION when no active camp year exists", async () => {
-    mockGetActiveYear.mockResolvedValue(null);
+  it("returns FORBIDDEN without invalidating when the rendered scope is rejected", async () => {
+    const { ForbiddenError } = await import("@playa-os/portal-infra/errors/errors");
+    mockWrite.mockRejectedValue(new ForbiddenError("Choose an event for this year"));
 
-    const result = await updateTicketStatus(ticketForm());
+    const result = await updateTicketStatus(ticketForm({ scope: "annual:2026" }));
 
-    expect(result).toMatchObject({ success: false, code: "VALIDATION" });
-    expect(mockUpsertCampYear).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ success: false, code: "FORBIDDEN" });
+    expect(mockInvalidateAdminTickets).not.toHaveBeenCalled();
   });
 });

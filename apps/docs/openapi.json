@@ -4881,7 +4881,8 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "string"
+            "type": "string",
+            "description": "Annual rows: the member_camp_years id, usable with GET/PATCH /vehicle-passes/{id}. Event rows: the event participation id."
           },
           "orgId": {
             "type": "string"
@@ -4891,6 +4892,12 @@
           },
           "year": {
             "type": "integer"
+          },
+          "eventId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "The event this row belongs to; null for an annual (member_camp_years) row."
           },
           "vehiclePassStatus": {
             "type": "string",
@@ -4902,7 +4909,7 @@
             "nullable": true
           }
         },
-        "required": ["id", "orgId", "userId", "year", "vehiclePassStatus", "vehiclePassConfirmation"]
+        "required": ["id", "orgId", "userId", "year", "eventId", "vehiclePassStatus", "vehiclePassConfirmation"]
       },
       "VehiclePassError": {
         "type": "object",
@@ -5047,7 +5054,8 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "string"
+            "type": "string",
+            "description": "Annual rows: the member_camp_years id, usable with GET/PATCH /tickets/{id}. Event rows: the event participation id."
           },
           "orgId": {
             "type": "string"
@@ -5057,6 +5065,12 @@
           },
           "year": {
             "type": "integer"
+          },
+          "eventId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "The event this row belongs to; null for an annual (member_camp_years) row."
           },
           "ticketStatus": {
             "type": "string",
@@ -5080,6 +5094,7 @@
           "orgId",
           "userId",
           "year",
+          "eventId",
           "ticketStatus",
           "ticketConfirmationNumber",
           "ticketNotes",
@@ -5119,7 +5134,8 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "string"
+            "type": "string",
+            "description": "Annual rows: the member_camp_years id, usable with GET/PATCH /tickets/{id}. Event rows: the event participation id."
           },
           "orgId": {
             "type": "string"
@@ -5129,6 +5145,22 @@
           },
           "year": {
             "type": "integer"
+          },
+          "eventId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "The event this row belongs to; null for an annual (member_camp_years) row."
+          },
+          "participationStatus": {
+            "type": "string",
+            "nullable": true,
+            "description": "Event rows: the participation status (e.g. confirmed, pending). Null for annual rows."
+          },
+          "attendanceResponse": {
+            "type": "string",
+            "nullable": true,
+            "description": "Event rows: the participation's attendance response. Null for annual rows."
           },
           "ticketStatus": {
             "type": "string",
@@ -5179,6 +5211,9 @@
           "orgId",
           "userId",
           "year",
+          "eventId",
+          "participationStatus",
+          "attendanceResponse",
           "ticketStatus",
           "ticketConfirmationNumber",
           "ticketNotes",
@@ -29037,7 +29072,7 @@
       "get": {
         "tags": ["Vehicle Passes"],
         "summary": "List member vehicle pass statuses",
-        "description": "Returns vehicle-pass tracking rows per member/year. Requires the vehicle-passes:read scope. Requires a member token; a non-admin member sees only their own rows, an admin may filter by any member or none.",
+        "description": "Returns vehicle-pass tracking rows per member/year. Requires the vehicle-passes:read scope. Requires a member token; a non-admin member sees only their own rows, an admin may filter by any member or none. Send `eventId` (or a `year` that matches one event) to list that event's participations; a `year` with no event lists annual rows; an ambiguous `year` is 409 EVENT_REQUIRED (ADR-132). With neither, every annual row is listed.",
         "security": [
           {
             "apiKey": [],
@@ -29048,12 +29083,24 @@
           {
             "schema": {
               "type": "integer",
-              "nullable": true,
-              "description": "Filter by camp year"
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
             "required": false,
-            "description": "Filter by camp year",
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           },
           {
@@ -29113,6 +29160,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid or mismatched scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehiclePassError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -29129,6 +29186,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/VehiclePassError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Event not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehiclePassError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -29324,7 +29401,7 @@
       "put": {
         "tags": ["Vehicle Passes"],
         "summary": "Upsert a member's vehicle-passes for a camp year",
-        "description": "Admin-only. Creates the camp-year row if missing; omitted fields stay unchanged.",
+        "description": "Admin-only. Legacy year path (ADR-132): a year with no event creates the camp-year row if missing; a year with exactly one event writes that event's participation like PUT /members/{memberId}/events/{eventId}/vehicle-passes; an ambiguous year is 409 EVENT_REQUIRED. Omitted fields stay unchanged.",
         "security": [
           {
             "apiKey": [],
@@ -29350,6 +29427,133 @@
             "required": true,
             "name": "year",
             "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateVehiclePassBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated vehicle-pass row",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehiclePass"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehiclePassError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehiclePassError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehiclePassError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vehicle-pass row not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehiclePassError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehiclePassError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/members/{memberId}/events/{eventId}/vehicle-passes": {
+      "put": {
+        "tags": ["Vehicle Passes"],
+        "summary": "Update a member's vehicle pass for an event",
+        "description": "Admin-only. Writes the member's vehicle-pass fields for one event (ADR-132). Never creates a participation: a member with none in the event is 404 PARTICIPATION_NOT_FOUND. Omitted fields stay unchanged. An event with no start date takes an optional `year` label; without one it is 400, and a `year` that disagrees with a dated event is 400.",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "memberId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "eventId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Camp-year label for an event with no start date (required for one). For a dated event it may be sent but must match the event's year."
+            },
+            "required": false,
+            "description": "Camp-year label for an event with no start date (required for one). For a dated event it may be sent but must match the event's year.",
+            "name": "year",
+            "in": "query"
           }
         ],
         "requestBody": {
@@ -29661,7 +29865,7 @@
       "get": {
         "tags": ["Tickets"],
         "summary": "List member ticket statuses",
-        "description": "Returns Burning Man ticket tracking rows per member/year. Requires the tickets:read scope. Requires a member token; a non-admin member sees only their own rows, an admin may filter by any member or none.",
+        "description": "Returns Burning Man ticket tracking rows per member/year. Requires the tickets:read scope. Requires a member token; a non-admin member sees only their own rows, an admin may filter by any member or none. Send `eventId` (or a `year` that matches one event) to list that event's participations; a `year` with no event lists annual rows; an ambiguous `year` is 409 EVENT_REQUIRED (ADR-132). With neither, every annual row is listed.",
         "security": [
           {
             "apiKey": [],
@@ -29672,12 +29876,24 @@
           {
             "schema": {
               "type": "integer",
-              "nullable": true,
-              "description": "Filter by camp year"
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
             "required": false,
-            "description": "Filter by camp year",
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           },
           {
@@ -29737,6 +29953,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid or mismatched scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -29753,6 +29979,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TicketError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Event not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -29774,7 +30020,7 @@
       "get": {
         "tags": ["Tickets"],
         "summary": "List admin ticket and vehicle-pass rows",
-        "description": "Admin projection for ticket tracking pages. Requires tickets:read, vehicle-passes:read, members:read, and an admin member token.",
+        "description": "Admin projection for ticket tracking pages. Requires tickets:read, vehicle-passes:read, members:read, and an admin member token. Send `eventId` (or a `year` that matches one event) to list that event's participations; a `year` with no event lists annual rows; an ambiguous `year` is 409 EVENT_REQUIRED (ADR-132). With neither, every annual row is listed.",
         "security": [
           {
             "apiKey": [],
@@ -29785,12 +30031,24 @@
           {
             "schema": {
               "type": "integer",
-              "nullable": true,
-              "description": "Filter by camp year"
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
             "required": false,
-            "description": "Filter by camp year",
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           },
           {
@@ -29828,6 +30086,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid or mismatched scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -29844,6 +30112,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TicketError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Event not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -30039,7 +30327,7 @@
       "put": {
         "tags": ["Tickets"],
         "summary": "Upsert a member's tickets for a camp year",
-        "description": "Admin-only. Creates the camp-year row if missing; omitted fields stay unchanged.",
+        "description": "Admin-only. Legacy year path (ADR-132): a year with no event creates the camp-year row if missing; a year with exactly one event writes that event's participation like PUT /members/{memberId}/events/{eventId}/tickets; an ambiguous year is 409 EVENT_REQUIRED. Omitted fields stay unchanged.",
         "security": [
           {
             "apiKey": [],
@@ -30065,6 +30353,133 @@
             "required": true,
             "name": "year",
             "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTicketBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated ticket row",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ticket"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ticket row not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/members/{memberId}/events/{eventId}/tickets": {
+      "put": {
+        "tags": ["Tickets"],
+        "summary": "Update a member's tickets for an event",
+        "description": "Admin-only. Writes the member's ticket fields for one event (ADR-132). Never creates a participation: a member with none in the event is 404 PARTICIPATION_NOT_FOUND. Omitted fields stay unchanged. An event with no start date takes an optional `year` label; without one it is 400, and a `year` that disagrees with a dated event is 400.",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "memberId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "eventId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Camp-year label for an event with no start date (required for one). For a dated event it may be sent but must match the event's year."
+            },
+            "required": false,
+            "description": "Camp-year label for an event with no start date (required for one). For a dated event it may be sent but must match the event's year.",
+            "name": "year",
+            "in": "query"
           }
         ],
         "requestBody": {

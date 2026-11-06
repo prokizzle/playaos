@@ -3,6 +3,7 @@ import {
   getTicketById,
   InvalidMemberError,
   listAdminTicketRows,
+  listEventTicketRows,
   listTickets,
   upsertMemberTicketFields,
 } from "@playa-os/db";
@@ -10,21 +11,34 @@ import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { NotFoundError, ValidationError } from "../../lib/errors";
+import {
+  eventRequired409,
+  eventScopeQuery,
+  rejectInvalidScopeParams,
+  resolveRequestEventScope,
+  resolveYearedEventScope,
+} from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { canAccessMemberRow, requireMember, scopeToMember } from "../../middleware/member-auth";
+import { canAccessMemberRow, isActiveAdminMember, requireMember, scopeToMember } from "../../middleware/member-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
+import { eventPutQuery, resolveListScope, writeEventTicketFields } from "./shared/event-ticket-fields";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
 const TICKET_STATUSES = ["have_ticket", "need_ticket", "step_enrolled", "low_income_approved"] as const;
 const VEHICLE_PASS_STATUSES = ["need_pass", "have_pass", "not_needed"] as const;
 
+const ROW_ID_DESCRIPTION =
+  "Annual rows: the member_camp_years id, usable with GET/PATCH /tickets/{id}. Event rows: the event participation id.";
+const ROW_EVENT_DESCRIPTION = "The event this row belongs to; null for an annual (member_camp_years) row.";
+
 const TicketSchema = z
   .object({
-    id: z.string(),
+    id: z.string().openapi({ description: ROW_ID_DESCRIPTION }),
     orgId: z.string(),
     userId: z.string(),
     year: z.number().int(),
+    eventId: z.string().uuid().nullable().openapi({ description: ROW_EVENT_DESCRIPTION }),
     ticketStatus: z.string().nullable(),
     ticketConfirmationNumber: z.string().nullable(),
     ticketNotes: z.string().nullable(),
@@ -35,10 +49,18 @@ const TicketSchema = z
 const TicketListResponseSchema = paginatedResponse(TicketSchema, "TicketListResponse");
 const AdminTicketRowSchema = z
   .object({
-    id: z.string(),
+    id: z.string().openapi({ description: ROW_ID_DESCRIPTION }),
     orgId: z.string(),
     userId: z.string(),
     year: z.number().int(),
+    eventId: z.string().uuid().nullable().openapi({ description: ROW_EVENT_DESCRIPTION }),
+    participationStatus: z.string().nullable().openapi({
+      description: "Event rows: the participation status (e.g. confirmed, pending). Null for annual rows.",
+    }),
+    attendanceResponse: z
+      .string()
+      .nullable()
+      .openapi({ description: "Event rows: the participation's attendance response. Null for annual rows." }),
     ticketStatus: z.string().nullable(),
     ticketConfirmationNumber: z.string().nullable(),
     ticketNotes: z.string().nullable(),
@@ -49,6 +71,9 @@ const AdminTicketRowSchema = z
   })
   .openapi("AdminTicketRow");
 const AdminTicketListResponseSchema = paginatedResponse(AdminTicketRowSchema, "AdminTicketListResponse");
+
+const SCOPE_NOTE =
+  "Send `eventId` (or a `year` that matches one event) to list that event's participations; a `year` with no event lists annual rows; an ambiguous `year` is 409 EVENT_REQUIRED (ADR-132). With neither, every annual row is listed.";
 
 const ErrorSchema = z.object({ error: z.string(), code: z.string() }).openapi("TicketError");
 
@@ -61,12 +86,11 @@ const listRoute = createRoute({
   path: "/tickets",
   tags: ["Tickets"],
   summary: "List member ticket statuses",
-  description:
-    "Returns Burning Man ticket tracking rows per member/year. Requires the tickets:read scope. Requires a member token; a non-admin member sees only their own rows, an admin may filter by any member or none.",
+  description: `Returns Burning Man ticket tracking rows per member/year. Requires the tickets:read scope. Requires a member token; a non-admin member sees only their own rows, an admin may filter by any member or none. ${SCOPE_NOTE}`,
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     query: z.object({
-      year: z.coerce.number().int().optional().openapi({ description: "Filter by camp year" }),
+      ...eventScopeQuery,
       ticketStatus: z.enum(TICKET_STATUSES).optional().openapi({ description: "Filter by ticket status" }),
       userId: z.string().uuid().optional().openapi({ description: "Filter to a single member" }),
       ...paginationQuery,
@@ -74,8 +98,11 @@ const listRoute = createRoute({
   },
   responses: {
     200: { content: { "application/json": { schema: TicketListResponseSchema } }, description: "List of ticket rows" },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Invalid or mismatched scope" },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Event not found" },
+    409: eventRequired409,
     429: rateLimit429(ErrorSchema),
   },
 });
@@ -102,12 +129,11 @@ const adminListRoute = createRoute({
   path: "/tickets/admin",
   tags: ["Tickets"],
   summary: "List admin ticket and vehicle-pass rows",
-  description:
-    "Admin projection for ticket tracking pages. Requires tickets:read, vehicle-passes:read, members:read, and an admin member token.",
+  description: `Admin projection for ticket tracking pages. Requires tickets:read, vehicle-passes:read, members:read, and an admin member token. ${SCOPE_NOTE}`,
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     query: z.object({
-      year: z.coerce.number().int().optional().openapi({ description: "Filter by camp year" }),
+      ...eventScopeQuery,
       ...paginationQuery,
     }),
   },
@@ -116,8 +142,11 @@ const adminListRoute = createRoute({
       content: { "application/json": { schema: AdminTicketListResponseSchema } },
       description: "Admin ticket rows",
     },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Invalid or mismatched scope" },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Forbidden" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Event not found" },
+    409: eventRequired409,
     429: rateLimit429(ErrorSchema),
   },
 });
@@ -159,10 +188,27 @@ const upsertTicketRoute = createRoute({
   path: "/members/{memberId}/tickets/{year}",
   tags: ["Tickets"],
   summary: "Upsert a member's tickets for a camp year",
-  description: "Admin-only. Creates the camp-year row if missing; omitted fields stay unchanged.",
+  description:
+    "Admin-only. Legacy year path (ADR-132): a year with no event creates the camp-year row if missing; a year with exactly one event writes that event's participation like PUT /members/{memberId}/events/{eventId}/tickets; an ambiguous year is 409 EVENT_REQUIRED. Omitted fields stay unchanged.",
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     params: z.object({ memberId: z.string().uuid(), year: z.coerce.number().int().min(2000).max(2100) }),
+    body: { content: { "application/json": { schema: UpdateTicketBodySchema } }, required: true },
+  },
+  responses: { ...updateTicketRoute.responses, 409: eventRequired409 },
+});
+
+const upsertEventTicketRoute = createRoute({
+  method: "put",
+  path: "/members/{memberId}/events/{eventId}/tickets",
+  tags: ["Tickets"],
+  summary: "Update a member's tickets for an event",
+  description:
+    "Admin-only. Writes the member's ticket fields for one event (ADR-132). Never creates a participation: a member with none in the event is 404 PARTICIPATION_NOT_FOUND. Omitted fields stay unchanged. An event with no start date takes an optional `year` label; without one it is 400, and a `year` that disagrees with a dated event is 400.",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: {
+    params: z.object({ memberId: z.string().uuid(), eventId: z.string().uuid() }),
+    query: z.object(eventPutQuery),
     body: { content: { "application/json": { schema: UpdateTicketBodySchema } }, required: true },
   },
   responses: updateTicketRoute.responses,
@@ -178,6 +224,7 @@ function serializeTicket(row: NonNullable<Awaited<ReturnType<typeof getTicketByI
     orgId: row.orgId,
     userId: row.userId,
     year: row.year,
+    eventId: null,
     ticketStatus: row.ticketStatus,
     ticketConfirmationNumber: row.ticketConfirmationNumber,
     ticketNotes: row.ticketNotes,
@@ -185,51 +232,109 @@ function serializeTicket(row: NonNullable<Awaited<ReturnType<typeof getTicketByI
   };
 }
 
-ticketsRouter.openapi(listRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "tickets:read");
-  const { year, ticketStatus, userId, limit, cursor } = c.req.valid("query");
-  const offset = decodeCursor(cursor);
-  // Member-scoped (PLA-1195): non-admins are pinned to their own rows.
-  const rows = await listTickets(orgId, {
-    year,
-    ticketStatus,
-    userId: scopeToMember(c, userId),
-    limit: limit + 1,
-    offset,
-  });
-  const page = paginate(rows, limit, offset);
-  return c.json({ data: page.data.map(serializeTicket), nextCursor: page.nextCursor }, 200);
-});
+type EventTicketRow = Awaited<ReturnType<typeof listEventTicketRows>>[number];
 
-ticketsRouter.openapi(adminListRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "tickets:read");
-  requireApiScope(c, "vehicle-passes:read");
-  requireApiScope(c, "members:read");
-  requireAdminMember(c);
-  const { year, limit, cursor } = c.req.valid("query");
-  const offset = decodeCursor(cursor);
-  const rows = await listAdminTicketRows(orgId, { year, limit: limit + 1, offset });
-  const page = paginate(rows, limit, offset);
-  return c.json(
-    {
-      data: page.data.map((row) => ({
-        id: row.id,
-        orgId: row.orgId,
-        userId: row.userId,
-        year: row.year,
-        ticketStatus: row.ticketStatus,
-        ticketConfirmationNumber: row.ticketConfirmationNumber,
-        ticketNotes: row.ticketNotes,
-        hasWillCallTicket: row.hasWillCallTicket,
+function serializeEventTicket(row: EventTicketRow, year: number) {
+  return {
+    id: row.participationId,
+    orgId: row.orgId,
+    userId: row.userId,
+    year,
+    eventId: row.eventId,
+    ticketStatus: row.ticketStatus,
+    ticketConfirmationNumber: row.ticketConfirmationNumber,
+    ticketNotes: row.ticketNotes,
+    hasWillCallTicket: row.hasWillCallTicket,
+  };
+}
+
+/** Write an event's ticket fields and return the member's row in that event. */
+async function writeEventTicket(
+  orgId: string,
+  memberId: string,
+  event: { id: string },
+  year: number,
+  fields: Parameters<typeof writeEventTicketFields>[3],
+) {
+  await writeEventTicketFields(orgId, memberId, event.id, fields);
+  const [row] = await listEventTicketRows(orgId, event.id, { userId: memberId });
+  if (!row) throw new NotFoundError("Member", memberId);
+  return serializeEventTicket(row, year);
+}
+
+ticketsRouter.openapi(
+  listRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "tickets:read");
+    const { year, eventId, ticketStatus, userId, limit, cursor } = c.req.valid("query");
+    const offset = decodeCursor(cursor);
+    // Member-scoped (PLA-1195): non-admins are pinned to their own rows, and see no draft event.
+    const audience = isActiveAdminMember(requireMember(c)) ? "admin" : "member";
+    const scope = await resolveListScope(orgId, { year, eventId }, audience);
+    const filters = { ticketStatus, userId: scopeToMember(c, userId), limit: limit + 1, offset };
+    if (scope?.kind === "event") {
+      const rows = await listEventTicketRows(orgId, scope.event.id, filters);
+      const page = paginate(rows, limit, offset);
+      const data = page.data.map((row) => serializeEventTicket(row, scope.year));
+      return c.json({ data, nextCursor: page.nextCursor }, 200);
+    }
+    const rows = await listTickets(orgId, { ...filters, year: scope?.year });
+    const page = paginate(rows, limit, offset);
+    return c.json({ data: page.data.map(serializeTicket), nextCursor: page.nextCursor }, 200);
+  },
+  rejectInvalidScopeParams,
+);
+
+ticketsRouter.openapi(
+  adminListRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "tickets:read");
+    requireApiScope(c, "vehicle-passes:read");
+    requireApiScope(c, "members:read");
+    requireAdminMember(c);
+    const { year, eventId, limit, cursor } = c.req.valid("query");
+    const offset = decodeCursor(cursor);
+    const scope = await resolveListScope(orgId, { year, eventId }, "admin");
+    if (scope?.kind === "event") {
+      const rows = await listEventTicketRows(orgId, scope.event.id, { limit: limit + 1, offset });
+      const page = paginate(rows, limit, offset);
+      const data = page.data.map((row) => ({
+        ...serializeEventTicket(row, scope.year),
+        participationStatus: row.participationStatus,
+        attendanceResponse: row.attendanceResponse,
         vehiclePassStatus: row.vehiclePassStatus,
         vehiclePassConfirmation: row.vehiclePassConfirmation,
-        member: row.profile ? { id: row.userId, name: row.profile.name, email: row.profile.email } : null,
-      })),
-      nextCursor: page.nextCursor,
-    },
-    200,
-  );
-});
+        member: { id: row.userId, name: row.name, email: row.email },
+      }));
+      return c.json({ data, nextCursor: page.nextCursor }, 200);
+    }
+    const rows = await listAdminTicketRows(orgId, { year: scope?.year, limit: limit + 1, offset });
+    const page = paginate(rows, limit, offset);
+    return c.json(
+      {
+        data: page.data.map((row) => ({
+          id: row.id,
+          orgId: row.orgId,
+          userId: row.userId,
+          year: row.year,
+          eventId: null,
+          participationStatus: null,
+          attendanceResponse: null,
+          ticketStatus: row.ticketStatus,
+          ticketConfirmationNumber: row.ticketConfirmationNumber,
+          ticketNotes: row.ticketNotes,
+          hasWillCallTicket: row.hasWillCallTicket,
+          vehiclePassStatus: row.vehiclePassStatus,
+          vehiclePassConfirmation: row.vehiclePassConfirmation,
+          member: row.profile ? { id: row.userId, name: row.profile.name, email: row.profile.email } : null,
+        })),
+        nextCursor: page.nextCursor,
+      },
+      200,
+    );
+  },
+  rejectInvalidScopeParams,
+);
 
 ticketsRouter.openapi(getRoute, async (c) => {
   const { orgId } = requireApiScope(c, "tickets:read");
@@ -261,11 +366,27 @@ ticketsRouter.openapi(upsertTicketRoute, async (c) => {
   const { orgId } = requireApiScope(c, "tickets:write");
   requireAdminMember(c);
   const { memberId, year } = c.req.valid("param");
+  const fields = c.req.valid("json");
+  const scope = await resolveRequestEventScope(orgId, { year });
+  if (scope.kind === "event") return c.json(await writeEventTicket(orgId, memberId, scope.event, year, fields), 200);
   try {
-    const row = await upsertMemberTicketFields(memberId, year, orgId, c.req.valid("json"));
+    const row = await upsertMemberTicketFields(memberId, year, orgId, fields);
     return c.json(serializeTicket(row), 200);
   } catch (error) {
     if (error instanceof InvalidMemberError) throw new NotFoundError("Member", memberId);
     throw error;
   }
 });
+
+ticketsRouter.openapi(
+  upsertEventTicketRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "tickets:write");
+    requireAdminMember(c);
+    const { memberId, eventId } = c.req.valid("param");
+    const scope = await resolveYearedEventScope(orgId, { eventId, year: c.req.valid("query").year });
+    if (scope.kind !== "event") throw new NotFoundError("Event", eventId);
+    return c.json(await writeEventTicket(orgId, memberId, scope.event, scope.year, c.req.valid("json")), 200);
+  },
+  rejectInvalidScopeParams,
+);

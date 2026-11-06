@@ -516,7 +516,8 @@
         "api-reference/tickets/get-tickets-admin",
         "api-reference/tickets/get-tickets-id",
         "api-reference/tickets/patch-tickets-id",
-        "api-reference/tickets/put-members-memberid-tickets-year"
+        "api-reference/tickets/put-members-memberid-tickets-year",
+        "api-reference/tickets/put-members-memberid-events-eventid-tickets"
       ]
     },
     {
@@ -525,7 +526,8 @@
         "api-reference/vehicle-passes/get-vehicle-passes",
         "api-reference/vehicle-passes/get-vehicle-passes-id",
         "api-reference/vehicle-passes/patch-vehicle-passes-id",
-        "api-reference/vehicle-passes/put-members-memberid-vehicle-passes-year"
+        "api-reference/vehicle-passes/put-members-memberid-vehicle-passes-year",
+        "api-reference/vehicle-passes/put-members-memberid-events-eventid-vehicle-passes"
       ]
     },
     { "group": "Vendors", "pages": ["api-reference/vendors/get-vendors", "api-reference/vendors/get-vendors-id"] },

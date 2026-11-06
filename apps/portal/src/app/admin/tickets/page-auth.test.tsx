@@ -2,46 +2,36 @@ import type { ReactNode } from "react";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockRequireAdminContext, mockGetActiveYear } = vi.hoisted(() => ({
+const { mockRequireAdminContext, mockGetScope, mockLoadRows, mockNotFound } = vi.hoisted(() => ({
   mockRequireAdminContext: vi.fn(),
-  mockGetActiveYear: vi.fn(),
+  mockGetScope: vi.fn(),
+  mockLoadRows: vi.fn(),
+  mockNotFound: vi.fn(() => {
+    throw new Error("NEXT_NOT_FOUND");
+  }),
 }));
+
+vi.mock("next/navigation", () => ({ notFound: mockNotFound }));
 
 vi.mock("@playa-os/portal-auth/context", () => ({
   requireAdminContext: mockRequireAdminContext,
 }));
 
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
-  getActiveYear: mockGetActiveYear,
+vi.mock("@/lib/request-event-scope", () => ({
+  getRequestEventScope: mockGetScope,
+  eventScopeToken: (scope: { kind: string; year: number; event?: { id: string } }) =>
+    scope.kind === "event" ? scope.event?.id : `annual:${scope.year}`,
 }));
 
-// upsertCampYear is only called inside the server action; gate-level tests
-// don't exercise it. Replace with a throwing proxy to surface accidental use.
-vi.mock("@playa-os/portal-data/queries/camp-years", () => ({
-  upsertCampYear: vi.fn(() => {
-    throw new Error("upsertCampYear should not run in gate tests");
+vi.mock("./ticket-rows", () => ({ loadTicketRows: mockLoadRows }));
+
+// The action is only bound into the select; gate tests never call it.
+vi.mock("./actions", () => ({ updateTicketStatus: vi.fn() }));
+
+vi.mock("@/components/event-required-notice", () => ({
+  EventRequiredNotice: (props: { year: number; candidates: unknown[] }) => ({
+    props: { children: `EventRequiredNotice ${props.year} ${props.candidates.length}` },
   }),
-}));
-
-vi.mock("@playa-os/portal-infra/cache", () => ({
-  invalidate: { adminTickets: vi.fn() },
-}));
-
-vi.mock("@playa-os/portal-infra/errors/logger", () => ({
-  logError: vi.fn(),
-}));
-
-// db is touched only past the active-year gate; throw on any read so
-// gate-short-circuit tests catch accidental fall-through.
-vi.mock("@playa-os/db/client", () => ({
-  dbAdmin: new Proxy(
-    {},
-    {
-      get() {
-        throw new Error("db should not be touched in gate-only tests");
-      },
-    },
-  ),
 }));
 
 vi.mock("@playaos/ui-kit", () => ({
@@ -51,8 +41,9 @@ vi.mock("@playaos/ui-kit", () => ({
   StatCard: () => null,
 }));
 
+// Keep the bound props visible in the rendered tree so tests can read the scope token.
 vi.mock("./ticket-status-select", () => ({
-  TicketStatusSelect: () => null,
+  TicketStatusSelect: (props: Record<string, unknown>) => ({ props: { ...props, children: null } }),
 }));
 
 const { default: AdminTicketsPage, TicketsContent } = await import("./page");
@@ -69,35 +60,123 @@ function collectText(node: unknown): string {
   return "";
 }
 
-describe("admin tickets page gates", () => {
+/** Render a tree, expanding function components (server components are plain async functions here). */
+async function render(node: unknown): Promise<unknown> {
+  if (node == null || typeof node !== "object") return node;
+  if (Array.isArray(node)) return Promise.all(node.map(render));
+  const el = node as { type?: unknown; props?: Record<string, unknown> };
+  if (typeof el.type === "function") return render(await (el.type as (p: unknown) => unknown)(el.props ?? {}));
+  if (!el.props) return node;
+  return { ...el, props: { ...el.props, children: await render(el.props.children) } };
+}
+
+/** Collect every props object in a rendered tree whose `scope` is set (the bound select). */
+function boundScopes(node: unknown): unknown[] {
+  if (node == null || typeof node !== "object") return [];
+  if (Array.isArray(node)) return node.flatMap(boundScopes);
+  const el = node as { props?: Record<string, unknown> };
+  const own = el.props && "scope" in el.props && "userId" in el.props ? [el.props.scope] : [];
+  return [...own, ...boundScopes(el.props?.children)];
+}
+
+/** `key`s of the editor elements in the raw (unrendered) tree, where React reads them. */
+function editorKeys(node: unknown, editor: unknown): unknown[] {
+  if (node == null || typeof node !== "object") return [];
+  if (Array.isArray(node)) return node.flatMap((child) => editorKeys(child, editor));
+  const el = node as { type?: unknown; key?: unknown; props?: { children?: unknown } };
+  return [...(el.type === editor ? [el.key] : []), ...editorKeys(el.props?.children, editor)];
+}
+
+const actor = { orgId: "org-1", profileId: "admin-1", role: "admin" };
+const eventA = { id: "event-a", name: "First 2030", slug: "first-2030", startDate: "2030-06-01", endDate: null };
+const member = (overrides: Record<string, unknown> = {}) => ({
+  id: "member-1",
+  name: "Ada",
+  email: "ada@example.com",
+  ticket_status: "need_ticket",
+  ticket_confirmation_number: null,
+  ...overrides,
+});
+
+describe("admin tickets page scope (ADR-132)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockRequireAdminContext.mockResolvedValue({ orgId: "org-1" });
-    mockGetActiveYear.mockResolvedValue({ year: 2026 });
+    mockRequireAdminContext.mockResolvedValue({ ...actor, email: "admin@example.com" });
   });
 
-  it("gates entry with requireAdminContext (§V.V2)", async () => {
-    // No active year so we don't trip the throwing db proxy.
-    mockGetActiveYear.mockResolvedValueOnce(null);
-    await AdminTicketsPage({ searchParams: Promise.resolve({}) });
+  it("gates entry with requireAdminContext and passes the actor into the content", async () => {
+    const tree = (await AdminTicketsPage({ searchParams: Promise.resolve({}) })) as {
+      props: { children: { props: { actor: unknown } } };
+    };
     expect(mockRequireAdminContext).toHaveBeenCalledTimes(1);
+    expect(tree.props.children.props.actor).toEqual(actor);
   });
 
-  // The active-year gate + data load moved into <TicketsContent> (rendered
-  // inside the page's Suspense boundary); the page only resolves searchParams
-  // and gates, so the year/empty-state assertions target the content component.
-  it("calls requireAdminContext BEFORE getActiveYear (ordering)", async () => {
-    mockGetActiveYear.mockResolvedValueOnce(null);
-    await AdminTicketsPage({ searchParams: Promise.resolve({}) });
-    await TicketsContent({ orgId: "org-1", searchParams: {} });
-    const ctxOrder = mockRequireAdminContext.mock.invocationCallOrder[0];
-    const yearOrder = mockGetActiveYear.mock.invocationCallOrder[0];
-    expect(ctxOrder).toBeLessThan(yearOrder);
+  it("renders EventRequiredNotice for an ambiguous year without loading any rows", async () => {
+    mockGetScope.mockResolvedValue({
+      kind: "event_required",
+      year: 2030,
+      candidates: [eventA, { ...eventA, id: "b" }],
+    });
+    const tree = await render(await TicketsContent({ actor, searchParams: {} }));
+    expect(collectText(tree)).toContain("EventRequiredNotice 2030 2");
+    expect(mockGetScope).toHaveBeenCalledWith(actor, "manage");
+    expect(mockLoadRows).not.toHaveBeenCalled();
   });
 
-  it("renders explicit no-active-year empty state when getActiveYear returns null (V3)", async () => {
-    mockGetActiveYear.mockResolvedValueOnce(null);
-    const tree = await TicketsContent({ orgId: "org-1", searchParams: {} });
+  it("renders the no-active-year empty state when no year is configured", async () => {
+    mockGetScope.mockResolvedValue({ kind: "year_required", reason: "no_active_year" });
+    const tree = await render(await TicketsContent({ actor, searchParams: {} }));
     expect(collectText(tree)).toContain("No active camp year");
+    expect(mockLoadRows).not.toHaveBeenCalled();
+  });
+
+  it("404s an explicit event the admin cannot use", async () => {
+    mockGetScope.mockResolvedValue({ kind: "event_not_found" });
+    await expect(render(await TicketsContent({ actor, searchParams: {} }))).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("loads the selected event's rows, binds its token and labels the gap as confirmed attendees", async () => {
+    const scope = { kind: "event", event: eventA, year: 2030 };
+    mockGetScope.mockResolvedValue(scope);
+    mockLoadRows.mockResolvedValue({
+      members: [member({ participation: { status: "pending", attendance: "undecided" } })],
+      gapCount: 0,
+    });
+    const tree = await render(await TicketsContent({ actor, searchParams: { status: "need_ticket" } }));
+    expect(mockLoadRows).toHaveBeenCalledWith("org-1", scope, { status: "need_ticket" });
+    expect(boundScopes(tree)).toEqual(["event-a"]);
+    const text = collectText(tree);
+    expect(text).toContain("pending");
+    expect(text).toContain("undecided");
+    expect(text).not.toContain("without tickets");
+
+    mockLoadRows.mockResolvedValue({ members: [member()], gapCount: 2 });
+    expect(collectText(await render(await TicketsContent({ actor, searchParams: {} })))).toContain(
+      "2 confirmed attendees without tickets",
+    );
+  });
+
+  it("keeps an org with no event on its annual rows for the rendered year", async () => {
+    const scope = { kind: "annual", year: 2026 };
+    mockGetScope.mockResolvedValue(scope);
+    mockLoadRows.mockResolvedValue({ members: [member()], gapCount: 1 });
+    const tree = await render(await TicketsContent({ actor, searchParams: {} }));
+    expect(mockLoadRows).toHaveBeenCalledWith("org-1", scope, {});
+    expect(boundScopes(tree)).toEqual(["annual:2026"]);
+    expect(collectText(tree)).toContain("still need tickets");
+    expect(collectText(tree)).not.toContain("Participation");
+  });
+
+  it("keys the editor by the scope token, so switching events remounts it", async () => {
+    const { TicketStatusSelect } = await import("./ticket-status-select");
+    mockLoadRows.mockResolvedValue({ members: [member()], gapCount: 0 });
+    mockGetScope.mockResolvedValue({ kind: "event", event: eventA, year: 2030 });
+    const first = editorKeys(await TicketsContent({ actor, searchParams: {} }), TicketStatusSelect);
+    mockGetScope.mockResolvedValue({ kind: "event", event: { ...eventA, id: "event-b" }, year: 2030 });
+    const second = editorKeys(await TicketsContent({ actor, searchParams: {} }), TicketStatusSelect);
+    // A new key makes React drop the old editor's state instead of carrying it to event B.
+    expect(first).toEqual(["event-a"]);
+    expect(second).toEqual(["event-b"]);
   });
 });
