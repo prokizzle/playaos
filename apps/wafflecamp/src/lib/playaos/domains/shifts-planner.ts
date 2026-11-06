@@ -1,13 +1,19 @@
-import type { AdminShift, PlayaOSClient, ShiftPlannerData } from "@playaos/api-client";
+import type { AdminShift, EventScopeParams, PlayaOSClient, ShiftPlannerData } from "@playaos/api-client";
 
 import { getMemberShiftQuotaStatus, validateShiftAssignment } from "@/app/(portal)/admin/shifts/utils";
 
-async function snapshot(client: PlayaOSClient, year?: number) {
-  const data = await client.shifts.planner(year === undefined ? undefined : { year });
+import { yearOfDate, yearScope } from "./shift-event-scope";
+
+/** The scope the planner resolved, so the shift list reads the same event (or annual year) as the roster. */
+const resolvedScope = (data: ShiftPlannerData): EventScopeParams =>
+  data.eventId ? { eventId: data.eventId, year: data.year } : { year: data.year };
+
+async function snapshot(client: PlayaOSClient, scope: EventScopeParams) {
+  const data = await client.shifts.planner(scope);
   const shifts: AdminShift[] = [];
   let cursor: string | undefined;
   do {
-    const page = await client.shifts.adminList({ year: data.year, limit: 100, cursor });
+    const page = await client.shifts.adminList({ ...resolvedScope(data), limit: 100, cursor });
     shifts.push(...page.data);
     cursor = page.nextCursor ?? undefined;
   } while (cursor);
@@ -23,14 +29,19 @@ const memberRow = (member: ShiftPlannerData["members"][number]) => ({
   departure_date: member.departureDate,
 });
 
+/** The date's year, or no scope so the API resolves its configured camp year; the API picks the event (ADR-132). */
+function plannerForDate(client: PlayaOSClient, date: string) {
+  return client.shifts.planner(yearScope(yearOfDate(date)));
+}
+
 export function buildShiftPlannerReads(getClient: () => PlayaOSClient) {
   return {
     async getAvailableMembersForShift(date: string) {
-      const data = await getClient().shifts.planner({ year: Number(date.slice(0, 4)) });
+      const data = await plannerForDate(getClient(), date);
       return { members: data.members.map(memberRow).filter((member) => validateShiftAssignment(date, member).valid) };
     },
     async getAvailableSheltersForShift(date: string) {
-      const data = await getClient().shifts.planner({ year: Number(date.slice(0, 4)) });
+      const data = await plannerForDate(getClient(), date);
       return {
         shelters: data.shelters
           .map((shelter) => {
@@ -57,8 +68,8 @@ export function buildShiftPlannerReads(getClient: () => PlayaOSClient) {
           .filter((shelter) => shelter.members.length > 0),
       };
     },
-    async getUnassignedMembers() {
-      const data = await snapshot(getClient());
+    async getUnassignedMembers(year?: number) {
+      const data = await snapshot(getClient(), yearScope(year));
       const assigned = new Set(
         data.shifts.flatMap((shift) =>
           shift.shiftSignups.filter((signup) => signup.status === "confirmed").map((signup) => signup.userId),
@@ -71,12 +82,15 @@ export function buildShiftPlannerReads(getClient: () => PlayaOSClient) {
       let target: AdminShift | undefined;
       let cursor: string | undefined;
       do {
+        // Unscoped on purpose: with neither year nor eventId the list is org-wide (ADR-132 exception),
+        // which is what a lookup by id needs.
         const page = await client.shifts.adminList({ limit: 100, cursor });
         target = page.data.find((shift) => shift.id === shiftId);
         cursor = page.nextCursor ?? undefined;
       } while (!target && cursor);
       if (!target) return { signedUpUserIds: [], shelterMates: [] };
-      const data = await snapshot(client, Number(target.shiftDate.slice(0, 4)));
+      const year = yearOfDate(target.shiftDate) ?? target.year;
+      const data = await snapshot(client, target.eventId ? { eventId: target.eventId, year } : { year });
       const assigned =
         data.shifts
           .find((shift) => shift.id === shiftId)
@@ -102,8 +116,8 @@ export function buildShiftPlannerReads(getClient: () => PlayaOSClient) {
           ),
       };
     },
-    async fetchRosterWithQuotas() {
-      const data = await snapshot(getClient());
+    async fetchRosterWithQuotas(year?: number) {
+      const data = await snapshot(getClient(), yearScope(year));
       const groups = new Map<
         string | null,
         {

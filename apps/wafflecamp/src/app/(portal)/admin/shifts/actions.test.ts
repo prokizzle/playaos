@@ -166,7 +166,7 @@ describe("createShift", () => {
       end_time: "12:00",
       max_slots: 6,
       notes: "Breakfast service",
-      year: new Date().getFullYear(),
+      year: 2025,
     });
   });
 
@@ -187,7 +187,7 @@ describe("createShift", () => {
     if (!result.success) expect(result.error).toContain("Invalid shift_type_id");
   });
 
-  it("includes current year in shift data", async () => {
+  it("takes the shift's year from its date, not the clock", async () => {
     const formData = new FormData();
     formData.set("shift_type_id", "type-123");
     formData.set("shift_date", "2025-08-25");
@@ -200,7 +200,7 @@ describe("createShift", () => {
 
     expect(mockInsert).toHaveBeenCalledWith(
       expect.objectContaining({
-        year: new Date().getFullYear(),
+        year: 2025,
       }),
     );
   });
@@ -225,7 +225,7 @@ describe("bulkCreateShifts", () => {
         start_time: "09:00",
         end_time: "12:00",
         max_slots: 6,
-        year: new Date().getFullYear(),
+        year: 2025,
       },
       {
         shift_type_id: "type-123",
@@ -233,7 +233,7 @@ describe("bulkCreateShifts", () => {
         start_time: "09:00",
         end_time: "12:00",
         max_slots: 6,
-        year: new Date().getFullYear(),
+        year: 2025,
       },
       {
         shift_type_id: "type-123",
@@ -241,7 +241,7 @@ describe("bulkCreateShifts", () => {
         start_time: "09:00",
         end_time: "12:00",
         max_slots: 6,
-        year: new Date().getFullYear(),
+        year: 2025,
       },
     ]);
   });
@@ -253,6 +253,14 @@ describe("bulkCreateShifts", () => {
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("Bulk insert failed");
+  });
+
+  it("gives each date its own year when dates cross a year boundary", async () => {
+    await bulkCreateShifts("type-123", ["2025-12-31", "2026-01-01"], "09:00", "12:00", 6);
+    expect(mockInsert).toHaveBeenCalledWith([
+      expect.objectContaining({ shift_date: "2025-12-31", year: 2025 }),
+      expect.objectContaining({ shift_date: "2026-01-01", year: 2026 }),
+    ]);
   });
 
   it("handles empty dates array", async () => {
@@ -1039,10 +1047,49 @@ describe("publishShiftAssignments", () => {
 
     const { publishShiftAssignments } = await import("./actions");
 
-    const result = await publishShiftAssignments();
+    const result = await publishShiftAssignments(2025);
 
     expect(result.success).toBe(true);
     if (result.success) expect(result.data.notificationsSent).toBeGreaterThanOrEqual(0);
+  });
+
+  it("reads and publishes the bound year's shifts, not the clock year", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-06-01T12:00:00Z"));
+    try {
+      const selectEq = vi.fn().mockResolvedValue({
+        data: [
+          {
+            id: "shift-1",
+            shift_date: "2027-08-25",
+            start_time: "09:00",
+            end_time: "12:00",
+            shift_type: { name: "Waffle Service" },
+            shift_signups: [
+              { user_id: "user-1", status: "confirmed", profile: { name: "Alice", email: "alice@test.com" } },
+            ],
+          },
+        ],
+        error: null,
+      });
+      const updateEq = vi.fn().mockResolvedValue({ error: null });
+      const { createClient } = await import("@/lib/supabase/server");
+      (createClient as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+        from: vi.fn(() => ({ select: vi.fn(() => ({ eq: selectEq })), update: vi.fn(() => ({ eq: updateEq })) })),
+      });
+      vi.doMock("@/lib/email/client", () => ({
+        sendBulkEmails: vi.fn().mockResolvedValue({ succeeded: 1, failed: 0, total: 1 }),
+      }));
+
+      const { publishShiftAssignments } = await import("./actions");
+      const result = await publishShiftAssignments(2027);
+
+      expect(result.success).toBe(true);
+      expect(selectEq).toHaveBeenCalledWith("year", 2027);
+      expect(updateEq).toHaveBeenCalledWith("year", 2027);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("returns error when no confirmed signups exist", async () => {
@@ -1062,7 +1109,7 @@ describe("publishShiftAssignments", () => {
 
     const { publishShiftAssignments } = await import("./actions");
 
-    const result = await publishShiftAssignments();
+    const result = await publishShiftAssignments(2025);
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("No confirmed shift assignments to notify");
@@ -1080,7 +1127,7 @@ describe("publishShiftAssignments", () => {
 
     const { publishShiftAssignments } = await import("./actions");
 
-    const result = await publishShiftAssignments();
+    const result = await publishShiftAssignments(2025);
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("Database error");
@@ -1487,7 +1534,7 @@ describe("publishShiftAssignments - no confirmed signups after filtering", () =>
     });
 
     const { publishShiftAssignments } = await import("./actions");
-    const result = await publishShiftAssignments();
+    const result = await publishShiftAssignments(2025);
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("No confirmed shift assignments to notify");
@@ -1549,7 +1596,7 @@ describe("publishShiftAssignments - no confirmed signups after filtering", () =>
     }));
 
     const { publishShiftAssignments } = await import("./actions");
-    const result = await publishShiftAssignments();
+    const result = await publishShiftAssignments(2025);
 
     expect(result.success).toBe(true);
     // Should have exactly 1 member (Alice) with 2 shifts grouped together
@@ -1583,7 +1630,7 @@ describe("publishShiftAssignments - no confirmed signups after filtering", () =>
     });
 
     const { publishShiftAssignments } = await import("./actions");
-    const result = await publishShiftAssignments();
+    const result = await publishShiftAssignments(2025);
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("No confirmed shift assignments to notify");
@@ -1596,7 +1643,7 @@ describe("fetchRosterWithQuotas", () => {
   });
 
   it("returns roster grouped by shelter", async () => {
-    const year = new Date().getFullYear();
+    const year = 2025;
     const mockProfilesSelect = vi.fn().mockResolvedValue({
       data: [
         {
@@ -1654,7 +1701,7 @@ describe("fetchRosterWithQuotas", () => {
     });
 
     const { fetchRosterWithQuotas } = await import("./actions");
-    const result = await fetchRosterWithQuotas();
+    const result = await fetchRosterWithQuotas(2025);
 
     expect(result.error).toBeUndefined();
     expect(result.roster).toBeDefined();
@@ -1687,7 +1734,7 @@ describe("fetchRosterWithQuotas", () => {
     });
 
     const { fetchRosterWithQuotas } = await import("./actions");
-    const result = await fetchRosterWithQuotas();
+    const result = await fetchRosterWithQuotas(2025);
 
     expect(result).toEqual({ error: "Database error" });
   });
@@ -1720,7 +1767,7 @@ describe("fetchRosterWithQuotas", () => {
     });
 
     const { fetchRosterWithQuotas } = await import("./actions");
-    const result = await fetchRosterWithQuotas();
+    const result = await fetchRosterWithQuotas(2025);
 
     expect(result.error).toBeUndefined();
     expect(result.roster).toBeDefined();
@@ -1789,7 +1836,7 @@ describe("fetchRosterWithQuotas", () => {
     });
 
     const { fetchRosterWithQuotas } = await import("./actions");
-    const result = await fetchRosterWithQuotas();
+    const result = await fetchRosterWithQuotas(2025);
 
     expect(result.error).toBeUndefined();
     expect(result.roster).toHaveLength(3);
@@ -1812,14 +1859,51 @@ describe("fetchRosterWithQuotas", () => {
     });
 
     const { fetchRosterWithQuotas } = await import("./actions");
-    const result = await fetchRosterWithQuotas();
+    const result = await fetchRosterWithQuotas(2025);
 
     expect(result.error).toBeUndefined();
     expect(result.roster).toEqual([]);
   });
 
-  it("filters shift signups by current year and confirmed status for quota", async () => {
-    const year = new Date().getFullYear();
+  it("counts quota for the bound year, not the clock year", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-06-01T12:00:00Z"));
+    try {
+      const mockProfilesSelect = vi.fn().mockResolvedValue({
+        data: [
+          {
+            id: "user-1",
+            name: "Next Year",
+            arrival_date: null,
+            departure_date: null,
+            shelter_assignment: [],
+            shift_signups: [
+              { status: "confirmed", shift: { year: 2027, shift_type: { name: "Waffle Service" } } },
+              { status: "confirmed", shift: { year: 2026, shift_type: { name: "Dinner Prep" } } },
+            ],
+          },
+        ],
+        error: null,
+      });
+      const eqSpy = vi.fn(() => ({ in: vi.fn(() => mockProfilesSelect()) }));
+      const { createClient } = await import("@/lib/supabase/server");
+      (createClient as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+        from: vi.fn(() => ({ select: vi.fn(() => ({ eq: eqSpy })) })),
+      });
+
+      const { fetchRosterWithQuotas } = await import("./actions");
+      const result = await fetchRosterWithQuotas(2027);
+
+      const member = result.roster?.[0].members[0];
+      expect(member?.quota.waffleCount).toBe(1);
+      expect(member?.quota.dinnerCount).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("filters shift signups by the bound year and confirmed status for quota", async () => {
+    const year = 2025;
     const mockProfilesSelect = vi.fn().mockResolvedValue({
       data: [
         {
@@ -1859,7 +1943,7 @@ describe("fetchRosterWithQuotas", () => {
     });
 
     const { fetchRosterWithQuotas } = await import("./actions");
-    const result = await fetchRosterWithQuotas();
+    const result = await fetchRosterWithQuotas(2025);
 
     expect(result.error).toBeUndefined();
     const member = result.roster?.[0].members[0];
@@ -1905,7 +1989,7 @@ describe("fetchRosterWithQuotas", () => {
     });
 
     const { fetchRosterWithQuotas } = await import("./actions");
-    const result = await fetchRosterWithQuotas();
+    const result = await fetchRosterWithQuotas(2025);
 
     expect(result.error).toBeUndefined();
     expect(result.roster).toHaveLength(1);
@@ -1962,7 +2046,7 @@ describe("fetchRosterWithQuotas", () => {
     });
 
     const { fetchRosterWithQuotas } = await import("./actions");
-    const result = await fetchRosterWithQuotas();
+    const result = await fetchRosterWithQuotas(2025);
 
     expect(result.error).toBeUndefined();
     expect(result.roster).toHaveLength(2);
@@ -2021,7 +2105,7 @@ describe("fetchRosterWithQuotas", () => {
     });
 
     const { fetchRosterWithQuotas } = await import("./actions");
-    const result = await fetchRosterWithQuotas();
+    const result = await fetchRosterWithQuotas(2025);
 
     expect(result.error).toBeUndefined();
     const members = result.roster?.[0].members;
@@ -3431,7 +3515,7 @@ describe("publishShiftAssignments — null shift_type, start_time, end_time, pro
     });
 
     const { publishShiftAssignments } = await import("./actions");
-    const result = await publishShiftAssignments();
+    const result = await publishShiftAssignments(2025);
 
     // dispatchAdminNotification globally mocked → returns { succeeded: 0, failed: 0, total: 0 }
     expect(result.success).toBe(true);
@@ -3487,7 +3571,7 @@ describe("publishShiftAssignments — bulkResult null (branch 93)", () => {
     });
 
     const { publishShiftAssignments } = await import("./actions");
-    const result = await publishShiftAssignments();
+    const result = await publishShiftAssignments(2025);
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("Shift publish notification dispatch returned no result");
@@ -3514,7 +3598,7 @@ describe("fetchRosterWithQuotas — null members data (branches 95, 98)", () => 
     });
 
     const { fetchRosterWithQuotas } = await import("./actions");
-    const result = await fetchRosterWithQuotas();
+    const result = await fetchRosterWithQuotas(2025);
 
     // null members → (members || []) fires → memberIds = [] → campYears skipped → roster = []
     expect(result.error).toBeUndefined();
@@ -3568,7 +3652,7 @@ describe("fetchRosterWithQuotas — null campYears (branch 97)", () => {
     });
 
     const { fetchRosterWithQuotas } = await import("./actions");
-    const result = await fetchRosterWithQuotas();
+    const result = await fetchRosterWithQuotas(2025);
 
     expect(result.error).toBeUndefined();
     // campYears null → (null || []) → campYearMap empty → Alice has null travel dates
@@ -3610,7 +3694,7 @@ describe("fetchRosterWithQuotas — null shift_signups and null member.name (bra
     });
 
     const { fetchRosterWithQuotas } = await import("./actions");
-    const result = await fetchRosterWithQuotas();
+    const result = await fetchRosterWithQuotas(2025);
 
     expect(result.error).toBeUndefined();
     const member = result.roster?.[0].members[0];
@@ -3655,7 +3739,7 @@ describe("fetchRosterWithQuotas — null shift_signups and null member.name (bra
     });
 
     const { fetchRosterWithQuotas } = await import("./actions");
-    const result = await fetchRosterWithQuotas();
+    const result = await fetchRosterWithQuotas(2025);
 
     expect(result.error).toBeUndefined();
     const member = result.roster?.[0].members[0];
@@ -3705,7 +3789,7 @@ describe("fetchRosterWithQuotas — sort comparator null paths (branches 110, 11
     });
 
     const { fetchRosterWithQuotas } = await import("./actions");
-    const result = await fetchRosterWithQuotas();
+    const result = await fetchRosterWithQuotas(2025);
 
     expect(result.error).toBeUndefined();
     // Named shelter "Alpha" first, null shelter last (branch 110 side 0 fires for the null entry)
@@ -3751,7 +3835,7 @@ describe("fetchRosterWithQuotas — sort comparator null paths (branches 110, 11
     });
 
     const { fetchRosterWithQuotas } = await import("./actions");
-    const result = await fetchRosterWithQuotas();
+    const result = await fetchRosterWithQuotas(2025);
 
     expect(result.error).toBeUndefined();
     // Two shelters both with null names — sort uses "" || "" (branches 112, 113 side 1 taken)

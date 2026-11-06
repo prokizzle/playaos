@@ -18,7 +18,8 @@ export interface MemberShiftScheduleCopy {
   unknownStatus: string;
 }
 export interface MemberShiftScheduleProps {
-  data: MemberShiftView;
+  /** The schedule only; the resolved scope (`year`, `eventId`) is not rendered, so hosts need not supply it. */
+  data: Pick<MemberShiftView, "arrivalDate" | "departureDate" | "shifts">;
   /** Camp-local date supplied by the host, separate from the camp's active year. */
   today: string;
   copy?: Partial<MemberShiftScheduleCopy>;

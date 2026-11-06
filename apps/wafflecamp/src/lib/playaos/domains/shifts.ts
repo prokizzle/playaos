@@ -10,10 +10,12 @@ import type {
   ShiftAdminWorkflowResult,
 } from "@playaos/api-client";
 
+import { ActionError } from "@/lib/errors/errors";
 import { createClient } from "@/lib/supabase/server";
 
 import { type PlayaosBackend, resolveBackend } from "../flag";
 import type { ImportantDate, ImportantDatesDomain } from "./important-dates";
+import { scopeShiftOperation } from "./shift-event-scope";
 import { buildShiftPlannerReads } from "./shifts-planner";
 
 export interface AdminShiftRow {
@@ -51,16 +53,21 @@ export interface AdminShiftsPageData {
   memberTagsMap: Record<string, { name: string; color: string }[]>;
 }
 
+/** The member's schedule. The legacy backend has no resolved event, so the scope fields are not part of it. */
+export type MemberSchedule = Pick<MemberShiftView, "arrivalDate" | "departureDate" | "shifts">;
+
 export interface ShiftsDomain {
-  getMemberSchedule(): Promise<MemberShiftView>;
+  getMemberSchedule(): Promise<MemberSchedule>;
   mobile: PlayaOSClient["shifts"]["mobile"];
   memberAction: PlayaOSClient["shifts"]["memberAction"];
   getMemberView: typeof import("./shifts-legacy-member").getLegacyMemberShiftView;
   getAvailableMembersForShift: typeof import("./shifts-legacy-planner").getAvailableMembersForShift;
   getAvailableSheltersForShift: typeof import("./shifts-legacy-planner").getAvailableSheltersForShift;
-  getUnassignedMembers: typeof import("./shifts-legacy-planner").getUnassignedMembers;
+  /** `year` is the admin page's year. Without it the API resolves its configured camp year (ADR-132). */
+  getUnassignedMembers(year?: number): ReturnType<typeof import("./shifts-legacy-planner").getUnassignedMembers>;
   getShelterMatesForShift: typeof import("./shifts-legacy-planner").getShelterMatesForShift;
-  fetchRosterWithQuotas: typeof import("./shifts-legacy-planner").fetchRosterWithQuotas;
+  /** `year` is the admin page's year. Without it the API resolves its configured camp year (ADR-132). */
+  fetchRosterWithQuotas(year?: number): ReturnType<typeof import("./shifts-legacy-planner").fetchRosterWithQuotas>;
 
   adminWorkflow(input: ShiftAdminWorkflow): Promise<ShiftAdminWorkflowResult>;
   adminOperation(input: ShiftAdminOperation): Promise<ShiftAdminOperationResult>;
@@ -120,14 +127,33 @@ function eventRange(dates: ImportantDate[]) {
   return { eventStartDate: events[0]?.date ?? null, eventEndDate: events.at(-1)?.date ?? null };
 }
 
+/** No year is known for a member, so no scope is sent and the API resolves its configured camp year (ADR-132). */
+function scopedMemberView(client: PlayaOSClient): Promise<MemberShiftView> {
+  return client.shifts.memberView();
+}
+
+/** The year alone: the API resolves which event (or the annual path) it means (ADR-132). */
+async function adminShiftRows(client: PlayaOSClient, year: number): Promise<AdminShift[]> {
+  const rows: AdminShift[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const result = await client.shifts.adminList({ year, limit: PAGE_LIMIT, cursor });
+    rows.push(...result.data);
+    if (!result.nextCursor) break;
+    cursor = result.nextCursor;
+  }
+  return rows;
+}
+
 function playaosShifts(getClient: () => PlayaOSClient, importantDates: ImportantDatesDomain): ShiftsDomain {
   return {
     ...buildShiftPlannerReads(getClient),
-    getMemberSchedule: () => getClient().shifts.memberView(),
+    getMemberSchedule: () => scopedMemberView(getClient()),
+    // A caller's scope passes through; without one the API resolves its configured camp year (ADR-132).
     mobile: (params, opts) => getClient().shifts.mobile(params, opts),
     memberAction: (input, opts) => getClient().shifts.memberAction(input, opts),
     async getMemberView() {
-      const data = await getClient().shifts.memberView();
+      const data = await scopedMemberView(getClient());
       return {
         ...data,
         shifts: data.shifts.map((row) => ({
@@ -142,26 +168,16 @@ function playaosShifts(getClient: () => PlayaOSClient, importantDates: Important
         })),
       };
     },
-    adminOperation: (input) => getClient().shifts.adminOperation(input),
+    adminOperation: (input) => getClient().shifts.adminOperation(scopeShiftOperation(input)),
+    // publish carries the page's year (or nothing); the API resolves the event (ADR-132).
     adminWorkflow: (input) => getClient().shifts.adminWorkflow(input),
     async getAdminPageData(year) {
       const client = getClient();
-      const rowsPromise = (async () => {
-        const rows: AdminShift[] = [];
-        let cursor: string | undefined;
-        for (let page = 0; page < MAX_PAGES; page++) {
-          const result = await client.shifts.adminList({ year, limit: PAGE_LIMIT, cursor });
-          rows.push(...result.data);
-          if (!result.nextCursor) break;
-          cursor = result.nextCursor;
-        }
-        return rows;
-      })();
       const [types, dates, assignments, rows] = await Promise.all([
         client.shifts.adminTypes(),
         importantDates.list({ year }),
         client.tags.assignments(),
-        rowsPromise,
+        adminShiftRows(client, year),
       ]);
       return {
         ...eventRange(dates),
@@ -180,6 +196,17 @@ interface LegacyShiftSignup {
   role: string | null;
   force_assigned: boolean | null;
   profile: { name: string | null; dietary_restrictions: string[] | null } | null;
+}
+
+/**
+ * The year a legacy planner read uses: the caller's bound year, else the configured camp year.
+ * Never the clock (ADR-132); with neither, the read fails rather than guess.
+ */
+async function legacyBoundYear(importantDates: ImportantDatesDomain, year: number | undefined): Promise<number> {
+  if (year !== undefined) return year;
+  const configured = await importantDates.getConfiguredActiveYear();
+  if (configured === null) throw new ActionError("No active camp year is configured", "VALIDATION");
+  return configured;
 }
 
 function legacyShifts(importantDates: ImportantDatesDomain): ShiftsDomain {
@@ -219,17 +246,17 @@ function legacyShifts(importantDates: ImportantDatesDomain): ShiftsDomain {
       const legacy = await import("./shifts-legacy-planner");
       return legacy.getAvailableSheltersForShift(shiftDate);
     },
-    async getUnassignedMembers() {
+    async getUnassignedMembers(year?: number) {
       const legacy = await import("./shifts-legacy-planner");
-      return legacy.getUnassignedMembers();
+      return legacy.getUnassignedMembers(await legacyBoundYear(importantDates, year));
     },
     async getShelterMatesForShift(shiftId: string) {
       const legacy = await import("./shifts-legacy-planner");
       return legacy.getShelterMatesForShift(shiftId);
     },
-    async fetchRosterWithQuotas() {
+    async fetchRosterWithQuotas(year?: number) {
       const legacy = await import("./shifts-legacy-planner");
-      return legacy.fetchRosterWithQuotas();
+      return legacy.fetchRosterWithQuotas(await legacyBoundYear(importantDates, year));
     },
     async adminWorkflow(input) {
       const { runLegacyShiftWorkflow } = await import("./shifts-legacy-operation");

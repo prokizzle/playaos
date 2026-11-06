@@ -80,3 +80,16 @@ export async function getOperationalCampYear(supabase: SupabaseClient): Promise<
 
   return data[0].year;
 }
+
+/**
+ * The camp's configured year from stored `camp_years` rows only (ADR-132: never the clock).
+ * Preference order matches `getOperationalCampYear` (latest planning/active, else latest known),
+ * but returns null when no year is stored and throws when the query fails.
+ */
+export async function getConfiguredCampYear(supabase: SupabaseClient): Promise<number | null> {
+  const { data, error } = await supabase.from("camp_years").select("year, status").order("year", { ascending: false });
+  if (error) throw error;
+  if (!data || data.length === 0) return null;
+  const operational = data.find((row) => row.status === "planning" || row.status === "active");
+  return (operational ?? data[0]).year;
+}

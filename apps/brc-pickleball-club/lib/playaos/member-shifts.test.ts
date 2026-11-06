@@ -13,6 +13,7 @@ function shift(signups: ShiftSignup[], maxSlots: number | null = 2): Shift {
     orgId: "org",
     shiftDate: "2027-08-20",
     year: 2027,
+    eventId: null,
     startTime: "09:00",
     endTime: "11:00",
     maxSlots,

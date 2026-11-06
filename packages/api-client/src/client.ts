@@ -981,16 +981,24 @@ export class PlayaOSClient {
       opts?: { signal?: AbortSignal },
     ): Promise<{ success: true }> =>
       post(buildUrl(this.baseUrl, "/members/shifts/actions"), this.auth, payload, opts?.signal),
+    /** Without a scope, the configured active camp year (ADR-132). */
     mobile: (
-      params: { type: "available" | "my-shifts"; date: string },
+      params: { type: "available" | "my-shifts"; date: string } & EventScopeParams,
       opts?: { signal?: AbortSignal },
     ): Promise<MobileShifts> =>
       request(buildUrl(this.baseUrl, "/members/shifts/mobile", params), this.auth, opts?.signal),
-    memberView: (opts?: { signal?: AbortSignal }): Promise<MemberShiftView> =>
-      request(buildUrl(this.baseUrl, "/members/shifts/view"), this.auth, opts?.signal),
+    /** Without a scope, the configured active camp year (ADR-132). */
+    memberView: (
+      params?: EventScopeParams & LegacySignalOption,
+      opts?: { signal?: AbortSignal },
+    ): Promise<MemberShiftView> => {
+      const { signal, ...scope } = params ?? {};
+      return request(buildUrl(this.baseUrl, "/members/shifts/view", scope), this.auth, opts?.signal ?? signal);
+    },
     adminWorkflow: (payload: ShiftAdminWorkflow, opts?: { signal?: AbortSignal }): Promise<ShiftAdminWorkflowResult> =>
       post(buildUrl(this.baseUrl, "/admin/shifts/workflow"), this.auth, payload, opts?.signal),
-    planner: (params?: { year?: number }, opts?: { signal?: AbortSignal }): Promise<ShiftPlannerData> =>
+    /** Without a scope, the configured active camp year (ADR-132). */
+    planner: (params?: EventScopeParams, opts?: { signal?: AbortSignal }): Promise<ShiftPlannerData> =>
       request(buildUrl(this.baseUrl, "/admin/shifts/planner", params), this.auth, opts?.signal),
     adminOperation: (
       payload: ShiftAdminOperation,
@@ -999,19 +1007,21 @@ export class PlayaOSClient {
       post(buildUrl(this.baseUrl, "/admin/shifts/operations"), this.auth, payload, opts?.signal),
     adminTypes: (opts?: { signal?: AbortSignal }): Promise<AdminShiftType[]> =>
       request(buildUrl(this.baseUrl, "/shifts/types"), this.auth, opts?.signal),
+    /** With neither `year` nor `eventId`, every shift in the org (documented ADR-132 exception). */
     adminList: (
-      params?: { year?: number } & PaginationParams,
+      params?: EventScopeParams & PaginationParams,
       opts?: { signal?: AbortSignal },
     ): Promise<Paginated<AdminShift>> =>
       request(buildUrl(this.baseUrl, "/shifts/admin", params), this.auth, opts?.signal),
+    /** With neither `year` nor `eventId`, every shift in the org (documented ADR-132 exception). */
     list: (
       params?: {
-        year?: number;
         fromDate?: string;
         toDate?: string;
         publishedOnly?: boolean;
         openOnly?: boolean;
-      } & PaginationParams,
+      } & EventScopeParams &
+        PaginationParams,
       opts?: { signal?: AbortSignal },
     ): Promise<Paginated<Shift>> => request(buildUrl(this.baseUrl, "/shifts", params), this.auth, opts?.signal),
   };

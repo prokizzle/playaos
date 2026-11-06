@@ -1,6 +1,7 @@
 import type { PlayaOSClient, Shift, ShiftSignup } from "@playaos/api-client";
 import type { MemberShiftSignupState } from "@playaos/ui";
 import { listAll, findInPages } from "./pagination";
+import { createShiftScopeCheck, isAmbiguousShiftYear, ShiftEventUnavailableError } from "./shift-scope";
 
 export type BrcShiftSignupState = MemberShiftSignupState;
 export type ShiftReply<T> =
@@ -73,18 +74,39 @@ async function activeShiftYear(ctx: ShiftReader): Promise<number> {
   }
   return year;
 }
+/** Year-only reads: the API resolves the year to its event; ambiguity or mixed scope is unavailable. */
+async function readScoped<T>(read: () => Promise<T>): Promise<T> {
+  try {
+    return await read();
+  } catch (error) {
+    if (error instanceof ShiftEventUnavailableError || isAmbiguousShiftYear(error))
+      throw new MemberShiftYearUnavailableError();
+    throw error;
+  }
+}
+const listPublished = (ctx: ShiftReader, year: number) => (cursor?: string) =>
+  ctx.client.shifts.list({ year, publishedOnly: true, cursor });
+const visibleIn = (ctx: ShiftReader, year: number) => {
+  const checkScope = createShiftScopeCheck(year);
+  return (shift: Shift) => {
+    if (shift.orgId !== ctx.claims.orgId) return false;
+    checkScope(shift);
+    return shift.isPublished === true;
+  };
+};
+
 export async function readMemberShiftCatalog(ctx: ShiftReader) {
   const year = await activeShiftYear(ctx);
-  const shifts = await listAll((cursor) => ctx.client.shifts.list({ year, publishedOnly: true, cursor }));
-  return shifts
-    .filter((shift) => shift.orgId === ctx.claims.orgId && shift.year === year && shift.isPublished === true)
-    .map((shift) => projectMemberShift(shift, ctx.claims.profileId));
+  return readScoped(async () => {
+    const shifts = await listAll(listPublished(ctx, year));
+    return shifts.filter(visibleIn(ctx, year)).map((shift) => projectMemberShift(shift, ctx.claims.profileId));
+  });
 }
 export async function readMemberShiftState(ctx: ShiftReader, shiftId: string): Promise<BrcShiftSignupState> {
   const year = await activeShiftYear(ctx);
-  const shift = await findInPages(
-    (cursor) => ctx.client.shifts.list({ year, publishedOnly: true, cursor }),
-    (row) => row.id === shiftId && row.orgId === ctx.claims.orgId && row.year === year && row.isPublished === true,
+  const visible = visibleIn(ctx, year);
+  const shift = await readScoped(() =>
+    findInPages(listPublished(ctx, year), (row) => visible(row) && row.id === shiftId),
   );
   return shift ? projectMemberShift(shift, ctx.claims.profileId).state : unavailableMemberShift(shiftId);
 }

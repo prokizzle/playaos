@@ -143,11 +143,10 @@ export async function assignUserToShift(
       // If not force-assigning, validate the assignment
       if (!options?.forceAssign) {
         // Get shift details
-        const { data: shift } = await supabase.from("shifts").select("shift_date").eq("id", shiftId).single();
+        const { data: shift } = await supabase.from("shifts").select("shift_date, year").eq("id", shiftId).single();
 
-        // Get member travel dates from member_camp_years
-        const currentYear = new Date().getFullYear();
-        const { data: campYear } = await getCampYear(supabase, userId, currentYear);
+        // Member travel dates for the shift's own year: data, never the clock (ADR-132).
+        const { data: campYear } = shift ? await getCampYear(supabase, userId, shift.year) : { data: null };
 
         if (shift && campYear) {
           const validation = validateShiftAssignment(shift.shift_date, {
@@ -191,8 +190,6 @@ export async function assignShelterToShift(
       const user = await requireAuth();
       const supabase = await createClient();
 
-      const currentYear = new Date().getFullYear();
-
       // Get shelter occupants
       const { data: assignments, error: fetchError } = await supabase
         .from("shelter_assignments")
@@ -211,13 +208,13 @@ export async function assignShelterToShift(
       }
 
       // Get shift date for validation
-      const { data: shift } = await supabase.from("shifts").select("shift_date").eq("id", shiftId).single();
+      const { data: shift } = await supabase.from("shifts").select("shift_date, year").eq("id", shiftId).single();
 
       if (!shift) throw new ActionError("Shift not found", "NOT_FOUND");
 
-      // Fetch travel dates from member_camp_years for all occupants
+      // Travel dates for the shift's own year: data, never the clock (ADR-132).
       const occupantUserIds = activeOccupants.map((a) => a.user_id);
-      const { campYearMap, error: campYearError } = await fetchTravelDateMap(supabase, occupantUserIds, currentYear);
+      const { campYearMap, error: campYearError } = await fetchTravelDateMap(supabase, occupantUserIds, shift.year);
       if (campYearError) {
         throw new ActionError(campYearError, "DATABASE");
       }
@@ -282,7 +279,8 @@ export async function assignShelterToShift(
   );
 }
 
-export async function publishShiftAssignments(): Promise<
+/** `year` is the admin page's bound year: its shifts, emails and published flag, never the clock (ADR-132). */
+export async function publishShiftAssignments(year: number): Promise<
   Result<{
     notificationsSent: number;
     notificationsFailed: number;
@@ -293,7 +291,6 @@ export async function publishShiftAssignments(): Promise<
     async () => {
       await requireAuth();
       const supabase = await createClient();
-      const year = new Date().getFullYear();
 
       // Get all shifts with confirmed signups and member details
       const { data: shifts, error } = await supabase

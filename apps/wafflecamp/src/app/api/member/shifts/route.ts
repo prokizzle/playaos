@@ -35,6 +35,8 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const type = searchParams.get("type") || "available";
+    // The clock only sets the "on or after" display filter. It never picks the event or year:
+    // with no scope sent, the API resolves its configured camp year (ADR-132).
     const dateFilter = searchParams.get("date") || new Date().toISOString().split("T")[0];
 
     if (resolveBackend("shifts") === "playaos") {

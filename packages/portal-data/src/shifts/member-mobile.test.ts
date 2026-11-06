@@ -1,5 +1,5 @@
 import { PgDialect } from "drizzle-orm/pg-core";
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const m = vi.hoisted(() => ({
   profile: vi.fn(),
@@ -16,6 +16,8 @@ const m = vi.hoisted(() => ({
   activeYear: vi.fn(),
   cancel: vi.fn(),
   promote: vi.fn(),
+  participation: vi.fn(),
+  eventStatus: vi.fn(),
 }));
 vi.mock("@playa-os/db", async () => ({
   ...(await import("../../../db/src/queries/shift-policy")),
@@ -25,7 +27,11 @@ vi.mock("@playa-os/db", async () => ({
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
-    query: { profiles: { findFirst: m.profile }, memberCampYears: { findFirst: m.travel } },
+    query: {
+      profiles: { findFirst: m.profile },
+      memberCampYears: { findFirst: m.travel },
+      eventParticipations: { findFirst: m.participation },
+    },
     select: () => ({
       from: () => ({
         innerJoin: () => ({ where: m.readWhere }),
@@ -38,6 +44,8 @@ vi.mock("@playa-os/db/client", () => ({
           profiles: { findFirst: m.profile },
           memberCampYears: { findFirst: m.travel },
           shiftSignups: { findFirst: m.signup },
+          eventParticipations: { findFirst: m.participation },
+          events: { findFirst: m.eventStatus },
         },
         execute: m.execute,
         select: () => ({ from: () => ({ where: m.where }) }),
@@ -46,12 +54,18 @@ vi.mock("@playa-os/db/client", () => ({
       }),
   },
 }));
-vi.mock("./signup", () => ({ cancelShiftSignup: m.cancel }));
+vi.mock("./signup", async (original) => ({
+  isNotParticipantError: (await original<typeof import("./signup")>()).isNotParticipantError,
+  cancelShiftSignup: m.cancel,
+}));
 vi.mock("../queries/active-year", () => ({ getActiveYear: m.activeYear }));
-const { getMobileShifts, runMemberShiftAction } = await import("./member-mobile");
+const { getMobileShifts, runMemberShiftAction, ShiftEventReadOnlyError, ShiftNotParticipantError } = await import(
+  "./member-mobile"
+);
 beforeEach(() => {
   vi.resetAllMocks();
   m.promote.mockResolvedValue([]);
+  m.eventStatus.mockResolvedValue({ status: "published" });
   m.profile.mockResolvedValue({ id: "self", status: "active" });
   m.cancel.mockResolvedValue({ ok: true, value: { canceled: true, promotedSignupId: "promoted" } });
   m.travel.mockResolvedValue({ arrivalDate: "2030-08-25", departureDate: "2030-08-30" });
@@ -277,4 +291,163 @@ it("reconciles older queued members before deciding whether a direct mobile admi
   });
   expect(m.promote).toHaveBeenCalledWith(expect.anything(), "org", "shift", { nullCapacity: 2 });
   expect(m.values).not.toHaveBeenCalled();
+});
+
+describe("event scope (ADR-132)", () => {
+  const EVENT_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const EVENT_B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const shiftWhere = (call = 0) => new PgDialect().sqlToQuery(m.readWhere.mock.calls[call][0]);
+  beforeEach(() => {
+    m.rows.mockResolvedValue([{ id: "shift", date: "2030-08-28", maxSlots: 2, type: { id: "build" } }]);
+    m.participation.mockResolvedValue({
+      arrivalDate: "2030-08-27",
+      departureDate: "2030-08-29",
+      status: "confirmed",
+      attendanceResponse: "attending",
+    });
+  });
+
+  it("reads only the event's shifts and participation travel dates on the event path", async () => {
+    const result = await getMobileShifts("org", "self", "available", "2030-08-20", { year: 2030, eventId: EVENT_A });
+    const query = shiftWhere();
+    expect(query.sql).toContain('"shifts"."event_id" = $');
+    expect(query.sql).not.toContain('"shifts"."year"');
+    expect(query.params).toEqual(["org", true, "2030-08-20", EVENT_A]);
+    expect(m.activeYear).not.toHaveBeenCalled();
+    expect(m.travel).not.toHaveBeenCalled();
+    expect(new PgDialect().sqlToQuery(m.participation.mock.calls[0][0].where).params).toEqual(["org", EVENT_A, "self"]);
+    expect(result.profile).toMatchObject({ arrivalDate: "2030-08-27", departureDate: "2030-08-29" });
+    expect(result.shifts[0]).toMatchObject({ isEligible: true });
+  });
+
+  it("keeps two same-year events apart", async () => {
+    await getMobileShifts("org", "self", "available", "2030-08-20", { year: 2030, eventId: EVENT_A });
+    await getMobileShifts("org", "self", "available", "2030-08-20", { year: 2030, eventId: EVENT_B });
+    expect(shiftWhere(0).params).toContain(EVENT_A);
+    expect(shiftWhere(0).params).not.toContain(EVENT_B);
+    expect(shiftWhere(1).params).toContain(EVENT_B);
+    expect(shiftWhere(1).params).not.toContain(EVENT_A);
+  });
+
+  it("reads only the year's untagged shifts on the annual path", async () => {
+    await getMobileShifts("org", "self", "available", "2030-08-20", { year: 2030 });
+    const query = shiftWhere();
+    expect(query.sql).toContain('"shifts"."event_id" is null');
+    expect(query.params).toEqual(["org", true, "2030-08-20", 2030]);
+    expect(m.participation).not.toHaveBeenCalled();
+    expect(m.activeYear).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["has no participation row", undefined],
+    ["is not confirmed", { status: "pending", attendanceResponse: null }],
+    ["declined attendance", { status: "confirmed", attendanceResponse: "not_attending" }],
+  ])("marks event shifts ineligible when the member %s", async (_label, participation) => {
+    m.participation.mockResolvedValue(participation);
+    const result = await getMobileShifts("org", "self", "available", "2030-08-20", { year: 2030, eventId: EVENT_A });
+    expect(result.shifts[0]).toMatchObject({ isEligible: false });
+  });
+
+  it("keeps the legacy whole-year read for a bare year (mobile dashboard)", async () => {
+    await getMobileShifts("org", "self", "available", "2030-08-20", 2030);
+    expect(shiftWhere().sql).not.toContain("event_id");
+  });
+});
+
+describe("event-tagged mobile signup (ADR-132)", () => {
+  const EVENT = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const signup = () => runMemberShiftAction("org", "self", { action: "signup", shiftId: "shift" });
+  beforeEach(() => {
+    m.execute.mockResolvedValue([
+      { id: "shift", event_id: EVENT, shift_date: "2030-08-28", max_slots: 2, is_published: true, year: 2030 },
+    ]);
+    m.participation.mockResolvedValue({
+      arrivalDate: "2030-08-27",
+      departureDate: "2030-08-29",
+      status: "confirmed",
+      attendanceResponse: "attending",
+    });
+  });
+
+  it.each([
+    ["has no participation row", undefined],
+    ["is not confirmed", { status: "pending", attendanceResponse: null }],
+    ["declined attendance", { status: "confirmed", attendanceResponse: "not_attending" }],
+  ])("refuses the signup when the member %s, matching GET isEligible", async (_label, participation) => {
+    m.participation.mockResolvedValue(participation);
+    await expect(signup()).rejects.toBeInstanceOf(ShiftNotParticipantError);
+    expect(m.values).not.toHaveBeenCalled();
+  });
+
+  it("checks the shift date against the participation's travel dates, not the camp year", async () => {
+    m.travel.mockResolvedValue({ arrivalDate: "2030-08-01", departureDate: "2030-09-30" });
+    m.participation.mockResolvedValue({
+      arrivalDate: "2030-08-29",
+      departureDate: "2030-08-30",
+      status: "confirmed",
+      attendanceResponse: "attending",
+    });
+    await expect(signup()).rejects.toThrow("outside your attendance");
+    expect(m.travel).not.toHaveBeenCalled();
+    expect(m.values).not.toHaveBeenCalled();
+  });
+
+  it("admits a confirmed participant inside their dates, scoped to org, event and member", async () => {
+    m.travel.mockResolvedValue({ arrivalDate: "2030-09-01", departureDate: "2030-09-02" });
+    await expect(signup()).resolves.toEqual({ success: true });
+    expect(new PgDialect().sqlToQuery(m.participation.mock.calls[0][0].where).params).toEqual(["org", EVENT, "self"]);
+    expect(m.travel).not.toHaveBeenCalled();
+  });
+
+  it("answers a draft event's shift as not found before checking participation (ADR-128)", async () => {
+    m.eventStatus.mockResolvedValue({ status: "draft" });
+    await expect(signup()).rejects.toThrow("Shift not found");
+    expect(m.participation).not.toHaveBeenCalled();
+    expect(m.values).not.toHaveBeenCalled();
+  });
+
+  it("refuses a signup on an archived event as read-only (ADR-128)", async () => {
+    m.eventStatus.mockResolvedValue({ status: "archived" });
+    await expect(signup()).rejects.toBeInstanceOf(ShiftEventReadOnlyError);
+    expect(m.values).not.toHaveBeenCalled();
+  });
+
+  it("maps a read-only cancel to ShiftEventReadOnlyError", async () => {
+    m.cancel.mockResolvedValue({ ok: false, code: "event_read_only", error: "read-only" });
+    await expect(runMemberShiftAction("org", "self", { action: "cancel", signupId: "s" })).rejects.toBeInstanceOf(
+      ShiftEventReadOnlyError,
+    );
+  });
+
+  it("keeps the camp-year travel check for an untagged shift", async () => {
+    m.execute.mockResolvedValue([
+      { id: "shift", event_id: null, shift_date: "2030-08-28", max_slots: 2, is_published: true, year: 2030 },
+    ]);
+    await expect(signup()).resolves.toEqual({ success: true });
+    expect(m.participation).not.toHaveBeenCalled();
+    expect(m.travel).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("participation FK on signup", () => {
+  const fkError = (constraint: string) =>
+    Object.assign(new Error("insert or update violates foreign key constraint"), {
+      code: "23503",
+      constraint_name: constraint,
+    });
+
+  it("maps the participation FK violation to ShiftNotParticipantError", async () => {
+    m.returning.mockRejectedValue(
+      new Error("Failed query", { cause: fkError("shift_signups_participation_same_event_fkey") }),
+    );
+    await expect(runMemberShiftAction("org", "self", { action: "signup", shiftId: "shift" })).rejects.toBeInstanceOf(
+      ShiftNotParticipantError,
+    );
+  });
+
+  it("rethrows any other foreign key violation unchanged", async () => {
+    const other = fkError("shift_signups_shift_same_org_fkey");
+    m.returning.mockRejectedValue(other);
+    await expect(runMemberShiftAction("org", "self", { action: "signup", shiftId: "shift" })).rejects.toBe(other);
+  });
 });

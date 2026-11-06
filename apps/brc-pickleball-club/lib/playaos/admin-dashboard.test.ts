@@ -170,3 +170,29 @@ it("does not report valid empty sections as failures", async () => {
   expect((await readAdminDashboard()).applications?.total).toBe(0);
   expect(Sentry.captureException).not.toHaveBeenCalled();
 });
+
+it("counts a draft camp-year event's rows the API resolved the year to, and rejects mixed events", async () => {
+  const normal = respond;
+  const row = { orgId: "camp", year: 2031, eventId: "draft-2031", isPublished: true, maxSlots: 2, shiftSignups: [] };
+  respond = (url) => (url.includes("/shifts/admin") ? Response.json({ data: [row], nextCursor: null }) : normal(url));
+  expect((await readAdminDashboard()).shifts).toEqual({ filled: 0, capacity: 2 });
+  const list = new URL(requests.find(({ url }) => url.includes("/shifts/admin"))?.url ?? "https://missing.test");
+  expect(list.searchParams.get("eventId")).toBeNull();
+  expect(list.searchParams.get("year")).toBe("2031");
+  expect(requests.some(({ url }) => url.includes("/events"))).toBe(false);
+  respond = (url) =>
+    url.includes("/shifts/admin")
+      ? Response.json({ data: [row, { ...row, eventId: "event-other" }], nextCursor: null })
+      : normal(url);
+  expect((await readAdminDashboard()).shifts).toBeNull();
+});
+it("keeps only the shifts section unavailable when the API reports an ambiguous year", async () => {
+  const normal = respond;
+  respond = (url) =>
+    url.includes("/shifts/admin")
+      ? Response.json({ error: "Event required", code: "EVENT_REQUIRED" }, { status: 409 })
+      : normal(url);
+  const result = await readAdminDashboard();
+  expect(result.shifts).toBeNull();
+  expect(result.memberCount).toBe(7);
+});

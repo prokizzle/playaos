@@ -25,6 +25,10 @@ export type PaginationParams = {
  * that have adopted the contract resolve a `year` alone to at most one event and answer
  * 409 `EVENT_REQUIRED` with the candidate events when it matches several; endpoints that have
  * not adopted it yet still treat `year` as the legacy annual filter.
+ *
+ * Shifts have adopted it: `shifts.list`, `adminList`, `planner`, `mobile`, `memberView`, the date-keyed
+ * `adminOperation` actions and the `adminWorkflow` publish action. `shifts.list` and `shifts.adminList`
+ * with neither field keep the org-wide read (documented exception).
  */
 export type EventScopeParams = {
   /** Legacy camp year. */
@@ -619,6 +623,8 @@ export interface Shift {
   orgId: string;
   shiftDate: string;
   year: number;
+  /** Canonical event the shift belongs to; null on the annual (untagged) calendar (ADR-132). */
+  eventId: string | null;
   startTime: string | null;
   endTime: string | null;
   maxSlots: number | null;
@@ -1938,7 +1944,7 @@ export type ShiftAdminOperation =
   | { action: "create_type"; name: string; description?: string; durationHours: number }
   | { action: "update_type"; id: string; name?: string; description?: string; durationHours?: number }
   | { action: "delete_type"; id: string }
-  | {
+  | ({
       action: "create_shift";
       shiftTypeId: string;
       shiftDate: string;
@@ -1946,19 +1952,19 @@ export type ShiftAdminOperation =
       endTime: string;
       maxSlots: number;
       notes?: string;
-    }
+    } & EventScopeParams)
   | { action: "update_shift"; id: string; maxSlots?: number; notes?: string; startTime?: string; endTime?: string }
   | { action: "delete_shift"; id: string }
-  | {
+  | ({
       action: "bulk_create";
       shiftTypeId: string;
       dates: string[];
       startTime: string;
       endTime: string;
       maxSlots: number;
-    }
-  | { action: "clear_day"; date: string }
-  | { action: "copy_day"; sourceDate: string; targetDate: string }
+    } & EventScopeParams)
+  | ({ action: "clear_day"; date: string } & EventScopeParams)
+  | ({ action: "copy_day"; sourceDate: string; targetDate: string } & EventScopeParams)
   | { action: "remove_signup"; id: string }
   | { action: "signup_role"; id: string; role: string };
 
@@ -2038,7 +2044,7 @@ export interface ContractSection {
 export type ShiftAdminWorkflow =
   | { action: "assign_member"; shiftId: string; memberId: string; forceAssign?: boolean }
   | { action: "assign_shelter"; shiftId: string; shelterId: string; forceAssign?: boolean }
-  | { action: "publish" };
+  | ({ action: "publish" } & EventScopeParams);
 export interface ShiftAdminWorkflowResult {
   assignedCount?: number;
   skippedCount?: number;
@@ -2048,6 +2054,8 @@ export interface ShiftAdminWorkflowResult {
 }
 export interface ShiftPlannerData {
   year: number;
+  /** Resolved event, or null on the annual path (ADR-132). */
+  eventId: string | null;
   members: Array<{
     id: string;
     name: string;
@@ -2192,6 +2200,10 @@ export interface MemberDocumentPage {
   }>;
 }
 export interface MemberShiftView {
+  /** Resolved scope year (ADR-132). */
+  year: number;
+  /** Resolved event, or null on the annual path (ADR-132). */
+  eventId: string | null;
   arrivalDate: string | null;
   departureDate: string | null;
   shifts: Array<{
@@ -2222,6 +2234,10 @@ export type AdminShelterOperation = EventScopeParams &
   );
 
 export interface MobileShifts {
+  /** Resolved scope year (ADR-132). */
+  year: number;
+  /** Resolved event, or null on the annual path (ADR-132). */
+  eventId: string | null;
   shifts: Array<{
     id: string;
     date: string;

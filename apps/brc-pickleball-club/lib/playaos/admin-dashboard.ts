@@ -3,6 +3,28 @@ import * as Sentry from "@sentry/nextjs";
 import { getSession } from "./session";
 import { readAdminCampYear } from "./admin-context";
 import { listAll } from "./pagination";
+import { createShiftScopeCheck } from "./shift-scope";
+
+type AdminContext = NonNullable<Awaited<ReturnType<typeof getSession>>>;
+
+const occupying = (signup: { canceledAt?: string | null; waitlistedAt?: string | null; status: string | null }) =>
+  !signup.canceledAt &&
+  !signup.waitlistedAt &&
+  !["canceled", "cancelled", "waitlisted"].includes(signup.status ?? "");
+
+/** Shift totals for the camp year, resolved to its event by the API (ADR-132); a failure fails only this section. */
+async function readShiftTotals(ctx: AdminContext, year: number) {
+  const rows = await listAll((cursor) => ctx.client.shifts.adminList({ year, cursor }));
+  if (rows.some((row) => row.orgId !== ctx.claims.orgId)) throw new Error("Shift scope mismatch");
+  rows.forEach(createShiftScopeCheck(year));
+  const published = rows.filter((row) => row.isPublished === true);
+  return {
+    filled: published.reduce((total, row) => total + row.shiftSignups.filter(occupying).length, 0),
+    capacity: published.some((row) => row.maxSlots === null)
+      ? null
+      : published.reduce((total, row) => total + (row.maxSlots ?? 0), 0),
+  };
+}
 
 export async function readAdminDashboard() {
   const ctx = await getSession();
@@ -27,27 +49,7 @@ export async function readAdminDashboard() {
         throw new Error("Member total unavailable");
       return page.total;
     }),
-    listAll((cursor) => ctx.client.shifts.adminList({ year, cursor })).then((rows) => {
-      if (rows.some((row) => row.orgId !== ctx.claims.orgId || row.year !== year))
-        throw new Error("Shift scope mismatch");
-      const published = rows.filter((row) => row.isPublished === true);
-      return {
-        filled: published.reduce(
-          (total, row) =>
-            total +
-            row.shiftSignups.filter(
-              (signup) =>
-                !signup.canceledAt &&
-                !signup.waitlistedAt &&
-                !["canceled", "cancelled", "waitlisted"].includes(signup.status ?? ""),
-            ).length,
-          0,
-        ),
-        capacity: published.some((row) => row.maxSlots === null)
-          ? null
-          : published.reduce((total, row) => total + (row.maxSlots ?? 0), 0),
-      };
-    }),
+    readShiftTotals(ctx, year),
   ]);
   for (const [section, result] of [
     ["applications", applications],

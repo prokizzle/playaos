@@ -38,6 +38,7 @@ function shift(id = "kitchen", signups: ShiftSignup[] = []): Shift {
     id,
     orgId: "brc-org",
     year: 2027,
+    eventId: "event-2027",
     shiftDate: "2027-08-29",
     startTime: "09:00",
     endTime: "11:00",

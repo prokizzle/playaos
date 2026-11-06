@@ -2,6 +2,7 @@
 export type ErrorCode =
   | "AUTH_REQUIRED"
   | "FORBIDDEN"
+  | "NOT_PARTICIPANT"
   | "NOT_FOUND"
   | "PARTICIPATION_NOT_FOUND"
   | "VALIDATION"
@@ -37,6 +38,13 @@ export class UnauthenticatedError extends ApiError {
 export class ForbiddenError extends ApiError {
   constructor(message = "Permission denied") {
     super(message, "FORBIDDEN", 403);
+  }
+}
+
+/** The member does not participate in the event an event-tagged resource belongs to (ADR-132). */
+export class NotParticipantError extends ApiError {
+  constructor(message = "Member is not a participant of this shift's event") {
+    super(message, "NOT_PARTICIPANT", 403);
   }
 }
 

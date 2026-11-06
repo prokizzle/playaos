@@ -1,6 +1,6 @@
 import type { ImportantDate as ApiImportantDate, PlayaOSClient } from "@playaos/api-client";
 
-import { getOperationalCampYear } from "@/lib/queries/camp-years";
+import { getConfiguredCampYear, getOperationalCampYear } from "@/lib/queries/camp-years";
 import { buildEventPhaseDates, type EventPhaseDates, getEventPhaseDates } from "@/lib/queries/event-phases";
 import { createClient } from "@/lib/supabase/server";
 
@@ -21,6 +21,11 @@ export interface ImportantDate {
 
 export interface ImportantDatesDomain {
   getActiveYear(): Promise<number>;
+  /**
+   * The camp's configured active year, or null when none is configured. Unlike `getActiveYear`, never a
+   * calendar fallback, so it is safe to scope event-scoped reads and writes on (ADR-132).
+   */
+  getConfiguredActiveYear(): Promise<number | null>;
   adminList(): Promise<
     Array<{
       id: string;
@@ -56,6 +61,10 @@ function playaosImportantDates(getClient: () => PlayaOSClient): ImportantDatesDo
     async getActiveYear() {
       return (await getClient().org.get()).activeCampYear;
     },
+    async getConfiguredActiveYear() {
+      const year = (await getClient().org.get()).configuredActiveCampYear;
+      return typeof year === "number" && Number.isInteger(year) ? year : null;
+    },
     adminOperation: (input, opts) => getClient().importantDates.adminOperation(input, opts),
     async adminList() {
       return (await getClient().importantDates.adminList()).map((row) => ({
@@ -86,6 +95,9 @@ function legacyImportantDates(): ImportantDatesDomain {
   return {
     async getActiveYear() {
       return getOperationalCampYear(await createClient());
+    },
+    async getConfiguredActiveYear() {
+      return getConfiguredCampYear(await createClient());
     },
     async adminList() {
       const client = await createClient();

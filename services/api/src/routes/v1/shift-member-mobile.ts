@@ -1,8 +1,20 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { ShiftAdminOperationError } from "@playa-os/portal-data/shifts/admin-operations";
-import { getMobileShifts, runMemberShiftAction } from "@playa-os/portal-data/shifts/member-mobile";
+import {
+  getMobileShifts,
+  runMemberShiftAction,
+  ShiftEventReadOnlyError,
+  ShiftNotParticipantError,
+} from "@playa-os/portal-data/shifts/member-mobile";
+import type { ShiftScope } from "@playa-os/portal-data/shifts/scope";
 
-import { ConflictError, NotFoundError, ValidationError } from "../../lib/errors";
+import { ConflictError, ForbiddenError, NotFoundError, NotParticipantError, ValidationError } from "../../lib/errors";
+import {
+  eventRequired409,
+  eventScopeQuery,
+  rejectInvalidScopeParams,
+  resolveEmbedYearedEventScope,
+} from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireMember } from "../../middleware/member-auth";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
@@ -13,6 +25,8 @@ const rejected = { description: "Request rejected", content: { "application/json
 const errors = { 400: rejected, 401: rejected, 403: rejected, 404: rejected, 409: rejected, 429: rateLimit429(error) };
 const mobile = z
   .object({
+    year: z.number().int(),
+    eventId: z.string().uuid().nullable().openapi({ description: "The event read, or null on the annual path" }),
     shifts: z.array(
       z.object({
         id: z.string(),
@@ -40,12 +54,22 @@ const get = createRoute({
   method: "get",
   path: "/members/shifts/mobile",
   tags: ["Shifts"],
-  summary: "Read member mobile shifts with attendance eligibility",
+  summary: "Read member mobile shifts with attendance eligibility for an event or year",
+  description:
+    "Scope with `eventId` or `year` (ADR-132). With neither, the configured active camp year; 400 when none is configured. An event reads that event's shifts, with eligibility from the member's participation; a year reads that year's shifts not tied to an event. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
   security: [{ apiKey: [], memberToken: [] }],
   request: {
-    query: z.object({ type: z.enum(["available", "my-shifts"]).default("available"), date: z.string().date() }),
+    query: z.object({
+      type: z.enum(["available", "my-shifts"]).default("available"),
+      date: z.string().date(),
+      ...eventScopeQuery,
+    }),
   },
-  responses: { 200: { description: "Mobile shifts", content: { "application/json": { schema: mobile } } }, ...errors },
+  responses: {
+    200: { description: "Mobile shifts", content: { "application/json": { schema: mobile } } },
+    ...errors,
+    409: eventRequired409,
+  },
 });
 const post = createRoute({
   method: "post",
@@ -72,6 +96,8 @@ const post = createRoute({
   },
 });
 function reject(error: unknown): never {
+  if (error instanceof ShiftNotParticipantError) throw new NotParticipantError(error.message);
+  if (error instanceof ShiftEventReadOnlyError) throw new ForbiddenError(error.message);
   if (error instanceof ShiftAdminOperationError) {
     if (error.code === "not_found") throw new NotFoundError(error.message);
     if (error.code === "conflict") throw new ConflictError(error.message);
@@ -81,16 +107,25 @@ function reject(error: unknown): never {
 }
 export const shiftMemberMobileRouter = new OpenAPIHono();
 shiftMemberMobileRouter.use("*", ...withApiKeyAndMember());
-shiftMemberMobileRouter.openapi(get, async (c) => {
-  const { orgId } = requireApiScope(c, "shifts:read");
-  const actor = requireMember(c);
-  const query = c.req.valid("query");
-  try {
-    return c.json(await getMobileShifts(orgId, actor.profileId, query.type, query.date), 200);
-  } catch (error) {
-    return reject(error);
-  }
-});
+shiftMemberMobileRouter.openapi(
+  get,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "shifts:read");
+    const actor = requireMember(c);
+    const { type, date, year, eventId } = c.req.valid("query");
+    // Member read (ADR-128): a draft event is 404 and an ambiguous year lists only published events.
+    const resolved = await resolveEmbedYearedEventScope(orgId, { year, eventId });
+    const scope: ShiftScope =
+      resolved.kind === "event" ? { year: resolved.year, eventId: resolved.event.id } : { year: resolved.year };
+    try {
+      const result = await getMobileShifts(orgId, actor.profileId, type, date, scope);
+      return c.json({ year: scope.year, eventId: scope.eventId ?? null, ...result }, 200);
+    } catch (error) {
+      return reject(error);
+    }
+  },
+  rejectInvalidScopeParams,
+);
 shiftMemberMobileRouter.openapi(post, async (c) => {
   const { orgId } = requireApiScope(c, "shifts:write");
   const actor = requireMember(c);

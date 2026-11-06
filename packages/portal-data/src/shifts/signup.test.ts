@@ -11,7 +11,13 @@ const { mockShiftFindFirst, mockSignupFindFirst, mockExecute, mockSelectWhere, m
     mockInsertValues: vi.fn(),
   }));
 
-const signupMocks = vi.hoisted(() => ({ conflict: vi.fn(), returning: vi.fn(), promote: vi.fn() }));
+const signupMocks = vi.hoisted(() => ({
+  conflict: vi.fn(),
+  returning: vi.fn(),
+  promote: vi.fn(),
+  participation: vi.fn(),
+  eventStatus: vi.fn(),
+}));
 
 const cancelMocks = vi.hoisted(() => ({
   deleteWhere: vi.fn(),
@@ -47,13 +53,18 @@ function createDb() {
     query: {
       shifts: { findFirst: mockShiftFindFirst },
       shiftSignups: { findFirst: mockSignupFindFirst },
+      events: { findFirst: signupMocks.eventStatus },
     },
     delete: () => ({ where: cancelMocks.deleteWhere }),
     update: () => ({ set: () => ({ where: cancelMocks.updateWhere }) }),
     transaction: async <T>(callback: (tx: unknown) => Promise<T>) =>
       callback({
         execute: mockExecute,
-        query: { shiftSignups: { findFirst: mockSignupFindFirst } },
+        query: {
+          shiftSignups: { findFirst: mockSignupFindFirst },
+          eventParticipations: { findFirst: signupMocks.participation },
+          events: { findFirst: signupMocks.eventStatus },
+        },
         delete: () => ({ where: cancelMocks.deleteWhere }),
         update: () => ({ set: () => ({ where: cancelMocks.updateWhere }) }),
         select: vi.fn(() => makeSelectChain()),
@@ -62,7 +73,18 @@ function createDb() {
   };
 }
 
-import { cancelShiftSignup, signUpForShift } from "./signup";
+import { logError } from "@playa-os/portal-infra/errors/logger";
+import { DrizzleQueryError } from "drizzle-orm/errors";
+
+import { cancelShiftSignup, isNotParticipantError, signUpForShift } from "./signup";
+
+/** The driver error postgres-js raises when the participation FK rejects a signup. */
+function participationFkError(constraintName = "shift_signups_participation_same_event_fkey") {
+  return Object.assign(new Error("insert or update violates foreign key constraint"), {
+    code: "23503",
+    constraint_name: constraintName,
+  });
+}
 
 describe("signUpForShift", () => {
   beforeEach(() => {
@@ -254,6 +276,28 @@ describe("signUpForShift", () => {
       '"canceled_at" is not null',
     );
   });
+  it("maps the participation FK violation to not_participant without logging an internal error", async () => {
+    signupMocks.returning.mockRejectedValue(
+      new DrizzleQueryError("insert into shift_signups", [], participationFkError()),
+    );
+
+    const result = await signUpForShift({ db: createDb(), orgId: "org-1", shiftId: "shift-1", userId: "user-1" });
+
+    expect(result).toEqual({
+      ok: false,
+      code: "not_participant",
+      error: "Member is not a participant of this shift's event",
+    });
+    expect(logError).not.toHaveBeenCalled();
+  });
+  it("keeps any other FK violation an internal error", async () => {
+    signupMocks.returning.mockRejectedValue(participationFkError("shift_signups_user_same_org_fkey"));
+
+    const result = await signUpForShift({ db: createDb(), orgId: "org-1", shiftId: "shift-1", userId: "user-1" });
+
+    expect(result).toMatchObject({ ok: false, code: "internal" });
+    expect(logError).toHaveBeenCalledTimes(1);
+  });
   it("reconciles stranded queue members before counting capacity for the next admission", async () => {
     signupMocks.promote.mockImplementation(async () => {
       mockSelectWhere.mockResolvedValue([{ count: 5 }]);
@@ -264,6 +308,140 @@ describe("signUpForShift", () => {
       await signUpForShift({ db: createDb(), orgId: "org-1", shiftId: "shift-1", userId: "user-1" }),
     ).toMatchObject({ ok: true, value: { waitlisted: true } });
     expect(signupMocks.promote.mock.invocationCallOrder[0]).toBeLessThan(mockSelectWhere.mock.invocationCallOrder[0]);
+  });
+});
+
+describe("signUpForShift event participation (ADR-132)", () => {
+  const EVENT = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const signUp = () => signUpForShift({ db: createDb(), orgId: "org-1", shiftId: "shift-1", userId: "user-1" });
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-07-01T15:00:00Z"));
+    mockShiftFindFirst.mockResolvedValue({
+      id: "shift-1",
+      isPublished: true,
+      startTime: null,
+      shiftDate: "2026-08-30",
+      maxSlots: 5,
+    });
+    mockSignupFindFirst.mockResolvedValue(undefined);
+    mockExecute.mockResolvedValue([
+      { event_id: EVENT, max_slots: 5, is_published: true, shift_date: "2026-08-30", start_time: null },
+    ]);
+    mockSelectWhere.mockResolvedValue([{ count: 0 }]);
+    mockInsertValues.mockReturnValue({ onConflictDoUpdate: signupMocks.conflict });
+    signupMocks.conflict.mockReturnValue({ returning: signupMocks.returning });
+    signupMocks.returning.mockResolvedValue([{ id: "signup-1", waitlistedAt: null }]);
+    mockInsert.mockReturnValue({ values: mockInsertValues });
+    signupMocks.participation.mockResolvedValue({ status: "confirmed", attendanceResponse: "attending" });
+    signupMocks.eventStatus.mockResolvedValue({ status: "published" });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ["has no participation row", undefined],
+    ["is not confirmed", { status: "pending", attendanceResponse: null }],
+    ["declined attendance", { status: "confirmed", attendanceResponse: "not_attending" }],
+  ])("refuses an event-tagged signup when the member %s, before inserting", async (_label, participation) => {
+    signupMocks.participation.mockResolvedValue(participation);
+
+    const result = await signUp();
+
+    expect(result).toEqual({
+      ok: false,
+      code: "not_participant",
+      error: "Member is not a participant of this shift's event",
+    });
+    expect(mockInsert).not.toHaveBeenCalled();
+    expect(signupMocks.promote).not.toHaveBeenCalled();
+    expect(logError).not.toHaveBeenCalled();
+  });
+
+  it("admits a confirmed participant and scopes the lookup to org, event and member", async () => {
+    const result = await signUp();
+
+    expect(result).toEqual({ ok: true, value: { signupId: "signup-1", waitlisted: false } });
+    const where = new PgDialect().sqlToQuery(signupMocks.participation.mock.calls[0][0].where);
+    expect(where.params).toEqual(["org-1", EVENT, "user-1"]);
+  });
+
+  it("answers a draft event's shift as not found before checking participation (ADR-128)", async () => {
+    signupMocks.eventStatus.mockResolvedValue({ status: "draft" });
+
+    expect(await signUp()).toEqual({ ok: false, code: "shift_not_found", error: "Shift not found" });
+    expect(signupMocks.participation).not.toHaveBeenCalled();
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["unpublished", { isPublished: false, startTime: null, shiftDate: "2026-08-30" }],
+    ["already started", { isPublished: true, startTime: "08:00", shiftDate: "2026-07-01" }],
+  ])("answers an %s shift on a draft event as not found, leaking no shift state", async (_label, state) => {
+    mockShiftFindFirst.mockResolvedValue({ id: "shift-1", maxSlots: 5, eventId: EVENT, ...state });
+    signupMocks.eventStatus.mockResolvedValue({ status: "draft" });
+
+    expect(await signUp()).toEqual({ ok: false, code: "shift_not_found", error: "Shift not found" });
+    expect(mockExecute).not.toHaveBeenCalled();
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("checks draft visibility before published state under the lock", async () => {
+    mockShiftFindFirst.mockResolvedValue({
+      id: "shift-1",
+      isPublished: true,
+      startTime: null,
+      shiftDate: "2026-08-30",
+      maxSlots: 5,
+      eventId: null,
+    });
+    mockExecute.mockResolvedValue([
+      { event_id: EVENT, max_slots: 5, is_published: false, shift_date: "2026-08-30", start_time: null },
+    ]);
+    signupMocks.eventStatus.mockResolvedValue({ status: "draft" });
+
+    expect(await signUp()).toEqual({ ok: false, code: "shift_not_found", error: "Shift not found" });
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("refuses a signup on an archived event as read-only (ADR-128)", async () => {
+    signupMocks.eventStatus.mockResolvedValue({ status: "archived" });
+
+    expect(await signUp()).toMatchObject({ ok: false, code: "event_read_only" });
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("does not consult participation for an untagged (annual) shift", async () => {
+    mockExecute.mockResolvedValue([
+      { event_id: null, max_slots: 5, is_published: true, shift_date: "2026-08-30", start_time: null },
+    ]);
+
+    expect((await signUp()).ok).toBe(true);
+    expect(signupMocks.participation).not.toHaveBeenCalled();
+  });
+});
+
+describe("isNotParticipantError", () => {
+  it("recognizes the participation FK on the driver error or a wrapped cause", () => {
+    expect(isNotParticipantError(participationFkError())).toBe(true);
+    expect(isNotParticipantError(new DrizzleQueryError("q", [], participationFkError()))).toBe(true);
+    expect(
+      isNotParticipantError(
+        Object.assign(new Error("x"), { code: "23503", constraint: "shift_signups_participation_same_event_fkey" }),
+      ),
+    ).toBe(true);
+  });
+  it("ignores other codes, other constraints and non-errors", () => {
+    expect(isNotParticipantError(participationFkError("shift_signups_shift_same_event_fkey"))).toBe(false);
+    expect(
+      isNotParticipantError({ code: "23505", constraint_name: "shift_signups_participation_same_event_fkey" }),
+    ).toBe(false);
+    expect(isNotParticipantError(null)).toBe(false);
+    expect(isNotParticipantError("23503")).toBe(false);
   });
 });
 
@@ -280,6 +458,7 @@ describe("cancelShiftSignup", () => {
     cancelMocks.deleteWhere.mockReturnValue({ returning: cancelMocks.deleted });
     cancelMocks.deleted.mockResolvedValue([{ id: "mine" }]);
     signupMocks.promote.mockResolvedValue(["queued", "second-queued"]);
+    signupMocks.eventStatus.mockResolvedValue({ status: "published" });
   });
   afterEach(() => vi.useRealTimers());
   it("locks the parent, rereads ownership, deletes then delegates all queue advancement", async () => {
@@ -327,10 +506,25 @@ describe("cancelShiftSignup", () => {
     signupMocks.promote.mockResolvedValue([]);
     expect(await cancelShiftSignup(input())).toMatchObject({ ok: true, value: { promotedSignupId: null } });
   });
-  it("rejects a foreign signup before locking", async () => {
-    mockSignupFindFirst.mockReset().mockResolvedValue({ userId: "other" });
+  it("rejects a foreign signup on a visible shift without deleting", async () => {
+    mockSignupFindFirst.mockReset().mockResolvedValue({ id: "theirs", userId: "other", shiftId: "shift-1" });
     expect(await cancelShiftSignup(input())).toMatchObject({ ok: false, code: "not_your_signup" });
-    expect(mockExecute).not.toHaveBeenCalled();
+    expect(mockSignupFindFirst).toHaveBeenCalledTimes(1);
+    expect(cancelMocks.deleted).not.toHaveBeenCalled();
+  });
+  it("answers another member's signup on a draft event as not found, not 'not yours' (ADR-128)", async () => {
+    mockSignupFindFirst.mockReset().mockResolvedValue({ id: "theirs", userId: "other", shiftId: "shift-1" });
+    signupMocks.eventStatus.mockResolvedValue({ status: "draft" });
+    mockExecute.mockResolvedValue([
+      { id: "shift-1", event_id: "event-1", shift_date: "2026-07-01", start_time: "08:00", max_slots: 2 },
+    ]);
+
+    expect(await cancelShiftSignup(input())).toEqual({
+      ok: false,
+      code: "signup_not_found",
+      error: "Signup not found",
+    });
+    expect(cancelMocks.deleted).not.toHaveBeenCalled();
   });
   it("does not double-promote a row removed while awaiting the lock", async () => {
     mockSignupFindFirst
@@ -384,6 +578,18 @@ describe("cancelShiftSignup", () => {
 
     expect(await cancelShiftSignup({ ...input(), eventId: "event-1" })).toMatchObject({ ok: true });
     expect(cancelMocks.deleted).toHaveBeenCalled();
+  });
+  it.each([
+    ["draft", { ok: false, code: "signup_not_found" }],
+    ["archived", { ok: false, code: "event_read_only" }],
+  ])("refuses to cancel a signup on a %s event (ADR-128)", async (status, expected) => {
+    signupMocks.eventStatus.mockResolvedValue({ status });
+    mockExecute.mockResolvedValue([
+      { id: "shift-1", event_id: "event-1", shift_date: "2026-07-01", start_time: "08:00", max_slots: 2 },
+    ]);
+
+    expect(await cancelShiftSignup(input())).toMatchObject(expected);
+    expect(cancelMocks.deleted).not.toHaveBeenCalled();
   });
   it("does not allow a legacy null-event signup when its parent shift belongs to another event", async () => {
     mockSignupFindFirst

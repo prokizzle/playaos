@@ -4,6 +4,16 @@ import { withErrorHandling } from "@/lib/errors/handler";
 import { requireAuth } from "@/lib/errors/helpers";
 import type { Result } from "@/lib/errors/result";
 import { createClient } from "@/lib/supabase/server";
+
+/** A shift's year comes from its own date: data, never the clock (ADR-132). */
+function dateYear(date: string): number {
+  const year = Number(date.slice(0, 4));
+  if (!Number.isInteger(year) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    throw new ActionError(`Invalid shift date: ${date}`, "VALIDATION");
+  }
+  return year;
+}
+
 export type ShiftRole =
   | "lead"
   | "grill_master"
@@ -85,7 +95,7 @@ export async function createShift(formData: FormData): Promise<Result<void>> {
       const endTime = formData.get("end_time") as string;
       const maxSlots = parseInt(formData.get("max_slots") as string, 10);
       const notes = formData.get("notes") as string;
-      const year = new Date().getFullYear();
+      const year = dateYear(shiftDate);
 
       const { error } = await supabase.from("shifts").insert({
         shift_type_id: shiftTypeId,
@@ -116,7 +126,6 @@ export async function bulkCreateShifts(
     async () => {
       await requireAuth();
       const supabase = await createClient();
-      const year = new Date().getFullYear();
 
       const shifts = dates.map((date) => ({
         shift_type_id: shiftTypeId,
@@ -124,7 +133,7 @@ export async function bulkCreateShifts(
         start_time: startTime,
         end_time: endTime,
         max_slots: maxSlots,
-        year,
+        year: dateYear(date),
       }));
 
       const { error } = await supabase.from("shifts").insert(shifts);
@@ -213,7 +222,7 @@ export async function clearShiftsForDate(date: string): Promise<Result<{ deleted
     async () => {
       await requireAuth();
       const supabase = await createClient();
-      const year = new Date().getFullYear();
+      const year = dateYear(date);
 
       // Get all shifts on this date
       const { data: shifts, error: fetchError } = await supabase
@@ -248,14 +257,13 @@ export async function copyShiftDay(sourceDate: string, targetDate: string): Prom
     async () => {
       await requireAuth();
       const supabase = await createClient();
-      const year = new Date().getFullYear();
 
       // Get all shifts from source date
       const { data: sourceShifts, error: fetchError } = await supabase
         .from("shifts")
         .select("shift_type_id, start_time, end_time, max_slots, notes")
         .eq("shift_date", sourceDate)
-        .eq("year", year);
+        .eq("year", dateYear(sourceDate));
 
       if (fetchError) throw new ActionError(fetchError.message, "DATABASE");
 
@@ -271,7 +279,7 @@ export async function copyShiftDay(sourceDate: string, targetDate: string): Prom
         end_time: s.end_time,
         max_slots: s.max_slots,
         notes: s.notes,
-        year,
+        year: dateYear(targetDate),
       }));
 
       const { error: insertError } = await supabase.from("shifts").insert(newShifts);

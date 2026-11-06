@@ -84,7 +84,8 @@ function getTravelDates(campYearMap: Map<string, TravelDates>, userId: string): 
 export async function getAvailableMembersForShift(shiftDate: string) {
   const supabase = await createClient();
 
-  const currentYear = new Date().getFullYear();
+  // Travel dates for the shift's own year: data, never the clock (ADR-132).
+  const currentYear = Number(shiftDate.slice(0, 4));
 
   // Get all active members with dietary restrictions and shift capabilities
   // Note: shift_capabilities added in migration 00037. TypeScript types need regeneration.
@@ -137,7 +138,8 @@ export async function getAvailableMembersForShift(shiftDate: string) {
 
 export async function getAvailableSheltersForShift(shiftDate: string) {
   const supabase = await createClient();
-  const year = new Date().getFullYear();
+  // Shelters of the shift's own year: data, never the clock (ADR-132).
+  const year = Number(shiftDate.slice(0, 4));
 
   // Get shelters with occupants for the current year
   const { data: shelters, error } = await supabase
@@ -212,9 +214,9 @@ export async function getAvailableSheltersForShift(shiftDate: string) {
   return { shelters: result };
 }
 
-export async function getUnassignedMembers() {
+/** `year` is the admin page's bound year, never the clock (ADR-132). */
+export async function getUnassignedMembers(year: number) {
   const supabase = await createClient();
-  const year = new Date().getFullYear();
 
   // Get all member IDs who have confirmed signups this year
   const { data: signups } = await supabase
@@ -323,9 +325,9 @@ export async function getShelterMatesForShift(shiftId: string) {
   };
 }
 
-export async function fetchRosterWithQuotas(): Promise<{ roster?: RosterShelter[]; error?: string }> {
+/** `year` is the admin page's bound year, never the clock (ADR-132). */
+export async function fetchRosterWithQuotas(year: number): Promise<{ roster?: RosterShelter[]; error?: string }> {
   const supabase = await createClient();
-  const year = new Date().getFullYear();
 
   // Fetch members with their shelter assignments and shift signups for the current year
   const { data: members, error } = await supabase

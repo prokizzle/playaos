@@ -5,13 +5,30 @@ import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
+import { loadShiftEventParticipation, loadShiftEventWriteAccess, SHIFT_EVENT_READ_ONLY } from "./event-participation";
+
 type Db = PostgresJsDatabase<DbSchema>;
 
 export { resolveSelfSignupCapacity };
 
-type SignupErrorCode = "shift_not_found" | "not_published" | "already_started" | "already_signed_up" | "internal";
+type SignupErrorCode =
+  | "shift_not_found"
+  | "not_published"
+  | "already_started"
+  | "already_signed_up"
+  | "not_participant"
+  | "event_read_only"
+  | "internal";
 
-type CancelErrorCode = "signup_not_found" | "not_your_signup" | "shift_already_started" | "internal";
+type CancelErrorCode =
+  | "signup_not_found"
+  | "not_your_signup"
+  | "shift_already_started"
+  | "event_read_only"
+  | "internal";
+
+const EVENT_READ_ONLY = { ok: false, code: "event_read_only", error: SHIFT_EVENT_READ_ONLY } as const;
+const SHIFT_NOT_FOUND = { ok: false, code: "shift_not_found", error: "Shift not found" } as const;
 
 type SignupResult =
   | { ok: true; value: { signupId: string; waitlisted: boolean } }
@@ -20,12 +37,40 @@ type CancelResult =
   | { ok: true; value: { canceled: true; promotedSignupId: string | null } }
   | { ok: false; code: CancelErrorCode; error: string };
 
+/** FK that keeps an event-tagged signup to the event's participants (migration 20261029224608). */
+const PARTICIPATION_FK = "shift_signups_participation_same_event_fkey";
+const MAX_CAUSE_DEPTH = 5;
+const NOT_PARTICIPANT: SignupResult = {
+  ok: false,
+  code: "not_participant",
+  error: "Member is not a participant of this shift's event",
+};
+
+/**
+ * Whether an error is the participation FK violation (23503 on {@link PARTICIPATION_FK}): the
+ * member has no `event_participations` row for the shift's event. Drizzle wraps the driver error
+ * in `cause`, so a bounded chain is inspected; postgres-js names the constraint `constraint_name`.
+ */
+export function isNotParticipantError(err: unknown): boolean {
+  let current: unknown = err;
+  for (let depth = 0; depth < MAX_CAUSE_DEPTH && current && typeof current === "object"; depth++) {
+    const record = current as { code?: unknown; constraint_name?: unknown; constraint?: unknown; cause?: unknown };
+    if (record.code === "23503" && (record.constraint_name ?? record.constraint) === PARTICIPATION_FK) return true;
+    current = record.cause;
+  }
+  return false;
+}
+
 /**
  * Sign up for a shift. All 4 behavioral gates:
  * 1. Capacity — if at maxSlots, signup goes to waitlist (waitlisted_at = now)
  * 2. Unique — UNIQUE(shiftId, userId) prevents double-signup
  * 3. Published-only — rejects unpublished shifts
  * 4. Time windows — rejects past-start shifts
+ *
+ * An event-tagged shift admits only the event's confirmed, attending participants; anyone
+ * else is `not_participant` rather than an internal error. The participation FK only proves
+ * a row exists, so the status rule is checked explicitly under the shift lock.
  */
 export async function signUpForShift(input: {
   db: Db;
@@ -40,9 +85,14 @@ export async function signUpForShift(input: {
     // Gate 4a: load shift (org-scoped), check published + not started
     const shift = await db.query.shifts.findFirst({
       where: and(eq(shifts.id, shiftId), eq(shifts.orgId, orgId)),
-      columns: { id: true, isPublished: true, startTime: true, maxSlots: true, shiftDate: true },
+      columns: { id: true, isPublished: true, startTime: true, maxSlots: true, shiftDate: true, eventId: true },
     });
     if (!shift) return { ok: false, code: "shift_not_found", error: "Shift not found" };
+    // ADR-128 visibility first: a draft event's shift is answered like a foreign one, so no later
+    // check (published, started) can reveal its state; an archived event is read-only.
+    const preflightAccess = shift.eventId ? await loadShiftEventWriteAccess(db, orgId, shift.eventId) : "open";
+    if (preflightAccess === "hidden") return SHIFT_NOT_FOUND;
+    if (preflightAccess === "read_only") return EVENT_READ_ONLY;
     if (!shift.isPublished) return { ok: false, code: "not_published", error: "Shift is not published" };
 
     if (hasShiftStarted(shift)) return { ok: false, code: "already_started", error: "Shift has already started" };
@@ -52,10 +102,19 @@ export async function signUpForShift(input: {
     // Lock the shift row while checking capacity and inserting so concurrent signups serialize.
     return await db.transaction<SignupResult>(async (tx) => {
       const [lockedShift] = await lockShiftRows(tx, orgId, [shiftId]);
-      if (!lockedShift) return { ok: false, code: "shift_not_found", error: "Shift not found" };
+      if (!lockedShift) return SHIFT_NOT_FOUND;
+      // Re-checked against the locked row (the shift may have been retagged or the event
+      // unpublished since the preflight), again before any state-revealing check.
+      const access = lockedShift.event_id ? await loadShiftEventWriteAccess(tx, orgId, lockedShift.event_id) : "open";
+      if (access === "hidden") return SHIFT_NOT_FOUND;
+      if (access === "read_only") return EVENT_READ_ONLY;
       if (!lockedShift.is_published) return { ok: false, code: "not_published", error: "Shift is not published" };
       if (hasShiftStarted({ shiftDate: lockedShift.shift_date, startTime: lockedShift.start_time }))
         return { ok: false, code: "already_started", error: "Shift has already started" };
+      if (lockedShift.event_id) {
+        const participation = await loadShiftEventParticipation(tx, orgId, lockedShift.event_id, userId);
+        if (!participation.participates) return NOT_PARTICIPANT;
+      }
       await promoteShiftWaitlist(tx, orgId, shiftId);
 
       const activeCount = await tx
@@ -118,6 +177,7 @@ export async function signUpForShift(input: {
       return { ok: true, value: { signupId: inserted.id, waitlisted: inserted.waitlistedAt !== null } };
     });
   } catch (err) {
+    if (isNotParticipantError(err)) return NOT_PARTICIPANT;
     logError(err, { action: "shifts/signup", extra: { orgId, shiftId, userId } });
     return { ok: false, code: "internal", error: "Failed to sign up for shift" };
   }
@@ -152,8 +212,6 @@ export async function cancelShiftSignup(input: {
       columns: { id: true, userId: true, shiftId: true, eventId: true },
     });
     if (!signup) return { ok: false, code: "signup_not_found", error: "Signup not found" };
-    if (signup.userId !== userId)
-      return { ok: false, code: "not_your_signup", error: "Cannot cancel another member's signup" };
     if (eventId && signup.eventId && signup.eventId !== eventId)
       return { ok: false, code: "signup_not_found", error: "Signup not found" };
 
@@ -163,6 +221,14 @@ export async function cancelShiftSignup(input: {
       if (!shift) return { ok: false, code: "signup_not_found", error: "Signup not found" };
       if (eventId && shift.event_id !== eventId)
         return { ok: false, code: "signup_not_found", error: "Signup not found" };
+      if (shift.event_id) {
+        const access = await loadShiftEventWriteAccess(tx, orgId, shift.event_id);
+        if (access === "hidden") return { ok: false, code: "signup_not_found", error: "Signup not found" };
+        if (access === "read_only") return EVENT_READ_ONLY;
+      }
+      // Ownership is answered only after visibility, so a draft event's signup is indistinguishable from none.
+      if (signup.userId !== userId)
+        return { ok: false, code: "not_your_signup", error: "Cannot cancel another member's signup" };
       // A concurrent cancellation may have removed this row while waiting for the shift lock.
       const current = await tx.query.shiftSignups.findFirst({
         where: and(

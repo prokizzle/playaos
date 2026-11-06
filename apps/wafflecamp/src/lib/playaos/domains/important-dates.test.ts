@@ -35,6 +35,23 @@ describe("important-dates domain — playaos backend", () => {
     expect(get).toHaveBeenCalledOnce();
     expect(mockedCreateClient).not.toHaveBeenCalled();
   });
+  it("reads the configured active camp year, never the API's clock-filled activeCampYear", async () => {
+    const get = vi.fn().mockResolvedValue({ activeCampYear: 2026, configuredActiveCampYear: 2027 });
+    const domain = buildImportantDatesDomain(() => ({ org: { get } }) as unknown as PlayaOSClient, "playaos");
+    await expect(domain.getConfiguredActiveYear()).resolves.toBe(2027);
+    expect(mockedCreateClient).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["null", null],
+    ["absent (older API)", undefined],
+    ["not an integer year", 2026.5],
+  ])("returns null when the configured year is %s instead of falling back to activeCampYear", async (_, configured) => {
+    const get = vi.fn().mockResolvedValue({ activeCampYear: 2026, configuredActiveCampYear: configured });
+    const domain = buildImportantDatesDomain(() => ({ org: { get } }) as unknown as PlayaOSClient, "playaos");
+    await expect(domain.getConfiguredActiveYear()).resolves.toBeNull();
+  });
+
   it("reads GET /important-dates and normalizes the row", async () => {
     const list = vi.fn().mockResolvedValue([API_ROW]);
     const domain = buildImportantDatesDomain(fakeClient(list), "playaos");
@@ -63,6 +80,36 @@ describe("important-dates domain — playaos backend", () => {
 });
 
 describe("important-dates domain — legacy backend", () => {
+  it("keeps the legacy operational camp year for the configured year", async () => {
+    const order = vi.fn().mockResolvedValue({
+      data: [
+        { year: 2027, status: "archived" },
+        { year: 2026, status: "planning" },
+      ],
+      error: null,
+    });
+    const select = vi.fn().mockReturnValue({ order });
+    mockedCreateClient.mockResolvedValue({ from: vi.fn().mockReturnValue({ select }) } as never);
+    const domain = buildImportantDatesDomain(fakeClient(vi.fn()), "legacy");
+    await expect(domain.getConfiguredActiveYear()).resolves.toBe(2026);
+  });
+
+  it("returns null for the configured year when no camp year is stored, never the clock", async () => {
+    const order = vi.fn().mockResolvedValue({ data: [], error: null });
+    const select = vi.fn().mockReturnValue({ order });
+    mockedCreateClient.mockResolvedValue({ from: vi.fn().mockReturnValue({ select }) } as never);
+    const domain = buildImportantDatesDomain(fakeClient(vi.fn()), "legacy");
+    await expect(domain.getConfiguredActiveYear()).resolves.toBeNull();
+  });
+
+  it("propagates a camp_years query error from the configured year", async () => {
+    const order = vi.fn().mockResolvedValue({ data: null, error: { message: "db down" } });
+    const select = vi.fn().mockReturnValue({ order });
+    mockedCreateClient.mockResolvedValue({ from: vi.fn().mockReturnValue({ select }) } as never);
+    const domain = buildImportantDatesDomain(fakeClient(vi.fn()), "legacy");
+    await expect(domain.getConfiguredActiveYear()).rejects.toMatchObject({ message: "db down" });
+  });
+
   it("reads the Supabase important_dates table and maps end_date → endDate", async () => {
     const order = vi.fn().mockResolvedValue({
       data: [

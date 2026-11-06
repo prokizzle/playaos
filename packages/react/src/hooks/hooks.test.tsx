@@ -51,6 +51,7 @@ const SHIFT: Shift = {
   orgId: "org1",
   shiftDate: "2026-08-28",
   year: 2026,
+  eventId: null,
   startTime: "08:00",
   endTime: "16:00",
   maxSlots: 10,
@@ -243,6 +244,16 @@ describe("useShifts", () => {
     renderHook(() => useShifts(params), { wrapper: makeWrapper(client, qc) });
 
     await waitFor(() => expect(listSpy).toHaveBeenCalledWith({ year: 2026, publishedOnly: true }));
+  });
+
+  it("forwards the event scope to the client", async () => {
+    const client = makeClient();
+    const listSpy = vi.spyOn(client.shifts, "list").mockResolvedValue({ data: [SHIFT], nextCursor: null });
+    const qc = makeQC();
+
+    renderHook(() => useShifts({ eventId: "event-1", year: 2027 }), { wrapper: makeWrapper(client, qc) });
+
+    await waitFor(() => expect(listSpy).toHaveBeenCalledWith({ year: 2027, eventId: "event-1" }));
   });
 });
 

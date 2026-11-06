@@ -28,6 +28,7 @@ beforeEach(() => {
         id: "shift",
         orgId: "org",
         year: 2027,
+        eventId: "event-2027",
         shiftDate: "2027-08-20",
         maxSlots: 2,
         isPublished: true,
@@ -47,7 +48,7 @@ beforeEach(() => {
     nextCursor: null,
   });
 });
-it("reads through the actor-bound client using the camp active year and verified profile UUID", async () => {
+it("reads through the actor-bound client using the camp year and verified profile UUID", async () => {
   expect(await loadShiftSignupState("shift")).toMatchObject({
     ok: true,
     value: { shiftId: "shift", signup: { id: "mine" } },
@@ -88,12 +89,11 @@ it("fails closed on an unavailable identity without calling an org-only mutation
   expect(await signupForMemberShift("shift")).toMatchObject({ ok: false, code: "unavailable" });
   expect(signup).not.toHaveBeenCalled();
 });
-it("does not accept a foreign, unpublished or wrong-year row returned by a schedule read", async () => {
+it("does not accept a foreign or unpublished row returned by a schedule read", async () => {
   list.mockResolvedValue({
     data: [
-      { id: "shift", orgId: "other-org", year: 2027, isPublished: true, selfServiceOpen: true, shiftSignups: [] },
-      { id: "shift", orgId: "org", year: 2026, isPublished: true, selfServiceOpen: true, shiftSignups: [] },
-      { id: "shift", orgId: "org", year: 2027, isPublished: false, shiftSignups: [] },
+      { id: "shift", orgId: "other-org", year: 2027, eventId: "event-2027", isPublished: true, shiftSignups: [] },
+      { id: "shift", orgId: "org", year: 2027, eventId: "event-2027", isPublished: false, shiftSignups: [] },
     ],
     nextCursor: null,
   });
@@ -101,6 +101,16 @@ it("does not accept a foreign, unpublished or wrong-year row returned by a sched
     ok: true,
     value: { availability: { canSignup: false } },
   });
+});
+it("treats rows spanning more than one event as an unavailable schedule", async () => {
+  list.mockResolvedValue({
+    data: [
+      { id: "other", orgId: "org", year: 2027, eventId: "same-year-event", isPublished: true, shiftSignups: [] },
+      { id: "shift", orgId: "org", year: 2027, eventId: "event-2027", isPublished: true, shiftSignups: [] },
+    ],
+    nextCursor: null,
+  });
+  expect(await loadShiftSignupState("shift")).toMatchObject({ ok: false, code: "unavailable" });
 });
 
 it("preserves a verified API business rejection instead of replacing its useful reason", async () => {
@@ -118,6 +128,25 @@ it.each([401, 403])("handles an API authorization failure %s without exposing up
   expect(result).not.toMatchObject({ reason: "private upstream details" });
   expect(capture).not.toHaveBeenCalled();
   expect(breadcrumb).toHaveBeenCalledWith(expect.objectContaining({ data: { status } }));
+});
+it("explains a non-participant signup rejection without exposing upstream details", async () => {
+  signup.mockRejectedValue(
+    new ApiClientError(403, "not_participant", "Member is not a participant of this shift's event"),
+  );
+  expect(await signupForMemberShift("shift")).toEqual({
+    ok: false,
+    code: "rejected",
+    reason: "You need a confirmed registration for this event to sign up for its shifts.",
+  });
+  expect(capture).not.toHaveBeenCalled();
+});
+it("keeps the generic permission message for other 403 rejections", async () => {
+  signup.mockRejectedValue(new ApiClientError(403, "auth", "private upstream details"));
+  expect(await signupForMemberShift("shift")).toEqual({
+    ok: false,
+    code: "rejected",
+    reason: "You do not have permission to change this shift.",
+  });
 });
 it("rejects mismatched camp configuration before listing any shifts", async () => {
   org.mockResolvedValue({ id: "foreign-org", activeCampYear: 2026, configuredActiveCampYear: 2027 });
@@ -153,3 +182,22 @@ it.each([new Error("Network unavailable"), new ApiClientError(503, "UNAVAILABLE"
     expect(breadcrumb).not.toHaveBeenCalled();
   },
 );
+it("treats the API's ambiguous-year conflict as an unavailable schedule", async () => {
+  list.mockRejectedValue(new ApiClientError(409, "EVENT_REQUIRED", "Several events match the year"));
+  expect(await loadShiftSignupState("shift")).toMatchObject({ ok: false, code: "unavailable" });
+});
+it("shows the rows of a draft camp-year event the server resolved the year to", async () => {
+  list.mockResolvedValue({
+    data: [{ id: "shift", orgId: "org", year: 2027, eventId: "draft-2027", isPublished: true, shiftSignups: [] }],
+    nextCursor: null,
+  });
+  expect(await loadShiftSignupState("shift")).toMatchObject({ ok: true, value: { shiftId: "shift", signup: null } });
+  expect(list).toHaveBeenCalledWith({ year: 2027, publishedOnly: true, cursor: undefined });
+});
+it("reads the annual calendar's untagged rows when the server resolves no event", async () => {
+  list.mockResolvedValue({
+    data: [{ id: "shift", orgId: "org", year: 2027, eventId: null, isPublished: true, shiftSignups: [] }],
+    nextCursor: null,
+  });
+  expect(await loadShiftSignupState("shift")).toMatchObject({ ok: true, value: { shiftId: "shift", signup: null } });
+});

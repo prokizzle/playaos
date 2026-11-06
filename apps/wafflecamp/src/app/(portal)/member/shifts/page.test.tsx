@@ -1,12 +1,18 @@
-import type { MemberShiftView } from "@playaos/api-client";
+import { ApiClientError, type MemberShiftView } from "@playaos/api-client";
 import { render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import MemberShiftsPage from "./page";
 
 const read = vi.hoisted(() => vi.fn());
+const configuredYear = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/playaos/request", () => ({
-  requirePlayaosMember: vi.fn(async () => ({ domains: { shifts: { getMemberSchedule: read } } })),
+  requirePlayaosMember: vi.fn(async () => ({
+    domains: {
+      shifts: { getMemberSchedule: read },
+      importantDates: { getConfiguredActiveYear: configuredYear },
+    },
+  })),
 }));
 
 const data: MemberShiftView = {
@@ -41,6 +47,8 @@ beforeEach(() => {
   vi.setSystemTime(new Date("2027-08-26T02:00:00Z"));
   read.mockReset();
   read.mockResolvedValue(data);
+  configuredYear.mockReset();
+  configuredYear.mockResolvedValue(2027);
 });
 afterEach(() => vi.useRealTimers());
 
@@ -68,5 +76,19 @@ describe("Wafflecamp shared member shift schedule", () => {
   it("propagates unavailable reads rather than showing an empty or unlocked schedule", async () => {
     read.mockRejectedValue(new Error("Schedule unavailable"));
     await expect(MemberShiftsPage()).rejects.toThrow("Schedule unavailable");
+  });
+
+  it("shows an unconfigured state without reading the schedule when no camp year is configured", async () => {
+    configuredYear.mockResolvedValue(null);
+    render(await MemberShiftsPage());
+    expect(screen.getByRole("alert")).toHaveTextContent("No active camp year is configured");
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("shows an unavailable state instead of throwing when the camp year has several events", async () => {
+    read.mockRejectedValue(new ApiClientError(409, "EVENT_REQUIRED", "Year 2027 matches more than one event"));
+    render(await MemberShiftsPage());
+    expect(screen.getByRole("alert")).toHaveTextContent("more than one camp event");
+    expect(screen.queryByText("Today's kitchen")).not.toBeInTheDocument();
   });
 });

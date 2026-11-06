@@ -85,7 +85,11 @@ export async function runLegacyShiftWorkflow(
   input: import("@playaos/api-client").ShiftAdminWorkflow,
 ): Promise<import("@playaos/api-client").ShiftAdminWorkflowResult> {
   const workflow = await import("./shifts-legacy-workflow");
-  if (input.action === "publish") return unwrap(await workflow.publishShiftAssignments());
+  if (input.action === "publish") {
+    // The legacy backend has no event scope: publish exactly the bound year, never the clock (ADR-132).
+    if (typeof input.year !== "number") throw new ActionError("Publishing needs the camp year", "VALIDATION");
+    return unwrap(await workflow.publishShiftAssignments(input.year));
+  }
   if (input.action === "assign_member")
     unwrap(await workflow.assignUserToShift(input.shiftId, input.memberId, { forceAssign: input.forceAssign }));
   else unwrap(await workflow.assignShelterToShift(input.shiftId, input.shelterId, { forceAssign: input.forceAssign }));

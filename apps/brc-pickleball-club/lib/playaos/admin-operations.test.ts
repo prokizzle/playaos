@@ -133,3 +133,16 @@ it("does not offer a blind retry after an ambiguous announcement dispatch failur
   expect(await sendAnnouncement({ status: "idle" }, announcement())).toEqual({ status: "unconfirmed" });
   expect((await sendAnnouncement({ status: "idle" }, announcement(true))).status).toBe("error");
 });
+it("returns a draft camp-year event's rows the API resolved the year to, and rejects mixed events", async () => {
+  const shiftRow = { id: "s", orgId: "camp", year: 2027, eventId: "draft-2027" };
+  const rows = (data: unknown[]) => (url: string) =>
+    url.endsWith("/org")
+      ? Response.json({ id: "camp", configuredActiveCampYear: 2027 })
+      : Response.json({ data, nextCursor: null });
+  reply = rows([shiftRow]);
+  expect(await readAdminShifts()).toEqual([shiftRow]);
+  expect(requests.at(-1)?.url).toBe("https://api.test/api/v1/shifts/admin?year=2027");
+  expect(requests.some(({ url }) => url.includes("/events"))).toBe(false);
+  reply = rows([shiftRow, { ...shiftRow, id: "t", eventId: "other" }]);
+  await expect(readAdminShifts()).rejects.toThrow("more than one camp event");
+});

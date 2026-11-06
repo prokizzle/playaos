@@ -1,4 +1,5 @@
 import { getProfileById } from "@/lib/queries";
+import { getConfiguredCampYear } from "@/lib/queries/camp-years";
 import { createClient } from "@/lib/supabase/server";
 export async function getLegacyMemberShiftView() {
   const supabase = await createClient();
@@ -9,15 +10,18 @@ export async function getLegacyMemberShiftView() {
   if (!user) throw new Error("Unauthorized");
 
   // Profile id = auth user id
-  const currentYear = new Date().getFullYear();
+  // Travel dates for the camp's configured year, never the clock (ADR-132); none without one.
+  const configuredYear = await getConfiguredCampYear(supabase);
   const [{ data: profile }, { data: campYear }] = await Promise.all([
     getProfileById(supabase, user.id, "id, status"),
-    supabase
-      .from("member_camp_years")
-      .select("arrival_date, departure_date")
-      .eq("user_id", user.id)
-      .eq("year", currentYear)
-      .maybeSingle(),
+    configuredYear === null
+      ? Promise.resolve({ data: null })
+      : supabase
+          .from("member_camp_years")
+          .select("arrival_date, departure_date")
+          .eq("user_id", user.id)
+          .eq("year", configuredYear)
+          .maybeSingle(),
   ]);
 
   if (!profile) throw new Error("Profile not found");

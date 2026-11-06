@@ -15,6 +15,7 @@ function shift(maxSlots: number | null): Shift {
     id: "shift",
     orgId: "camp",
     year: 2027,
+    eventId: null,
     shiftDate: "2027-08-20",
     startTime: "09:00",
     endTime: "11:00",

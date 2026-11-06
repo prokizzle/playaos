@@ -1,9 +1,17 @@
 "use server";
 
 import { invalidate } from "@/lib/cache";
+import { ActionError } from "@/lib/errors/errors";
 import { withErrorHandling } from "@/lib/errors/handler";
 import type { Result } from "@/lib/errors/result";
+import { ambiguousShiftYearMessage, isAmbiguousShiftYear } from "@/lib/playaos/domains/shift-event-scope";
 import { requirePlayaosAdmin } from "@/lib/playaos/request";
+
+const INVALID_SHIFT_YEAR = "Invalid shift year";
+
+/** The admin page's year arrives from the client as a bound argument, so it is checked before scoping on it. */
+const isShiftYear = (year: unknown): year is number =>
+  Number.isInteger(year) && Number(year) >= 1000 && Number(year) <= 9999;
 
 export async function createShiftType(formData: FormData): Promise<Result<void>> {
   return withErrorHandling(
@@ -290,8 +298,10 @@ export async function copyShiftDay(sourceDate: string, targetDate: string): Prom
 /**
  * Publish shift assignments by sending email notifications to all members with confirmed signups.
  * Per NotebookLM: Publish/Notify button
+ *
+ * `year` is the year the admin page lists, so publish acts on the same event the page shows (ADR-132).
  */
-export async function publishShiftAssignments(): Promise<
+export async function publishShiftAssignments(year: number): Promise<
   Result<{
     notificationsSent: number;
     notificationsFailed: number;
@@ -300,8 +310,13 @@ export async function publishShiftAssignments(): Promise<
 > {
   return withErrorHandling(
     async () => {
+      if (!isShiftYear(year)) throw new ActionError(INVALID_SHIFT_YEAR, "VALIDATION");
       const domains = await requirePlayaosAdmin();
-      const result = await domains.shifts.adminWorkflow({ action: "publish" });
+      const result = await domains.shifts.adminWorkflow({ action: "publish", year }).catch((error: unknown) => {
+        // A year with several events cannot be published by year alone (409 EVENT_REQUIRED).
+        if (isAmbiguousShiftYear(error)) throw new ActionError(ambiguousShiftYearMessage(year), "CONFLICT");
+        throw error;
+      });
       invalidate.adminShifts();
       return {
         notificationsSent: result.notificationsSent ?? 0,
@@ -336,9 +351,15 @@ export interface RosterShelter {
 
 /**
  * Fetches all active members grouped by shelter with shift quota status.
- * Used by the Roster tab for batch shift assignment.
+ * Used by the Roster tab for batch shift assignment. `year` is the year the admin page lists (ADR-132).
  */
-export async function fetchRosterWithQuotas(): Promise<{ roster?: RosterShelter[]; error?: string }> {
+export async function fetchRosterWithQuotas(year: number): Promise<{ roster?: RosterShelter[]; error?: string }> {
+  if (!isShiftYear(year)) return { error: INVALID_SHIFT_YEAR };
   const domains = await requirePlayaosAdmin();
-  return domains.shifts.fetchRosterWithQuotas();
+  try {
+    return await domains.shifts.fetchRosterWithQuotas(year);
+  } catch (error) {
+    if (isAmbiguousShiftYear(error)) return { error: ambiguousShiftYearMessage(year) };
+    throw error;
+  }
 }

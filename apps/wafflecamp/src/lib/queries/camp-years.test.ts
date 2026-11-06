@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it, vi } from "vitest";
 
-import { getOperationalCampYear, getYearsAttended, isAttending } from "./camp-years";
+import { getConfiguredCampYear, getOperationalCampYear, getYearsAttended, isAttending } from "./camp-years";
 
 type QueryClient = SupabaseClient;
 
@@ -15,6 +15,29 @@ function createMockClient(rows: Array<{ year: number; status: string }> | null, 
 
   return { from } as unknown as QueryClient;
 }
+
+describe("getConfiguredCampYear", () => {
+  it("prefers the latest planning or active year, else the latest stored year", async () => {
+    expect(
+      await getConfiguredCampYear(
+        createMockClient([
+          { year: 2027, status: "finalized" },
+          { year: 2026, status: "planning" },
+        ]),
+      ),
+    ).toBe(2026);
+    expect(await getConfiguredCampYear(createMockClient([{ year: 2025, status: "finalized" }]))).toBe(2025);
+  });
+
+  it("returns null with no stored years, never the calendar year", async () => {
+    expect(await getConfiguredCampYear(createMockClient([]))).toBeNull();
+    expect(await getConfiguredCampYear(createMockClient(null))).toBeNull();
+  });
+
+  it("propagates a query error", async () => {
+    await expect(getConfiguredCampYear(createMockClient(null, true))).rejects.toMatchObject({ message: "db error" });
+  });
+});
 
 describe("getOperationalCampYear", () => {
   it("returns latest planning or active year first", async () => {

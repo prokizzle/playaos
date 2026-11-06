@@ -46,6 +46,11 @@ Canonical event member shifts are scoped to the selected published event and the
 
 Canonical event member shifts are scoped to the selected published event and the authenticated profile's participation. Availability, commitments, signup, cancellation, dates and timezone follow that event; an unselected event never falls back to an active calendar year. Travel dates are optional so general nonprofit events do not require camp-specific onboarding.
 
+Shift reads and writes in `/api/v1` take an event (ADR-132, playa-0i3qp.11.3.5). An event reads and writes only its own shifts; a year with no event reads that year's untagged shifts, so two same-year events never mix. The plain shift lists stay org-wide when sent no scope; the planner, member schedules and publish use the configured camp year, never the clock, and answer 400 when none is configured. On an event-tagged shift, a member without a confirmed, attending participation gets 403 `NOT_PARTICIPANT`, and travel dates come from the participation. A shift never moves between events.
+
+- [x] Shift lists, planner, member view and mobile, date-keyed admin operations and publish accept `eventId` or `year`; ambiguous years return 409 `EVENT_REQUIRED` (playa-0i3qp.11.3.5).
+- [ ] Portal batch `clear_day` / `copy_day` are scoped to the selected event (still org-wide).
+
 ## Related
 
 - [Planned event operations](feature-event-operations.md) — approved target; existing annual behavior remains until migration and cutover
@@ -72,6 +77,7 @@ Canonical event member shifts are scoped to the selected published event and the
 
 ## Status
 - **Status**: Active
+- **Updated**: 2026-11-05 (shift reads and writes take an event; planner/publish with no configured year return 400, not 409 — playa-0i3qp.11.3.5)
 - **Updated**: 2026-10-24 (shared member schedules, self-service controls and occupancy guards)
 - **Updated**: 2026-10-13 (safe repeat copies with immediate portal publication)
 - **Updated**: 2026-09-29 (configurable task-status plumbing retired; built-in three-state model enforced — PLA-1283); 2026-09-15 (admin tasks use getActiveYear — PLA-1150)

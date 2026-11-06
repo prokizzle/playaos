@@ -10,6 +10,10 @@ import {
   type ShiftReply,
 } from "@/lib/playaos/member-shifts";
 
+// The embed signup answers 403 { code: "not_participant" } when the member has no
+// confirmed, attending participation in the shift's event (ADR-132).
+const NOT_PARTICIPANT_REASON = "You need a confirmed registration for this event to sign up for its shifts.";
+
 async function run<T>(
   operation: (ctx: NonNullable<Awaited<ReturnType<typeof getMemberSession>>>) => Promise<T>,
 ): Promise<ShiftReply<T>> {
@@ -35,6 +39,8 @@ async function run<T>(
     }
     if (status === 401)
       return { ok: false, code: "unauthorized", reason: "Your session expired. Please sign in again." };
+    if (status === 403 && error instanceof ApiClientError && error.code === "not_participant")
+      return { ok: false, code: "rejected", reason: NOT_PARTICIPANT_REASON };
     if (status === 403)
       return { ok: false, code: "rejected", reason: "You do not have permission to change this shift." };
     const rejected = typeof status === "number" && status >= 400 && status < 500 && status !== 429;

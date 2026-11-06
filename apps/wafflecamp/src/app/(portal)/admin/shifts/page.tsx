@@ -11,6 +11,7 @@ import { type ShiftSpreadsheetActions, ShiftSpreadsheetView } from "@/components
 import { PageHeader } from "@/components/page-header";
 import { getPlayaos } from "@/lib/playaos";
 import { getCurrentMember } from "@/lib/playaos/current-member";
+import { ambiguousShiftYearMessage, isAmbiguousShiftYear } from "@/lib/playaos/domains/shift-event-scope";
 import { getMemberToken } from "@/lib/playaos/token";
 
 import {
@@ -33,16 +34,47 @@ import {
   updateSignupRole,
 } from "./actions";
 
+/** The page shell when no single event can be listed: nothing to plan, publish or roster. */
+function ShiftsUnavailable({ message }: { message: string }) {
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Shift Calendar" />
+      <div role="alert" className="alert alert-warning">
+        <span>{message}</span>
+      </div>
+    </div>
+  );
+}
+
 export default async function AdminShiftsPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   const params = await searchParams;
   const view = params.view ?? "planner";
-  const year = new Date().getFullYear();
   const memberToken = await getMemberToken();
   if (!memberToken) redirect("/login");
   const playaos = getPlayaos(memberToken);
-  const [pageData, currentMember] = await Promise.all([playaos.shifts.getAdminPageData(year), getCurrentMember()]);
+  // The camp's configured year, never the clock: it picks which event the page lists (ADR-132).
+  // Without one there is no year to send, so nothing is listed, published or rostered.
+  const year = await playaos.importantDates.getConfiguredActiveYear();
+  if (year === null) {
+    return (
+      <ShiftsUnavailable message="No active camp year is configured, so there are no shifts to plan yet. Set the active camp year in PlayaOS first." />
+    );
+  }
+  let pageData: Awaited<ReturnType<typeof playaos.shifts.getAdminPageData>>;
+  let currentMember: Awaited<ReturnType<typeof getCurrentMember>>;
+  try {
+    [pageData, currentMember] = await Promise.all([playaos.shifts.getAdminPageData(year), getCurrentMember()]);
+  } catch (error) {
+    // A year with several events cannot be listed by year alone (409 EVENT_REQUIRED).
+    if (isAmbiguousShiftYear(error)) return <ShiftsUnavailable message={ambiguousShiftYearMessage(year)} />;
+    throw error;
+  }
   const { eventStartDate, eventEndDate, shiftTypes, memberTagsMap } = pageData;
   const transformedShifts = pageData.shifts;
+
+  // Publish and the roster act on the same year (and so the same event) the page lists (ADR-132).
+  const publishForYear = publishShiftAssignments.bind(null, year);
+  const fetchRosterForYear = fetchRosterWithQuotas.bind(null, year);
 
   const shiftDialogActions: CreateShiftDialogActions = {
     create: createShift,
@@ -86,7 +118,7 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
                 onDelete={deleteShiftType}
               />
               <ExportShiftsButton shifts={transformedShifts} />
-              <PublishShiftsButton onPublish={publishShiftAssignments} />
+              <PublishShiftsButton onPublish={publishForYear} />
             </div>
 
             {/* Mobile/tablet: secondary actions in dropdown */}
@@ -117,7 +149,7 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
                   onDelete={deleteShiftType}
                 />
                 <ExportShiftsButton shifts={transformedShifts} />
-                <PublishShiftsButton onPublish={publishShiftAssignments} />
+                <PublishShiftsButton onPublish={publishForYear} />
               </div>
             </div>
           </>
@@ -149,7 +181,7 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
           shifts={transformedShifts}
           actions={
             {
-              fetchRoster: fetchRosterWithQuotas,
+              fetchRoster: fetchRosterForYear,
               onRemoveSignup: removeShiftSignup,
               onAssignMember: assignUserToShift,
               fetchAvailableMembers: getAvailableMembersForShift,
@@ -165,7 +197,7 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
           eventEndDate={eventEndDate ?? undefined}
           actions={
             {
-              fetchRoster: fetchRosterWithQuotas,
+              fetchRoster: fetchRosterForYear,
               onRemoveSignup: removeShiftSignup,
               onAssignMember: assignUserToShift,
               onDeleteShift: deleteShift,
