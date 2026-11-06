@@ -135,6 +135,20 @@ and fail with 400 when none is configured. The member overview fails with 503
 instead. Neither ever falls back to the server clock. The annual paths read the
 same views as before.
 
+Scholarship stats, the scholarship admin page, the scholarship list and
+scholarship creation also accept `eventId` or `year` (playa-0i3qp.11.4.11). A
+year with one event uses that event, a year with none uses the annual rows, a
+year with several is 409 `EVENT_REQUIRED`, a foreign event is 404, and a year
+that disagrees with `eventId` is 400. A year-only create on a single-event year
+creates an event scholarship (event set, no year). Stats, page and create with
+neither param use the configured active camp year (400 when none); the list
+stays organization-wide. Provider-managed (Givebutter) scholarships use the
+same scope: on an event the code maps to the event's Base Dues tier, the event
+must be published and the member a participant. The annual path reads only
+rows with no event, so a backfilled row that keeps its year is never mixed in.
+Nothing in the scholarship reads or writes falls back to the active year or the
+clock.
+
 Event dues selection belongs to the `(org, event, profile)` participation, not
 the organization-wide `profiles.selected_dues_tier` field. Event checkout,
 widgets, payment lines, and status use the explicitly authorized event. A
@@ -157,4 +171,5 @@ Application, payment configuration, webhook and database failures remain visible
 - **Updated**: 2026-09-28 (dues attribution protected by RESTRICT FK; merge reassigns it — PLA-1153)
 - **Updated**: 2026-10-07 (Waffles cutover: base_dues naming, scholarship code links, refund import, Givebutter catalog/drift jobs)
 - **Updated**: 2026-11-04 (event-scoped dues and payment reads: GET /dues, payments summary/export/page, member overview — playa-0i3qp.11.3.15)
+- **Updated**: 2026-11-05 (scholarship stats, page, list and create resolve event scope through ADR-132 — playa-0i3qp.11.4.11)
 - **Status**: Active (already implemented)

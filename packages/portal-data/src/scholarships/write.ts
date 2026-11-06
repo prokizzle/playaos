@@ -1,6 +1,14 @@
 import { isEventFeatureEnabled } from "@playa-os/casl/features";
 import type { DbSchema } from "@playa-os/db/client";
-import { discountCodeEvents, discountCodes, events, organizations, profiles, scholarships } from "@playa-os/db/schema";
+import {
+  discountCodeEvents,
+  discountCodes,
+  eventParticipations,
+  events,
+  organizations,
+  profiles,
+  scholarships,
+} from "@playa-os/db/schema";
 import { isUniqueViolation } from "@playa-os/portal-infra/db/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
@@ -8,7 +16,6 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
 import { assertValidScholarshipTransition, type ScholarshipStatus } from "../contracts/scholarship-status";
 import { hasSucceededPayment, NO_SUCCEEDED_PAYMENT_MESSAGE } from "../payments/succeeded-payments";
-import { getActiveYear } from "../queries/active-year";
 import {
   deactivateDiscountCode,
   reactivateDiscountCode,
@@ -25,9 +32,14 @@ export interface CreateScholarshipInput {
   promoCode: string;
   discountAmount: number;
   reason?: string;
-  year?: number;
-  eventId?: string;
 }
+
+/**
+ * Resolved scope for a scholarship write (ADR-132). The caller resolves it first (the shared event
+ * resolver for a published contract), so this module never guesses a year from the clock or the
+ * active camp year. An event write stores `event_id` and no year; an annual write stores the year.
+ */
+export type ScholarshipWriteScope = { kind: "event"; eventId: string } | { kind: "annual"; year: number };
 
 type Result<T> = { ok: true; value: T } | { ok: false; code: ScholarshipWriteErrorCode; error: string };
 
@@ -49,12 +61,12 @@ async function bestEffortDeleteCode(db: Db, codeId: string, orgId: string): Prom
 export async function createScholarship(input: {
   db: Db;
   orgId: string;
+  scope: ScholarshipWriteScope;
   data: CreateScholarshipInput;
 }): Promise<Result<typeof scholarships.$inferSelect>> {
-  const { db, orgId, data } = input;
-  if (data.eventId && data.year !== undefined)
-    return { ok: false, code: "validation", error: "Choose an event or a legacy year, not both" };
-  const eventId = data.eventId ?? null;
+  const { db, orgId, scope, data } = input;
+  const eventId = scope.kind === "event" ? scope.eventId : null;
+  const year = scope.kind === "annual" ? scope.year : null;
   if (eventId) {
     const [event, org] = await Promise.all([
       db.query.events.findFirst({ where: and(eq(events.orgId, orgId), eq(events.id, eventId)) }),
@@ -79,8 +91,6 @@ export async function createScholarship(input: {
       return { ok: false, code: "forbidden", error: "Dues and payments are disabled for this event" };
     }
   }
-  const year = eventId ? null : (data.year ?? (await getActiveYear(orgId))?.year ?? null);
-  if (!eventId && !year) return { ok: false, code: "conflict", error: "No active camp year" };
 
   // The caller supplies userId; verify it names a profile in this org so a
   // scholarship can't be attached to another tenant's member.
@@ -89,6 +99,19 @@ export async function createScholarship(input: {
     where: and(eq(profiles.id, data.userId), eq(profiles.orgId, orgId)),
   });
   if (!member) return { ok: false, code: "validation", error: "Member not found in this organization" };
+  if (eventId) {
+    // scholarships_event_participant_fkey: an event scholarship needs the member's participation row.
+    // Check up front so a non-participant gets a 409, not an FK violation surfacing as a 500.
+    const participation = await db.query.eventParticipations.findFirst({
+      columns: { profileId: true },
+      where: and(
+        eq(eventParticipations.orgId, orgId),
+        eq(eventParticipations.eventId, eventId),
+        eq(eventParticipations.profileId, data.userId),
+      ),
+    });
+    if (!participation) return { ok: false, code: "conflict", error: "Member is not a participant of this event" };
+  }
 
   const code = data.promoCode.toUpperCase();
 

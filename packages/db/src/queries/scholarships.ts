@@ -1,4 +1,4 @@
-import { and, eq, type SQL } from "drizzle-orm";
+import { and, eq, isNull, type SQL } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
 import { scholarships } from "../schema/payments";
@@ -8,6 +8,8 @@ type ScholarshipFilters = {
   year?: number;
   /** Filter by event. */
   eventId?: string;
+  /** Only annual (`event_id IS NULL`) rows: the ADR-132 annual path for a year with no event. */
+  annualOnly?: boolean;
   /** Filter by scholarship status. */
   status?: (typeof scholarships.$inferSelect)["status"];
   /** Filter to a single member. */
@@ -24,6 +26,7 @@ export async function listScholarships(orgId: string, filters: ScholarshipFilter
 
   if (filters.year !== undefined) conditions.push(eq(scholarships.year, filters.year));
   if (filters.eventId !== undefined) conditions.push(eq(scholarships.eventId, filters.eventId));
+  if (filters.annualOnly) conditions.push(isNull(scholarships.eventId));
   if (filters.status !== undefined) conditions.push(eq(scholarships.status, filters.status));
   if (filters.userId !== undefined) conditions.push(eq(scholarships.userId, filters.userId));
 

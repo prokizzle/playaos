@@ -14,6 +14,14 @@ const m = vi.hoisted(() => ({
   stats: vi.fn(),
   refresh: vi.fn(),
   page: vi.fn(),
+  resolveScope: vi.fn(),
+}));
+vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
+  ...(await original<typeof import("@playa-os/portal-data/org/event-scope")>()),
+  resolveEventScope: m.resolveScope,
+}));
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+  getActiveYear: vi.fn().mockResolvedValue({ year: 2030 }),
 }));
 vi.mock("@playa-os/db", async () => ({
   ...(await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db")),
@@ -93,6 +101,7 @@ beforeEach(() => {
   m.plainUpdate.mockResolvedValue({ ok: true, value: { id: ID } });
   m.stats.mockResolvedValue(stats);
   m.refresh.mockResolvedValue({ givebutterActive: true, givebutterUsed: 0 });
+  m.resolveScope.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
 });
 
 describe("finance role on scholarship writes", () => {
@@ -118,7 +127,8 @@ describe("providerManaged writes", () => {
     const body = { userId: USER, promoCode: "CAMP50", discountAmount: 50, providerManaged: true };
     const created = await send("/scholarships", "POST", body);
     expect(created.status).toBe(201);
-    expect(m.providerCreate).toHaveBeenCalledWith(ORG, body);
+    const { providerManaged: _providerManaged, ...data } = body;
+    expect(m.providerCreate).toHaveBeenCalledWith(ORG, { year: 2030 }, data);
     expect(m.plainCreate).not.toHaveBeenCalled();
 
     const updated = await send(`/scholarships/${ID}`, "PATCH", { status: "used", providerManaged: true });
@@ -165,7 +175,7 @@ describe("scholarships admin routes", () => {
     const statsRes = await scholarshipsAdminRouter.request("/scholarships/stats?year=2030", { headers });
     expect(statsRes.status).toBe(200);
     expect(await statsRes.json()).toEqual(stats);
-    expect(m.stats).toHaveBeenCalledWith(ORG, 2030, undefined);
+    expect(m.stats).toHaveBeenCalledWith(ORG, { year: 2030 });
 
     const refreshed = await scholarshipsAdminRouter.request(`/scholarships/${ID}/refresh`, {
       method: "POST",
@@ -185,7 +195,7 @@ describe("scholarships admin routes", () => {
     });
     const page = await scholarshipsAdminRouter.request("/scholarships/admin-page", { headers });
     expect(page.status).toBe(200);
-    expect(m.page).toHaveBeenCalledWith(ORG, undefined, undefined);
+    expect(m.page).toHaveBeenCalledWith(ORG, { year: 2030 });
   });
 
   it("returns 403 to members and to admins without the finance role", async () => {

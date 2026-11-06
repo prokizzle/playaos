@@ -73,7 +73,12 @@ export async function createScholarship(input: CreateScholarshipInput) {
     async () => {
       const { orgId } = await requireFinanceAdminContext();
 
-      const result = await createScholarshipRecord({ db: dbAdmin, orgId, data: input });
+      // Annual scope for the year this action resolves today; event-aware creation lands with the
+      // portal scholarships conversion (ADR-132).
+      const { year: requestedYear, ...data } = input;
+      const year = requestedYear ?? (await activeYearOrNull(orgId));
+      if (!year) throw new ConflictError("No active camp year");
+      const result = await createScholarshipRecord({ db: dbAdmin, orgId, scope: { kind: "annual", year }, data });
       if (!result.ok) throwScholarshipError(result.code, result.error);
 
       invalidateScholarshipCaches();
