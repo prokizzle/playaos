@@ -27,6 +27,14 @@ vi.mock("@playa-os/portal-auth/context", () => ({
   }),
 }));
 
+// The rendered scope the forms bind (ADR-132). Default: the annual path of the configured year.
+const { mockResolveRenderedEventScope } = vi.hoisted(() => ({
+  mockResolveRenderedEventScope: vi.fn(),
+}));
+vi.mock("@/lib/request-event-scope", () => ({
+  resolveRenderedEventScope: (...args: unknown[]) => mockResolveRenderedEventScope(...args),
+}));
+
 // Mock withErrorHandling
 vi.mock("@playa-os/portal-infra/errors/handler", () => ({
   withErrorHandling: vi.fn(async (fn: () => Promise<unknown>, _opts?: unknown) => {
@@ -49,64 +57,100 @@ const {
   mockUpdateSet,
   mockUpdateWhere,
   mockUpdateReturning,
-  mockDeleteWhere,
-  mockDeleteReturning,
   mockVendorFindFirst,
   mockProfileFindFirst,
   mockPaymentFindFirst,
+  mockTransaction,
+  mockTxLock,
+  mockTxCheck,
+  mockTxDelete,
+  txLog,
 } = vi.hoisted(() => ({
   mockInsertValues: vi.fn(),
   mockInsertOnConflictDoUpdate: vi.fn(),
   mockUpdateSet: vi.fn(),
   mockUpdateWhere: vi.fn(),
   mockUpdateReturning: vi.fn(),
-  mockDeleteWhere: vi.fn(),
-  mockDeleteReturning: vi.fn(),
   mockVendorFindFirst: vi.fn(),
   mockProfileFindFirst: vi.fn(),
   mockPaymentFindFirst: vi.fn(),
+  mockTransaction: vi.fn(),
+  mockTxLock: vi.fn(),
+  mockTxCheck: vi.fn(),
+  mockTxDelete: vi.fn(),
+  // Ordered record of the queries deleteVendor runs inside its transaction.
+  txLog: [] as Array<{ op: "lock" | "check" | "delete"; table: string; where: unknown; mode?: string }>,
 }));
 
-vi.mock("@playa-os/db/client", () => ({
-  dbAdmin: {
-    query: {
-      vendors: {
-        findFirst: (...args: unknown[]) => mockVendorFindFirst(...args),
+vi.mock("@playa-os/db/client", async () => {
+  const { getTableName } = await vi.importActual<typeof import("drizzle-orm")>("drizzle-orm");
+  const nameOf = (table: unknown) => getTableName(table as Parameters<typeof getTableName>[0]);
+  // deleteVendor's transaction: lock the vendor (select … for update), check each event-scoped
+  // table for out-of-scope rows (select … limit 1), then delete.
+  const tx = {
+    select: () => ({
+      from: (table: unknown) => ({
+        where: (where: unknown) =>
+          nameOf(table) === "vendors"
+            ? {
+                for: (mode: string) => {
+                  txLog.push({ op: "lock", table: "vendors", where, mode });
+                  return mockTxLock(mode);
+                },
+              }
+            : {
+                limit: () => {
+                  txLog.push({ op: "check", table: nameOf(table), where });
+                  return mockTxCheck(nameOf(table), where);
+                },
+              },
+      }),
+    }),
+    delete: (table: unknown) => ({
+      where: (where: unknown) => {
+        txLog.push({ op: "delete", table: nameOf(table), where });
+        return mockTxDelete(where);
       },
-      profiles: {
-        findFirst: (...args: unknown[]) => mockProfileFindFirst(...args),
+    }),
+  };
+  return {
+    dbAdmin: {
+      transaction: (cb: (t: typeof tx) => Promise<unknown>) => mockTransaction(cb, tx),
+      query: {
+        vendors: {
+          findFirst: (...args: unknown[]) => mockVendorFindFirst(...args),
+        },
+        profiles: {
+          findFirst: (...args: unknown[]) => mockProfileFindFirst(...args),
+        },
+        vendorPayments: {
+          findFirst: (...args: unknown[]) => mockPaymentFindFirst(...args),
+        },
       },
-      vendorPayments: {
-        findFirst: (...args: unknown[]) => mockPaymentFindFirst(...args),
-      },
+      // Roster subquery used inside payment where clauses.
+      select: () => ({ from: () => ({ where: () => ({ roster: true }) }) }),
+      insert: () => ({
+        values: (...args: unknown[]) => {
+          mockInsertValues(...args);
+          return {
+            onConflictDoUpdate: mockInsertOnConflictDoUpdate,
+          };
+        },
+      }),
+      update: () => ({
+        set: (...args: unknown[]) => {
+          mockUpdateSet(...args);
+          return {
+            where: (...args: unknown[]) => {
+              mockUpdateWhere(...args);
+              return { returning: mockUpdateReturning };
+            },
+          };
+        },
+      }),
     },
-    insert: () => ({
-      values: (...args: unknown[]) => {
-        mockInsertValues(...args);
-        return {
-          onConflictDoUpdate: mockInsertOnConflictDoUpdate,
-        };
-      },
-    }),
-    update: () => ({
-      set: (...args: unknown[]) => {
-        mockUpdateSet(...args);
-        return {
-          where: (...args: unknown[]) => {
-            mockUpdateWhere(...args);
-            return { returning: mockUpdateReturning };
-          },
-        };
-      },
-    }),
-    delete: () => ({
-      where: (...args: unknown[]) => {
-        mockDeleteWhere(...args);
-        return { returning: mockDeleteReturning };
-      },
-    }),
-  },
-}));
+  };
+});
 
 vi.mock("@playa-os/portal-infra/cache", () => ({
   invalidate: { adminVendors: vi.fn() },
@@ -131,6 +175,7 @@ import {
 beforeEach(() => {
   mockProfileFindFirst.mockResolvedValue({ role: "admin", adminRoles: null, isDeveloper: false });
   mockPaymentFindFirst.mockResolvedValue({ status: "pending" });
+  mockResolveRenderedEventScope.mockResolvedValue({ kind: "annual", year: 2030 });
 });
 
 describe("createVendor", () => {
@@ -168,7 +213,7 @@ describe("createVendor", () => {
         vendorType: "contractor",
         website: "https://power.co",
         onPlayaAddress: "3:00 & Esplanade",
-        year: new Date().getFullYear(),
+        year: 2030,
       }),
     );
     expect(invalidate.adminVendors).toHaveBeenCalled();
@@ -282,7 +327,12 @@ describe("updateVendor", () => {
 describe("deleteVendor", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockDeleteReturning.mockResolvedValue([{ id: "vendor-1" }]);
+    txLog.length = 0;
+    for (const mock of [mockTransaction, mockTxLock, mockTxCheck, mockTxDelete]) mock.mockReset();
+    mockTransaction.mockImplementation((cb: (tx: unknown) => Promise<unknown>, tx: unknown) => cb(tx));
+    mockTxLock.mockResolvedValue([{ id: "vendor-1" }]);
+    mockTxCheck.mockResolvedValue([]);
+    mockTxDelete.mockResolvedValue(undefined);
   });
 
   it("deletes vendor by ID and invalidates cache", async () => {
@@ -292,24 +342,40 @@ describe("deleteVendor", () => {
     const result = await deleteVendor(formData);
 
     expect(result).toEqual({ success: true, data: undefined });
-    expect(mockDeleteWhere).toHaveBeenCalled();
+    expect(mockTransaction).toHaveBeenCalledTimes(1);
+    expect(mockTxDelete).toHaveBeenCalledTimes(1);
     expect(invalidate.adminVendors).toHaveBeenCalled();
   });
 
+  it("locks the vendor for update, runs the 3 out-of-scope checks, then deletes", async () => {
+    const formData = new FormData();
+    formData.set("vendorId", "vendor-1");
+
+    await deleteVendor(formData);
+
+    expect(txLog.map(({ op, table, mode }) => ({ op, table, mode }))).toEqual([
+      { op: "lock", table: "vendors", mode: "update" },
+      { op: "check", table: "vendor_payments", mode: undefined },
+      { op: "check", table: "vendor_quotes", mode: undefined },
+      { op: "check", table: "budget_items", mode: undefined },
+      { op: "delete", table: "vendors", mode: undefined },
+    ]);
+  });
+
   it("returns error when delete fails", async () => {
-    mockDeleteReturning.mockRejectedValueOnce(new Error("Vendor not found"));
+    mockTxDelete.mockRejectedValue(new Error("connection lost"));
 
     const formData = new FormData();
     formData.set("vendorId", "vendor-1");
 
     const result = await deleteVendor(formData);
 
-    expect(result).toEqual({ success: false, error: "Vendor not found" });
+    expect(result).toEqual({ success: false, error: "connection lost" });
     expect(invalidate.adminVendors).not.toHaveBeenCalled();
   });
 
-  it("returns not found when delete matches no vendor", async () => {
-    mockDeleteReturning.mockResolvedValueOnce([]);
+  it("returns not found when the lock finds no vendor, without checks or delete", async () => {
+    mockTxLock.mockResolvedValue([]);
 
     const formData = new FormData();
     formData.set("vendorId", "missing-vendor");
@@ -317,6 +383,23 @@ describe("deleteVendor", () => {
     const result = await deleteVendor(formData);
 
     expect(result).toEqual({ success: false, error: "Vendor not found: missing-vendor" });
+    expect(txLog.map(({ op }) => op)).toEqual(["lock"]);
+    expect(mockTxCheck).not.toHaveBeenCalled();
+    expect(mockTxDelete).not.toHaveBeenCalled();
+    expect(invalidate.adminVendors).not.toHaveBeenCalled();
+  });
+
+  it("refuses without deleting when the vendor has rows outside the scope", async () => {
+    mockTxCheck.mockImplementation(async (table: string) => (table === "budget_items" ? [{ id: "item-b" }] : []));
+
+    const formData = new FormData();
+    formData.set("vendorId", "vendor-1");
+
+    const result = await deleteVendor(formData);
+
+    expect(result).toMatchObject({ success: false });
+    expect(txLog.map(({ op }) => op)).toEqual(["lock", "check", "check", "check"]);
+    expect(mockTxDelete).not.toHaveBeenCalled();
     expect(invalidate.adminVendors).not.toHaveBeenCalled();
   });
 });
@@ -592,7 +675,7 @@ describe("upsertVendorQuote", () => {
     expect(mockInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({
         vendorId: "vendor-1",
-        year: 2025,
+        year: 2030,
         deadline: "2025-06-01",
         estimateReceived: true,
         emailSentAt: "2025-05-15",
@@ -618,7 +701,7 @@ describe("upsertVendorQuote", () => {
     expect(mockInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({
         vendorId: "vendor-1",
-        year: 2025,
+        year: 2030,
         quoteAmount: null,
         priorYearAmount: null,
         deadline: null,

@@ -42,6 +42,7 @@ describe("PaymentRow", () => {
           <PaymentRow
             payment={basePayment}
             statusColors={statusColors}
+            scope="event-a"
             updateAction={vi.fn()}
             markPaidAction={vi.fn()}
           />
@@ -62,6 +63,7 @@ describe("PaymentRow", () => {
           <PaymentRow
             payment={{ ...basePayment, status: "paid" }}
             statusColors={statusColors}
+            scope="event-a"
             updateAction={vi.fn()}
             markPaidAction={vi.fn()}
           />
@@ -78,6 +80,7 @@ describe("PaymentRow", () => {
           <PaymentRow
             payment={basePayment}
             statusColors={statusColors}
+            scope="event-a"
             updateAction={vi.fn()}
             markPaidAction={vi.fn()}
           />
@@ -98,6 +101,7 @@ describe("PaymentRow", () => {
           <PaymentRow
             payment={basePayment}
             statusColors={statusColors}
+            scope="event-a"
             updateAction={updateAction}
             markPaidAction={vi.fn()}
           />
@@ -111,6 +115,27 @@ describe("PaymentRow", () => {
     const fd = updateAction.mock.calls[0][0] as FormData;
     // `paymentId` is appended client-side by the wrapper, not in the JSX.
     expect(fd.get("paymentId")).toBe("pay-1");
+    // The rendered scope token rides along so the action re-authorizes it (ADR-132).
+    expect(fd.get("scope")).toBe("event-a");
+  });
+
+  it("binds the rendered scope into the Mark Paid form", () => {
+    render(
+      <table>
+        <tbody>
+          <PaymentRow
+            payment={basePayment}
+            statusColors={statusColors}
+            scope="event-a"
+            updateAction={vi.fn()}
+            markPaidAction={vi.fn()}
+          />
+        </tbody>
+      </table>,
+    );
+    const form = screen.getByRole("button", { name: /mark paid/i }).closest("form");
+    if (!form) throw new Error("No Mark Paid form");
+    expect(new FormData(form).get("scope")).toBe("event-a");
   });
 
   it("keeps edit mode open when updateAction returns an error", async () => {
@@ -121,6 +146,7 @@ describe("PaymentRow", () => {
           <PaymentRow
             payment={basePayment}
             statusColors={statusColors}
+            scope="event-a"
             updateAction={updateAction}
             markPaidAction={vi.fn()}
           />
@@ -142,6 +168,7 @@ describe("PaymentRow", () => {
           <PaymentRow
             payment={basePayment}
             statusColors={statusColors}
+            scope="event-a"
             updateAction={updateAction}
             markPaidAction={vi.fn()}
           />

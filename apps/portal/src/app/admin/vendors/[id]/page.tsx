@@ -3,13 +3,17 @@ import { notFound, redirect } from "next/navigation";
 
 import { dbAdmin } from "@playa-os/db/client";
 import { vendorPayments, vendorQuotes, vendors } from "@playa-os/db/schema";
+import type { EventAccessActor } from "@playa-os/portal-auth";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
-import { Button, StatCard } from "@playaos/ui-kit";
-import { and, eq } from "drizzle-orm";
+import { Button, Card, StatCard } from "@playaos/ui-kit";
+import { and, eq, isNull } from "drizzle-orm";
 import { ArrowLeft, CircleDollarSign, FileText, ReceiptText, Wallet } from "lucide-react";
 
-import { requireEventFeature } from "@/lib/event-features";
+import { EventRequiredNotice } from "@/components/event-required-notice";
+import { requireEventFeatureInScope } from "@/lib/event-features";
+import { financeScopeActor } from "@/lib/finance-event-scope";
+import { eventScopeToken, getRequestEventScope, type RequestEventScope } from "@/lib/request-event-scope";
 
 import {
   createPayment,
@@ -32,7 +36,7 @@ async function updateVendorAction(formData: FormData) {
 
 async function deleteVendorAction(formData: FormData) {
   "use server";
-  await deleteVendor(formData);
+  return deleteVendor(formData);
 }
 
 async function createPaymentAction(formData: FormData) {
@@ -62,15 +66,84 @@ export default async function VendorDetailPage(props: { params: Promise<{ id: st
   }
 
   const { id } = await props.params;
-  const { orgId } = await requireOrgContext();
-  await requireEventFeature("VendorManagement", "admin");
-  const currentYear = new Date().getFullYear();
+  const { orgId, profileId, role } = await requireOrgContext();
+  // Finance delegates (role "member" + adminRoles ["finance"]) passed the gate above.
+  const actor = financeScopeActor({ orgId, profileId, role }, hasFinance);
+  // ADR-132: the selected event, the year's single event, or the annual path; never the clock.
+  const scope = await getRequestEventScope(actor, "manage");
+  await requireEventFeatureInScope("VendorManagement", orgId, scope.kind === "event" ? scope.event.id : null);
 
-  // Fetch vendor base info using dbAdmin.select to avoid TypeScript recursion
+  return <VendorDetailContent actor={actor} vendorId={id} scope={scope} />;
+}
+
+function BackLink({ href }: { href: string }) {
+  return (
+    <Button asChild variant="ghost" size="sm" className="gap-2">
+      <Link href={href}>
+        <ArrowLeft className="h-4 w-4" />
+        Back to Vendors
+      </Link>
+    </Button>
+  );
+}
+
+/** A scope the page cannot render a form for: choose an event, set a year, or 404. */
+function UnrenderableScope({
+  scope,
+  vendorId,
+}: {
+  scope: Exclude<RequestEventScope, { kind: "event" | "annual" }>;
+  vendorId: string;
+}) {
+  if (scope.kind === "event_not_found") notFound();
+  if (scope.kind === "event_required") {
+    return (
+      <div className="space-y-6">
+        <BackLink href="/admin/vendors" />
+        <EventRequiredNotice
+          year={scope.year}
+          candidates={scope.candidates}
+          action={`/admin/vendors/${encodeURIComponent(vendorId)}`}
+        />
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-6">
+      <BackLink href="/admin/vendors" />
+      <Card>
+        <p className="text-base-content/60">
+          {scope.reason === "undated_event"
+            ? "This event has no dates or camp year — set its dates to manage vendors."
+            : "No active camp year — set one in Bookkeeping to manage vendors."}
+        </p>
+      </Card>
+    </div>
+  );
+}
+
+export async function VendorDetailContent({
+  actor,
+  vendorId: id,
+  scope,
+}: {
+  actor: EventAccessActor;
+  vendorId: string;
+  scope: RequestEventScope;
+}) {
+  if (scope.kind !== "event" && scope.kind !== "annual") return <UnrenderableScope scope={scope} vendorId={id} />;
+
+  const { orgId } = actor;
+  const currentYear = scope.year;
+  const scopeToken = eventScopeToken(scope);
+  const eventId = scope.kind === "event" ? scope.event.id : null;
+  const listHref = eventId ? `/admin/vendors?eventId=${encodeURIComponent(eventId)}` : "/admin/vendors";
+
+  // The vendor must be on the rendered scope's year roster (vendors has no event_id).
   const vendorRows = await dbAdmin
     .select()
     .from(vendors)
-    .where(and(eq(vendors.id, id), eq(vendors.orgId, orgId)))
+    .where(and(eq(vendors.id, id), eq(vendors.orgId, orgId), eq(vendors.year, currentYear)))
     .limit(1);
 
   const vendor = vendorRows[0] ?? null;
@@ -95,8 +168,10 @@ export default async function VendorDetailPage(props: { params: Promise<{ id: st
       .where(
         and(
           eq(vendorQuotes.vendorId, id),
-          eq(vendorQuotes.year, vendor.year ?? currentYear),
           eq(vendorQuotes.orgId, orgId),
+          eventId === null
+            ? and(eq(vendorQuotes.year, currentYear), isNull(vendorQuotes.eventId))
+            : eq(vendorQuotes.eventId, eventId),
         ),
       ),
     dbAdmin
@@ -109,7 +184,13 @@ export default async function VendorDetailPage(props: { params: Promise<{ id: st
         status: vendorPayments.status,
       })
       .from(vendorPayments)
-      .where(and(eq(vendorPayments.vendorId, id), eq(vendorPayments.orgId, orgId))),
+      .where(
+        and(
+          eq(vendorPayments.vendorId, id),
+          eq(vendorPayments.orgId, orgId),
+          eventId === null ? isNull(vendorPayments.eventId) : eq(vendorPayments.eventId, eventId),
+        ),
+      ),
   ]);
 
   const quoteRaw = quoteRows[0] ?? null;
@@ -142,12 +223,7 @@ export default async function VendorDetailPage(props: { params: Promise<{ id: st
 
   return (
     <div className="space-y-6">
-      <Button asChild variant="ghost" size="sm" className="gap-2">
-        <Link href="/admin/vendors">
-          <ArrowLeft className="h-4 w-4" />
-          Back to Vendors
-        </Link>
-      </Button>
+      <BackLink href={listHref} />
 
       {/* Summary stats */}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
@@ -175,16 +251,21 @@ export default async function VendorDetailPage(props: { params: Promise<{ id: st
         />
       </div>
 
-      {/* Quote Editor */}
+      {/* Quote Editor. Keyed by scope: switching events remounts every editor, so a draft typed
+          for one event can never be submitted with the next event's token. */}
       <QuoteEditor
+        key={`quote-${scopeToken}`}
         vendorId={vendor.id}
-        year={vendor.year ?? currentYear}
+        year={currentYear}
+        scope={scopeToken}
         quote={quote}
         upsertAction={upsertQuoteAction}
       />
 
       {/* Vendor Card with payments */}
       <VendorCard
+        key={`vendor-${scopeToken}`}
+        scope={scopeToken}
         vendor={{
           id: vendor.id,
           name: vendor.name,
@@ -225,8 +306,9 @@ export default async function VendorDetailPage(props: { params: Promise<{ id: st
               ) : (
                 payments.map((payment) => (
                   <PaymentRow
-                    key={payment.id}
+                    key={`${scopeToken}-${payment.id}`}
                     payment={payment}
+                    scope={scopeToken}
                     statusColors={paymentStatusColors}
                     updateAction={updatePaymentAction}
                     markPaidAction={updatePaymentStatusAction}
@@ -239,7 +321,12 @@ export default async function VendorDetailPage(props: { params: Promise<{ id: st
 
         {/* Add Payment Form */}
         <div className="border-base-300 border-t p-4">
-          <PaymentForm vendorId={vendor.id} createAction={createPaymentAction} />
+          <PaymentForm
+            key={`payment-${scopeToken}`}
+            vendorId={vendor.id}
+            scope={scopeToken}
+            createAction={createPaymentAction}
+          />
         </div>
       </VendorCard>
     </div>

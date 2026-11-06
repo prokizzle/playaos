@@ -18,11 +18,13 @@ interface VendorQuote {
 interface QuoteEditorProps {
   vendorId: string;
   year: number;
+  /** The rendered event scope token (ADR-132); the action re-authorizes it. */
+  scope: string;
   quote: VendorQuote | null;
   upsertAction: (formData: FormData) => Promise<void>;
 }
 
-export function QuoteEditor({ vendorId, year, quote, upsertAction }: QuoteEditorProps) {
+export function QuoteEditor({ vendorId, year, scope, quote, upsertAction }: QuoteEditorProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [isPending, setIsPending] = useState(false);
 
@@ -41,7 +43,7 @@ export function QuoteEditor({ vendorId, year, quote, upsertAction }: QuoteEditor
       <Card title={`Quote for ${year}`}>
         <form action={handleSubmit} className="space-y-4">
           <input type="hidden" name="vendorId" value={vendorId} />
-          <input type="hidden" name="year" value={year} />
+          <input type="hidden" name="scope" value={scope} />
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <fieldset className="fieldset">

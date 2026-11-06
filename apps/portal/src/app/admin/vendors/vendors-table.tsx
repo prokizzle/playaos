@@ -17,7 +17,7 @@ const columns: LegacyColumnDef<VendorTableRow>[] = [
     accessorKey: "name",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Name" />,
     cell: ({ row }) => (
-      <Link href={`/admin/vendors/${row.original.id}`} className="link link-hover font-medium">
+      <Link href={row.original.href} className="link link-hover font-medium">
         {row.original.name}
       </Link>
     ),

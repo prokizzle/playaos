@@ -6,10 +6,12 @@ import { Button } from "@playaos/ui-kit";
 
 interface PaymentFormProps {
   vendorId: string;
+  /** The rendered event scope token (ADR-132); the action re-authorizes it. */
+  scope: string;
   createAction: (formData: FormData) => Promise<void>;
 }
 
-export function PaymentForm({ vendorId, createAction }: PaymentFormProps) {
+export function PaymentForm({ vendorId, scope, createAction }: PaymentFormProps) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [isPending, setIsPending] = useState(false);
 
@@ -34,6 +36,7 @@ export function PaymentForm({ vendorId, createAction }: PaymentFormProps) {
   return (
     <form action={handleSubmit} className="flex flex-wrap items-end gap-3">
       <input type="hidden" name="vendorId" value={vendorId} />
+      <input type="hidden" name="scope" value={scope} />
 
       <fieldset className="fieldset">
         <label className="fieldset-legend text-sm" htmlFor="payment-amount">

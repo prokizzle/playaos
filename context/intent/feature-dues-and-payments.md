@@ -179,6 +179,14 @@ The finance writes resolve scope the same way (playa-0i3qp.11.3.4, ADR-132):
   checks the dues collection. `PATCH /dues/{id}` takes no scope.
 - Manual payments use the scope the route resolved rather than calling
   `resolveDuesScope` again; for a year with one event both give that event.
+- The admin budget and vendors pages use the request's event scope
+  (playa-0i3qp.11.2.14). Budget totals and the vendor payment summary for an
+  event exclude other events. Quotes and payments saved from a form carry the
+  event it was rendered for. The vendor roster has no `event_id`, so it stays
+  scoped to the scope's year, and `createVendor` always writes that year. A
+  vendor can be deleted only when all of its quotes, payments and budget items
+  belong to the rendered scope, because deleting the shared row cascades into
+  every event.
 
 Event dues selection belongs to the `(org, event, profile)` participation, not
 the organization-wide `profiles.selected_dues_tier` field. Event checkout,
@@ -203,4 +211,5 @@ Application, payment configuration, webhook and database failures remain visible
 - **Updated**: 2026-10-07 (Waffles cutover: base_dues naming, scholarship code links, refund import, Givebutter catalog/drift jobs)
 - **Updated**: 2026-11-04 (event-scoped dues and payment reads: GET /dues, payments summary/export/page, member overview — playa-0i3qp.11.3.15)
 - **Updated**: 2026-11-05 (scholarship stats, page, list and create resolve event scope through ADR-132 — playa-0i3qp.11.4.11)
+- **Updated**: 2026-11-06 (admin budget and vendors follow the rendered event scope; scoped vendor delete — playa-0i3qp.11.2.14)
 - **Status**: Active (already implemented)

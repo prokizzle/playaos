@@ -9,11 +9,12 @@ import { VENDOR_TYPES, vendorTypeLabels } from "./types";
 interface VendorFormProps {
   serviceTypes: readonly string[];
   serviceTypeLabels: Record<string, string>;
-  year: number;
+  /** The rendered event scope token (ADR-132); the action re-authorizes it. */
+  scope: string;
   createAction: (formData: FormData) => Promise<void>;
 }
 
-export function VendorForm({ serviceTypes, serviceTypeLabels, year, createAction }: VendorFormProps) {
+export function VendorForm({ serviceTypes, serviceTypeLabels, scope, createAction }: VendorFormProps) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [isPending, setIsPending] = useState(false);
   const [vendorType, setVendorType] = useState("contractor");
@@ -39,7 +40,7 @@ export function VendorForm({ serviceTypes, serviceTypeLabels, year, createAction
   return (
     <Card title="Add New Vendor">
       <form action={handleSubmit} className="space-y-4">
-        <input type="hidden" name="year" value={year} />
+        <input type="hidden" name="scope" value={scope} />
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <fieldset className="fieldset">
             <label className="fieldset-legend" htmlFor="vendor-name">
