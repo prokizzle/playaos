@@ -10,7 +10,9 @@ import {
   type ShelterType,
   shouldMigrateRvAddonFeeOnOwnershipTransfer,
 } from "../contracts/shelters";
+import { hasEventShelterEligibility } from "./event-eligibility";
 import {
+  addonFeeWhere,
   assignShelterAddon,
   createOwnedShelter,
   deleteOwnedShelter,
@@ -40,11 +42,18 @@ const occupiedStatuses = ["pending", "confirmed", "invited"];
 function invalid(message: string): never {
   throw new OwnerShelterError("validation", message);
 }
-async function scopedShelter(orgId: string, id: string) {
+function shelterInScope(eventId: string | undefined) {
+  return eventId ? eq(shelters.eventId, eventId) : isNull(shelters.eventId);
+}
+/** On the annual path a requested year must be the shelter's own (ADR-132). */
+function outsideAnnualYear(shelter: { year: number | null }, scope: { eventId?: string; year?: number }) {
+  return !scope.eventId && scope.year !== undefined && shelter.year !== scope.year;
+}
+async function scopedShelter(orgId: string, id: string, scope: { eventId?: string; year?: number }) {
   const shelter = await dbAdmin.query.shelters.findFirst({
-    where: and(isNull(shelters.eventId), eq(shelters.orgId, orgId), eq(shelters.id, id)),
+    where: and(shelterInScope(scope.eventId), eq(shelters.orgId, orgId), eq(shelters.id, id)),
   });
-  if (!shelter) throw new OwnerShelterError("not_found", "Shelter not found");
+  if (!shelter || outsideAnnualYear(shelter, scope)) throw new OwnerShelterError("not_found", "Shelter not found");
   return shelter;
 }
 async function capacity(tx: Tx, orgId: string, shelterId: string, maximum: number | null, force = false) {
@@ -61,25 +70,33 @@ async function capacity(tx: Tx, orgId: string, shelterId: string, maximum: numbe
     );
   if ((row?.count ?? 0) >= (maximum ?? 1)) throw new OwnerShelterError("conflict", "Shelter is at capacity");
 }
-/** Called only after the API authenticates an administrator; every referenced row stays tenant scoped. */
+/**
+ * Called only after the API authenticates an administrator; every referenced row stays tenant
+ * scoped. With `scope.eventId` (resolved by the caller, ADR-132) only that event's shelters and
+ * assignments are reachable, new placements carry the event, and a member placed in or handed an
+ * event shelter must be a confirmed, attending participant of the published event. Without it,
+ * only annual shelters.
+ */
 export async function applyAdminShelterOperation(
   orgId: string,
   input: AdminShelterOperation,
+  scope: { eventId?: string; year?: number } = {},
 ): Promise<AdminShelterOperationResult> {
+  const { eventId } = scope;
   if (input.action === "create") {
     const result = await createOwnedShelter(
       { orgId, userId: input.ownerUserId },
-      { ...input.data, completeWizard: false, hasSpaceForOthers: false },
+      { ...input.data, year: scope.year, eventId, completeWizard: false, hasSpaceForOthers: false },
     );
     return { success: true, shelterId: result.shelterId };
   }
   if (input.action === "update" || input.action === "delete") {
-    const shelter = await scopedShelter(orgId, input.shelterId);
+    const shelter = await scopedShelter(orgId, input.shelterId, scope);
     if (!shelter.ownerUserId) invalid("Shelter has no owner");
     const actor = { orgId, userId: shelter.ownerUserId };
-    if (input.action === "delete") await deleteOwnedShelter(actor, shelter.id);
+    if (input.action === "delete") await deleteOwnedShelter(actor, shelter.id, eventId);
     else {
-      const result = await updateOwnedShelter(actor, shelter.id, input.data);
+      const result = await updateOwnedShelter(actor, shelter.id, input.data, eventId);
       return { success: true, feesRecalculated: result.feesRecalculated };
     }
     return { success: true };
@@ -108,12 +125,16 @@ export async function applyAdminShelterOperation(
     const locked = await tx
       .select()
       .from(shelters)
-      .where(and(isNull(shelters.eventId), eq(shelters.orgId, orgId)))
+      .where(and(shelterInScope(eventId), eq(shelters.orgId, orgId)))
       .orderBy(shelters.id)
       .for("update");
     const shelter = locked.find((row) => row.id === shelterId);
-    if (!shelter) throw new OwnerShelterError("not_found", "Shelter not found");
-    if (shelter.year === null) invalid("Event-scoped shelters require event-specific operations");
+    if (!shelter || outsideAnnualYear(shelter, scope)) throw new OwnerShelterError("not_found", "Shelter not found");
+    if (!eventId && shelter.year === null) invalid("Legacy shelter is missing its year");
+    // Shelters that share this one's scope: the event's, or the annual shelters of its year.
+    const peers = eventId ? locked : locked.filter((row) => row.year === shelter.year);
+    if (eventId && userId && !(await hasEventShelterEligibility(tx, { orgId, eventId, profileId: userId })))
+      throw new OwnerShelterError("validation", "Member must be a confirmed, attending participant of this event");
     if (input.action === "placement") {
       if ((input.mapX === null) !== (input.mapY === null)) invalid("Both map coordinates must be supplied or cleared");
       if (input.mapX !== null && input.mapY !== null) {
@@ -149,6 +170,14 @@ export async function applyAdminShelterOperation(
           invalid(error instanceof Error ? error.message : "Invalid status transition");
         }
         if (assignment.isOwner && status !== "confirmed") invalid("Owner must remain confirmed");
+        // These carry no userId, so the assignment's member is checked here: an occupied status in an
+        // event shelter needs confirmed, attending participation; a decline never does.
+        if (
+          eventId &&
+          occupiedStatuses.includes(status) &&
+          !(await hasEventShelterEligibility(tx, { orgId, eventId, profileId: assignment.userId }))
+        )
+          invalid("Member must be a confirmed, attending participant of this event");
         if (!occupiedStatuses.includes(assignment.status ?? "") && occupiedStatuses.includes(status))
           await capacity(tx, orgId, shelterId, shelter.maxOccupants);
         await tx
@@ -157,7 +186,7 @@ export async function applyAdminShelterOperation(
           .where(and(eq(shelterAssignments.orgId, orgId), eq(shelterAssignments.id, assignment.id)));
       }
     } else if (input.action === "assign" || input.action === "move") {
-      const yearIds = locked.filter((row) => row.year === shelter.year).map((row) => row.id);
+      const yearIds = peers.map((row) => row.id);
       const existing = await tx
         .select()
         .from(shelterAssignments)
@@ -186,14 +215,21 @@ export async function applyAdminShelterOperation(
           .set({ status: "confirmed" })
           .where(and(eq(shelterAssignments.orgId, orgId), eq(shelterAssignments.id, target.id)));
       else
-        await tx
-          .insert(shelterAssignments)
-          .values({ orgId, shelterId, userId: input.userId, status: "confirmed", isOwner: false });
+        await tx.insert(shelterAssignments).values({
+          orgId,
+          shelterId,
+          eventId: eventId ?? null,
+          userId: input.userId,
+          status: "confirmed",
+          isOwner: false,
+        });
     } else if (input.action === "transfer") {
-      const owned = locked.find(
-        (row) => row.year === shelter.year && row.id !== shelterId && row.ownerUserId === input.newOwnerUserId,
-      );
-      if (owned) throw new OwnerShelterError("conflict", "Member already owns a shelter for this year");
+      const owned = peers.find((row) => row.id !== shelterId && row.ownerUserId === input.newOwnerUserId);
+      if (owned)
+        throw new OwnerShelterError(
+          "conflict",
+          eventId ? "Member already owns a shelter for this event" : "Member already owns a shelter for this year",
+        );
       const target = await tx.query.shelterAssignments.findFirst({
         where: and(
           eq(shelterAssignments.orgId, orgId),
@@ -213,30 +249,27 @@ export async function applyAdminShelterOperation(
           .set({ isOwner: true, status: "confirmed" })
           .where(and(eq(shelterAssignments.orgId, orgId), eq(shelterAssignments.id, target.id)));
       else
-        await tx
-          .insert(shelterAssignments)
-          .values({ orgId, shelterId, userId: input.newOwnerUserId, isOwner: true, status: "confirmed" });
+        await tx.insert(shelterAssignments).values({
+          orgId,
+          shelterId,
+          eventId: eventId ?? null,
+          userId: input.newOwnerUserId,
+          isOwner: true,
+          status: "confirmed",
+        });
       const migrate =
         shelter.ownerUserId &&
         shouldMigrateRvAddonFeeOnOwnershipTransfer(shelter.ownerUserId, shelter.rvDuesPayerUserId);
       if (migrate && shelter.ownerUserId !== input.newOwnerUserId && isRvType(shelter.shelterType as ShelterType)) {
-        await tx
-          .delete(feeAssignments)
-          .where(
-            and(
-              eq(feeAssignments.orgId, orgId),
-              eq(feeAssignments.userId, shelter.ownerUserId as string),
-              eq(feeAssignments.year, shelter.year),
-              eq(feeAssignments.feeType, "addon"),
-            ),
-          );
+        const scope = { year: shelter.year, eventId: shelter.eventId };
+        await tx.delete(feeAssignments).where(addonFeeWhere(orgId, shelter.ownerUserId as string, scope));
         if (shelter.rvAmperage)
           await assignShelterAddon(
             tx,
             { orgId, userId: input.newOwnerUserId },
             shelter.shelterType as ShelterType,
             shelter.rvAmperage,
-            shelter.year,
+            scope,
           );
       }
       await tx

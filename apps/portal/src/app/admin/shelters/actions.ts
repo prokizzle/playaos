@@ -20,6 +20,7 @@ import {
   calculateMemberFees,
   updateMemberFees,
 } from "@playa-os/portal-data/services/fee-calculator";
+import { hasEventShelterEligibility } from "@playa-os/portal-data/shelters/event-eligibility";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
@@ -91,7 +92,7 @@ export async function adminAssignToShelter(shelterId: string, userId: string, fo
 
       const shelter = await dbAdmin.query.shelters.findFirst({
         where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
-        columns: { maxOccupants: true },
+        columns: { maxOccupants: true, eventId: true },
       });
       if (!shelter) throw new NotFoundError("Shelter");
 
@@ -123,13 +124,27 @@ export async function adminAssignToShelter(shelterId: string, userId: string, fo
         }
       }
 
-      await dbAdmin.insert(shelterAssignments).values({
+      const assignment = {
         shelterId,
         userId,
         isOwner: false,
         status: "confirmed",
         orgId,
-      });
+        // An event shelter's assignment carries its event (ADR-132); a null here would read as annual.
+        eventId: shelter.eventId,
+      };
+      const { eventId } = shelter;
+      if (eventId) {
+        // An event place needs confirmed, attending participation in the published event, even when
+        // `force` skips capacity. The check locks the participation row, so it shares the insert's tx.
+        await dbAdmin.transaction(async (tx) => {
+          if (!(await hasEventShelterEligibility(tx, { orgId, eventId, profileId: userId })))
+            throw new ValidationError("Member must be a confirmed, attending participant of this event");
+          await tx.insert(shelterAssignments).values(assignment);
+        });
+      } else {
+        await dbAdmin.insert(shelterAssignments).values(assignment);
+      }
 
       invalidate.adminShelters();
       try {

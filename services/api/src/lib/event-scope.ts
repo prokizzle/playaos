@@ -76,6 +76,17 @@ export const eventRequired409 = {
   description: "The year matches more than one event; resend with eventId",
 };
 
+/**
+ * 409 entry for an event-scoped route that already answers 409 for its own conflicts: the body is
+ * either that route's error or EVENT_REQUIRED.
+ */
+export function eventRequiredOrConflict409<T extends z.ZodTypeAny>(conflictSchema: T, conflictDescription: string) {
+  return {
+    content: { "application/json": { schema: z.union([EventRequiredErrorSchema, conflictSchema]) } },
+    description: `${conflictDescription}; or the year matches more than one event (EVENT_REQUIRED), resend with eventId`,
+  };
+}
+
 export type RequestEventScope =
   | { kind: "event"; event: { id: string; name: string; slug: string; startDate: string | null } }
   | { kind: "annual"; year: number };
@@ -162,6 +173,34 @@ export async function resolveYearedEventScope(
 }
 
 /**
+ * Scope for an operation that keeps its annual behavior when no scope is sent, such as an id-keyed
+ * write or a documented organization-wide read: neither param returns `{}`. Otherwise it resolves
+ * like `resolveYearedEventScope`, returning the event (with its year label) or the annual year.
+ */
+export async function resolveOptionalEventScope(
+  orgId: string,
+  params: { year?: number; eventId?: string },
+): Promise<{ eventId?: string; year?: number }> {
+  if (params.year === undefined && !params.eventId) return {};
+  const scope = await resolveYearedEventScope(orgId, params);
+  return scope.kind === "event" ? { eventId: scope.event.id, year: scope.year } : { year: scope.year };
+}
+
+/**
+ * Like `resolveOptionalEventScope`, for an operation that needs only the event's identity and never
+ * a year label: an undated event sent without `year` resolves to `{ eventId }` instead of 400.
+ * The annual path still returns its `year`, which the caller must enforce on the target row.
+ */
+export async function resolveOptionalEventIdentity(
+  orgId: string,
+  params: { year?: number; eventId?: string },
+): Promise<{ eventId?: string; year?: number }> {
+  if (params.year === undefined && !params.eventId) return {};
+  const scope = await resolveRequestEventScope(orgId, params);
+  return scope.kind === "event" ? { eventId: scope.event.id } : { year: scope.year };
+}
+
+/**
  * Resolve the scope of a route that requires one (ADR-132 rule 3): neither `year` nor `eventId` is
  * 400, never a defaulted year. Otherwise resolves like {@link resolveYearedEventScope}.
  */
@@ -184,11 +223,10 @@ export function rejectInvalidScopeParams<T>(
   result: { success: true } | { success: false; error: z.ZodError<T> },
 ): undefined {
   if (result.success) return undefined;
+  const { formErrors, fieldErrors } = z.flattenError(result.error);
   const fields = Object.fromEntries(
-    Object.entries(z.flattenError(result.error).fieldErrors).map(([key, msgs]) => [
-      key,
-      (msgs as string[] | undefined)?.[0] ?? "Invalid",
-    ]),
+    Object.entries(fieldErrors).map(([key, msgs]) => [key, (msgs as string[] | undefined)?.[0] ?? "Invalid"]),
   );
-  throw new ValidationError("Invalid request parameters", fields);
+  // A root-level or `.refine` failure has no field; its message is the error itself.
+  throw new ValidationError(formErrors[0] ?? "Invalid request parameters", fields);
 }

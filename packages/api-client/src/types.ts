@@ -645,7 +645,10 @@ export interface AdminShiftType extends ShiftType {
 export interface AdminShelter {
   id: string;
   orgId: string;
+  /** Camp-year label; event shelters carry the resolved event's year. */
   year: number;
+  /** Event the shelter belongs to; null for an annual shelter. */
+  eventId: string | null;
   name: string | null;
   shelterType: string;
   ownerUserId: string | null;
@@ -833,7 +836,10 @@ export interface Shelter {
   name: string | null;
   shelterType: string;
   ownerUserId: string | null;
+  /** Camp-year label; event shelters carry the resolved event's year. */
   year: number;
+  /** Event the shelter belongs to; null for an annual shelter. */
+  eventId: string | null;
   maxOccupants: number | null;
   rvLengthFt: number | null;
   rvAmperage: number | null;
@@ -1389,16 +1395,19 @@ export interface UpsertPackingCampItemInput {
 
 // --- SAP (Special Access Pass — early/overnight vehicle arrival) (PLA-1202) --
 
-/** Active-year allocation summary. Year is always the org's active camp year. */
+/**
+ * Allocation summary for one scope (ADR-132). `year` is the camp-year label; `eventId` is the event
+ * the rows belong to, or null on the legacy annual path.
+ */
 export interface SapAllocation {
   year: number;
+  eventId: string | null;
   totalAllocated: number;
   notes: string | null;
   totalAssigned: number;
 }
 
-export interface UpdateSapAllocationInput {
-  year?: number;
+export interface UpdateSapAllocationInput extends EventScopeParams {
   totalAllocated: number;
   notes?: string | null;
 }
@@ -1406,13 +1415,13 @@ export interface UpdateSapAllocationInput {
 export interface SapDayAllocation {
   id: string;
   year: number;
+  eventId: string | null;
   accessDate: string;
   slotsAvailable: number;
   notes: string | null;
 }
 
-export interface UpsertSapDayAllocationInput {
-  year?: number;
+export interface UpsertSapDayAllocationInput extends EventScopeParams {
   accessDate: string;
   slotsAvailable: number;
   notes?: string | null;
@@ -1422,6 +1431,7 @@ export interface SapAssignment {
   id: string;
   userId: string;
   year: number;
+  eventId: string | null;
   sapNumber: string | null;
   vehicleDescription: string | null;
   licensePlate: string | null;
@@ -1429,8 +1439,8 @@ export interface SapAssignment {
   notes: string | null;
 }
 
-export interface CreateSapAssignmentInput {
-  year?: number;
+/** With an event scope, `userId` must be a participant of that event. */
+export interface CreateSapAssignmentInput extends EventScopeParams {
   userId: string;
   sapNumber?: string | null;
   vehicleDescription?: string | null;
@@ -1439,7 +1449,8 @@ export interface CreateSapAssignmentInput {
   notes?: string | null;
 }
 
-export interface UpdateSapAssignmentInput {
+/** A scope, when sent, must match the assignment's own event or year. */
+export interface UpdateSapAssignmentInput extends EventScopeParams {
   assignmentId: string;
   sapNumber?: string | null;
   vehicleDescription?: string | null;
@@ -2166,15 +2177,21 @@ export interface MemberShiftView {
     coworkers: string[];
   }>;
 }
-export type AdminShelterOperation =
-  | { action: "approve" | "remove"; assignmentId: string }
-  | { action: "status"; assignmentId: string; status: string }
-  | { action: "assign" | "move"; shelterId: string; userId: string; forceOverCapacity?: boolean }
-  | { action: "transfer"; shelterId: string; newOwnerUserId: string }
-  | { action: "create"; ownerUserId: string; data: OwnerShelterCreate }
-  | { action: "update"; shelterId: string; data: OwnerShelterPatch }
-  | { action: "placement"; shelterId: string; mapX: number | null; mapY: number | null }
-  | { action: "delete"; shelterId: string };
+/**
+ * Every operation takes an ADR-132 scope. With an event, the shelter or assignment must belong to it
+ * and placed members must be confirmed, attending participants; without one, annual rows only.
+ */
+export type AdminShelterOperation = EventScopeParams &
+  (
+    | { action: "approve" | "remove"; assignmentId: string }
+    | { action: "status"; assignmentId: string; status: string }
+    | { action: "assign" | "move"; shelterId: string; userId: string; forceOverCapacity?: boolean }
+    | { action: "transfer"; shelterId: string; newOwnerUserId: string }
+    | { action: "create"; ownerUserId: string; data: OwnerShelterCreate }
+    | { action: "update"; shelterId: string; data: OwnerShelterPatch }
+    | { action: "placement"; shelterId: string; mapX: number | null; mapY: number | null }
+    | { action: "delete"; shelterId: string }
+  );
 
 export interface MobileShifts {
   shifts: Array<{

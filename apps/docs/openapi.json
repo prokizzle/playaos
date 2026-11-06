@@ -3764,6 +3764,12 @@
           "year": {
             "type": "integer"
           },
+          "eventId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "Event the shelter is for; null on the annual path"
+          },
           "maxOccupants": {
             "type": "integer",
             "nullable": true
@@ -3822,6 +3828,7 @@
           "shelterType",
           "ownerUserId",
           "year",
+          "eventId",
           "maxOccupants",
           "rvLengthFt",
           "rvAmperage",
@@ -3877,6 +3884,12 @@
           },
           "year": {
             "type": "integer"
+          },
+          "eventId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "Event the shelter is for; null on the annual path"
           },
           "name": {
             "type": "string",
@@ -3982,6 +3995,7 @@
           "id",
           "orgId",
           "year",
+          "eventId",
           "name",
           "shelterType",
           "ownerUserId",
@@ -4019,6 +4033,12 @@
           "status": {
             "type": "string",
             "nullable": true
+          },
+          "eventId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "Event the assignment is for"
           },
           "orgId": {
             "type": "string"
@@ -5976,6 +5996,12 @@
           "year": {
             "type": "integer"
           },
+          "eventId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "Event the record is for; null on the annual path"
+          },
           "totalAllocated": {
             "type": "integer"
           },
@@ -5987,7 +6013,7 @@
             "type": "integer"
           }
         },
-        "required": ["year", "totalAllocated", "notes", "totalAssigned"]
+        "required": ["year", "eventId", "totalAllocated", "notes", "totalAssigned"]
       },
       "SapError": {
         "type": "object",
@@ -6023,6 +6049,12 @@
           "year": {
             "type": "integer"
           },
+          "eventId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "Event the record is for; null on the annual path"
+          },
           "accessDate": {
             "type": "string"
           },
@@ -6034,7 +6066,7 @@
             "nullable": true
           }
         },
-        "required": ["id", "year", "accessDate", "slotsAvailable", "notes"]
+        "required": ["id", "year", "eventId", "accessDate", "slotsAvailable", "notes"]
       },
       "SapAssignmentListResponse": {
         "type": "object",
@@ -6062,6 +6094,12 @@
           "year": {
             "type": "integer"
           },
+          "eventId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "Event the record is for; null on the annual path"
+          },
           "sapNumber": {
             "type": "string",
             "nullable": true
@@ -6083,7 +6121,17 @@
             "nullable": true
           }
         },
-        "required": ["id", "userId", "year", "sapNumber", "vehicleDescription", "licensePlate", "arrivalDate", "notes"]
+        "required": [
+          "id",
+          "userId",
+          "year",
+          "eventId",
+          "sapNumber",
+          "vehicleDescription",
+          "licensePlate",
+          "arrivalDate",
+          "notes"
+        ]
       },
       "ApplicationAuditLogList": {
         "type": "object",
@@ -7811,7 +7859,7 @@
           "members"
         ]
       },
-      "OwnerShelterCreate": {
+      "MemberShelterCreate": {
         "type": "object",
         "properties": {
           "name": {
@@ -7907,6 +7955,11 @@
             "nullable": true,
             "minimum": 0,
             "maximum": 1000000
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
           }
         },
         "required": ["maxOccupants", "shelterType"],
@@ -9276,6 +9329,17 @@
           {
             "type": "object",
             "properties": {
+              "year": {
+                "type": "integer",
+                "minimum": 2000,
+                "maximum": 2100,
+                "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+              },
+              "eventId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+              },
               "action": {
                 "type": "string",
                 "enum": ["approve"]
@@ -9291,6 +9355,17 @@
           {
             "type": "object",
             "properties": {
+              "year": {
+                "type": "integer",
+                "minimum": 2000,
+                "maximum": 2100,
+                "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+              },
+              "eventId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+              },
               "action": {
                 "type": "string",
                 "enum": ["remove"]
@@ -9306,6 +9381,17 @@
           {
             "type": "object",
             "properties": {
+              "year": {
+                "type": "integer",
+                "minimum": 2000,
+                "maximum": 2100,
+                "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+              },
+              "eventId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+              },
               "action": {
                 "type": "string",
                 "enum": ["status"]
@@ -9325,6 +9411,17 @@
           {
             "type": "object",
             "properties": {
+              "year": {
+                "type": "integer",
+                "minimum": 2000,
+                "maximum": 2100,
+                "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+              },
+              "eventId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+              },
               "action": {
                 "type": "string",
                 "enum": ["assign"]
@@ -9347,6 +9444,17 @@
           {
             "type": "object",
             "properties": {
+              "year": {
+                "type": "integer",
+                "minimum": 2000,
+                "maximum": 2100,
+                "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+              },
+              "eventId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+              },
               "action": {
                 "type": "string",
                 "enum": ["move"]
@@ -9369,6 +9477,17 @@
           {
             "type": "object",
             "properties": {
+              "year": {
+                "type": "integer",
+                "minimum": 2000,
+                "maximum": 2100,
+                "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+              },
+              "eventId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+              },
               "action": {
                 "type": "string",
                 "enum": ["transfer"]
@@ -9388,6 +9507,17 @@
           {
             "type": "object",
             "properties": {
+              "year": {
+                "type": "integer",
+                "minimum": 2000,
+                "maximum": 2100,
+                "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+              },
+              "eventId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+              },
               "action": {
                 "type": "string",
                 "enum": ["create"]
@@ -9406,6 +9536,17 @@
           {
             "type": "object",
             "properties": {
+              "year": {
+                "type": "integer",
+                "minimum": 2000,
+                "maximum": 2100,
+                "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+              },
+              "eventId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+              },
               "action": {
                 "type": "string",
                 "enum": ["update"]
@@ -9424,6 +9565,17 @@
           {
             "type": "object",
             "properties": {
+              "year": {
+                "type": "integer",
+                "minimum": 2000,
+                "maximum": 2100,
+                "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+              },
+              "eventId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+              },
               "action": {
                 "type": "string",
                 "enum": ["placement"]
@@ -9447,6 +9599,17 @@
           {
             "type": "object",
             "properties": {
+              "year": {
+                "type": "integer",
+                "minimum": 2000,
+                "maximum": 2100,
+                "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+              },
+              "eventId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+              },
               "action": {
                 "type": "string",
                 "enum": ["delete"]
@@ -9460,6 +9623,107 @@
             "additionalProperties": false
           }
         ]
+      },
+      "OwnerShelterCreate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100
+          },
+          "maxOccupants": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "rvLengthFt": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 0,
+            "exclusiveMinimum": true
+          },
+          "rvAmperage": {
+            "anyOf": [
+              {
+                "type": "number",
+                "enum": [30]
+              },
+              {
+                "type": "number",
+                "enum": [50]
+              },
+              {
+                "nullable": true
+              }
+            ]
+          },
+          "shelterLengthFt": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "exclusiveMinimum": true
+          },
+          "shelterWidthFt": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "exclusiveMinimum": true
+          },
+          "shelterHeightFt": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "exclusiveMinimum": true
+          },
+          "needsPower": {
+            "type": "boolean"
+          },
+          "needsPumping": {
+            "type": "boolean"
+          },
+          "shelterDescription": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2000
+          },
+          "year": {
+            "type": "integer",
+            "minimum": 2000,
+            "maximum": 2100
+          },
+          "shelterType": {
+            "type": "string",
+            "enum": ["rv", "shiftpod", "tent", "hexayurt", "other", "car", "truck", "van", "trailer"]
+          },
+          "payerUserId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "mateUserIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 99
+          },
+          "completeWizard": {
+            "type": "boolean"
+          },
+          "hasSpaceForOthers": {
+            "type": "boolean"
+          },
+          "askingPrice": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 1000000
+          }
+        },
+        "required": ["maxOccupants", "shelterType"],
+        "additionalProperties": false
       },
       "AdminCampSettings": {
         "type": "object",
@@ -23942,6 +24206,7 @@
       "post": {
         "tags": ["Shelters"],
         "summary": "Request a shelter from another member before they register it",
+        "description": "Scope with `eventId` or `year` (ADR-132); with neither, the active camp year. An event request needs the acting member to be a confirmed, attending participant of the published event.",
         "security": [
           {
             "apiKey": [],
@@ -23960,7 +24225,15 @@
                     "format": "uuid"
                   },
                   "year": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 2000,
+                    "maximum": 2100,
+                    "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+                  },
+                  "eventId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
                   }
                 },
                 "required": ["payerUserId"],
@@ -24045,7 +24318,7 @@
             }
           },
           "404": {
-            "description": "Not found",
+            "description": "Event, member, shelter or request not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -24064,20 +24337,27 @@
             }
           },
           "409": {
-            "description": "Shelter at capacity",
+            "description": "Shelter at capacity; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }
@@ -24106,6 +24386,7 @@
       "get": {
         "tags": ["Shelters"],
         "summary": "List the acting payer's pending shelter requests",
+        "description": "Scope with `eventId` or `year` (ADR-132); with neither, the active camp year, or an empty list when none is configured.",
         "security": [
           {
             "apiKey": [],
@@ -24116,10 +24397,24 @@
           {
             "schema": {
               "type": "integer",
-              "nullable": true
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
             "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           }
         ],
@@ -24214,7 +24509,7 @@
             }
           },
           "404": {
-            "description": "Not found",
+            "description": "Event, member, shelter or request not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -24233,20 +24528,27 @@
             }
           },
           "409": {
-            "description": "Shelter at capacity",
+            "description": "Shelter at capacity; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }
@@ -24277,6 +24579,7 @@
       "post": {
         "tags": ["Shelters"],
         "summary": "Resolve payer requests into the acting owner's shelter",
+        "description": "The shelter decides the scope: an event shelter resolves that event's requests. A sent `eventId` (or a year that resolves to an event) must match the shelter.",
         "security": [
           {
             "apiKey": [],
@@ -24290,6 +24593,17 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "year": {
+                    "type": "integer",
+                    "minimum": 2000,
+                    "maximum": 2100,
+                    "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+                  },
+                  "eventId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+                  },
                   "shelterId": {
                     "type": "string",
                     "format": "uuid"
@@ -24396,7 +24710,7 @@
             }
           },
           "404": {
-            "description": "Not found",
+            "description": "Event, member, shelter or request not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -24415,20 +24729,27 @@
             }
           },
           "409": {
-            "description": "Shelter at capacity",
+            "description": "Shelter at capacity; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }
@@ -24459,6 +24780,7 @@
       "post": {
         "tags": ["Shelters"],
         "summary": "Request shelter membership and email its owner a signed confirmation link",
+        "description": "Send `eventId` (or a year that resolves to an event) to require the shelter to belong to that event; without a scope the shelter's own event applies.",
         "security": [
           {
             "apiKey": [],
@@ -24474,6 +24796,29 @@
             "required": true,
             "name": "id",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+            },
+            "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
+            "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
+            "in": "query"
           }
         ],
         "responses": {
@@ -24551,7 +24896,7 @@
             }
           },
           "404": {
-            "description": "Not found",
+            "description": "Event or shelter not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -24570,20 +24915,27 @@
             }
           },
           "409": {
-            "description": "Shelter capacity or request conflict",
+            "description": "Shelter capacity or request conflict; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }
@@ -24614,6 +24966,7 @@
       "get": {
         "tags": ["Shelters"],
         "summary": "List attending invite candidates for the acting shelter owner",
+        "description": "Send `eventId` (or a year that resolves to an event) to require the shelter to belong to that event; without a scope the shelter's own event applies. An event shelter lists that event's confirmed, attending participants.",
         "security": [
           {
             "apiKey": [],
@@ -24629,6 +24982,29 @@
             "required": true,
             "name": "id",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+            },
+            "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
+            "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
+            "in": "query"
           }
         ],
         "responses": {
@@ -24733,7 +25109,7 @@
             }
           },
           "404": {
-            "description": "Not found",
+            "description": "Event or shelter not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -24752,20 +25128,27 @@
             }
           },
           "409": {
-            "description": "Shelter capacity or request conflict",
+            "description": "Shelter capacity or request conflict; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }
@@ -25299,7 +25682,7 @@
       "get": {
         "tags": ["Shelters"],
         "summary": "List shelters",
-        "description": "List shelters in the org, optionally filtered by owner, type, or year.",
+        "description": "List shelters in the org, optionally filtered by owner or type. Scope with `eventId` or `year` (ADR-132): an event lists its shelters; a year with no event lists that year's annual shelters; a year matching several events is 409 EVENT_REQUIRED. With neither, every annual shelter (organization-wide).",
         "security": [
           {
             "apiKey": []
@@ -25331,12 +25714,24 @@
           {
             "schema": {
               "type": "integer",
-              "nullable": true,
-              "description": "Filter by year"
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
             "required": false,
-            "description": "Filter by year",
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           }
         ],
@@ -25350,6 +25745,16 @@
                   "items": {
                     "$ref": "#/components/schemas/Shelter"
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheltersError"
                 }
               }
             }
@@ -25374,6 +25779,26 @@
               }
             }
           },
+          "404": {
+            "description": "Event or shelter not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheltersError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
             "content": {
@@ -25389,6 +25814,7 @@
       "post": {
         "tags": ["Shelters"],
         "summary": "Create a shelter",
+        "description": "Requires `eventId` or `year` (ADR-132). An event shelter belongs to that event and its owner must be a confirmed, attending participant of the published event; a year with no event creates an annual shelter; a year matching several events is 409 EVENT_REQUIRED.",
         "security": [
           {
             "apiKey": []
@@ -25409,7 +25835,15 @@
                     "enum": ["rv", "shiftpod", "tent", "hexayurt", "other", "car", "truck", "van", "trailer"]
                   },
                   "year": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 2000,
+                    "maximum": 2100,
+                    "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+                  },
+                  "eventId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
                   },
                   "name": {
                     "type": "string",
@@ -25465,7 +25899,7 @@
                     "nullable": true
                   }
                 },
-                "required": ["ownerUserId", "shelterType", "year"]
+                "required": ["ownerUserId", "shelterType"]
               }
             }
           }
@@ -25477,6 +25911,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Shelter"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheltersError"
                 }
               }
             }
@@ -25502,11 +25946,21 @@
             }
           },
           "404": {
-            "description": "Owner not found in this org",
+            "description": "Event not found, owner not found in this org, or owner not eligible for the event",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SheltersError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -25518,7 +25972,7 @@
       "get": {
         "tags": ["Shelters"],
         "summary": "List shelters for admin table and placement map",
-        "description": "Admin projection including owner and assigned-member names plus map coordinates. Requires members:read and an active admin member token.",
+        "description": "Admin projection including owner and assigned-member names plus map coordinates. Requires `eventId` or `year` (ADR-132): an event lists only its shelters and placements; a year with no event lists that year's annual shelters; a year matching several events is 409 EVENT_REQUIRED. Requires members:read and an active admin member token.",
         "security": [
           {
             "apiKey": [],
@@ -25528,14 +25982,25 @@
         "parameters": [
           {
             "schema": {
-              "type": "string",
-              "pattern": "^\\d{4}$",
-              "description": "Camp year (2000-2200)",
-              "example": "2026"
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
-            "required": true,
-            "description": "Camp year (2000-2200)",
+            "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           },
           {
@@ -25573,6 +26038,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheltersError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -25589,6 +26064,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SheltersError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Event or shelter not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheltersError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -25610,6 +26105,7 @@
       "get": {
         "tags": ["Shelters"],
         "summary": "Get a shelter by ID",
+        "description": "Send `eventId` (or a year that resolves to an event) to read an event's shelter; without a scope only annual shelters match.",
         "security": [
           {
             "apiKey": []
@@ -25624,6 +26120,29 @@
             "required": true,
             "name": "id",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+            },
+            "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
+            "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
+            "in": "query"
           }
         ],
         "responses": {
@@ -25633,6 +26152,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Shelter"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheltersError"
                 }
               }
             }
@@ -25666,12 +26195,23 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
+                }
+              }
+            }
           }
         }
       },
       "patch": {
         "tags": ["Shelters"],
         "summary": "Update a shelter",
+        "description": "Send `eventId` (or a year that resolves to an event) to update an event's shelter; without a scope only annual shelters match.",
         "security": [
           {
             "apiKey": []
@@ -25694,6 +26234,17 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "year": {
+                    "type": "integer",
+                    "minimum": 2000,
+                    "maximum": 2100,
+                    "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+                  },
+                  "eventId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+                  },
                   "name": {
                     "type": "string",
                     "nullable": true
@@ -25791,11 +26342,21 @@
             }
           },
           "404": {
-            "description": "Shelter not found",
+            "description": "Event or shelter not found",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SheltersError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -25807,7 +26368,7 @@
       "post": {
         "tags": ["Shelters"],
         "summary": "Assign a member to a shelter",
-        "description": "Mirrors the portal admin assignment: one assignment per (shelter, member); 409 on duplicate.",
+        "description": "Mirrors the portal admin assignment: one assignment per (shelter, member); 409 on duplicate. Send `eventId` (or a year that resolves to an event) for an event's shelter; the member must then be a confirmed, attending participant of the published event.",
         "security": [
           {
             "apiKey": [],
@@ -25831,6 +26392,17 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "year": {
+                    "type": "integer",
+                    "minimum": 2000,
+                    "maximum": 2100,
+                    "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+                  },
+                  "eventId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+                  },
                   "memberId": {
                     "type": "string",
                     "format": "uuid",
@@ -25883,7 +26455,7 @@
             }
           },
           "404": {
-            "description": "Shelter not found",
+            "description": "Event, shelter or eligible member not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -25893,11 +26465,18 @@
             }
           },
           "409": {
-            "description": "Member already assigned",
+            "description": "Member already assigned; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SheltersError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SheltersError"
+                    }
+                  ]
                 }
               }
             }
@@ -25909,7 +26488,7 @@
       "get": {
         "tags": ["Shelters"],
         "summary": "Get a member's shelter assignment",
-        "description": "Returns the named member's current shelter assignment, or 404 if they have none.",
+        "description": "Returns the named member's current shelter assignment, or 404 if they have none. Send `eventId` (or a year that resolves to an event) for an event's assignment; without a scope only annual assignments match.",
         "security": [
           {
             "apiKey": [],
@@ -25935,6 +26514,29 @@
             "description": "Member profile ID (uuid), or 'me' for the acting member",
             "name": "memberId",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+            },
+            "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
+            "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
+            "in": "query"
           }
         ],
         "responses": {
@@ -25944,6 +26546,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ShelterAssignment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheltersError"
                 }
               }
             }
@@ -25969,11 +26581,21 @@
             }
           },
           "404": {
-            "description": "No assignment",
+            "description": "Event not found or no assignment",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SheltersError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -25983,7 +26605,7 @@
       "patch": {
         "tags": ["Shelters"],
         "summary": "Update a member's shelter assignment",
-        "description": "Updates the status of one of the member's shelter assignments. A member can hold multiple assignments, so the target is identified by shelterId.",
+        "description": "Updates the status of one of the member's shelter assignments. A member can hold multiple assignments, so the target is identified by shelterId. Send `eventId` (or a year that resolves to an event) for an event's assignment; without a scope only annual assignments match.",
         "security": [
           {
             "apiKey": [],
@@ -26017,6 +26639,17 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "year": {
+                    "type": "integer",
+                    "minimum": 2000,
+                    "maximum": 2100,
+                    "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+                  },
+                  "eventId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+                  },
                   "shelterId": {
                     "type": "string",
                     "format": "uuid",
@@ -26043,6 +26676,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheltersError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -26064,11 +26707,21 @@
             }
           },
           "404": {
-            "description": "No assignment",
+            "description": "Event not found or no assignment",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SheltersError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -26080,7 +26733,7 @@
       "post": {
         "tags": ["Shelters"],
         "summary": "Request to join a shelter",
-        "description": "Member-scoped: the acting member requests to join a shelter (pending). Requires members:write (PLA-1260).",
+        "description": "Member-scoped: the acting member requests to join a shelter (pending). With `eventId` (or a year that resolves to an event) the shelter must belong to that event. Requires members:write (PLA-1260).",
         "security": [
           {
             "apiKey": [],
@@ -26096,6 +26749,29 @@
             "required": true,
             "name": "shelterId",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+            },
+            "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
+            "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
+            "in": "query"
           }
         ],
         "responses": {
@@ -26115,6 +26791,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShelterError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -26136,7 +26822,7 @@
             }
           },
           "404": {
-            "description": "Shelter not found",
+            "description": "Event or shelter not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -26146,11 +26832,18 @@
             }
           },
           "409": {
-            "description": "At capacity / already assigned",
+            "description": "At capacity / already assigned; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ShelterError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ShelterError"
+                    }
+                  ]
                 }
               }
             }
@@ -26172,7 +26865,7 @@
       "post": {
         "tags": ["Shelters"],
         "summary": "Invite a member to a shelter",
-        "description": "The shelter owner invites a member. Requires members:write and a member token (PLA-1260).",
+        "description": "The shelter owner invites a member. With `eventId` (or a year that resolves to an event) the shelter must belong to that event. Requires members:write and a member token (PLA-1260).",
         "security": [
           {
             "apiKey": [],
@@ -26197,6 +26890,17 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "year": {
+                    "type": "integer",
+                    "minimum": 2000,
+                    "maximum": 2100,
+                    "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+                  },
+                  "eventId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+                  },
                   "inviteeUserId": {
                     "type": "string",
                     "format": "uuid"
@@ -26224,6 +26928,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShelterError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -26245,7 +26959,7 @@
             }
           },
           "404": {
-            "description": "Shelter not found",
+            "description": "Event or shelter not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -26255,11 +26969,18 @@
             }
           },
           "409": {
-            "description": "At capacity / already invited",
+            "description": "At capacity / already invited; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ShelterError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ShelterError"
+                    }
+                  ]
                 }
               }
             }
@@ -26281,7 +27002,7 @@
       "delete": {
         "tags": ["Shelters"],
         "summary": "Leave a shelter",
-        "description": "Member-scoped: the acting member leaves their own non-owner assignment. Requires members:write (PLA-1260).",
+        "description": "Member-scoped: the acting member leaves their own non-owner assignment. With `eventId` (or a year that resolves to an event) the assignment must belong to that event. Requires members:write (PLA-1260).",
         "security": [
           {
             "apiKey": [],
@@ -26297,6 +27018,29 @@
             "required": true,
             "name": "assignmentId",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+            },
+            "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
+            "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
+            "in": "query"
           }
         ],
         "responses": {
@@ -26315,6 +27059,16 @@
                     }
                   },
                   "required": ["id", "deleted"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShelterError"
                 }
               }
             }
@@ -26340,7 +27094,7 @@
             }
           },
           "404": {
-            "description": "Assignment not found",
+            "description": "Event or assignment not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -26350,11 +27104,18 @@
             }
           },
           "409": {
-            "description": "Owners cannot leave",
+            "description": "Owners cannot leave; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ShelterError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ShelterError"
+                    }
+                  ]
                 }
               }
             }
@@ -26376,7 +27137,7 @@
       "put": {
         "tags": ["Shelters"],
         "summary": "Respond to a shelter invitation",
-        "description": "Member-scoped: accept or decline the acting member's invitation. Requires members:write (PLA-1260).",
+        "description": "Member-scoped: accept or decline the acting member's invitation. With `eventId` (or a year that resolves to an event) the invitation must belong to that event. Requires members:write (PLA-1260).",
         "security": [
           {
             "apiKey": [],
@@ -26401,6 +27162,17 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "year": {
+                    "type": "integer",
+                    "minimum": 2000,
+                    "maximum": 2100,
+                    "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+                  },
+                  "eventId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+                  },
                   "accept": {
                     "type": "boolean"
                   }
@@ -26430,6 +27202,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShelterError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -26451,7 +27233,7 @@
             }
           },
           "404": {
-            "description": "Invitation not found",
+            "description": "Event or invitation not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -26461,11 +27243,18 @@
             }
           },
           "409": {
-            "description": "Not a pending invitation",
+            "description": "Not a pending invitation; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ShelterError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ShelterError"
+                    }
+                  ]
                 }
               }
             }
@@ -33595,8 +34384,8 @@
     "/sap/allocation": {
       "get": {
         "tags": ["SAP"],
-        "summary": "Get the org's SAP allocation for the selected or active camp year",
-        "description": "Admin-only. Returns the selected-year overall allocation (defaults to the active camp year) plus the number of SAPs already assigned. Requires sap:read, a member token, and admin/super_admin.",
+        "summary": "Get the org's SAP allocation for an event or camp year",
+        "description": "Admin-only. Returns the scope's overall allocation (defaults to the active camp year) plus the number of SAPs already assigned. Requires sap:read, a member token, and admin/super_admin.",
         "security": [
           {
             "apiKey": [],
@@ -33608,10 +34397,23 @@
             "schema": {
               "type": "integer",
               "minimum": 2000,
-              "maximum": 2100
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
             "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           }
         ],
@@ -33622,6 +34424,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SapAllocation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SapError"
                 }
               }
             }
@@ -33646,12 +34458,29 @@
               }
             }
           },
-          "409": {
-            "description": "No active camp year",
+          "404": {
+            "description": "Event not found, or the record is not in the selected scope",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SapError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No active camp year; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SapError"
+                    }
+                  ]
                 }
               }
             }
@@ -33670,7 +34499,7 @@
       },
       "put": {
         "tags": ["SAP"],
-        "summary": "Update the org's SAP allocation for the selected or active camp year",
+        "summary": "Update the org's SAP allocation for an event or camp year",
         "description": "Admin-only. Creates the allocation row if it does not yet exist. Requires sap:write, a member token, and admin/super_admin.",
         "security": [
           {
@@ -33687,7 +34516,13 @@
                   "year": {
                     "type": "integer",
                     "minimum": 2000,
-                    "maximum": 2100
+                    "maximum": 2100,
+                    "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+                  },
+                  "eventId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
                   },
                   "totalAllocated": {
                     "type": "integer",
@@ -33745,12 +34580,29 @@
               }
             }
           },
-          "409": {
-            "description": "No active camp year, or allocation held by another org",
+          "404": {
+            "description": "Event not found, or the record is not in the selected scope",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SapError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No active camp year, or a concurrent allocation insert; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SapError"
+                    }
+                  ]
                 }
               }
             }
@@ -33771,7 +34623,7 @@
     "/sap/day-allocations": {
       "get": {
         "tags": ["SAP"],
-        "summary": "List SAP day allocations for the selected or active camp year",
+        "summary": "List SAP day allocations for an event or camp year",
         "description": "Admin-only. Requires sap:read, a member token, and admin/super_admin.",
         "security": [
           {
@@ -33784,10 +34636,23 @@
             "schema": {
               "type": "integer",
               "minimum": 2000,
-              "maximum": 2100
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
             "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           }
         ],
@@ -33798,6 +34663,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SapDayAllocationListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SapError"
                 }
               }
             }
@@ -33822,12 +34697,29 @@
               }
             }
           },
-          "409": {
-            "description": "No active camp year",
+          "404": {
+            "description": "Event not found, or the record is not in the selected scope",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SapError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No active camp year; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SapError"
+                    }
+                  ]
                 }
               }
             }
@@ -33847,7 +34739,7 @@
       "put": {
         "tags": ["SAP"],
         "summary": "Add or update a SAP day allocation",
-        "description": "Admin-only. Upserts by (selected or active year, accessDate). `sap_day_allocations` has a global UNIQUE(year, access_date) with no org_id, so a date already held by another org fails closed with 409; reducing slots below the count already assigned for that day also fails with 409. Requires sap:write, a member token, and admin/super_admin.",
+        "description": "Admin-only. Upserts by (event or year, accessDate) within the organization; reducing slots below the count already assigned for that day fails with 409. Requires sap:write, a member token, and admin/super_admin.",
         "security": [
           {
             "apiKey": [],
@@ -33863,7 +34755,13 @@
                   "year": {
                     "type": "integer",
                     "minimum": 2000,
-                    "maximum": 2100
+                    "maximum": 2100,
+                    "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+                  },
+                  "eventId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
                   },
                   "accessDate": {
                     "type": "string",
@@ -33925,12 +34823,29 @@
               }
             }
           },
-          "409": {
-            "description": "No active camp year, cross-org date collision, or slots below assigned count",
+          "404": {
+            "description": "Event not found, or the record is not in the selected scope",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SapError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No active camp year, or slots below assigned count; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SapError"
+                    }
+                  ]
                 }
               }
             }
@@ -33951,7 +34866,7 @@
     "/sap/assignments": {
       "get": {
         "tags": ["SAP"],
-        "summary": "List SAP assignments for the selected or active camp year",
+        "summary": "List SAP assignments for an event or camp year",
         "description": "Admin-only. Requires sap:read, a member token, and admin/super_admin.",
         "security": [
           {
@@ -33964,10 +34879,23 @@
             "schema": {
               "type": "integer",
               "minimum": 2000,
-              "maximum": 2100
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
             "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           }
         ],
@@ -33978,6 +34906,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SapAssignmentListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SapError"
                 }
               }
             }
@@ -34002,12 +34940,29 @@
               }
             }
           },
-          "409": {
-            "description": "No active camp year",
+          "404": {
+            "description": "Event not found, or the record is not in the selected scope",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SapError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No active camp year; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SapError"
+                    }
+                  ]
                 }
               }
             }
@@ -34027,7 +34982,7 @@
       "post": {
         "tags": ["SAP"],
         "summary": "Create a SAP assignment",
-        "description": "Admin-only. `userId` must be a member profile in this org. Requires sap:write, a member token, and admin/super_admin.",
+        "description": "Admin-only. `userId` must be a member profile in this org and, for an event, a participant in it. Requires sap:write, a member token, and admin/super_admin.",
         "security": [
           {
             "apiKey": [],
@@ -34043,7 +34998,13 @@
                   "year": {
                     "type": "integer",
                     "minimum": 2000,
-                    "maximum": 2100
+                    "maximum": 2100,
+                    "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+                  },
+                  "eventId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
                   },
                   "userId": {
                     "type": "string",
@@ -34118,7 +35079,7 @@
             }
           },
           "404": {
-            "description": "Member not found in this org",
+            "description": "Event not found, or member not found in this org or event",
             "content": {
               "application/json": {
                 "schema": {
@@ -34128,11 +35089,18 @@
             }
           },
           "409": {
-            "description": "No active camp year",
+            "description": "No active camp year, day full, or duplicate assignment; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SapError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SapError"
+                    }
+                  ]
                 }
               }
             }
@@ -34152,7 +35120,7 @@
       "patch": {
         "tags": ["SAP"],
         "summary": "Update a SAP assignment",
-        "description": "Admin-only. `assignmentId` is in the body. Requires sap:write, a member token, and admin/super_admin.",
+        "description": "Admin-only. `assignmentId` is in the body. Send `eventId` (or a year that resolves to an event) to reach an event's assignment; without a scope only annual assignments match. Requires sap:write, a member token, and admin/super_admin.",
         "security": [
           {
             "apiKey": [],
@@ -34165,6 +35133,17 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "year": {
+                    "type": "integer",
+                    "minimum": 2000,
+                    "maximum": 2100,
+                    "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+                  },
+                  "eventId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+                  },
                   "assignmentId": {
                     "type": "string",
                     "format": "uuid"
@@ -34238,11 +35217,28 @@
             }
           },
           "404": {
-            "description": "Assignment not found",
+            "description": "Event or assignment not found",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SapError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Day full or SAP number in use; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SapError"
+                    }
+                  ]
                 }
               }
             }
@@ -34262,7 +35258,7 @@
       "delete": {
         "tags": ["SAP"],
         "summary": "Delete a SAP assignment",
-        "description": "Admin-only. `assignmentId` is in the body. Requires sap:write, a member token, and admin/super_admin.",
+        "description": "Admin-only. `assignmentId` is in the body. Send `eventId` (or a year that resolves to an event) to reach an event's assignment; without a scope only annual assignments match. Requires sap:write, a member token, and admin/super_admin.",
         "security": [
           {
             "apiKey": [],
@@ -34275,6 +35271,17 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "year": {
+                    "type": "integer",
+                    "minimum": 2000,
+                    "maximum": 2100,
+                    "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+                  },
+                  "eventId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+                  },
                   "assignmentId": {
                     "type": "string",
                     "format": "uuid"
@@ -34303,6 +35310,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SapError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -34324,11 +35341,21 @@
             }
           },
           "404": {
-            "description": "Assignment not found",
+            "description": "Event or assignment not found",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SapError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -34374,6 +35401,17 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "year": {
+                    "type": "integer",
+                    "minimum": 2000,
+                    "maximum": 2100,
+                    "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+                  },
+                  "eventId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+                  },
                   "slotsAvailable": {
                     "type": "integer",
                     "minimum": 0
@@ -34437,7 +35475,7 @@
             }
           },
           "404": {
-            "description": "Day allocation not found",
+            "description": "Event or day allocation not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -34447,11 +35485,18 @@
             }
           },
           "409": {
-            "description": "Capacity conflict",
+            "description": "Capacity conflict; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SapError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SapError"
+                    }
+                  ]
                 }
               }
             }
@@ -34471,6 +35516,7 @@
       "delete": {
         "tags": ["SAP"],
         "summary": "Remove a day allocation by id",
+        "description": "Send `eventId` (or a year that resolves to an event) to reach an event's day; without a scope only annual days match.",
         "security": [
           {
             "apiKey": [],
@@ -34486,6 +35532,29 @@
             "required": true,
             "name": "id",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+            },
+            "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
+            "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
+            "in": "query"
           }
         ],
         "responses": {
@@ -34537,7 +35606,7 @@
             }
           },
           "404": {
-            "description": "Day allocation not found",
+            "description": "Event or day allocation not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -34547,11 +35616,18 @@
             }
           },
           "409": {
-            "description": "Capacity conflict",
+            "description": "Capacity conflict; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SapError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SapError"
+                    }
+                  ]
                 }
               }
             }
@@ -34573,6 +35649,7 @@
       "get": {
         "tags": ["SAP"],
         "summary": "Read members and build arrival dates for the SAP planner",
+        "description": "For an event, its participants with the event's build arrival date; for a year with no event, every member with that year's arrival.",
         "security": [
           {
             "apiKey": [],
@@ -34584,10 +35661,23 @@
             "schema": {
               "type": "integer",
               "minimum": 2000,
-              "maximum": 2100
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
             "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           }
         ],
@@ -34631,6 +35721,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SapError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -34651,12 +35751,29 @@
               }
             }
           },
-          "409": {
-            "description": "No active camp year",
+          "404": {
+            "description": "Event not found, or the record is not in the selected scope",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SapError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No active camp year; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SapError"
+                    }
+                  ]
                 }
               }
             }
@@ -38388,15 +39505,29 @@
           }
         ],
         "summary": "Get the acting member's shelter page",
+        "description": "Scope with `eventId` or `year` (ADR-132); with neither, the active camp year (400 when none is configured). An event lists only its shelters; a year with no event lists that year's annual shelters; a year matching several events is 409 EVENT_REQUIRED.",
         "parameters": [
           {
             "schema": {
               "type": "integer",
               "minimum": 2000,
-              "maximum": 2100
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
             "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           }
         ],
@@ -38469,7 +39600,7 @@
             }
           },
           "404": {
-            "description": "Not found",
+            "description": "Event or record not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -38488,20 +39619,27 @@
             }
           },
           "409": {
-            "description": "Conflict",
+            "description": "Conflict; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }
@@ -38536,12 +39674,13 @@
           }
         ],
         "summary": "Create an owned shelter and optional wizard invitations",
+        "description": "Scope with `eventId` or `year` (ADR-132); with neither, the active camp year. An event shelter needs the owner and every invitee to be confirmed, attending participants of the published event.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/OwnerShelterCreate"
+                "$ref": "#/components/schemas/MemberShelterCreate"
               }
             }
           }
@@ -38625,7 +39764,7 @@
             }
           },
           "404": {
-            "description": "Not found",
+            "description": "Event or record not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -38644,20 +39783,27 @@
             }
           },
           "409": {
-            "description": "Conflict",
+            "description": "Conflict; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }
@@ -38694,6 +39840,7 @@
           }
         ],
         "summary": "Update an owned shelter",
+        "description": "Send `eventId` (or a year that resolves to an event) to update an event's shelter; without a scope only annual shelters match.",
         "parameters": [
           {
             "schema": {
@@ -38703,6 +39850,29 @@
             "required": true,
             "name": "id",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+            },
+            "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
+            "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
+            "in": "query"
           }
         ],
         "requestBody": {
@@ -38791,7 +39961,7 @@
             }
           },
           "404": {
-            "description": "Not found",
+            "description": "Event or record not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -38810,20 +39980,27 @@
             }
           },
           "409": {
-            "description": "Conflict",
+            "description": "Conflict; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }
@@ -38858,6 +40035,7 @@
           }
         ],
         "summary": "Delete an owned shelter and its RV addon assignment",
+        "description": "Send `eventId` (or a year that resolves to an event) to delete an event's shelter; without a scope only annual shelters match.",
         "parameters": [
           {
             "schema": {
@@ -38867,6 +40045,29 @@
             "required": true,
             "name": "id",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+            },
+            "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
+            "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
+            "in": "query"
           }
         ],
         "responses": {
@@ -38944,7 +40145,7 @@
             }
           },
           "404": {
-            "description": "Not found",
+            "description": "Event or record not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -38963,20 +40164,27 @@
             }
           },
           "409": {
-            "description": "Conflict",
+            "description": "Conflict; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }
@@ -46134,6 +47342,7 @@
           }
         ],
         "summary": "Manage shelter assignments, ownership, fees and placement as an administrator",
+        "description": "Send `eventId` (or a year that resolves to an event) to act on an event's shelters (ADR-132); without a scope only annual shelters are reachable, except `create`, which resolves the configured active camp year like any year-only request (400 when none is configured). Members placed in or handed an event shelter must be confirmed, attending participants of the published event.",
         "requestBody": {
           "required": true,
           "content": {
@@ -46213,7 +47422,7 @@
             }
           },
           "404": {
-            "description": "Not found",
+            "description": "Event or record not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -46232,20 +47441,27 @@
             }
           },
           "409": {
-            "description": "Conflict",
+            "description": "Conflict; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }

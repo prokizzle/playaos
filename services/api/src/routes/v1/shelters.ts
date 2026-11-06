@@ -5,6 +5,7 @@ import {
   getProfileById,
   getShelterAssignment,
   getShelterById,
+  isEventShelterEligible,
   listAdminShelters,
   listShelters,
   updateMemberShelterStatus,
@@ -14,11 +15,22 @@ import { dbAdmin } from "@playa-os/db/client";
 import { inviteToShelter, joinShelter, leaveShelter, respondToInvite } from "@playa-os/portal-data/shelters/membership";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
-import { ApiError, ConflictError, ForbiddenError, NotFoundError } from "../../lib/errors";
+import { ApiError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors";
+import {
+  eventRequired409,
+  eventRequiredOrConflict409,
+  eventScopeBody,
+  eventScopeQuery,
+  rejectInvalidScopeParams,
+  resolveOptionalEventIdentity,
+  resolveOptionalEventScope,
+  resolveYearedEventScope,
+} from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireMember, resolveMemberTarget } from "../../middleware/member-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
+import { requireAssignmentInAnnualScope, requireShelterInAnnualScope } from "./shared/annual-shelter-scope";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
 // shelter_type CHECK constraint (schema.ts ~3088).
@@ -35,6 +47,7 @@ const ShelterSchema = z
     // the removal of the member who owned it, with no owner until reassigned.
     ownerUserId: z.string().uuid().nullable(),
     year: z.number().int(),
+    eventId: z.string().uuid().nullable().openapi({ description: "Event the shelter is for; null on the annual path" }),
     maxOccupants: z.number().int().nullable(),
     rvLengthFt: z.number().int().nullable(),
     rvAmperage: z.number().int().nullable(),
@@ -58,6 +71,7 @@ const AssignmentSchema = z
     userId: z.string(),
     isOwner: z.boolean().nullable(),
     status: z.string().nullable(),
+    eventId: z.string().uuid().nullable().optional().openapi({ description: "Event the assignment is for" }),
     orgId: z.string(),
     createdAt: z.string().nullable(),
   })
@@ -70,6 +84,7 @@ const AdminShelterSchema = z
     id: z.string(),
     orgId: z.string(),
     year: z.number().int(),
+    eventId: z.string().uuid().nullable().openapi({ description: "Event the shelter is for; null on the annual path" }),
     name: z.string().nullable(),
     shelterType: z.string(),
     ownerUserId: z.string().nullable(),
@@ -98,16 +113,22 @@ const AdminShelterSchema = z
   })
   .openapi("AdminShelter");
 const AdminShelterListResponseSchema = paginatedResponse(AdminShelterSchema, "AdminShelterListResponse");
-const adminShelterYearSchema = z
-  .string()
-  .regex(/^\d{4}$/)
-  .openapi({
-    param: { name: "year", in: "query" },
-    description: "Camp year (2000-2200)",
-    example: "2026",
-  })
-  .refine((year) => Number(year) >= 2000 && Number(year) <= 2200)
-  .transform(Number);
+
+const scopeResponses = {
+  400: { content: { "application/json": { schema: ErrorSchema } }, description: "Invalid scope" },
+  404: { content: { "application/json": { schema: ErrorSchema } }, description: "Event or shelter not found" },
+  409: eventRequired409,
+};
+
+/** A scope for a route that has no annual default: one of eventId or year is required (ADR-132). */
+function requireScopeParam(params: { year?: number; eventId?: string }) {
+  if (params.year === undefined && !params.eventId) {
+    throw new ValidationError("Specify eventId or year", {
+      eventId: "Required when year is absent",
+      year: "Required when eventId is absent",
+    });
+  }
+}
 
 const adminListRoute = createRoute({
   method: "get",
@@ -115,16 +136,17 @@ const adminListRoute = createRoute({
   tags: ["Shelters"],
   summary: "List shelters for admin table and placement map",
   description:
-    "Admin projection including owner and assigned-member names plus map coordinates. Requires members:read and an active admin member token.",
+    "Admin projection including owner and assigned-member names plus map coordinates. Requires `eventId` or `year` (ADR-132): an event lists only its shelters and placements; a year with no event lists that year's annual shelters; a year matching several events is 409 EVENT_REQUIRED. Requires members:read and an active admin member token.",
   security: [{ apiKey: [], memberToken: [] }],
   request: {
-    query: z.object({ year: adminShelterYearSchema, ...paginationQuery }),
+    query: z.object({ ...eventScopeQuery, ...paginationQuery }),
   },
   responses: {
     200: {
       content: { "application/json": { schema: AdminShelterListResponseSchema } },
       description: "Admin shelter rows",
     },
+    ...scopeResponses,
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Forbidden" },
     429: rateLimit429(ErrorSchema),
@@ -137,6 +159,7 @@ function mapShelter(s: {
   shelterType: string;
   ownerUserId: string | null;
   year: number;
+  eventId: string | null;
   maxOccupants: number | null;
   rvLengthFt: number | null;
   rvAmperage: number | null;
@@ -157,6 +180,7 @@ function mapShelter(s: {
     shelterType: s.shelterType,
     ownerUserId: s.ownerUserId,
     year: s.year,
+    eventId: s.eventId,
     maxOccupants: s.maxOccupants,
     rvLengthFt: s.rvLengthFt,
     rvAmperage: s.rvAmperage,
@@ -178,17 +202,19 @@ const listRoute = createRoute({
   path: "/shelters",
   tags: ["Shelters"],
   summary: "List shelters",
-  description: "List shelters in the org, optionally filtered by owner, type, or year.",
+  description:
+    "List shelters in the org, optionally filtered by owner or type. Scope with `eventId` or `year` (ADR-132): an event lists its shelters; a year with no event lists that year's annual shelters; a year matching several events is 409 EVENT_REQUIRED. With neither, every annual shelter (organization-wide).",
   security: [{ apiKey: [] }],
   request: {
     query: z.object({
       ownerId: z.string().uuid().optional().openapi({ description: "Filter by owner profile id" }),
       shelterType: z.enum(SHELTER_TYPES).optional().openapi({ description: "Filter by shelter type" }),
-      year: z.coerce.number().int().optional().openapi({ description: "Filter by year" }),
+      ...eventScopeQuery,
     }),
   },
   responses: {
     200: { content: { "application/json": { schema: z.array(ShelterSchema) } }, description: "List of shelters" },
+    ...scopeResponses,
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
     429: rateLimit429(ErrorSchema),
@@ -200,10 +226,14 @@ const getRoute = createRoute({
   path: "/shelters/{id}",
   tags: ["Shelters"],
   summary: "Get a shelter by ID",
+  description:
+    "Send `eventId` (or a year that resolves to an event) to read an event's shelter; without a scope only annual shelters match.",
   security: [{ apiKey: [] }],
-  request: { params: z.object({ id: z.string().uuid() }) },
+  request: { params: z.object({ id: z.string().uuid() }), query: z.object(eventScopeQuery) },
   responses: {
     200: { content: { "application/json": { schema: ShelterSchema } }, description: "Shelter" },
+    400: scopeResponses[400],
+    409: eventRequired409,
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Shelter not found" },
@@ -215,6 +245,8 @@ const createRouteDef = createRoute({
   path: "/shelters",
   tags: ["Shelters"],
   summary: "Create a shelter",
+  description:
+    "Requires `eventId` or `year` (ADR-132). An event shelter belongs to that event and its owner must be a confirmed, attending participant of the published event; a year with no event creates an annual shelter; a year matching several events is 409 EVENT_REQUIRED.",
   security: [{ apiKey: [] }],
   request: {
     body: {
@@ -223,7 +255,7 @@ const createRouteDef = createRoute({
           schema: z.object({
             ownerUserId: z.string().uuid(),
             shelterType: z.enum(SHELTER_TYPES),
-            year: z.number().int(),
+            ...eventScopeBody,
             name: z.string().nullable().optional(),
             maxOccupants: z.number().int().positive().nullable().optional(),
             rvLengthFt: z.number().int().nullable().optional(),
@@ -244,9 +276,14 @@ const createRouteDef = createRoute({
   },
   responses: {
     201: { content: { "application/json": { schema: ShelterSchema } }, description: "Created shelter" },
+    400: scopeResponses[400],
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
-    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Owner not found in this org" },
+    404: {
+      content: { "application/json": { schema: ErrorSchema } },
+      description: "Event not found, owner not found in this org, or owner not eligible for the event",
+    },
+    409: eventRequired409,
   },
 });
 
@@ -255,6 +292,8 @@ const updateRoute = createRoute({
   path: "/shelters/{id}",
   tags: ["Shelters"],
   summary: "Update a shelter",
+  description:
+    "Send `eventId` (or a year that resolves to an event) to update an event's shelter; without a scope only annual shelters match.",
   security: [{ apiKey: [] }],
   request: {
     params: z.object({ id: z.string().uuid() }),
@@ -263,6 +302,7 @@ const updateRoute = createRoute({
         "application/json": {
           schema: z
             .object({
+              ...eventScopeBody,
               name: z.string().nullable().optional(),
               maxOccupants: z.number().int().positive().optional(),
               rvLengthFt: z.number().int().nullable().optional(),
@@ -277,7 +317,9 @@ const updateRoute = createRoute({
               needsPumping: z.boolean().optional(),
               shelterDescription: z.string().nullable().optional(),
             })
-            .refine((body) => Object.keys(body).length > 0, { message: "At least one field is required" }),
+            .refine((body) => Object.keys(body).some((key) => key !== "year" && key !== "eventId"), {
+              message: "At least one field is required",
+            }),
         },
       },
     },
@@ -287,7 +329,8 @@ const updateRoute = createRoute({
     400: { content: { "application/json": { schema: ErrorSchema } }, description: "Invalid request" },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
-    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Shelter not found" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Event or shelter not found" },
+    409: eventRequired409,
   },
 });
 
@@ -296,7 +339,8 @@ const assignRoute = createRoute({
   path: "/shelters/{id}/assign",
   tags: ["Shelters"],
   summary: "Assign a member to a shelter",
-  description: "Mirrors the portal admin assignment: one assignment per (shelter, member); 409 on duplicate.",
+  description:
+    "Mirrors the portal admin assignment: one assignment per (shelter, member); 409 on duplicate. Send `eventId` (or a year that resolves to an event) for an event's shelter; the member must then be a confirmed, attending participant of the published event.",
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     params: z.object({ id: z.string().uuid() }),
@@ -304,6 +348,7 @@ const assignRoute = createRoute({
       content: {
         "application/json": {
           schema: z.object({
+            ...eventScopeBody,
             memberId: z.string().uuid().optional().openapi({
               description: "Member profile id (defaults to the acting member; required for admin callers)",
             }),
@@ -317,8 +362,11 @@ const assignRoute = createRoute({
     400: { content: { "application/json": { schema: ErrorSchema } }, description: "Admin caller omitted memberId" },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
-    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Shelter not found" },
-    409: { content: { "application/json": { schema: ErrorSchema } }, description: "Member already assigned" },
+    404: {
+      content: { "application/json": { schema: ErrorSchema } },
+      description: "Event, shelter or eligible member not found",
+    },
+    409: eventRequiredOrConflict409(ErrorSchema, "Member already assigned"),
   },
 });
 
@@ -327,9 +375,11 @@ const memberGetRoute = createRoute({
   path: "/members/{memberId}/shelter",
   tags: ["Shelters"],
   summary: "Get a member's shelter assignment",
-  description: "Returns the named member's current shelter assignment, or 404 if they have none.",
+  description:
+    "Returns the named member's current shelter assignment, or 404 if they have none. Send `eventId` (or a year that resolves to an event) for an event's assignment; without a scope only annual assignments match.",
   security: [{ apiKey: [], memberToken: [] }],
   request: {
+    query: z.object(eventScopeQuery),
     params: z.object({
       memberId: z
         .string()
@@ -340,9 +390,11 @@ const memberGetRoute = createRoute({
   },
   responses: {
     200: { content: { "application/json": { schema: AssignmentSchema } }, description: "Member shelter assignment" },
+    400: scopeResponses[400],
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
-    404: { content: { "application/json": { schema: ErrorSchema } }, description: "No assignment" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Event not found or no assignment" },
+    409: eventRequired409,
   },
 });
 
@@ -352,7 +404,7 @@ const memberUpdateRoute = createRoute({
   tags: ["Shelters"],
   summary: "Update a member's shelter assignment",
   description:
-    "Updates the status of one of the member's shelter assignments. A member can hold multiple assignments, so the target is identified by shelterId.",
+    "Updates the status of one of the member's shelter assignments. A member can hold multiple assignments, so the target is identified by shelterId. Send `eventId` (or a year that resolves to an event) for an event's assignment; without a scope only annual assignments match.",
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     params: z.object({
@@ -366,6 +418,7 @@ const memberUpdateRoute = createRoute({
       content: {
         "application/json": {
           schema: z.object({
+            ...eventScopeBody,
             shelterId: z.string().uuid().openapi({ description: "Which of the member's assignments to update" }),
             status: z.enum(ASSIGNMENT_STATUSES),
           }),
@@ -375,9 +428,11 @@ const memberUpdateRoute = createRoute({
   },
   responses: {
     200: { content: { "application/json": { schema: AssignmentSchema } }, description: "Updated assignment" },
+    400: scopeResponses[400],
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
-    404: { content: { "application/json": { schema: ErrorSchema } }, description: "No assignment" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Event not found or no assignment" },
+    409: eventRequired409,
   },
 });
 
@@ -396,18 +451,16 @@ const joinShelterRoute = createRoute({
   tags: ["Shelters"],
   summary: "Request to join a shelter",
   description:
-    "Member-scoped: the acting member requests to join a shelter (pending). Requires members:write (PLA-1260).",
+    "Member-scoped: the acting member requests to join a shelter (pending). With `eventId` (or a year that resolves to an event) the shelter must belong to that event. Requires members:write (PLA-1260).",
   security: [{ apiKey: [], memberToken: [] }],
-  request: { params: z.object({ shelterId: z.string().uuid() }) },
+  request: { params: z.object({ shelterId: z.string().uuid() }), query: z.object(eventScopeQuery) },
   responses: {
     201: { content: { "application/json": { schema: z.object({ id: z.string() }) } }, description: "Requested" },
     401: { content: { "application/json": { schema: ShelterErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ShelterErrorSchema } }, description: "Insufficient scope" },
-    404: { content: { "application/json": { schema: ShelterErrorSchema } }, description: "Shelter not found" },
-    409: {
-      content: { "application/json": { schema: ShelterErrorSchema } },
-      description: "At capacity / already assigned",
-    },
+    400: { content: { "application/json": { schema: ShelterErrorSchema } }, description: "Invalid scope" },
+    404: { content: { "application/json": { schema: ShelterErrorSchema } }, description: "Event or shelter not found" },
+    409: eventRequiredOrConflict409(ShelterErrorSchema, "At capacity / already assigned"),
     429: rateLimit429(ShelterErrorSchema),
   },
 });
@@ -417,24 +470,23 @@ const inviteToShelterRoute = createRoute({
   path: "/shelters/{shelterId}/invites",
   tags: ["Shelters"],
   summary: "Invite a member to a shelter",
-  description: "The shelter owner invites a member. Requires members:write and a member token (PLA-1260).",
+  description:
+    "The shelter owner invites a member. With `eventId` (or a year that resolves to an event) the shelter must belong to that event. Requires members:write and a member token (PLA-1260).",
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     params: z.object({ shelterId: z.string().uuid() }),
     body: {
-      content: { "application/json": { schema: z.object({ inviteeUserId: z.string().uuid() }) } },
+      content: { "application/json": { schema: z.object({ ...eventScopeBody, inviteeUserId: z.string().uuid() }) } },
       required: true,
     },
   },
   responses: {
     201: { content: { "application/json": { schema: z.object({ id: z.string() }) } }, description: "Invited" },
     401: { content: { "application/json": { schema: ShelterErrorSchema } }, description: "Unauthorized" },
+    400: { content: { "application/json": { schema: ShelterErrorSchema } }, description: "Invalid scope" },
     403: { content: { "application/json": { schema: ShelterErrorSchema } }, description: "Not the owner" },
-    404: { content: { "application/json": { schema: ShelterErrorSchema } }, description: "Shelter not found" },
-    409: {
-      content: { "application/json": { schema: ShelterErrorSchema } },
-      description: "At capacity / already invited",
-    },
+    404: { content: { "application/json": { schema: ShelterErrorSchema } }, description: "Event or shelter not found" },
+    409: eventRequiredOrConflict409(ShelterErrorSchema, "At capacity / already invited"),
     429: rateLimit429(ShelterErrorSchema),
   },
 });
@@ -445,9 +497,9 @@ const leaveShelterRoute = createRoute({
   tags: ["Shelters"],
   summary: "Leave a shelter",
   description:
-    "Member-scoped: the acting member leaves their own non-owner assignment. Requires members:write (PLA-1260).",
+    "Member-scoped: the acting member leaves their own non-owner assignment. With `eventId` (or a year that resolves to an event) the assignment must belong to that event. Requires members:write (PLA-1260).",
   security: [{ apiKey: [], memberToken: [] }],
-  request: { params: z.object({ assignmentId: z.string().uuid() }) },
+  request: { params: z.object({ assignmentId: z.string().uuid() }), query: z.object(eventScopeQuery) },
   responses: {
     200: {
       content: { "application/json": { schema: z.object({ id: z.string(), deleted: z.boolean() }) } },
@@ -455,8 +507,12 @@ const leaveShelterRoute = createRoute({
     },
     401: { content: { "application/json": { schema: ShelterErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ShelterErrorSchema } }, description: "Insufficient scope" },
-    404: { content: { "application/json": { schema: ShelterErrorSchema } }, description: "Assignment not found" },
-    409: { content: { "application/json": { schema: ShelterErrorSchema } }, description: "Owners cannot leave" },
+    400: { content: { "application/json": { schema: ShelterErrorSchema } }, description: "Invalid scope" },
+    404: {
+      content: { "application/json": { schema: ShelterErrorSchema } },
+      description: "Event or assignment not found",
+    },
+    409: eventRequiredOrConflict409(ShelterErrorSchema, "Owners cannot leave"),
     429: rateLimit429(ShelterErrorSchema),
   },
 });
@@ -466,11 +522,15 @@ const respondToInviteRoute = createRoute({
   path: "/shelter-assignments/{assignmentId}/response",
   tags: ["Shelters"],
   summary: "Respond to a shelter invitation",
-  description: "Member-scoped: accept or decline the acting member's invitation. Requires members:write (PLA-1260).",
+  description:
+    "Member-scoped: accept or decline the acting member's invitation. With `eventId` (or a year that resolves to an event) the invitation must belong to that event. Requires members:write (PLA-1260).",
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     params: z.object({ assignmentId: z.string().uuid() }),
-    body: { content: { "application/json": { schema: z.object({ accept: z.boolean() }) } }, required: true },
+    body: {
+      content: { "application/json": { schema: z.object({ ...eventScopeBody, accept: z.boolean() }) } },
+      required: true,
+    },
   },
   responses: {
     200: {
@@ -479,8 +539,12 @@ const respondToInviteRoute = createRoute({
     },
     401: { content: { "application/json": { schema: ShelterErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ShelterErrorSchema } }, description: "Insufficient scope" },
-    404: { content: { "application/json": { schema: ShelterErrorSchema } }, description: "Invitation not found" },
-    409: { content: { "application/json": { schema: ShelterErrorSchema } }, description: "Not a pending invitation" },
+    400: { content: { "application/json": { schema: ShelterErrorSchema } }, description: "Invalid scope" },
+    404: {
+      content: { "application/json": { schema: ShelterErrorSchema } },
+      description: "Event or invitation not found",
+    },
+    409: eventRequiredOrConflict409(ShelterErrorSchema, "Not a pending invitation"),
     429: rateLimit429(ShelterErrorSchema),
   },
 });
@@ -492,129 +556,236 @@ sheltersRouter.use("*", ...withApiKeyAndMember());
 
 // No dedicated shelters:* scope exists in API_KEY_SCOPES (packages/db/src/api-keys.ts),
 // so shelter endpoints reuse members:read / members:write per PLA-741.
-sheltersRouter.openapi(listRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "members:read");
-  const { ownerId, shelterType, year } = c.req.valid("query");
-  const rows = await listShelters(orgId, { ownerId, shelterType, year });
-  return c.json(rows.map(mapShelter), 200);
-});
+sheltersRouter.openapi(
+  listRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:read");
+    const { ownerId, shelterType, year, eventId } = c.req.valid("query");
+    // Neither param is the documented organization-wide read of annual shelters.
+    const scope = await resolveOptionalEventScope(orgId, { year, eventId });
+    const rows = await listShelters(orgId, { ownerId, shelterType, ...scope });
+    return c.json(rows.map(mapShelter), 200);
+  },
+  rejectInvalidScopeParams,
+);
 
-sheltersRouter.openapi(adminListRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "members:read");
-  requireAdminMember(c);
-  const { year, limit, cursor } = c.req.valid("query");
-  const offset = decodeCursor(cursor);
-  const rows = await listAdminShelters(orgId, { year, limit: limit + 1, offset });
-  return c.json(paginate(rows, limit, offset), 200);
-});
+sheltersRouter.openapi(
+  adminListRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:read");
+    requireAdminMember(c);
+    const { year, eventId, limit, cursor } = c.req.valid("query");
+    requireScopeParam({ year, eventId });
+    const scope = await resolveYearedEventScope(orgId, { year, eventId });
+    const offset = decodeCursor(cursor);
+    const rows = await listAdminShelters(orgId, {
+      year: scope.year,
+      eventId: scope.kind === "event" ? scope.event.id : undefined,
+      limit: limit + 1,
+      offset,
+    });
+    return c.json(paginate(rows, limit, offset), 200);
+  },
+  rejectInvalidScopeParams,
+);
 
-sheltersRouter.openapi(getRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "members:read");
-  const { id } = c.req.valid("param");
-  const shelter = await getShelterById(id, orgId);
-  if (!shelter) {
-    return c.json({ error: "Shelter not found", code: "NOT_FOUND" }, 404);
-  }
-  return c.json(mapShelter(shelter), 200);
-});
+sheltersRouter.openapi(
+  getRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:read");
+    const { id } = c.req.valid("param");
+    const scope = await resolveOptionalEventScope(orgId, c.req.valid("query"));
+    const shelter = await getShelterById(id, orgId, scope);
+    if (!shelter) {
+      return c.json({ error: "Shelter not found", code: "NOT_FOUND" }, 404);
+    }
+    return c.json(mapShelter(shelter), 200);
+  },
+  rejectInvalidScopeParams,
+);
 
-sheltersRouter.openapi(createRouteDef, async (c) => {
-  const { orgId } = requireApiScope(c, "members:write");
-  const body = c.req.valid("json");
-  // Validate the owner profile belongs to this org before FK-referencing it
-  // from the shelter row (PLA-764).
-  const owner = await getProfileById(body.ownerUserId, orgId);
-  if (!owner) return c.json({ error: "Owner not found", code: "NOT_FOUND" }, 404);
-  const shelter = await createShelter(orgId, body);
-  return c.json(mapShelter(shelter), 201);
-});
+sheltersRouter.openapi(
+  createRouteDef,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:write");
+    const { year, eventId, ...body } = c.req.valid("json");
+    requireScopeParam({ year, eventId });
+    const scope = await resolveYearedEventScope(orgId, { year, eventId });
+    // Validate the owner profile belongs to this org before FK-referencing it
+    // from the shelter row (PLA-764).
+    const owner = await getProfileById(body.ownerUserId, orgId);
+    if (!owner) return c.json({ error: "Owner not found", code: "NOT_FOUND" }, 404);
+    // An event shelter's owner must be a confirmed, attending participant of the published event,
+    // the same rule every other event-shelter write enforces.
+    if (scope.kind === "event" && !(await isEventShelterEligible(orgId, scope.event.id, body.ownerUserId))) {
+      return c.json({ error: "Owner is not a confirmed, attending participant of this event", code: "NOT_FOUND" }, 404);
+    }
+    const shelter = await createShelter(orgId, {
+      ...body,
+      year: scope.year,
+      eventId: scope.kind === "event" ? scope.event.id : undefined,
+    });
+    return c.json(mapShelter(shelter), 201);
+  },
+  rejectInvalidScopeParams,
+);
 
-sheltersRouter.openapi(updateRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "members:write");
-  const { id } = c.req.valid("param");
-  const body = c.req.valid("json");
-  const shelter = await updateShelterById(id, orgId, body);
-  if (!shelter) {
-    return c.json({ error: "Shelter not found", code: "NOT_FOUND" }, 404);
-  }
-  return c.json(mapShelter(shelter), 200);
-});
+sheltersRouter.openapi(
+  updateRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:write");
+    const { id } = c.req.valid("param");
+    const { year, eventId, ...body } = c.req.valid("json");
+    const scope = await resolveOptionalEventScope(orgId, { year, eventId });
+    const shelter = await updateShelterById(id, orgId, body, scope);
+    if (!shelter) {
+      return c.json({ error: "Shelter not found", code: "NOT_FOUND" }, 404);
+    }
+    return c.json(mapShelter(shelter), 200);
+  },
+  rejectInvalidScopeParams,
+);
 
-sheltersRouter.openapi(assignRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "members:write");
-  const { id } = c.req.valid("param");
-  // Member-scoped (PLA-1195): a member may only assign themselves.
-  const memberId = resolveMemberTarget(c, c.req.valid("json").memberId);
-  const result = await assignMemberToShelter(orgId, id, memberId);
-  if (result.notFound) {
-    return c.json({ error: "Shelter not found", code: "NOT_FOUND" }, 404);
-  }
-  if (result.memberNotFound) {
-    return c.json({ error: "Member not found", code: "NOT_FOUND" }, 404);
-  }
-  if (result.conflict || !result.assignment) {
-    return c.json({ error: "Member is already assigned to this shelter", code: "CONFLICT" }, 409);
-  }
-  return c.json(result.assignment, 201);
-});
+sheltersRouter.openapi(
+  assignRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:write");
+    const { id } = c.req.valid("param");
+    const { year, eventId, memberId: requestedMemberId } = c.req.valid("json");
+    // Member-scoped (PLA-1195): a member may only assign themselves.
+    const memberId = resolveMemberTarget(c, requestedMemberId);
+    const scope = await resolveOptionalEventIdentity(orgId, { year, eventId });
+    const result = await assignMemberToShelter(orgId, id, memberId, scope);
+    if (result.notFound) {
+      return c.json({ error: "Shelter not found", code: "NOT_FOUND" }, 404);
+    }
+    if (result.memberNotFound) {
+      return c.json({ error: "Member not found", code: "NOT_FOUND" }, 404);
+    }
+    if (result.conflict || !result.assignment) {
+      return c.json({ error: "Member is already assigned to this shelter", code: "CONFLICT" }, 409);
+    }
+    return c.json(result.assignment, 201);
+  },
+  rejectInvalidScopeParams,
+);
 
-sheltersRouter.openapi(memberGetRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "members:read");
-  // Member-scoped (PLA-1195): a member may only read their own assignment.
-  const memberId = resolveMemberTarget(c, c.req.valid("param").memberId);
-  const assignment = await getShelterAssignment(memberId, orgId);
-  if (!assignment) {
-    return c.json({ error: "No shelter assignment", code: "NOT_FOUND" }, 404);
-  }
-  return c.json(assignment, 200);
-});
+sheltersRouter.openapi(
+  memberGetRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:read");
+    // Member-scoped (PLA-1195): a member may only read their own assignment.
+    const memberId = resolveMemberTarget(c, c.req.valid("param").memberId);
+    const scope = await resolveOptionalEventIdentity(orgId, c.req.valid("query"));
+    const assignment = await getShelterAssignment(memberId, orgId, scope);
+    if (!assignment) {
+      return c.json({ error: "No shelter assignment", code: "NOT_FOUND" }, 404);
+    }
+    return c.json(assignment, 200);
+  },
+  rejectInvalidScopeParams,
+);
 
-sheltersRouter.openapi(memberUpdateRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "members:write");
-  // Member-scoped (PLA-1195): a member may only update their own assignment.
-  const memberId = resolveMemberTarget(c, c.req.valid("param").memberId);
-  const { shelterId, status } = c.req.valid("json");
-  const assignment = await updateMemberShelterStatus(orgId, memberId, shelterId, status);
-  if (!assignment) {
-    return c.json({ error: "No shelter assignment", code: "NOT_FOUND" }, 404);
-  }
-  return c.json(assignment, 200);
-});
+sheltersRouter.openapi(
+  memberUpdateRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:write");
+    // Member-scoped (PLA-1195): a member may only update their own assignment.
+    const memberId = resolveMemberTarget(c, c.req.valid("param").memberId);
+    const { shelterId, status, year, eventId } = c.req.valid("json");
+    const scope = await resolveOptionalEventIdentity(orgId, { year, eventId });
+    // Holding a place in an event shelter needs confirmed, attending participation; declining never does.
+    if (scope.eventId && status !== "declined" && !(await isEventShelterEligible(orgId, scope.eventId, memberId))) {
+      return c.json(
+        { error: "Member is not a confirmed, attending participant of this event", code: "NOT_FOUND" },
+        404,
+      );
+    }
+    const assignment = await updateMemberShelterStatus(orgId, memberId, shelterId, status, scope);
+    if (!assignment) {
+      return c.json({ error: "No shelter assignment", code: "NOT_FOUND" }, 404);
+    }
+    return c.json(assignment, 200);
+  },
+  rejectInvalidScopeParams,
+);
 
-sheltersRouter.openapi(joinShelterRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "members:write");
-  const member = requireMember(c);
-  const { shelterId } = c.req.valid("param");
-  const result = await joinShelter({ db: dbAdmin, orgId, userId: member.profileId, shelterId });
-  if (!result.ok) throwShelterError(result.code, result.error);
-  return c.json({ id: result.value.id }, 201);
-});
+sheltersRouter.openapi(
+  joinShelterRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:write");
+    const member = requireMember(c);
+    const { shelterId } = c.req.valid("param");
+    const scope = await resolveOptionalEventIdentity(orgId, c.req.valid("query"));
+    await requireShelterInAnnualScope(orgId, shelterId, scope);
+    const { eventId } = scope;
+    const result = await joinShelter({ db: dbAdmin, orgId, userId: member.profileId, shelterId, eventId });
+    if (!result.ok) throwShelterError(result.code, result.error);
+    return c.json({ id: result.value.id }, 201);
+  },
+  rejectInvalidScopeParams,
+);
 
-sheltersRouter.openapi(inviteToShelterRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "members:write");
-  const member = requireMember(c);
-  const { shelterId } = c.req.valid("param");
-  const { inviteeUserId } = c.req.valid("json");
-  const result = await inviteToShelter({ db: dbAdmin, orgId, ownerUserId: member.profileId, shelterId, inviteeUserId });
-  if (!result.ok) throwShelterError(result.code, result.error);
-  return c.json({ id: result.value.id }, 201);
-});
+sheltersRouter.openapi(
+  inviteToShelterRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:write");
+    const member = requireMember(c);
+    const { shelterId } = c.req.valid("param");
+    const { inviteeUserId, year, eventId: requestedEventId } = c.req.valid("json");
+    const scope = await resolveOptionalEventIdentity(orgId, { year, eventId: requestedEventId });
+    await requireShelterInAnnualScope(orgId, shelterId, scope);
+    const { eventId } = scope;
+    const result = await inviteToShelter({
+      db: dbAdmin,
+      orgId,
+      ownerUserId: member.profileId,
+      shelterId,
+      inviteeUserId,
+      eventId,
+    });
+    if (!result.ok) throwShelterError(result.code, result.error);
+    return c.json({ id: result.value.id }, 201);
+  },
+  rejectInvalidScopeParams,
+);
 
-sheltersRouter.openapi(leaveShelterRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "members:write");
-  const member = requireMember(c);
-  const { assignmentId } = c.req.valid("param");
-  const result = await leaveShelter({ db: dbAdmin, orgId, userId: member.profileId, assignmentId });
-  if (!result.ok) throwShelterError(result.code, result.error);
-  return c.json({ id: result.value.id, deleted: true as const }, 200);
-});
+sheltersRouter.openapi(
+  leaveShelterRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:write");
+    const member = requireMember(c);
+    const { assignmentId } = c.req.valid("param");
+    const scope = await resolveOptionalEventIdentity(orgId, c.req.valid("query"));
+    await requireAssignmentInAnnualScope(orgId, assignmentId, scope);
+    const { eventId } = scope;
+    const result = await leaveShelter({ db: dbAdmin, orgId, userId: member.profileId, assignmentId, eventId });
+    if (!result.ok) throwShelterError(result.code, result.error);
+    return c.json({ id: result.value.id, deleted: true as const }, 200);
+  },
+  rejectInvalidScopeParams,
+);
 
-sheltersRouter.openapi(respondToInviteRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "members:write");
-  const member = requireMember(c);
-  const { assignmentId } = c.req.valid("param");
-  const { accept } = c.req.valid("json");
-  const result = await respondToInvite({ db: dbAdmin, orgId, userId: member.profileId, assignmentId, accept });
-  if (!result.ok) throwShelterError(result.code, result.error);
-  return c.json({ id: result.value.id, status: result.value.status }, 200);
-});
+sheltersRouter.openapi(
+  respondToInviteRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:write");
+    const member = requireMember(c);
+    const { assignmentId } = c.req.valid("param");
+    const { accept, year, eventId: requestedEventId } = c.req.valid("json");
+    const scope = await resolveOptionalEventIdentity(orgId, { year, eventId: requestedEventId });
+    await requireAssignmentInAnnualScope(orgId, assignmentId, scope);
+    const { eventId } = scope;
+    const result = await respondToInvite({
+      db: dbAdmin,
+      orgId,
+      userId: member.profileId,
+      assignmentId,
+      accept,
+      eventId,
+    });
+    if (!result.ok) throwShelterError(result.code, result.error);
+    return c.json({ id: result.value.id, status: result.value.status }, 200);
+  },
+  rejectInvalidScopeParams,
+);

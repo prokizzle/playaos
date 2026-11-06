@@ -8,9 +8,18 @@ import {
 } from "@playa-os/portal-data/shelters/owner";
 
 import { ApiError } from "../../lib/errors";
+import {
+  eventRequiredOrConflict409,
+  eventScopeBody,
+  eventScopeQuery,
+  rejectInvalidScopeParams,
+  resolveOptionalEventIdentity,
+  resolveYearedEventScope,
+} from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireMember } from "../../middleware/member-auth";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
+import { requireShelterInAnnualScope } from "./shared/annual-shelter-scope";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
 const shelterTypes = z.enum(["rv", "shiftpod", "tent", "hexayurt", "other", "car", "truck", "van", "trailer"]);
@@ -44,6 +53,10 @@ export const OwnerShelterCreateSchema = OwnerShelterPatchSchema.extend({
 })
   .strict()
   .openapi("OwnerShelterCreate");
+/** The member create body: the owner fields plus the ADR-132 event scope. */
+const MemberShelterCreateSchema = OwnerShelterCreateSchema.extend({ eventId: eventScopeBody.eventId })
+  .strict()
+  .openapi("MemberShelterCreate");
 const MemberShelterSchema = z
   .object({
     id: z.string(),
@@ -91,8 +104,8 @@ const failures = {
   400: { description: "Invalid input", content: { "application/json": { schema: errors } } },
   401: { description: "Unauthorized", content: { "application/json": { schema: errors } } },
   403: { description: "Forbidden", content: { "application/json": { schema: errors } } },
-  404: { description: "Not found", content: { "application/json": { schema: errors } } },
-  409: { description: "Conflict", content: { "application/json": { schema: errors } } },
+  404: { description: "Event or record not found", content: { "application/json": { schema: errors } } },
+  409: eventRequiredOrConflict409(errors, "Conflict"),
   429: rateLimit429(errors),
 };
 const security = [{ apiKey: [], memberToken: [] }];
@@ -103,7 +116,9 @@ const listRoute = createRoute({
   tags,
   security,
   summary: "Get the acting member's shelter page",
-  request: { query: z.object({ year: z.coerce.number().int().min(2000).max(2100).optional() }) },
+  description:
+    "Scope with `eventId` or `year` (ADR-132); with neither, the active camp year (400 when none is configured). An event lists only its shelters; a year with no event lists that year's annual shelters; a year matching several events is 409 EVENT_REQUIRED.",
+  request: { query: z.object(eventScopeQuery) },
   responses: {
     200: {
       description: "Member shelter cards and own invitations",
@@ -118,7 +133,9 @@ const create = createRoute({
   tags,
   security,
   summary: "Create an owned shelter and optional wizard invitations",
-  request: { body: { required: true, content: { "application/json": { schema: OwnerShelterCreateSchema } } } },
+  description:
+    "Scope with `eventId` or `year` (ADR-132); with neither, the active camp year. An event shelter needs the owner and every invitee to be confirmed, attending participants of the published event.",
+  request: { body: { required: true, content: { "application/json": { schema: MemberShelterCreateSchema } } } },
   responses: {
     201: {
       description: "Shelter created",
@@ -133,8 +150,11 @@ const update = createRoute({
   tags,
   security,
   summary: "Update an owned shelter",
+  description:
+    "Send `eventId` (or a year that resolves to an event) to update an event's shelter; without a scope only annual shelters match.",
   request: {
     params: z.object({ id: z.string().uuid() }),
+    query: z.object(eventScopeQuery),
     body: { required: true, content: { "application/json": { schema: OwnerShelterPatchSchema } } },
   },
   responses: {
@@ -151,7 +171,9 @@ const remove = createRoute({
   tags,
   security,
   summary: "Delete an owned shelter and its RV addon assignment",
-  request: { params: z.object({ id: z.string().uuid() }) },
+  description:
+    "Send `eventId` (or a year that resolves to an event) to delete an event's shelter; without a scope only annual shelters match.",
+  request: { params: z.object({ id: z.string().uuid() }), query: z.object(eventScopeQuery) },
   responses: {
     200: {
       description: "Shelter deleted",
@@ -179,29 +201,63 @@ async function ownerOperation<T>(operation: () => Promise<T>): Promise<T> {
 }
 export const shelterSelfRouter = new OpenAPIHono();
 shelterSelfRouter.use("*", ...withApiKeyAndMember());
-shelterSelfRouter.openapi(listRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "members:read");
-  const { profileId: userId } = requireMember(c);
-  return c.json(await getMemberShelterPage({ orgId, userId, year: c.req.valid("query").year }), 200);
-});
-shelterSelfRouter.openapi(create, async (c) => {
-  const { orgId } = requireApiScope(c, "members:write");
-  const { profileId: userId, supabaseUserId } = requireMember(c);
-  return c.json(
-    await ownerOperation(() => createOwnedShelter({ orgId, userId, supabaseUserId }, c.req.valid("json"))),
-    201,
-  );
-});
-shelterSelfRouter.openapi(update, async (c) => {
-  const { orgId } = requireApiScope(c, "members:write");
-  const { profileId: userId } = requireMember(c);
-  return c.json(
-    await ownerOperation(() => updateOwnedShelter({ orgId, userId }, c.req.valid("param").id, c.req.valid("json"))),
-    200,
-  );
-});
-shelterSelfRouter.openapi(remove, async (c) => {
-  const { orgId } = requireApiScope(c, "members:write");
-  const { profileId: userId } = requireMember(c);
-  return c.json(await ownerOperation(() => deleteOwnedShelter({ orgId, userId }, c.req.valid("param").id)), 200);
-});
+/** Neither param: the configured active camp year (never the clock), resolved like a year-only call. */
+async function memberShelterScope(orgId: string, params: { year?: number; eventId?: string }) {
+  const scope = await resolveYearedEventScope(orgId, params);
+  return scope.kind === "event" ? { year: scope.year, eventId: scope.event.id } : { year: scope.year };
+}
+shelterSelfRouter.openapi(
+  listRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:read");
+    const { profileId: userId } = requireMember(c);
+    const params = c.req.valid("query");
+    // The event path filters on the event alone, so an undated event needs no year label.
+    const scope = params.eventId
+      ? await resolveOptionalEventIdentity(orgId, params)
+      : await memberShelterScope(orgId, params);
+    return c.json(await getMemberShelterPage({ orgId, userId, ...scope }), 200);
+  },
+  rejectInvalidScopeParams,
+);
+shelterSelfRouter.openapi(
+  create,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:write");
+    const { profileId: userId, supabaseUserId } = requireMember(c);
+    const { year, eventId, ...data } = c.req.valid("json");
+    const scope = await memberShelterScope(orgId, { year, eventId });
+    return c.json(
+      await ownerOperation(() => createOwnedShelter({ orgId, userId, supabaseUserId }, { ...data, ...scope })),
+      201,
+    );
+  },
+  rejectInvalidScopeParams,
+);
+shelterSelfRouter.openapi(
+  update,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:write");
+    const { profileId: userId } = requireMember(c);
+    const { id } = c.req.valid("param");
+    const scope = await resolveOptionalEventIdentity(orgId, c.req.valid("query"));
+    await requireShelterInAnnualScope(orgId, id, scope);
+    return c.json(
+      await ownerOperation(() => updateOwnedShelter({ orgId, userId }, id, c.req.valid("json"), scope.eventId)),
+      200,
+    );
+  },
+  rejectInvalidScopeParams,
+);
+shelterSelfRouter.openapi(
+  remove,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:write");
+    const { profileId: userId } = requireMember(c);
+    const { id } = c.req.valid("param");
+    const scope = await resolveOptionalEventIdentity(orgId, c.req.valid("query"));
+    await requireShelterInAnnualScope(orgId, id, scope);
+    return c.json(await ownerOperation(() => deleteOwnedShelter({ orgId, userId }, id, scope.eventId)), 200);
+  },
+  rejectInvalidScopeParams,
+);

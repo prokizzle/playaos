@@ -2,6 +2,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const validateApiKeyMock = vi.fn();
 const updateMock = vi.fn();
+const resolveEventScopeMock = vi.fn();
+const activeYearMock = vi.fn();
+vi.mock("@playa-os/portal-data/org/event-scope", () => ({
+  resolveEventScope: resolveEventScopeMock,
+  MIN_EVENT_SCOPE_YEAR: 2000,
+  MAX_EVENT_SCOPE_YEAR: 2100,
+}));
+// No-scope requests read the configured active camp year, never the clock (ADR-132).
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: activeYearMock }));
+const EVENT_ID = "abababab-abab-4bab-8bab-abababababab";
+const event = { id: EVENT_ID, name: "Burn 2027", slug: "burn-2027", startDate: "2027-08-29", endDate: null };
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
@@ -40,11 +51,15 @@ beforeEach(() => {
   asAdmin();
   validateApiKeyMock.mockResolvedValue({ orgId, keyId: "key", scopes: ["members:write"], plan: "free" });
   updateMock.mockResolvedValue({ success: true });
+  resolveEventScopeMock.mockReset();
+  resolveEventScopeMock.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
+  activeYearMock.mockResolvedValue({ year: 2026 });
 });
 describe("admin shelter operations", () => {
   it("binds operations to the API key tenant", async () => {
     expect((await request()).status).toBe(200);
-    expect(updateMock).toHaveBeenCalledWith(orgId, body);
+    expect(updateMock).toHaveBeenCalledWith(orgId, body, {});
+    expect(resolveEventScopeMock).not.toHaveBeenCalled();
   });
   it("requires administrator session", async () => {
     asMember();
@@ -58,6 +73,71 @@ describe("admin shelter operations", () => {
   });
   it("rejects malformed coordinates before dispatch", async () => {
     expect((await request({ ...body, mapX: 0.5 })).status).toBe(400);
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("admin shelter operations event scope (ADR-132)", () => {
+  it("dispatches an explicit event by identity", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    const payload = { ...body, eventId: EVENT_ID };
+    expect((await request(payload)).status).toBe(200);
+    expect(updateMock).toHaveBeenCalledWith(orgId, payload, { eventId: EVENT_ID });
+  });
+  it("reaches an undated event without a year", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: { ...event, startDate: null } });
+    const payload = { ...body, eventId: EVENT_ID };
+    expect((await request(payload)).status).toBe(200);
+    expect(updateMock).toHaveBeenCalledWith(orgId, payload, { eventId: EVENT_ID });
+  });
+  it("resolves an unambiguous create-data year to its single event", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    const payload = {
+      action: "create",
+      ownerUserId: shelterId,
+      data: { shelterType: "tent", maxOccupants: 2, year: 2027 },
+    };
+    expect((await request(payload as never)).status).toBe(200);
+    expect(resolveEventScopeMock).toHaveBeenCalledWith({ orgId, year: 2027, eventId: undefined });
+    expect(updateMock).toHaveBeenCalledWith(orgId, payload, { eventId: EVENT_ID, year: 2027 });
+  });
+  it("resolves a create with no scope through the configured active year, not the clock", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    const payload = { action: "create", ownerUserId: shelterId, data: { shelterType: "tent", maxOccupants: 2 } };
+    expect((await request(payload as never)).status).toBe(200);
+    expect(resolveEventScopeMock).toHaveBeenCalledWith({ orgId, year: 2026, eventId: undefined });
+    expect(updateMock).toHaveBeenCalledWith(orgId, payload, { eventId: EVENT_ID, year: 2026 });
+  });
+  it("keeps a no-scope create annual when the active year has no event", async () => {
+    const payload = { action: "create", ownerUserId: shelterId, data: { shelterType: "tent", maxOccupants: 2 } };
+    expect((await request(payload as never)).status).toBe(200);
+    expect(updateMock).toHaveBeenCalledWith(orgId, payload, { year: 2026 });
+  });
+  it("returns 400 for a no-scope create when no active year is configured", async () => {
+    activeYearMock.mockResolvedValue(null);
+    const payload = { action: "create", ownerUserId: shelterId, data: { shelterType: "tent", maxOccupants: 2 } };
+    expect((await request(payload as never)).status).toBe(400);
+    expect(resolveEventScopeMock).not.toHaveBeenCalled();
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+  it("returns 409 EVENT_REQUIRED for a no-scope create when the active year has several events", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event_required", year: 2026, candidates: [event] });
+    const payload = { action: "create", ownerUserId: shelterId, data: { shelterType: "tent", maxOccupants: 2 } };
+    const res = await request(payload as never);
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe("EVENT_REQUIRED");
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+  it("returns 409 EVENT_REQUIRED for an ambiguous year", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event_required", year: 2027, candidates: [event] });
+    const res = await request({ ...body, year: 2027 } as never);
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe("EVENT_REQUIRED");
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+  it("returns 404 for a foreign event", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event_not_found", eventId: EVENT_ID });
+    expect((await request({ ...body, eventId: EVENT_ID } as never)).status).toBe(404);
     expect(updateMock).not.toHaveBeenCalled();
   });
 });
