@@ -1,8 +1,14 @@
-import type { NextRequest } from "next/server";
+import { type NextRequest, NextResponse } from "next/server";
 
 import { findEligibleReferrerByCode } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { applications, profiles } from "@playa-os/db/schema";
+import {
+  applicationScopeCondition,
+  type ResolvedApplicationScope,
+  resolveApplicationScope,
+  restrictApplicationScopeForApplicant,
+} from "@playa-os/portal-data/applications/application-scope";
 import {
   assertApplicationProfileSync,
   assertValidProfileTransition,
@@ -12,6 +18,7 @@ import {
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { contractPreconditionMessage } from "@playa-os/portal-infra/errors/contract-error";
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import { isAdminRole } from "@playa-os/shared";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
@@ -39,6 +46,8 @@ const applicationSchema = z.object({
   // Step 5 - About
   aboutYourself: z.string().min(50, "Please write at least 50 characters about yourself"),
   agreesToPrinciples: z.literal(true, { error: "You must agree to the 10 Principles" }),
+  // ADR-132: required only when the active camp year has several events.
+  eventId: z.string().uuid().optional(),
 });
 
 // Draft save schema (partial application)
@@ -62,9 +71,56 @@ const draftSchema = z.object({
   strikeHelp: z.string().optional().nullable(),
   aboutYourself: z.string().optional(),
   agreesToPrinciples: z.boolean().optional(),
+  eventId: z.string().uuid().optional(),
 });
 
-const CURRENT_YEAR = new Date().getFullYear();
+/**
+ * The application's scope (ADR-132): the active camp year's event, or its annual path when it has
+ * none. Never the server clock. An ambiguous year needs `eventId`; a foreign one is 404.
+ *
+ * Non-admin callers get the applicant view (ADR-128): a draft is 404, an archived event is
+ * readable but 403 on `write`, and an ambiguous year lists only published candidates.
+ */
+async function resolveScope(
+  orgId: string,
+  eventId: string | undefined,
+  caller: { role: string | null | undefined; access: "read" | "write" },
+): Promise<{ scope: ResolvedApplicationScope } | { response: NextResponse }> {
+  const resolved = await resolveApplicationScope(orgId, eventId);
+  const resolution = isAdminRole(caller.role)
+    ? resolved
+    : restrictApplicationScopeForApplicant(resolved, caller.access);
+  switch (resolution.status) {
+    case "resolved":
+      return { scope: { year: resolution.year, eventId: resolution.eventId } };
+    case "no_active_year":
+      return { response: apiError("Applications are unavailable until a camp year is configured", 503) };
+    case "event_not_found":
+      return { response: apiError("Event not found", 404) };
+    case "event_read_only":
+      return { response: apiError("This event is archived; its application is read-only", 403) };
+    case "event_required":
+      return {
+        response: NextResponse.json(
+          {
+            error: "This camp has several events this year; choose one",
+            code: "EVENT_REQUIRED",
+            details: {
+              year: resolution.year,
+              candidates: resolution.candidates.map(({ id, name, slug, startDate, endDate }) => ({
+                id,
+                name,
+                slug,
+                startDate,
+                endDate,
+              })),
+            },
+          },
+          { status: 409 },
+        ),
+      };
+  }
+}
 
 /**
  * GET /api/member/application
@@ -79,10 +135,15 @@ export async function GET(request: NextRequest) {
 
   try {
     const orgId = user.orgId;
+    const resolved = await resolveScope(orgId, new URL(request.url).searchParams.get("eventId") ?? undefined, {
+      role: user.role,
+      access: "read",
+    });
+    if ("response" in resolved) return resolved.response;
 
-    // Get current year's application
+    // The application in the active camp year's scope
     const application = await dbAdmin.query.applications.findFirst({
-      where: and(eq(applications.userId, user.id), eq(applications.year, CURRENT_YEAR), eq(applications.orgId, orgId)),
+      where: and(eq(applications.userId, user.id), applicationScopeCondition(orgId, resolved.scope)),
     });
 
     // Get profile for name info
@@ -177,6 +238,9 @@ export async function POST(request: NextRequest) {
     }
 
     const data = validated.data;
+    const resolved = await resolveScope(orgId, data.eventId, { role: user.role, access: "write" });
+    if ("response" in resolved) return resolved.response;
+    const { scope } = resolved;
 
     return await dbAdmin.transaction(async (tx) => {
       // Lock before validating so concurrent administrative changes cannot be overwritten.
@@ -188,14 +252,10 @@ export async function POST(request: NextRequest) {
         .limit(1);
       if (!profile) return apiError("Member not found", 404);
 
-      // Check for existing application this year
+      // Check for an existing application in this scope
       const existing = await tx.query.applications.findFirst({
         columns: { id: true, status: true },
-        where: and(
-          eq(applications.userId, user.id),
-          eq(applications.year, CURRENT_YEAR),
-          eq(applications.orgId, orgId),
-        ),
+        where: and(eq(applications.userId, user.id), applicationScopeCondition(orgId, scope)),
       });
 
       if (existing && existing.status !== "draft") {
@@ -219,7 +279,8 @@ export async function POST(request: NextRequest) {
 
       const applicationData = {
         userId: user.id,
-        year: CURRENT_YEAR,
+        year: scope.year,
+        eventId: scope.eventId,
         status: "pending",
         submittedAt: new Date().toISOString(),
         howHeard: data.howHeard,
@@ -303,6 +364,9 @@ export async function PATCH(request: NextRequest) {
     }
 
     const data = validated.data;
+    const resolved = await resolveScope(orgId, data.eventId, { role: user.role, access: "write" });
+    if ("response" in resolved) return resolved.response;
+    const { scope } = resolved;
 
     // Build update data
     const updateData: Partial<typeof applications.$inferInsert> = {
@@ -334,14 +398,10 @@ export async function PATCH(request: NextRequest) {
         .for("update")
         .limit(1);
       if (!profile) return apiError("Member not found", 404);
-      // Check for existing application
+      // Check for an existing application in this scope
       const existing = await tx.query.applications.findFirst({
         columns: { id: true, status: true },
-        where: and(
-          eq(applications.userId, user.id),
-          eq(applications.year, CURRENT_YEAR),
-          eq(applications.orgId, orgId),
-        ),
+        where: and(eq(applications.userId, user.id), applicationScopeCondition(orgId, scope)),
       });
 
       if (existing && existing.status !== "draft") {
@@ -382,7 +442,7 @@ export async function PATCH(request: NextRequest) {
       } else {
         const [inserted] = await tx
           .insert(applications)
-          .values({ ...updateData, userId: user.id, year: CURRENT_YEAR, orgId })
+          .values({ ...updateData, userId: user.id, year: scope.year, eventId: scope.eventId, orgId })
           .returning({ id: applications.id });
         resultId = inserted.id;
       }

@@ -4,6 +4,12 @@ import { dbAdmin } from "@playa-os/db/client";
 import { escapeLikePattern, memberNameSearch } from "@playa-os/db/queries";
 import { applications, interviewers, interviewerWorkload, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
+import {
+  type ApplicationScopeResolution,
+  applicationScopeCondition,
+  type ResolvedApplicationScope,
+  resolveApplicationScope,
+} from "@playa-os/portal-data/applications/application-scope";
 import { getApplicationCapacityForOrg, getApprovedApplicationCount } from "@playa-os/portal-data/applications/capacity";
 import { adminReadOrFallback } from "@playa-os/portal-infra/errors";
 import { and, desc, eq, ilike, isNotNull, isNull, or, type SQL, sql } from "drizzle-orm";
@@ -16,10 +22,32 @@ interface ApplicationFilters {
   hasReferral?: boolean;
 }
 
+/** Capacity scope for a resolved application scope: the event's, or the year's annual rows. */
+function capacityScope(scope: ResolvedApplicationScope) {
+  return scope.eventId ? { year: scope.year, eventId: scope.eventId } : { year: scope.year };
+}
+
+/**
+ * The scope the admin applications page shows (ADR-132): the active camp year's event, or its
+ * annual path. Never the server clock. The page renders a notice for any other outcome.
+ */
+export async function getApplicationListScope(): Promise<ApplicationScopeResolution["status"]> {
+  return adminReadOrFallback(async () => {
+    const { orgId } = await requireAdminContext();
+    return (await resolveApplicationScope(orgId)).status;
+  }, "no_active_year" as const);
+}
+
+async function resolvedScope(orgId: string): Promise<ResolvedApplicationScope | null> {
+  const resolution = await resolveApplicationScope(orgId);
+  return resolution.status === "resolved" ? { year: resolution.year, eventId: resolution.eventId } : null;
+}
+
 export async function getApprovedCount() {
   return adminReadOrFallback(async () => {
     const { orgId } = await requireAdminContext();
-    return getApprovedApplicationCount(orgId);
+    const scope = await resolvedScope(orgId);
+    return scope ? getApprovedApplicationCount(orgId, dbAdmin, capacityScope(scope)) : 0;
   }, 0);
 }
 
@@ -27,7 +55,9 @@ export async function checkCapacity(): Promise<{ atCapacity: boolean; current: n
   return adminReadOrFallback(
     async () => {
       const { orgId } = await requireAdminContext();
-      return getApplicationCapacityForOrg(orgId);
+      const scope = await resolvedScope(orgId);
+      if (!scope) return { atCapacity: false, current: 0, limit: 0 };
+      return getApplicationCapacityForOrg(orgId, dbAdmin, capacityScope(scope));
     },
     { atCapacity: false, current: 0, limit: 0 },
   );
@@ -41,11 +71,13 @@ export async function getApplications(statusOrFilters?: string | ApplicationFilt
     const filters: ApplicationFilters =
       typeof statusOrFilters === "string" ? { status: statusOrFilters } : statusOrFilters || {};
 
-    const currentYear = new Date().getFullYear();
+    // Same scope as capacity: the active camp year's event, or its annual rows.
+    const scope = await resolvedScope(orgId);
+    if (!scope) return [];
 
     const referredByProfile = alias(profiles, "referred_by_profile");
 
-    const conditions: SQL[] = [eq(applications.orgId, orgId), eq(applications.year, currentYear)];
+    const conditions: SQL[] = [applicationScopeCondition(orgId, scope)];
 
     if (filters.status && filters.status !== "all") {
       conditions.push(eq(applications.status, filters.status));

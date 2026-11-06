@@ -85,6 +85,22 @@ The finance writes and the ADR-129 configuration surfaces resolve scope through 
 - On the event path `year` is only a label. A write that names an event by `eventId` alone resolves it without a year: the label is the event's start year, else the configured active camp year, and the request is 400 only when neither exists. An event dues line and an event fee assignment store `year` NULL, so year-keyed annual totals (`get_amount_owed`, `get_amount_paid`, `user_payment_status`) never count them.
 - Manual payments take the scope the route already resolved instead of calling `resolveDuesScope` a second time. A year with one event resolves to that event on both paths, so the payment line and the promotion check read the same ledger.
 
+### Application reads (playa-0i3qp.11.3.7)
+
+The application list (member and admin) and the admin capacity read take `eventId` / `year`. An event scope filters on `applications.event_id` alone, with no year fallback: production `applications.event_id` is backfilled for both live organizations, so an OR on `year` would only resurrect rows the backfill deliberately left unresolved. A year with no event keeps the `year` filter. Unscoped lists stay organization-wide; unscoped capacity uses the configured active camp year. The approve-time cap check counts within the application's own event.
+
+Application writers persist the event so new rows land where event-scoped reads look. The embed submit, the portal `/api/member/application` route (GET, POST, PATCH) and `promoteToActive` all resolve through `resolveApplicationScope` (`@playa-os/portal-data/applications/application-scope`). It takes the org's configured active camp year, never the server clock, and then applies the shared rule:
+- A year with one event sets `event_id`.
+- A year with no event keeps `event_id` NULL, which is the annual path.
+- A year with several events needs an explicit `eventId` (embed `event_id`), otherwise 409 `EVENT_REQUIRED`.
+- A foreign or other-year event returns 404.
+
+With no active camp year, both submit routes return 503. `promoteToActive` approves an existing application in place, so it keeps its own `event_id`. It creates a missing one only in a resolved scope and refuses to pick an event in an ambiguous year. The portal admin applications page reads its list and capacity through the same resolver.
+
+Admin capacity accepts `eventId` alone, so an undated event still reports a count.
+
+A `year` with no event lists only rows with no event (`annualOnly`, `event_id IS NULL`), as on the annual dues ledger, so a backfilled event row that keeps its year is never listed as annual.
+
 ## Rationale
 
 Counting start dates as well as the legacy mapping is what makes ambiguity detectable for new events. A regional event created after the backfill has no provenance row; with the mapping alone, its year would still resolve to the old main event and its data would be invisible to year-only clients without any signal.

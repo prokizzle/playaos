@@ -104,6 +104,12 @@ export const mockCapacity = {
 };
 vi.mock("@playa-os/portal-data/applications/capacity", () => mockCapacity);
 
+export const mockApplicationScope = vi.fn().mockResolvedValue({ status: "resolved", year: 2026, eventId: null });
+vi.mock("@playa-os/portal-data/applications/application-scope", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@playa-os/portal-data/applications/application-scope")>()),
+  resolveApplicationScope: (...args: unknown[]) => mockApplicationScope(...args),
+}));
+
 vi.mock("@playa-os/portal-data/contracts", () => ({
   assertApplicationProfileSync: vi.fn(),
   assertValidProfileTransition: vi.fn(),

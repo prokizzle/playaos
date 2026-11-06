@@ -105,6 +105,7 @@ export async function transitionApplicationForOrg(input: {
           assignedInterviewerId: applications.assignedInterviewerId,
           commitmentValues: applications.commitmentValues,
           year: applications.year,
+          eventId: applications.eventId,
           ticketStatus: applications.ticketStatus,
           buildAvailable: applications.buildAvailable,
           strikeAvailable: applications.strikeAvailable,
@@ -137,7 +138,12 @@ export async function transitionApplicationForOrg(input: {
         // the same count and commit past the cap.
         await tx.execute(sql`SELECT id FROM ${organizations} WHERE id = ${orgId} FOR UPDATE`);
         if (getCampCapacity() > 0) {
-          const approvedCount = await getApprovedApplicationCount(orgId, tx, application.year);
+          // The cap counts the application's own scope, so two same-year events never share a count.
+          const approvedCount = await getApprovedApplicationCount(
+            orgId,
+            tx,
+            application.eventId ? { eventId: application.eventId } : { year: application.year },
+          );
           const capacity = getApplicationCapacity(approvedCount);
           if (capacity.atCapacity) {
             throw new CampCapacityError(

@@ -6,6 +6,7 @@ export {
   getActiveInterviewerCount,
   getActiveInterviewers,
   getAdminUsers,
+  getApplicationListScope,
   getApplications,
   getApprovedCount,
   getInterviewerWorkload,

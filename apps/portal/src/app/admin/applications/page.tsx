@@ -1,10 +1,11 @@
 import { Suspense } from "react";
 
+import type { ApplicationScopeResolution } from "@playa-os/portal-data/applications/application-scope";
 import { Card } from "@playaos/ui-kit";
 
 import { PageSkeleton } from "@/components/skeletons";
 
-import { checkCapacity, getApplications } from "./actions";
+import { checkCapacity, getApplicationListScope, getApplications } from "./actions";
 import { ApplicationFilters } from "./application-filters";
 import { ApplicationTable } from "./application-table";
 
@@ -13,6 +14,13 @@ interface SearchParams {
   virginBurner?: string;
   hasReferral?: string;
 }
+
+// One notice per unresolved scope outcome; a new outcome fails the type check until it has one.
+const SCOPE_NOTICES: Record<Exclude<ApplicationScopeResolution["status"], "resolved">, string> = {
+  event_required: "This camp has several events this year. Applications are listed per event, so none are shown here.",
+  event_not_found: "The selected event was not found, so there are no applications to show.",
+  no_active_year: "No active camp year is configured, so there are no applications to show.",
+};
 
 // Status configuration with colors and display order
 // Classes must be static strings for Tailwind's build-time scanner
@@ -58,7 +66,8 @@ async function ApplicationsContent({ searchParams }: { searchParams: SearchParam
   const hasReferral =
     searchParams.hasReferral === "true" ? true : searchParams.hasReferral === "false" ? false : undefined;
 
-  const [allApplications, capacity] = await Promise.all([
+  const [scopeStatus, allApplications, capacity] = await Promise.all([
+    getApplicationListScope(),
     getApplications({
       status: "all",
       search: search || undefined,
@@ -95,6 +104,12 @@ async function ApplicationsContent({ searchParams }: { searchParams: SearchParam
           </div>
         )}
       </div>
+
+      {scopeStatus !== "resolved" && (
+        <div role="alert" className="alert alert-warning">
+          {SCOPE_NOTICES[scopeStatus]}
+        </div>
+      )}
 
       <Card>
         <div className="flex items-center justify-between">

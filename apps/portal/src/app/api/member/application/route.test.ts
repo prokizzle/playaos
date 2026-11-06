@@ -92,10 +92,18 @@ vi.mock("@playa-os/db/client", () => {
   };
 });
 
+const mockResolveApplicationScope = vi.fn();
+vi.mock("@playa-os/portal-data/applications/application-scope", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@playa-os/portal-data/applications/application-scope")>()),
+  resolveApplicationScope: (...args: unknown[]) => mockResolveApplicationScope(...args),
+}));
+
 const { getAuthenticatedUser } = await import("@playa-os/portal-infra/api/auth");
 const { GET, POST, PATCH } = await import("./route");
 
-const CURRENT_YEAR = new Date().getFullYear();
+const ACTIVE_YEAR = 2030;
+const ANNUAL_SCOPE = { status: "resolved", year: ACTIVE_YEAR, eventId: null, eventStatus: null };
+mockResolveApplicationScope.mockResolvedValue(ANNUAL_SCOPE);
 
 const validApplication = {
   firstName: "River",
@@ -129,11 +137,11 @@ function makePostRequest(body: Record<string, unknown>): NextRequest {
   }) as unknown as NextRequest;
 }
 
-function mockMemberAuth(userId = "user-1") {
+function mockMemberAuth(userId = "user-1", role = "member") {
   vi.mocked(getAuthenticatedUser).mockResolvedValue({
     user: {
       id: userId,
-      role: "member",
+      role,
       orgId: "org-1",
       email: "member@example.com",
       supabaseUserId: "sb-1",
@@ -255,7 +263,7 @@ describe("POST /api/member/application", () => {
     expect(mockFindEligibleReferrerByCode).toHaveBeenCalledWith("org-1", "FRIEND42", expect.any(Object));
     const inserted = mockInsertValues.mock.calls[0]?.[0] as { referredByUserId?: string; year?: number };
     expect(inserted?.referredByUserId).toBe("referrer-1");
-    expect(inserted?.year).toBe(CURRENT_YEAR);
+    expect(inserted?.year).toBe(ACTIVE_YEAR);
   });
 
   it("stores null referredByUserId when the code does not match an eligible referrer", async () => {
@@ -350,5 +358,136 @@ describe("draft submission serialization", () => {
     expect(mockInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({ orgId: "org-1", userId: "user-1", status: "draft" }),
     );
+  });
+});
+
+describe("application event scope (ADR-132)", () => {
+  const EVENT_ID = "11111111-1111-4111-8111-111111111111";
+  const event = { id: EVENT_ID, name: "Main", slug: "main", status: "published", startDate: null, endDate: null };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockMemberAuth();
+    mockProfileFindFirst.mockResolvedValue({ status: "registered", firstName: "River", lastName: "Camper" });
+    mockAppFindFirst.mockResolvedValue(undefined);
+    mockInsertReturning.mockResolvedValue([{ id: "app-new" }]);
+    mockResolveApplicationScope.mockReset().mockResolvedValue(ANNUAL_SCOPE);
+  });
+
+  it("submits into the active year's single event", async () => {
+    mockResolveApplicationScope.mockResolvedValue({
+      status: "resolved",
+      year: ACTIVE_YEAR,
+      eventId: EVENT_ID,
+      eventStatus: "published",
+    });
+    const res = await POST(makePostRequest(validApplication));
+    expect(res.status).toBe(200);
+    expect(mockResolveApplicationScope).toHaveBeenCalledWith("org-1", undefined);
+    expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ year: ACTIVE_YEAR, eventId: EVENT_ID }));
+  });
+
+  it("keeps event_id null on the annual path", async () => {
+    const res = await POST(makePostRequest(validApplication));
+    expect(res.status).toBe(200);
+    expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ year: ACTIVE_YEAR, eventId: null }));
+  });
+
+  it("saves a draft into the resolved event", async () => {
+    mockResolveApplicationScope.mockResolvedValue({
+      status: "resolved",
+      year: ACTIVE_YEAR,
+      eventId: EVENT_ID,
+      eventStatus: "published",
+    });
+    const req = new Request("http://localhost/api/member/application", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer test-token" },
+      body: JSON.stringify({ draftStep: 2, eventId: EVENT_ID }),
+    }) as unknown as NextRequest;
+    const res = await PATCH(req);
+    expect(res.status).toBe(200);
+    expect(mockResolveApplicationScope).toHaveBeenCalledWith("org-1", EVENT_ID);
+    expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ year: ACTIVE_YEAR, eventId: EVENT_ID }));
+  });
+
+  it("409 EVENT_REQUIRED for an ambiguous year, before any write", async () => {
+    mockResolveApplicationScope.mockResolvedValue({ status: "event_required", year: ACTIVE_YEAR, candidates: [event] });
+    const res = await POST(makePostRequest(validApplication));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "EVENT_REQUIRED", details: { candidates: [{ id: EVENT_ID }] } });
+    expect(mockTransaction).not.toHaveBeenCalled();
+  });
+
+  const scopeFor = (eventStatus: string) => ({ status: "resolved", year: ACTIVE_YEAR, eventId: EVENT_ID, eventStatus });
+  const patchRequest = () =>
+    new Request("http://localhost/api/member/application", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer test-token" },
+      body: JSON.stringify({ draftStep: 2, eventId: EVENT_ID }),
+    }) as unknown as NextRequest;
+
+  it("404 for a member on a draft event, on reads and writes (ADR-128)", async () => {
+    mockResolveApplicationScope.mockResolvedValue(scopeFor("draft"));
+    expect((await GET(makeGetRequest())).status).toBe(404);
+    expect((await POST(makePostRequest({ ...validApplication, eventId: EVENT_ID }))).status).toBe(404);
+    expect((await PATCH(patchRequest())).status).toBe(404);
+    expect(mockTransaction).not.toHaveBeenCalled();
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("lets a member read an archived event's application but 403s writes (ADR-128)", async () => {
+    mockResolveApplicationScope.mockResolvedValue(scopeFor("archived"));
+    expect((await GET(makeGetRequest())).status).toBe(200);
+    expect((await POST(makePostRequest({ ...validApplication, eventId: EVENT_ID }))).status).toBe(403);
+    expect((await PATCH(patchRequest())).status).toBe(403);
+    expect(mockTransaction).not.toHaveBeenCalled();
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("lists only published candidates to a member and never picks the sole one", async () => {
+    const draft = { ...event, id: "22222222-2222-4222-8222-222222222222", status: "draft" };
+    mockResolveApplicationScope.mockResolvedValue({
+      status: "event_required",
+      year: ACTIVE_YEAR,
+      candidates: [event, draft],
+    });
+    const res = await POST(makePostRequest(validApplication));
+    expect(res.status).toBe(409);
+    expect((await res.json()).details.candidates).toEqual([expect.objectContaining({ id: EVENT_ID })]);
+    expect(mockTransaction).not.toHaveBeenCalled();
+  });
+
+  it("404 for a member when an ambiguous year has no published candidate", async () => {
+    const draft = { ...event, status: "draft" };
+    const archived = { ...event, id: "22222222-2222-4222-8222-222222222222", status: "archived" };
+    mockResolveApplicationScope.mockResolvedValue({
+      status: "event_required",
+      year: ACTIVE_YEAR,
+      candidates: [draft, archived],
+    });
+    expect((await POST(makePostRequest(validApplication))).status).toBe(404);
+    expect(mockTransaction).not.toHaveBeenCalled();
+  });
+
+  it("keeps the unrestricted scope for an admin caller", async () => {
+    mockMemberAuth("user-1", "admin");
+    const draft = { ...event, id: "22222222-2222-4222-8222-222222222222", status: "draft" };
+    mockResolveApplicationScope.mockResolvedValue({
+      status: "event_required",
+      year: ACTIVE_YEAR,
+      candidates: [event, draft],
+    });
+    const res = await POST(makePostRequest(validApplication));
+    expect(res.status).toBe(409);
+    expect((await res.json()).details.candidates).toHaveLength(2);
+  });
+
+  it("404 for a foreign eventId and 503 with no active camp year", async () => {
+    mockResolveApplicationScope.mockResolvedValueOnce({ status: "event_not_found", eventId: EVENT_ID });
+    expect((await POST(makePostRequest({ ...validApplication, eventId: EVENT_ID }))).status).toBe(404);
+    mockResolveApplicationScope.mockResolvedValueOnce({ status: "no_active_year" });
+    expect((await GET(makeGetRequest())).status).toBe(503);
+    expect(mockTransaction).not.toHaveBeenCalled();
   });
 });

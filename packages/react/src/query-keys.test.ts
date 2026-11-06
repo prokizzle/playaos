@@ -28,6 +28,10 @@ describe("query-keys", () => {
       "list",
       { status: "pending", year: 2026 },
     ]);
+    // Two same-year events never share a cache entry (ADR-132).
+    expect(keys.applications.list({ year: 2026, eventId: "event-a" })).not.toEqual(
+      keys.applications.list({ year: 2026, eventId: "event-b" }),
+    );
   });
 
   it("dues and shifts list helpers", () => {

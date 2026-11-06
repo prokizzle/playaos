@@ -411,6 +411,7 @@ const ACTIVE_YEAR_READERS: readonly string[] = [
   "packages/mcp/src/tools/camp-read.ts",
   "packages/mcp/src/tools/event-scope.ts",
   "packages/mcp/src/tools/read.ts",
+  "packages/portal-data/src/applications/application-scope.ts",
   "packages/portal-data/src/applications/workflow-options.ts",
   "packages/portal-data/src/email/admin-marketing.ts",
   "packages/portal-data/src/email/admin-recipients.ts",

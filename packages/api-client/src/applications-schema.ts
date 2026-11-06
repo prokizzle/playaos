@@ -68,6 +68,8 @@ export const step5Schema = z.object({
 // Step schemas (above) remain strict for the PlayaOS wizard UI.
 export const applicationSchema = z.object({
   submission_id: z.string().uuid().optional(),
+  /** The event applied to (ADR-132). Required only when the active camp year has several events. */
+  event_id: z.string().uuid().optional(),
   acknowledged_expectations: z.literal(true).optional(),
   first_name: z.string().min(1),
   last_name: z.string(),
