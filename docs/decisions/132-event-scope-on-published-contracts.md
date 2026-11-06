@@ -101,6 +101,10 @@ Admin capacity accepts `eventId` alone, so an undated event still reports a coun
 
 A `year` with no event lists only rows with no event (`annualOnly`, `event_id IS NULL`), as on the annual dues ledger, so a backfilled event row that keeps its year is never listed as annual.
 
+### Admin member operations (playa-0i3qp.11.3.7)
+
+The admin member edit (`attendance`, `profile`, `bike_interest`), detail and export take `eventId` / `year`, defaulting to the configured active camp year only when neither is sent. The edit and the export resolve a sent `eventId` by identity, so an undated event needs no `year`. Detail labels its participation with a camp year (`campYear.year` is a required number in the published response), so it takes the requested `year`, else the event's start year; an undated event without `year` is 400 asking for one. Labelling it with the active year would attach an unrelated year to the event, and a nullable `year` would break the published type. Edits go through the shared participation writer with `create: false`: an event edit for a member with no participation answers 404 `PARTICIPATION_NOT_FOUND`, a code distinct from the foreign-event 404 so a client can tell "wrong event" from "member not in this event". A patch field with no event column is rejected with 400 rather than dropped. The annual export reads only rows with `event_id IS NULL`, so a same-year event's dues lines, shelters and participations never mix into it.
+
 ## Rationale
 
 Counting start dates as well as the legacy mapping is what makes ambiguity detectable for new events. A regional event created after the backfill has no provenance row; with the mapping alone, its year would still resolve to the old main event and its data would be invisible to year-only clients without any signal.

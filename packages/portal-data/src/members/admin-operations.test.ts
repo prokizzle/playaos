@@ -15,7 +15,6 @@ const m = vi.hoisted(() => ({
   campYear: vi.fn(),
   memberCampYear: vi.fn(),
   txProfile: vi.fn(),
-  upsertCampYear: vi.fn(),
   dbProfile: vi.fn(),
   summerRsvp: vi.fn(),
   upsertSummer: vi.fn(),
@@ -23,8 +22,9 @@ const m = vi.hoisted(() => ({
   setMeeting: vi.fn(),
   cancelMeeting: vi.fn(),
   createMember: vi.fn(),
-  syncMainEvent: vi.fn(),
-  lockMemberYear: vi.fn(),
+  write: vi.fn(),
+  readEvent: vi.fn(),
+  resolveScope: vi.fn(),
 }));
 
 vi.mock("@playa-os/db/plan-limits", () => ({
@@ -81,7 +81,8 @@ vi.mock("@playa-os/db/plan-limits", () => ({
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: { query: { profiles: { findFirst: m.dbProfile }, summerCampRsvps: { findFirst: m.summerRsvp } } },
 }));
-vi.mock("../queries/camp-years", () => ({ upsertCampYear: m.upsertCampYear }));
+vi.mock("../participation/write", () => ({ writeParticipation: m.write }));
+vi.mock("../participation/read", () => ({ readEventParticipationFields: m.readEvent }));
 vi.mock("../summer-camp/rsvp", () => ({
   upsertSummerCampRsvp: m.upsertSummer,
   cancelSummerCampRsvp: m.cancelSummer,
@@ -92,10 +93,6 @@ vi.mock("../meetings/rsvp", () => ({
   MeetingRsvpNotParticipantError: class extends Error {},
 }));
 vi.mock("./admin-import", () => ({ createAdminMember: m.createMember }));
-vi.mock("./main-event-sync", () => ({
-  syncMainEventParticipation: m.syncMainEvent,
-  lockAnnualYearRow: (_tx: unknown, ...args: unknown[]) => m.memberCampYear(...args),
-}));
 vi.mock("./self-profile", async (original) => ({
   ...(await original<typeof import("./self-profile")>()),
   getMemberSelfProfile: vi.fn(),
@@ -110,6 +107,9 @@ const ADMIN = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const TARGET = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const OTHER = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const actor = { orgId: ORG, profileId: ADMIN };
+type OperationInput = Parameters<typeof runAdminMemberOperation>[1];
+/** The route's resolver: tests prime it per case; the default is the annual active year. */
+const runOperation = (input: OperationInput) => runAdminMemberOperation(actor, input, m.resolveScope);
 const superAdmin = { id: ADMIN, role: "super_admin", status: "active", adminRoles: ["super_admin"] };
 const plainAdmin = { id: ADMIN, role: "admin", status: "active", adminRoles: [] };
 const member = (over: Record<string, unknown> = {}) => ({
@@ -134,6 +134,13 @@ beforeEach(() => {
   m.checkPlanLimit.mockResolvedValue(undefined);
   m.campYear.mockResolvedValue({ year: 2030 });
   m.memberCampYear.mockResolvedValue({ attendanceResponse: "undecided" });
+  m.resolveScope.mockImplementation(async ({ year }: { year?: number }) => ({ year: year ?? 2030 }));
+  m.write.mockResolvedValue({
+    annualYear: 2030,
+    event: { status: "skipped", reason: "no_main_event" },
+    preEdit: { attendanceResponse: "undecided" },
+  });
+  m.readEvent.mockResolvedValue(null);
   m.dbProfile.mockResolvedValue(superAdmin);
   m.setMeeting.mockResolvedValue(true);
 });
@@ -141,25 +148,25 @@ beforeEach(() => {
 describe("authorization", () => {
   it("runs under the camp's org lock and rejects a non-admin or inactive actor", async () => {
     m.lockedRows = [{ ...plainAdmin, status: "inactive" }, member()];
-    await expect(
-      runAdminMemberOperation(actor, { action: "role", profileId: TARGET, role: "member" }),
-    ).rejects.toMatchObject({ code: "forbidden" });
+    await expect(runOperation({ action: "role", profileId: TARGET, role: "member" })).rejects.toMatchObject({
+      code: "forbidden",
+    });
     expect(m.lockOrg).toHaveBeenCalledWith(ORG);
     expect(m.updates).toEqual([]);
   });
 
   it("reports a target outside the camp as not found", async () => {
     m.lockedRows = [superAdmin];
-    await expect(
-      runAdminMemberOperation(actor, { action: "status", profileId: TARGET, status: "inactive" }),
-    ).rejects.toMatchObject({ code: "not_found" });
+    await expect(runOperation({ action: "status", profileId: TARGET, status: "inactive" })).rejects.toMatchObject({
+      code: "not_found",
+    });
   });
 
   it("only lets a super admin grant admin access", async () => {
     m.lockedRows = [plainAdmin, member()];
-    await expect(
-      runAdminMemberOperation(actor, { action: "role", profileId: TARGET, role: "admin" }),
-    ).rejects.toMatchObject({ code: "forbidden" });
+    await expect(runOperation({ action: "role", profileId: TARGET, role: "admin" })).rejects.toMatchObject({
+      code: "forbidden",
+    });
     expect(m.updates).toEqual([]);
   });
 });
@@ -167,42 +174,42 @@ describe("authorization", () => {
 describe("plan caps", () => {
   it("checks the member cap when a status change starts counting against it", async () => {
     m.lockedRows = [superAdmin, member({ status: "waitlisted" })];
-    await runAdminMemberOperation(actor, { action: "status", profileId: TARGET, status: "active" });
+    await runOperation({ action: "status", profileId: TARGET, status: "active" });
     expect(m.checkPlanLimit).toHaveBeenCalledWith(ORG, "members", expect.anything());
     expect(m.updates).toEqual([{ set: { status: "active" } }]);
   });
 
   it("checks the admin cap when promoting an active member, and skips both for a no-op count change", async () => {
-    await runAdminMemberOperation(actor, { action: "role", profileId: TARGET, role: "admin" });
+    await runOperation({ action: "role", profileId: TARGET, role: "admin" });
     expect(m.checkPlanLimit).toHaveBeenCalledWith(ORG, "admins", expect.anything());
     expect(m.checkPlanLimit).not.toHaveBeenCalledWith(ORG, "members", expect.anything());
 
     m.checkPlanLimit.mockClear();
     m.lockedRows = [superAdmin, member({ role: "admin" })];
-    await runAdminMemberOperation(actor, { action: "role", profileId: TARGET, role: "super_admin" });
+    await runOperation({ action: "role", profileId: TARGET, role: "super_admin" });
     expect(m.checkPlanLimit).not.toHaveBeenCalled();
   });
 
   it("does not write when a cap is reached", async () => {
     m.lockedRows = [superAdmin, member({ status: "waitlisted" })];
     m.checkPlanLimit.mockRejectedValue(Object.assign(new Error("Member limit reached"), { code: "PLAN_LIMIT" }));
-    await expect(
-      runAdminMemberOperation(actor, { action: "status", profileId: TARGET, status: "active" }),
-    ).rejects.toThrow("Member limit reached");
+    await expect(runOperation({ action: "status", profileId: TARGET, status: "active" })).rejects.toThrow(
+      "Member limit reached",
+    );
     expect(m.updates).toEqual([]);
     expect(m.audits).toEqual([]);
   });
 
   it("refuses an invalid status transition", async () => {
-    await expect(
-      runAdminMemberOperation(actor, { action: "status", profileId: TARGET, status: "pending" }),
-    ).rejects.toMatchObject({ code: "validation" });
+    await expect(runOperation({ action: "status", profileId: TARGET, status: "pending" })).rejects.toMatchObject({
+      code: "validation",
+    });
   });
 });
 
 describe("audit", () => {
   it("logs only changed fields, snake_cased, against the editing admin", async () => {
-    await runAdminMemberOperation(actor, {
+    await runOperation({
       action: "profile",
       profileId: TARGET,
       profile: { playaName: "New" },
@@ -213,74 +220,85 @@ describe("audit", () => {
   });
 
   it("writes no audit row when nothing changed", async () => {
-    await runAdminMemberOperation(actor, { action: "profile", profileId: TARGET, profile: { playaName: "Old" } });
+    await runOperation({ action: "profile", profileId: TARGET, profile: { playaName: "Old" } });
     expect(m.audits).toEqual([]);
   });
 
   it("rejects a referrer from another camp or the member themselves", async () => {
     m.txProfile.mockResolvedValueOnce(undefined);
     await expect(
-      runAdminMemberOperation(actor, { action: "profile", profileId: TARGET, profile: { referredByUserId: OTHER } }),
+      runOperation({ action: "profile", profileId: TARGET, profile: { referredByUserId: OTHER } }),
     ).rejects.toMatchObject({ code: "validation" });
     expect(m.updates).toEqual([]);
   });
 });
 
 describe("year-scoped edits", () => {
+  const EVENT = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+  const writeTarget = (scope: unknown) => ({ orgId: ORG, profileId: TARGET, scope });
+
   it("defaults attendance to the active camp year and audits the year row", async () => {
-    await runAdminMemberOperation(actor, { action: "attendance", profileId: TARGET, attendanceResponse: "attending" });
-    expect(m.upsertCampYear).toHaveBeenCalledWith(
-      TARGET,
-      2030,
-      ORG,
-      { attendanceResponse: "attending" },
+    await runOperation({ action: "attendance", profileId: TARGET, attendanceResponse: "attending" });
+    expect(m.resolveScope).toHaveBeenCalledWith({ year: undefined, eventId: undefined });
+    expect(m.write).toHaveBeenCalledWith(
       expect.anything(),
+      writeTarget({ year: 2030 }),
+      { attendanceResponse: "attending" },
+      { create: false, capturePreEdit: true },
     );
     expect(m.audits[0]?.changes).toEqual({ attendance_response: { from: "undecided", to: "attending" } });
   });
 
-  it("mirrors the year patch onto the year's main event in the same transaction (playa-0i3qp.24)", async () => {
-    await runAdminMemberOperation(actor, {
-      action: "attendance",
-      profileId: TARGET,
-      attendanceResponse: "not_attending",
-    });
-    expect(m.syncMainEvent).toHaveBeenCalledWith(
-      expect.anything(),
-      ORG,
-      TARGET,
-      2030,
-      { attendanceResponse: "not_attending" },
-      await m.memberCampYear.mock.results[0]?.value,
-    );
-    const [txArg] = m.syncMainEvent.mock.calls[0] ?? [];
-    expect(m.upsertCampYear.mock.calls[0]?.[4]).toBe(txArg);
-    // lockAnnualYearRow takes the member-year advisory lock, then reads the pre-edit row FOR UPDATE,
-    // before the annual write (main-event-sync.test.ts covers the lock itself).
-    expect(m.memberCampYear).toHaveBeenCalledWith(ORG, TARGET, 2030);
-    expect(m.memberCampYear.mock.invocationCallOrder[0]).toBeLessThan(
-      m.upsertCampYear.mock.invocationCallOrder[0] ?? 0,
-    );
-    await runAdminMemberOperation(actor, {
+  it("writes through the shared participation writer in the operation's transaction, never creating one", async () => {
+    await runOperation({
       action: "bike_interest",
       profileId: TARGET,
       wantsBikeRental: true,
       bikeTypePreference: "ebike",
     });
-    expect(m.syncMainEvent).toHaveBeenLastCalledWith(
+    expect(m.write).toHaveBeenLastCalledWith(
       expect.anything(),
-      ORG,
-      TARGET,
-      2030,
+      writeTarget({ year: 2030 }),
       { wantsBikeRental: true, bikeTypePreference: "ebike" },
-      expect.anything(),
+      { create: false, capturePreEdit: true },
     );
   });
 
-  it("rejects an explicit year that has no camp year row, and a camp with no active year", async () => {
+  it("audits from the pre-edit values the writer captured under its locks, not a read of its own", async () => {
+    // A concurrent writer committed "attending" before the writer's locks: the log must say so.
+    m.write.mockResolvedValueOnce({
+      annualYear: 2030,
+      event: { status: "skipped", reason: "no_main_event" },
+      preEdit: { attendanceResponse: "attending" },
+    });
+    await runOperation({ action: "attendance", profileId: TARGET, attendanceResponse: "not_attending" });
+    expect(m.audits[0]?.changes).toEqual({ attendance_response: { from: "attending", to: "not_attending" } });
+    expect(m.memberCampYear).not.toHaveBeenCalled();
+    expect(m.readEvent).not.toHaveBeenCalled();
+  });
+
+  it("resolves the scope after an unlocked admin check and before taking the org lock", async () => {
+    // The resolver reads through the global pool; inside runWithOrgLock it would hold a second
+    // connection per request and can exhaust the 3-connection pool.
+    await runOperation({ action: "attendance", profileId: TARGET, attendanceResponse: "attending" });
+    const resolved = m.resolveScope.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY;
+    expect(m.dbProfile.mock.invocationCallOrder[0]).toBeLessThan(resolved);
+    expect(resolved).toBeLessThan(m.lockOrg.mock.invocationCallOrder[0] ?? 0);
+  });
+
+  it("never resolves a scope for a non-admin", async () => {
+    m.dbProfile.mockResolvedValueOnce({ ...plainAdmin, status: "inactive" });
+    await expect(
+      runOperation({ action: "attendance", profileId: TARGET, attendanceResponse: "attending", eventId: EVENT }),
+    ).rejects.toMatchObject({ code: "forbidden" });
+    expect(m.resolveScope).not.toHaveBeenCalled();
+    expect(m.lockOrg).not.toHaveBeenCalled();
+  });
+
+  it("rejects an explicit annual year that has no camp year row", async () => {
     m.campYear.mockResolvedValueOnce(undefined);
     await expect(
-      runAdminMemberOperation(actor, {
+      runOperation({
         action: "bike_interest",
         profileId: TARGET,
         wantsBikeRental: true,
@@ -288,34 +306,103 @@ describe("year-scoped edits", () => {
         year: 2019,
       }),
     ).rejects.toThrow("Camp year 2019 not found");
-    m.campYear.mockResolvedValueOnce(undefined);
+    expect(m.write).not.toHaveBeenCalled();
+  });
+
+  it("stops before any write when the resolver rejects the scope", async () => {
+    m.resolveScope.mockRejectedValueOnce(new Error("EVENT_REQUIRED"));
     await expect(
-      runAdminMemberOperation(actor, { action: "attendance", profileId: TARGET, attendanceResponse: null }),
-    ).rejects.toThrow("No active camp year");
-    expect(m.upsertCampYear).not.toHaveBeenCalled();
-    expect(m.syncMainEvent).not.toHaveBeenCalled();
+      runOperation({ action: "attendance", profileId: TARGET, attendanceResponse: null, year: 2030 }),
+    ).rejects.toThrow("EVENT_REQUIRED");
+    expect(m.write).not.toHaveBeenCalled();
+    expect(m.audits).toHaveLength(0);
   });
 
   it("clears the bike type when the member does not want a rental", async () => {
-    await runAdminMemberOperation(actor, {
+    await runOperation({
       action: "bike_interest",
       profileId: TARGET,
       wantsBikeRental: false,
       bikeTypePreference: "ebike",
     });
-    expect(m.upsertCampYear).toHaveBeenCalledWith(
-      TARGET,
-      2030,
-      ORG,
-      { wantsBikeRental: false, bikeTypePreference: null },
+    expect(m.write).toHaveBeenCalledWith(
       expect.anything(),
+      writeTarget({ year: 2030 }),
+      { wantsBikeRental: false, bikeTypePreference: null },
+      { create: false, capturePreEdit: true },
     );
+  });
+
+  describe("event scope (ADR-132)", () => {
+    beforeEach(() => {
+      m.resolveScope.mockResolvedValue({ eventId: EVENT });
+      m.write.mockResolvedValue({
+        annualYear: null,
+        event: { status: "written", eventId: EVENT, participationId: "participation-1", created: false },
+        preEdit: { attendanceResponse: "undecided", arrivalDate: "2030-08-24" },
+      });
+    });
+
+    it("writes the event's participation and audits its prior values under annual names", async () => {
+      await runOperation({ action: "attendance", profileId: TARGET, attendanceResponse: "attending", eventId: EVENT });
+      expect(m.resolveScope).toHaveBeenCalledWith({ year: undefined, eventId: EVENT });
+      expect(m.write).toHaveBeenCalledWith(
+        expect.anything(),
+        writeTarget({ eventId: EVENT }),
+        { attendanceResponse: "attending" },
+        { create: false, capturePreEdit: true },
+      );
+      expect(m.audits[0]?.changes).toEqual({ attendance_response: { from: "undecided", to: "attending" } });
+    });
+
+    it("does not check camp_years for an event", async () => {
+      m.campYear.mockResolvedValue(undefined);
+      await runOperation({
+        action: "profile",
+        profileId: TARGET,
+        campYear: { arrivalDate: "2030-08-25" },
+        eventId: EVENT,
+      });
+      expect(m.write).toHaveBeenCalledWith(
+        expect.anything(),
+        writeTarget({ eventId: EVENT }),
+        { arrivalDate: "2030-08-25" },
+        { create: false, capturePreEdit: true },
+      );
+    });
+
+    it("rejects an edit for a member with no participation in the event, without auditing", async () => {
+      m.write.mockResolvedValue({
+        annualYear: null,
+        event: { status: "skipped", reason: "no_participation", eventId: EVENT },
+      });
+      await expect(
+        runOperation({ action: "attendance", profileId: TARGET, attendanceResponse: "attending", eventId: EVENT }),
+      ).rejects.toMatchObject({
+        code: "participation_not_found",
+        message: "Member has no participation in this event",
+      });
+      expect(m.audits).toHaveLength(0);
+    });
+
+    it("rejects a field with no event column instead of dropping it", async () => {
+      const unmapped = { action: "profile", profileId: TARGET, campYear: { legacyOnly: true }, eventId: EVENT };
+      // Bypass the strict schema the way a future annual-only field would reach the guard.
+      const schema = await import("./admin-operations-schema");
+      const parse = vi.spyOn(schema.adminMemberOperationSchema, "parse").mockReturnValueOnce(unmapped as never);
+      await expect(runOperation(unmapped as never)).rejects.toMatchObject({
+        code: "validation",
+        message: expect.stringContaining("legacyOnly"),
+      });
+      expect(m.write).not.toHaveBeenCalled();
+      parse.mockRestore();
+    });
   });
 });
 
 describe("delete", () => {
   it("clears every restricting FK, removes owned rows and deletes only the camp profile", async () => {
-    await runAdminMemberOperation(actor, { action: "delete", profileId: TARGET });
+    await runOperation({ action: "delete", profileId: TARGET });
     const queries = rendered();
     // Booking-history check, then one statement per nulled column and removed table.
     expect(queries).toHaveLength(1 + PROFILE_DELETE_NULLED_COLUMNS.length + PROFILE_DELETE_REMOVED_ROWS.length);
@@ -334,14 +421,14 @@ describe("delete", () => {
 
   it("refuses to delete an interviewer with booking history, or the acting admin", async () => {
     m.executeResults = [[{ id: "booking-1" }]];
-    await expect(runAdminMemberOperation(actor, { action: "delete", profileId: TARGET })).rejects.toMatchObject({
+    await expect(runOperation({ action: "delete", profileId: TARGET })).rejects.toMatchObject({
       code: "conflict",
     });
     expect(m.deletes).not.toHaveBeenCalled();
     expect(m.executes).toHaveLength(1);
 
     m.lockedRows = [superAdmin];
-    await expect(runAdminMemberOperation(actor, { action: "delete", profileId: ADMIN })).rejects.toMatchObject({
+    await expect(runOperation({ action: "delete", profileId: ADMIN })).rejects.toMatchObject({
       code: "validation",
     });
     expect(m.deletes).not.toHaveBeenCalled();
@@ -364,7 +451,7 @@ describe("RSVP operations", () => {
       dietaryRestrictions: null,
       notes: null,
     };
-    await expect(runAdminMemberOperation(actor, input)).resolves.toEqual({ profileId: TARGET, success: true });
+    await expect(runOperation(input)).resolves.toEqual({ profileId: TARGET, success: true });
     expect(m.upsertSummer).toHaveBeenCalledWith({ ...input, orgId: ORG });
     expect(m.lockOrg).not.toHaveBeenCalled();
   });
@@ -372,11 +459,11 @@ describe("RSVP operations", () => {
   it("refuses an RSVP for a member outside the camp or by a non-admin", async () => {
     m.dbProfile.mockResolvedValueOnce(superAdmin).mockResolvedValueOnce(undefined);
     await expect(
-      runAdminMemberOperation(actor, { action: "meeting_cancel", profileId: TARGET, meetingId: MEETING }),
+      runOperation({ action: "meeting_cancel", profileId: TARGET, meetingId: MEETING }),
     ).rejects.toMatchObject({ code: "not_found" });
     m.dbProfile.mockResolvedValueOnce({ ...plainAdmin, role: "member" });
     await expect(
-      runAdminMemberOperation(actor, { action: "meeting_cancel", profileId: TARGET, meetingId: MEETING }),
+      runOperation({ action: "meeting_cancel", profileId: TARGET, meetingId: MEETING }),
     ).rejects.toMatchObject({ code: "forbidden" });
     expect(m.cancelMeeting).not.toHaveBeenCalled();
   });
@@ -385,7 +472,7 @@ describe("RSVP operations", () => {
     m.dbProfile.mockResolvedValueOnce(superAdmin).mockResolvedValueOnce({ id: TARGET });
     m.setMeeting.mockResolvedValueOnce(false);
     await expect(
-      runAdminMemberOperation(actor, {
+      runOperation({
         action: "meeting_rsvp",
         profileId: TARGET,
         meetingId: MEETING,
@@ -396,14 +483,14 @@ describe("RSVP operations", () => {
 
   it("cancels a summer RSVP only within the camp, for the RSVP's own member", async () => {
     m.summerRsvp.mockResolvedValueOnce({ userId: TARGET, eventId: EVENT });
-    await expect(runAdminMemberOperation(actor, { action: "summer_cancel", rsvpId: OPTION })).resolves.toEqual({
+    await expect(runOperation({ action: "summer_cancel", rsvpId: OPTION })).resolves.toEqual({
       profileId: TARGET,
       success: true,
     });
     expect(m.cancelSummer).toHaveBeenCalledWith({ orgId: ORG, profileId: TARGET, eventId: EVENT });
 
     m.summerRsvp.mockResolvedValueOnce(undefined);
-    await expect(runAdminMemberOperation(actor, { action: "summer_cancel", rsvpId: OPTION })).rejects.toMatchObject({
+    await expect(runOperation({ action: "summer_cancel", rsvpId: OPTION })).rejects.toMatchObject({
       code: "not_found",
     });
   });

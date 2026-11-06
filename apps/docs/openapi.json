@@ -41082,6 +41082,7 @@
             "memberToken": []
           }
         ],
+        "description": "The attendance, profile and bike_interest actions write one participation. Pass `eventId`, or `year` for a year with one event (ADR-132). With neither, the configured active camp year is used; 400 when none is configured. A year with several events returns 409 `EVENT_REQUIRED`. An event edit for a member with no participation in that event returns 404 `PARTICIPATION_NOT_FOUND`; it never creates one.",
         "requestBody": {
           "required": true,
           "content": {
@@ -41178,6 +41179,10 @@
                       },
                       "year": {
                         "type": "integer"
+                      },
+                      "eventId": {
+                        "type": "string",
+                        "format": "uuid"
                       }
                     },
                     "required": ["action", "profileId", "attendanceResponse"],
@@ -41477,6 +41482,10 @@
                       },
                       "year": {
                         "type": "integer"
+                      },
+                      "eventId": {
+                        "type": "string",
+                        "format": "uuid"
                       }
                     },
                     "required": ["action", "profileId"],
@@ -41572,6 +41581,10 @@
                       },
                       "year": {
                         "type": "integer"
+                      },
+                      "eventId": {
+                        "type": "string",
+                        "format": "uuid"
                       }
                     },
                     "required": ["action", "profileId", "wantsBikeRental", "bikeTypePreference"],
@@ -41788,20 +41801,27 @@
             }
           },
           "409": {
-            "description": "Conflict",
+            "description": "Conflict; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }
@@ -42165,6 +42185,7 @@
             "memberToken": []
           }
         ],
+        "description": "On an event, `campYear` holds that event's participation under the same field names, or null when the member has none. Pass `eventId`, or `year` for a year with one event (ADR-132). With neither, the configured active camp year is used; 400 when none is configured. A year with several events returns 409 `EVENT_REQUIRED`.",
         "parameters": [
           {
             "schema": {
@@ -42178,10 +42199,24 @@
           {
             "schema": {
               "type": "integer",
-              "nullable": true
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
             "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           }
         ],
@@ -42724,20 +42759,11 @@
             }
           },
           "409": {
-            "description": "Conflict",
+            "description": "The year matches more than one event; resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    },
-                    "code": {
-                      "type": "string"
-                    }
-                  },
-                  "required": ["error", "code"]
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -42945,15 +42971,29 @@
             "memberToken": []
           }
         ],
+        "description": "An event exports its own dues lines, shelters and participations; a year with no event reads only rows with no event. Pass `eventId`, or `year` for a year with one event (ADR-132). With neither, the configured active camp year is used; 400 when none is configured. A year with several events returns 409 `EVENT_REQUIRED`.",
         "parameters": [
           {
             "schema": {
               "type": "integer",
               "minimum": 2000,
-              "maximum": 2100
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
-            "required": true,
+            "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           }
         ],
@@ -43104,20 +43144,11 @@
             }
           },
           "409": {
-            "description": "Conflict",
+            "description": "The year matches more than one event; resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    },
-                    "code": {
-                      "type": "string"
-                    }
-                  },
-                  "required": ["error", "code"]
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
