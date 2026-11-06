@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const validateApiKeyMock = vi.fn();
 const listVendorsMock = vi.fn();
 const getVendorByIdMock = vi.fn();
+const resolveEventScopeMock = vi.fn();
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
@@ -14,6 +15,12 @@ vi.mock("@playa-os/db", async () => {
     getVendorById: getVendorByIdMock,
   };
 });
+
+vi.mock("@playa-os/portal-data/org/event-scope", () => ({
+  resolveEventScope: resolveEventScopeMock,
+  MIN_EVENT_SCOPE_YEAR: 2000,
+  MAX_EVENT_SCOPE_YEAR: 2100,
+}));
 
 const { vendorsRouter } = await import("../vendors");
 const { errorHandler } = await import("../../../middleware/error-handler");
@@ -45,6 +52,7 @@ function vendorRow(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resolveEventScopeMock.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
@@ -83,5 +91,56 @@ describe("GET /vendors/:id", () => {
     getVendorByIdMock.mockResolvedValueOnce(undefined);
     const res = await vendorsRouter.request(`/vendors/${VENDOR_ID}`, { headers: AUTH_HEADER });
     expect(res.status).toBe(404);
+  });
+});
+
+describe("GET /vendors with an event scope (ADR-132)", () => {
+  const EVENT = "44444444-4444-4444-8444-444444444444";
+  const event = { id: EVENT, name: "Regional", slug: "regional", startDate: "2026-03-01", endDate: null };
+
+  it("keeps the organization-wide read when neither eventId nor year is sent", async () => {
+    listVendorsMock.mockResolvedValueOnce([]);
+    await vendorsRouter.request("/vendors", { headers: AUTH_HEADER });
+    expect(resolveEventScopeMock).not.toHaveBeenCalled();
+    expect(listVendorsMock).toHaveBeenCalledWith(ORG, expect.objectContaining({ year: undefined }));
+  });
+
+  it("lists the vendors engaged for an explicit event, bounded to its start year's unattributed ones", async () => {
+    resolveEventScopeMock.mockResolvedValueOnce({ status: "event", event });
+    listVendorsMock.mockResolvedValueOnce([vendorRow()]);
+    const res = await vendorsRouter.request(`/vendors?eventId=${EVENT}`, { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect(resolveEventScopeMock).toHaveBeenCalledWith({ orgId: ORG, year: undefined, eventId: EVENT });
+    const filters = listVendorsMock.mock.calls[0][1];
+    expect(filters).toMatchObject({ eventId: EVENT, year: Number(event.startDate.slice(0, 4)) });
+  });
+
+  it("resolves an unambiguous year to its one event and keeps that year's vendors", async () => {
+    resolveEventScopeMock.mockResolvedValueOnce({ status: "event", event });
+    listVendorsMock.mockResolvedValueOnce([]);
+    await vendorsRouter.request("/vendors?year=2026", { headers: AUTH_HEADER });
+    expect(listVendorsMock).toHaveBeenCalledWith(ORG, expect.objectContaining({ eventId: EVENT, year: 2026 }));
+  });
+
+  it("returns 409 EVENT_REQUIRED for a year with several events", async () => {
+    resolveEventScopeMock.mockResolvedValueOnce({ status: "event_required", year: 2026, candidates: [event] });
+    const res = await vendorsRouter.request("/vendors?year=2026", { headers: AUTH_HEADER });
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { code: string }).code).toBe("EVENT_REQUIRED");
+    expect(listVendorsMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 for an event outside the organization", async () => {
+    resolveEventScopeMock.mockResolvedValueOnce({ status: "event_not_found", eventId: EVENT });
+    const res = await vendorsRouter.request(`/vendors?eventId=${EVENT}`, { headers: AUTH_HEADER });
+    expect(res.status).toBe(404);
+    expect(listVendorsMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects a malformed eventId with the standard 400 envelope", async () => {
+    const res = await vendorsRouter.request("/vendors?eventId=nope", { headers: AUTH_HEADER });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { code: string }).code).toBe("VALIDATION");
+    expect(resolveEventScopeMock).not.toHaveBeenCalled();
   });
 });

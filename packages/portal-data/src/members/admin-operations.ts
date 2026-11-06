@@ -9,7 +9,7 @@ import {
 import { campYears, memberCampYears, profileEditLogs, profiles, summerCampRsvps } from "@playa-os/db/schema";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 
-import { cancelMeetingRsvp, setMeetingRsvp } from "../meetings/rsvp";
+import { cancelMeetingRsvp, MeetingRsvpNotParticipantError, setMeetingRsvp } from "../meetings/rsvp";
 import { upsertCampYear } from "../queries/camp-years";
 import { cancelSummerCampRsvp, upsertSummerCampRsvp } from "../summer-camp/rsvp";
 import { createAdminMember } from "./admin-import";
@@ -151,8 +151,11 @@ export async function runAdminMemberOperation(
     await validateRsvpTarget(actor, input.profileId);
     if (input.action === "summer_rsvp") await upsertSummerCampRsvp({ ...input, orgId: actor.orgId });
     else if (input.action === "meeting_rsvp") {
-      if (!(await setMeetingRsvp({ ...input, db: dbAdmin, orgId: actor.orgId })))
-        throw new AdminMemberError("not_found", "Meeting option not found");
+      const saved = await setMeetingRsvp({ ...input, db: dbAdmin, orgId: actor.orgId }).catch((error: unknown) => {
+        if (error instanceof MeetingRsvpNotParticipantError) throw new AdminMemberError("forbidden", error.message);
+        throw error;
+      });
+      if (!saved) throw new AdminMemberError("not_found", "Meeting option not found");
     } else await cancelMeetingRsvp({ ...input, db: dbAdmin, orgId: actor.orgId });
     return { profileId: input.profileId, success: true };
   }

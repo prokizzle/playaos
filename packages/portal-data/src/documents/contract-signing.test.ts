@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   document: vi.fn(),
+  where: vi.fn(),
   existing: vi.fn(),
   insert: vi.fn(),
   pdf: vi.fn(),
@@ -12,7 +13,14 @@ vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
     transaction: (run: (tx: unknown) => unknown) =>
       run({
-        select: () => ({ from: () => ({ where: () => ({ for: mocks.document }) }) }),
+        select: () => ({
+          from: () => ({
+            where: (where: unknown) => {
+              mocks.where(where);
+              return { for: mocks.document };
+            },
+          }),
+        }),
         query: { documentSignatures: { findFirst: mocks.existing } },
         insert: () => ({ values: mocks.insert }),
       }),
@@ -26,6 +34,8 @@ vi.mock("@playa-os/portal-infra/storage/client", () => ({
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
 vi.mock("./admin", () => ({ renderDocumentContract: async () => ({ html: "<p>Agreed terms</p>" }) }));
 vi.mock("./contract-pdf", () => ({ buildContractSignedPdf: mocks.pdf }));
+
+import { PgDialect } from "drizzle-orm/pg-core";
 
 import { signContractDocument } from "./contract-signing";
 
@@ -85,5 +95,12 @@ describe("strict contract signature persistence", () => {
     mocks.existing.mockResolvedValue({ id: "old" });
     expect(await signContractDocument(input)).toMatchObject({ ok: false, code: "conflict" });
     expect(mocks.upload).not.toHaveBeenCalled();
+  });
+  it("signs only annual documents or those of a published event the member takes part in", async () => {
+    await signContractDocument(input);
+    const { sql } = new PgDialect().sqlToQuery(mocks.where.mock.calls[0][0]);
+    expect(sql).toContain('"event_participations"');
+    await signContractDocument({ ...input, admin: true });
+    expect(new PgDialect().sqlToQuery(mocks.where.mock.calls[1][0]).sql).not.toContain('"event_participations"');
   });
 });

@@ -16,10 +16,24 @@ import {
   syncCampEmailTemplates,
   syncEmailContacts,
 } from "@playa-os/portal-data/email/admin-marketing";
-import { getEmailComposerOptions, getEmailRecipients } from "@playa-os/portal-data/email/admin-recipients";
+import {
+  type EmailAudienceScope,
+  filterNeedsAudienceScope,
+  getEmailComposerOptions,
+  getEmailRecipients,
+} from "@playa-os/portal-data/email/admin-recipients";
 import { renderCampEmailCmsPreview } from "@playa-os/portal-data/email/templates-admin";
+import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors";
+import { ConflictError, EventRequiredError, ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors";
+import {
+  eventRequired409,
+  eventScopeBody,
+  eventScopeQuery,
+  rejectInvalidScopeParams,
+  requireConfiguredCampYear,
+  resolveYearedEventScope,
+} from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
@@ -51,6 +65,35 @@ const response = <T extends z.ZodType>(schema: T) => ({
   200: { description: "Result", content: { "application/json": { schema } } },
   ...errors,
 });
+const scopedResponse = <T extends z.ZodType>(schema: T) => ({ ...response(schema), 409: eventRequired409 });
+const scopeDescription =
+  "Payment, attendance and build-week filters and the year-dependent segment counts follow `eventId` or `year` (ADR-132): an event reads its own participants, and an `eventId` always limits recipients to them; a year with no event reads that year's members. With neither, the configured active camp year. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.";
+
+/** Resolve a scope that must exist (ADR-132): with neither param, the configured camp year (400 when none). */
+async function requiredAudienceScope(
+  orgId: string,
+  params: { year?: number; eventId?: string },
+): Promise<EmailAudienceScope> {
+  const scope = await resolveYearedEventScope(orgId, params);
+  return scope.kind === "event" ? { year: scope.year, eventId: scope.event.id } : { year: scope.year };
+}
+/**
+ * Composer scope. An unscoped request whose active camp year holds several events gets null
+ * year-dependent counts, like a camp with no configured year, so tags and member search still load;
+ * an explicit year or eventId keeps the 409 EVENT_REQUIRED.
+ */
+async function composerScope(
+  orgId: string,
+  params: { year?: number; eventId?: string },
+  unscoped: boolean,
+): Promise<EmailAudienceScope | null> {
+  try {
+    return await requiredAudienceScope(orgId, params);
+  } catch (error) {
+    if (unscoped && error instanceof EventRequiredError) return null;
+    throw error;
+  }
+}
 async function operation<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run();
@@ -70,22 +113,29 @@ emailsAdminRouter.openapi(
     ...common,
     method: "post",
     path: "/email/recipients",
-    request: { body: body(filter) },
-    responses: response(z.array(recipient)),
+    description: scopeDescription,
+    request: { body: body(filter.extend(eventScopeBody)) },
+    responses: scopedResponse(z.array(recipient)),
   }),
   async (c) => {
     const { orgId } = requireApiScope(c, "emails:read");
     requireAdminMember(c);
-    return c.json(await getEmailRecipients(orgId, c.req.valid("json")), 200);
+    const { year, eventId, ...criteria } = c.req.valid("json");
+    // Like a send: a year-only filter that depends on no year is camp-wide, so the preview matches.
+    const campWide = !eventId && !filterNeedsAudienceScope(criteria);
+    const scope = campWide ? undefined : await requiredAudienceScope(orgId, { year, eventId });
+    return c.json(await getEmailRecipients(orgId, criteria, undefined, scope), 200);
   },
+  rejectInvalidScopeParams,
 );
 emailsAdminRouter.openapi(
   createRoute({
     ...common,
     method: "get",
     path: "/email/composer-options",
-    request: { query: z.object({ q: z.string().max(200).optional() }) },
-    responses: response(
+    description: `${scopeDescription} When no camp year is configured and no scope is sent, those counts are null.`,
+    request: { query: z.object({ q: z.string().max(200).optional(), ...eventScopeQuery }) },
+    responses: scopedResponse(
       z.object({
         tags: z.array(z.object({ id: z.string(), name: z.string(), color: z.string(), memberCount: z.number() })),
         members: z.array(recipient),
@@ -96,8 +146,15 @@ emailsAdminRouter.openapi(
   async (c) => {
     const { orgId } = requireApiScope(c, "emails:read");
     requireAdminMember(c);
-    return c.json(await getEmailComposerOptions(orgId, c.req.valid("query").q), 200);
+    const { q, year, eventId } = c.req.valid("query");
+    const unscoped = year === undefined && !eventId;
+    // Without a scope or a configured camp year, the year-dependent counts are unknown, not the clock year's.
+    const active = unscoped ? await getActiveYear(orgId) : null;
+    const scope =
+      unscoped && !active ? null : await composerScope(orgId, { year: year ?? active?.year, eventId }, unscoped);
+    return c.json(await getEmailComposerOptions(orgId, q, scope), 200);
   },
+  rejectInvalidScopeParams,
 );
 emailsAdminRouter.openapi(
   createRoute({
@@ -112,11 +169,17 @@ emailsAdminRouter.openapi(
             body: z.string().min(1).max(200000),
             filter: filter.optional(),
             segmentKey: z.enum(SEGMENT_KEYS).optional(),
+            ...eventScopeBody,
           })
-          .refine((value) => !value.segmentKey || !value.filter, "Use a filter or segment, not both"),
+          .refine((value) => !value.segmentKey || !value.filter, "Use a filter or segment, not both")
+          .refine(
+            (value) => !value.segmentKey || !value.eventId,
+            "Provider segments are camp-wide; use a filter to target an event",
+          ),
       ),
     },
-    responses: response(
+    description: `${scopeDescription} A provider segment is camp-wide: it takes no eventId, and its year only labels the broadcast.`,
+    responses: scopedResponse(
       z.object({
         success: z.literal(true),
         status: z.enum(["queued", "sent"]),
@@ -130,15 +193,26 @@ emailsAdminRouter.openapi(
   async (c) => {
     const { orgId } = requireApiScope(c, "emails:write");
     const actor = requireAdminMember(c);
-    return c.json(await operation(() => sendCampBroadcast(orgId, actor.profileId, c.req.valid("json"))), 200);
+    const { year, eventId, ...input } = c.req.valid("json");
+    // A segment broadcast, or a filter that depends on no year (tags, roles, status, members), is
+    // camp-wide: its year only labels the broadcast and never selects an event, so it cannot 409.
+    const campWide = input.segmentKey || (!eventId && !filterNeedsAudienceScope(input.filter ?? {}));
+    const scope = campWide
+      ? { year: year ?? (await requireConfiguredCampYear(orgId)) }
+      : await requiredAudienceScope(orgId, { year, eventId });
+    return c.json(await operation(() => sendCampBroadcast(orgId, actor.profileId, input, scope)), 200);
   },
+  rejectInvalidScopeParams,
 );
 emailsAdminRouter.openapi(
   createRoute({
     ...common,
     method: "get",
     path: "/email/history",
-    responses: response(
+    description:
+      "Broadcast history scoped with `eventId` or `year` (ADR-132). An event lists its own broadcasts plus the year's camp-wide ones (segment sends and broadcasts sent before events existed); another event's broadcasts never appear. A year with no event lists that year's broadcasts. With neither, the configured active camp year (400 when none). An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
+    request: { query: z.object(eventScopeQuery) },
+    responses: scopedResponse(
       z.object({
         broadcasts: z.array(
           z.object({
@@ -157,8 +231,10 @@ emailsAdminRouter.openapi(
   async (c) => {
     const { orgId } = requireApiScope(c, "emails:read");
     requireAdminMember(c);
-    return c.json(await campEmailHistory(orgId), 200);
+    const scope = await requiredAudienceScope(orgId, c.req.valid("query"));
+    return c.json(await campEmailHistory(orgId, scope), 200);
   },
+  rejectInvalidScopeParams,
 );
 /** One `email_retries` row (the single retry system, PLA-801). `templateId` is always null. */
 const deliveryLog = z.object({

@@ -191,6 +191,8 @@ export interface ImportantDate {
   endDate: string | null;
   category: string | null;
   year: number;
+  /** Canonical event the date belongs to (ADR-132); null for an annual camp date. */
+  eventId?: string | null;
 }
 
 export type EventStatus = "draft" | "published" | "archived";
@@ -797,6 +799,8 @@ export interface CampDocument {
   isActive: boolean | null;
   requiresEsignature: boolean | null;
   year: number;
+  /** Canonical event the document belongs to (ADR-132); null for an annual camp document. */
+  eventId?: string | null;
   publishedAt: string | null;
   createdAt: string | null;
   updatedAt: string | null;
@@ -1623,6 +1627,8 @@ export interface Meeting {
   id: string;
   orgId: string;
   year: number;
+  /** Canonical event the meeting belongs to (ADR-132); null for an annual camp meeting. */
+  eventId?: string | null;
   title: string;
   description: string | null;
   isMandatory: boolean;
@@ -1632,7 +1638,8 @@ export interface Meeting {
   dateOptions: MeetingDateOption[];
 }
 
-export interface CreateMeetingInput {
+/** With neither `year` nor `eventId`, the meeting joins the active camp year (ADR-132). */
+export interface CreateMeetingInput extends EventScopeParams {
   notifyMembers?: boolean;
   title: string;
   description?: string | null;
@@ -2378,6 +2385,8 @@ export interface AdminImportantDate {
   notifyDaysBefore: number[] | null;
   isSystem: boolean | null;
   slug: string | null;
+  /** Canonical event the date belongs to (ADR-132); null for an annual camp date. */
+  eventId?: string | null;
 }
 export interface AdminImportantDateInput {
   title: string;
@@ -2388,7 +2397,8 @@ export interface AdminImportantDateInput {
   notifyDaysBefore: number[];
 }
 export type AdminImportantDateOperation =
-  | { action: "create"; input: AdminImportantDateInput }
+  /** `eventId` attaches the date to an event the camp owns (ADR-132); without it, an annual date. */
+  | { action: "create"; input: AdminImportantDateInput; eventId?: string }
   | { action: "update"; id: string; input: AdminImportantDateInput }
   | { action: "delete"; id: string };
 export interface AdminPaymentsPage {

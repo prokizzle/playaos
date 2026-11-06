@@ -161,3 +161,26 @@ it.each(["sign", "download"])("%s only selects published active documents in the
   expect(sql).toContain('"documents"."is_active"');
   expect(params).toEqual(expect.arrayContaining([ORG, DOC, true]));
 });
+
+it.each(["sign", "download"])(
+  "%s only annual documents or those of a published event the member takes part in",
+  async (operation) => {
+    const input = { orgId: ORG, profileId: PROFILE, documentId: DOC };
+    if (operation === "sign") await signMemberDocument(input);
+    else await getMemberDocumentDownloadUrl(input);
+    const { sql, params } = new PgDialect().sqlToQuery(docsFindFirst.mock.calls[0][0].where);
+    expect(sql).toContain('"documents"."event_id" is null');
+    expect(sql).toContain('"event_participations"');
+    expect(sql).toContain("member_ev.status = 'published'");
+    expect(params).toEqual(expect.arrayContaining([PROFILE, "confirmed"]));
+    expect(params).not.toContain("declined");
+  },
+);
+
+it.each(["sign", "download"])("%s skips the participation gate for a verified admin", async (operation) => {
+  const input = { orgId: ORG, profileId: PROFILE, documentId: DOC, admin: true };
+  if (operation === "sign") await signMemberDocument(input);
+  else await getMemberDocumentDownloadUrl(input);
+  const { sql } = new PgDialect().sqlToQuery(docsFindFirst.mock.calls[0][0].where);
+  expect(sql).not.toContain('"event_participations"');
+});

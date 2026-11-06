@@ -2277,6 +2277,12 @@
           },
           "year": {
             "type": "integer"
+          },
+          "eventId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "Canonical event the date belongs to; null for an annual camp date"
           }
         },
         "required": ["id", "title", "slug", "description", "date", "endDate", "category", "year"]
@@ -2355,6 +2361,12 @@
           "year": {
             "type": "integer"
           },
+          "eventId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "Canonical event the document belongs to; null for an annual or shared document"
+          },
           "publishedAt": {
             "type": "string",
             "nullable": true
@@ -2380,6 +2392,7 @@
           "isActive",
           "requiresEsignature",
           "year",
+          "eventId",
           "publishedAt",
           "createdAt",
           "updatedAt"
@@ -5357,6 +5370,12 @@
           "year": {
             "type": "integer"
           },
+          "eventId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "Canonical event the meeting belongs to; null for an annual meeting"
+          },
           "title": {
             "type": "string"
           },
@@ -5387,6 +5406,7 @@
           "id",
           "orgId",
           "year",
+          "eventId",
           "title",
           "description",
           "isMandatory",
@@ -5488,6 +5508,17 @@
               },
               "required": ["startsAt"]
             }
+          },
+          "year": {
+            "type": "integer",
+            "minimum": 2000,
+            "maximum": 2100,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
           }
         },
         "required": ["title", "isMandatory", "targetGroup", "dateOptions"]
@@ -13259,6 +13290,7 @@
             "memberToken": []
           }
         ],
+        "description": "Payment, attendance and build-week filters and the year-dependent segment counts follow `eventId` or `year` (ADR-132): an event reads its own participants, and an `eventId` always limits recipients to them; a year with no event reads that year's members. With neither, the configured active camp year. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
         "requestBody": {
           "required": true,
           "content": {
@@ -13303,6 +13335,17 @@
                       "type": "string",
                       "format": "uuid"
                     }
+                  },
+                  "year": {
+                    "type": "integer",
+                    "minimum": 2000,
+                    "maximum": 2100,
+                    "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+                  },
+                  "eventId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
                   }
                 }
               }
@@ -13413,20 +13456,11 @@
             }
           },
           "409": {
-            "description": "Conflict",
+            "description": "The year matches more than one event; resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    },
-                    "code": {
-                      "type": "string"
-                    }
-                  },
-                  "required": ["error", "code"]
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -13462,6 +13496,7 @@
             "memberToken": []
           }
         ],
+        "description": "Payment, attendance and build-week filters and the year-dependent segment counts follow `eventId` or `year` (ADR-132): an event reads its own participants, and an `eventId` always limits recipients to them; a year with no event reads that year's members. With neither, the configured active camp year. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED. When no camp year is configured and no scope is sent, those counts are null.",
         "parameters": [
           {
             "schema": {
@@ -13470,6 +13505,29 @@
             },
             "required": false,
             "name": "q",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+            },
+            "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
+            "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           }
         ],
@@ -13611,20 +13669,11 @@
             }
           },
           "409": {
-            "description": "Conflict",
+            "description": "The year matches more than one event; resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    },
-                    "code": {
-                      "type": "string"
-                    }
-                  },
-                  "required": ["error", "code"]
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -13660,6 +13709,7 @@
             "memberToken": []
           }
         ],
+        "description": "Payment, attendance and build-week filters and the year-dependent segment counts follow `eventId` or `year` (ADR-132): an event reads its own participants, and an `eventId` always limits recipients to them; a year with no event reads that year's members. With neither, the configured active camp year. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED. A provider segment is camp-wide: it takes no eventId, and its year only labels the broadcast.",
         "requestBody": {
           "required": true,
           "content": {
@@ -13734,6 +13784,17 @@
                       "attendingSummerCamp",
                       "hasUnsignedDocuments"
                     ]
+                  },
+                  "year": {
+                    "type": "integer",
+                    "minimum": 2000,
+                    "maximum": 2100,
+                    "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+                  },
+                  "eventId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
                   }
                 },
                 "required": ["subject", "body"]
@@ -13853,20 +13914,11 @@
             }
           },
           "409": {
-            "description": "Conflict",
+            "description": "The year matches more than one event; resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    },
-                    "code": {
-                      "type": "string"
-                    }
-                  },
-                  "required": ["error", "code"]
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -13900,6 +13952,32 @@
           {
             "apiKey": [],
             "memberToken": []
+          }
+        ],
+        "description": "Broadcast history scoped with `eventId` or `year` (ADR-132). An event lists its own broadcasts plus the year's camp-wide ones (segment sends and broadcasts sent before events existed); another event's broadcasts never appear. A year with no event lists that year's broadcasts. With neither, the configured active camp year (400 when none). An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+            },
+            "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
+            "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
+            "in": "query"
           }
         ],
         "responses": {
@@ -14036,20 +14114,11 @@
             }
           },
           "409": {
-            "description": "Conflict",
+            "description": "The year matches more than one event; resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    },
-                    "code": {
-                      "type": "string"
-                    }
-                  },
-                  "required": ["error", "code"]
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -18844,7 +18913,7 @@
       "get": {
         "tags": ["Important Dates"],
         "summary": "List important dates",
-        "description": "Visible camp dates (build/strike, dues, documents, events, …) for the org, optionally filtered by year. Org-level read (PLA-1268).",
+        "description": "Visible camp dates (build/strike, dues, documents, events, …) for the org. Org-level read (PLA-1268). Scope with `eventId` or `year` (ADR-132): an event lists its own dates plus the year's unscoped (annual and system) dates, never another event's; a year with no event lists that year's dates; with neither, every visible date. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
         "security": [
           {
             "apiKey": []
@@ -18854,10 +18923,24 @@
           {
             "schema": {
               "type": "integer",
-              "nullable": true
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
             "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           }
         ],
@@ -18871,6 +18954,16 @@
                   "items": {
                     "$ref": "#/components/schemas/ImportantDate"
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportantDatesError"
                 }
               }
             }
@@ -18891,6 +18984,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ImportantDatesError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Event not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportantDatesError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -19972,15 +20085,29 @@
           }
         ],
         "summary": "Member documents and own signatures",
+        "description": "Scope with `eventId` or `year` (ADR-132). An event lists its own documents plus the year's unscoped (legacy and shared) documents, never another event's; a year with no event lists that year's documents. With neither, the configured active camp year (400 when none). A member who is not an admin reads an explicit `eventId` only for a published event they participate in, otherwise 404; a year-only or default request for a member without such participation reads that year's documents, as before. A year matching several events fails with 409 EVENT_REQUIRED; for such a member it resolves against the events they take part in (one: that event; none: the year's documents; several: 409 listing only theirs).",
         "parameters": [
           {
             "schema": {
               "type": "integer",
               "minimum": 2000,
-              "maximum": 2100
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
             "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           }
         ],
@@ -20177,6 +20304,16 @@
               }
             }
           },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
             "content": {
@@ -20203,7 +20340,7 @@
       "get": {
         "tags": ["Documents"],
         "summary": "List camp documents",
-        "description": "List all camp documents (admin), optionally filtered by type or year.",
+        "description": "List all camp documents (admin), optionally filtered by type and scoped with `eventId` or `year` (ADR-132). An event lists its own documents plus the year's unscoped (legacy and shared) documents, never another event's; a year with no event lists that year's documents; `activeYear=true` uses the configured active camp year (400 when none). With no scope, every document in the organization. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
         "security": [
           {
             "apiKey": [],
@@ -20225,12 +20362,24 @@
           {
             "schema": {
               "type": "integer",
-              "nullable": true,
-              "description": "Filter by camp year"
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
             "required": false,
-            "description": "Filter by camp year",
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           },
           {
@@ -20257,6 +20406,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid scope or filter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentsError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -20273,6 +20432,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DocumentsError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Event not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentsError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -20298,6 +20477,7 @@
             "memberToken": []
           }
         ],
+        "description": "Scope with `eventId` or `year` (ADR-132): an event creates that event's document; a year with no event creates an annual document. With neither, the configured active camp year (400 when none). An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
         "requestBody": {
           "required": true,
           "content": {
@@ -20347,8 +20527,14 @@
                   },
                   "year": {
                     "type": "integer",
-                    "nullable": true,
-                    "description": "Camp year (defaults to active camp year)"
+                    "minimum": 2000,
+                    "maximum": 2100,
+                    "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+                  },
+                  "eventId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
                   }
                 },
                 "required": ["title", "type"]
@@ -20393,6 +20579,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DocumentsError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Event not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentsError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -29043,7 +29249,7 @@
       "get": {
         "tags": ["Vendors"],
         "summary": "List vendors",
-        "description": "Returns camp vendors. Requires the vendors:read scope.",
+        "description": "Returns camp vendors. Requires the vendors:read scope. Vendors belong to the organization and are shared across events. Scope with `eventId` or `year` (ADR-132): an event lists the vendors with a quote or payment for that event, plus the year's vendors with no event-attributed quote or payment yet (never a vendor engaged only for another event); a year with no event lists vendors by their camp year; with neither, every vendor. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
         "security": [
           {
             "apiKey": []
@@ -29053,12 +29259,24 @@
           {
             "schema": {
               "type": "integer",
-              "nullable": true,
-              "description": "Filter by camp year"
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
             "required": false,
-            "description": "Filter by camp year",
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           },
           {
@@ -29118,6 +29336,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid scope or filter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -29134,6 +29362,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/VendorError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Event not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -30999,7 +31247,7 @@
             }
           },
           "403": {
-            "description": "Insufficient scope",
+            "description": "Insufficient scope, or the member does not take part in the meeting's event",
             "content": {
               "application/json": {
                 "schema": {
@@ -31081,7 +31329,7 @@
             }
           },
           "403": {
-            "description": "Insufficient scope",
+            "description": "Insufficient scope, or the member does not take part in the meeting's event",
             "content": {
               "application/json": {
                 "schema": {
@@ -31117,7 +31365,7 @@
       "get": {
         "tags": ["Meetings"],
         "summary": "List meetings",
-        "description": "Returns active camp meetings with date options. Requires the meetings:read scope.",
+        "description": "Returns active camp meetings with date options. Requires the meetings:read scope. Scope with `eventId` or `year` (ADR-132): an event lists its own meetings plus the year's unscoped (annual) meetings, never another event's; a year with no event lists that year's meetings; with neither, every active meeting in the organization. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
         "security": [
           {
             "apiKey": []
@@ -31127,12 +31375,24 @@
           {
             "schema": {
               "type": "integer",
-              "nullable": true,
-              "description": "Filter by camp year"
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
             "required": false,
-            "description": "Filter by camp year",
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           },
           {
@@ -31170,6 +31430,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeetingError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -31190,6 +31460,26 @@
               }
             }
           },
+          "404": {
+            "description": "Event not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeetingError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
             "content": {
@@ -31205,7 +31495,7 @@
       "post": {
         "tags": ["Meetings"],
         "summary": "Create a meeting",
-        "description": "Admin-only. Creates a meeting with date options; the camp year comes from the active camp year. Requires meetings:write and a member token (PLA-1266).",
+        "description": "Admin-only. Creates a meeting with date options. Requires meetings:write and a member token (PLA-1266). Scope with `eventId` or `year` (ADR-132): an event creates that event's meeting and invites its participants; a year with no event creates an annual meeting. With neither, the active camp year (409 when none). An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
         "security": [
           {
             "apiKey": [],
@@ -31263,12 +31553,29 @@
               }
             }
           },
-          "409": {
-            "description": "No active camp year",
+          "404": {
+            "description": "Event not found",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MeetingError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No active camp year, or the year matches more than one event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/MeetingError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
+                    }
+                  ]
                 }
               }
             }
@@ -50661,6 +50968,7 @@
       "get": {
         "tags": ["Scheduling"],
         "summary": "Read a calendar subscription using its opaque admin feed token",
+        "description": "Scope with `eventId` or `year` (ADR-132): an event's feed lists its applicants' confirmed interviews; a year with no event lists that calendar year's interviews. With neither, the active camp year (409 when none). The token is checked first. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
         "security": [
           {
             "apiKey": []
@@ -50691,6 +50999,29 @@
             },
             "required": true,
             "name": "token",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+            },
+            "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
+            "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           }
         ],
@@ -50802,6 +51133,51 @@
               }
             }
           },
+          "404": {
+            "description": "Event not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error", "code"]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No active camp year, or the year matches more than one event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
+                    },
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
+                    }
+                  ]
+                }
+              }
+            }
+          },
           "429": {
             "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
             "content": {
@@ -50827,11 +51203,37 @@
     "/admin/important-dates": {
       "get": {
         "tags": ["Important dates"],
-        "summary": "Read active-year dates including system and reminder metadata",
+        "summary": "Read camp dates for an event or year, including system and reminder metadata",
+        "description": "Scope with `eventId` or `year` (ADR-132): an event lists its own dates plus the year's unscoped (annual and system) dates, never another event's; a year with no event lists that year's dates. With neither, the active camp year (409 when none). An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
         "security": [
           {
             "apiKey": [],
             "memberToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+            },
+            "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
+            "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
+            "in": "query"
           }
         ],
         "responses": {
@@ -50879,6 +51281,11 @@
                       "slug": {
                         "type": "string",
                         "nullable": true
+                      },
+                      "eventId": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "uuid"
                       }
                     },
                     "required": [
@@ -50974,20 +51381,27 @@
             }
           },
           "409": {
-            "description": "Request rejected",
+            "description": "No active camp year, or the year matches more than one event",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }
@@ -51016,6 +51430,7 @@
       "post": {
         "tags": ["Important dates"],
         "summary": "Create, edit, or delete a custom camp date",
+        "description": "A create may send `eventId` to attach the date to that event (ADR-132); an event outside the organization is 404. Without it the date is an annual camp date.",
         "security": [
           {
             "apiKey": [],
@@ -51068,6 +51483,10 @@
                         },
                         "required": ["title", "description", "date", "endDate", "category", "notifyDaysBefore"],
                         "additionalProperties": false
+                      },
+                      "eventId": {
+                        "type": "string",
+                        "format": "uuid"
                       }
                     },
                     "required": ["action", "input"],

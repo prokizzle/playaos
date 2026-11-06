@@ -8,13 +8,15 @@ import { meetings } from "@playa-os/db/schema";
 import { createMeeting, deactivateMeeting } from "./write";
 
 const mockUpdateReturning = vi.fn();
+const mockMeetingValues = vi.fn();
 
 function makeDb() {
   return {
     transaction: async (cb: (tx: unknown) => Promise<unknown>) =>
       cb({
         insert: (table: unknown) => ({
-          values: () => {
+          values: (values: unknown) => {
+            if (table === meetings) mockMeetingValues(values);
             if (table === meetings) return { returning: () => Promise.resolve([{ id: "m1" }]) };
             return Promise.resolve(undefined);
           },
@@ -42,6 +44,30 @@ describe("createMeeting", () => {
       data: { title: "Kickoff", isMandatory: false, targetGroup: "all_members", dateOptions: [] },
     });
     expect(res).toEqual({ ok: true, value: { id: "m1" } });
+  });
+
+  it("writes the resolved event and year without reading the active year (ADR-132)", async () => {
+    const EVENT = "33333333-3333-4333-8333-333333333333";
+    const res = await createMeeting({
+      db: makeDb(),
+      orgId: ORG,
+      profileId: PROFILE,
+      data: { title: "Regional prep", isMandatory: false, targetGroup: "all_members", dateOptions: [] },
+      scope: { year: 2027, eventId: EVENT },
+    });
+    expect(res.ok).toBe(true);
+    expect(mockGetActiveYear).not.toHaveBeenCalled();
+    expect(mockMeetingValues).toHaveBeenCalledWith(expect.objectContaining({ year: 2027, eventId: EVENT, orgId: ORG }));
+  });
+
+  it("keeps an annual meeting's event empty", async () => {
+    await createMeeting({
+      db: makeDb(),
+      orgId: ORG,
+      profileId: PROFILE,
+      data: { title: "Kickoff", isMandatory: false, targetGroup: "all_members", dateOptions: [] },
+    });
+    expect(mockMeetingValues).toHaveBeenCalledWith(expect.objectContaining({ year: 2026, eventId: null }));
   });
 
   it("conflicts when there is no active camp year", async () => {

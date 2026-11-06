@@ -558,12 +558,23 @@ export class PlayaOSClient {
       opts?: { signal?: AbortSignal },
     ): Promise<SchedulingAdminResult> =>
       post(buildUrl(this.baseUrl, "/admin/scheduling/settings"), this.auth, payload, opts?.signal),
-    feed: (interviewerId: string, token: string, opts?: { signal?: AbortSignal }): Promise<InterviewFeedBooking[]> =>
-      request(
-        buildUrl(this.baseUrl, `/scheduling/feed/${encodeURIComponent(interviewerId)}`, { token }),
+    /**
+     * Calendar subscription read. Scope with `eventId` or `year` (ADR-132); with neither, the
+     * active camp year. A year matching several events fails with 409 EVENT_REQUIRED.
+     */
+    feed: (
+      interviewerId: string,
+      token: string,
+      params?: EventScopeParams & LegacySignalOption,
+      opts?: { signal?: AbortSignal },
+    ): Promise<InterviewFeedBooking[]> => {
+      const { signal, ...scope } = params ?? {};
+      return request(
+        buildUrl(this.baseUrl, `/scheduling/feed/${encodeURIComponent(interviewerId)}`, { token, ...scope }),
         this.auth,
-        opts?.signal,
-      ),
+        opts?.signal ?? signal,
+      );
+    },
   };
   readonly members = {
     adminExport: (
@@ -1180,9 +1191,11 @@ export class PlayaOSClient {
   };
 
   readonly documents = {
-    memberPage: (params?: { year?: number }, opts?: { signal?: AbortSignal }): Promise<MemberDocumentPage> =>
+    /** Scope with `eventId` or `year` (ADR-132); with neither, the active camp year. */
+    memberPage: (params?: EventScopeParams, opts?: { signal?: AbortSignal }): Promise<MemberDocumentPage> =>
       request(buildUrl(this.baseUrl, "/members/documents/page", params), this.auth, opts?.signal),
-    create: (payload: DocumentWriteInput, opts?: { signal?: AbortSignal }): Promise<CampDocument> =>
+    /** `eventId` attaches the document to that event (ADR-132); with neither scope, the active camp year. */
+    create: (payload: DocumentWriteInput & EventScopeParams, opts?: { signal?: AbortSignal }): Promise<CampDocument> =>
       post(buildUrl(this.baseUrl, "/documents"), this.auth, payload, opts?.signal),
     update: (
       id: string,
@@ -1232,8 +1245,9 @@ export class PlayaOSClient {
         {},
         opts?.signal,
       ),
+    /** With `eventId`, only that event's documents (ADR-132); with no scope, every document. */
     list: (
-      params?: { type?: string; year?: number; activeYear?: boolean },
+      params?: { type?: string; activeYear?: boolean } & EventScopeParams,
       opts?: { signal?: AbortSignal },
     ): Promise<AdminCampDocument[]> => request(buildUrl(this.baseUrl, "/documents", params), this.auth, opts?.signal),
 
@@ -1293,8 +1307,9 @@ export class PlayaOSClient {
         opts?.signal,
       ),
 
+    /** With `eventId`, only that event's meetings (ADR-132); with no scope, every meeting. */
     list: (
-      params?: { year?: number; limit?: number; cursor?: string },
+      params?: { limit?: number; cursor?: string } & EventScopeParams,
       opts?: { signal?: AbortSignal },
     ): Promise<MeetingListResponse> =>
       request<MeetingListResponse>(buildUrl(this.baseUrl, "/meetings", params), this.auth, opts?.signal),
@@ -2045,15 +2060,21 @@ export class PlayaOSClient {
 
   // Org-level reads (PLA-1268): API key + org scopes, no member token.
   readonly importantDates = {
-    adminList: (opts?: { signal?: AbortSignal }): Promise<AdminImportantDate[]> =>
-      request(buildUrl(this.baseUrl, "/admin/important-dates"), this.auth, opts?.signal),
+    /** Scope with `eventId` or `year` (ADR-132); with neither, the active camp year (409 when none). */
+    adminList: (
+      params?: EventScopeParams & LegacySignalOption,
+      opts?: { signal?: AbortSignal },
+    ): Promise<AdminImportantDate[]> => {
+      const { signal, ...scope } = params ?? {};
+      return request(buildUrl(this.baseUrl, "/admin/important-dates", scope), this.auth, opts?.signal ?? signal);
+    },
     adminOperation: (
       payload: AdminImportantDateOperation,
       opts?: { signal?: AbortSignal },
     ): Promise<{ success: true }> =>
       post(buildUrl(this.baseUrl, "/admin/important-dates"), this.auth, payload, opts?.signal),
-    /** Visible camp dates (PLA-1268), optionally pinned to a year. */
-    list: (params?: { year?: number }, opts?: { signal?: AbortSignal }): Promise<ImportantDate[]> =>
+    /** Visible camp dates (PLA-1268), optionally pinned to an event or year (ADR-132). */
+    list: (params?: EventScopeParams, opts?: { signal?: AbortSignal }): Promise<ImportantDate[]> =>
       request(buildUrl(this.baseUrl, "/important-dates", params), this.auth, opts?.signal),
   };
 
@@ -2064,12 +2085,25 @@ export class PlayaOSClient {
   };
 
   readonly emails = {
-    recipients: (payload: EmailRecipientFilter, opts?: { signal?: AbortSignal }): Promise<EmailRecipient[]> =>
-      post(buildUrl(this.baseUrl, "/email/recipients"), this.auth, payload, opts?.signal),
-    composerOptions: (params?: { q?: string }, opts?: { signal?: AbortSignal }): Promise<EmailComposerOptions> =>
+    /** Payment, attendance and build-week filters follow `eventId` or `year` (ADR-132). */
+    recipients: (
+      payload: EmailRecipientFilter & EventScopeParams,
+      opts?: { signal?: AbortSignal },
+    ): Promise<EmailRecipient[]> => post(buildUrl(this.baseUrl, "/email/recipients"), this.auth, payload, opts?.signal),
+    /** Year-dependent segment counts follow `eventId` or `year`; null when unscoped with no camp year. */
+    composerOptions: (
+      params?: { q?: string } & EventScopeParams,
+      opts?: { signal?: AbortSignal },
+    ): Promise<EmailComposerOptions> =>
       request(buildUrl(this.baseUrl, "/email/composer-options", params), this.auth, opts?.signal),
     broadcast: (
-      payload: { subject: string; body: string; filter?: EmailRecipientFilter; segmentKey?: EmailSegmentKey },
+      /** A provider segment is camp-wide and takes no `eventId` (ADR-132). */
+      payload: {
+        subject: string;
+        body: string;
+        filter?: EmailRecipientFilter;
+        segmentKey?: EmailSegmentKey;
+      } & EventScopeParams,
       opts?: { signal?: AbortSignal },
     ): Promise<{
       success: true;
@@ -2079,9 +2113,14 @@ export class PlayaOSClient {
       failed: number;
       total: number;
     }> => post(buildUrl(this.baseUrl, "/email/broadcasts"), this.auth, payload, opts?.signal),
-    history: (opts?: {
-      signal?: AbortSignal;
-    }): Promise<{
+    /**
+     * Broadcast history scoped with `eventId` or `year` (ADR-132); with neither, the configured
+     * active camp year. An event lists its own broadcasts plus the year's camp-wide ones.
+     */
+    history: (
+      params?: EventScopeParams & LegacySignalOption,
+      opts?: { signal?: AbortSignal },
+    ): Promise<{
       broadcasts: {
         id: string;
         subject: string;
@@ -2091,7 +2130,10 @@ export class PlayaOSClient {
         sentAt: string | null;
         senderName: string | null;
       }[];
-    }> => request(buildUrl(this.baseUrl, "/email/history"), this.auth, opts?.signal),
+    }> => {
+      const { signal, ...scope } = params ?? {};
+      return request(buildUrl(this.baseUrl, "/email/history", scope), this.auth, opts?.signal ?? signal);
+    },
     deliveryPage: (
       params?: { tab?: "failed" | "queued" | "succeeded" | "retried"; page?: number },
       opts?: { signal?: AbortSignal },

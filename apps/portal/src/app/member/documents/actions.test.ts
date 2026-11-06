@@ -349,6 +349,7 @@ describe("getDocumentDownloadUrl", () => {
       orgId: "org-1",
       filePath: "path/to/file.pdf",
       admin: false,
+      profileId: "user-123",
     });
   });
 

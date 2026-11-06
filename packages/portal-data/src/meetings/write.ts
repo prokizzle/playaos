@@ -37,23 +37,31 @@ function validateDateOptions(dateOptions: CreateMeetingDateOption[]): string | n
   return null;
 }
 
+/** Resolved scope for a new meeting (ADR-132). With `eventId` the meeting belongs to that event. */
+export interface MeetingWriteScope {
+  year: number;
+  eventId?: string;
+}
+
 /**
- * Create a camp meeting + its date options (PLA-1266, gap G11). The year comes
- * from the org's active camp year, never the server clock.
+ * Create a camp meeting + its date options (PLA-1266, gap G11). The year comes from `scope`, which
+ * the caller resolves through the event-scope rule, or else the org's active camp year; never the
+ * server clock.
  */
 export async function createMeeting(input: {
   db: Db;
   orgId: string;
   profileId: string;
   data: CreateMeetingInput;
+  scope?: MeetingWriteScope;
 }): Promise<{ ok: true; value: { id: string } } | { ok: false; code: MeetingWriteErrorCode; error: string }> {
-  const { db, orgId, profileId, data } = input;
+  const { db, orgId, profileId, data, scope } = input;
   const title = data.title?.trim();
   if (!title) return { ok: false, code: "validation", error: "Title is required" };
   const dateError = validateDateOptions(data.dateOptions);
   if (dateError) return { ok: false, code: "validation", error: dateError };
 
-  const activeYear = await getActiveYear(orgId);
+  const activeYear = scope ?? (await getActiveYear(orgId));
   if (!activeYear) {
     return {
       ok: false,
@@ -72,6 +80,7 @@ export async function createMeeting(input: {
         targetGroup: data.targetGroup,
         createdBy: profileId,
         year: activeYear.year,
+        eventId: scope?.eventId ?? null,
         orgId,
       })
       .returning({ id: meetings.id });
