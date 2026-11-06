@@ -156,8 +156,10 @@ pnpm --filter @playa-os/db exec vitest run \
   --pool=forks --maxWorkers=1
 
 # PLA-1185: the email retry executor's claim, ranking and window SQL, run through dbAdmin.
+# playa-0i3qp.4: registration capacity, cancel/decide and checklist races against real row locks.
 pnpm --filter @playa-os/portal-data exec vitest run \
   src/email/retry-executor.integration.test.ts \
+  src/members/event-registration.integration.test.ts \
   --pool=forks
 
 green "Runtime RLS suites passed."

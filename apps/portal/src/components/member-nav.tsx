@@ -29,6 +29,7 @@ import {
   Receipt,
   Settings,
   Store,
+  Ticket,
   User,
   Users,
 } from "lucide-react";
@@ -47,6 +48,8 @@ const navSections: SidebarNavSection[] = [
     items: [
       { href: "/member/dashboard", label: "Dashboard", icon: LayoutDashboard },
       { href: "/member/notifications", label: "Notifications", icon: Bell },
+      // Event registration is core to every org, so it maps to no member feature and is never hidden.
+      { href: "/member/events", label: "Events", icon: Ticket },
     ],
   },
   {
