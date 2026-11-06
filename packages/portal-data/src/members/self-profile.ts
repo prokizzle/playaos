@@ -7,6 +7,12 @@ import { z } from "zod";
 
 import { notifyAdminsOfMemberChange } from "../notifications/logistics";
 import { upsertCampYear } from "../queries/camp-years";
+import {
+  lockAnnualYearRow,
+  lockMemberYear,
+  type MainEventYearPatch,
+  syncMainEventParticipation,
+} from "./main-event-sync";
 
 const text = (max: number) => z.string().max(max).nullable();
 const date = z.string().date().nullable();
@@ -79,6 +85,19 @@ export const memberTravelFieldsSchema = z
     cookOrCleanPreference: z.enum(["cook", "clean", "no_preference"]).nullable().optional(),
   })
   .strict();
+type MemberTravelFields = z.infer<typeof memberTravelFieldsSchema>;
+
+/** The submitted travel fields that also live on the year's main event (ADR-132, playa-0i3qp.25). */
+function mainEventYearPatch(campYear: MemberTravelFields): MainEventYearPatch {
+  const { attendanceResponse, arrivalDate, departureDate, wantsBikeRental, bikeTypePreference } = campYear;
+  return {
+    ...(attendanceResponse !== undefined && { attendanceResponse }),
+    ...(arrivalDate !== undefined && { arrivalDate }),
+    ...(departureDate !== undefined && { departureDate }),
+    ...(wantsBikeRental !== undefined && { wantsBikeRental }),
+    ...(bikeTypePreference !== undefined && { bikeTypePreference }),
+  };
+}
 export const memberSelfProfilePatchSchema = z
   .object({
     profile: memberProfileFieldsSchema.optional(),
@@ -313,7 +332,17 @@ export async function updateMemberSelfProfile(orgId: string, profileId: string, 
       where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
     });
     if (!old) return { ok: false as const, code: "not_found" as const, error: "Member not found" };
+    // Profile row before the annual row, the order every member writer takes them in (admin
+    // operations, full update, onboarding), so concurrent edits of one member cannot deadlock.
+    // Also serializes history replacements without locking another camp's profile.
+    const [locked] = await tx
+      .select({ id: profiles.id })
+      .from(profiles)
+      .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)))
+      .for("update");
+    if (!locked) return { ok: false as const, code: "not_found" as const, error: "Member not found" };
     let resolvedYear: number | null = null;
+    let oldYear: Awaited<ReturnType<typeof lockAnnualYearRow>> | undefined;
     if (Object.keys(payload.campYear ?? {}).length > 0) {
       const active = await tx.query.campYears.findFirst({
         columns: { year: true },
@@ -326,13 +355,9 @@ export async function updateMemberSelfProfile(orgId: string, profileId: string, 
       resolvedYear = active.year;
     }
     if (resolvedYear !== null && payload.campYear) {
-      const oldYear = await tx.query.memberCampYears.findFirst({
-        where: and(
-          eq(memberCampYears.orgId, orgId),
-          eq(memberCampYears.userId, profileId),
-          eq(memberCampYears.year, resolvedYear),
-        ),
-      });
+      // Locked, so the change notification and the main-event sync compare against the row the
+      // upsert below overwrites.
+      oldYear = await lockAnnualYearRow(tx, orgId, profileId, resolvedYear);
       const fields = [
         ["arrivalDate", "Arrival date"],
         ["arrivalTime", "Arrival time"],
@@ -385,25 +410,28 @@ export async function updateMemberSelfProfile(orgId: string, profileId: string, 
       if (!referrer) return { ok: false as const, code: "validation" as const, error: "Invalid referrer" };
     }
     if (payload.yearsAttended !== undefined) {
-      // Serialize history replacements for this member without locking another camp's profile.
-      const [locked] = await tx
-        .select({ id: profiles.id })
-        .from(profiles)
-        .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)))
-        .for("update");
-      if (!locked) return { ok: false as const, code: "not_found" as const, error: "Member not found" };
-      const existing = await tx
-        .select({ year: memberCampYears.year })
-        .from(memberCampYears)
-        .where(
-          and(
-            eq(memberCampYears.orgId, orgId),
-            eq(memberCampYears.userId, profileId),
-            lte(memberCampYears.year, new Date().getUTCFullYear()),
-          ),
-        );
+      const historyScope = and(
+        eq(memberCampYears.orgId, orgId),
+        eq(memberCampYears.userId, profileId),
+        lte(memberCampYears.year, new Date().getUTCFullYear()),
+      );
+      // The mirror needs the member-year lock on every year it may write (participation/mirror.ts),
+      // taken before the rows are read and in ascending order so two writers cannot deadlock.
+      const prior = await tx.select({ year: memberCampYears.year }).from(memberCampYears).where(historyScope);
+      const touched = [...new Set([...prior.map((row) => row.year), ...payload.yearsAttended])].sort((a, b) => a - b);
+      for (const year of touched) await lockMemberYear(tx, { orgId, profileId, year });
+      // The full pre-edit rows: the mirror carries every annual field the event lacks (transport,
+      // tickets, containers, shelter wizard) back into the reconciled annual row (main-event-sync.ts).
+      const existing = await tx.select().from(memberCampYears).where(historyScope).for("update");
       const selected = new Set(payload.yearsAttended);
-      const removed = existing.filter((row) => !selected.has(row.year)).map((row) => row.year);
+      const beforeByYear = new Map(existing.map((row) => [row.year, row]));
+      // Only real history changes are written and mirrored: a year the member un-ticked (it was
+      // shown as attended) or newly ticked. Rewriting other years would bump their updatedAt and
+      // let a stale annual answer outrank a newer event-side answer on a later sync.
+      const wasAttending = (year: number) => beforeByYear.get(year)?.attendanceResponse === "attending";
+      const removed = existing
+        .filter((row) => !selected.has(row.year) && row.attendanceResponse === "attending")
+        .map((row) => row.year);
       if (removed.length)
         await tx
           .update(memberCampYears)
@@ -415,16 +443,41 @@ export async function updateMemberSelfProfile(orgId: string, profileId: string, 
               inArray(memberCampYears.year, removed),
             ),
           );
-      for (const year of payload.yearsAttended)
+      for (const year of removed)
+        await syncMainEventParticipation(
+          tx,
+          orgId,
+          profileId,
+          year,
+          { attendanceResponse: "not_attending" },
+          beforeByYear.get(year),
+        );
+      // An unchanged attended year is not rewritten either: bumping its updatedAt would make the
+      // annual answer look newer than a later event-side answer.
+      for (const year of payload.yearsAttended.filter((year) => !wasAttending(year))) {
         await upsertCampYear(profileId, year, orgId, { attendanceResponse: "attending" }, tx);
+        await syncMainEventParticipation(
+          tx,
+          orgId,
+          profileId,
+          year,
+          { attendanceResponse: "attending" },
+          beforeByYear.get(year),
+        );
+      }
     }
     if (payload.profile && Object.keys(payload.profile).length)
       await tx
         .update(profiles)
         .set(payload.profile)
         .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
-    if (resolvedYear !== null && payload.campYear)
+    if (resolvedYear !== null && payload.campYear) {
       await upsertCampYear(profileId, resolvedYear, orgId, payload.campYear, tx);
+      const eventPatch = mainEventYearPatch(payload.campYear);
+      // A transport-only edit has nothing to mirror onto the main event.
+      if (Object.keys(eventPatch).length > 0)
+        await syncMainEventParticipation(tx, orgId, profileId, resolvedYear, eventPatch, oldYear, payload.campYear);
+    }
     return { ok: true as const, value: { profileId, year: resolvedYear } };
   });
   if (result.ok && notification) notifyAdminsOfMemberChange(notification);

@@ -111,6 +111,16 @@ vi.mock("@playa-os/portal-data/queries/camp-years", () => ({
   getYearsAttended: (...args: unknown[]) => mockGetYearsAttended(...args),
 }));
 
+// Mock main-event mirroring (playa-0i3qp.25). The later-edit test swaps in the real helper.
+const { mockSyncMainEvent, mockLockRow } = vi.hoisted(() => ({
+  mockSyncMainEvent: vi.fn().mockResolvedValue(undefined),
+  mockLockRow: vi.fn(),
+}));
+vi.mock("@playa-os/portal-data/members/main-event-sync", () => ({
+  syncMainEventParticipation: (...args: unknown[]) => mockSyncMainEvent(...args),
+  lockAnnualYearRow: (...args: unknown[]) => mockLockRow(...args),
+}));
+
 // Mock active-year helper. Default to year 0 (a deterministic sentinel) so tests
 // that don't assert the year stay stable; the year-specific test overrides it.
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({
@@ -147,6 +157,8 @@ const { mockFindFirst, mockFindMany, mockUpdate, mockDelete, mockInsert, mockTx 
   // Distinct transaction object so tests fail if actions.ts uses the global db
   // instead of threading the locked tx through (which would defeat TOCTOU safety).
   const mockTx = {
+    // lockMemberYear's pg_advisory_xact_lock.
+    execute: async () => [],
     query: {
       profiles: {
         findFirst: (...args: unknown[]) => mockFindFirst(...args),
@@ -155,6 +167,9 @@ const { mockFindFirst, mockFindMany, mockUpdate, mockDelete, mockInsert, mockTx 
       profileEditLogs: {
         findFirst: (...args: unknown[]) => mockFindFirst(...args),
         findMany: (...args: unknown[]) => mockFindMany(...args),
+      },
+      memberCampYears: {
+        findFirst: (...args: unknown[]) => mockFindFirst(...args),
       },
     },
     update: (...args: unknown[]) => mockUpdate(...args),
@@ -678,8 +693,22 @@ describe("updateAdminRoles", () => {
 // setBikeInterest
 // ---------------------------------------------------------------------------
 describe("setBikeInterest", () => {
+  const OLD = "2026-03-01T00:00:00.000Z";
+  const preEditRow = {
+    attendanceResponse: "attending",
+    arrivalDate: "2026-08-20",
+    departureDate: "2026-09-01",
+    wantsBikeRental: false,
+    bikeTypePreference: null,
+    updatedAt: OLD,
+  };
+
   beforeEach(() => {
     vi.clearAllMocks();
+    mockFindFirst.mockReset();
+    mockLockRow.mockReset();
+    mockSyncMainEvent.mockReset();
+    mockSyncMainEvent.mockResolvedValue(undefined);
     setupOrgContext();
   });
 
@@ -689,10 +718,13 @@ describe("setBikeInterest", () => {
     const result = await setBikeInterest("profile-1", true, "ebike");
 
     expect(result.success).toBe(true);
-    expect(upsertCampYear).toHaveBeenCalledWith("profile-1", 2026, "org-1", {
-      wantsBikeRental: true,
-      bikeTypePreference: "ebike",
-    });
+    expect(upsertCampYear).toHaveBeenCalledWith(
+      "profile-1",
+      2026,
+      "org-1",
+      { wantsBikeRental: true, bikeTypePreference: "ebike" },
+      mockTx,
+    );
     expect(invalidate.adminMemberDetail).toHaveBeenCalledWith("profile-1");
   });
 
@@ -702,10 +734,126 @@ describe("setBikeInterest", () => {
     const result = await setBikeInterest("profile-1", false, "ebike");
 
     expect(result.success).toBe(true);
-    expect(upsertCampYear).toHaveBeenCalledWith("profile-1", 2026, "org-1", {
-      wantsBikeRental: false,
-      bikeTypePreference: null,
+    expect(upsertCampYear).toHaveBeenCalledWith(
+      "profile-1",
+      2026,
+      "org-1",
+      { wantsBikeRental: false, bikeTypePreference: null },
+      mockTx,
+    );
+    expect(mockSyncMainEvent).toHaveBeenCalledWith(
+      mockTx,
+      "org-1",
+      "profile-1",
+      2026,
+      { wantsBikeRental: false, bikeTypePreference: null },
+      undefined,
+    );
+  });
+
+  it("reads the pre-edit row, upserts, then mirrors to the main event inside one transaction", async () => {
+    vi.mocked(getActiveCampYear).mockResolvedValueOnce(2026);
+    const order: string[] = [];
+    mockLockRow.mockImplementationOnce(async () => {
+      order.push("read");
+      return preEditRow;
     });
+    vi.mocked(upsertCampYear).mockImplementationOnce(async () => {
+      order.push("upsert");
+    });
+    mockSyncMainEvent.mockImplementationOnce(async () => {
+      order.push("sync");
+    });
+
+    const result = await setBikeInterest("profile-1", true, "pedal");
+
+    expect(result.success).toBe(true);
+    expect(vi.mocked(dbAdmin.transaction)).toHaveBeenCalledOnce();
+    expect(order).toEqual(["read", "upsert", "sync"]);
+    // The pre-edit row is read FOR UPDATE inside the same transaction (lockAnnualYearRow).
+    expect(mockLockRow).toHaveBeenCalledWith(mockTx, "org-1", "profile-1", 2026);
+    // mockTx is distinct from the global client: anything else here means the write escaped the transaction.
+    expect(mockSyncMainEvent).toHaveBeenCalledWith(
+      mockTx,
+      "org-1",
+      "profile-1",
+      2026,
+      { wantsBikeRental: true, bikeTypePreference: "pedal" },
+      preEditRow,
+    );
+  });
+
+  it("passes only bike fields to the main-event sync, never attendance or dates", async () => {
+    vi.mocked(getActiveCampYear).mockResolvedValueOnce(2026);
+    mockLockRow.mockResolvedValueOnce(preEditRow);
+
+    await setBikeInterest("profile-1", true, "ebike");
+
+    const patch = mockSyncMainEvent.mock.calls[0]?.[4] as Record<string, unknown>;
+    expect(Object.keys(patch).sort()).toEqual(["bikeTypePreference", "wantsBikeRental"]);
+  });
+
+  it("does not mirror to the event when the annual upsert fails", async () => {
+    vi.mocked(getActiveCampYear).mockResolvedValueOnce(2026);
+    vi.mocked(upsertCampYear).mockRejectedValueOnce(new Error("DB error"));
+
+    const result = await setBikeInterest("profile-1", true, "ebike");
+
+    expect(result.success).toBe(false);
+    expect(mockSyncMainEvent).not.toHaveBeenCalled();
+    expect(invalidate.adminMemberDetail).not.toHaveBeenCalled();
+  });
+
+  it("overwrites an older main-event bike answer with the admin's newer answer", async () => {
+    // Real sync against a fake tx: the main event exists, the member already participates, and
+    // the event's details row holds an older "no bike" answer.
+    const actual = await vi.importActual<typeof import("@playa-os/portal-data/members/main-event-sync")>(
+      "@playa-os/portal-data/members/main-event-sync",
+    );
+    mockSyncMainEvent.mockImplementationOnce(actual.syncMainEventParticipation);
+    mockLockRow.mockResolvedValueOnce(preEditRow);
+    const selectResults: unknown[][] = [
+      [{ eventId: "event-2026" }],
+      [{ id: "part-1", attendanceResponse: "attending", arrivalDate: null, departureDate: null, updatedAt: OLD }],
+      [{ wantsBikeRental: false, updatedAt: OLD }],
+    ];
+    const inserts: { values: Record<string, unknown>; set: Record<string, unknown> }[] = [];
+    const chain = {
+      from: () => chain,
+      where: () => chain,
+      for: () => chain,
+      limit: async () => selectResults.shift() ?? [],
+    };
+    const fakeTx = {
+      // lockMemberYear's pg_advisory_xact_lock.
+      execute: async () => [],
+      select: () => chain,
+      // The shared mirror carries the pre-edit annual values onto the participation row.
+      update: () => ({ set: () => ({ where: async () => undefined }) }),
+      insert: () => ({
+        values: (values: Record<string, unknown>) => ({
+          onConflictDoUpdate: async ({ set }: { set: Record<string, unknown> }) => {
+            inserts.push({ values, set });
+          },
+        }),
+      }),
+    };
+    vi.mocked(dbAdmin.transaction).mockImplementationOnce((async (fn: (tx: unknown) => Promise<unknown>) =>
+      fn(fakeTx)) as never);
+    vi.mocked(getActiveCampYear).mockResolvedValueOnce(2026);
+
+    const result = await setBikeInterest("profile-1", true, "ebike");
+
+    expect(result).toEqual({ success: true, data: undefined });
+    expect(inserts).toHaveLength(1);
+    expect(inserts[0]?.values).toMatchObject({
+      orgId: "org-1",
+      eventId: "event-2026",
+      participationId: "part-1",
+      wantsBikeRental: true,
+      bikeTypePreference: "ebike",
+    });
+    expect(inserts[0]?.set).toEqual({ wantsBikeRental: true, bikeTypePreference: "ebike" });
   });
 });
 

@@ -69,7 +69,6 @@ vi.mock("@playa-os/db/plan-limits", () => ({
       delete: () => ({ where: m.deletes }),
       query: {
         campYears: { findFirst: m.campYear },
-        memberCampYears: { findFirst: m.memberCampYear },
         profiles: { findFirst: m.txProfile },
       },
     };
@@ -93,7 +92,10 @@ vi.mock("../meetings/rsvp", () => ({
   MeetingRsvpNotParticipantError: class extends Error {},
 }));
 vi.mock("./admin-import", () => ({ createAdminMember: m.createMember }));
-vi.mock("./main-event-sync", () => ({ lockMemberYear: m.lockMemberYear, syncMainEventParticipation: m.syncMainEvent }));
+vi.mock("./main-event-sync", () => ({
+  syncMainEventParticipation: m.syncMainEvent,
+  lockAnnualYearRow: (_tx: unknown, ...args: unknown[]) => m.memberCampYear(...args),
+}));
 vi.mock("./self-profile", async (original) => ({
   ...(await original<typeof import("./self-profile")>()),
   getMemberSelfProfile: vi.fn(),
@@ -253,12 +255,12 @@ describe("year-scoped edits", () => {
     );
     const [txArg] = m.syncMainEvent.mock.calls[0] ?? [];
     expect(m.upsertCampYear.mock.calls[0]?.[4]).toBe(txArg);
-    expect(m.lockMemberYear).toHaveBeenCalledWith(txArg, { orgId: ORG, profileId: TARGET, year: 2030 });
-    expect(m.lockMemberYear.mock.invocationCallOrder[0]).toBeLessThan(
-      m.memberCampYear.mock.invocationCallOrder[0] ?? 0,
+    // lockAnnualYearRow takes the member-year advisory lock, then reads the pre-edit row FOR UPDATE,
+    // before the annual write (main-event-sync.test.ts covers the lock itself).
+    expect(m.memberCampYear).toHaveBeenCalledWith(ORG, TARGET, 2030);
+    expect(m.memberCampYear.mock.invocationCallOrder[0]).toBeLessThan(
+      m.upsertCampYear.mock.invocationCallOrder[0] ?? 0,
     );
-    // The pre-edit annual row is read FOR UPDATE, after the profile rows.
-    expect(m.rowLocks).toEqual(["update", "update"]);
     await runAdminMemberOperation(actor, {
       action: "bike_interest",
       profileId: TARGET,

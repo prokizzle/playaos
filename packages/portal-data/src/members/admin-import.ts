@@ -120,6 +120,7 @@ export async function createAdminMember(
       ...(extra?.playaName !== undefined ? { playaName: extra.playaName } : {}),
       ...(extra?.yearJoined !== undefined ? { yearJoined: extra.yearJoined } : {}),
     });
+    // Admin import is annual-only and intentionally does not sync to the main event (playa-0i3qp.25).
     if (extra?.attendingThisYear !== undefined)
       await upsertCampYear(
         id,

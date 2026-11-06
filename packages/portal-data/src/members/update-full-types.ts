@@ -50,4 +50,4 @@ export interface MemberFullUpdateCampYearFields {
 
 export type UpdateFullResult =
   | { ok: true; value: { profileId: string } }
-  | { ok: false; code: "not_found" | "internal"; error: string };
+  | { ok: false; code: "not_found" | "validation" | "internal"; error: string };

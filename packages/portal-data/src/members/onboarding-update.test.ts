@@ -8,15 +8,21 @@ const mocks = vi.hoisted(() => ({
   where: vi.fn(),
   upsert: vi.fn(),
   transaction: vi.fn(),
+  before: vi.fn(),
+  sync: vi.fn(),
 }));
 vi.mock("../queries/camp-years", () => ({ upsertCampYear: mocks.upsert }));
+vi.mock("./main-event-sync", () => ({ syncMainEventParticipation: mocks.sync, lockAnnualYearRow: mocks.before }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: { transaction: mocks.transaction } }));
 
 import { updateMemberOnboarding } from "./onboarding-update";
 
 const base = { orgId: "camp-1", profileId: "member-1" };
 const tx = {
-  query: { profiles: { findFirst: mocks.profile }, campYears: { findFirst: mocks.year } },
+  query: {
+    profiles: { findFirst: mocks.profile },
+    campYears: { findFirst: mocks.year },
+  },
   update: () => ({ set: mocks.set }),
 };
 beforeEach(() => {
@@ -86,5 +92,84 @@ describe("member onboarding updates", () => {
     await expect(
       updateMemberOnboarding({ ...base, payload: { firstName: "Casey", shelterWizardDone: true } }),
     ).rejects.toThrow("write failed");
+  });
+
+  describe("main event mirror (playa-0i3qp.25)", () => {
+    const beforeRow = {
+      attendanceResponse: "undecided",
+      arrivalDate: null,
+      departureDate: null,
+      wantsBikeRental: null,
+      bikeTypePreference: null,
+      updatedAt: "2027-01-01T00:00:00.000Z",
+    };
+
+    it("syncs attendance with the resolved year and pre-edit row inside the transaction", async () => {
+      mocks.year.mockResolvedValue({ year: 2027 });
+      const order: string[] = [];
+      mocks.before.mockImplementation(async () => {
+        order.push("before");
+        return beforeRow;
+      });
+      mocks.upsert.mockImplementation(async () => {
+        order.push("upsert");
+      });
+      mocks.sync.mockImplementation(async () => {
+        order.push("sync");
+      });
+      await updateMemberOnboarding({ ...base, payload: { year: 2027, attendanceResponse: "attending" } });
+      expect(order).toEqual(["before", "upsert", "sync"]);
+      expect(mocks.sync).toHaveBeenCalledWith(
+        tx,
+        base.orgId,
+        base.profileId,
+        2027,
+        { attendanceResponse: "attending" },
+        beforeRow,
+        // The annual patch it just wrote wins in the final reconcile.
+        mocks.upsert.mock.calls[0]?.[3],
+      );
+      expect(mocks.upsert.mock.calls[0]?.[3]).toMatchObject({ attendanceResponse: "attending" });
+      // The pre-edit row is read FOR UPDATE on the same transaction.
+      expect(mocks.before).toHaveBeenCalledWith(tx, base.orgId, base.profileId, 2027);
+    });
+
+    it("passes only main-event fields, never transport, shelter wizard or profile fields", async () => {
+      await updateMemberOnboarding({
+        ...base,
+        payload: {
+          firstName: "Casey",
+          bikeRentalInterest: true,
+          transportMode: "burner_air",
+          shelterWizardDone: true,
+          attendanceResponse: "not_attending",
+        },
+      });
+      expect(mocks.sync).toHaveBeenCalledTimes(1);
+      expect(mocks.sync.mock.calls[0][4]).toEqual({ attendanceResponse: "not_attending" });
+      expect(mocks.upsert).toHaveBeenCalledWith(
+        base.profileId,
+        2028,
+        base.orgId,
+        { transportMode: "burner_air", attendanceResponse: "not_attending", shelterWizardDone: true },
+        tx,
+      );
+    });
+
+    // Copilot #4490184006: an annual-only first save still takes the common lock order before its
+    // INSERT, so it cannot deadlock against a mirroring save on the same profile.
+    it("locks before an annual-only write but does not sync the main event", async () => {
+      await updateMemberOnboarding({ ...base, payload: { transportMode: "burner_air", shelterWizardDone: true } });
+      expect(mocks.before).toHaveBeenCalledWith(tx, base.orgId, base.profileId, 2028);
+      expect(mocks.before.mock.invocationCallOrder[0]).toBeLessThan(mocks.upsert.mock.invocationCallOrder[0] ?? 0);
+      expect(mocks.sync).not.toHaveBeenCalled();
+    });
+
+    it("propagates a sync failure so the annual write rolls back", async () => {
+      mocks.sync.mockRejectedValue(new Error("sync failed"));
+      await expect(updateMemberOnboarding({ ...base, payload: { attendanceResponse: "attending" } })).rejects.toThrow(
+        "sync failed",
+      );
+    });
   });
 });

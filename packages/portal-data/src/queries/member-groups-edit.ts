@@ -1,9 +1,11 @@
+import type { Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { type memberCampYears, profileEditLogs, profiles } from "@playa-os/db/schema";
 import { ValidationError } from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 
+import { lockAnnualYearRow, type MainEventYearPatch, syncMainEventParticipation } from "../members/main-event-sync";
 import { getActiveYear } from "./active-year";
 import { upsertCampYear } from "./camp-years";
 import { assertLeadsGroupContaining } from "./member-groups";
@@ -150,7 +152,7 @@ export async function updateGroupMemberProfile(
         // camp-year row yet, so a bare UPDATE matches zero rows and silently discards the leader's
         // edit while the UI reports success. upsertCampYear owns the (user_id, year, org_id)
         // conflict target, so the row is created on first edit and merged thereafter.
-        await upsertCampYear(targetProfileId, campYear, orgId, campYearUpdate, tx);
+        await writeCampYear(tx, orgId, targetProfileId, campYear, campYearUpdate);
       }
     });
   }
@@ -174,6 +176,33 @@ export async function updateGroupMemberProfile(
   }
 
   return { groupId, updatedProfileFields, updatedCampYearFields };
+}
+
+/** The leader-editable camp-year fields that also live on the year's main event (all of them today). */
+function toMainEventPatch(update: Partial<typeof memberCampYears.$inferInsert>): MainEventYearPatch {
+  const patch: MainEventYearPatch = {};
+  if (update.arrivalDate !== undefined) patch.arrivalDate = update.arrivalDate;
+  if (update.departureDate !== undefined) patch.departureDate = update.departureDate;
+  return patch;
+}
+
+/**
+ * Upserts the annual row and mirrors the edit onto the year's main event in the same transaction
+ * (playa-0i3qp.25): event reads no longer fall back to `member_camp_years`, so an annual-only write
+ * would leave the event showing the member's older dates. The sync never creates a participation.
+ */
+async function writeCampYear(
+  tx: Tx,
+  orgId: string,
+  profileId: string,
+  year: number,
+  update: Partial<typeof memberCampYears.$inferInsert>,
+): Promise<void> {
+  const before = await lockAnnualYearRow(tx, orgId, profileId, year);
+  await upsertCampYear(profileId, year, orgId, update, tx);
+  const eventPatch = toMainEventPatch(update);
+  if (Object.keys(eventPatch).length > 0)
+    await syncMainEventParticipation(tx, orgId, profileId, year, eventPatch, before, update);
 }
 
 export type { LeaderEditableCampYearField, LeaderEditableProfileField };
