@@ -1,5 +1,7 @@
 # Changelog
 
+> **Frozen archive.** New entries go in [`changelog.d/`](./changelog.d/README.md), one file per change. Do not add entries here.
+
 ## 2026-11-05 — Canonical-event consumer inventory dispositions (playa-0i3qp.11.5.7)
 
 - Added `scripts/canonical-event-consumer-inventory.ts`. It reproduces the consumer-inventory discovery rules (exactly 2,339 rows at `abf78383c`) and adds `disposition`, `owner` and `reason` columns to `docs/plans/canonical-event-consumer-inventory.tsv`. The dispositions are removed, historical, legacy-backend, migrated, annual-exception, external-id, owned by a Beads issue, or unclassified.

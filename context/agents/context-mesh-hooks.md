@@ -31,7 +31,7 @@ You edited a product / schema / MCP path. Context Mesh obligations apply (`.curs
 - Add/update `context/decisions/` index when the approach changed (real ADR stays in `docs/decisions/`)
 - Bidirectional links (feature ↔ decision)
 - Anti-pattern if you found a recurring mistake
-- Append `context/evolution/changelog.md`
+- Add a changelog fragment in `context/evolution/changelog.d/`
 
 Skip this warning only for trivial mechanical edits (typo, formatting, no behaviour change) or when the mesh updates are already staged in the same change set.
 ```
@@ -56,7 +56,7 @@ If this session changed product behaviour, schema, auth, MCP tools, or a load-be
 - `context/decisions/` index ↔ `docs/decisions/` ADR when the approach changed
 - Bidirectional feature ↔ decision links
 - Anti-pattern / pattern when warranted
-- `context/evolution/changelog.md` entry
+- Changelog fragment in `context/evolution/changelog.d/`
 
 If the mesh is incomplete, fix it in this turn before stopping. Rule: `.cursor/rules/context-mesh.mdc`.
 ```

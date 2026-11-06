@@ -55,7 +55,7 @@ Changelog-only is **not** enough when behaviour changed. Before you say the work
 - [ ] Bidirectional links: feature ↔ decision (and pattern if any). A one-way link is a bug
 - [ ] Recurring mistake found mid-change → `knowledge/anti-patterns/*.md`
 - [ ] Load-bearing shared shape → `knowledge/patterns/*.md` when it appears in 3+ places or correctness depends on it
-- [ ] `context/evolution/changelog.md` appended
+- [ ] Changelog fragment added: `context/evolution/changelog.d/YYYY-MM-DD-<bead-or-slug>.md` (never edit the frozen `changelog.md`)
 
 If you only added a decision index + changelog and left feature intents stale, **stop and fix the mesh** before merging.
 
@@ -67,7 +67,7 @@ When behaviour, architecture, or a load-bearing convention changes in the same P
 - [ ] If a technical approach changed: update or add a `context/decisions/` index that points at the real ADR in `docs/decisions/`
 - [ ] If a reusable implementation shape appeared (or was corrected): update/add a pattern
 - [ ] If a recurring mistake was found: add an anti-pattern
-- [ ] Append `context/evolution/changelog.md`
+- [ ] Add a changelog fragment in `context/evolution/changelog.d/` (see its README)
 - [ ] Keep bidirectional links (feature ↔ decision ↔ pattern)
 
 Trivial mechanical edits may skip mesh updates.

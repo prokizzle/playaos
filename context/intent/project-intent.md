@@ -65,7 +65,7 @@ REST API, background queues, the UI kit, and assistant access to official Burnin
 - [Decision: Tech Stack](../decisions/001-tech-stack.md)
 - [Decision: Monorepo Architecture](../decisions/002-monorepo-architecture.md)
 - [Decision: Burning Man Search and Embeddings](../decisions/014-bm-search-and-embeddings.md)
-- [Changelog](../evolution/changelog.md)
+- [Changelog](../evolution/changelog.d/README.md) (fragments; archive: [changelog.md](../evolution/changelog.md))
 - Existing product guide: [`llms.txt`](../../llms.txt)
 - Existing decision log: [`docs/decisions/`](../../docs/decisions/)
 
