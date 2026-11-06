@@ -16,8 +16,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * code — the checkbox "should" only ever be toggled to the other state — but they are what
  * keeps a double-submit from being asserted against the contract as a self-transition.
  *
- * createTask stamps `year` from `getActiveYear(orgId)` (PLA-1150), matching the list page
- * filter. No active year is a ValidationError — same contract as tickets/scholarships.
+ * createTask writes into the scope the page rendered (ADR-132): the bound token is re-authorized
+ * by resolveRenderedEventScope, never the event cookie. An event scope stamps that event and its
+ * year; the annual scope stamps the year and no event. An event task's assignee must take part in
+ * the event.
  */
 
 interface Condition {
@@ -39,7 +41,9 @@ const h = vi.hoisted(() => {
   return {
     state,
     mockRequireAdminContext: vi.fn(),
-    mockGetActiveYear: vi.fn(),
+    mockResolveScope: vi.fn(),
+    mockActiveParticipants: vi.fn(),
+    taskEventId: null as string | null,
     mockLoadGuardContext: vi.fn(),
     mockAssertContract: vi.fn(),
     mockInvalidate: vi.fn(),
@@ -72,6 +76,11 @@ vi.mock("drizzle-orm", () => ({
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
+    select: () => ({
+      from: () => ({
+        where: () => ({ limit: async () => [{ eventId: h.taskEventId }] }),
+      }),
+    }),
     insert: () => ({
       values: async (values: unknown) => {
         h.state.writes.push({ op: "insert", values });
@@ -93,7 +102,8 @@ vi.mock("@playa-os/db/client", () => ({
 }));
 
 vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: h.mockRequireAdminContext }));
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: h.mockGetActiveYear }));
+vi.mock("@/lib/request-event-scope", () => ({ resolveRenderedEventScope: h.mockResolveScope }));
+vi.mock("@/lib/active-event-participants", () => ({ listActiveEventParticipantIds: h.mockActiveParticipants }));
 vi.mock("@playa-os/portal-data/tasks/task-status-contract", () => ({
   loadTaskStatusGuardContext: h.mockLoadGuardContext,
   assertTaskStatusTransitionContract: h.mockAssertContract,
@@ -135,6 +145,8 @@ function form(fields: Record<string, string | null>): FormData {
   return fd;
 }
 
+const TOKEN = "annual:2026";
+
 const FULL_TASK = {
   taskId: "task-1",
   title: "Haul rebar",
@@ -158,7 +170,9 @@ describe("admin tasks actions", () => {
     h.state.taskStatus = "open";
     h.state.contractThrows = null;
     h.mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "admin-1", role: "admin" });
-    h.mockGetActiveYear.mockResolvedValue({ year: 2026 });
+    h.mockResolveScope.mockResolvedValue({ kind: "annual", year: 2026 });
+    h.mockActiveParticipants.mockResolvedValue(new Set());
+    h.taskEventId = null;
     h.mockLoadGuardContext.mockImplementation(async (...args: unknown[]) => {
       h.state.guardContextArgs.push(args);
       return { task: { id: "task-1", status: h.state.taskStatus } };
@@ -173,34 +187,81 @@ describe("admin tasks actions", () => {
     it("requires an admin", async () => {
       h.mockRequireAdminContext.mockRejectedValue(new Error("Forbidden"));
 
-      const result = await createTask(form(FULL_TASK));
+      const result = await createTask(TOKEN, form(FULL_TASK));
 
       expect(result.success).toBe(false);
       expect(h.state.writes).toHaveLength(0);
     });
 
     it("stamps the task with the caller's org", async () => {
-      await createTask(form(FULL_TASK));
+      await createTask(TOKEN, form(FULL_TASK));
 
       expect(h.state.writes[0]?.values).toMatchObject({ orgId: "org-1", title: "Haul rebar" });
     });
 
-    it("files the task under the camp's active year", async () => {
-      h.mockGetActiveYear.mockResolvedValue({ year: 2026 });
+    it("files an annual-scope task under the rendered year with no event", async () => {
+      await createTask(TOKEN, form(FULL_TASK));
 
-      await createTask(form(FULL_TASK));
-
-      expect(h.mockGetActiveYear).toHaveBeenCalledWith("org-1");
-      expect(h.state.writes[0]?.values).toMatchObject({ year: 2026 });
+      expect(h.mockResolveScope).toHaveBeenCalledWith(
+        { orgId: "org-1", profileId: "admin-1", role: "admin" },
+        TOKEN,
+        "manage",
+      );
+      expect(h.state.writes[0]?.values).toMatchObject({ year: 2026, eventId: null });
     });
 
-    it("rejects create when there is no active camp year", async () => {
-      h.mockGetActiveYear.mockResolvedValue(null);
+    it("files the task under the rendered event, whatever the cookie says now", async () => {
+      // The token is what the page rendered; the action never rereads the selected event.
+      h.mockResolveScope.mockResolvedValue({ kind: "event", event: { id: "event-a" }, year: 2026 });
+      h.mockActiveParticipants.mockResolvedValue(new Set(["member-1"]));
 
-      const result = await createTask(form(FULL_TASK));
+      await createTask("event-a", form(FULL_TASK));
+
+      expect(h.mockResolveScope).toHaveBeenCalledWith(expect.anything(), "event-a", "manage");
+      expect(h.state.writes[0]?.values).toMatchObject({ year: 2026, eventId: "event-a", assigneeId: "member-1" });
+    });
+
+    it("re-authorizes a delegated admin admitted by requireAdminContext as an organizer", async () => {
+      h.mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "admin-1", role: "member" });
+      h.mockResolveScope.mockResolvedValue({ kind: "event", event: { id: "event-a" }, year: 2026 });
+      h.mockActiveParticipants.mockResolvedValue(new Set(["member-1"]));
+
+      const result = await createTask("event-a", form(FULL_TASK));
+
+      expect(result.success).toBe(true);
+      expect(h.mockResolveScope).toHaveBeenCalledWith(
+        { orgId: "org-1", profileId: "admin-1", role: "admin" },
+        "event-a",
+        "manage",
+      );
+    });
+
+    it("denies a plain member at the gate, before resolving the scope or writing", async () => {
+      h.mockRequireAdminContext.mockRejectedValue(new Error("Forbidden"));
+
+      const result = await createTask("event-a", form(FULL_TASK));
 
       expect(result.success).toBe(false);
-      expect(result.error).toBe("No active camp year");
+      expect(h.mockResolveScope).not.toHaveBeenCalled();
+      expect(h.state.writes).toHaveLength(0);
+    });
+
+    it("refuses an event task assigned to someone outside the event", async () => {
+      h.mockResolveScope.mockResolvedValue({ kind: "event", event: { id: "event-a" }, year: 2026 });
+
+      const result = await createTask("event-a", form(FULL_TASK));
+
+      expect(h.mockActiveParticipants).toHaveBeenCalledWith("org-1", "event-a", ["member-1"]);
+      expect(result).toMatchObject({ success: false, error: "The assignee does not take part in this task's event" });
+      expect(h.state.writes).toHaveLength(0);
+    });
+
+    it("rejects create when the rendered scope is no longer valid", async () => {
+      h.mockResolveScope.mockRejectedValue(new Error("Event scope is no longer current"));
+
+      const result = await createTask(TOKEN, form(FULL_TASK));
+
+      expect(result).toMatchObject({ success: false, error: "Event scope is no longer current" });
       expect(h.state.writes).toHaveLength(0);
     });
 
@@ -210,19 +271,19 @@ describe("admin tasks actions", () => {
       ["a decimal", "3.5", "3.5"],
     ])("normalises estimated hours from %s", async (_label, input, expected) => {
       // The column is numeric; "about three" would otherwise reach it as NaN.
-      await createTask(form({ ...FULL_TASK, estimatedHours: input }));
+      await createTask(TOKEN, form({ ...FULL_TASK, estimatedHours: input }));
 
       expect(h.state.writes[0]?.values).toMatchObject({ estimatedDurationHours: expected });
     });
 
     it("stores an omitted estimate as null", async () => {
-      await createTask(form({ ...FULL_TASK, estimatedHours: null }));
+      await createTask(TOKEN, form({ ...FULL_TASK, estimatedHours: null }));
 
       expect(h.state.writes[0]?.values).toMatchObject({ estimatedDurationHours: null });
     });
 
     it.each(["description", "dueDate", "assigneeId"])("stores an empty %s as null", async (field) => {
-      await createTask(form({ ...FULL_TASK, [field]: "" }));
+      await createTask(TOKEN, form({ ...FULL_TASK, [field]: "" }));
 
       const values = h.state.writes[0]?.values as Record<string, unknown>;
       const column = field === "assigneeId" ? "assigneeId" : field;
@@ -278,6 +339,16 @@ describe("admin tasks actions", () => {
       expect(update?.values).toMatchObject({ assigneeId: "member-2" });
     });
 
+    it("refuses to assign an event task to someone outside its event", async () => {
+      h.taskEventId = "event-a";
+
+      const result = await updateTaskAssignee(form({ taskId: "task-1", assigneeId: "member-2" }));
+
+      expect(h.mockActiveParticipants).toHaveBeenCalledWith("org-1", "event-a", ["member-2"]);
+      expect(result.success).toBe(false);
+      expect(h.state.writes).toHaveLength(0);
+    });
+
     it("treats an empty assignee as unassigning rather than as a literal empty id", async () => {
       await updateTaskAssignee(form({ taskId: "task-1", assigneeId: "" }));
 
@@ -316,6 +387,15 @@ describe("admin tasks actions", () => {
         status: "open",
         estimatedDurationHours: "3.5",
       });
+    });
+
+    it("refuses an edit that assigns an event task to someone outside its event", async () => {
+      h.taskEventId = "event-a";
+
+      const result = await updateTask(form(FULL_TASK));
+
+      expect(result.success).toBe(false);
+      expect(h.state.writes).toHaveLength(0);
     });
 
     it("checks the contract before writing", async () => {

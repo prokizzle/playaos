@@ -5,7 +5,7 @@ import { Card } from "@playaos/ui-kit";
 import { Calendar, CalendarCheck, Users } from "lucide-react";
 
 import { deleteMeeting } from "./actions";
-import { loadAdminMeetings, summarizeMeetings } from "./load-meetings";
+import { loadAdminMeetings, type MeetingsScope, summarizeMeetings } from "./load-meetings";
 import { MeetingCard } from "./meeting-card";
 
 export function MeetingsDashboardFallback(): JSX.Element {
@@ -28,10 +28,16 @@ export function MeetingsDashboardFallback(): JSX.Element {
   );
 }
 
-export async function MeetingsDashboard({ orgId, year }: { orgId: string; year: number }): Promise<JSX.Element> {
+export async function MeetingsDashboard({
+  orgId,
+  scope,
+}: {
+  orgId: string;
+  scope: MeetingsScope;
+}): Promise<JSX.Element> {
   let meetingsList: Awaited<ReturnType<typeof loadAdminMeetings>>;
   try {
-    meetingsList = await loadAdminMeetings(orgId, year);
+    meetingsList = await loadAdminMeetings(orgId, scope);
   } catch (error) {
     logError(error, { action: "admin.meetings.dashboard" });
     return (

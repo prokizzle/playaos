@@ -1,16 +1,58 @@
 "use server";
 
 import { dbAdmin } from "@playa-os/db/client";
-import { memberCampYears, profiles } from "@playa-os/db/schema";
+import { eventParticipations, memberCampYears, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { cancelCalendarEvent, createCampEvent, listCalendars, listEvents } from "@playa-os/portal-data/google/calendar";
 import { getValidGoogleAccessToken } from "@playa-os/portal-data/google/tokens";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { invalidate } from "@playa-os/portal-infra/cache";
-import { ConflictError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { addDays } from "date-fns";
 import { and, eq, inArray, isNotNull, or } from "drizzle-orm";
+
+import { activeParticipationCondition } from "@/lib/active-event-participants";
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
+import { type RenderableEventScope, resolveRenderedEventScope } from "@/lib/request-event-scope";
+
+interface TravelRow {
+  userId: string;
+  arrivalDate: string | null;
+  departureDate: string | null;
+}
+
+/**
+ * Who a calendar sync covers (ADR-132): an event's active participants, or the annual year's
+ * attendees. Rows carry their travel dates; `withTravelOnly` keeps rows with either date set.
+ */
+async function loadSyncRows(orgId: string, scope: RenderableEventScope, withTravelOnly: boolean): Promise<TravelRow[]> {
+  if (scope.kind === "event") {
+    return dbAdmin
+      .select({
+        userId: eventParticipations.profileId,
+        arrivalDate: eventParticipations.arrivalDate,
+        departureDate: eventParticipations.departureDate,
+      })
+      .from(eventParticipations)
+      .where(
+        and(
+          eq(eventParticipations.orgId, orgId),
+          eq(eventParticipations.eventId, scope.event.id),
+          activeParticipationCondition(),
+          ...(withTravelOnly
+            ? [or(isNotNull(eventParticipations.arrivalDate), isNotNull(eventParticipations.departureDate))]
+            : []),
+        ),
+      );
+  }
+  return dbAdmin.query.memberCampYears.findMany({
+    columns: { userId: true, arrivalDate: true, departureDate: true },
+    where: and(
+      eq(memberCampYears.year, scope.year),
+      eq(memberCampYears.orgId, orgId),
+      ...(withTravelOnly ? [or(isNotNull(memberCampYears.arrivalDate), isNotNull(memberCampYears.departureDate))] : []),
+    ),
+  });
+}
 
 /**
  * Parse a date-only column value ("YYYY-MM-DD") as a local date.
@@ -101,21 +143,24 @@ export async function deleteEvent(calendarId: string, eventId: string) {
   );
 }
 
-export async function syncBirthdays(calendarId: string) {
+/**
+ * Push birthdays for the scope the page rendered (`scopeToken`, re-authorized here): an event's
+ * active participants, or the annual year's attendees. Birthdays land in that scope's year.
+ */
+export async function syncBirthdays(calendarId: string, scopeToken: string) {
   return withErrorHandling(
     async () => {
-      const { orgId, userId } = await requireAdminContext();
+      const { orgId, userId, profileId, role } = await requireAdminContext();
+      // requireAdminContext() above admitted the caller, delegates included: that is the gate result.
+      const scope = await resolveRenderedEventScope(
+        delegatedScopeActor({ orgId, profileId, role }, true),
+        scopeToken,
+        "manage",
+      );
       const accessToken = await getValidGoogleAccessToken(userId);
+      const year = scope.year;
 
-      // V3: derive year from camp's active year, not server clock.
-      const activeYear = await getActiveYear(orgId);
-      if (!activeYear) throw new ConflictError("No active camp year — set one in Bookkeeping first");
-      const year = activeYear.year;
-
-      const attendingYears = await dbAdmin.query.memberCampYears.findMany({
-        columns: { userId: true },
-        where: and(eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId)),
-      });
+      const attendingYears = await loadSyncRows(orgId, scope, false);
 
       if (attendingYears.length === 0) return { created: 0 };
 
@@ -153,27 +198,25 @@ export async function syncBirthdays(calendarId: string) {
   );
 }
 
-export async function syncTravelDates(calendarId: string) {
+/**
+ * Push arrivals and departures for the scope the page rendered (`scopeToken`, re-authorized here):
+ * an event's active participants with that event's travel dates, or the annual year's attendees.
+ */
+export async function syncTravelDates(calendarId: string, scopeToken: string) {
   return withErrorHandling(
     async () => {
-      const { orgId, userId } = await requireAdminContext();
+      const { orgId, userId, profileId, role } = await requireAdminContext();
+      // requireAdminContext() above admitted the caller, delegates included: that is the gate result.
+      const scope = await resolveRenderedEventScope(
+        delegatedScopeActor({ orgId, profileId, role }, true),
+        scopeToken,
+        "manage",
+      );
       const accessToken = await getValidGoogleAccessToken(userId);
-
-      // V3: derive year from camp's active year, not server clock.
-      const activeYear = await getActiveYear(orgId);
-      if (!activeYear) throw new ConflictError("No active camp year — set one in Bookkeeping first");
-      const year = activeYear.year;
 
       // Include rows where EITHER arrival OR departure is set so we don't
       // silently drop departure-only members.
-      const campYears = await dbAdmin.query.memberCampYears.findMany({
-        columns: { userId: true, arrivalDate: true, departureDate: true },
-        where: and(
-          eq(memberCampYears.year, year),
-          eq(memberCampYears.orgId, orgId),
-          or(isNotNull(memberCampYears.arrivalDate), isNotNull(memberCampYears.departureDate)),
-        ),
-      });
+      const campYears = await loadSyncRows(orgId, scope, true);
 
       if (campYears.length === 0) return { created: 0 };
 

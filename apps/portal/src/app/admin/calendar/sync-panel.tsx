@@ -9,9 +9,11 @@ import { syncBirthdays, syncTravelDates } from "./actions";
 
 interface SyncPanelProps {
   calendarId: string;
+  /** The event scope the page rendered; the sync actions re-authorize it (ADR-132). */
+  scopeToken: string;
 }
 
-export function SyncPanel({ calendarId }: SyncPanelProps) {
+export function SyncPanel({ calendarId, scopeToken }: SyncPanelProps) {
   const [isPending, startTransition] = useTransition();
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [activeSync, setActiveSync] = useState<string | null>(null);
@@ -21,7 +23,7 @@ export function SyncPanel({ calendarId }: SyncPanelProps) {
 
     setActiveSync("birthdays");
     startTransition(async () => {
-      const result = await syncBirthdays(calendarId);
+      const result = await syncBirthdays(calendarId, scopeToken);
       if (result.success) {
         setMessage({ type: "success", text: `Created ${result.data.created} birthday events.` });
       } else {
@@ -36,7 +38,7 @@ export function SyncPanel({ calendarId }: SyncPanelProps) {
 
     setActiveSync("travel");
     startTransition(async () => {
-      const result = await syncTravelDates(calendarId);
+      const result = await syncTravelDates(calendarId, scopeToken);
       if (result.success) {
         setMessage({ type: "success", text: `Created ${result.data.created} travel events.` });
       } else {

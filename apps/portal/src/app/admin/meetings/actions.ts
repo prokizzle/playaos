@@ -9,6 +9,9 @@ import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { z } from "zod";
 
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
+import { resolveRenderedEventScope } from "@/lib/request-event-scope";
+
 const TARGET_GROUP_VALUES = ["all_members", "admins", "virgin_burners"] as const;
 type TargetGroup = (typeof TARGET_GROUP_VALUES)[number];
 
@@ -20,10 +23,21 @@ const dateOptionsSchema = z.array(
   }),
 );
 
-export async function createMeeting(formData: FormData) {
+/**
+ * Create a meeting in the scope the page rendered (ADR-132). The page binds `scopeToken`; it is
+ * re-authorized here instead of rereading the event cookie, so the meeting lands in the event
+ * its form showed.
+ */
+export async function createMeeting(scopeToken: string, formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId, profileId } = await requireAdminContext();
+      const { orgId, profileId, role } = await requireAdminContext();
+      // requireAdminContext() above admitted the caller, delegates included: that is the gate result.
+      const scope = await resolveRenderedEventScope(
+        delegatedScopeActor({ orgId, profileId, role }, true),
+        scopeToken,
+        "manage",
+      );
 
       const dateOptionsJson = (formData.get("date_options") as string | null) ?? "[]";
       let parsedOptions: z.infer<typeof dateOptionsSchema>;
@@ -43,6 +57,7 @@ export async function createMeeting(formData: FormData) {
         db: dbAdmin,
         orgId,
         profileId,
+        scope: { year: scope.year, ...(scope.kind === "event" ? { eventId: scope.event.id } : {}) },
         data: {
           title: (formData.get("title") as string | null) ?? "",
           description: (formData.get("description") as string | null) ?? null,

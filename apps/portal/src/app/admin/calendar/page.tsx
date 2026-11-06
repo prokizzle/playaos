@@ -9,6 +9,10 @@ import { addDays } from "date-fns";
 import { Calendar, Settings } from "lucide-react";
 import type { Metadata } from "next";
 
+import { AdminScopeUnavailable } from "@/components/admin-scope-unavailable";
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
+import { eventScopeToken, getRequestEventScope } from "@/lib/request-event-scope";
+
 import { CalendarEventList } from "./calendar-event-list";
 import { CreateEventForm } from "./create-event-form";
 import { getCalendarEventKind } from "./event-kinds";
@@ -20,7 +24,7 @@ export const metadata: Metadata = {
 
 export default async function AdminCalendarPage() {
   // V2: admin entry-gate (was requireOrgContext).
-  const { orgId, userId } = await requireAdminContext();
+  const { orgId, userId, profileId, role } = await requireAdminContext();
 
   // Gate the camp-calendar UI on whether camp-calendar ACCESS resolves — not on the
   // viewing admin's personal Google scopes. With dual-auth (ADR-027) the camp calendar
@@ -70,6 +74,8 @@ export default async function AdminCalendarPage() {
     );
   }
 
+  // requireAdminContext() above admitted the caller, delegates included: that is the gate result.
+  const scope = await getRequestEventScope(delegatedScopeActor({ orgId, profileId, role }, true), "manage");
   const campCalendar = access.calendar;
   const calendarId = access.calendar.id;
   const accessToken = access.accessToken;
@@ -118,7 +124,12 @@ export default async function AdminCalendarPage() {
           <CreateEventForm calendarId={calendarId} />
         </Card>
         <Card title="Sync">
-          <SyncPanel calendarId={calendarId} />
+          {/* Sync pushes one scope's people (ADR-132): the selected event's, or the annual year's. */}
+          {scope.kind === "event" || scope.kind === "annual" ? (
+            <SyncPanel calendarId={calendarId} scopeToken={eventScopeToken(scope)} />
+          ) : (
+            <AdminScopeUnavailable scope={scope} action="/admin/calendar" feature="member sync" />
+          )}
         </Card>
       </div>
 
