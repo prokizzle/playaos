@@ -14,6 +14,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { ArrowLeft, Calendar, Mail, Phone, User, UserCheck, Video } from "lucide-react";
 
 import { ApplicationSocials } from "@/components/admin/application-socials";
+import { requireEventFeatureInScope } from "@/lib/event-features";
 
 import { getStatusColor, getStatusLabel } from "../../members/member-status";
 import { getActiveInterviewerCount, getActiveInterviewers, getAdminUsers } from "../actions";
@@ -121,6 +122,8 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
 
   const row = result[0];
   if (!row) notFound();
+  // The guard checks the application's own event, or the org's features for an annual application.
+  await requireEventFeatureInScope("ApplicationWorkflow", orgId, row.application.eventId ?? null);
 
   // biome-ignore lint/style/noNonNullAssertion: notFound() above guarantees row
   const { application, profile: profileRow, referredBy: referredByRow } = row!;

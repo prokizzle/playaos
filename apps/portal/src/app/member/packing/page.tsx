@@ -3,10 +3,13 @@ import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { getResolvedPackingList, toPortalPackingList } from "@playa-os/portal-data/queries/packing";
 import { Card } from "@playaos/ui-kit";
 
+import { requireEventFeature } from "@/lib/event-features";
+
 import { PackingList } from "./packing-list";
 
 export default async function MemberPackingPage() {
   const { supabaseUserId, orgId } = await requireOrgContext();
+  await requireEventFeature("Packing", "member");
 
   const year = await getActiveCampYear(orgId);
   const resolved = await getResolvedPackingList({ supabaseUserId, orgId, year });

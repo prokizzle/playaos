@@ -11,6 +11,8 @@ import { and, asc, eq, isNull } from "drizzle-orm";
 import { Sparkles } from "lucide-react";
 import { z } from "zod";
 
+import { requireEventFeature } from "@/lib/event-features";
+
 import { convertToInventoryItem } from "../shopping/actions";
 import { CATEGORIES, type Category, categoryLabels, requireCategory } from "./inventory.types";
 import { InventoryItemForm } from "./inventory-item-form";
@@ -128,6 +130,7 @@ export default async function AdminInventoryPage(props: {
 }) {
   const searchParams = await props.searchParams;
   const { orgId } = await requireAdminContext();
+  await requireEventFeature("InventoryManagement", "admin");
 
   const conditions = [eq(inventoryItems.orgId, orgId)];
 

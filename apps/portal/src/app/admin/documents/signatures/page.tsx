@@ -7,10 +7,13 @@ import { Button, Card } from "@playaos/ui-kit";
 import { and, desc, eq } from "drizzle-orm";
 import { ArrowLeft } from "lucide-react";
 
+import { requireEventFeature } from "@/lib/event-features";
+
 import { deleteSignature } from "../actions";
 import { SignaturesTable } from "./signatures-table";
 export default async function AdminSignaturesPage() {
   const { orgId } = await requireAdminContext();
+  await requireEventFeature("DocumentManagement", "admin");
 
   const signaturesData = await dbAdmin
     .select({

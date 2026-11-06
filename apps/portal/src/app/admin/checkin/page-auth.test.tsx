@@ -9,6 +9,8 @@ const { mockRequireAdminContext, mockGetPresenceList, mockGetActiveMembers, mock
   }),
 );
 
+// The capability guard has its own tests (lib/event-features.test.ts); keep it inert here.
+vi.mock("@/lib/event-features", () => ({ requireEventFeature: vi.fn() }));
 vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: mockRequireAdminContext }));
 
 vi.mock("./actions", () => ({

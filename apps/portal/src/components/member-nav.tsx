@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import type { EffectiveEventFeatures } from "@playa-os/portal-data/org/event-feature-routes";
 import {
   featureKeyForPath,
   isFeatureEnabled,
@@ -31,6 +32,8 @@ import {
   User,
   Users,
 } from "lucide-react";
+
+import { filterNavByEventFeatures } from "./event-feature-nav";
 
 /**
  * Marketplace is an external URL surfaced only when configured. Built into the
@@ -119,10 +122,13 @@ function visibleSections(
 
 export function MemberNav({
   access = {},
+  eventFeatures,
   inGroup = false,
   unreadNotifications = 0,
 }: {
   access?: MemberFeatureAccess;
+  /** Capabilities of the org and selected event; items for disabled ones are hidden. */
+  eventFeatures?: EffectiveEventFeatures;
   inGroup?: boolean;
   unreadNotifications?: number;
 }) {
@@ -130,7 +136,7 @@ export function MemberNav({
 
   return (
     <SidebarNav
-      sections={visibleSections(access, inGroup, unreadNotifications)}
+      sections={filterNavByEventFeatures(visibleSections(access, inGroup, unreadNotifications), eventFeatures)}
       currentPath={pathname}
       linkComponent={Link}
       onNavigate={closeMobileDrawer}

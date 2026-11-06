@@ -14,6 +14,8 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { AlertTriangle, Calendar, ChefHat, Sparkles, Utensils } from "lucide-react";
 import type { Metadata } from "next";
 
+import { requireEventFeature } from "@/lib/event-features";
+
 import { DailyAlerts } from "./daily-alerts";
 import { IngredientSummary } from "./ingredient-summary";
 import { MenuBuilder } from "./menu-builder";
@@ -25,6 +27,7 @@ export const metadata: Metadata = {
 
 export default async function KitchenPage() {
   const { orgId } = await requireAdminContext();
+  await requireEventFeature("KitchenManagement", "admin");
 
   // Get current year
   const currentYear = new Date().getFullYear();

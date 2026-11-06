@@ -6,6 +6,8 @@ import { and, eq } from "drizzle-orm";
 import { ShoppingCart, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
 
+import { requireEventFeature } from "@/lib/event-features";
+
 export const metadata: Metadata = {
   title: "Smart Shopping List | Admin",
   description: "AI-generated shopping list organized by vendor",
@@ -13,6 +15,7 @@ export const metadata: Metadata = {
 
 export default async function SmartShoppingListPage() {
   const { orgId } = await requireAdminContext();
+  await requireEventFeature("InventoryManagement", "admin");
   const year = new Date().getFullYear();
 
   // Get shopping list items (scoped to this org)

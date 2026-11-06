@@ -8,6 +8,7 @@ import { Button, Card } from "@playaos/ui-kit";
 
 import { EventRequiredNotice } from "@/components/event-required-notice";
 import { PageSkeleton } from "@/components/skeletons";
+import { requireEventFeatureInScope } from "@/lib/event-features";
 import { eventScopeToken, getRequestEventScope, type RequestEventScope } from "@/lib/request-event-scope";
 
 import { updateTicketStatus } from "./actions";
@@ -18,10 +19,16 @@ import { TICKET_STATUSES, ticketBadgeClass, ticketLabel, ticketStatusLabels } fr
 export default async function AdminTicketsPage(props: { searchParams: Promise<{ status?: string; search?: string }> }) {
   const searchParams = await props.searchParams;
   const { orgId, profileId, role } = await requireAdminContext();
+  const actor = { orgId, profileId, role };
+  // The guard checks the same scope the content reads: the selected event, the year's single
+  // event, or the annual path (org features). Unrenderable scopes keep the org-level check and
+  // render their own notice or 404.
+  const scope = await getRequestEventScope(actor, "manage");
+  await requireEventFeatureInScope("ShelterManagement", orgId, scope.kind === "event" ? scope.event.id : null);
 
   return (
     <Suspense fallback={<PageSkeleton />}>
-      <TicketsContent actor={{ orgId, profileId, role }} searchParams={searchParams} />
+      <TicketsContent actor={actor} searchParams={searchParams} scope={scope} />
     </Suspense>
   );
 }
@@ -63,12 +70,15 @@ function UnrenderableScope({ scope }: { scope: Exclude<RequestEventScope, { kind
 export async function TicketsContent({
   actor,
   searchParams,
+  scope: resolvedScope,
 }: {
   actor: EventAccessActor;
   searchParams: { status?: string; search?: string };
+  /** The scope the page already resolved for its guard; resolved here when absent. */
+  scope?: RequestEventScope;
 }) {
   // ADR-132: the selected event, the year's single event, or the annual path; never the clock.
-  const scope = await getRequestEventScope(actor, "manage");
+  const scope = resolvedScope ?? (await getRequestEventScope(actor, "manage"));
   if (scope.kind !== "event" && scope.kind !== "annual") return <UnrenderableScope scope={scope} />;
 
   const currentYear = scope.year;

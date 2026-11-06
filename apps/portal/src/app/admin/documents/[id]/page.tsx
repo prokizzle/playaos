@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { Button, Card } from "@playaos/ui-kit";
 import { ArrowLeft } from "lucide-react";
 
+import { requireEventFeature } from "@/lib/event-features";
+
 import { getDocumentById, updateDocument } from "../actions";
 
 interface PageProps {
@@ -10,6 +12,7 @@ interface PageProps {
 }
 
 export default async function DocumentDetailPage({ params }: PageProps) {
+  await requireEventFeature("DocumentManagement", "admin");
   const { id } = await params;
   const result = await getDocumentById(id);
 

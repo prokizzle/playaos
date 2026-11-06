@@ -15,6 +15,8 @@ import { Button, Card } from "@playaos/ui-kit";
 import { and, asc, count, desc, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
+import { requireEventFeature } from "@/lib/event-features";
+
 import {
   createTask,
   deleteTask,
@@ -33,6 +35,7 @@ export default async function AdminTasksPage(props: {
 }) {
   const searchParams = await props.searchParams;
   const { orgId, userId } = await requireAdminContext();
+  await requireEventFeature("TasksManagement", "admin");
 
   const activeYear = await getActiveYear(orgId);
   if (!activeYear) {

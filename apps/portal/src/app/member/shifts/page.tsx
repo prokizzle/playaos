@@ -10,6 +10,7 @@ import { and, asc, count, eq, gte, inArray, isNull, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { Users } from "lucide-react";
 
+import { requireEventFeature } from "@/lib/event-features";
 import { getRequestEventContext } from "@/lib/request-event-context";
 
 import { cancelShiftSignup, signUpForShift } from "./actions";
@@ -215,6 +216,7 @@ async function fetchAvailableShifts(
 
 export default async function MemberShiftsPage() {
   const { orgId, profileId, role } = await requireOrgContext();
+  await requireEventFeature("ShiftScheduling", "member");
   const selectedEvent = await getRequestEventContext({ orgId, profileId, role }, "read_member_event", {
     allowEvent: (event) => event.status === "published",
   });

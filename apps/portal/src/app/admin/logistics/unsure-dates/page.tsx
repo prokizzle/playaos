@@ -3,9 +3,12 @@ import Link from "next/link";
 import { Button, Card } from "@playaos/ui-kit";
 import { ArrowLeft, CalendarX } from "lucide-react";
 
+import { requireEventFeature } from "@/lib/event-features";
+
 import { getUnsureDateMembers } from "./actions";
 import { UnsureDatesList } from "./unsure-dates-list";
 export default async function UnsureDatesPage() {
+  await requireEventFeature("ShelterManagement", "admin");
   const result = await getUnsureDateMembers();
 
   return (
