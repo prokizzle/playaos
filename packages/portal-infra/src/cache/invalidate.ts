@@ -40,6 +40,15 @@ export const invalidate = {
     revalidatePath("/member", "layout");
   },
 
+  // Creating, editing, publishing or archiving an event changes the request event context, which
+  // the admin layout resolves for every admin page (including the /admin/events workspace), and the
+  // member event picker in the member layout: a published event becomes selectable, an archived
+  // one changes state.
+  events: () => {
+    revalidatePath("/admin", "layout");
+    revalidatePath("/member", "layout");
+  },
+
   // Admin paths
   adminAccounts: () => revalidatePath("/admin/accounts"),
   adminProfiles: () => {
