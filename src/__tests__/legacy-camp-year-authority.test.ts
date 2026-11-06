@@ -667,12 +667,13 @@ describe("legacy camp-year authority detection", () => {
 });
 
 describe("ADR-132 legacy camp-year authority ratchet", () => {
+  // The full-workspace walk is slow on CI runners (over 10s there, 3-4s locally).
   it("scans every scan root and skips apps/wafflecamp", () => {
     const paths = scanWorkspace().map((file) => file.path);
     const emptyRoots = SCAN_ROOTS.filter((root) => !paths.some((path) => path.startsWith(`${root}/`)));
     expect(emptyRoots).toEqual([]);
     expect(paths.some((path) => path.startsWith("apps/wafflecamp/"))).toBe(false);
-  });
+  }, 60_000);
 
   it("every legacy module still exists, so a rename cannot silently empty a ratchet", () => {
     const exists = (file: string): boolean => [".ts", ".tsx"].some((ext) => existsSync(join(ROOT, `${file}${ext}`)));
