@@ -1,25 +1,49 @@
-import { getDuesStatus } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import {
   documentSignatures,
   documents,
   importantDates,
   memberCampYears,
-  memberDuesStatus,
   organizations,
   profiles,
   shelterAssignments,
   shelters,
 } from "@playa-os/db/schema";
+import { eventMemberDuesStatus, memberDuesStatus } from "@playa-os/db/schema/views";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { orgOrigin } from "@playa-os/shared";
 import { and, asc, eq, gte, isNotNull } from "drizzle-orm";
 
+import { getMemberDuesBalance, resolveDuesScope } from "../payments/dues-scope";
+import type { PaymentReadScope } from "../payments/read-scope";
 import { getActiveYear } from "../queries/active-year";
 import { getMobileShifts } from "../shifts/member-mobile";
 
 export class MissingMobileCampYearError extends Error {}
 const amount = (value: string | null) => (value !== null && Number.isFinite(Number(value)) ? Number(value) : null);
+
+/**
+ * Base-dues flag from the same ledger as the balance, so an event year never reads the annual view.
+ * The event view has rows only for participants. A member outside the event owes it nothing, so
+ * the missing row reads as unpaid, not as a failed payment section.
+ */
+async function readBaseDuesPaid(orgId: string, profileId: string, scope: PaymentReadScope) {
+  if (scope.eventId) {
+    const v = eventMemberDuesStatus;
+    const rows = await dbAdmin
+      .select({ hasPaidBaseDues: v.hasPaidBaseDues })
+      .from(v)
+      .where(and(eq(v.orgId, orgId), eq(v.eventId, scope.eventId), eq(v.userId, profileId)))
+      .limit(1);
+    return rows.length > 0 ? rows : [{ hasPaidBaseDues: false }];
+  }
+  const v = memberDuesStatus;
+  return dbAdmin
+    .select({ hasPaidBaseDues: v.hasPaidBaseDues })
+    .from(v)
+    .where(and(eq(v.orgId, orgId), eq(v.userId, profileId), eq(v.year, scope.year)))
+    .limit(1);
+}
 
 export async function getMobileMemberDashboard(orgId: string, profileId: string, dateFrom: string) {
   const active = await getActiveYear(orgId);
@@ -46,6 +70,10 @@ export async function getMobileMemberDashboard(orgId: string, profileId: string,
         columns: { slug: true },
       })
     : undefined;
+  // The active year resolves to its ledger (playa-0i3qp.29): one event reads that event's
+  // balance and base-dues flag, no event reads the annual ones. Several events reject only the
+  // payment section.
+  const scope = resolveDuesScope(orgId, year);
   const [annual, payment, dues, shelter, shifts, docs, dates] = await Promise.allSettled([
     dbAdmin.query.memberCampYears.findFirst({
       where: and(
@@ -55,14 +83,8 @@ export async function getMobileMemberDashboard(orgId: string, profileId: string,
       ),
       columns: { attendanceResponse: true },
     }),
-    getDuesStatus(orgId, { userId: profileId, year, limit: 1 }),
-    dbAdmin
-      .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
-      .from(memberDuesStatus)
-      .where(
-        and(eq(memberDuesStatus.orgId, orgId), eq(memberDuesStatus.userId, profileId), eq(memberDuesStatus.year, year)),
-      )
-      .limit(1),
+    scope.then((resolved) => getMemberDuesBalance(orgId, profileId, resolved)),
+    scope.then((resolved) => readBaseDuesPaid(orgId, profileId, resolved)),
     dbAdmin
       .select({ id: shelters.id, name: shelters.name, type: shelters.shelterType })
       .from(shelterAssignments)
@@ -124,7 +146,7 @@ export async function getMobileMemberDashboard(orgId: string, profileId: string,
       logError(result.reason, { action: `mobile-dashboard/${section}`, userId: profileId, extra: { orgId } });
     }
   }
-  const balance = payment.status === "fulfilled" ? payment.value[0] : undefined;
+  const balance = payment.status === "fulfilled" ? payment.value : undefined;
   const base = dues.status === "fulfilled" ? dues.value[0] : undefined;
   if (!base || base.hasPaidBaseDues === null) failedSections.add("payment");
   const remaining = balance ? amount(balance.balance) : null;

@@ -59,6 +59,11 @@ const h = vi.hoisted(() => {
     refundableOptions: [] as unknown[],
     /** FIFO queue for `tx.execute` — drizzle-orm/postgres-js returns rows as a plain array. */
     executeResults: [] as unknown[][],
+    /** The ledger the active year resolves to (playa-0i3qp.29); annual unless a test sets eventId. */
+    scope: { eventId: undefined as string | undefined },
+    /** Post-refund status on the annual ledger and on the event ledger. */
+    paymentStatus: "unpaid",
+    eventPaymentStatus: "unpaid",
     preflightCalls: [] as ChainCall[],
   };
 
@@ -122,6 +127,14 @@ const h = vi.hoisted(() => {
     mockLogInfo: vi.fn(),
     mockInvalidatePayments: vi.fn(),
     mockInvalidateProfiles: vi.fn(),
+    mockResolveDuesScope: vi.fn(async (_orgId: string, year: number) =>
+      state.scope.eventId ? { year, eventId: state.scope.eventId } : { year },
+    ),
+    // Answers per ledger, so a test can make the annual ledger read unpaid while the event is paid.
+    mockIsDuesPaid: vi.fn(
+      async (_tx: unknown, _orgId: string, _userId: string, scope: { eventId?: string }) =>
+        (scope.eventId ? state.eventPaymentStatus : state.paymentStatus) === "paid",
+    ),
   };
 });
 
@@ -139,6 +152,12 @@ vi.mock("@playa-os/portal-auth/context", () => ({
 
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({
   getActiveYear: h.mockGetActiveYear,
+}));
+
+vi.mock("@playa-os/portal-data/payments/dues-scope", () => ({
+  resolveDuesScope: h.mockResolveDuesScope,
+  isDuesPaid: h.mockIsDuesPaid,
+  getMemberDuesBalance: vi.fn(),
 }));
 
 vi.mock("@playa-os/portal-data/analytics", () => ({
@@ -244,9 +263,10 @@ function givebutterTransaction(lines: Array<{ refunded?: boolean; refunded_at?: 
   };
 }
 
-/** The two `tx.execute` calls in order: the FOR UPDATE lock, then get_payment_status. */
-function queueExecuteResults(paymentStatus: string) {
-  h.state.executeResults = [[], [{ get_payment_status: paymentStatus }]];
+/** Post-refund status on the annual ledger; the `tx.execute` queue only serves the FOR UPDATE lock. */
+function setPaymentStatus(paymentStatus: string) {
+  h.state.paymentStatus = paymentStatus;
+  h.state.executeResults = [[]];
 }
 
 function insertedPaymentValues() {
@@ -279,7 +299,9 @@ describe("recordRefund", () => {
     h.state.preflightCalls = [];
     h.state.preflightRows = [{ givebutterTransactionId: null }];
     h.state.refundableOptions = [refundableOption()];
-    queueExecuteResults("unpaid");
+    h.state.scope = { eventId: undefined };
+    h.state.eventPaymentStatus = "unpaid";
+    setPaymentStatus("unpaid");
   });
 
   afterEach(() => {
@@ -549,8 +571,24 @@ describe("recordRefund", () => {
         price: "-25",
         total: "-25",
         year: 2026,
+        eventId: null,
         orgId: "org-1",
       });
+      expect(h.mockResolveDuesScope).toHaveBeenCalledWith("org-1", 2026);
+    });
+
+    // playa-0i3qp.29: an event year's dues live on the event ledger, so the refund line must join it.
+    it("writes the refund line to the event ledger when the active year resolves to one event", async () => {
+      h.state.scope = { eventId: "event-1" };
+
+      const result = await recordRefund(refundFormData({ amount: "25" }));
+
+      expect(result.success).toBe(true);
+      expect(insertedDuesValues()).toMatchObject({ eventId: "event-1", year: null, price: "-25" });
+      // The pre-flight join is keyed on the event, not the year.
+      const join = preflightCall("innerJoin");
+      expect(boundValues(join?.args[1])).toEqual(expect.arrayContaining(["member-1", "event-1", "org-1"]));
+      expect(boundValues(join?.args[1])).not.toContain(2026);
     });
 
     it("uses the bare reason as the dues description when no notes are supplied", async () => {
@@ -583,12 +621,40 @@ describe("recordRefund", () => {
     });
 
     it("leaves the member active when the refund still leaves them paid", async () => {
-      queueExecuteResults("paid");
+      setPaymentStatus("paid");
 
       const result = await recordRefund(refundFormData());
 
       expect(result.success).toBe(true);
       expect(h.mockUpdate).not.toHaveBeenCalled();
+    });
+
+    // playa-0i3qp.29: the annual ledger excludes event rows, so reading it after an event refund
+    // would see owed 0 / paid 0 and demote a member whose event balance is still paid.
+    it("does not demote an event-year member whose event balance is still paid", async () => {
+      h.state.scope = { eventId: "event-1" };
+      h.state.eventPaymentStatus = "paid";
+      setPaymentStatus("unpaid");
+
+      const result = await recordRefund(refundFormData());
+
+      expect(result.success).toBe(true);
+      expect(h.mockIsDuesPaid).toHaveBeenCalledWith(expect.anything(), "org-1", "member-1", {
+        year: 2026,
+        eventId: "event-1",
+      });
+      expect(h.mockUpdate).not.toHaveBeenCalled();
+    });
+
+    it("demotes an event-year member once the refund leaves the event balance unpaid", async () => {
+      h.state.scope = { eventId: "event-1" };
+      h.state.eventPaymentStatus = "partial";
+      setPaymentStatus("paid");
+
+      const result = await recordRefund(refundFormData());
+
+      expect(result.success).toBe(true);
+      expect(h.mockUpdateSet).toHaveBeenCalledWith({ status: "approved" });
     });
 
     it("leaves the member active when the admin opts out via revert_status", async () => {

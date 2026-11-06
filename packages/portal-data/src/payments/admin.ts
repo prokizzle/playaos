@@ -18,7 +18,7 @@ import {
 import { profileHasExplicitAdminRole } from "@playa-os/portal-auth/roles";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
 import { orgOrigin } from "@playa-os/shared";
-import { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
 
 import { sendEmail } from "../email/client";
 import { PaymentReminderEmail } from "../email/templates/payment-reminder";
@@ -28,6 +28,7 @@ import { requireVerifiedGivebutterRefund } from "../givebutter/verify-refund";
 import { notifyAdminsOfMemberChange } from "../notifications/logistics";
 import { sendPush } from "../notifications/push";
 import { getActiveCampYear } from "../queries/active-year";
+import { getMemberDuesBalance, isDuesPaid, resolveDuesScope } from "./dues-scope";
 import type { PaymentReadScope } from "./read-scope";
 export type AdminPaymentOperation =
   | {
@@ -284,6 +285,10 @@ export async function applyAdminPaymentOperation(
     )
       throw new ValidationError("Camp year not found");
     const recipientId = input.paidForUserId || input.payerId;
+    // The year's ledger: its event when it has one, else the annual ledger. The annual functions
+    // exclude event rows, so an annual line and status check in an event year would read nothing
+    // owed and promote the member while the event balance is unpaid (playa-0i3qp.29).
+    const scope = await resolveDuesScope(orgId, year);
     const paymentId = await dbAdmin.transaction(async (tx) => {
       const ids = [...new Set([input.payerId, recipientId])];
       const members = await tx
@@ -293,6 +298,10 @@ export async function applyAdminPaymentOperation(
         .orderBy(profiles.id)
         .for("update");
       if (members.length !== ids.length) throw new NotFoundError("Member");
+      // event_user_payment_status lists participants only, so a line for anyone else is money no
+      // balance shows.
+      if (scope.eventId && !(await getMemberDuesBalance(orgId, recipientId, scope, tx)))
+        throw new ValidationError("This member is not a participant of the event");
       const [payment] = await tx
         .insert(payments)
         .values({
@@ -319,12 +328,13 @@ export async function applyAdminPaymentOperation(
         quantity: 1,
         category: "base_dues",
         duesType: "base_dues",
-        year,
+        eventId: scope.eventId ?? null,
+        year: scope.eventId ? null : year,
       });
-      const result = await tx.execute<{ get_payment_status: string }>(
-        sql`SELECT get_payment_status(${recipientId}::uuid,${year}::int) AS get_payment_status`,
-      );
-      if (members.find((m) => m.id === recipientId)?.status === "approved" && result[0]?.get_payment_status === "paid")
+      if (
+        members.find((m) => m.id === recipientId)?.status === "approved" &&
+        (await isDuesPaid(tx, orgId, recipientId, scope))
+      )
         await tx
           .update(profiles)
           .set({ status: "active", role: "member" })

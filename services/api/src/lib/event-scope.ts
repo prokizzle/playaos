@@ -100,7 +100,11 @@ export async function resolveRequestEventScope(
   orgId: string,
   params: { year?: number; eventId?: string },
 ): Promise<RequestEventScope> {
-  const resolution = await resolveEventScope({ orgId, year: params.year, eventId: params.eventId });
+  return scopeFromResolution(await resolveEventScope({ orgId, year: params.year, eventId: params.eventId }));
+}
+
+/** Map one `resolveEventScope` outcome to a request scope, or throw its API error. */
+function scopeFromResolution(resolution: Awaited<ReturnType<typeof resolveEventScope>>): RequestEventScope {
   switch (resolution.status) {
     case "event": {
       const { id, name, slug, startDate } = resolution.event;
@@ -174,7 +178,11 @@ export async function resolveYearedEventScope(
   params: { year?: number; eventId?: string },
 ): Promise<YearedEventScope> {
   const year = params.year ?? (params.eventId ? undefined : await requireConfiguredCampYear(orgId));
-  const scope = await resolveRequestEventScope(orgId, { year, eventId: params.eventId });
+  return withScopeYear(await resolveRequestEventScope(orgId, { year, eventId: params.eventId }), year);
+}
+
+/** Label a resolved scope with its year: the requested one, else the event's start year (400 when undated). */
+function withScopeYear(scope: RequestEventScope, year: number | undefined): YearedEventScope {
   if (scope.kind === "annual") return scope;
   const eventYear = year ?? (scope.event.startDate ? Number(scope.event.startDate.slice(0, 4)) : undefined);
   if (eventYear === undefined) {
@@ -183,6 +191,45 @@ export async function resolveYearedEventScope(
     });
   }
   return { kind: "event", event: scope.event, year: eventYear };
+}
+
+/** Event statuses a member embed may read: published, and archived read-only (ADR-128). */
+const EMBED_READABLE_EVENT_STATUSES: ReadonlySet<string> = new Set(["published", "archived"]);
+
+/**
+ * `resolveYearedEventScope` for a member-facing embed route (ADR-132: "Public embed responses list
+ * only published events"; ADR-128: drafts are admin-only). A draft is answered like a foreign
+ * event: one draft matched by `eventId` or by year is 404, and a 409 EVENT_REQUIRED lists only
+ * published candidates. When no candidate is published the year is 404, and when hiding leaves
+ * one the request is still 409 (never pick an event for the caller) without claiming several. A
+ * year that disagrees with `eventId` is also 404, since a 400 would confirm a hidden event.
+ *
+ * One lookup: the visibility check and the returned scope or error come from the same resolution,
+ * so an event created or unpublished concurrently cannot slip past the filter.
+ */
+export async function resolveEmbedYearedEventScope(
+  orgId: string,
+  params: { year?: number; eventId?: string },
+): Promise<YearedEventScope> {
+  const year = params.year ?? (params.eventId ? undefined : await requireConfiguredCampYear(orgId));
+  const resolution = await resolveEventScope({ orgId, year, eventId: params.eventId });
+  const notFound = () => new NotFoundError("Event", params.eventId);
+  if (resolution.status === "event" && !EMBED_READABLE_EVENT_STATUSES.has(resolution.event.status)) throw notFound();
+  if (resolution.status === "year_mismatch") throw notFound();
+  if (resolution.status === "event_required") {
+    const published = resolution.candidates.filter((candidate) => candidate.status === "published");
+    if (published.length === 0) throw notFound();
+    const message =
+      published.length === resolution.candidates.length
+        ? undefined
+        : `Year ${resolution.year} needs an eventId; specify one of the listed events`;
+    throw new EventRequiredError(
+      resolution.year,
+      published.map(({ id, name, slug, startDate, endDate }) => ({ id, name, slug, startDate, endDate })),
+      message,
+    );
+  }
+  return withScopeYear(scopeFromResolution(resolution), year);
 }
 
 /**

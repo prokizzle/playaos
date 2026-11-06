@@ -34,7 +34,7 @@ import { z } from "zod";
 import { withScope } from "../auth.js";
 import { safeHandler } from "../tool-helpers.js";
 import { READS } from "./annotations.js";
-import { readAnnualDuesStatus } from "./annual-dues-status.js";
+import { readActiveDuesStatus, readAnnualDuesStatus, resolveActiveDuesScope } from "./annual-dues-status.js";
 import {
   describeScope,
   eventScopeInput,
@@ -124,7 +124,11 @@ export function registerReadTools(server: McpServer): void {
           const year = scope?.year;
           const [duesPayments, status] = await Promise.all([
             listDuesPayments(ctx.orgId, { userId: input.userId, year, annualOnly: scope?.kind === "annual" }),
-            readAnnualDuesStatus(ctx.orgId, { userId: input.userId, year }),
+            year === undefined
+              ? resolveActiveDuesScope(ctx.orgId).then((active) =>
+                  readActiveDuesStatus(ctx.orgId, active, input.userId),
+                )
+              : readAnnualDuesStatus(ctx.orgId, { userId: input.userId, year }),
           ]);
           return scope ? { scope: describeScope(scope), duesPayments, status } : { duesPayments, status };
         }),

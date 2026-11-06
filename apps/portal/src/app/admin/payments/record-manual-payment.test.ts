@@ -12,13 +12,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  *    is promoted to active/member inside the same transaction. If that check misfires, a
  *    member is either stranded in approved after paying in full, or activated without it.
  *
- * The activation branch depends on `get_payment_status`, read through `tx.execute`. That
- * return shape is the documented trap in CLAUDE.md: drizzle-orm/postgres-js resolves to a
- * plain array indexed as `result[0]?.col`, not `{ rows: [...] }`. Three files historically
- * mocked it as `{ rows }`, which makes `result[0]` undefined — the activation branch then
- * silently never runs and every test still passes. The mock here returns a plain array for
- * that reason; re-introducing the `{ rows }` shape fails the two activation tests below,
- * which is what keeps it honest (verified, rather than assumed).
+ * The activation branch asks `isDuesPaid` about the active year's ledger (playa-0i3qp.29):
+ * the event's balance when the year has one event, else the annual ledger. The mock below
+ * answers per ledger, so a test can make the two disagree. That is the production hazard: the
+ * annual ledger excludes event rows, so for an event year it sees owed = 0 and calls any
+ * payment "paid". Its SQL is covered by the dues-scope integration test.
  *
  * `actions.test.ts` in this directory covers the finance gate via a db Proxy that throws on
  * any non-`query` access, so these tests need their own file rather than an extension of it.
@@ -35,6 +33,10 @@ const h = vi.hoisted(() => {
   const state = {
     profile: null as unknown,
     paymentStatus: "unpaid",
+    /** Status on the event ledger, and whether the recipient participates in the event. */
+    eventPaymentStatus: "unpaid",
+    isEventParticipant: true,
+    scope: { year: 2026 } as { year: number; eventId?: string },
     /** Rows handed to `tx.insert(...).values(...)`, tagged with the table. */
     inserted: [] as { table: string; values: unknown }[],
     updates: [] as { values: unknown; condition: unknown }[],
@@ -75,6 +77,7 @@ vi.mock("drizzle-orm", () => ({
   eq: (left: unknown, right: unknown): Condition => ({ type: "eq", left, right }),
   asc: (left: unknown): Condition => ({ type: "asc", left }),
   gte: (left: unknown, right: unknown): Condition => ({ type: "gte", left, right }),
+  isNull: (left: unknown): Condition => ({ type: "isNull", left }),
   sql: (strings: TemplateStringsArray, ...values: unknown[]) => ({ type: "sql", strings, values }),
 }));
 
@@ -119,6 +122,13 @@ vi.mock("@playa-os/db/client", () => ({
 vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: h.mockRequireAdminContext }));
 vi.mock("@playa-os/portal-auth/roles", () => ({ profileHasAdminRole: h.mockProfileHasAdminRole }));
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: h.mockGetActiveYear }));
+vi.mock("@playa-os/portal-data/payments/dues-scope", () => ({
+  resolveDuesScope: async (_orgId: string, year: number) => ({ ...h.state.scope, year }),
+  isDuesPaid: async (_tx: unknown, _orgId: string, _userId: string, scope: { eventId?: string }) =>
+    (scope.eventId ? h.state.eventPaymentStatus : h.state.paymentStatus) === "paid",
+  getMemberDuesBalance: async () =>
+    h.state.isEventParticipant ? { paymentStatus: h.state.eventPaymentStatus } : undefined,
+}));
 
 vi.mock("@playa-os/portal-data/analytics", () => ({
   EVENTS: { MANUAL_PAYMENT_RECORDED: "manual_payment_recorded" },
@@ -177,6 +187,9 @@ describe("recordManualPayment", () => {
     h.state.updates.length = 0;
     h.state.profile = { status: "approved" };
     h.state.paymentStatus = "unpaid";
+    h.state.eventPaymentStatus = "unpaid";
+    h.state.isEventParticipant = true;
+    h.state.scope = { year: 2026 };
     h.state.paymentRows = [{ id: "payment-1" }];
     h.mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "admin-1", role: "admin" });
     h.mockFindFirstProfile.mockResolvedValue({ role: "admin", adminRoles: ["finance"], isDeveloper: false });
@@ -259,7 +272,28 @@ describe("recordManualPayment", () => {
 
       await recordManualPayment(form(VALID));
 
-      expect(rowFor("duesPayments")).toMatchObject({ year: 2019, orgId: "org-1" });
+      expect(rowFor("duesPayments")).toMatchObject({ year: 2019, eventId: null, orgId: "org-1" });
+    });
+
+    it("files an event-year payment on the event, with no year", async () => {
+      // The annual ledger excludes event rows, so an annual line in an event year would leave
+      // the member's event balance unpaid (playa-0i3qp.29).
+      h.state.scope = { year: 2026, eventId: "event-1" };
+
+      const result = await recordManualPayment(form(VALID));
+
+      expect(result.success).toBe(true);
+      expect(rowFor("duesPayments")).toMatchObject({ eventId: "event-1", year: null, orgId: "org-1" });
+    });
+
+    it("refuses an event-year payment for someone who is not in the event", async () => {
+      h.state.scope = { year: 2026, eventId: "event-1" };
+      h.state.isEventParticipant = false;
+
+      const result = await recordManualPayment(form(VALID));
+
+      expect(result.success).toBe(false);
+      expect(h.state.inserted).toHaveLength(0);
     });
 
     it("credits a self-payment to the payer with no third-party attribution", async () => {
@@ -340,6 +374,28 @@ describe("recordManualPayment", () => {
       await recordManualPayment(form(VALID));
 
       expect(h.state.updates).toHaveLength(0);
+    });
+
+    it("does not promote an event-year member on the annual ledger's owed = 0", async () => {
+      // The annual ledger sees no event fee assignment, so owed = 0 and any payment reads paid.
+      // The event still has a balance; promotion must follow the event.
+      h.state.scope = { year: 2026, eventId: "event-1" };
+      h.state.paymentStatus = "paid";
+      h.state.eventPaymentStatus = "partial";
+
+      const result = await recordManualPayment(form(VALID));
+
+      expect(result.success).toBe(true);
+      expect(h.state.updates).toHaveLength(0);
+    });
+
+    it("promotes an event-year member once the event balance is paid", async () => {
+      h.state.scope = { year: 2026, eventId: "event-1" };
+      h.state.eventPaymentStatus = "paid";
+
+      await recordManualPayment(form(VALID));
+
+      expect(h.state.updates[0]?.values).toMatchObject({ status: "active", role: "member" });
     });
 
     it.each([
