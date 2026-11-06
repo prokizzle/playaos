@@ -1,7 +1,20 @@
+import type { ReactNode } from "react";
+
 import { dbAdmin } from "@playa-os/db/client";
 import { addOns, memberAddOns } from "@playa-os/db/schema";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
-import { and, asc, eq } from "drizzle-orm";
+import { requireOrgContext } from "@playa-os/portal-auth/context";
+import { hasAdminRole } from "@playa-os/portal-auth/roles";
+import { definitionScope, effectiveDefinitionsByName } from "@playa-os/portal-data/dues/definition-scope";
+import { and, asc, eq, isNull } from "drizzle-orm";
+
+import { EventRequiredNotice } from "@/components/event-required-notice";
+import { financeScopeActor } from "@/lib/finance-event-scope";
+import {
+  eventScopeToken,
+  getRequestEventScope,
+  type RenderableEventScope,
+  type RequestEventScope,
+} from "@/lib/request-event-scope";
 
 import { MemberAddOnAttestationButton } from "./member-add-on-attestation-button";
 import { setMemberAddOnAttestation } from "./member-add-ons-actions";
@@ -26,26 +39,64 @@ interface MemberAddOnsPanelProps {
   orgId: string;
 }
 
-export async function MemberAddOnsPanel({ memberId, orgId }: MemberAddOnsPanelProps) {
-  // Year is derived from the org's active camp year so we don't drift off the
-  // server clock (admins frequently set up next year's add-ons before that
-  // calendar year arrives, and pre-season setup must show the planning-year
-  // add-ons). Fall back to the current server year only when no active year
-  // is configured.
-  const activeYear = await getActiveYear(orgId);
-  const year = activeYear?.year ?? new Date().getFullYear();
+function PanelNotice({ children }: { children: ReactNode }) {
+  return (
+    <div className="card mb-8 bg-base-100 shadow">
+      <div className="card-body">
+        <h2 className="card-title">Add-ons</h2>
+        {children}
+      </div>
+    </div>
+  );
+}
 
-  const [orgAddOns, memberRows] = await Promise.all([
+/** A scope the panel cannot attest against: choose an event, set a year, or the event is gone. */
+function UnrenderableScope({
+  memberId,
+  scope,
+}: {
+  memberId: string;
+  scope: Exclude<RequestEventScope, { kind: "event" | "annual" }>;
+}) {
+  if (scope.kind === "event_required") {
+    return (
+      <PanelNotice>
+        <EventRequiredNotice year={scope.year} candidates={scope.candidates} action={`/admin/members/${memberId}`} />
+      </PanelNotice>
+    );
+  }
+  const message =
+    scope.kind === "event_not_found"
+      ? "The selected event is not available, so add-ons cannot be shown."
+      : scope.reason === "undated_event"
+        ? "This event has no dates or camp year — set its dates to manage add-ons."
+        : "No active camp year — set one in Bookkeeping to manage add-ons.";
+  return (
+    <PanelNotice>
+      <p className="text-base-content/60 text-sm">{message}</p>
+    </PanelNotice>
+  );
+}
+
+/**
+ * The add-ons the rendered scope offers and this member's selections for it (ADR-129).
+ * Event path: the event's own add-ons plus reusable ones (event-owned wins by name), and the
+ * member's selections for that event. Annual path: that year's add-ons and selections.
+ */
+async function loadScopedAddOns(orgId: string, memberId: string, scope: RenderableEventScope) {
+  const eventId = scope.kind === "event" ? scope.event.id : null;
+  const [definitions, memberRows] = await Promise.all([
     dbAdmin
       .select({
         id: addOns.id,
         name: addOns.name,
+        eventId: addOns.eventId,
         displayName: addOns.displayName,
         isActive: addOns.isActive,
         countsForTierEligibility: addOns.countsForTierEligibility,
       })
       .from(addOns)
-      .where(and(eq(addOns.orgId, orgId), eq(addOns.year, year)))
+      .where(and(eq(addOns.orgId, orgId), definitionScope(addOns, { eventId, year: scope.year })))
       .orderBy(asc(addOns.displayName)),
     dbAdmin
       .select({
@@ -53,8 +104,32 @@ export async function MemberAddOnsPanel({ memberId, orgId }: MemberAddOnsPanelPr
         status: memberAddOns.status,
       })
       .from(memberAddOns)
-      .where(and(eq(memberAddOns.orgId, orgId), eq(memberAddOns.memberId, memberId), eq(memberAddOns.year, year))),
+      .where(
+        and(
+          eq(memberAddOns.orgId, orgId),
+          eq(memberAddOns.memberId, memberId),
+          eventId
+            ? eq(memberAddOns.eventId, eventId)
+            : and(eq(memberAddOns.year, scope.year), isNull(memberAddOns.eventId)),
+        ),
+      ),
   ]);
+  return { orgAddOns: eventId ? effectiveDefinitionsByName(definitions) : definitions, memberRows };
+}
+
+export async function MemberAddOnsPanel({ memberId, orgId }: MemberAddOnsPanelProps) {
+  // ADR-132: the selected event, the year's single event, or the annual path — never the clock.
+  const { profileId, role } = await requireOrgContext();
+  // Finance delegates attest add-ons (the action re-checks the role); others keep their own role.
+  const hasFinance = await hasAdminRole("finance");
+  const scope = await getRequestEventScope(financeScopeActor({ orgId, profileId, role }, hasFinance), "manage");
+  if (scope.kind !== "event" && scope.kind !== "annual") {
+    return <UnrenderableScope memberId={memberId} scope={scope} />;
+  }
+
+  const { orgAddOns, memberRows } = await loadScopedAddOns(orgId, memberId, scope);
+  // The rendered scope travels with every attestation so the action writes exactly this scope.
+  const attest = setMemberAddOnAttestation.bind(null, eventScopeToken(scope));
 
   const statusByAddOn = new Map<string, AddOnStatus>(memberRows.map((row) => [row.addOnId, row.status as AddOnStatus]));
 
@@ -64,8 +139,8 @@ export async function MemberAddOnsPanel({ memberId, orgId }: MemberAddOnsPanelPr
         <div className="card-body">
           <h2 className="card-title">Add-ons</h2>
           <p className="text-base-content/60 text-sm">
-            No add-ons defined for this year. Configure add-ons in <span className="font-mono">Settings → Add-ons</span>
-            .
+            No add-ons defined for {scope.kind === "event" ? scope.event.name : scope.year}. Configure add-ons in{" "}
+            <span className="font-mono">Settings → Add-ons</span>.
           </p>
         </div>
       </div>
@@ -104,7 +179,7 @@ export async function MemberAddOnsPanel({ memberId, orgId }: MemberAddOnsPanelPr
                       addOnId={addOn.id}
                       newStatus="refunded"
                       label="Mark refunded"
-                      action={setMemberAddOnAttestation}
+                      action={attest}
                     />
                   ) : (
                     <MemberAddOnAttestationButton
@@ -112,7 +187,7 @@ export async function MemberAddOnsPanel({ memberId, orgId }: MemberAddOnsPanelPr
                       addOnId={addOn.id}
                       newStatus="purchased"
                       label="Mark purchased"
-                      action={setMemberAddOnAttestation}
+                      action={attest}
                     />
                   )}
                 </div>

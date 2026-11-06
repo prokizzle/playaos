@@ -5,11 +5,16 @@ import { addOns, commitments, duesPayments, feeAssignments, feeTiers, pricingWin
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { tierEligibilityRules } from "@playa-os/portal-data/contracts/tier-eligibility-rule";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
+import { definitionScope, effectiveDefinitionsByName } from "@playa-os/portal-data/dues/definition-scope";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
+
+import { financeScopeActor } from "@/lib/finance-event-scope";
+import { resolveRenderedEventScope } from "@/lib/request-event-scope";
+
+import { feeTierScope, scopeColumns } from "./fee-scope";
 
 // The /admin/settings/fees page gates on hasAdminRole("finance"). Server
 // actions are independently callable (Next.js exposes them as POST endpoints),
@@ -24,20 +29,41 @@ async function requireFinanceContext() {
   return ctx;
 }
 
-export async function updateFeeTier(id: string, formData: FormData) {
+/**
+ * Finance context plus the scope the page rendered (ADR-132). The token is re-authorized, never
+ * re-read from the event cookie: another tab may have switched events since render. Every read
+ * and write below is limited to this scope, so an event-A form cannot touch event B's tiers.
+ */
+async function requireFinanceScope(scopeToken: unknown) {
+  const { orgId, profileId, role } = await requireFinanceContext();
+  // requireFinanceContext threw unless hasAdminRole("finance") passed.
+  const scope = await resolveRenderedEventScope(
+    financeScopeActor({ orgId, profileId, role }, true),
+    scopeToken,
+    "manage",
+  );
+  return { orgId, scope };
+}
+
+export async function updateFeeTier(scopeToken: unknown, id: string, formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireFinanceContext();
+      const { orgId, scope } = await requireFinanceScope(scopeToken);
 
       const displayName = formData.get("display_name") as string;
       const amount = formData.get("amount") as string;
       const guideline = (formData.get("guideline") as string) || null;
       const description = (formData.get("description") as string) || null;
 
-      await dbAdmin
+      const rows = await dbAdmin
         .update(feeTiers)
         .set({ displayName, amount, guideline, description })
-        .where(and(eq(feeTiers.id, id), eq(feeTiers.orgId, orgId)));
+        .where(and(eq(feeTiers.id, id), eq(feeTiers.orgId, orgId), feeTierScope(scope)))
+        .returning({ id: feeTiers.id });
+
+      if (!rows.length) {
+        throw new ValidationError("Tier not found.");
+      }
 
       invalidate.settingsFees();
       invalidate.memberPayDues();
@@ -46,10 +72,10 @@ export async function updateFeeTier(id: string, formData: FormData) {
   );
 }
 
-export async function createFeeTier(formData: FormData) {
+export async function createFeeTier(scopeToken: unknown, formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireFinanceContext();
+      const { orgId, scope } = await requireFinanceScope(scopeToken);
 
       const name = (formData.get("name") as string)?.trim().toLowerCase().replace(/\s+/g, "_") ?? "";
       const displayName = ((formData.get("display_name") as string | null) ?? "").trim();
@@ -57,8 +83,6 @@ export async function createFeeTier(formData: FormData) {
       const parsedAmount = Number(amountStr);
       const guideline = (formData.get("guideline") as string) || null;
       const description = (formData.get("description") as string) || null;
-      const activeYear = await getActiveYear(orgId);
-      const year = activeYear?.year ?? new Date().getFullYear();
 
       if (!name || !displayName || !amountStr || !Number.isFinite(parsedAmount) || parsedAmount < 0) {
         throw new ValidationError("Name, display name, and a valid non-negative amount are required");
@@ -71,7 +95,7 @@ export async function createFeeTier(formData: FormData) {
         name,
         displayName,
         amount: String(parsedAmount),
-        year,
+        ...scopeColumns(scope),
         guideline,
         description,
         orgId,
@@ -84,10 +108,10 @@ export async function createFeeTier(formData: FormData) {
   );
 }
 
-export async function deleteFeeTier(id: string) {
+export async function deleteFeeTier(scopeToken: unknown, id: string) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireFinanceContext();
+      const { orgId, scope } = await requireFinanceScope(scopeToken);
 
       // Refuse delete when the tier is referenced by any dues_payments,
       // fee_assignments, or pricing_windows for this org — preserves
@@ -120,7 +144,7 @@ export async function deleteFeeTier(id: string) {
 
       const rows = await dbAdmin
         .delete(feeTiers)
-        .where(and(eq(feeTiers.id, id), eq(feeTiers.orgId, orgId)))
+        .where(and(eq(feeTiers.id, id), eq(feeTiers.orgId, orgId), feeTierScope(scope)))
         .returning({ id: feeTiers.id });
 
       if (!rows.length) {
@@ -135,12 +159,13 @@ export async function deleteFeeTier(id: string) {
 }
 
 export async function updateTierEligibilityRules(
+  scopeToken: unknown,
   tierId: string,
   rulesJson: string,
 ): Promise<{ success: boolean; error?: string }> {
   const result = await withErrorHandling(
     async () => {
-      const { orgId } = await requireFinanceContext();
+      const { orgId, scope } = await requireFinanceScope(scopeToken);
 
       let parsedJson: unknown;
       try {
@@ -156,14 +181,15 @@ export async function updateTierEligibilityRules(
       const rules = parsed.data;
 
       // Reference safety: every commitment.field must match a commitments.name
-      // for (orgId, year of the tier); every add_on rule's addOnId(s) must
-      // resolve to add_ons rows in the same scope. Reject early so the admin
-      // sees the specific reference that's missing instead of a silent FK
-      // failure later.
+      // in the rendered scope; every add_on rule's addOnId(s) must resolve to
+      // the effective add_ons rows in the same scope (ADR-129: the event's own
+      // plus reusable definitions, or the annual year's). Reject early so the
+      // admin sees the specific reference that's missing instead of a silent
+      // FK failure later.
       const tierRows = await dbAdmin
-        .select({ id: feeTiers.id, year: feeTiers.year })
+        .select({ id: feeTiers.id })
         .from(feeTiers)
-        .where(and(eq(feeTiers.id, tierId), eq(feeTiers.orgId, orgId)))
+        .where(and(eq(feeTiers.id, tierId), eq(feeTiers.orgId, orgId), feeTierScope(scope)))
         .limit(1);
       const tier = tierRows[0];
       if (!tier) {
@@ -191,7 +217,7 @@ export async function updateTierEligibilityRules(
           .where(
             and(
               eq(commitments.orgId, orgId),
-              tier.year === null ? isNull(commitments.year) : eq(commitments.year, tier.year),
+              definitionScope(commitments, scopeColumns(scope)),
               inArray(commitments.name, Array.from(commitmentFields)),
             ),
           );
@@ -203,21 +229,25 @@ export async function updateTierEligibilityRules(
       }
 
       if (addOnIdsNeeded.size > 0) {
-        // Only add-ons flagged counts_for_tier_eligibility may be referenced.
-        // Anything else (regardless of whether it exists) is reported as
-        // "Unknown add-on(s)" so we don't leak internal flag state.
+        // Only effective add-ons flagged counts_for_tier_eligibility may be
+        // referenced. Anything else (regardless of whether it exists, incl. a
+        // reusable add-on shadowed by an event-owned one of the same name) is
+        // reported as "Unknown add-on(s)" so we don't leak internal flag state.
+        // Shadowing is resolved over every scoped add-on, as the page does.
         const rows = await dbAdmin
-          .select({ id: addOns.id })
+          .select({
+            id: addOns.id,
+            name: addOns.name,
+            eventId: addOns.eventId,
+            countsForTierEligibility: addOns.countsForTierEligibility,
+          })
           .from(addOns)
-          .where(
-            and(
-              eq(addOns.orgId, orgId),
-              tier.year === null ? isNull(addOns.year) : eq(addOns.year, tier.year),
-              eq(addOns.countsForTierEligibility, true),
-              inArray(addOns.id, Array.from(addOnIdsNeeded)),
-            ),
-          );
-        const found = new Set(rows.map((r) => r.id));
+          .where(and(eq(addOns.orgId, orgId), definitionScope(addOns, scopeColumns(scope))));
+        const found = new Set(
+          effectiveDefinitionsByName(rows)
+            .filter((r) => r.countsForTierEligibility)
+            .map((r) => r.id),
+        );
         const missing = Array.from(addOnIdsNeeded).filter((id) => !found.has(id));
         if (missing.length > 0) {
           throw new ValidationError(`Unknown add-on(s): ${missing.join(", ")}.`);
@@ -227,7 +257,7 @@ export async function updateTierEligibilityRules(
       await dbAdmin
         .update(feeTiers)
         .set({ eligibilityRules: rules })
-        .where(and(eq(feeTiers.id, tierId), eq(feeTiers.orgId, orgId)));
+        .where(and(eq(feeTiers.id, tierId), eq(feeTiers.orgId, orgId), feeTierScope(scope)));
 
       invalidate.settingsFees();
       invalidate.memberPayDues();
@@ -241,19 +271,14 @@ export async function updateTierEligibilityRules(
   return { success: false, error: result.error };
 }
 
-export async function createRvFeeTier(formData: FormData) {
+export async function createRvFeeTier(scopeToken: unknown, formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireFinanceContext();
+      const { orgId, scope } = await requireFinanceScope(scopeToken);
 
       const rawName = (formData.get("name") as string)?.trim().toLowerCase().replace(/\s+/g, "_") ?? "";
       const suffix = rawName.startsWith("rv_") ? rawName.slice(3) : rawName;
       const displayName = ((formData.get("display_name") as string | null) ?? "").trim();
-      const activeYear = await getActiveYear(orgId);
-      if (!activeYear) {
-        throw new ValidationError("No active camp year configured — set one before adding RV tiers.");
-      }
-      const year = activeYear.year;
 
       const amountStr = ((formData.get("amount") as string | null) ?? "").trim();
       const parsedAmount = Number(amountStr);
@@ -266,7 +291,7 @@ export async function createRvFeeTier(formData: FormData) {
         name,
         displayName,
         amount: String(parsedAmount),
-        year,
+        ...scopeColumns(scope),
         orgId,
       });
 
@@ -277,15 +302,15 @@ export async function createRvFeeTier(formData: FormData) {
   );
 }
 
-export async function setFeeTierActive(id: string, isActive: boolean) {
+export async function setFeeTierActive(scopeToken: unknown, id: string, isActive: boolean) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireFinanceContext();
+      const { orgId, scope } = await requireFinanceScope(scopeToken);
 
       const rows = await dbAdmin
         .update(feeTiers)
         .set({ isActive })
-        .where(and(eq(feeTiers.id, id), eq(feeTiers.orgId, orgId)))
+        .where(and(eq(feeTiers.id, id), eq(feeTiers.orgId, orgId), feeTierScope(scope)))
         .returning({ id: feeTiers.id });
 
       if (!rows.length) {

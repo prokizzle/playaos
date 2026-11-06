@@ -1,11 +1,21 @@
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { dbAdmin } from "@playa-os/db/client";
 import { commitments } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
-import { Button } from "@playaos/ui-kit";
+import { definitionScope, effectiveDefinitionsByName } from "@playa-os/portal-data/dues/definition-scope";
+import { Button, Card } from "@playaos/ui-kit";
 import { and, asc, eq } from "drizzle-orm";
+
+import { EventRequiredNotice } from "@/components/event-required-notice";
+import { financeScopeActor } from "@/lib/finance-event-scope";
+import {
+  eventScopeToken,
+  getRequestEventScope,
+  type RenderableEventScope,
+  type RequestEventScope,
+} from "@/lib/request-event-scope";
 
 import { createCommitment, deleteCommitment, setCommitmentActive, updateCommitment } from "./actions";
 
@@ -17,27 +27,67 @@ function defaultValueToString(value: unknown, dataType: "integer" | "boolean"): 
   return String(value);
 }
 
+/** A scope the page cannot render a form for: choose an event, set a year, or 404. */
+function UnrenderableScope({ scope }: { scope: Exclude<RequestEventScope, { kind: "event" | "annual" }> }) {
+  if (scope.kind === "event_not_found") notFound();
+  if (scope.kind === "event_required") {
+    return (
+      <div className="space-y-6">
+        <h1 className="font-bold text-2xl">Commitments</h1>
+        <EventRequiredNotice year={scope.year} candidates={scope.candidates} action="/admin/settings/commitments" />
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-6">
+      <h1 className="font-bold text-2xl">Commitments</h1>
+      <Card>
+        <p className="text-base-content/60">
+          {scope.reason === "undated_event"
+            ? "This event has no dates or camp year — set its dates to manage commitments."
+            : "No active camp year — set one in Bookkeeping to manage commitments."}
+        </p>
+      </Card>
+    </div>
+  );
+}
+
+/**
+ * Definitions visible for the scope (ADR-129). Event path: the event's own plus reusable
+ * organization definitions, one per name (event-owned wins). Annual path: that year's rows only.
+ */
+async function loadCommitments(orgId: string, scope: RenderableEventScope) {
+  const eventId = scope.kind === "event" ? scope.event.id : null;
+  const rows = await dbAdmin
+    .select()
+    .from(commitments)
+    .where(and(eq(commitments.orgId, orgId), definitionScope(commitments, { eventId, year: scope.year })))
+    .orderBy(asc(commitments.displayName));
+  return eventId ? effectiveDefinitionsByName(rows) : rows;
+}
+
 export default async function AdminCommitmentsPage() {
   const hasFinance = await hasAdminRole("finance");
   if (!hasFinance) {
     redirect("/admin");
   }
 
-  const { orgId } = await requireOrgContext();
-  const year = new Date().getFullYear();
+  const { orgId, profileId, role } = await requireOrgContext();
+  // ADR-132: the selected event, the year's single event, or the annual path; never the clock.
+  // Finance delegates (role "member" + adminRoles ["finance"]) passed the gate above.
+  const scope = await getRequestEventScope(financeScopeActor({ orgId, profileId, role }, hasFinance), "manage");
+  if (scope.kind !== "event" && scope.kind !== "annual") return <UnrenderableScope scope={scope} />;
 
-  const commitmentRows = await dbAdmin
-    .select()
-    .from(commitments)
-    .where(and(eq(commitments.year, year), eq(commitments.orgId, orgId)))
-    .orderBy(asc(commitments.displayName));
+  const scopeToken = eventScopeToken(scope);
+  const scopeLabel = scope.kind === "event" ? scope.event.name : String(scope.year);
+  const commitmentRows = await loadCommitments(orgId, scope);
 
   return (
     <div className="space-y-6">
       <h1 className="font-bold text-2xl">Commitments</h1>
       <p className="text-base-content/60">
-        Define commitments members make for {year} (e.g. shifts pledged). Commitments gate which fee tiers a member can
-        select. Integer commitments accept numeric values; boolean commitments accept true/false.
+        Define commitments members make for {scopeLabel} (e.g. shifts pledged). Commitments gate which fee tiers a
+        member can select. Integer commitments accept numeric values; boolean commitments accept true/false.
       </p>
 
       {commitmentRows.length === 0 && (
@@ -49,6 +99,22 @@ export default async function AdminCommitmentsPage() {
       <div className="grid gap-4 md:grid-cols-3">
         {commitmentRows.map((commitment) => {
           const dataType = commitment.dataType as "integer" | "boolean";
+          // Reusable organization definitions are shared by every event; a scoped form must not edit them.
+          if (commitment.eventId === null && commitment.year === null) {
+            return (
+              <div key={commitment.id} className="card bg-base-100 shadow">
+                <div className="card-body">
+                  <div className="flex items-start justify-between gap-2">
+                    <h2 className="card-title">{commitment.displayName}</h2>
+                    <span className="badge badge-outline badge-sm">{dataType}</span>
+                  </div>
+                  <p className="text-base-content/60 text-sm">Slug: {commitment.name}</p>
+                  <span className="badge badge-ghost badge-sm">Shared across events</span>
+                  {!commitment.isActive && <span className="badge badge-ghost badge-sm">Inactive</span>}
+                </div>
+              </div>
+            );
+          }
           return (
             <div
               key={commitment.id}
@@ -68,6 +134,7 @@ export default async function AdminCommitmentsPage() {
                   }}
                   className="space-y-4"
                 >
+                  <input type="hidden" name="scope" value={scopeToken} />
                   <fieldset className="fieldset">
                     <label className="fieldset-legend" htmlFor={`display_name_${commitment.id}`}>
                       Display Name
@@ -172,7 +239,7 @@ export default async function AdminCommitmentsPage() {
                   <form
                     action={async () => {
                       "use server";
-                      await setCommitmentActive(commitment.id, !commitment.isActive);
+                      await setCommitmentActive(commitment.id, !commitment.isActive, scopeToken);
                     }}
                   >
                     <Button variant="ghost" size="sm" type="submit">
@@ -182,7 +249,7 @@ export default async function AdminCommitmentsPage() {
                   <form
                     action={async () => {
                       "use server";
-                      await deleteCommitment(commitment.id);
+                      await deleteCommitment(commitment.id, scopeToken);
                     }}
                   >
                     <Button variant="error" size="sm" type="submit" aria-label={`Delete ${commitment.displayName}`}>
@@ -199,13 +266,16 @@ export default async function AdminCommitmentsPage() {
       <div className="card bg-base-100 shadow">
         <div className="card-body">
           <h2 className="card-title">Add commitment</h2>
+          {/* Keyed by scope: a draft typed under one event remounts empty when the scope changes. */}
           <form
+            key={scopeToken}
             action={async (fd: FormData) => {
               "use server";
               await createCommitment(fd);
             }}
             className="space-y-4"
           >
+            <input type="hidden" name="scope" value={scopeToken} />
             <fieldset className="fieldset">
               <label className="fieldset-legend" htmlFor="new_commitment_name">
                 Slug (lowercase letters, digits, underscores)

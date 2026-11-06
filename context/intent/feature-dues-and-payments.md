@@ -171,6 +171,10 @@ The finance writes resolve scope the same way (playa-0i3qp.11.3.4, ADR-132):
   that every event projection ignored. A sent scope must agree with the tier.
 - Camp-settings fee tiers, Givebutter widgets and the Base Dues catalog mapping
   read and write the resolved event's rows, or the year's annual rows.
+- The portal admin settings for fees, add-ons and commitments, and the member
+  add-ons panel, read and write the rendered event's rows (plus reusable add-on
+  and commitment definitions) or the year's annual rows. Discount codes stay
+  year-scoped until playa-0i3qp.11.11 adds `event_id`.
 - `POST /dues` creates an org-wide payment root with no line; a sent scope only
   checks the dues collection. `PATCH /dues/{id}` takes no scope.
 - Manual payments use the scope the route resolved rather than calling

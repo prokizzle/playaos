@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logError: vi.fn(),
@@ -30,9 +30,28 @@ vi.mock("@playa-os/portal-auth/roles", () => ({
   hasAdminRole: vi.fn(),
 }));
 
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
-  getActiveYear: vi.fn().mockResolvedValue({ year: new Date().getFullYear() }),
+const { mockResolveRenderedScope, mockGetRequestEventScope } = vi.hoisted(() => ({
+  mockResolveRenderedScope: vi.fn(),
+  mockGetRequestEventScope: vi.fn(),
 }));
+
+// ADR-132: actions re-authorize the token the page rendered; they never read the cookie.
+vi.mock("@/lib/request-event-scope", () => ({
+  resolveRenderedEventScope: mockResolveRenderedScope,
+  getRequestEventScope: mockGetRequestEventScope,
+}));
+
+// Structured where-clause builders so tests can assert the scope a write is limited to.
+vi.mock("drizzle-orm", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("drizzle-orm")>();
+  const col = (c: unknown) => (c as { name?: string }).name;
+  return {
+    ...actual,
+    and: (...parts: unknown[]) => ({ and: parts.filter((p) => p !== undefined) }),
+    eq: (c: unknown, v: unknown) => ({ eq: [col(c), v] }),
+    isNull: (c: unknown) => ({ isNull: col(c) }),
+  };
+});
 
 // Drizzle mock helpers. CodeRabbit has flagged this pattern as needing
 // `vi.hoisted()`, but vitest hoists the `vi.mock` calls above this module
@@ -42,8 +61,9 @@ vi.mock("@playa-os/portal-data/queries/active-year", () => ({
 const mockInsertValues = vi.fn();
 const mockUpdateReturning = vi.fn();
 const mockDeleteReturning = vi.fn();
+const mockSelectWhere = vi.fn();
 // FIFO queue for the chained `dbAdmin.select().from().where().limit()` —
-// deleteAddOn issues one such select for memberAddOns references.
+// deleteAddOn issues two: the scoped target lookup, then memberAddOns references.
 const mockSelectQueue: Array<Array<{ id: string }>> = [];
 
 vi.mock("@playa-os/db/client", () => ({
@@ -65,9 +85,10 @@ vi.mock("@playa-os/db/client", () => ({
     }),
     select: () => ({
       from: () => ({
-        where: () => ({
-          limit: () => Promise.resolve(mockSelectQueue.shift() ?? []),
-        }),
+        where: (...args: unknown[]) => {
+          mockSelectWhere(...args);
+          return { limit: () => Promise.resolve(mockSelectQueue.shift() ?? []) };
+        },
       }),
     }),
   },
@@ -80,11 +101,44 @@ vi.mock("@playa-os/portal-infra/cache", () => ({
   },
 }));
 
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { invalidate } from "@playa-os/portal-infra/cache";
+import { ForbiddenError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 
 import { createAddOn, deleteAddOn, setAddOnActive, updateAddOn } from "./actions";
+
+const ACTOR = { orgId: "org-1", profileId: "admin-user", role: "admin" };
+const EVENT_A = { id: "event-a", name: "Event A 2030", slug: "event-a", startDate: "2030-08-25", endDate: null };
+const EVENT_SCOPE = { kind: "event", event: EVENT_A, year: 2030 } as const;
+const ANNUAL_SCOPE = { kind: "annual", year: 2030 } as const;
+const EVENT_A_ROW = { and: [{ eq: ["id", "add-on-1"] }, { eq: ["org_id", "org-1"] }, { eq: ["event_id", "event-a"] }] };
+const ANNUAL_ROW = {
+  and: [
+    { eq: ["id", "add-on-1"] },
+    { eq: ["org_id", "org-1"] },
+    { and: [{ eq: ["year", 2030] }, { isNull: "event_id" }] },
+  ],
+};
+
+function scopedForm(fields: Record<string, string>, scope = "event-a") {
+  const formData = new FormData();
+  formData.set("scope", scope);
+  for (const [key, value] of Object.entries(fields)) formData.set(key, value);
+  return formData;
+}
+
+beforeEach(() => {
+  mockResolveRenderedScope.mockReset().mockResolvedValue(EVENT_SCOPE);
+  mockGetRequestEventScope.mockReset();
+  mockUpdateReturning.mockReset();
+  mockDeleteReturning.mockReset();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const FINANCE_ERROR_MESSAGE = "Finance role required.";
 const REFERENCE_ERROR_MESSAGE = "This add-on has member purchases — deactivate it instead of deleting.";
@@ -104,8 +158,10 @@ describe("createAddOn", () => {
     mockInsertValues.mockReturnValue(undefined);
   });
 
-  it("inserts add-on with current year and invalidates cache", async () => {
+  it("inserts an annual add-on with the rendered scope's year and invalidates cache", async () => {
+    mockResolveRenderedScope.mockResolvedValue(ANNUAL_SCOPE);
     const formData = new FormData();
+    formData.set("scope", "annual:2030");
     formData.set("name", "rv_full_hookup");
     formData.set("display_name", "RV Full Hookup");
     formData.set("amount", "350.00");
@@ -125,7 +181,8 @@ describe("createAddOn", () => {
         externalRef: "gb-campaign-123",
         countsForTierEligibility: true,
         description: "Power + water + sewer",
-        year: new Date().getFullYear(),
+        eventId: null,
+        year: 2030,
         orgId: "org-1",
       }),
     );
@@ -403,7 +460,7 @@ describe("setAddOnActive", () => {
   it("toggles isActive scoped to org and invalidates cache", async () => {
     mockUpdateReturning.mockResolvedValueOnce([{ id: "add-on-1" }]);
 
-    await setAddOnActive("add-on-1", false);
+    await setAddOnActive("event-a", "add-on-1", false);
 
     expect(mockUpdateReturning).toHaveBeenCalled();
     expect(invalidate.settingsAddOns).toHaveBeenCalled();
@@ -414,7 +471,7 @@ describe("setAddOnActive", () => {
   it("returns an error result when no rows matched (wrong org or missing)", async () => {
     mockUpdateReturning.mockResolvedValueOnce([]);
 
-    await setAddOnActive("add-on-from-other-org", true);
+    await setAddOnActive("event-a", "add-on-from-other-org", true);
 
     expect(invalidate.settingsAddOns).not.toHaveBeenCalled();
     expect(invalidate.memberPayDues).not.toHaveBeenCalled();
@@ -426,7 +483,7 @@ describe("setAddOnActive", () => {
   it("refuses when caller lacks finance role and does not write", async () => {
     vi.mocked(hasAdminRole).mockResolvedValueOnce(false);
 
-    await setAddOnActive("add-on-1", true);
+    await setAddOnActive("event-a", "add-on-1", true);
 
     expect(mockUpdateReturning).not.toHaveBeenCalled();
     expect(invalidate.settingsAddOns).not.toHaveBeenCalled();
@@ -445,10 +502,10 @@ describe("deleteAddOn", () => {
   });
 
   it("deletes the add-on scoped to org and invalidates cache", async () => {
-    mockSelectQueue.push([]);
+    mockSelectQueue.push([{ id: "add-on-1" }], []);
     mockDeleteReturning.mockResolvedValueOnce([{ id: "add-on-1" }]);
 
-    await deleteAddOn("add-on-1");
+    await deleteAddOn("event-a", "add-on-1");
 
     expect(mockDeleteReturning).toHaveBeenCalled();
     expect(invalidate.settingsAddOns).toHaveBeenCalled();
@@ -458,10 +515,10 @@ describe("deleteAddOn", () => {
 
   it("returns an error result when no rows matched (wrong org or missing)", async () => {
     mockSelectQueue.push([]);
-    mockDeleteReturning.mockResolvedValueOnce([]);
 
-    await deleteAddOn("add-on-from-other-org");
+    await deleteAddOn("event-a", "add-on-from-other-org");
 
+    expect(mockDeleteReturning).not.toHaveBeenCalled();
     expect(invalidate.settingsAddOns).not.toHaveBeenCalled();
     expect(invalidate.memberPayDues).not.toHaveBeenCalled();
     expect(logError).toHaveBeenCalledWith(expect.objectContaining({ message: NOT_FOUND_MESSAGE }), {
@@ -470,9 +527,9 @@ describe("deleteAddOn", () => {
   });
 
   it("refuses delete when member_add_ons rows reference the add-on", async () => {
-    mockSelectQueue.push([{ id: "member-add-on-1" }]);
+    mockSelectQueue.push([{ id: "add-on-in-use" }], [{ id: "member-add-on-1" }]);
 
-    await deleteAddOn("add-on-in-use");
+    await deleteAddOn("event-a", "add-on-in-use");
 
     expect(mockDeleteReturning).not.toHaveBeenCalled();
     expect(invalidate.settingsAddOns).not.toHaveBeenCalled();
@@ -485,7 +542,7 @@ describe("deleteAddOn", () => {
   it("refuses when caller lacks finance role and does not query refs or delete", async () => {
     vi.mocked(hasAdminRole).mockResolvedValueOnce(false);
 
-    await deleteAddOn("add-on-1");
+    await deleteAddOn("event-a", "add-on-1");
 
     expect(mockDeleteReturning).not.toHaveBeenCalled();
     expect(invalidate.settingsAddOns).not.toHaveBeenCalled();
@@ -493,5 +550,191 @@ describe("deleteAddOn", () => {
     expect(logError).toHaveBeenCalledWith(expect.objectContaining({ message: FINANCE_ERROR_MESSAGE }), {
       action: "deleteAddOn",
     });
+  });
+});
+
+describe("add-on writes use the rendered event scope (ADR-129/132)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(hasAdminRole).mockResolvedValue(true);
+    mockSelectQueue.length = 0;
+  });
+
+  const createFields = {
+    name: "rv_full_hookup",
+    display_name: "RV Full Hookup",
+    amount: "350.00",
+    purchase_method: "givebutter",
+    external_ref: "gb-campaign-123",
+  };
+  const updateFields = { display_name: "RV", purchase_method: "none", amount: "", external_ref: "" };
+
+  it("creates an event-owned add-on for the submitted token, never re-reading the selection", async () => {
+    // The cookie/selection now says event B; the form was rendered for event A.
+    mockGetRequestEventScope.mockResolvedValue({ kind: "event", event: { id: "event-b" }, year: 2031 });
+
+    const result = await createAddOn(scopedForm(createFields, "event-a"));
+
+    expect(result).toEqual({ success: true, data: undefined });
+    expect(mockResolveRenderedScope).toHaveBeenCalledWith(ACTOR, "event-a", "manage");
+    expect(mockGetRequestEventScope).not.toHaveBeenCalled();
+    expect(mockInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({ eventId: "event-a", year: 2030, orgId: "org-1", name: "rv_full_hookup" }),
+    );
+  });
+
+  it("uses the configured active year on the annual path, not the clock in January", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2031-01-15T12:00:00Z"));
+    mockResolveRenderedScope.mockResolvedValue(ANNUAL_SCOPE);
+
+    await createAddOn(scopedForm(createFields, "annual:2030"));
+
+    expect(mockResolveRenderedScope).toHaveBeenCalledWith(ACTOR, "annual:2030", "manage");
+    expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ eventId: null, year: 2030 }));
+  });
+
+  it("refuses a create when the rendered scope is no longer valid", async () => {
+    mockResolveRenderedScope.mockRejectedValue(new ForbiddenError("Choose an event for this year"));
+
+    const result = await createAddOn(scopedForm(createFields, "annual:2030"));
+
+    expect(result).toMatchObject({ success: false, code: "FORBIDDEN" });
+    expect(mockInsertValues).not.toHaveBeenCalled();
+    expect(invalidate.settingsAddOns).not.toHaveBeenCalled();
+  });
+
+  it("limits an event-path update to the org and the rendered event's own rows", async () => {
+    mockUpdateReturning.mockResolvedValueOnce([{ id: "add-on-1" }]);
+
+    await updateAddOn("add-on-1", scopedForm(updateFields, "event-a"));
+
+    expect(mockResolveRenderedScope).toHaveBeenCalledWith(ACTOR, "event-a", "manage");
+    expect(mockUpdateReturning).toHaveBeenCalledWith(EVENT_A_ROW);
+  });
+
+  it("limits an annual-path toggle to that year's rows without an event", async () => {
+    mockResolveRenderedScope.mockResolvedValue(ANNUAL_SCOPE);
+    mockUpdateReturning.mockResolvedValueOnce([{ id: "add-on-1" }]);
+
+    await setAddOnActive("annual:2030", "add-on-1", false);
+
+    expect(mockResolveRenderedScope).toHaveBeenCalledWith(ACTOR, "annual:2030", "manage");
+    expect(mockUpdateReturning).toHaveBeenCalledWith(ANNUAL_ROW);
+  });
+
+  it("refuses an update of event B's row from an event-A form", async () => {
+    // The scoped where clause matches nothing for B's row.
+    mockUpdateReturning.mockResolvedValueOnce([]);
+
+    const result = await updateAddOn("add-on-b", scopedForm(updateFields, "event-a"));
+
+    expect(result).toMatchObject({ success: false, code: "NOT_FOUND" });
+    expect(invalidate.settingsAddOns).not.toHaveBeenCalled();
+  });
+
+  it("refuses a toggle of a row outside the rendered scope", async () => {
+    mockUpdateReturning.mockResolvedValueOnce([]);
+
+    const result = await setAddOnActive("event-a", "add-on-b", false);
+
+    expect(result).toMatchObject({ success: false, code: "NOT_FOUND" });
+    expect(invalidate.memberPayDues).not.toHaveBeenCalled();
+  });
+
+  it("refuses a delete of a row outside the rendered scope before checking its purchases", async () => {
+    mockSelectQueue.push([]);
+
+    const result = await deleteAddOn("event-a", "add-on-b");
+
+    expect(result).toMatchObject({ success: false, code: "NOT_FOUND" });
+    expect(mockSelectWhere).toHaveBeenCalledTimes(1);
+    expect(mockSelectWhere).toHaveBeenCalledWith({
+      and: [{ eq: ["id", "add-on-b"] }, { eq: ["org_id", "org-1"] }, { eq: ["event_id", "event-a"] }],
+    });
+    expect(mockDeleteReturning).not.toHaveBeenCalled();
+  });
+
+  it("refuses writes when the rendered token is rejected", async () => {
+    mockResolveRenderedScope.mockRejectedValue(new ForbiddenError("Event is not available"));
+
+    const result = await deleteAddOn("event-gone", "add-on-1");
+
+    expect(result).toMatchObject({ success: false, code: "FORBIDDEN" });
+    expect(mockSelectWhere).not.toHaveBeenCalled();
+    expect(mockDeleteReturning).not.toHaveBeenCalled();
+  });
+});
+
+describe("finance delegates keep add-on access (role member + adminRoles finance)", () => {
+  const ADMIN_CTX = {
+    orgId: "org-1",
+    profileId: "admin-user",
+    userId: "admin-user",
+    clerkUserId: "clerk-admin",
+    clerkOrgId: "clerk-org-1",
+    role: "admin",
+    email: "admin@test.com",
+  };
+  const MEMBER_CTX = { ...ADMIN_CTX, profileId: "delegate-1", userId: "delegate-1", role: "member" };
+  const createFields = {
+    name: "rv_full_hookup",
+    display_name: "RV Full Hookup",
+    amount: "350.00",
+    purchase_method: "givebutter",
+    external_ref: "gb-campaign-123",
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockSelectQueue.length = 0;
+    vi.mocked(requireAdminContext).mockReset().mockResolvedValue(MEMBER_CTX);
+    vi.mocked(hasAdminRole).mockReset().mockResolvedValue(true);
+  });
+
+  afterEach(() => {
+    vi.mocked(requireAdminContext).mockReset().mockResolvedValue(ADMIN_CTX);
+    vi.mocked(hasAdminRole).mockReset();
+  });
+
+  it("resolves the rendered scope as an organizer for a finance delegate and creates the add-on", async () => {
+    const result = await createAddOn(scopedForm(createFields, "event-a"));
+
+    expect(result).toMatchObject({ success: true });
+    expect(mockResolveRenderedScope).toHaveBeenCalledWith(
+      { orgId: "org-1", profileId: "delegate-1", role: "admin" },
+      "event-a",
+      "manage",
+    );
+    expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ eventId: "event-a", orgId: "org-1" }));
+  });
+
+  it("lets a finance delegate toggle an add-on in the rendered scope", async () => {
+    mockUpdateReturning.mockResolvedValue([{ id: "add-on-1" }]);
+
+    const result = await setAddOnActive("event-a", "add-on-1", false);
+
+    expect(result).toMatchObject({ success: true });
+    expect(mockResolveRenderedScope).toHaveBeenCalledWith(
+      { orgId: "org-1", profileId: "delegate-1", role: "admin" },
+      "event-a",
+      "manage",
+    );
+    expect(mockUpdateReturning).toHaveBeenCalledWith(EVENT_A_ROW);
+  });
+
+  it("denies a plain member without the finance role before resolving scope or writing", async () => {
+    vi.mocked(hasAdminRole).mockResolvedValue(false);
+
+    const created = await createAddOn(scopedForm(createFields, "event-a"));
+    const deleted = await deleteAddOn("event-a", "add-on-1");
+
+    expect(created).toMatchObject({ success: false });
+    expect(deleted).toMatchObject({ success: false });
+    expect(mockResolveRenderedScope).not.toHaveBeenCalled();
+    expect(mockInsertValues).not.toHaveBeenCalled();
+    expect(mockSelectWhere).not.toHaveBeenCalled();
+    expect(mockDeleteReturning).not.toHaveBeenCalled();
+    expect(invalidate.settingsAddOns).not.toHaveBeenCalled();
   });
 });
