@@ -1,3 +1,8 @@
+import {
+  annualRowToCampDetailsColumns,
+  participationStatusFromDecision,
+  participationStatusFromRsvp,
+} from "@playa-os/portal-data/participation/field-map";
 import postgres, { type Sql, type TransactionSql } from "postgres";
 
 import { inEventBackfillTransaction } from "./event-backfill-transaction";
@@ -494,11 +499,6 @@ async function upsertSummerEvent(tx: Sql, row: LegacyRow, counts: BackfillCounts
   addCount(counts, "summer_camp_events", status);
 }
 
-function participationStatus(sourceStatus: string | null) {
-  if (sourceStatus === "confirmed" || sourceStatus === "pending" || sourceStatus === "cancelled") return sourceStatus;
-  return "legacy_unknown";
-}
-
 async function upsertCampYearParticipation(tx: Sql, row: LegacyRow, counts: BackfillCounts) {
   const orgId = String(row.org_id);
   const id = String(row.id);
@@ -587,14 +587,7 @@ async function upsertCampYearParticipation(tx: Sql, row: LegacyRow, counts: Back
     addCount(counts, "member_camp_years", "unresolved");
     return;
   }
-  const status =
-    decision === "approved"
-      ? "confirmed"
-      : decision === "waitlisted"
-        ? "waitlisted"
-        : decision === "rejected"
-          ? "declined"
-          : "legacy_unknown";
+  const status = participationStatusFromDecision(decision);
   const participantConflict = await tx<{ id: string }[]>`
     SELECT id FROM public.event_participations
     WHERE org_id = ${orgId} AND event_id = ${eventId} AND profile_id = ${String(row.user_id)} AND id <> ${id}`;
@@ -637,40 +630,11 @@ async function upsertCampYearParticipation(tx: Sql, row: LegacyRow, counts: Back
     addCount(counts, "member_camp_years", "unresolved");
     return;
   }
+  // Every camp detail column comes from the shared field map, as in the participation writer.
+  const details = annualRowToCampDetailsColumns(row);
   await tx`
-    INSERT INTO public.camp_participation_details (
-      org_id, event_id, participation_id, is_build_crew, is_strike_crew, transport_mode, ticket_status,
-      ticket_confirmation_number, vehicle_pass_status, vehicle_pass_confirmation, ticket_notes, has_will_call_ticket, wants_bike_rental, bike_type_preference,
-      cook_or_clean_preference, arrival_time, build_arrival_date, burner_bus_arrival_date, burner_bus_arrival_time,
-      burner_air_arrival_date, burner_air_arrival_time, private_plane_arrival_date, private_plane_arrival_time,
-      departure_time, departure_transport_mode, burner_bus_departure_date, burner_bus_departure_time,
-      burner_air_departure_date, burner_air_departure_time, private_plane_departure_date, private_plane_departure_time,
-      shelter_wizard_done, container_service, container_item_count, container_shipping_notes
-    ) VALUES (
-      ${orgId}, ${eventId}, ${id}, ${row.is_build_week ?? null}, ${row.is_strike ?? null}, ${row.transport_mode ?? null}, ${row.ticket_status ?? null},
-      ${row.ticket_confirmation_number ?? null}, ${row.vehicle_pass_status ?? null}, ${row.vehicle_pass_confirmation ?? null}, ${row.ticket_notes ?? null}, ${row.has_will_call_ticket ?? null}, ${row.wants_bike_rental ?? null}, ${row.bike_type_preference ?? null},
-      ${row.cook_or_clean_preference ?? null}, ${row.arrival_time ?? null}, ${row.build_arrival_date ?? null}, ${row.burner_bus_arrival_date ?? null}, ${row.burner_bus_arrival_time ?? null},
-      ${row.burner_air_arrival_date ?? null}, ${row.burner_air_arrival_time ?? null}, ${row.private_plane_arrival_date ?? null}, ${row.private_plane_arrival_time ?? null},
-      ${row.departure_time ?? null}, ${row.departure_transport_mode ?? null}, ${row.burner_bus_departure_date ?? null}, ${row.burner_bus_departure_time ?? null},
-      ${row.burner_air_departure_date ?? null}, ${row.burner_air_departure_time ?? null}, ${row.private_plane_departure_date ?? null}, ${row.private_plane_departure_time ?? null},
-      ${row.shelter_wizard_done ?? null}, ${row.container_service ?? null}, ${row.container_item_count ?? null}, ${row.container_shipping_notes ?? null}
-    ) ON CONFLICT (org_id, event_id, participation_id) DO UPDATE SET
-      is_build_crew = EXCLUDED.is_build_crew, is_strike_crew = EXCLUDED.is_strike_crew,
-      transport_mode = EXCLUDED.transport_mode, ticket_status = EXCLUDED.ticket_status,
-      ticket_confirmation_number = EXCLUDED.ticket_confirmation_number, ticket_notes = EXCLUDED.ticket_notes,
-      vehicle_pass_status = EXCLUDED.vehicle_pass_status, vehicle_pass_confirmation = EXCLUDED.vehicle_pass_confirmation,
-      has_will_call_ticket = EXCLUDED.has_will_call_ticket, wants_bike_rental = EXCLUDED.wants_bike_rental,
-      bike_type_preference = EXCLUDED.bike_type_preference, cook_or_clean_preference = EXCLUDED.cook_or_clean_preference,
-      arrival_time = EXCLUDED.arrival_time, build_arrival_date = EXCLUDED.build_arrival_date,
-      burner_bus_arrival_date = EXCLUDED.burner_bus_arrival_date, burner_bus_arrival_time = EXCLUDED.burner_bus_arrival_time,
-      burner_air_arrival_date = EXCLUDED.burner_air_arrival_date, burner_air_arrival_time = EXCLUDED.burner_air_arrival_time,
-      private_plane_arrival_date = EXCLUDED.private_plane_arrival_date, private_plane_arrival_time = EXCLUDED.private_plane_arrival_time,
-      departure_time = EXCLUDED.departure_time, departure_transport_mode = EXCLUDED.departure_transport_mode,
-      burner_bus_departure_date = EXCLUDED.burner_bus_departure_date, burner_bus_departure_time = EXCLUDED.burner_bus_departure_time,
-      burner_air_departure_date = EXCLUDED.burner_air_departure_date, burner_air_departure_time = EXCLUDED.burner_air_departure_time,
-      private_plane_departure_date = EXCLUDED.private_plane_departure_date, private_plane_departure_time = EXCLUDED.private_plane_departure_time,
-      shelter_wizard_done = EXCLUDED.shelter_wizard_done, container_service = EXCLUDED.container_service,
-      container_item_count = EXCLUDED.container_item_count, container_shipping_notes = EXCLUDED.container_shipping_notes`;
+    INSERT INTO public.camp_participation_details ${tx({ org_id: orgId, event_id: eventId, participation_id: id, ...details })}
+    ON CONFLICT (org_id, event_id, participation_id) DO UPDATE SET ${tx(details)}`;
   await saveMapping(tx, {
     source_table: "member_camp_years",
     source_key: id,
@@ -756,7 +720,7 @@ async function upsertSummerRsvp(tx: Sql, row: LegacyRow, counts: BackfillCounts)
   }
   await tx`
     INSERT INTO public.event_participations (id, org_id, event_id, profile_id, status, dietary_restrictions, created_at, updated_at)
-    VALUES (${id}, ${orgId}, ${sourceEventId}, ${String(row.user_id)}, ${participationStatus(String(row.status))}, ${row.dietary_restrictions ? [String(row.dietary_restrictions)] : null}, ${row.created_at ?? new Date().toISOString()}, ${row.updated_at ?? new Date().toISOString()})
+    VALUES (${id}, ${orgId}, ${sourceEventId}, ${String(row.user_id)}, ${participationStatusFromRsvp(row.status == null ? null : String(row.status))}, ${row.dietary_restrictions ? [String(row.dietary_restrictions)] : null}, ${row.created_at ?? new Date().toISOString()}, ${row.updated_at ?? new Date().toISOString()})
     ON CONFLICT (id) DO NOTHING`;
   const participation = await tx<
     { id: string }[]

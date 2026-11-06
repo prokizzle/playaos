@@ -20,7 +20,7 @@ import {
   requireFullAdmin,
 } from "./admin-member-permissions";
 import { type AdminMemberOperation, adminMemberOperationSchema } from "./admin-operations-schema";
-import { syncMainEventParticipation } from "./main-event-sync";
+import { lockMemberYear, syncMainEventParticipation } from "./main-event-sync";
 import { getMemberSelfProfile } from "./self-profile";
 
 export { AdminMemberError } from "./admin-member-permissions";
@@ -224,13 +224,21 @@ export async function runAdminMemberOperation(
       }
       if (Object.keys(yearPatch).length) {
         const year = await targetYear(tx, actor.orgId, input.year);
-        const before = await tx.query.memberCampYears.findFirst({
-          where: and(
-            eq(memberCampYears.orgId, actor.orgId),
-            eq(memberCampYears.userId, target.id),
-            eq(memberCampYears.year, year),
-          ),
-        });
+        await lockMemberYear(tx, { orgId: actor.orgId, profileId: target.id, year });
+        // Locked: a member travel write that skips the advisory lock must not land between this
+        // read and the reconciling upsert, or the snapshot would overwrite it with stale values.
+        const [before] = await tx
+          .select()
+          .from(memberCampYears)
+          .where(
+            and(
+              eq(memberCampYears.orgId, actor.orgId),
+              eq(memberCampYears.userId, target.id),
+              eq(memberCampYears.year, year),
+            ),
+          )
+          .for("update")
+          .limit(1);
         await upsertCampYear(target.id, year, actor.orgId, yearPatch, tx);
         await syncMainEventParticipation(tx, actor.orgId, target.id, year, yearPatch, before);
         await audit(tx, actor.orgId, target.id, actor.profileId, before ?? {}, yearPatch);
