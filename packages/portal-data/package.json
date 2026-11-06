@@ -44,6 +44,10 @@
       "types": "./src/members/*.ts",
       "default": "./src/members/*.ts"
     },
+    "./participation/*": {
+      "types": "./src/participation/*.ts",
+      "default": "./src/participation/*.ts"
+    },
     "./summer-camp/*": {
       "types": "./src/summer-camp/*.ts",
       "default": "./src/summer-camp/*.ts"

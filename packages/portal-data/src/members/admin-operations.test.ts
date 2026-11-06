@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const m = vi.hoisted(() => ({
   lockedRows: [] as Record<string, unknown>[],
+  rowLocks: [] as string[],
   lockOrg: vi.fn(),
   checkPlanLimit: vi.fn(),
   updates: [] as { set: Record<string, unknown> }[],
@@ -23,6 +24,7 @@ const m = vi.hoisted(() => ({
   cancelMeeting: vi.fn(),
   createMember: vi.fn(),
   syncMainEvent: vi.fn(),
+  lockMemberYear: vi.fn(),
 }));
 
 vi.mock("@playa-os/db/plan-limits", () => ({
@@ -34,7 +36,16 @@ vi.mock("@playa-os/db/plan-limits", () => ({
           from: () => chain,
           where: () => chain,
           orderBy: () => chain,
-          for: async () => m.lockedRows,
+          // Profiles are awaited straight after FOR UPDATE; the annual row adds LIMIT 1.
+          for: (strength: string) => {
+            m.rowLocks.push(strength);
+            return Object.assign(Promise.resolve(m.lockedRows), {
+              limit: async () => {
+                const row = await m.memberCampYear();
+                return row ? [row] : [];
+              },
+            });
+          },
         };
         return chain;
       },
@@ -78,7 +89,7 @@ vi.mock("../summer-camp/rsvp", () => ({
 }));
 vi.mock("../meetings/rsvp", () => ({ setMeetingRsvp: m.setMeeting, cancelMeetingRsvp: m.cancelMeeting }));
 vi.mock("./admin-import", () => ({ createAdminMember: m.createMember }));
-vi.mock("./main-event-sync", () => ({ syncMainEventParticipation: m.syncMainEvent }));
+vi.mock("./main-event-sync", () => ({ lockMemberYear: m.lockMemberYear, syncMainEventParticipation: m.syncMainEvent }));
 vi.mock("./self-profile", async (original) => ({
   ...(await original<typeof import("./self-profile")>()),
   getMemberSelfProfile: vi.fn(),
@@ -109,6 +120,7 @@ const rendered = () => m.executes.map((q) => dialect.sqlToQuery(q as SQL));
 beforeEach(() => {
   vi.clearAllMocks();
   m.lockedRows = [superAdmin, member()];
+  m.rowLocks = [];
   m.updates = [];
   m.audits = [];
   m.executes = [];
@@ -237,6 +249,12 @@ describe("year-scoped edits", () => {
     );
     const [txArg] = m.syncMainEvent.mock.calls[0] ?? [];
     expect(m.upsertCampYear.mock.calls[0]?.[4]).toBe(txArg);
+    expect(m.lockMemberYear).toHaveBeenCalledWith(txArg, { orgId: ORG, profileId: TARGET, year: 2030 });
+    expect(m.lockMemberYear.mock.invocationCallOrder[0]).toBeLessThan(
+      m.memberCampYear.mock.invocationCallOrder[0] ?? 0,
+    );
+    // The pre-edit annual row is read FOR UPDATE, after the profile rows.
+    expect(m.rowLocks).toEqual(["update", "update"]);
     await runAdminMemberOperation(actor, {
       action: "bike_interest",
       profileId: TARGET,
