@@ -1,5 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const { resolveScopeMock } = vi.hoisted(() => ({ resolveScopeMock: vi.fn() }));
+vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
+  ...(await original<typeof import("@playa-os/portal-data/org/event-scope")>()),
+  resolveEventScope: resolveScopeMock,
+}));
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+  getActiveYear: vi.fn().mockResolvedValue({ year: 2026 }),
+}));
 const validateApiKeyMock = vi.fn();
 const listScholarshipsMock = vi.fn();
 const getScholarshipByIdMock = vi.fn();
@@ -92,6 +100,7 @@ function scholarshipRow(overrides: Record<string, unknown> = {}) {
 beforeEach(() => {
   vi.clearAllMocks();
   asAdmin();
+  resolveScopeMock.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",

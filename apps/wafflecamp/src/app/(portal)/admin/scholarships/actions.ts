@@ -31,6 +31,8 @@ interface CreateScholarshipInput {
   discountAmount: number;
   reason?: string;
   year?: number;
+  /** ADR-132: names the event when the year has several. */
+  eventId?: string;
 }
 
 // Interface for scholarship data (until migration is applied and types regenerated)
@@ -825,7 +827,7 @@ export async function refreshScholarshipFromGivebutter(
 
 export async function getScholarshipStats(year?: number) {
   if (resolveBackend("scholarships") === "playaos")
-    return withErrorHandling(async () => (await requirePlayaosFinance()).scholarships.stats(year), {
+    return withErrorHandling(async () => (await requirePlayaosFinance()).scholarships.stats({ year }), {
       action: "getScholarshipStats",
     });
   return withErrorHandling(

@@ -5241,11 +5241,15 @@
             "type": "string"
           },
           "year": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 2000,
+            "maximum": 2100,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
           },
           "eventId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
           }
         },
         "required": ["userId", "promoCode", "discountAmount"]
@@ -28613,24 +28617,29 @@
             "memberToken": []
           }
         ],
-        "summary": "Scholarship totals for a camp year",
+        "summary": "Scholarship totals for an event or camp year",
+        "description": "Assigned, used and expired counts and amounts. Scope with `eventId` or `year` (ADR-132). A year with one event reads that event; a year with none reads the annual (no-event) rows. With neither, the org's configured active camp year; 400 when none is configured. An unknown or foreign event is 404, a year that disagrees with `eventId` is 400, and a year matching several events fails with 409 EVENT_REQUIRED.",
         "parameters": [
           {
             "schema": {
               "type": "integer",
               "minimum": 2000,
-              "maximum": 2100
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
             "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
             "in": "query"
           },
           {
             "schema": {
               "type": "string",
-              "format": "uuid"
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
             },
             "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
             "name": "eventId",
             "in": "query"
           }
@@ -28741,20 +28750,11 @@
             }
           },
           "409": {
-            "description": "Provider not configured",
+            "description": "The year matches more than one event; resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    },
-                    "code": {
-                      "type": "string"
-                    }
-                  },
-                  "required": ["error", "code"]
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -28949,23 +28949,28 @@
           }
         ],
         "summary": "Scholarships, eligible members, and applied discounts",
+        "description": "An event lists its scholarships and applied discounts and offers only its active participants; a year reads that year's annual rows. Scope with `eventId` or `year` (ADR-132). A year with one event reads that event; a year with none reads the annual (no-event) rows. With neither, the org's configured active camp year; 400 when none is configured. An unknown or foreign event is 404, a year that disagrees with `eventId` is 400, and a year matching several events fails with 409 EVENT_REQUIRED.",
         "parameters": [
           {
             "schema": {
               "type": "integer",
               "minimum": 2000,
-              "maximum": 2100
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
             "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
             "in": "query"
           },
           {
             "schema": {
               "type": "string",
-              "format": "uuid"
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
             },
             "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
             "name": "eventId",
             "in": "query"
           }
@@ -28980,6 +28985,12 @@
                   "properties": {
                     "year": {
                       "type": "number"
+                    },
+                    "eventId": {
+                      "type": "string",
+                      "nullable": true,
+                      "format": "uuid",
+                      "description": "The event read, or null on the annual path"
                     },
                     "scholarships": {
                       "type": "array",
@@ -29152,6 +29163,7 @@
                   },
                   "required": [
                     "year",
+                    "eventId",
                     "scholarships",
                     "availableMembers",
                     "usersWithSucceededPayment",
@@ -29240,20 +29252,11 @@
             }
           },
           "409": {
-            "description": "Provider not configured",
+            "description": "The year matches more than one event; resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    },
-                    "code": {
-                      "type": "string"
-                    }
-                  },
-                  "required": ["error", "code"]
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -29284,7 +29287,7 @@
       "get": {
         "tags": ["Scholarships"],
         "summary": "List scholarships",
-        "description": "Returns assigned/used/expired scholarships. Requires the scholarships:read scope. Requires a member token; a non-admin member sees only their own rows, an admin may filter by any member or none.",
+        "description": "Returns assigned/used/expired scholarships. Requires the scholarships:read scope. Requires a member token; a non-admin member sees only their own rows, an admin may filter by any member or none. With neither `eventId` nor `year` the list is organization-wide. Otherwise the scope resolves under ADR-132: a year with one event lists that event's rows, a year with none lists the annual rows, an unknown or foreign event is 404, a year that disagrees with `eventId` is 400, and a year matching several events is 409 EVENT_REQUIRED.",
         "security": [
           {
             "apiKey": [],
@@ -29295,11 +29298,12 @@
           {
             "schema": {
               "type": "integer",
-              "nullable": true,
-              "description": "Filter by camp year"
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
             "required": false,
-            "description": "Filter by camp year",
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
             "in": "query"
           },
@@ -29307,10 +29311,10 @@
             "schema": {
               "type": "string",
               "format": "uuid",
-              "description": "Filter by event"
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
             },
             "required": false,
-            "description": "Filter by event",
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
             "name": "eventId",
             "in": "query"
           },
@@ -29371,6 +29375,16 @@
               }
             }
           },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScholarshipError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -29391,6 +29405,26 @@
               }
             }
           },
+          "404": {
+            "description": "Event not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScholarshipError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
             "content": {
@@ -29406,7 +29440,7 @@
       "post": {
         "tags": ["Scholarships"],
         "summary": "Create a scholarship",
-        "description": "Admin-only. Creates the discount code and scholarship; annual codes sync to Givebutter, event codes stay event-eligible locally. Requires scholarships:write and a member token (PLA-1266).",
+        "description": "Admin-only. Creates the discount code and scholarship; annual codes sync to Givebutter, event codes stay event-eligible locally. Requires scholarships:write and a member token (PLA-1266). Scope with `eventId` or `year` (ADR-132): a year with one event creates an event scholarship (`event_id` set, no year), a year with none creates an annual one, and with neither the org's configured active camp year is used (400 when none is configured). An unknown or foreign event is 404, a year that disagrees with `eventId` is 400, and a year matching several events is 409 EVENT_REQUIRED. An event scholarship needs a member who takes part in the event (else 409 CONFLICT). Provider-managed (Givebutter) scholarships follow the same rule: on an event their code maps to the event's Base Dues tier, the event must be published, and the member must take part in it (else 409 CONFLICT); an undated event also needs `year`.",
         "security": [
           {
             "apiKey": [],
@@ -29475,11 +29509,18 @@
             }
           },
           "409": {
-            "description": "No active camp year, or promo code already exists",
+            "description": "EVENT_REQUIRED when the year matches several events; CONFLICT when the promo code already exists or the event cannot take a scholarship",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ScholarshipError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ScholarshipError"
+                    }
+                  ]
                 }
               }
             }

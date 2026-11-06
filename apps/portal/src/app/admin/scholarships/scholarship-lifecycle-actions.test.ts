@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   mockUpdateStatus: vi.fn(),
   mockDelete: vi.fn(),
   mockTrack: vi.fn(),
+  mockActiveYear: vi.fn(),
   mockInvalidateScholarships: vi.fn(),
   mockInvalidateDiscounts: vi.fn(),
   mockRedirect: vi.fn((path: string) => {
@@ -40,7 +41,7 @@ vi.mock("@playa-os/portal-data/payments/succeeded-payments", () => ({
   NO_SUCCEEDED_PAYMENT_MESSAGE: "no-succeeded-payment",
   PAYMENT_LOOKUP_DEGRADED_MESSAGE: "lookup-degraded",
 }));
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: vi.fn() }));
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: h.mockActiveYear }));
 vi.mock("@playa-os/portal-data/services/scholarship-sync", () => ({ reconcileScholarshipCodes: vi.fn() }));
 vi.mock("@playa-os/portal-infra/cache", () => ({
   invalidate: { adminScholarships: h.mockInvalidateScholarships, settingsDiscounts: h.mockInvalidateDiscounts },
@@ -77,6 +78,7 @@ beforeEach(() => {
   h.mockRequireAdminContext.mockResolvedValue({ orgId: "org-1" });
   h.mockHasAdminRole.mockResolvedValue(true);
   h.mockTrack.mockReturnValue(Promise.resolve());
+  h.mockActiveYear.mockResolvedValue({ year: 2027 });
   h.mockCreate.mockResolvedValue({ ok: true, value: { id: "sch-1", promoCode: "CAMP50", userId: "u1" } });
   h.mockUpdateStatus.mockResolvedValue({ ok: true, value: { id: "sch-1", status: "used", userId: "u1" } });
   h.mockDelete.mockResolvedValue({ ok: true, value: { id: "sch-1" } });
@@ -96,10 +98,23 @@ describe("createScholarship", () => {
     expect(h.mockCreate).toHaveBeenCalledWith({
       db: expect.anything(),
       orgId: "org-1",
+      scope: { kind: "annual", year: 2027 },
       data: { userId: "u1", promoCode: "camp50", discountAmount: 50 },
     });
     expect(h.mockInvalidateScholarships).toHaveBeenCalled();
     expect(h.mockTrack).toHaveBeenCalledWith("u1", "created", expect.objectContaining({ promoCode: "CAMP50" }));
+  });
+
+  it("passes an explicit year as the annual scope, and refuses when no camp year is configured", async () => {
+    await createScholarship({ userId: "u1", promoCode: "X", discountAmount: 10, year: 2025 });
+    expect(h.mockCreate).toHaveBeenCalledWith(expect.objectContaining({ scope: { kind: "annual", year: 2025 } }));
+
+    h.mockCreate.mockClear();
+    h.mockActiveYear.mockResolvedValue(null);
+    const result = await createScholarship({ userId: "u1", promoCode: "X", discountAmount: 10 });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toBeInstanceOf(Errors.ConflictError);
+    expect(h.mockCreate).not.toHaveBeenCalled();
   });
 
   it("maps conflict / validation / upstream errors", async () => {

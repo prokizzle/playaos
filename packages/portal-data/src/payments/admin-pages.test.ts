@@ -7,7 +7,6 @@ vi.mock("@playa-os/db", () => ({ listDuesSummary: m.summary }));
 vi.mock("./admin", () => ({ getUnmatchedRefunds: m.refunds }));
 vi.mock("./succeeded-payments", () => ({ tryUsersWithSucceededPayment: m.paid }));
 vi.mock("../scholarships/admin-read", () => ({ getScholarshipStats: m.stats }));
-vi.mock("../queries/active-year", () => ({ getActiveCampYear: vi.fn().mockResolvedValue(2027) }));
 const { getAdminPaymentsPage, getAdminScholarshipsPage } = await import("./admin-pages");
 function query(rows: unknown[]) {
   const c = {
@@ -87,7 +86,14 @@ it("excludes scholarship holders by source user ID and preserves degraded paymen
     .mockReturnValueOnce(query([{ id: "member" }, { id: "other" }]))
     .mockReturnValueOnce(query([]));
   m.paid.mockResolvedValue({ users: new Set(), errorMessage: "Payments unavailable" });
-  const result = await getAdminScholarshipsPage("org", 2027);
+  const result = await getAdminScholarshipsPage("org", { year: 2027 });
+  const dialect = new PgDialect();
+  const scholarshipWhere = dialect.sqlToQuery(m.select.mock.results[0].value.where.mock.calls[0][0]).sql;
+  const discountWhere = dialect.sqlToQuery(m.select.mock.results[2].value.where.mock.calls[0][0]).sql;
+  expect(scholarshipWhere).toContain('"scholarships"."event_id" is null');
+  expect(discountWhere).toContain('"dues_payments"."event_id" is null');
+  expect(result).toMatchObject({ year: 2027, eventId: null });
+  expect(m.stats).toHaveBeenCalledWith("org", { year: 2027 });
   expect(result.availableMembers).toEqual([{ id: "other" }]);
   expect(result.paymentLookupErrorMessage).toBe("Payments unavailable");
   expect(m.paid).toHaveBeenCalledWith(expect.anything(), ["member"], "org");
@@ -98,9 +104,12 @@ it("filters event scholarships and applied event discounts by event identity", a
   const members = query([{ id: "member" }]);
   const discounts = query([]);
   m.select.mockReturnValueOnce(scholarshipRows).mockReturnValueOnce(members).mockReturnValueOnce(discounts);
-  const result = await getAdminScholarshipsPage("org", undefined, "event-1");
+  const result = await getAdminScholarshipsPage("org", { year: 2027, eventId: "event-1" });
   const dialect = new PgDialect();
+  expect(result).toMatchObject({ year: 2027, eventId: "event-1" });
+  expect(m.stats).toHaveBeenCalledWith("org", { year: 2027, eventId: "event-1" });
   expect(result.scholarships).toHaveLength(1);
+  expect(dialect.sqlToQuery(scholarshipRows.where.mock.calls[0][0]).sql).not.toContain('"scholarships"."year"');
   expect(dialect.sqlToQuery(scholarshipRows.where.mock.calls[0][0]).params).toContain("event-1");
   expect(dialect.sqlToQuery(discounts.where.mock.calls[0][0]).params).toContain("event-1");
   expect(members.innerJoin).toHaveBeenCalled();

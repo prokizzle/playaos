@@ -1,14 +1,21 @@
 import type { PlayaOSClient } from "@playaos/api-client";
 
 import { financeRequest } from "./finance-error";
+
+/** ADR-132 scope: a year with one event reads/writes that event; a year with several needs `eventId`. */
+export interface ScholarshipScope {
+  year?: number;
+  eventId?: string;
+}
 export function buildScholarshipsDomain(getClient: () => PlayaOSClient) {
   return {
-    async page(year?: number) {
-      const data = await getClient().scholarships.adminPage({ year });
+    async page(scope: ScholarshipScope = {}) {
+      const data = await getClient().scholarships.adminPage(scope);
       const profile = (row: { id: string; name: string | null; email: string | null } | null) =>
         row ? { ...row, email: row.email ?? "" } : null;
       return {
         year: data.year,
+        eventId: data.eventId,
         scholarships: data.scholarships.map((row) => ({
           id: row.id,
           user_id: row.userId,
@@ -36,7 +43,7 @@ export function buildScholarshipsDomain(getClient: () => PlayaOSClient) {
         stats: data.stats,
       };
     },
-    create(input: { userId: string; promoCode: string; discountAmount: number; reason?: string; year?: number }) {
+    create(input: { userId: string; promoCode: string; discountAmount: number; reason?: string } & ScholarshipScope) {
       return financeRequest(() =>
         getClient().scholarships.create({
           ...input,
@@ -57,8 +64,8 @@ export function buildScholarshipsDomain(getClient: () => PlayaOSClient) {
       const row = await financeRequest(() => getClient().scholarships.refresh(id));
       return { givebutter_active: row.givebutterActive, givebutter_used: row.givebutterUsed };
     },
-    stats(year?: number) {
-      return getClient().scholarships.stats({ year });
+    stats(scope: ScholarshipScope = {}) {
+      return getClient().scholarships.stats(scope);
     },
   };
 }

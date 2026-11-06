@@ -6,6 +6,8 @@ export async function financeRequest<T>(operation: () => Promise<T>): Promise<T>
     return await operation();
   } catch (error) {
     if (error instanceof ApiClientError) {
+      // ADR-132: the camp year has several events, so the request must name one.
+      if (error.code === "EVENT_REQUIRED") throw new ActionError(error.message, "CONFLICT", { eventRequired: true });
       const code =
         error.status === 409
           ? "CONFLICT"

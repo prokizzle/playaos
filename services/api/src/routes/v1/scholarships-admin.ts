@@ -3,6 +3,12 @@ import { requireFinanceProfile } from "@playa-os/portal-data/payments/admin";
 import { getAdminScholarshipsPage } from "@playa-os/portal-data/payments/admin-pages";
 import { getScholarshipStats, refreshScholarshipProviderState } from "@playa-os/portal-data/scholarships/admin-read";
 
+import {
+  eventRequired409,
+  eventScopeQuery,
+  rejectInvalidScopeParams,
+  resolveYearedEventScope,
+} from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireMember } from "../../middleware/member-auth";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
@@ -18,18 +24,23 @@ const failures = {
   409: { description: "Provider not configured", content: { "application/json": { schema: error } } },
   429: rateLimit429(error),
 };
+const scopedFailures = { ...failures, 409: eventRequired409 };
 const common = { tags: ["Scholarships"], security: [{ apiKey: [], memberToken: [] }] };
+const SCOPE_NOTE =
+  "Scope with `eventId` or `year` (ADR-132). A year with one event reads that event; a year with none reads the annual (no-event) rows. With neither, the org's configured active camp year; 400 when none is configured. An unknown or foreign event is 404, a year that disagrees with `eventId` is 400, and a year matching several events fails with 409 EVENT_REQUIRED.";
+
+/** Resolve a scholarship read's scope after authorization, so an unauthorized caller learns nothing about events. */
+async function readScope(orgId: string, params: { year?: number; eventId?: string }) {
+  const scope = await resolveYearedEventScope(orgId, params);
+  return scope.kind === "event" ? { year: scope.year, eventId: scope.event.id } : { year: scope.year };
+}
 const stats = createRoute({
   ...common,
   method: "get",
   path: "/scholarships/stats",
-  summary: "Scholarship totals for a camp year",
-  request: {
-    query: z.object({
-      year: z.coerce.number().int().min(2000).max(2100).optional(),
-      eventId: z.string().uuid().optional(),
-    }),
-  },
+  summary: "Scholarship totals for an event or camp year",
+  description: `Assigned, used and expired counts and amounts. ${SCOPE_NOTE}`,
+  request: { query: z.object(eventScopeQuery) },
   responses: {
     200: {
       description: "Totals",
@@ -45,7 +56,7 @@ const stats = createRoute({
         },
       },
     },
-    ...failures,
+    ...scopedFailures,
   },
 });
 const refresh = createRoute({
@@ -66,15 +77,17 @@ const refresh = createRoute({
 });
 export const scholarshipsAdminRouter = new OpenAPIHono();
 scholarshipsAdminRouter.use("*", ...withApiKeyAndMember());
-scholarshipsAdminRouter.openapi(stats, async (c) => {
-  const { orgId } = requireApiScope(c, "scholarships:read");
-  const member = requireMember(c);
-  await paymentOperation(() => requireFinanceProfile(orgId, member.profileId));
-  return c.json(
-    await paymentOperation(() => getScholarshipStats(orgId, c.req.valid("query").year, c.req.valid("query").eventId)),
-    200,
-  );
-});
+scholarshipsAdminRouter.openapi(
+  stats,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "scholarships:read");
+    const member = requireMember(c);
+    await paymentOperation(() => requireFinanceProfile(orgId, member.profileId));
+    const scope = await readScope(orgId, c.req.valid("query"));
+    return c.json(await paymentOperation(() => getScholarshipStats(orgId, scope)), 200);
+  },
+  rejectInvalidScopeParams,
+);
 scholarshipsAdminRouter.openapi(refresh, async (c) => {
   const { orgId } = requireApiScope(c, "scholarships:write");
   const member = requireMember(c);
@@ -88,12 +101,8 @@ const page = createRoute({
   method: "get",
   path: "/scholarships/admin-page",
   summary: "Scholarships, eligible members, and applied discounts",
-  request: {
-    query: z.object({
-      year: z.coerce.number().int().min(2000).max(2100).optional(),
-      eventId: z.string().uuid().optional(),
-    }),
-  },
+  description: `An event lists its scholarships and applied discounts and offers only its active participants; a year reads that year's annual rows. ${SCOPE_NOTE}`,
+  request: { query: z.object(eventScopeQuery) },
   responses: {
     200: {
       description: "Scholarship dashboard",
@@ -101,6 +110,11 @@ const page = createRoute({
         "application/json": {
           schema: z.object({
             year: z.number(),
+            eventId: z
+              .string()
+              .uuid()
+              .nullable()
+              .openapi({ description: "The event read, or null on the annual path" }),
             scholarships: z.array(
               z.object({
                 id: z.string(),
@@ -139,17 +153,17 @@ const page = createRoute({
         },
       },
     },
-    ...failures,
+    ...scopedFailures,
   },
 });
-scholarshipsAdminRouter.openapi(page, async (c) => {
-  const { orgId } = requireApiScope(c, "scholarships:read");
-  const member = requireMember(c);
-  await paymentOperation(() => requireFinanceProfile(orgId, member.profileId));
-  return c.json(
-    await paymentOperation(() =>
-      getAdminScholarshipsPage(orgId, c.req.valid("query").year, c.req.valid("query").eventId),
-    ),
-    200,
-  );
-});
+scholarshipsAdminRouter.openapi(
+  page,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "scholarships:read");
+    const member = requireMember(c);
+    await paymentOperation(() => requireFinanceProfile(orgId, member.profileId));
+    const scope = await readScope(orgId, c.req.valid("query"));
+    return c.json(await paymentOperation(() => getAdminScholarshipsPage(orgId, scope)), 200);
+  },
+  rejectInvalidScopeParams,
+);
