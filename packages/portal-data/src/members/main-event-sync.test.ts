@@ -1,12 +1,12 @@
 import type { Tx } from "@playa-os/db";
-import type { SQL } from "drizzle-orm";
+import { getTableName, type SQL, type Table } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const upsertCampYear = vi.hoisted(() => vi.fn());
 vi.mock("../queries/camp-years", () => ({ upsertCampYear }));
 
-import { type PreEditYearRow, syncMainEventParticipation } from "./main-event-sync";
+import { lockAnnualYearRow, type PreEditYearRow, syncMainEventParticipation } from "./main-event-sync";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 const PROFILE = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -401,5 +401,48 @@ describe("syncMainEventParticipation (playa-0i3qp.24)", () => {
   it("does nothing for a patch with no event-scoped fields", async () => {
     await syncMainEventParticipation(tx, ORG, PROFILE, 2030, {});
     expect(calls.selectWhere).toEqual([]);
+  });
+});
+
+describe("lockAnnualYearRow", () => {
+  // Copilot #4489973957: every member writer locks profile -> member-year -> annual row, so a
+  // missing-row insert (FK KEY SHARE on the profile) cannot deadlock against a self-profile save.
+  it("locks the profile row, then the member-year advisory lock, then the annual row", async () => {
+    const order: string[] = [];
+    const row = { attendanceResponse: "attending" };
+    const lockTx = {
+      execute: async (query: unknown) => {
+        order.push(`advisory:${render(query).params.join("|")}`);
+      },
+      select: () => {
+        const chain = {
+          from: (table: Table) => {
+            order.push(`from:${getTableName(table)}`);
+            return chain;
+          },
+          where: (where: unknown) => {
+            order.push(`where:${render(where).params.join("|")}`);
+            return chain;
+          },
+          for: (strength: string) => {
+            order.push(`for:${strength}`);
+            return chain;
+          },
+          limit: async () => [row],
+        };
+        return chain;
+      },
+    } as unknown as Tx;
+
+    await expect(lockAnnualYearRow(lockTx, ORG, PROFILE, 2030)).resolves.toBe(row);
+    expect(order).toEqual([
+      "from:profiles",
+      `where:${PROFILE}|${ORG}`,
+      "for:update",
+      `advisory:participation:${ORG}:${PROFILE}:2030`,
+      "from:member_camp_years",
+      `where:${ORG}|${PROFILE}|2030`,
+      "for:update",
+    ]);
   });
 });

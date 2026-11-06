@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   history: vi.fn(),
   selectWhere: vi.fn(),
   readSelect: vi.fn(),
+  sync: vi.fn(),
+  lockYear: vi.fn(),
 }));
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
@@ -24,6 +26,11 @@ vi.mock("@playa-os/db/client", () => ({
 }));
 vi.mock("../queries/camp-years", () => ({ upsertCampYear: mocks.upsert }));
 vi.mock("../notifications/logistics", () => ({ notifyAdminsOfMemberChange: mocks.notify }));
+vi.mock("./main-event-sync", () => ({
+  syncMainEventParticipation: mocks.sync,
+  lockAnnualYearRow: mocks.memberYear,
+  lockMemberYear: mocks.lockYear,
+}));
 
 import { profiles } from "@playa-os/db/schema/profiles";
 
@@ -36,14 +43,16 @@ const tx = {
     from: (table: unknown) => ({
       where: (condition: unknown) => {
         mocks.selectWhere(condition);
-        return table === profiles ? { for: mocks.lock } : mocks.history(condition);
+        if (table === profiles) return { for: mocks.lock };
+        // History is read twice: plain for the years to lock, then FOR UPDATE for pre-edit values.
+        const rows = mocks.history(condition);
+        return Object.assign(rows, { for: () => rows });
       },
     }),
   }),
   query: {
     profiles: { findFirst: mocks.profile },
     campYears: { findFirst: mocks.camp },
-    memberCampYears: { findFirst: mocks.memberYear },
   },
   update: () => ({ set: mocks.set }),
 };
@@ -59,7 +68,7 @@ beforeEach(() => {
   mocks.memberYear.mockResolvedValue({ arrivalDate: "2027-08-21" });
   mocks.set.mockReturnValue({ where: mocks.where });
   mocks.lock.mockResolvedValue([{ id: member }]);
-  mocks.history.mockResolvedValue([{ year: 2024 }, { year: 2025 }]);
+  mocks.history.mockResolvedValue([{ year: 2024, attendanceResponse: "attending" }, { year: 2025 }]);
 });
 describe("member self profile transaction", () => {
   it("updates only submitted emergency fields without requiring an active year", async () => {
@@ -152,6 +161,12 @@ describe("member self profile transaction", () => {
     expect(mocks.set).not.toHaveBeenCalled();
     expect(mocks.upsert).toHaveBeenLastCalledWith(member, 2027, org, { attendanceResponse: "attending" }, tx);
   });
+  it("locks the profile row before the annual row, like every other member writer", async () => {
+    await updateMemberSelfProfile(org, member, { campYear: { arrivalDate: "2027-08-22" } });
+    expect(mocks.lock).toHaveBeenCalledWith("update");
+    expect(mocks.memberYear).toHaveBeenCalled();
+    expect(mocks.lock.mock.invocationCallOrder[0]).toBeLessThan(mocks.memberYear.mock.invocationCallOrder[0]);
+  });
   it("does not write history after losing the profile while acquiring its lock", async () => {
     mocks.lock.mockResolvedValue([]);
     expect(await updateMemberSelfProfile(org, member, { yearsAttended: [2025] })).toMatchObject({
@@ -176,6 +191,134 @@ describe("member self profile transaction", () => {
     { yearsAttended: [2025.5] },
   ])("rejects invalid attendance years %j", ({ yearsAttended }) => {
     expect(memberSelfProfilePatchSchema.safeParse({ yearsAttended }).success).toBe(false);
+  });
+});
+
+describe("main-event mirror (playa-0i3qp.25)", () => {
+  /** Each sync call as [year, patch, before], after checking it ran in this transaction for this member. */
+  const syncCalls = () =>
+    mocks.sync.mock.calls.map(([syncTx, syncOrg, syncMember, ...rest]) => {
+      expect([syncTx, syncOrg, syncMember]).toEqual([tx, org, member]);
+      return rest;
+    });
+  const order = (mock: { mock: { invocationCallOrder: number[] } }, index = 0) =>
+    mock.mock.invocationCallOrder[index] ?? Number.NaN;
+
+  it("mirrors the travel edit onto the resolved year's main event after the upsert, in the same transaction", async () => {
+    const before = { arrivalDate: "2027-08-21", attendanceResponse: "undecided" };
+    mocks.memberYear.mockResolvedValue(before);
+    await updateMemberSelfProfile(org, member, { campYear: { arrivalDate: "2027-08-22" } });
+    expect(mocks.sync).toHaveBeenCalledTimes(1);
+    expect(mocks.sync).toHaveBeenCalledWith(tx, org, member, 2027, { arrivalDate: "2027-08-22" }, before, {
+      arrivalDate: "2027-08-22",
+    });
+    expect(order(mocks.sync)).toBeGreaterThan(order(mocks.upsert));
+    // The pre-edit row is read FOR UPDATE on the same transaction, before the upsert.
+    expect(mocks.memberYear).toHaveBeenCalledWith(tx, org, member, 2027);
+    expect(order(mocks.memberYear)).toBeLessThan(order(mocks.upsert));
+  });
+
+  it("targets the requested year, not the active one", async () => {
+    mocks.camp.mockResolvedValue({ year: 2026 });
+    await updateMemberSelfProfile(org, member, { year: 2026, campYear: { wantsBikeRental: true } });
+    expect(mocks.sync).toHaveBeenCalledWith(tx, org, member, 2026, { wantsBikeRental: true }, expect.anything(), {
+      wantsBikeRental: true,
+    });
+  });
+
+  it("passes only main-event fields, keeping explicit nulls", async () => {
+    await updateMemberSelfProfile(org, member, {
+      campYear: {
+        attendanceResponse: "attending",
+        departureDate: null,
+        wantsBikeRental: false,
+        bikeTypePreference: null,
+        isStrike: true,
+        transportMode: null,
+        cookOrCleanPreference: "cook",
+        containerItemCount: 2,
+      },
+    });
+    expect(syncCalls()).toEqual([
+      [
+        2027,
+        { attendanceResponse: "attending", departureDate: null, wantsBikeRental: false, bikeTypePreference: null },
+        expect.anything(),
+        // The whole submitted annual patch wins in the final reconcile, annual-only fields included.
+        {
+          attendanceResponse: "attending",
+          departureDate: null,
+          wantsBikeRental: false,
+          bikeTypePreference: null,
+          isStrike: true,
+          transportMode: null,
+          cookOrCleanPreference: "cook",
+          containerItemCount: 2,
+        },
+      ],
+    ]);
+  });
+
+  it("skips the main-event sync when no main-event field changed", async () => {
+    await updateMemberSelfProfile(org, member, { campYear: { isStrike: true } });
+    expect(mocks.upsert).toHaveBeenCalled();
+    expect(mocks.sync).not.toHaveBeenCalled();
+  });
+
+  it("does not mirror profile-only edits", async () => {
+    await updateMemberSelfProfile(org, member, { profile: { bio: "Hello" } });
+    expect(mocks.sync).not.toHaveBeenCalled();
+  });
+
+  it("mirrors each history year's attendance with that year's pre-edit row", async () => {
+    const row2024 = { year: 2024, attendanceResponse: "attending", wantsBikeRental: true, updatedAt: "2024-01-01" };
+    const row2025 = { year: 2025, attendanceResponse: "undecided", wantsBikeRental: null, updatedAt: "2025-01-01" };
+    mocks.history.mockResolvedValue([row2024, row2025]);
+    await updateMemberSelfProfile(org, member, { yearsAttended: [2025, 2026] });
+    expect(syncCalls()).toEqual([
+      [2024, { attendanceResponse: "not_attending" }, row2024],
+      [2025, { attendanceResponse: "attending" }, row2025],
+      [2026, { attendanceResponse: "attending" }, undefined],
+    ]);
+    expect(order(mocks.sync, 0)).toBeGreaterThan(order(mocks.where, 0));
+    expect(order(mocks.sync, 1)).toBeGreaterThan(order(mocks.upsert, 0));
+    expect(order(mocks.sync, 2)).toBeGreaterThan(order(mocks.upsert, 1));
+  });
+
+  it("locks every history year it may mirror, ascending, before reading the pre-edit rows", async () => {
+    mocks.history.mockResolvedValue([{ year: 2025 }, { year: 2024, attendanceResponse: "attending" }]);
+    await updateMemberSelfProfile(org, member, { yearsAttended: [2026, 2023] });
+    expect(mocks.lockYear.mock.calls.map(([, target]) => target.year)).toEqual([2023, 2024, 2025, 2026]);
+    expect(mocks.lockYear).toHaveBeenCalledWith(tx, { orgId: org, profileId: member, year: 2023 });
+    // The second history read (pre-edit values) runs after the last lock.
+    expect(mocks.lockYear.mock.invocationCallOrder.at(-1)).toBeLessThan(order(mocks.history, 1));
+    expect(order(mocks.history, 0)).toBeLessThan(order(mocks.lockYear, 0));
+  });
+
+  it("leaves an unchanged attended year untouched so its updatedAt does not outrank a newer event answer", async () => {
+    const row2025 = { year: 2025, attendanceResponse: "attending", wantsBikeRental: true, updatedAt: "2025-01-01" };
+    mocks.history.mockResolvedValue([row2025]);
+    await updateMemberSelfProfile(org, member, { yearsAttended: [2025, 2026] });
+    expect(mocks.upsert).toHaveBeenCalledTimes(1);
+    expect(mocks.upsert).toHaveBeenCalledWith(member, 2026, org, { attendanceResponse: "attending" }, tx);
+    expect(syncCalls()).toEqual([[2026, { attendanceResponse: "attending" }, undefined]]);
+  });
+
+  it("does not rewrite an un-ticked year that was never attended, so its updatedAt stays put", async () => {
+    const row2024 = { year: 2024, attendanceResponse: "undecided", updatedAt: "2024-01-01" };
+    const row2025 = { year: 2025, attendanceResponse: null, updatedAt: "2025-01-01" };
+    mocks.history.mockResolvedValue([row2024, row2025]);
+    await updateMemberSelfProfile(org, member, { yearsAttended: [] });
+    expect(mocks.set).not.toHaveBeenCalledWith(expect.objectContaining({ attendanceResponse: "not_attending" }));
+    expect(mocks.sync).not.toHaveBeenCalled();
+  });
+
+  it("rolls back the annual write when the mirror fails", async () => {
+    mocks.sync.mockRejectedValue(new Error("sync failed"));
+    await expect(updateMemberSelfProfile(org, member, { campYear: { arrivalDate: "2027-08-22" } })).rejects.toThrow(
+      "sync failed",
+    );
+    expect(mocks.notify).not.toHaveBeenCalled();
   });
 });
 
