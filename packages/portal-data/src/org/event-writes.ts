@@ -5,7 +5,7 @@ import { isDeadlockDetected, isUniqueViolation } from "@playa-os/portal-infra/db
 import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { logInfo } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
-import type { z } from "zod";
+import { z } from "zod";
 
 import {
   type EventConfiguration,
@@ -164,8 +164,19 @@ function scope(orgId: string, eventId: string) {
   return and(eq(events.orgId, orgId), eq(events.id, eventId));
 }
 
+const eventIdSchema = z.uuid();
+
+/**
+ * A malformed event id names no event: it is a NotFoundError like an unknown or foreign one
+ * (ADR-132), checked before any query so Postgres never sees it (22P02 would be a 500).
+ */
+function assertEventIdShape(eventId: string): void {
+  if (!eventIdSchema.safeParse(eventId).success) throw new NotFoundError("Event", eventId);
+}
+
 /** Lock one org-owned event. Another org's event id is indistinguishable from a missing one. */
 async function lockOrgEvent(tx: Tx, orgId: string, eventId: string): Promise<OrgEventRow> {
+  assertEventIdShape(eventId);
   const [row] = await tx.select().from(events).where(scope(orgId, eventId)).limit(1).for("update");
   if (!row) throw new NotFoundError("Event", eventId);
   return row;
@@ -240,6 +251,7 @@ async function lockEventAndSource(
   eventId: string,
   sourceEventId: string | null,
 ): Promise<{ row: OrgEventRow; sourceFound: boolean }> {
+  assertEventIdShape(eventId);
   if (sourceEventId === null || sameUuid(sourceEventId, eventId)) {
     return { row: await lockOrgEvent(tx, orgId, eventId), sourceFound: false };
   }
