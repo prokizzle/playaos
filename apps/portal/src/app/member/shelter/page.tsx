@@ -14,6 +14,7 @@ import { AlertTriangle, Mail } from "lucide-react";
 import { CreateShelterForm, type CreateShelterFormActions } from "@/components/shelters/create-shelter-form";
 import { PendingInviteCard } from "@/components/shelters/pending-invite-card";
 import { ShelterCard, type ShelterCardActions } from "@/components/shelters/shelter-card";
+import { requireEventFeature } from "@/lib/event-features";
 import { getRequestEventContext } from "@/lib/request-event-context";
 
 import {
@@ -29,6 +30,7 @@ import {
 
 export default async function MemberShelterPage() {
   const { profileId, orgId, role } = await requireOrgContext();
+  await requireEventFeature("ShelterManagement", "member");
   const selectedEvent = await getRequestEventContext({ orgId, profileId, role }, "read_member_event", {
     allowEvent: (event) => event.status === "published",
   });

@@ -23,8 +23,9 @@ import { NotificationToastListener } from "@/components/notification-toast-liste
 import { UserMenu } from "@/components/user-menu";
 import { redirectMissingProfileToNoAccess } from "@/lib/auth/no-access";
 import { getLogoProps } from "@/lib/branding/site-images";
+import { getRequestEventFeatures } from "@/lib/event-features";
 import { getGravatarUrl } from "@/lib/gravatar";
-import { getRequestEventContext } from "@/lib/request-event-context";
+import { getRequestEventContext, MEMBER_EVENT_OPTIONS } from "@/lib/request-event-context";
 
 import { signDocument } from "./documents/actions";
 import { loadMemberContext } from "./load-member-context";
@@ -69,9 +70,7 @@ export default async function MemberLayout({ children }: { children: React.React
   const { profileId, orgId } = authContext;
   const eventActor = { orgId, profileId, role: authContext.role };
   const [selectedEvent, memberEvents] = await Promise.all([
-    getRequestEventContext(eventActor, "read_member_event", {
-      allowEvent: (event) => event.status === "published",
-    }),
+    getRequestEventContext(eventActor, "read_member_event", MEMBER_EVENT_OPTIONS),
     listMemberEvents(orgId, profileId),
   ]);
 
@@ -82,13 +81,14 @@ export default async function MemberLayout({ children }: { children: React.React
   const featureAccess = await getMemberFeatureAccess(orgId);
   // Leader-only "My group" nav item (PLA-970). Indexed lookup on (profile, org, role, status).
   // True for leaders AND managed members — the group page serves both (PLA-976).
-  const [ledGroup, managedMembership, unreadNotifications] = await Promise.all([
+  const [ledGroup, managedMembership, unreadNotifications, eventFeatures] = await Promise.all([
     getLeadGroup(profileId, orgId),
     getMemberGroupMembership(profileId, orgId),
     // Nav badge for the notification inbox (PLA-984). Counts rows in notification_log
     // addressed to this profile that postdate its notifications_last_seen_at high-water mark.
     // Single query on purpose — this layout renders on every member page.
     countUnreadNotificationsForNav({ orgId, profileId }),
+    getRequestEventFeatures("member"),
   ]);
   const inGroup = ledGroup !== null || managedMembership !== null;
   const requestPathname = headerList.get("x-pathname") ?? "";
@@ -379,7 +379,14 @@ export default async function MemberLayout({ children }: { children: React.React
             sidebarLogo={sidebarLogo}
             profileName={profile?.name ?? undefined}
             userMenuSlot={userMenuSlot}
-            nav={<MemberNav access={featureAccess} inGroup={inGroup} unreadNotifications={unreadNotifications} />}
+            nav={
+              <MemberNav
+                access={featureAccess}
+                eventFeatures={eventFeatures}
+                inGroup={inGroup}
+                unreadNotifications={unreadNotifications}
+              />
+            }
             sidebarFooter={
               isAdmin && (
                 <Button asChild variant="outline" className="w-full">

@@ -2,8 +2,9 @@ import type { ReactNode } from "react";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockRequireAdminContext, mockGetScope, mockLoadRows, mockNotFound } = vi.hoisted(() => ({
+const { mockRequireAdminContext, mockGetScope, mockLoadRows, mockNotFound, mockGuard } = vi.hoisted(() => ({
   mockRequireAdminContext: vi.fn(),
+  mockGuard: vi.fn(),
   mockGetScope: vi.fn(),
   mockLoadRows: vi.fn(),
   mockNotFound: vi.fn(() => {
@@ -11,6 +12,8 @@ const { mockRequireAdminContext, mockGetScope, mockLoadRows, mockNotFound } = vi
   }),
 }));
 
+// The capability guard has its own tests (lib/event-features.test.ts); here we check its scope.
+vi.mock("@/lib/event-features", () => ({ requireEventFeatureInScope: mockGuard }));
 vi.mock("next/navigation", () => ({ notFound: mockNotFound }));
 
 vi.mock("@playa-os/portal-auth/context", () => ({
@@ -102,6 +105,26 @@ describe("admin tickets page scope (ADR-132)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockRequireAdminContext.mockResolvedValue({ ...actor, email: "admin@example.com" });
+    mockGetScope.mockResolvedValue({ kind: "annual", year: 2030 });
+    mockGuard.mockResolvedValue(undefined);
+  });
+
+  it("guards on the year's single event the content reads, not the org's own features", async () => {
+    mockGetScope.mockResolvedValue({ kind: "event", event: eventA, year: 2030 });
+    await AdminTicketsPage({ searchParams: Promise.resolve({}) });
+    expect(mockGuard).toHaveBeenCalledWith("ShelterManagement", actor.orgId, eventA.id);
+  });
+
+  it("guards on the org's own features on the annual path", async () => {
+    await AdminTicketsPage({ searchParams: Promise.resolve({}) });
+    expect(mockGuard).toHaveBeenCalledWith("ShelterManagement", actor.orgId, null);
+  });
+
+  it("answers 404 when the guard rejects, before rendering any content", async () => {
+    mockGetScope.mockResolvedValue({ kind: "event", event: eventA, year: 2030 });
+    mockGuard.mockRejectedValue(new Error("NEXT_NOT_FOUND"));
+    await expect(AdminTicketsPage({ searchParams: Promise.resolve({}) })).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(mockLoadRows).not.toHaveBeenCalled();
   });
 
   it("gates entry with requireAdminContext and passes the actor into the content", async () => {

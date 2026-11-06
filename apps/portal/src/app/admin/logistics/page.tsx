@@ -22,6 +22,7 @@ import { CalendarX, Home, KeyRound, Ticket, Truck, Users, Wrench } from "lucide-
 
 import { CollapsibleSection } from "@/components/dashboard/collapsible-section";
 import { StickySectionIndex } from "@/components/dashboard/sticky-section-index";
+import { requireEventFeature } from "@/lib/event-features";
 
 function overcrowdedShelterCount(
   summaries: { shelters: { occupantCount: number | null; maxOccupants: number | null }[] }[],
@@ -39,6 +40,7 @@ function overcrowdedShelterCount(
 export default async function LogisticsPage() {
   // V2: admin entry-gate (was requireOrgContext).
   const { orgId } = await requireAdminContext();
+  await requireEventFeature("ShelterManagement", "admin");
 
   // V3: derive year from camp's active year, not server clock.
   const activeYear = await getActiveYear(orgId);

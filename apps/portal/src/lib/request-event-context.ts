@@ -15,6 +15,16 @@ interface RequestEventContextOptions {
   allowEvent?: (event: ResolvedEvent) => boolean;
 }
 
+/** How the admin shell revalidates the selected event: full admins manage it, sub-role admins read it. */
+export function adminEventOperation(role: EventAccessActor["role"]): EventAccessOperation {
+  return role === "admin" || role === "super_admin" ? "manage" : "read_description";
+}
+
+/** The member shell only offers published events. */
+export const MEMBER_EVENT_OPTIONS: RequestEventContextOptions = {
+  allowEvent: (event) => event.status === "published",
+};
+
 /**
  * The selected event forwarded by portal middleware, revalidated for this actor and operation.
  * `not_found` means an explicit `?eventId=` the actor cannot use; an unusable remembered

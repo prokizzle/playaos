@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, Suspense } from "react";
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -12,10 +12,12 @@ import { AdminShellLayout } from "@playaos/ui-kit";
 import { and, eq } from "drizzle-orm";
 
 import { AdminNav } from "@/components/admin-nav";
+import { EventContextRouteRefresh } from "@/components/event-context-route-refresh";
 import { UserMenu } from "@/components/user-menu";
 import { redirectMissingProfileToNoAccess } from "@/lib/auth/no-access";
+import { getRequestEventFeatures } from "@/lib/event-features";
 import { getGravatarUrl } from "@/lib/gravatar";
-import { getRequestEventContext } from "@/lib/request-event-context";
+import { adminEventOperation, getRequestEventContext } from "@/lib/request-event-context";
 
 import { AdminProviders } from "./admin-providers";
 
@@ -55,12 +57,9 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     throw new Error("AdminLayout: auth context missing after requireAdminContext");
   }
   const { profileId, orgId, role } = authContext;
-  await getRequestEventContext(
-    { orgId, profileId, role },
-    role === "admin" || role === "super_admin" ? "manage" : "read_description",
-  );
+  await getRequestEventContext({ orgId, profileId, role }, adminEventOperation(role));
 
-  const [profile, org] = await Promise.all([
+  const [profile, org, eventFeatures] = await Promise.all([
     dbAdmin.query.profiles.findFirst({
       where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
       columns: {
@@ -77,6 +76,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       where: eq(organizations.id, orgId),
       columns: { name: true },
     }),
+    getRequestEventFeatures("admin"),
   ]);
 
   // First login: redirect to onboarding if firstName/lastName are empty (default is "")
@@ -96,9 +96,14 @@ export default async function AdminLayout({ children }: { children: ReactNode })
 
   return (
     <AdminProviders>
+      {/* Soft navigation keeps this layout, so its event-scoped nav (eventFeatures) would go stale
+          when the path or ?eventId= changes; refresh it as the member shell does. */}
+      <Suspense fallback={null}>
+        <EventContextRouteRefresh />
+      </Suspense>
       <AdminShellLayout
         memberViewHref="/member/dashboard"
-        navSlot={<AdminNav adminRoles={adminRoles} isFullAdmin={isFullAdmin} />}
+        navSlot={<AdminNav adminRoles={adminRoles} isFullAdmin={isFullAdmin} eventFeatures={eventFeatures} />}
         orgName={org?.name ?? "PlayaOS"}
         profileName={profile?.name ?? "Admin"}
         topbarRight={

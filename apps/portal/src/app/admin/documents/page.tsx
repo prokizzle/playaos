@@ -7,6 +7,7 @@ import { Button, Card } from "@playaos/ui-kit";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { FileSignature, Sparkles } from "lucide-react";
 
+import { requireEventFeature } from "@/lib/event-features";
 import { getRequestEventContext } from "@/lib/request-event-context";
 
 import { createDocument, deleteDocument, getDocumentDownloadUrl, toggleDocumentActive } from "./actions";
@@ -15,6 +16,7 @@ import { UploadDocumentDialog, type UploadDocumentDialogActions } from "./upload
 
 export default async function AdminDocumentsPage() {
   const context = await requireAdminContext();
+  await requireEventFeature("DocumentManagement", "admin");
   const { orgId } = context;
   const selectedEvent = await getRequestEventContext({ ...context, role: "admin" }, "manage");
   const year = selectedEvent?.startDate ? Number(selectedEvent.startDate.slice(0, 4)) : new Date().getFullYear();

@@ -6,6 +6,8 @@ import { Button, Card } from "@playaos/ui-kit";
 import { and, asc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
+import { requireEventFeature } from "@/lib/event-features";
+
 import {
   addDayAllocation,
   createAssignment,
@@ -28,6 +30,7 @@ function requireLegacyYear(year: number | null): number {
 export default async function AdminSapPage() {
   // V2: admin entry-gate (was requireOrgContext).
   const { orgId } = await requireAdminContext();
+  await requireEventFeature("ShelterManagement", "admin");
 
   // V3: derive year from camp's active year, not server clock.
   const activeYear = await getActiveYear(orgId);

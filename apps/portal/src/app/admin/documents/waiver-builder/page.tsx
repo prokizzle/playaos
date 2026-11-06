@@ -2,6 +2,7 @@ import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getWaiverVars } from "@playa-os/portal-data/waivers/vars";
 import type { Metadata } from "next";
 
+import { requireEventFeature } from "@/lib/event-features";
 import { getRequestEventContext } from "@/lib/request-event-context";
 import { WAIVER_TEMPLATES } from "@/lib/waivers/templates";
 
@@ -15,6 +16,7 @@ export const metadata: Metadata = {
 
 export default async function WaiverBuilderPage() {
   const context = await requireAdminContext();
+  await requireEventFeature("DocumentManagement", "admin");
   const { orgId } = context;
   // Preview with the same year publishWaiver stamps on the document, so it matches members' view.
   const selectedEvent = await getRequestEventContext({ ...context, role: "admin" }, "manage");

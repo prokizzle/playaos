@@ -8,10 +8,13 @@ import { Button, Card } from "@playaos/ui-kit";
 import { and, asc, eq } from "drizzle-orm";
 import { ArrowLeft } from "lucide-react";
 
+import { requireEventFeature } from "@/lib/event-features";
+
 import { ShelterMap } from "./shelter-map";
 export default async function ShelterMapPage() {
   // V2: admin entry-gate (was requireOrgContext).
   const { orgId } = await requireAdminContext();
+  await requireEventFeature("ShelterManagement", "admin");
 
   // V3: derive year from camp's active year, not server clock.
   const activeYear = await getActiveYear(orgId);

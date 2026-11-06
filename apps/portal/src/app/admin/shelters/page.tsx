@@ -10,10 +10,13 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { Map as MapIcon } from "lucide-react";
 
+import { requireEventFeature } from "@/lib/event-features";
+
 import { adminDeleteShelter, approveShelterAssignment, removeShelterAssignment, updateShelter } from "./actions";
 export default async function AdminSheltersPage() {
   // V2: admin entry-gate (was requireOrgContext).
   const { orgId } = await requireAdminContext();
+  await requireEventFeature("ShelterManagement", "admin");
 
   // V3: derive year from camp's active year, not server clock.
   const activeYear = await getActiveYear(orgId);

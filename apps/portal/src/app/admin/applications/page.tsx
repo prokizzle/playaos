@@ -1,9 +1,14 @@
 import { Suspense } from "react";
 
-import type { ApplicationScopeResolution } from "@playa-os/portal-data/applications/application-scope";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
+import {
+  type ApplicationScopeResolution,
+  resolveApplicationScope,
+} from "@playa-os/portal-data/applications/application-scope";
 import { Card } from "@playaos/ui-kit";
 
 import { PageSkeleton } from "@/components/skeletons";
+import { requireEventFeatureInScope } from "@/lib/event-features";
 
 import { checkCapacity, getApplicationListScope, getApplications } from "./actions";
 import { ApplicationFilters } from "./application-filters";
@@ -163,6 +168,10 @@ async function ApplicationsContent({ searchParams }: { searchParams: SearchParam
 }
 
 export default async function ApplicationsPage(props: { searchParams: Promise<SearchParams> }) {
+  // The guard checks the scope the list reads: the active year's event, or its annual path.
+  const { orgId } = await requireAdminContext();
+  const scope = await resolveApplicationScope(orgId);
+  await requireEventFeatureInScope("ApplicationWorkflow", orgId, scope.status === "resolved" ? scope.eventId : null);
   const searchParams = await props.searchParams;
 
   return (

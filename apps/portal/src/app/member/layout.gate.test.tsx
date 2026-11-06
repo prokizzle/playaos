@@ -37,7 +37,13 @@ vi.mock("@playa-os/portal-auth/context", () => ({ requireOrgContext: mockRequire
 vi.mock("@playa-os/db/queries", () => ({ listMemberEvents: mockListMemberEvents }));
 vi.mock("@/lib/request-event-context", () => ({
   getRequestEventContext: vi.fn().mockResolvedValue({ id: "event-1", name: "Sample Event", status: "published" }),
+  MEMBER_EVENT_OPTIONS: { allowEvent: (event: { status: string }) => event.status === "published" },
 }));
+// Capability-filtered nav: every feature on, so the gates under test are unaffected.
+vi.mock("@/lib/event-features", async () => {
+  const { ORG_FEATURES } = await import("@playa-os/casl/abilities");
+  return { getRequestEventFeatures: vi.fn().mockResolvedValue(Object.fromEntries(ORG_FEATURES.map((f) => [f, true]))) };
+});
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: mockGetActiveYear }));
 vi.mock("@playa-os/portal-data/queries/camp-years", () => ({ upsertCampYear: mockUpsertCampYear }));
 // The layout resolves group leadership for the leader-only "My Group" nav item (PLA-970).
