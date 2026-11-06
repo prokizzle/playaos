@@ -1,0 +1,176 @@
+/**
+ * POST /dues and its embed admin twin (ADR-132, option a): the record is an org-wide payment root,
+ * so a sent `eventId`/`year` only checks that `duesCollectionId` belongs to that event or year.
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const m = vi.hoisted(() => ({
+  key: vi.fn(),
+  profile: vi.fn(),
+  resolve: vi.fn(),
+  activeYear: vi.fn(),
+  check: vi.fn(),
+  create: vi.fn(),
+  embedAuth: vi.fn(),
+}));
+
+vi.mock("@playa-os/db", async () => ({
+  validateApiKey: m.key,
+  checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
+  isAccountDeletionPending: vi.fn().mockResolvedValue(false),
+  getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
+  getProfileById: m.profile,
+  getDuesStatus: vi.fn(),
+  listDuesSummary: vi.fn(),
+  listDuesTypePayors: vi.fn(),
+  listEventDuesPayments: vi.fn(),
+  listEventMemberDuesStatus: vi.fn(),
+  listMemberDuesStatus: vi.fn(),
+}));
+vi.mock("@playa-os/db/client", () => ({ dbAdmin: {} }));
+vi.mock("@playa-os/auth", async () => ({
+  verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
+}));
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: m.activeYear }));
+vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
+  ...(await original<typeof import("@playa-os/portal-data/org/event-scope")>()),
+  resolveEventScope: m.resolve,
+}));
+vi.mock("@playa-os/portal-data/payments/event-dues-status", () => ({ listEventDuesStatus: vi.fn() }));
+vi.mock("@playa-os/portal-data/dues/admin", () => ({
+  checkDuesCollectionScope: m.check,
+  createDuesRecord: m.create,
+  updateDuesRecord: vi.fn(),
+}));
+vi.mock("@playa-os/portal-infra/embed/auth", () => ({ authenticateEmbedAdminRequest: m.embedAuth }));
+
+const { duesRouter } = await import("../dues");
+const { embedAdminDues } = await import("../../embed/admin/dues");
+const { errorHandler } = await import("../../../middleware/error-handler");
+const { asAdmin, MEMBER_HEADER } = await import("./member-token-helpers");
+duesRouter.onError(errorHandler);
+
+const ORG_ID = "11111111-1111-1111-1111-111111111111";
+const USER_ID = "55555555-5555-4555-8555-555555555555";
+const COLLECTION_ID = "66666666-6666-4666-8666-666666666666";
+const EVENT_ID = "22222222-2222-4222-8222-222222222222";
+const OTHER_EVENT_ID = "33333333-3333-4333-8333-333333333333";
+const event = { id: EVENT_ID, name: "Burn 2030", slug: "burn-2030", startDate: "2030-08-25", endDate: null };
+const base = { userId: USER_ID, amount: 100, duesCollectionId: COLLECTION_ID };
+
+const v1 = (body: unknown) =>
+  duesRouter.request("/dues", {
+    method: "POST",
+    headers: { Authorization: "Bearer pk_live_test", ...MEMBER_HEADER, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+const embed = (body: unknown) =>
+  embedAdminDues.request("/", {
+    method: "POST",
+    headers: { authorization: "Bearer t", "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  asAdmin();
+  m.key.mockResolvedValue({ orgId: ORG_ID, keyId: "key", scopes: ["dues:read", "dues:write"], plan: "free" });
+  m.profile.mockResolvedValue({ id: USER_ID });
+  m.activeYear.mockResolvedValue({ year: 2030 });
+  m.resolve.mockReset();
+  m.resolve.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
+  m.check.mockResolvedValue("ok");
+  m.create.mockResolvedValue({ paymentId: "pay-1" });
+  m.embedAuth.mockResolvedValue({ orgId: ORG_ID, profileId: "admin-1", role: "admin", error: null });
+});
+
+/** v1 reads `eventId`; embed reads `eventId` (what `admin.dues.create` sends) and legacy `event_id`. */
+const surfaces = [
+  { name: "POST /api/v1/dues", send: v1, eventKey: "eventId" },
+  { name: "POST /api/embed/v1/admin/dues (eventId)", send: embed, eventKey: "eventId" },
+  { name: "POST /api/embed/v1/admin/dues (event_id)", send: embed, eventKey: "event_id" },
+];
+
+describe.each(surfaces)("$name scope (ADR-132)", ({ send, eventKey }) => {
+  it("creates without resolving a scope when none is sent", async () => {
+    expect((await send(base)).status).toBe(201);
+    expect(m.resolve).not.toHaveBeenCalled();
+    expect(m.check).toHaveBeenCalledWith({}, ORG_ID, COLLECTION_ID, undefined);
+    expect(m.create).toHaveBeenCalledWith({}, ORG_ID, expect.objectContaining({ duesCollectionId: COLLECTION_ID }));
+  });
+
+  it("checks the collection against an explicit event", async () => {
+    m.resolve.mockResolvedValue({ status: "event", event });
+    expect((await send({ ...base, [eventKey]: EVENT_ID })).status).toBe(201);
+    expect(m.check).toHaveBeenCalledWith({}, ORG_ID, COLLECTION_ID, { year: 2030, eventId: EVENT_ID });
+  });
+
+  it("accepts an undated event by id alone, labelled with the active camp year", async () => {
+    m.resolve.mockResolvedValue({ status: "event", event: { ...event, startDate: null } });
+    expect((await send({ ...base, [eventKey]: EVENT_ID })).status).toBe(201);
+    expect(m.check).toHaveBeenCalledWith({}, ORG_ID, COLLECTION_ID, { year: 2030, eventId: EVENT_ID });
+  });
+
+  it("answers 400 for an undated event when no camp year is configured", async () => {
+    m.resolve.mockResolvedValue({ status: "event", event: { ...event, startDate: null } });
+    m.activeYear.mockResolvedValue(null);
+    expect((await send({ ...base, [eventKey]: EVENT_ID })).status).toBe(400);
+    expect(m.create).not.toHaveBeenCalled();
+  });
+
+  it("checks the collection against a year's single event when only the year is sent", async () => {
+    m.resolve.mockResolvedValue({ status: "event", event });
+    expect((await send({ ...base, year: 2030 })).status).toBe(201);
+    expect(m.check).toHaveBeenCalledWith({}, ORG_ID, COLLECTION_ID, { year: 2030, eventId: EVENT_ID });
+  });
+
+  it("rejects a collection outside the requested scope with 400 and creates nothing", async () => {
+    m.check.mockResolvedValue("out_of_scope");
+    expect((await send({ ...base, year: 2029 })).status).toBe(400);
+    expect(m.create).not.toHaveBeenCalled();
+  });
+
+  it("answers 404 for a collection outside the organization", async () => {
+    m.check.mockResolvedValue("not_found");
+    expect((await send(base)).status).toBe(404);
+    expect(m.create).not.toHaveBeenCalled();
+  });
+
+  it("answers 409 for a year with several events", async () => {
+    m.resolve.mockResolvedValue({
+      status: "event_required",
+      year: 2030,
+      candidates: [event, { ...event, id: OTHER_EVENT_ID }],
+    });
+    const res = await send({ ...base, year: 2030 });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ details: { year: 2030 } });
+    expect(m.check).not.toHaveBeenCalled();
+    expect(m.create).not.toHaveBeenCalled();
+  });
+
+  it("answers 404 for another org's event and 400 for a year that disagrees with it", async () => {
+    m.resolve.mockResolvedValueOnce({ status: "event_not_found", eventId: OTHER_EVENT_ID });
+    expect((await send({ ...base, [eventKey]: OTHER_EVENT_ID })).status).toBe(404);
+    m.resolve.mockResolvedValueOnce({ status: "year_mismatch", eventId: EVENT_ID, year: 2029 });
+    expect((await send({ ...base, [eventKey]: EVENT_ID, year: 2029 })).status).toBe(400);
+    expect(m.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("embed event spellings", () => {
+  it("rejects eventId and event_id that disagree", async () => {
+    const res = await embed({ ...base, eventId: EVENT_ID, event_id: OTHER_EVENT_ID });
+    expect(res.status).toBe(400);
+    expect(m.resolve).not.toHaveBeenCalled();
+  });
+});
+
+describe("embed error codes", () => {
+  it("uses the embed error vocabulary for scope failures", async () => {
+    m.resolve.mockResolvedValueOnce({ status: "event_required", year: 2030, candidates: [event, event] });
+    expect(await (await embed({ ...base, year: 2030 })).json()).toMatchObject({ code: "event_required" });
+    m.check.mockResolvedValueOnce("out_of_scope");
+    expect(await (await embed({ ...base, year: 2029 })).json()).toMatchObject({ code: "validation" });
+  });
+});

@@ -1,12 +1,14 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { campSettings, feeTiers, givebutterTierMappings } from "@playa-os/db/schema";
-import { and, eq } from "drizzle-orm";
+import { ValidationError } from "@playa-os/portal-infra/errors";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { GivebutterClient } from "../givebutter/client";
 import { getGivebutterSecrets } from "../givebutter/credentials";
-import { getActiveYear } from "../queries/active-year";
-import { SettingsError } from "./admin";
+import { eventScopeFields } from "../org/event-scope-fields";
+import type { PaymentReadScope } from "../payments/read-scope";
+import { feeTierScope, SettingsError } from "./admin";
 
 const CACHE_KEY = "givebutter_catalog_cache";
 const cacheSchema = z.object({
@@ -23,6 +25,7 @@ export const catalogOperationSchema = z.discriminatedUnion("action", [
       tier: z.literal("base_dues"),
       campaignId: z.number().int().positive().safe(),
       itemId: z.number().int().positive().safe(),
+      ...eventScopeFields,
     })
     .strict(),
 ]);
@@ -31,9 +34,11 @@ async function provider(orgId: string) {
   if (!secrets) throw new SettingsError("conflict", "Givebutter integration not configured or inactive");
   return new GivebutterClient(secrets.apiKey);
 }
-export async function getAdminGivebutterCatalog(orgId: string) {
-  const active = await getActiveYear(orgId);
-  if (!active) throw new SettingsError("conflict", "No active camp year");
+/**
+ * The org-wide cached catalog plus the Base Dues provider item mapped for `scope` (ADR-132): the
+ * event's own active `base_dues` tier, or the year's annual one.
+ */
+export async function getAdminGivebutterCatalog(orgId: string, scope: PaymentReadScope) {
   const cached = await dbAdmin.query.campSettings.findFirst({
     where: and(eq(campSettings.orgId, orgId), eq(campSettings.key, CACHE_KEY)),
   });
@@ -48,7 +53,7 @@ export async function getAdminGivebutterCatalog(orgId: string) {
     .where(
       and(
         eq(givebutterTierMappings.orgId, orgId),
-        eq(feeTiers.year, active.year),
+        feeTierScope(scope),
         eq(feeTiers.name, "base_dues"),
         eq(feeTiers.isActive, true),
       ),
@@ -60,7 +65,12 @@ export async function getAdminGivebutterCatalog(orgId: string) {
       : null,
   };
 }
-export async function updateAdminGivebutterCatalog(orgId: string, operation: z.infer<typeof catalogOperationSchema>) {
+/** `sync` refreshes the org-wide cache; `set_active_tier` maps the provider item onto the Base Dues tier in `scope`. */
+export async function updateAdminGivebutterCatalog(
+  orgId: string,
+  operation: z.infer<typeof catalogOperationSchema>,
+  scope?: PaymentReadScope,
+) {
   const client = await provider(orgId);
   const campaigns = await client.getCatalogCampaigns();
   if (operation.action === "sync") {
@@ -97,36 +107,79 @@ export async function updateAdminGivebutterCatalog(orgId: string, operation: z.i
   const items = await client.getCampaignTicketItems(String(operation.campaignId));
   if (!items.some((row) => row.id === operation.itemId && row.campaign_id === operation.campaignId && row.active))
     throw new SettingsError("conflict", "Selected item is missing or inactive in this campaign");
-  const active = await getActiveYear(orgId);
-  if (!active) throw new SettingsError("conflict", "No active camp year");
-  const tiers = await dbAdmin
-    .select({ id: feeTiers.id })
-    .from(feeTiers)
+  if (!scope) throw new ValidationError("Selecting a tier needs a resolved event or year");
+  const campaignId = String(operation.campaignId);
+  await dbAdmin.transaction(async (tx) => {
+    // Serialize mappings onto one campaign so two saves cannot both pass the check below.
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${`givebutter-campaign:${orgId}:${campaignId}`}, 0))`,
+    );
+    const tiers = await tx
+      .select({ id: feeTiers.id, eventId: feeTiers.eventId })
+      .from(feeTiers)
+      .where(
+        and(
+          eq(feeTiers.orgId, orgId),
+          feeTierScope(scope),
+          eq(feeTiers.name, "base_dues"),
+          eq(feeTiers.isActive, true),
+        ),
+      );
+    const [tier] = tiers;
+    if (tiers.length !== 1 || !tier)
+      throw new SettingsError(
+        "conflict",
+        scope.eventId
+          ? "Configure exactly one active Base Dues fee tier for this event"
+          : "Configure exactly one active Base Dues fee tier for this camp year",
+      );
+    await assertCampaignAttributable(tx, orgId, campaignId, tier);
+    await tx
+      .insert(givebutterTierMappings)
+      .values({ orgId, feeTierId: tier.id, campaignId, itemId: String(operation.itemId) })
+      .onConflictDoUpdate({
+        target: [givebutterTierMappings.orgId, givebutterTierMappings.feeTierId],
+        set: { campaignId, itemId: String(operation.itemId), updatedAt: new Date().toISOString() },
+      });
+  });
+  return { success: true };
+}
+
+type Tx = Parameters<Parameters<typeof dbAdmin.transaction>[0]>[0];
+
+/**
+ * Givebutter payments are attributed by campaign alone (`resolveGivebutterCampaignAttribution`), so
+ * every tier mapped onto one campaign must share one ledger: the same event, or annual dues. A
+ * campaign shared by two events, or by an event and annual dues, would leave its payments
+ * unresolved, with no event or year credit and no activation. Annual tiers of different years may
+ * share a campaign, as before.
+ */
+async function assertCampaignAttributable(
+  tx: Tx,
+  orgId: string,
+  campaignId: string,
+  tier: { id: string; eventId: string | null },
+) {
+  const others = await tx
+    .select({ eventId: feeTiers.eventId })
+    .from(givebutterTierMappings)
+    .innerJoin(
+      feeTiers,
+      and(eq(feeTiers.orgId, givebutterTierMappings.orgId), eq(feeTiers.id, givebutterTierMappings.feeTierId)),
+    )
     .where(
       and(
-        eq(feeTiers.orgId, orgId),
-        eq(feeTiers.year, active.year),
-        eq(feeTiers.name, "base_dues"),
-        eq(feeTiers.isActive, true),
+        eq(givebutterTierMappings.orgId, orgId),
+        eq(givebutterTierMappings.campaignId, campaignId),
+        ne(givebutterTierMappings.feeTierId, tier.id),
       ),
     );
-  if (tiers.length !== 1)
-    throw new SettingsError("conflict", "Configure exactly one active Base Dues fee tier for the current camp year");
-  await dbAdmin
-    .insert(givebutterTierMappings)
-    .values({
-      orgId,
-      feeTierId: tiers[0].id,
-      campaignId: String(operation.campaignId),
-      itemId: String(operation.itemId),
-    })
-    .onConflictDoUpdate({
-      target: [givebutterTierMappings.orgId, givebutterTierMappings.feeTierId],
-      set: {
-        campaignId: String(operation.campaignId),
-        itemId: String(operation.itemId),
-        updatedAt: new Date().toISOString(),
-      },
-    });
-  return { success: true };
+  const clash = others.find((other) => other.eventId !== tier.eventId);
+  if (!clash) return;
+  throw new SettingsError(
+    "conflict",
+    clash.eventId === null
+      ? "This Givebutter campaign already collects annual dues; use a separate campaign for each event"
+      : "This Givebutter campaign already collects another event's dues; use a separate campaign for each event and for annual dues",
+  );
 }

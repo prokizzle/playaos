@@ -78,7 +78,7 @@ it("writes a partial slot-limit map using verified org and actor", async () => {
     body: JSON.stringify(payload),
   });
   expect(res.status).toBe(200);
-  expect(m.update).toHaveBeenCalledWith("org-a", SELF_PROFILE_ID, payload);
+  expect(m.update).toHaveBeenCalledWith("org-a", SELF_PROFILE_ID, payload, undefined);
 });
 it("rejects a negative fee and unknown settings keys", async () => {
   const res = await campSettingsAdminRouter.request("/admin/camp-settings", {

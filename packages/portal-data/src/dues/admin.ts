@@ -1,9 +1,10 @@
 import type { DbSchema } from "@playa-os/db/client";
-import { payments } from "@playa-os/db/schema";
+import { duesCollections, payments } from "@playa-os/db/schema";
 import { and, eq } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
 import { assertValidPaymentAmount, assertValidPaymentStatus } from "../contracts/dues";
+import type { PaymentReadScope } from "../payments/read-scope";
 
 export interface CreateDuesInput {
   userId: string;
@@ -16,6 +17,29 @@ export interface UpdateDuesInput {
   amount?: number;
   paymentStatus?: string;
   paymentMethod?: string;
+}
+
+/**
+ * Where a manual dues record's collection stands. The record is an org-wide payment root (ADR-129),
+ * so an event or year only constrains the collection: an event's own collection, or a year's annual
+ * (no event) one.
+ */
+export async function checkDuesCollectionScope(
+  client: PostgresJsDatabase<DbSchema>,
+  orgId: string,
+  collectionId: string,
+  scope?: PaymentReadScope,
+): Promise<"ok" | "not_found" | "out_of_scope"> {
+  const collection = await client.query.duesCollections.findFirst({
+    columns: { eventId: true, campYear: true },
+    where: and(eq(duesCollections.id, collectionId), eq(duesCollections.orgId, orgId)),
+  });
+  if (!collection) return "not_found";
+  if (!scope) return "ok";
+  const inScope = scope.eventId
+    ? collection.eventId === scope.eventId
+    : collection.eventId === null && collection.campYear === scope.year;
+  return inScope ? "ok" : "out_of_scope";
 }
 
 export async function createDuesRecord(

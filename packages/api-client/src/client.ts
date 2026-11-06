@@ -527,23 +527,43 @@ export class PlayaOSClient {
       ),
   };
 
+  /**
+   * Finance configuration (ADR-129) is scoped by `eventId` or `year` (ADR-132): reads default to the
+   * configured active camp year; `fee_tier`, widget `upsert` and `set_active_tier` write into the scope
+   * sent. Other operations are organization-wide.
+   */
   readonly campSettings = {
-    catalog: (opts?: { signal?: AbortSignal }): Promise<AdminGivebutterCatalog> =>
-      request(buildUrl(this.baseUrl, "/admin/givebutter-catalog"), this.auth, opts?.signal),
+    catalog: (
+      params?: EventScopeParams & LegacySignalOption,
+      opts?: { signal?: AbortSignal },
+    ): Promise<AdminGivebutterCatalog> => {
+      const { signal, ...scope } = params ?? {};
+      return request(buildUrl(this.baseUrl, "/admin/givebutter-catalog", scope), this.auth, opts?.signal ?? signal);
+    },
     catalogOperation: (
       payload: AdminGivebutterCatalogOperation,
       opts?: { signal?: AbortSignal },
     ): Promise<{ success?: boolean; campaigns?: number; items?: number }> =>
       post(buildUrl(this.baseUrl, "/admin/givebutter-catalog"), this.auth, payload, opts?.signal),
-    widgets: (opts?: { signal?: AbortSignal }): Promise<AdminGivebutterWidgets> =>
-      request(buildUrl(this.baseUrl, "/admin/givebutter-widgets"), this.auth, opts?.signal),
+    widgets: (
+      params?: EventScopeParams & LegacySignalOption,
+      opts?: { signal?: AbortSignal },
+    ): Promise<AdminGivebutterWidgets> => {
+      const { signal, ...scope } = params ?? {};
+      return request(buildUrl(this.baseUrl, "/admin/givebutter-widgets", scope), this.auth, opts?.signal ?? signal);
+    },
     widgetOperation: (
       payload: AdminGivebutterWidgetOperation,
       opts?: { signal?: AbortSignal },
     ): Promise<{ success: true }> =>
       post(buildUrl(this.baseUrl, "/admin/givebutter-widgets"), this.auth, payload, opts?.signal),
-    admin: (opts?: { signal?: AbortSignal }): Promise<AdminCampSettings> =>
-      request(buildUrl(this.baseUrl, "/admin/camp-settings"), this.auth, opts?.signal),
+    admin: (
+      params?: EventScopeParams & LegacySignalOption,
+      opts?: { signal?: AbortSignal },
+    ): Promise<AdminCampSettings> => {
+      const { signal, ...scope } = params ?? {};
+      return request(buildUrl(this.baseUrl, "/admin/camp-settings", scope), this.auth, opts?.signal ?? signal);
+    },
     update: (payload: CampSettingsOperation, opts?: { signal?: AbortSignal }): Promise<{ success: true }> =>
       post(buildUrl(this.baseUrl, "/admin/camp-settings"), this.auth, payload, opts?.signal),
   };

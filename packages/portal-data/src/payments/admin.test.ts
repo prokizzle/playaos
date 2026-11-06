@@ -11,26 +11,40 @@ const m = vi.hoisted(() => ({
   verify: vi.fn(),
   secrets: vi.fn(),
   tier: vi.fn(),
-  scope: vi.fn(),
-  balance: vi.fn(),
+  campYear: vi.fn(),
+  org: vi.fn(),
+  sendEmail: vi.fn(),
   paid: vi.fn(),
-  activeYear: vi.fn(),
+  event: vi.fn(),
 }));
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
-    query: { profiles: { findFirst: m.profile }, payments: { findFirst: m.payment } },
+    query: {
+      profiles: { findFirst: m.profile },
+      payments: { findFirst: m.payment },
+      campYears: { findFirst: m.campYear },
+      organizations: { findFirst: m.org },
+      events: { findFirst: m.event },
+    },
+    select: m.select,
     transaction: m.transaction,
   },
 }));
 vi.mock("../givebutter/credentials", () => ({ getGivebutterSecrets: m.secrets }));
 vi.mock("../givebutter/verify-refund", () => ({ requireVerifiedGivebutterRefund: m.verify }));
 vi.mock("../notifications/logistics", () => ({ notifyAdminsOfMemberChange: vi.fn() }));
-vi.mock("../email/client", () => ({ sendEmail: vi.fn() }));
-vi.mock("../notifications/push", () => ({ sendPush: vi.fn() }));
-vi.mock("../queries/active-year", () => ({ getActiveCampYear: m.activeYear }));
-vi.mock("./dues-scope", () => ({ resolveDuesScope: m.scope, getMemberDuesBalance: m.balance, isDuesPaid: m.paid }));
+vi.mock("../email/client", () => ({ sendEmail: m.sendEmail }));
+const push = vi.hoisted(() => ({ sendPush: vi.fn() }));
+vi.mock("../notifications/push", () => push);
+vi.mock("../email/templates/payment-reminder", () => ({
+  PaymentReminderEmail: (props: Record<string, unknown>) => ({ props }),
+}));
+vi.mock("./dues-scope", () => ({ isDuesPaid: m.paid }));
 const { applyAdminPaymentOperation, requireFinanceProfile } = await import("./admin");
-const { scholarships } = await import("@playa-os/db/schema");
+const { duesPayments, eventParticipations, feeAssignments, profiles, scholarships } = await import(
+  "@playa-os/db/schema"
+);
+const { eventUserPaymentStatus } = await import("@playa-os/db/schema/views");
 function query(rows: unknown[]) {
   const c = {
     from: vi.fn(),
@@ -47,8 +61,7 @@ function query(rows: unknown[]) {
 beforeEach(() => {
   vi.resetAllMocks();
   m.profile.mockResolvedValue({ id: "member", role: "member", adminRoles: ["finance"], status: "active" });
-  m.scope.mockResolvedValue({ year: 2027 });
-  m.activeYear.mockResolvedValue(2027);
+  m.event.mockResolvedValue({ status: "published" });
   m.transaction.mockImplementation((callback) =>
     callback({
       select: m.select,
@@ -71,15 +84,21 @@ it.each([
   await expect(requireFinanceProfile("org", "member")).rejects.toMatchObject({ code: "FORBIDDEN" });
 });
 it("refuses a manual payment with an out-of-tenant recipient before any write", async () => {
+  m.campYear.mockResolvedValue({ year: 2027 });
   m.select.mockReturnValue(query([{ id: "payer", status: "active" }]));
   await expect(
-    applyAdminPaymentOperation("org", "admin", {
-      action: "manual_payment",
-      payerId: "payer",
-      paidForUserId: "foreign",
-      amount: 50,
-      method: "cash",
-    }),
+    applyAdminPaymentOperation(
+      "org",
+      "admin",
+      {
+        action: "manual_payment",
+        payerId: "payer",
+        paidForUserId: "foreign",
+        amount: 50,
+        method: "cash",
+      },
+      { year: 2027 },
+    ),
   ).rejects.toMatchObject({ code: "NOT_FOUND" });
   expect(m.insert).not.toHaveBeenCalled();
 });
@@ -97,18 +116,16 @@ function manualPaymentWrites() {
   return { values, set };
 }
 it("records an event year's manual payment on the event and promotes only on a paid event balance", async () => {
-  m.scope.mockResolvedValue({ year: 2027, eventId: "event-1" });
   m.select.mockReturnValue(query([{ id: "member", status: "approved" }]));
-  m.balance.mockResolvedValue({ paymentStatus: "partial" });
   m.paid.mockResolvedValue(false);
   const { values, set } = manualPaymentWrites();
 
-  await applyAdminPaymentOperation("org", "admin", {
-    action: "manual_payment",
-    payerId: "member",
-    amount: 50,
-    method: "cash",
-  });
+  await applyAdminPaymentOperation(
+    "org",
+    "admin",
+    { action: "manual_payment", payerId: "member", amount: 50, method: "cash" },
+    { year: 2027, eventId: "event-1" },
+  );
 
   expect(values).toHaveBeenLastCalledWith(
     expect.objectContaining({ eventId: "event-1", year: null, userId: "member" }),
@@ -117,32 +134,31 @@ it("records an event year's manual payment on the event and promotes only on a p
   expect(set).not.toHaveBeenCalled();
 });
 it("refuses an event year's manual payment for a non-participant before any write", async () => {
-  m.scope.mockResolvedValue({ year: 2027, eventId: "event-1" });
-  m.select.mockReturnValue(query([{ id: "member", status: "approved" }]));
-  m.balance.mockResolvedValue(undefined);
+  m.select.mockReturnValueOnce(query([{ id: "member", status: "approved" }])).mockReturnValueOnce(query([]));
   const { values } = manualPaymentWrites();
 
   await expect(
-    applyAdminPaymentOperation("org", "admin", {
-      action: "manual_payment",
-      payerId: "member",
-      amount: 50,
-      method: "cash",
-    }),
+    applyAdminPaymentOperation(
+      "org",
+      "admin",
+      { action: "manual_payment", payerId: "member", amount: 50, method: "cash" },
+      { year: 2027, eventId: "event-1" },
+    ),
   ).rejects.toMatchObject({ code: "VALIDATION" });
   expect(values).not.toHaveBeenCalled();
 });
 it("records an annual year's manual payment on the year and promotes on a paid annual balance", async () => {
+  m.campYear.mockResolvedValue({ year: 2027 });
   m.select.mockReturnValue(query([{ id: "member", status: "approved" }]));
   m.paid.mockResolvedValue(true);
   const { values, set } = manualPaymentWrites();
 
-  await applyAdminPaymentOperation("org", "admin", {
-    action: "manual_payment",
-    payerId: "member",
-    amount: 50,
-    method: "cash",
-  });
+  await applyAdminPaymentOperation(
+    "org",
+    "admin",
+    { action: "manual_payment", payerId: "member", amount: 50, method: "cash" },
+    { year: 2027 },
+  );
 
   expect(values).toHaveBeenLastCalledWith(expect.objectContaining({ eventId: null, year: 2027 }));
   expect(set).toHaveBeenCalledWith({ status: "active", role: "member" });
@@ -202,4 +218,285 @@ it("does not relink an already-claimed refund event", async () => {
     applyAdminPaymentOperation("org", "admin", { action: "link_refund", paymentId: "pay", refundEventId: "refund" }),
   ).rejects.toMatchObject({ code: "CONFLICT" });
   expect(m.update).not.toHaveBeenCalled();
+});
+
+const EVENT = { year: 2027, eventId: "event-1" };
+const manualPayment = {
+  action: "manual_payment" as const,
+  payerId: "payer",
+  paidForUserId: "member",
+  amount: 50,
+  method: "cash",
+};
+
+/** Insert mock: the payment root returns an id, every other insert records its table and values. */
+function recordInserts() {
+  const inserts: { table: unknown; values: Record<string, unknown>; conflict?: Record<string, unknown> }[] = [];
+  m.insert.mockImplementation((table: unknown) => ({
+    values: (values: Record<string, unknown>) => {
+      const entry: (typeof inserts)[number] = { table, values };
+      inserts.push(entry);
+      return Object.assign(Promise.resolve(undefined), {
+        returning: vi.fn().mockResolvedValue([{ id: "pay" }]),
+        onConflictDoUpdate: vi.fn((conflict: Record<string, unknown>) => {
+          entry.conflict = conflict;
+          return Promise.resolve(undefined);
+        }),
+      });
+    },
+  }));
+  return inserts;
+}
+
+it("requires a resolved scope for a manual payment", async () => {
+  await expect(applyAdminPaymentOperation("org", "admin", manualPayment)).rejects.toMatchObject({
+    code: "VALIDATION",
+  });
+  expect(m.transaction).not.toHaveBeenCalled();
+});
+
+it("refuses an event manual payment for a member who does not participate in the event", async () => {
+  m.select
+    .mockReturnValueOnce(
+      query([
+        { id: "member", status: "approved" },
+        { id: "payer", status: "active" },
+      ]),
+    )
+    .mockReturnValueOnce(query([]));
+  const inserts = recordInserts();
+
+  await expect(applyAdminPaymentOperation("org", "admin", manualPayment, EVENT)).rejects.toMatchObject({
+    code: "VALIDATION",
+    message: "Member does not participate in this event",
+  });
+
+  expect(inserts).toEqual([]);
+  const participation = m.select.mock.results[1]?.value;
+  expect(participation.from).toHaveBeenCalledWith(eventParticipations);
+  const params = new PgDialect().sqlToQuery(participation.where.mock.calls[0][0]).params;
+  expect(params).toEqual(expect.arrayContaining(["org", "event-1", "member", "pending", "confirmed"]));
+  expect(params).not.toContain("declined");
+});
+
+it("writes an event manual payment line with the event and activates from event_user_payment_status", async () => {
+  m.select
+    .mockReturnValueOnce(
+      query([
+        { id: "member", status: "approved" },
+        { id: "payer", status: "active" },
+      ]),
+    )
+    .mockReturnValueOnce(query([{ id: "participation" }]));
+  m.paid.mockResolvedValue(true);
+  const inserts = recordInserts();
+  const set = vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) });
+  m.update.mockReturnValue({ set });
+  const execute = vi.fn();
+  m.transaction.mockImplementation((callback) =>
+    callback({ select: m.select, insert: m.insert, update: m.update, execute }),
+  );
+
+  await expect(applyAdminPaymentOperation("org", "admin", manualPayment, EVENT)).resolves.toEqual({
+    success: true,
+    paymentId: "pay",
+  });
+
+  const line = inserts.find((row) => row.table === duesPayments);
+  // No year on an event line: get_amount_paid sums by year and would count it toward annual dues.
+  expect(line?.values).toMatchObject({ eventId: "event-1", year: null, userId: "member", paidByUserId: "payer" });
+  expect(m.paid).toHaveBeenCalledWith(expect.objectContaining({ execute }), "org", "member", EVENT);
+  expect(m.update).toHaveBeenCalledWith(profiles);
+  expect(set).toHaveBeenCalledWith({ status: "active", role: "member" });
+});
+
+it("keeps an annual manual payment line without an event and checks the camp year", async () => {
+  m.campYear.mockResolvedValue(undefined);
+  await expect(applyAdminPaymentOperation("org", "admin", manualPayment, { year: 2031 })).rejects.toMatchObject({
+    code: "VALIDATION",
+    message: "Camp year not found",
+  });
+  expect(m.transaction).not.toHaveBeenCalled();
+});
+
+it("assigns an event fee tier as an event assignment on the event unique index", async () => {
+  m.tier.mockResolvedValue({ id: "tier", year: 2027, eventId: "event-1" });
+  m.select.mockReturnValueOnce(query([{ id: "participation" }]));
+  const inserts = recordInserts();
+
+  await applyAdminPaymentOperation("org", "admin", {
+    action: "assign_fee",
+    memberId: "member",
+    feeTierId: "tier",
+    feeType: "base",
+  });
+
+  const assignment = inserts.find((row) => row.table === feeAssignments);
+  expect(assignment?.values).toMatchObject({ eventId: "event-1", year: null, feeTierId: "tier", userId: "member" });
+  expect(assignment?.conflict?.target).toEqual([
+    feeAssignments.orgId,
+    feeAssignments.eventId,
+    feeAssignments.userId,
+    feeAssignments.feeType,
+  ]);
+});
+
+it("refuses an event fee tier for a member who does not participate in its event", async () => {
+  m.tier.mockResolvedValue({ id: "tier", year: 2027, eventId: "event-1" });
+  m.select.mockReturnValueOnce(query([]));
+  const inserts = recordInserts();
+  await expect(
+    applyAdminPaymentOperation("org", "admin", {
+      action: "assign_fee",
+      memberId: "member",
+      feeTierId: "tier",
+      feeType: "base",
+    }),
+  ).rejects.toMatchObject({ code: "VALIDATION" });
+  expect(inserts).toEqual([]);
+});
+
+it.each([
+  { name: "another event", tier: { id: "tier", year: 2027, eventId: "event-2" }, scope: EVENT },
+  { name: "an annual tier for an event", tier: { id: "tier", year: 2027, eventId: null }, scope: EVENT },
+  { name: "an event tier for a year", tier: { id: "tier", year: 2027, eventId: "event-1" }, scope: { year: 2027 } },
+  { name: "another year", tier: { id: "tier", year: 2026, eventId: null }, scope: { year: 2027 } },
+])("refuses a fee tier from $name", async ({ tier, scope }) => {
+  m.tier.mockResolvedValue(tier);
+  const inserts = recordInserts();
+  await expect(
+    applyAdminPaymentOperation(
+      "org",
+      "admin",
+      { action: "assign_fee", memberId: "member", feeTierId: "tier", feeType: "base" },
+      scope,
+    ),
+  ).rejects.toMatchObject({ code: "VALIDATION" });
+  expect(inserts).toEqual([]);
+});
+
+it("nudges an event's visible participants from event_user_payment_status", async () => {
+  m.org.mockResolvedValue({ id: "org", slug: "camp", customDomain: null });
+  m.select.mockReturnValueOnce(
+    query([{ userId: "member", name: "Ada Lovelace", email: "ada@example.com", amountOwed: "100", amountPaid: "40" }]),
+  );
+  m.sendEmail.mockResolvedValue({ success: true });
+
+  await expect(
+    applyAdminPaymentOperation("org", "admin", { action: "nudge", memberIds: ["member", "other"] }, EVENT),
+  ).resolves.toEqual({ success: true, sent: 1, failed: 1 });
+
+  const read = m.select.mock.results[0]?.value;
+  expect(read.from).toHaveBeenCalledWith(eventUserPaymentStatus);
+  const params = new PgDialect().sqlToQuery(read.where.mock.calls[0][0]).params;
+  expect(params).toEqual(expect.arrayContaining(["org", "event-1", "member", "other", "confirmed"]));
+  expect(m.sendEmail).toHaveBeenCalledWith(expect.objectContaining({ memberId: "member", to: "ada@example.com" }));
+});
+
+it("links an event reminder to that event's checkout in both the email and the push", async () => {
+  m.org.mockResolvedValue({
+    id: "org",
+    slug: "camp",
+    customDomain: "camp.example",
+    customDomainVerifiedAt: "2026-01-01",
+  });
+  m.select.mockReturnValueOnce(
+    query([{ userId: "member", name: "Ada Lovelace", email: "ada@example.com", amountOwed: "100", amountPaid: "40" }]),
+  );
+  m.sendEmail.mockResolvedValue({ success: true });
+  await applyAdminPaymentOperation("org", "admin", { action: "nudge", memberIds: ["member"] }, EVENT);
+  const email = m.sendEmail.mock.calls[0]?.[0] as { react: { props: { paymentUrl: string } } };
+  // Copilot 4491506328: the Wafflecamp custom-domain redirect drops ?eventId=, so an event reminder
+  // goes to the canonical portal origin instead of the custom domain.
+  expect(email.react.props.paymentUrl).toBe("https://camp.playaos.app/member/pay-dues?eventId=event-1");
+  expect(push.sendPush).toHaveBeenCalledWith(
+    expect.objectContaining({ data: { url: "/member/pay-dues?eventId=event-1" } }),
+  );
+});
+
+// Copilot 4491506291: /member/pay-dues serves published events only.
+it.each(["draft", "archived"])("rejects a reminder for a %s event before any email or push", async (status) => {
+  m.event.mockResolvedValue({ status });
+  m.org.mockResolvedValue({ id: "org", slug: "camp", customDomain: null });
+  m.select.mockReturnValue(
+    query([{ userId: "member", name: "Ada Lovelace", email: "ada@example.com", amountOwed: "100", amountPaid: "40" }]),
+  );
+  m.sendEmail.mockResolvedValue({ success: true });
+  await expect(
+    applyAdminPaymentOperation("org", "admin", { action: "nudge", memberIds: ["member"] }, EVENT),
+  ).rejects.toMatchObject({ code: "VALIDATION" });
+  expect(m.sendEmail).not.toHaveBeenCalled();
+  expect(push.sendPush).not.toHaveBeenCalled();
+  expect(m.select).not.toHaveBeenCalled();
+  expect(new PgDialect().sqlToQuery(m.event.mock.calls[0][0].where).params).toEqual(
+    expect.arrayContaining(["org", "event-1"]),
+  );
+});
+
+it("keeps the custom domain for an annual reminder", async () => {
+  m.org.mockResolvedValue({
+    id: "org",
+    slug: "camp",
+    customDomain: "camp.example",
+    customDomainVerifiedAt: "2026-01-01",
+  });
+  m.campYear.mockResolvedValue({ year: 2027 });
+  m.select.mockReturnValueOnce(
+    query([{ userId: "member", name: "Ada Lovelace", email: "ada@example.com", amountOwed: "100", amountPaid: "40" }]),
+  );
+  m.sendEmail.mockResolvedValue({ success: true });
+  await applyAdminPaymentOperation("org", "admin", { action: "nudge", memberIds: ["member"] }, { year: 2027 });
+  const email = m.sendEmail.mock.calls[0]?.[0] as { react: { props: { paymentUrl: string } } };
+  expect(email.react.props.paymentUrl).toBe("https://camp.example/member/payments");
+  expect(m.event).not.toHaveBeenCalled();
+});
+
+it("nudges from the annual ledger for the active camp year", async () => {
+  m.org.mockResolvedValue({ id: "org", slug: "camp", customDomain: null });
+  m.campYear.mockResolvedValue({ year: 2027 });
+  m.select.mockReturnValueOnce(query([]));
+  await expect(
+    applyAdminPaymentOperation("org", "admin", { action: "nudge", memberIds: ["member"] }, { year: 2027 }),
+  ).resolves.toEqual({ success: true, sent: 0, failed: 1 });
+  const selection = m.select.mock.calls[0]?.[0] as Record<string, unknown>;
+  const owed = new PgDialect().sqlToQuery(selection.amountOwed as never);
+  expect(owed.sql).toContain("get_amount_owed");
+  expect(owed.params).toContain(2027);
+  const read = m.select.mock.results[0]?.value;
+  expect(read.from).toHaveBeenCalledWith(profiles);
+  expect(new PgDialect().sqlToQuery(read.where.mock.calls[0][0]).params).toEqual(
+    expect.arrayContaining(["org", "member"]),
+  );
+});
+
+it("rejects an annual reminder for a year that is not the active camp year", async () => {
+  m.org.mockResolvedValue({ id: "org", slug: "camp", customDomain: null });
+  m.campYear.mockResolvedValue({ year: 2026 });
+  await expect(
+    applyAdminPaymentOperation("org", "admin", { action: "nudge", memberIds: ["member"] }, { year: 2027 }),
+  ).rejects.toMatchObject({ code: "VALIDATION" });
+  expect(m.select).not.toHaveBeenCalled();
+  expect(m.sendEmail).not.toHaveBeenCalled();
+});
+
+it("rejects an annual reminder when no camp year is active", async () => {
+  m.campYear.mockResolvedValue(undefined);
+  await expect(
+    applyAdminPaymentOperation("org", "admin", { action: "nudge", memberIds: ["member"] }, { year: 2027 }),
+  ).rejects.toMatchObject({ code: "VALIDATION" });
+  expect(m.select).not.toHaveBeenCalled();
+});
+
+it("skips members with nothing owed instead of sending a $0 reminder", async () => {
+  m.org.mockResolvedValue({ id: "org", slug: "camp", customDomain: null });
+  m.select.mockReturnValueOnce(
+    query([
+      { userId: "paid", name: "Paid Up", email: "paid@example.com", amountOwed: "100", amountPaid: "100" },
+      { userId: "nofee", name: "No Fee", email: "nofee@example.com", amountOwed: "0", amountPaid: "0" },
+    ]),
+  );
+  await expect(
+    applyAdminPaymentOperation("org", "admin", { action: "nudge", memberIds: ["paid", "nofee"] }, EVENT),
+  ).resolves.toEqual({ success: true, sent: 0, failed: 0 });
+  expect(m.sendEmail).not.toHaveBeenCalled();
 });

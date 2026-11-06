@@ -12,10 +12,12 @@ import type { Context } from "hono";
 
 import { ApiError } from "../../lib/errors";
 import {
-  eventRequired409,
+  eventRequiredOrConflict409,
+  eventScopeBody,
   eventScopeQuery,
   rejectInvalidScopeParams,
-  resolveYearedEventScope,
+  resolvePaymentScope,
+  resolvePaymentWriteScope,
 } from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireMember } from "../../middleware/member-auth";
@@ -33,15 +35,21 @@ export const AdminPaymentOperationSchema = z
         amount: z.number().positive().max(99999999.99),
         method: z.string().trim().min(1).max(100),
         notes: z.string().max(5000).optional(),
-        year: z.number().int().min(2000).max(2100).optional(),
+        ...eventScopeBody,
       })
       .strict(),
     z
-      .object({ action: z.literal("assign_fee"), memberId: id, feeTierId: id, feeType: z.enum(["base", "addon"]) })
+      .object({
+        action: z.literal("assign_fee"),
+        memberId: id,
+        feeTierId: id,
+        feeType: z.enum(["base", "addon"]),
+        ...eventScopeBody,
+      })
       .strict(),
     z.object({ action: z.literal("refund"), paymentId: id }).strict(),
     z.object({ action: z.literal("link_refund"), refundEventId: id, paymentId: id }).strict(),
-    z.object({ action: z.literal("nudge"), memberIds: z.array(id).max(500) }).strict(),
+    z.object({ action: z.literal("nudge"), memberIds: z.array(id).max(500), ...eventScopeBody }).strict(),
   ])
   .openapi("AdminPaymentOperation");
 const result = z
@@ -62,7 +70,7 @@ const failures = {
   429: rateLimit429(error),
 };
 const common = { tags: ["Payments"], security: [{ apiKey: [], memberToken: [] }] };
-const scopedFailures = { ...failures, 409: eventRequired409 };
+const scopedFailures = { ...failures, 409: eventRequiredOrConflict409(error, "Conflict") };
 const SCOPE_NOTE =
   "Scope with `eventId` or `year` (ADR-132). With neither, the org's configured active camp year; 400 when none is configured. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.";
 const operation = createRoute({
@@ -70,8 +78,12 @@ const operation = createRoute({
   method: "post",
   path: "/admin/payments/operations",
   summary: "Manage payments and payment reminders",
+  description: `\`manual_payment\` and \`nudge\` are scoped with \`eventId\` or \`year\` (ADR-132). With neither, the org's configured active camp year; 400 when none is configured. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED. On an event, a manual payment's dues line carries the event and its recipient must participate in it (400 otherwise); a reminder goes to the event's participants with a balance in \`event_user_payment_status\`. \`assign_fee\` takes its scope from the fee tier: an event tier is assigned for its event (the member must participate), an annual tier for its year; \`eventId\`/\`year\`, when sent, must agree with the tier (400). \`refund\` and \`link_refund\` act on an org-wide payment and take no scope.`,
   request: { body: { required: true, content: { "application/json": { schema: AdminPaymentOperationSchema } } } },
-  responses: { 200: { description: "Completed", content: { "application/json": { schema: result } } }, ...failures },
+  responses: {
+    200: { description: "Completed", content: { "application/json": { schema: result } } },
+    ...scopedFailures,
+  },
 });
 const unmatched = createRoute({
   ...common,
@@ -190,8 +202,21 @@ export const paymentsAdminRouter = new OpenAPIHono();
 paymentsAdminRouter.use("*", ...withApiKeyAndMember());
 paymentsAdminRouter.openapi(operation, async (c) => {
   const { orgId, actorId } = await paymentOperation(() => authorize(c, true));
-  return c.json(await paymentOperation(() => applyAdminPaymentOperation(orgId, actorId, c.req.valid("json"))), 200);
+  const body = c.req.valid("json");
+  const scope = await operationScope(orgId, body);
+  return c.json(await paymentOperation(() => applyAdminPaymentOperation(orgId, actorId, body, scope)), 200);
 });
+
+/**
+ * Resolve an operation's scope after authorization. A payment or reminder always needs one (the
+ * configured active year when none is sent); a fee assignment only checks one that was sent.
+ */
+async function operationScope(orgId: string, body: z.infer<typeof AdminPaymentOperationSchema>) {
+  if (body.action === "manual_payment" || body.action === "nudge") return resolvePaymentWriteScope(orgId, body);
+  if (body.action === "assign_fee" && (body.year !== undefined || body.eventId !== undefined))
+    return resolvePaymentWriteScope(orgId, body);
+  return undefined;
+}
 paymentsAdminRouter.openapi(unmatched, async (c) => {
   const { orgId } = await paymentOperation(() => authorize(c));
   return c.json(await paymentOperation(() => getUnmatchedRefunds(orgId)), 200);
@@ -200,16 +225,11 @@ paymentsAdminRouter.openapi(member, async (c) => {
   const { orgId } = await paymentOperation(() => authorize(c));
   return c.json(await paymentOperation(() => getMemberPayments(orgId, c.req.valid("param").id)), 200);
 });
-/** Resolve a finance read's scope after authorization, so an unauthorized caller learns nothing about events. */
-async function readScope(orgId: string, params: { year?: number; eventId?: string }) {
-  const scope = await resolveYearedEventScope(orgId, params);
-  return scope.kind === "event" ? { year: scope.year, eventId: scope.event.id } : { year: scope.year };
-}
 paymentsAdminRouter.openapi(
   summary,
   async (c) => {
     const { orgId } = await paymentOperation(() => authorize(c));
-    const scope = await readScope(orgId, c.req.valid("query"));
+    const scope = await resolvePaymentScope(orgId, c.req.valid("query"));
     return c.json(await paymentOperation(() => getAdminPaymentSummary(orgId, scope)), 200);
   },
   rejectInvalidScopeParams,
@@ -219,7 +239,7 @@ paymentsAdminRouter.openapi(
   async (c) => {
     const { orgId } = await paymentOperation(() => authorize(c));
     const { from, to, ...scopeParams } = c.req.valid("query");
-    const scope = await readScope(orgId, scopeParams);
+    const scope = await resolvePaymentScope(orgId, scopeParams);
     return c.json(await paymentOperation(() => exportMonarchPayments(orgId, scope, { from, to })), 200);
   },
   rejectInvalidScopeParams,
@@ -283,7 +303,7 @@ paymentsAdminRouter.openapi(
   paymentPage,
   async (c) => {
     const { orgId } = await paymentOperation(() => authorize(c));
-    const scope = await readScope(orgId, c.req.valid("query"));
+    const scope = await resolvePaymentScope(orgId, c.req.valid("query"));
     return c.json(await paymentOperation(() => getAdminPaymentsPage(orgId, scope)), 200);
   },
   rejectInvalidScopeParams,

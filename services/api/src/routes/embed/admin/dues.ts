@@ -1,17 +1,25 @@
 import type { NextRequest } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
-import { createDuesRecord, updateDuesRecord } from "@playa-os/portal-data/dues/admin";
+import { checkDuesCollectionScope, createDuesRecord, updateDuesRecord } from "@playa-os/portal-data/dues/admin";
+import { MAX_EVENT_SCOPE_YEAR, MIN_EVENT_SCOPE_YEAR } from "@playa-os/portal-data/org/event-scope";
 import { authenticateEmbedAdminRequest } from "@playa-os/portal-infra/embed/auth";
 import { Hono } from "hono";
 import { z } from "zod";
 
+import { ApiError } from "../../../lib/errors";
+import { resolvePaymentWriteScope } from "../../../lib/event-scope";
 import { parseEmbedJsonBody } from "../parse-body";
 
 /**
  * Admin embed surface for dues CRUD (PLA-708). Mounted at
  * /api/embed/v1/admin/dues. Bearer-only admin JWT — org + role
  * from verified claims. Creates and updates manual dues records.
+ *
+ * A record is an org-wide payment root with no dues line (ADR-129). `eventId` (or the legacy
+ * `event_id` spelling) or `year` on create (ADR-132), when sent, only checks that
+ * `duesCollectionId` belongs to that event, or to that year with no event; this mirrors
+ * POST /api/v1/dues. Update takes no scope.
  */
 const embedAdminDues = new Hono();
 
@@ -20,7 +28,17 @@ const createSchema = z.object({
   amount: z.number().positive(),
   paymentMethod: z.string().optional(),
   duesCollectionId: z.string().uuid().optional(),
+  // Same spelling as POST /api/v1/dues, so `admin.dues.create` sends one body to either transport.
+  eventId: z.string().uuid().optional(),
+  event_id: z.string().uuid().optional(),
+  year: z.number().int().min(MIN_EVENT_SCOPE_YEAR).max(MAX_EVENT_SCOPE_YEAR).optional(),
 });
+
+const SCOPE_ERROR_CODES: Record<string, string> = {
+  NOT_FOUND: "not_found",
+  VALIDATION: "validation",
+  EVENT_REQUIRED: "event_required",
+};
 
 const updateSchema = z.object({
   amount: z.number().positive().optional(),
@@ -37,10 +55,33 @@ embedAdminDues.post("/", async (c) => {
   const parsed = await parseEmbedJsonBody(c, createSchema, "Invalid request body");
   if (!parsed.ok) return parsed.response;
 
+  const { eventId: camelEventId, event_id: snakeEventId, year, ...input } = parsed.data;
+  if (camelEventId && snakeEventId && camelEventId !== snakeEventId) {
+    return c.json({ error: "eventId and event_id disagree", code: "validation" }, 400);
+  }
+  const eventId = camelEventId ?? snakeEventId;
   try {
-    const result = await createDuesRecord(dbAdmin, auth.orgId, parsed.data);
+    const scope =
+      eventId !== undefined || year !== undefined
+        ? await resolvePaymentWriteScope(auth.orgId, { eventId, year })
+        : undefined;
+    if (input.duesCollectionId) {
+      const outcome = await checkDuesCollectionScope(dbAdmin, auth.orgId, input.duesCollectionId, scope);
+      if (outcome === "not_found") return c.json({ error: "Dues collection not found", code: "not_found" }, 404);
+      if (outcome === "out_of_scope")
+        return c.json(
+          { error: "Dues collection does not belong to the requested event or year", code: "validation" },
+          400,
+        );
+    }
+    const result = await createDuesRecord(dbAdmin, auth.orgId, input);
     return c.json(result, 201);
   } catch (err) {
+    const code = err instanceof ApiError ? SCOPE_ERROR_CODES[err.code] : undefined;
+    if (err instanceof ApiError && code) {
+      const status = err.statusCode as 400 | 404 | 409;
+      return c.json({ error: err.message, code, ...(err.extra ? { details: err.extra } : {}) }, status);
+    }
     return c.json(
       { error: err instanceof Error ? err.message : "Failed to create dues record", code: "server_error" },
       500,

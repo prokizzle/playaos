@@ -5,6 +5,8 @@ import {
   bikeRentals,
   campYears,
   duesPayments,
+  eventParticipations,
+  events,
   feeAssignments,
   feeTiers,
   memberAddOns,
@@ -13,12 +15,13 @@ import {
   profiles,
   refundEvents,
   scholarships,
-  userPaymentStatus,
 } from "@playa-os/db/schema";
+import { MEMBER_VISIBLE_PARTICIPATION_STATUSES } from "@playa-os/db/schema/event-participation";
+import { eventUserPaymentStatus } from "@playa-os/db/schema/views";
 import { profileHasExplicitAdminRole } from "@playa-os/portal-auth/roles";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
 import { orgOrigin } from "@playa-os/shared";
-import { and, asc, desc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
 
 import { sendEmail } from "../email/client";
 import { PaymentReminderEmail } from "../email/templates/payment-reminder";
@@ -27,8 +30,8 @@ import { getGivebutterSecrets } from "../givebutter/credentials";
 import { requireVerifiedGivebutterRefund } from "../givebutter/verify-refund";
 import { notifyAdminsOfMemberChange } from "../notifications/logistics";
 import { sendPush } from "../notifications/push";
-import { getActiveCampYear } from "../queries/active-year";
-import { getMemberDuesBalance, isDuesPaid, resolveDuesScope } from "./dues-scope";
+import { getActiveYear } from "../queries/active-year";
+import { isDuesPaid } from "./dues-scope";
 import type { PaymentReadScope } from "./read-scope";
 export type AdminPaymentOperation =
   | {
@@ -38,7 +41,6 @@ export type AdminPaymentOperation =
       amount: number;
       method: string;
       notes?: string;
-      year?: number;
     }
   | { action: "assign_fee"; memberId: string; feeTierId: string; feeType: "base" | "addon" }
   | { action: "refund"; paymentId: string }
@@ -144,7 +146,9 @@ async function feeCategories(orgId: string, scope: PaymentReadScope) {
     .where(
       and(
         eq(feeAssignments.orgId, orgId),
-        scope.eventId ? eq(feeAssignments.eventId, scope.eventId) : eq(feeAssignments.year, scope.year),
+        scope.eventId
+          ? eq(feeAssignments.eventId, scope.eventId)
+          : and(eq(feeAssignments.year, scope.year), isNull(feeAssignments.eventId)),
       ),
     );
   return new Map<string | null, string | null>(fees.map((row) => [row.userId, row.name]));
@@ -217,28 +221,117 @@ export async function exportMonarchPayments(
     .orderBy(asc(payments.paymentDate));
   return toMonarchCsv(rows, await feeCategories(orgId, scope));
 }
+function tierInScope(tier: { eventId: string | null; year: number | null }, scope: PaymentReadScope) {
+  return scope.eventId ? tier.eventId === scope.eventId : tier.eventId === null && tier.year === scope.year;
+}
+
+/** Fully paid in `scope`: `event_user_payment_status` on the event path, `get_payment_status` on the annual one. */
+/** Visible participation in one event; declined and cancelled count as none (ADR-128). */
+async function hasVisibleParticipation(tx: Tx, orgId: string, eventId: string, profileId: string) {
+  const [row] = await tx
+    .select({ id: eventParticipations.id })
+    .from(eventParticipations)
+    .where(
+      and(
+        eq(eventParticipations.orgId, orgId),
+        eq(eventParticipations.eventId, eventId),
+        eq(eventParticipations.profileId, profileId),
+        inArray(eventParticipations.status, [...MEMBER_VISIBLE_PARTICIPATION_STATUSES]),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
+}
+
+/**
+ * Balances for a payment reminder: the event's visible participants, or the annual ledger for the
+ * requested `year`. The annual path calls the ledger functions for that year directly, because
+ * `user_payment_status` only projects the active camp year.
+ */
+async function nudgeRows(orgId: string, scope: PaymentReadScope, ids: string[]) {
+  if (!scope.eventId) {
+    const year = scope.year;
+    return dbAdmin
+      .select({
+        userId: profiles.id,
+        name: profiles.name,
+        email: profiles.email,
+        amountOwed: sql<string>`public.get_amount_owed(${profiles.id}, ${year}::int)`,
+        amountPaid: sql<string>`public.get_amount_paid(${profiles.id}, ${year}::int)`,
+      })
+      .from(profiles)
+      .where(and(eq(profiles.orgId, orgId), inArray(profiles.id, ids)));
+  }
+  const v = eventUserPaymentStatus;
+  return dbAdmin
+    .select({ userId: v.userId, name: v.name, email: v.email, amountOwed: v.amountOwed, amountPaid: v.amountPaid })
+    .from(v)
+    .where(
+      and(
+        eq(v.orgId, orgId),
+        eq(v.eventId, scope.eventId),
+        inArray(v.userId, ids),
+        inArray(v.participationStatus, [...MEMBER_VISIBLE_PARTICIPATION_STATUSES]),
+      ),
+    );
+}
+
+type Tx = Parameters<Parameters<typeof dbAdmin.transaction>[0]>[0];
+
+/**
+ * Apply one finance operation. `scope` is the caller's resolved event or year (ADR-132), never a
+ * clock guess: required for `manual_payment` and `nudge`; optional for `assign_fee`, where the fee
+ * tier decides the scope and a sent scope must agree with it. Refunds act on an org-wide payment
+ * root (ADR-129) and take no scope.
+ */
 export async function applyAdminPaymentOperation(
   orgId: string,
   actorId: string,
   input: AdminPaymentOperation,
+  scope?: PaymentReadScope,
 ): Promise<{ success: true; paymentId?: string; sent?: number; failed?: number }> {
   if (input.action === "nudge") {
     const ids = [...new Set(input.memberIds)];
     if (!ids.length) return { success: true, sent: 0, failed: 0 };
-    const year = await getActiveCampYear(orgId);
+    if (!scope) throw new ValidationError("A payment reminder needs an event or year");
+    // The annual reminder links to /member/pay-dues or /member/payments, which both read the
+    // active camp year, so a reminder for any other year would point members at the wrong balance.
+    if (!scope.eventId) {
+      const active = await getActiveYear(orgId);
+      if (active?.year !== scope.year) {
+        throw new ValidationError(
+          "An annual payment reminder covers only the active camp year; send eventId for an event",
+        );
+      }
+    }
+    // /member/pay-dues serves published events only, so a reminder for a draft or archived event
+    // would send members to a 404. Checked before any email or push; other finance operations on
+    // that event (corrections, refunds) stay available.
+    if (scope.eventId) {
+      const event = await dbAdmin.query.events.findFirst({
+        where: and(eq(events.orgId, orgId), eq(events.id, scope.eventId)),
+        columns: { status: true },
+      });
+      if (!event) throw new NotFoundError("Event");
+      if (event.status !== "published")
+        throw new ValidationError("Payment reminders can be sent only for a published event");
+    }
     const org = await dbAdmin.query.organizations.findFirst({ where: eq(organizations.id, orgId) });
     if (!org) throw new NotFoundError("Camp");
-    const origin = org.customDomain && org.customDomainVerifiedAt ? `https://${org.customDomain}` : orgOrigin(org.slug);
-    const rows = await dbAdmin
-      .select()
-      .from(userPaymentStatus)
-      .where(
-        and(
-          eq(userPaymentStatus.orgId, orgId),
-          eq(userPaymentStatus.year, year),
-          inArray(userPaymentStatus.userId, ids),
-        ),
-      );
+    const customDomain = Boolean(org.customDomain && org.customDomainVerifiedAt);
+    // An event reminder goes to the canonical portal origin: the Wafflecamp custom-domain redirect
+    // to the portal checkout forwards only the path, so ?eventId= would be lost there and the
+    // member would land on their saved or default event instead.
+    const origin = customDomain && !scope.eventId ? `https://${org.customDomain}` : orgOrigin(org.slug);
+    const rows = await nudgeRows(orgId, scope, ids);
+    // An event reminder opens that event's checkout: /member/pay-dues resolves ?eventId= through the
+    // portal's request event context (/member/payments reads annual status only).
+    const paymentPath = scope.eventId
+      ? `/member/pay-dues?eventId=${encodeURIComponent(scope.eventId)}`
+      : customDomain
+        ? "/member/payments"
+        : "/member/pay-dues";
+    const pushPath = scope.eventId ? paymentPath : "/member/payments";
     let sent = 0;
     let failed = ids.length - rows.length;
     for (const row of rows) {
@@ -247,6 +340,8 @@ export async function applyAdminPaymentOperation(
         continue;
       }
       const balance = Number(row.amountOwed ?? 0) - Number(row.amountPaid ?? 0);
+      // Paid, or no fee assigned: nothing to remind about. Neither sent nor failed.
+      if (balance <= 0) continue;
       const outcome = await sendEmail({
         orgId,
         memberId: row.userId,
@@ -257,7 +352,7 @@ export async function applyAdminPaymentOperation(
           firstName: row.name.split(" ")[0],
           amountOwed: balance,
           dueDate: "ASAP",
-          paymentUrl: `${origin}${org.customDomain && org.customDomainVerifiedAt ? "/member/payments" : "/member/pay-dues"}`,
+          paymentUrl: `${origin}${paymentPath}`,
         }),
       });
       if (outcome.success) {
@@ -268,16 +363,18 @@ export async function applyAdminPaymentOperation(
           title: "Payment reminder",
           body: `Your camp dues balance is $${balance.toFixed(2)}`,
           category: "payment_nudge",
-          data: { url: "/member/payments" },
+          data: { url: pushPath },
         });
       } else failed++;
     }
     return { success: true, sent, failed };
   }
   if (input.action === "manual_payment") {
-    const year = input.year ?? (await getActiveCampYear(orgId));
+    if (!scope) throw new ValidationError("A manual payment needs an event or year");
+    const { year } = scope;
+    const eventId = scope.eventId ?? null;
     if (
-      input.year !== undefined &&
+      !eventId &&
       !(await dbAdmin.query.campYears.findFirst({
         where: and(eq(campYears.orgId, orgId), eq(campYears.year, year)),
         columns: { year: true },
@@ -285,10 +382,10 @@ export async function applyAdminPaymentOperation(
     )
       throw new ValidationError("Camp year not found");
     const recipientId = input.paidForUserId || input.payerId;
-    // The year's ledger: its event when it has one, else the annual ledger. The annual functions
-    // exclude event rows, so an annual line and status check in an event year would read nothing
-    // owed and promote the member while the event balance is unpaid (playa-0i3qp.29).
-    const scope = await resolveDuesScope(orgId, year);
+    // `scope` is already the year's ledger: the route resolves a year with one event to that event
+    // (ADR-132), and the annual functions exclude event rows, so an annual line and status check in
+    // an event year would read nothing owed and promote the member while the event balance is
+    // unpaid (playa-0i3qp.29).
     const paymentId = await dbAdmin.transaction(async (tx) => {
       const ids = [...new Set([input.payerId, recipientId])];
       const members = await tx
@@ -298,10 +395,9 @@ export async function applyAdminPaymentOperation(
         .orderBy(profiles.id)
         .for("update");
       if (members.length !== ids.length) throw new NotFoundError("Member");
-      // event_user_payment_status lists participants only, so a line for anyone else is money no
-      // balance shows.
-      if (scope.eventId && !(await getMemberDuesBalance(orgId, recipientId, scope, tx)))
-        throw new ValidationError("This member is not a participant of the event");
+      // The line belongs to the member it covers, so that member must take part in the event.
+      if (eventId && !(await hasVisibleParticipation(tx, orgId, eventId, recipientId)))
+        throw new ValidationError("Member does not participate in this event");
       const [payment] = await tx
         .insert(payments)
         .values({
@@ -328,8 +424,10 @@ export async function applyAdminPaymentOperation(
         quantity: 1,
         category: "base_dues",
         duesType: "base_dues",
-        eventId: scope.eventId ?? null,
-        year: scope.eventId ? null : year,
+        eventId,
+        // An event line carries no year: get_amount_paid sums by year, so a year here would also
+        // count this event payment toward the annual balance (matches the webhook's duesYear).
+        year: eventId ? null : year,
       });
       if (
         members.find((m) => m.id === recipientId)?.status === "approved" &&
@@ -351,23 +449,45 @@ export async function applyAdminPaymentOperation(
       });
       const tier = await tx.query.feeTiers.findFirst({
         where: and(eq(feeTiers.orgId, orgId), eq(feeTiers.id, input.feeTierId)),
-        columns: { id: true, year: true },
+        columns: { id: true, year: true, eventId: true },
       });
       if (!member || !tier) throw new NotFoundError("Member or fee tier");
+      // The tier owns the scope: an event tier is assigned for its event, an annual tier for its year.
+      if (scope && !tierInScope(tier, scope))
+        throw new ValidationError("Fee tier does not belong to the requested event or year");
+      const values = {
+        orgId,
+        userId: input.memberId,
+        eventId: tier.eventId,
+        // An event assignment carries no year, like event dues lines: year-keyed annual totals
+        // (`get_amount_owed`, `user_payment_status`) must not count an event fee.
+        year: tier.eventId ? null : tier.year,
+        feeTierId: tier.id,
+        feeType: input.feeType,
+        assignedBy: actorId,
+      };
+      const set = { feeTierId: tier.id, assignedBy: actorId };
+      if (tier.eventId) {
+        if (!(await hasVisibleParticipation(tx, orgId, tier.eventId, input.memberId)))
+          throw new ValidationError("Member does not participate in this fee tier's event");
+        await tx
+          .insert(feeAssignments)
+          .values(values)
+          .onConflictDoUpdate({
+            target: [feeAssignments.orgId, feeAssignments.eventId, feeAssignments.userId, feeAssignments.feeType],
+            targetWhere: isNotNull(feeAssignments.eventId),
+            set,
+            setWhere: eq(feeAssignments.orgId, orgId),
+          });
+        return;
+      }
       await tx
         .insert(feeAssignments)
-        .values({
-          orgId,
-          userId: input.memberId,
-          year: tier.year,
-          feeTierId: tier.id,
-          feeType: input.feeType,
-          assignedBy: actorId,
-        })
+        .values(values)
         .onConflictDoUpdate({
           target: [feeAssignments.orgId, feeAssignments.userId, feeAssignments.year, feeAssignments.feeType],
           targetWhere: isNull(feeAssignments.eventId),
-          set: { feeTierId: tier.id, assignedBy: actorId },
+          set,
           setWhere: eq(feeAssignments.orgId, orgId),
         });
     });

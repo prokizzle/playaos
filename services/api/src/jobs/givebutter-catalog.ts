@@ -7,6 +7,8 @@ import {
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, eq, sql } from "drizzle-orm";
 
+import { resolvePaymentScope } from "../lib/event-scope";
+
 /**
  * Waffles `givebutter-catalog-sync` / `givebutter-tier-drift-check` crons on the ADR-089 Node path.
  * Both walk every camp with an active Givebutter integration and stop starting camps at `deadlineAt`.
@@ -112,7 +114,8 @@ export async function runGivebutterTierDriftCheck({ deadlineAt, nowMs }: RunOpti
       break;
     }
     try {
-      const catalog = await getAdminGivebutterCatalog(orgId);
+      // The tier configured for the active camp year's scope: its event when one matches (ADR-132).
+      const catalog = await getAdminGivebutterCatalog(orgId, await resolvePaymentScope(orgId, {}));
       stats.checked++;
       const tier = catalog.activeTier;
       if (!tier) {

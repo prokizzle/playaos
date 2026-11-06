@@ -1143,6 +1143,12 @@ export interface DuesCreatePayload {
   amount: number;
   paymentMethod?: string;
   duesCollectionId?: string;
+  /**
+   * ADR-132: only checks that `duesCollectionId` belongs to this event (or to `year` with no
+   * event). Both transports read this spelling.
+   */
+  eventId?: string;
+  year?: number;
 }
 
 export interface DuesCreateResponse {
@@ -2220,6 +2226,8 @@ export interface MobileShifts {
 
 export interface AdminCampSettings {
   year: number;
+  /** The event read, or null on the annual path (ADR-132). */
+  eventId: string | null;
   slotLimits: Record<string, number>;
   feeTiers: Array<{ id: string; name: string; displayName: string; amount: string }>;
   reminders: Array<{ type: string; enabled: boolean }>;
@@ -2233,7 +2241,7 @@ export interface AdminCampSettings {
 }
 export type CampSettingsOperation =
   | { action: "slot_limits"; limits: Record<string, number> }
-  | { action: "fee_tier"; id: string; displayName: string; amount: number }
+  | ({ action: "fee_tier"; id: string; displayName: string; amount: number } & EventScopeParams)
   | {
       action: "reminder";
       type:
@@ -2271,19 +2279,19 @@ export interface AdminBikeOperationResult {
   failed?: number;
 }
 export type AdminPaymentOperation =
-  | {
+  | ({
       action: "manual_payment";
       payerId: string;
       paidForUserId?: string | null;
       amount: number;
       method: string;
       notes?: string;
-      year?: number;
-    }
-  | { action: "assign_fee"; memberId: string; feeTierId: string; feeType: "base" | "addon" }
+    } & EventScopeParams)
+  /** The fee tier decides the scope; a sent `eventId`/`year` must agree with it. */
+  | ({ action: "assign_fee"; memberId: string; feeTierId: string; feeType: "base" | "addon" } & EventScopeParams)
   | { action: "refund"; paymentId: string }
   | { action: "link_refund"; refundEventId: string; paymentId: string }
-  | { action: "nudge"; memberIds: string[] };
+  | ({ action: "nudge"; memberIds: string[] } & EventScopeParams);
 export interface AdminPaymentOperationResult {
   success: true;
   paymentId?: string;
@@ -2568,6 +2576,8 @@ export type BookkeepingAdminOperation =
   | { action: "lessons"; year: number; text: string };
 export interface AdminGivebutterWidgets {
   year: number;
+  /** The event read, or null on the annual path (ADR-132). */
+  eventId: string | null;
   widgets: {
     id: string;
     category: string;
@@ -2575,17 +2585,18 @@ export interface AdminGivebutterWidgets {
     widgetId: string;
     label: string | null;
     isActive: boolean;
-    year: number;
+    /** Null for an event widget. */
+    year: number | null;
   }[];
 }
 export type AdminGivebutterWidgetOperation =
-  | {
+  | ({
       action: "upsert";
       category: "dues" | "rv_addon" | "donation";
       tierKey: string;
       widgetId: string;
       label: string | null;
-    }
+    } & EventScopeParams)
   | { action: "delete"; id: string }
   | { action: "toggle"; id: string; isActive: boolean };
 
@@ -2709,7 +2720,7 @@ export interface AdminGivebutterCatalog {
 }
 export type AdminGivebutterCatalogOperation =
   | { action: "sync" }
-  | { action: "set_active_tier"; tier: "base_dues"; campaignId: number; itemId: number };
+  | ({ action: "set_active_tier"; tier: "base_dues"; campaignId: number; itemId: number } & EventScopeParams);
 
 export type PackingContainerType = "hdx_tote" | "suitcase" | "box" | "bag" | "other";
 export interface PackingContainer {
