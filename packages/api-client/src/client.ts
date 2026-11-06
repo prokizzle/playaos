@@ -597,8 +597,9 @@ export class PlayaOSClient {
     },
   };
   readonly members = {
+    /** Exports one event, or a year with one event (ADR-132); with neither, the active camp year. */
     adminExport: (
-      params: { year: number },
+      params?: EventScopeParams,
       opts?: { signal?: AbortSignal },
     ): Promise<{ data: AdminMemberExportRow[] }> =>
       request(buildUrl(this.baseUrl, "/members/admin/export", params), this.auth, opts?.signal),
@@ -612,9 +613,10 @@ export class PlayaOSClient {
       opts?: { signal?: AbortSignal },
     ): Promise<AdminImportResult> =>
       post(buildUrl(this.baseUrl, "/members/admin/import-operation"), this.auth, payload, opts?.signal),
+    /** On an event, `campYear` holds that event's participation (ADR-132). */
     adminDetail: (
       id: string,
-      params?: { year?: number },
+      params?: EventScopeParams,
       opts?: { signal?: AbortSignal },
     ): Promise<MemberProfileDetails> =>
       request(

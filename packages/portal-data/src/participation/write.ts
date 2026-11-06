@@ -16,7 +16,7 @@
  */
 
 import type { Tx } from "@playa-os/db";
-import { events, legacyCampYearDetails, memberCampYears } from "@playa-os/db/schema";
+import { events, legacyCampYearDetails, memberCampYears, profiles } from "@playa-os/db/schema";
 import { NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
 import { and, eq } from "drizzle-orm";
 
@@ -44,6 +44,7 @@ import {
   upsertCampDetails,
   writeMainEventAndSnapshot,
 } from "./mirror";
+import { readEventParticipationFields } from "./read";
 
 export type { ParticipationCreateMode } from "./field-map";
 export type { EventWriteResult, MirrorSkipReason, ParticipationPatch } from "./mirror";
@@ -62,12 +63,20 @@ export interface WriteParticipationOptions {
    * never creates one: the event side is then skipped with reason `no_participation`.
    */
   create: false | ParticipationCreateMode;
+  /**
+   * Also return the pre-edit values, in annual field names, read under this writer's locks. An edit
+   * log that reads them itself, before or outside those locks, can record values a concurrent writer
+   * already replaced.
+   */
+  capturePreEdit?: boolean;
 }
 
 export interface WriteParticipationResult {
   /** The annual `member_camp_years` year written, or null when no annual row was written. */
   annualYear: number | null;
   event: EventWriteResult;
+  /** With `capturePreEdit`: the values this write replaced, under the annual field names. */
+  preEdit?: Record<string, unknown>;
 }
 
 const ANNUAL_EVENT_FIELDS: readonly AnnualEventField[] = [
@@ -98,18 +107,20 @@ async function writeYearScope(
   if (!Number.isInteger(year) || year < MIN_EVENT_SCOPE_YEAR || year > MAX_EVENT_SCOPE_YEAR) {
     throw new ValidationError(`year must be an integer from ${MIN_EVENT_SCOPE_YEAR} to ${MAX_EVENT_SCOPE_YEAR}`);
   }
+  await lockProfileRow(tx, target);
   await lockMemberYear(tx, target);
   const before = await lockAnnualRow(tx, target);
+  const preEdit = options.capturePreEdit ? { preEdit: annualFieldsOf(before) } : {};
   // An empty write to an existing annual row changes nothing. Upserting it would only bump
   // updated_at, which would let its stale values win over the event on the next write.
   if (Object.keys(patch).length === 0 && before && !options.create) {
-    return { annualYear: null, event: { status: "skipped", reason: "no_event_fields" } };
+    return { annualYear: null, event: { status: "skipped", reason: "no_event_fields" }, ...preEdit };
   }
   const { event, snapshot } = await mirrorYearToMainEvent(tx, target, patch, { before, create: options.create });
   // The annual row takes the event's resulting values under the patch, so an untouched stale annual
   // value never gets a fresh updated_at that would let it win over the event on the next write.
   await upsertCampYear(profileId, year, orgId, { ...snapshot, ...patch }, tx);
-  return { annualYear: year, event };
+  return { annualYear: year, event, ...preEdit };
 }
 
 async function writeEventScope(
@@ -124,12 +135,15 @@ async function writeEventScope(
   // The member's year is locked before either row, as in the year scope, so the two scopes cannot
   // deadlock on one member even when the annual row does not exist yet.
   const year = await mainEventYear(tx, orgId, eventId);
+  await lockProfileRow(tx, { orgId, profileId });
   if (year !== null) await lockMemberYear(tx, { orgId, profileId, year });
   const before = year === null ? undefined : await lockAnnualRow(tx, { orgId, profileId, year });
 
   const locked = await lockOrCreateParticipation(tx, target, options.create);
   if (!locked) return { annualYear: null, event: { status: "skipped", reason: "no_participation", eventId } };
   const { row, created } = locked;
+  // Read under the participation row lock, which every event writer takes before its details row.
+  const preEdit = options.capturePreEdit ? { preEdit: (await readEventParticipationFields(tx, target)) ?? {} } : {};
 
   const participationPatch = participationFieldsOf(patch);
   if (!datePairValid(participationPatch, row)) {
@@ -146,7 +160,7 @@ async function writeEventScope(
   if (year === null || (emptyPatch && (!created || before === undefined))) {
     await updateParticipation(tx, orgId, row.id, participationPatch);
     await upsertCampDetails(tx, { orgId, eventId, participationId: row.id }, detailsValuesOf(patch));
-    return { annualYear: null, event: written };
+    return { annualYear: null, event: written, ...preEdit };
   }
 
   // The year's main event: the annual row takes the event's resulting values, not the raw patch,
@@ -154,7 +168,21 @@ async function writeEventScope(
   const ids = { orgId, profileId, eventId, participationId: row.id };
   const snapshot = await writeMainEventAndSnapshot(tx, ids, row, patch, before);
   await upsertCampYear(profileId, year, orgId, snapshot, tx);
-  return { annualYear: year, event: written };
+  return { annualYear: year, event: written, ...preEdit };
+}
+
+/**
+ * The member's profile row, locked FOR UPDATE before the member-year advisory lock and any
+ * participation row (playa-0i3qp.39). Every writer takes locks in one order: org (only when caps
+ * can change), profiles, `lockMemberYear`, then member_camp_years / event_participations rows
+ * (playa-0i3qp.40). A caller that already holds this lock re-takes it as a no-op.
+ */
+async function lockProfileRow(tx: Tx, target: { orgId: string; profileId: string }) {
+  await tx
+    .select({ id: profiles.id })
+    .from(profiles)
+    .where(and(eq(profiles.orgId, target.orgId), eq(profiles.id, target.profileId)))
+    .for("update");
 }
 
 /** Unknown and other-organization events look the same: 404 (ADR-132). */
@@ -186,6 +214,13 @@ const annualColumns = {
   updatedAt: memberCampYears.updatedAt,
   ...Object.fromEntries(ANNUAL_EVENT_FIELDS.map((field) => [field, memberCampYears[field]])),
 };
+
+/** The annual row's mapped fields, without its `updatedAt` carry stamp. */
+function annualFieldsOf(row: PreEditYearRow | undefined): Record<string, unknown> {
+  if (!row) return {};
+  const { updatedAt: _updatedAt, ...fields } = row;
+  return fields;
+}
 
 /** The pre-edit annual row, locked so the carry decisions match what the upsert replaces. */
 async function lockAnnualRow(

@@ -8,9 +8,12 @@ import {
 } from "@playa-os/db/plan-limits";
 import { campYears, profileEditLogs, profiles, summerCampRsvps } from "@playa-os/db/schema";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import type { z } from "zod";
 
 import { cancelMeetingRsvp, MeetingRsvpNotParticipantError, setMeetingRsvp } from "../meetings/rsvp";
-import { upsertCampYear } from "../queries/camp-years";
+import { ANNUAL_CAMP_DETAILS_FIELDS, ANNUAL_PARTICIPATION_FIELDS } from "../participation/field-map";
+import { readEventParticipationFields } from "../participation/read";
+import { type ParticipationScope, writeParticipation } from "../participation/write";
 import { cancelSummerCampRsvp, upsertSummerCampRsvp } from "../summer-camp/rsvp";
 import { createAdminMember } from "./admin-import";
 import {
@@ -20,8 +23,7 @@ import {
   requireFullAdmin,
 } from "./admin-member-permissions";
 import { type AdminMemberOperation, adminMemberOperationSchema } from "./admin-operations-schema";
-import { lockAnnualYearRow, syncMainEventParticipation } from "./main-event-sync";
-import { getMemberSelfProfile } from "./self-profile";
+import { getMemberSelfProfile, MEMBER_CAMP_YEAR_FIELDS, memberSelfCampYearSchema } from "./self-profile";
 
 export { AdminMemberError } from "./admin-member-permissions";
 export interface AdminMemberActor {
@@ -46,6 +48,33 @@ async function audit(
       };
   if (Object.keys(changes).length) await tx.insert(profileEditLogs).values({ orgId, profileId, editorUserId, changes });
 }
+const EVENT_FIELDS: ReadonlySet<string> = new Set([...ANNUAL_PARTICIPATION_FIELDS, ...ANNUAL_CAMP_DETAILS_FIELDS]);
+
+/**
+ * Reject a field with no event column (ADR-132). Every admin field is mapped today; this keeps a
+ * future annual-only field from being dropped silently on the event path.
+ */
+function assertEventFields(patch: Record<string, unknown>) {
+  const unmapped = Object.keys(patch).filter((field) => !EVENT_FIELDS.has(field));
+  if (unmapped.length)
+    throw new AdminMemberError("validation", `No event field for ${unmapped.join(", ")}; send year instead`);
+}
+
+/** A year-scoped action's participation fields and requested scope; null for every other action. */
+function participationEditOf(input: AdminMemberOperation) {
+  if (input.action !== "attendance" && input.action !== "bike_interest" && input.action !== "profile") return null;
+  const patch: Record<string, unknown> =
+    input.action === "attendance"
+      ? { attendanceResponse: input.attendanceResponse }
+      : input.action === "bike_interest"
+        ? {
+            wantsBikeRental: input.wantsBikeRental,
+            bikeTypePreference: input.wantsBikeRental ? input.bikeTypePreference : null,
+          }
+        : (input.campYear ?? {});
+  return { patch, params: { year: input.year, eventId: input.eventId } };
+}
+
 /** Year-scoped edits default to the active camp year; an explicit year must already exist. */
 async function targetYear(tx: Tx, orgId: string, year?: number) {
   const row = await tx.query.campYears.findFirst({
@@ -119,7 +148,7 @@ async function deleteCampProfile(tx: Tx, orgId: string, profileId: string) {
     );
   await tx.delete(profiles).where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
 }
-async function validateRsvpTarget(actor: AdminMemberActor, profileId?: string) {
+async function validateAdminTarget(actor: AdminMemberActor, profileId?: string) {
   const acting = await dbAdmin.query.profiles.findFirst({
     where: and(eq(profiles.id, actor.profileId), eq(profiles.orgId, actor.orgId)),
   });
@@ -132,14 +161,22 @@ async function validateRsvpTarget(actor: AdminMemberActor, profileId?: string) {
     if (!target) throw new AdminMemberError("not_found", "Member not found");
   }
 }
+/**
+ * Resolves the `{ year, eventId }` a year-scoped action sent (ADR-132). The API route passes its
+ * resolver so 404 / 400 / 409 EVENT_REQUIRED keep the published envelope; a request with neither
+ * param resolves the configured active camp year.
+ */
+export type AdminScopeResolver = (params: { year?: number; eventId?: string }) => Promise<ParticipationScope>;
+
 export async function runAdminMemberOperation(
   actor: AdminMemberActor,
   raw: AdminMemberOperation,
+  resolveScope: AdminScopeResolver,
 ): Promise<{ profileId?: string; success: true }> {
   const input = adminMemberOperationSchema.parse(raw);
   if (input.action === "invite") return { profileId: await createAdminMember(actor, input), success: true };
   if (input.action === "summer_cancel") {
-    await validateRsvpTarget(actor);
+    await validateAdminTarget(actor);
     const row = await dbAdmin.query.summerCampRsvps.findFirst({
       where: and(eq(summerCampRsvps.id, input.rsvpId), eq(summerCampRsvps.orgId, actor.orgId)),
     });
@@ -148,7 +185,7 @@ export async function runAdminMemberOperation(
     return { profileId: row.userId, success: true };
   }
   if (input.action === "summer_rsvp" || input.action === "meeting_rsvp" || input.action === "meeting_cancel") {
-    await validateRsvpTarget(actor, input.profileId);
+    await validateAdminTarget(actor, input.profileId);
     if (input.action === "summer_rsvp") await upsertSummerCampRsvp({ ...input, orgId: actor.orgId });
     else if (input.action === "meeting_rsvp") {
       const saved = await setMeetingRsvp({ ...input, db: dbAdmin, orgId: actor.orgId }).catch((error: unknown) => {
@@ -158,6 +195,18 @@ export async function runAdminMemberOperation(
       if (!saved) throw new AdminMemberError("not_found", "Meeting option not found");
     } else await cancelMeetingRsvp({ ...input, db: dbAdmin, orgId: actor.orgId });
     return { profileId: input.profileId, success: true };
+  }
+  // The scope resolver reads through the global pool, so it runs before the org lock: inside it, a
+  // second connection per request can exhaust the 3-connection pool and deadlock. It runs after an
+  // unlocked authorization so a non-admin learns nothing about events; the locked check below stays
+  // authoritative.
+  const edit = participationEditOf(input);
+  const yearPatch = edit?.patch ?? {};
+  let resolved: ParticipationScope | undefined;
+  if (edit && Object.keys(yearPatch).length) {
+    await validateAdminTarget(actor, input.profileId);
+    resolved = await resolveScope(edit.params);
+    if ("eventId" in resolved) assertEventFields(yearPatch);
   }
   return runWithOrgLock(actor.orgId, async (tx) => {
     const rows = await tx
@@ -203,15 +252,6 @@ export async function runAdminMemberOperation(
       await audit(tx, actor.orgId, input.profileId, actor.profileId, target, update);
     } else {
       const profilePatch = input.action === "profile" ? (input.profile ?? {}) : {};
-      const yearPatch =
-        input.action === "attendance"
-          ? { attendanceResponse: input.attendanceResponse }
-          : input.action === "bike_interest"
-            ? {
-                wantsBikeRental: input.wantsBikeRental,
-                bikeTypePreference: input.wantsBikeRental ? input.bikeTypePreference : null,
-              }
-            : (input.campYear ?? {});
       if ("referredByUserId" in profilePatch && profilePatch.referredByUserId) {
         const ref = await tx.query.profiles.findFirst({
           where: and(eq(profiles.id, profilePatch.referredByUserId), eq(profiles.orgId, actor.orgId)),
@@ -225,19 +265,53 @@ export async function runAdminMemberOperation(
           .where(and(eq(profiles.id, target.id), eq(profiles.orgId, actor.orgId)));
         await audit(tx, actor.orgId, target.id, actor.profileId, target, profilePatch);
       }
-      if (Object.keys(yearPatch).length) {
-        const year = await targetYear(tx, actor.orgId, input.year);
-        const before = await lockAnnualYearRow(tx, actor.orgId, target.id, year);
-        await upsertCampYear(target.id, year, actor.orgId, yearPatch, tx);
-        await syncMainEventParticipation(tx, actor.orgId, target.id, year, yearPatch, before);
-        await audit(tx, actor.orgId, target.id, actor.profileId, before ?? {}, yearPatch);
+      if (resolved) {
+        // An annual year must already exist in `camp_years`, as before events.
+        const scope = "eventId" in resolved ? resolved : { year: await targetYear(tx, actor.orgId, resolved.year) };
+        const ids = { orgId: actor.orgId, profileId: target.id, scope };
+        // The edit log's "from" values come from the writer, read under its locks.
+        const result = await writeParticipation(tx, ids, yearPatch, { create: false, capturePreEdit: true });
+        // An admin edit never creates a participation (main-event-sync.ts); the fix path is
+        // participation status management (playa-0i3qp.17).
+        if (result.event.status === "skipped" && result.event.reason === "no_participation")
+          throw new AdminMemberError("participation_not_found", "Member has no participation in this event");
+        await audit(tx, actor.orgId, target.id, actor.profileId, result.preEdit ?? {}, yearPatch);
       }
     }
     return { profileId: input.profileId, success: true as const };
   });
 }
-export async function getAdminMemberDetail(orgId: string, profileId: string, year?: number) {
-  return getMemberSelfProfile(orgId, profileId, year);
+/**
+ * A member's profile and participation for a resolved scope (ADR-132). On the event path
+ * `campYear` holds the event's values under the annual field names, or null when the member has
+ * no participation. `yearsAttended` stays annual (an annual-only surface).
+ */
+export async function getAdminMemberDetail(
+  orgId: string,
+  profileId: string,
+  scope: { year: number; eventId?: string },
+) {
+  const detail = await getMemberSelfProfile(orgId, profileId, scope.year);
+  if (!detail || !scope.eventId) return detail;
+  const row = await readEventParticipationFields(dbAdmin, { orgId, eventId: scope.eventId, profileId });
+  const campYear = row
+    ? {
+        ...Object.fromEntries(MEMBER_CAMP_YEAR_FIELDS.map((field) => [field, toAnnualValue(field, row[field])])),
+        year: scope.year,
+      }
+    : null;
+  return { ...detail, campYear: campYear as typeof detail.campYear };
+}
+/**
+ * An event value in the annual contract. Event columns are wider than the annual ones (free-text
+ * times such as "around noon"); a value the annual schema rejects reads as null, since the annual
+ * contract cannot carry it.
+ */
+function toAnnualValue(field: string, value: unknown): unknown {
+  const schema = (memberSelfCampYearSchema.shape as Record<string, z.ZodType | undefined>)[field];
+  if (!schema) return value ?? null;
+  const parsed = schema.safeParse(value ?? null);
+  return parsed.success ? parsed.data : null;
 }
 export async function getAdminMemberHistory(orgId: string, profileId: string) {
   const logs = await dbAdmin

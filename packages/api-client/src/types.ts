@@ -2516,8 +2516,13 @@ export type AdminMemberOperation =
       action: "attendance";
       profileId: string;
       attendanceResponse: "attending" | "not_attending" | "undecided" | null;
-      /** Defaults to the active camp year. An explicit year must already have a camp year row. */
+      /** Defaults to the active camp year. An explicit year with no event must already have a camp year row. */
       year?: number;
+      /**
+       * Edits this event's participation (ADR-132). 404 `PARTICIPATION_NOT_FOUND` when the member has
+       * none; an admin edit never creates one.
+       */
+      eventId?: string;
     }
   | {
       action: "profile";
@@ -2525,6 +2530,8 @@ export type AdminMemberOperation =
       profile?: MemberProfileUpdate;
       campYear?: Omit<MemberTravelUpdate, "attendanceResponse">;
       year?: number;
+      /** Edits this event's participation; see `attendance`. */
+      eventId?: string;
     }
   | { action: "delete"; profileId: string }
   | ({ action: "invite" } & AdminMemberInvite)
@@ -2533,8 +2540,13 @@ export type AdminMemberOperation =
       profileId: string;
       wantsBikeRental: boolean;
       bikeTypePreference: "ebike" | "pedal" | null;
-      /** Defaults to the active camp year. An explicit year must already have a camp year row. */
+      /** Defaults to the active camp year. An explicit year with no event must already have a camp year row. */
       year?: number;
+      /**
+       * Edits this event's participation (ADR-132). 404 `PARTICIPATION_NOT_FOUND` when the member has
+       * none; an admin edit never creates one.
+       */
+      eventId?: string;
     }
   | {
       action: "summer_rsvp";

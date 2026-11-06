@@ -281,6 +281,11 @@ const yearSelection = {
   hasWillCallTicket: memberCampYears.hasWillCallTicket,
 };
 
+/** The `campYear` fields a profile read returns, besides `year`. */
+export const MEMBER_CAMP_YEAR_FIELDS = Object.keys(yearSelection).filter((field) => field !== "year") as Array<
+  Exclude<keyof typeof yearSelection, "year">
+>;
+
 export async function getMemberSelfProfile(orgId: string, profileId: string, year?: number) {
   const [profile] = await dbAdmin
     .select(profileSelection)

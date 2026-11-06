@@ -464,6 +464,7 @@ const ACTIVE_YEAR_READERS: readonly string[] = [
   "services/api/src/routes/v1/logistics.ts",
   "services/api/src/routes/v1/meetings.ts",
   "services/api/src/routes/v1/member-payments.ts",
+  "services/api/src/routes/v1/members-admin-operations.ts",
   "services/api/src/routes/v1/members.ts",
   "services/api/src/routes/v1/onboarding.ts",
   "services/api/src/routes/v1/org.ts",
