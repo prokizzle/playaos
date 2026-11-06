@@ -4,6 +4,7 @@ import { Card } from "@playaos/ui-kit";
 import { ExternalLink } from "lucide-react";
 
 import { DocumentList, type DocumentListActions } from "@/components/documents/document-list";
+import { requireEventFeature } from "@/lib/event-features";
 import { getRequestEventContext } from "@/lib/request-event-context";
 
 import { getDocumentDownloadUrl, signDocument } from "./actions";
@@ -11,6 +12,7 @@ import { getMemberDocumentsData } from "./load-member-documents";
 
 export default async function MemberDocumentsPage() {
   const context = await requireOrgContext();
+  await requireEventFeature("DocumentManagement", "member");
   const { profileId, orgId } = context;
   const selectedEvent = await getRequestEventContext(context, "read_member_event");
 

@@ -5,6 +5,7 @@ import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 
 import { saveMemberCommitments } from "@/app/member/commitments/actions";
 import type { DuesTier } from "@/lib/content";
+import { requireEventFeature } from "@/lib/event-features";
 import { getRequestEventContext } from "@/lib/request-event-context";
 
 import { saveDuesTier } from "./actions";
@@ -26,6 +27,7 @@ interface PageProps {
 
 export default async function PayDuesPage({ searchParams: _searchParams }: PageProps) {
   const { orgId, userId, profileId, role } = await requireOrgContext();
+  await requireEventFeature("DuesPayments", "member");
   const selectedEvent = await getRequestEventContext({ orgId, profileId, role }, "read_member_event", {
     allowEvent: (event) => event.status === "published",
   });

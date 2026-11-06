@@ -12,6 +12,8 @@ import {
 import { NoActiveYearBanner } from "@playa-os/portal-ui/admin/no-active-year-banner";
 import { and, asc, eq, isNull } from "drizzle-orm";
 
+import { requireEventFeature } from "@/lib/event-features";
+
 import { sendBulkPaymentNudge, sendPaymentNudge } from "./actions";
 import { DuesPageTabs } from "./dues-page-tabs";
 import { groupMembersByDuesType } from "./group-members-by-dues-type";
@@ -24,6 +26,7 @@ export default async function AdminDuesPage() {
   }
 
   const { orgId } = await requireAdminContext();
+  await requireEventFeature("DuesPayments", "admin");
 
   const activeYear = await getActiveYear(orgId);
   if (!activeYear) {

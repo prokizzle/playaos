@@ -2,8 +2,11 @@ import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { Card } from "@playaos/ui-kit";
 import { Building2 } from "lucide-react";
 
+import { requireEventFeature } from "@/lib/event-features";
+
 export default async function KitchenProcurementPage() {
   await requireAdminContext();
+  await requireEventFeature("KitchenManagement", "admin");
 
   return (
     <div className="space-y-6">

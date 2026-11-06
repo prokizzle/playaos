@@ -11,6 +11,8 @@ import { and, asc, eq } from "drizzle-orm";
 import { Package } from "lucide-react";
 import { z } from "zod";
 
+import { requireEventFeature } from "@/lib/event-features";
+
 import { InventoryItemForm } from "../../inventory/inventory-item-form";
 import { InventoryTableRow } from "../../inventory/inventory-table-row";
 
@@ -116,6 +118,7 @@ async function deleteItem(formData: FormData): Promise<{ error?: string }> {
 export default async function KitchenInventoryPage(props: { searchParams: Promise<{ location?: string }> }) {
   const searchParams = await props.searchParams;
   const { orgId } = await requireAdminContext();
+  await requireEventFeature("KitchenManagement", "admin");
 
   const conditions = [eq(inventoryItems.category, "kitchen"), eq(inventoryItems.orgId, orgId)];
 

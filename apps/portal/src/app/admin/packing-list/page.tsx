@@ -9,6 +9,8 @@ import {
 } from "@playa-os/portal-data/queries/packing";
 import { asc, eq } from "drizzle-orm";
 
+import { requireEventFeature } from "@/lib/event-features";
+
 import { PackingListAdmin } from "./packing-list-admin";
 
 interface Category {
@@ -32,6 +34,7 @@ interface Item {
 
 export default async function AdminPackingListPage() {
   const { orgId } = await requireAdminContext();
+  await requireEventFeature("Packing", "admin");
   const year = await getActiveCampYear(orgId);
 
   const [categoriesData, resolved, usageMap] = await Promise.all([

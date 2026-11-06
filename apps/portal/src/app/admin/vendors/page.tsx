@@ -11,6 +11,8 @@ import { NoActiveYearBanner } from "@playa-os/portal-ui/admin/no-active-year-ban
 import { Card, StatCard } from "@playaos/ui-kit";
 import { and, asc, eq, inArray } from "drizzle-orm";
 
+import { requireEventFeature } from "@/lib/event-features";
+
 import { createVendor } from "./actions";
 import type { VendorTableRow } from "./types";
 import { SERVICE_TYPES, serviceTypeLabels, VENDOR_TYPES } from "./types";
@@ -39,6 +41,7 @@ export default async function AdminVendorsPage({
     rawTypeFilter === "all" || (VENDOR_TYPES as readonly string[]).includes(rawTypeFilter) ? rawTypeFilter : "all";
 
   const { orgId } = await requireOrgContext();
+  await requireEventFeature("VendorManagement", "admin");
 
   const activeYear = await getActiveYear(orgId);
   if (!activeYear) {

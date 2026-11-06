@@ -11,7 +11,9 @@ function enabledOnly(...enabled: OrgFeature[]): Record<OrgFeature, boolean> {
   >;
 }
 
-const BASE: OrgFeature[] = ["ShiftScheduling", "DuesPayments", "DocumentManagement", "ContentEditor"];
+const CORE: OrgFeature[] = ["ShiftScheduling", "DuesPayments", "DocumentManagement", "ContentEditor"];
+/** Every preset except nonprofit keeps the playa-specific member resources on. */
+const BASE: OrgFeature[] = [...CORE, "Packing", "PlayaResources"];
 
 const EXPECTED_PRESET_FEATURES: Record<OrgPreset, Record<OrgFeature, boolean>> = {
   theme_camp: enabledOnly(
@@ -52,7 +54,7 @@ const EXPECTED_PRESET_FEATURES: Record<OrgPreset, Record<OrgFeature, boolean>> =
   ),
   membership: enabledOnly(...BASE),
   nonprofit: enabledOnly(
-    ...BASE,
+    ...CORE,
     "ApplicationWorkflow",
     "BudgetManagement",
     "TasksManagement",
@@ -107,6 +109,8 @@ describe("buildPresetFeatureMap", () => {
       CampCheckin: true,
       AdminTeams: true,
       BikeRentals: false,
+      Packing: true,
+      PlayaResources: true,
     });
   });
 
@@ -126,6 +130,8 @@ describe("buildPresetFeatureMap", () => {
       "VehicleRegistration",
       "CrewManagement",
       "InventoryManagement",
+      "Packing",
+      "PlayaResources",
     ] as const) {
       expect(map[feature]).toBe(false);
     }

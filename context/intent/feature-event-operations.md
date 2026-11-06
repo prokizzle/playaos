@@ -60,6 +60,8 @@ Camp documents, meetings, important dates, vendors, email audiences, broadcast h
 
 Organization creation offers a Nonprofit preset alongside the camp presets. It decides every module explicitly, so a nonprofit never inherits a camp-only module by omission, and it leaves the existing camp presets unchanged. The fictional demonstration's nonprofit organization and its events use it.
 
+The admin and member portals show only the modules enabled for the organization and the selected event. A module turned off for either is gone from navigation, and its pages answer as not found. Packing and playa resources are modules of their own: on for camps, off for nonprofits. Meetings and announcements stay available to every organization. Tickets, early arrival, logistics and RV fees follow shelter management as camp logistics. The bike and vehicle-pass pages are not yet filtered: camps use them while their stored flags say off, so those flags need correcting first.
+
 ## Related
 
 - [Project intent](project-intent.md)

@@ -29,6 +29,10 @@ export function buildPresetFeatures(preset: OrgPreset) {
   can("access", "DuesPayments");
   can("access", "DocumentManagement");
   can("access", "ContentEditor");
+  // Playa-specific member resources. On by default so existing presets keep them; a preset
+  // that has no use for them turns them off explicitly.
+  can("access", "Packing");
+  can("access", "PlayaResources");
 
   switch (preset) {
     case "theme_camp":
@@ -125,6 +129,8 @@ export function buildPresetFeatures(preset: OrgPreset) {
       cannot("access", "InventoryManagement");
       cannot("access", "CampCheckin");
       cannot("access", "BikeRentals");
+      cannot("access", "Packing");
+      cannot("access", "PlayaResources");
       break;
 
     case "operations":

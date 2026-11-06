@@ -9,6 +9,7 @@ import { ChefHat, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
 
 import { getCampSettingsMap } from "@/app/member/dashboard/queries/camp-settings";
+import { requireEventFeature } from "@/lib/event-features";
 
 import { currentDateInTz, DEFAULT_CAMP_TZ, resolveTimeZone } from "../../important-dates/important-dates-helpers";
 import { updateKitchenBriefingSetting } from "./actions";
@@ -22,6 +23,7 @@ export const metadata: Metadata = {
 
 export default async function KitchenBriefingPage() {
   const { orgId, role } = await requireAdminContext();
+  await requireEventFeature("KitchenManagement", "admin");
   const year = await getActiveCampYear(orgId);
   const settings = await getCampSettingsMap(orgId);
   const campTz = resolveTimeZone(settings.timezone, DEFAULT_CAMP_TZ);

@@ -3,6 +3,8 @@ import { dailyHeadcount, importantDates, kitchenDailyNotes, menuIngredients, men
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 
+import { requireEventFeature } from "@/lib/event-features";
+
 import { MenuPlanningClient } from "./menu-planning-client";
 
 interface MenuItemInput {
@@ -35,6 +37,7 @@ interface DailyNoteInput {
 
 export default async function MenuPlanningPage() {
   const { orgId } = await requireAdminContext();
+  await requireEventFeature("KitchenManagement", "admin");
   const year = new Date().getFullYear();
 
   // Fetch all menu items

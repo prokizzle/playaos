@@ -12,6 +12,8 @@ import { NoActiveYearBanner } from "@playa-os/portal-ui/admin/no-active-year-ban
 import { Button, Card } from "@playaos/ui-kit";
 import { and, eq } from "drizzle-orm";
 
+import { requireEventFeature } from "@/lib/event-features";
+
 import { BudgetItemForm } from "./budget-item-form";
 
 const KNOWN_ADMIN_ROLES = new Set(["finance", "operations", "membership", "scholarship"]);
@@ -151,6 +153,7 @@ export default async function AdminBudgetPage() {
   }
 
   const { orgId } = await requireAdminContext();
+  await requireEventFeature("BudgetManagement", "admin");
 
   const activeYear = await getActiveYear(orgId);
   if (!activeYear) {

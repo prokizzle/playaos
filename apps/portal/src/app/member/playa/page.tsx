@@ -7,6 +7,8 @@ import { Card } from "@playaos/ui-kit";
 import { and, eq } from "drizzle-orm";
 import { ExternalLink, Flame } from "lucide-react";
 
+import { requireEventFeature } from "@/lib/event-features";
+
 import { getPlayaResources, type PlayaResource } from "./actions";
 
 const CATEGORY_LABELS: Record<string, { title: string; description: string }> = {
@@ -92,6 +94,7 @@ async function ResourceLinks({ isFirstTimer }: { isFirstTimer: boolean }) {
 
 export default async function PlayaResourcesPage() {
   const { profileId, orgId } = await requireOrgContext();
+  await requireEventFeature("PlayaResources", "member");
 
   // Check if member is a first-timer (never been to Burning Man before)
   const profile = await dbAdmin.query.profiles.findFirst({

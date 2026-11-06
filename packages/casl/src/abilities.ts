@@ -24,7 +24,9 @@ export type OrgFeature =
   | "VendorManagement"
   | "CampCheckin"
   | "AdminTeams"
-  | "BikeRentals";
+  | "BikeRentals"
+  | "Packing"
+  | "PlayaResources";
 
 // All OrgFeature values as a runtime tuple. Keep in lockstep with the type
 // union — used by the admin settings UI to iterate flags and by tests to
@@ -52,6 +54,8 @@ export const ORG_FEATURES = [
   "CampCheckin",
   "AdminTeams",
   "BikeRentals",
+  "Packing",
+  "PlayaResources",
 ] as const satisfies readonly OrgFeature[];
 
 // Compile-time exhaustiveness: `Exclude<A, B>` is `never` only when every

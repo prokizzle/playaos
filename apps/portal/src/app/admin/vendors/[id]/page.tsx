@@ -9,6 +9,8 @@ import { Button, StatCard } from "@playaos/ui-kit";
 import { and, eq } from "drizzle-orm";
 import { ArrowLeft, CircleDollarSign, FileText, ReceiptText, Wallet } from "lucide-react";
 
+import { requireEventFeature } from "@/lib/event-features";
+
 import {
   createPayment,
   deleteVendor,
@@ -61,6 +63,7 @@ export default async function VendorDetailPage(props: { params: Promise<{ id: st
 
   const { id } = await props.params;
   const { orgId } = await requireOrgContext();
+  await requireEventFeature("VendorManagement", "admin");
   const currentYear = new Date().getFullYear();
 
   // Fetch vendor base info using dbAdmin.select to avoid TypeScript recursion

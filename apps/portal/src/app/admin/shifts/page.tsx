@@ -24,6 +24,8 @@ import { ShiftSpreadsheetView } from "@playa-os/portal-ui/admin/shift-spreadshee
 import { Button, Card } from "@playaos/ui-kit";
 import { and, asc, eq, inArray } from "drizzle-orm";
 
+import { requireEventFeature } from "@/lib/event-features";
+
 import {
   assignShelterToShift,
   assignUserToShift,
@@ -137,6 +139,7 @@ export default async function AdminShiftsPage({
   const view = params.view ?? "planner";
   const focusShiftId = params.focus?.trim() || undefined;
   const { orgId, userId } = await requireAdminContext();
+  await requireEventFeature("ShiftScheduling", "admin");
 
   const activeYear = await getActiveYear(orgId);
   if (!activeYear) {

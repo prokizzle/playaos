@@ -23,6 +23,7 @@ import { BatteryCharging, CheckCircle, Droplet, Info, PlugZap, Waves } from "luc
 
 import { GivebutterWidget } from "@/components/payments/givebutter-widget";
 import { formatCurrency, GIVEBUTTER_CHECKOUT_HELP, RV_FEES } from "@/lib/content";
+import { requireEventFeature } from "@/lib/event-features";
 import { getRequestEventContext } from "@/lib/request-event-context";
 
 type EventScopedTable = typeof duesPayments | typeof givebutterWidgets;
@@ -36,6 +37,7 @@ function eventOrLegacyYear(table: EventScopedTable, eventId: string, legacySourc
 
 export default async function PayRvFeesPage() {
   const { profileId, orgId, role } = await requireOrgContext();
+  await requireEventFeature("ShelterManagement", "member");
   const campName = await getOrgName(orgId);
   const selectedEvent = await getRequestEventContext({ orgId, profileId, role }, "read_member_event", {
     allowEvent: (event) => event.status === "published",
