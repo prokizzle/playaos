@@ -48,6 +48,18 @@ describe("MemberEventPicker", () => {
     expect((screen.getByLabelText("Event context") as HTMLSelectElement).value).toBe("burning-man");
   });
 
+  it("submits only to same-origin paths, falling back from protocol-relative actions", () => {
+    const events = [{ id: "burning-man", name: "Burning Man", startDate: "2027-08-22", endDate: "2027-09-07" }];
+    const { container, rerender } = render(<MemberEventPicker action="/member/pay-dues" events={events} />);
+    expect(container.querySelector("form")?.getAttribute("action")).toBe("/member/pay-dues");
+
+    rerender(<MemberEventPicker action="//evil.example/collect" events={events} />);
+    expect(container.querySelector("form")?.getAttribute("action")).toBe("/member/dashboard");
+
+    rerender(<MemberEventPicker action="/\\evil.example/collect" events={events} />);
+    expect(container.querySelector("form")?.getAttribute("action")).toBe("/member/dashboard");
+  });
+
   it("renders nothing when the profile has no published event participations", () => {
     const { container } = render(<MemberEventPicker events={[]} />);
 
