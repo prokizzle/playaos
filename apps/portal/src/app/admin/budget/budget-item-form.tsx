@@ -13,13 +13,15 @@ interface BudgetItemFormProps {
   categories: readonly string[];
   categoryLabels: Record<string, string>;
   vendors: Vendor[];
+  /** The rendered event scope (ADR-132); the action re-authorizes it instead of reading the cookie. */
+  scopeToken: string;
   // Stays `Promise<void>` — server action swallows errors via logError; the
   // form has no inline error UX today and a refactor to surface them is
   // out of scope for this kit migration.
   createAction: (formData: FormData) => Promise<void>;
 }
 
-export function BudgetItemForm({ categories, categoryLabels, vendors, createAction }: BudgetItemFormProps) {
+export function BudgetItemForm({ categories, categoryLabels, vendors, scopeToken, createAction }: BudgetItemFormProps) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [isPending, setIsPending] = useState(false);
 
@@ -40,6 +42,7 @@ export function BudgetItemForm({ categories, categoryLabels, vendors, createActi
   return (
     <Card title="Add Budget Item" headerVariant="uniform">
       <form action={handleSubmit} className="space-y-4">
+        <input type="hidden" name="scope" value={scopeToken} />
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <Field htmlFor="budget-category" label="Category *">
             <Select id="budget-category" name="category" required>

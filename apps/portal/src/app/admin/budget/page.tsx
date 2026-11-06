@@ -1,18 +1,26 @@
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { dbAdmin } from "@playa-os/db/client";
-import { budgetItems, budgetSummary, budgetTotals, profiles, vendors } from "@playa-os/db/schema";
+import { getEventBudgetSummary, getEventBudgetTotals } from "@playa-os/db/queries";
+import { budgetItems, profiles, vendors } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
-import { getActiveYear, getPlanningYear } from "@playa-os/portal-data/queries/active-year";
 import { invalidate } from "@playa-os/portal-infra/cache";
-import { ForbiddenError } from "@playa-os/portal-infra/errors/errors";
+import { ForbiddenError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { NoActiveYearBanner } from "@playa-os/portal-ui/admin/no-active-year-banner";
 import { Button, Card } from "@playaos/ui-kit";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull, type SQL } from "drizzle-orm";
 
-import { requireEventFeature } from "@/lib/event-features";
+import { EventRequiredNotice } from "@/components/event-required-notice";
+import { requireEventFeatureInScope } from "@/lib/event-features";
+import { financeScopeActor } from "@/lib/finance-event-scope";
+import {
+  eventScopeToken,
+  getRequestEventScope,
+  type RenderableEventScope,
+  type RequestEventScope,
+  resolveRenderedEventScope,
+} from "@/lib/request-event-scope";
 
 import { BudgetItemForm } from "./budget-item-form";
 
@@ -67,7 +75,35 @@ async function requireFinanceAdminContext() {
   return ctx;
 }
 
-/** Returns vendorId only when it belongs to the caller's org + year; else null. */
+/**
+ * Re-authorize the scope the form was rendered for (ADR-132). Never the event cookie and never
+ * the clock: another tab may have switched events since this form rendered.
+ */
+async function requireBudgetActionScope(formData: FormData) {
+  const { orgId, profileId, role } = await requireFinanceAdminContext();
+  // requireFinanceAdminContext already verified finance: delegates scope as organizers here.
+  const scope = await resolveRenderedEventScope(
+    financeScopeActor({ orgId, profileId, role }, true),
+    formData.get("scope"),
+    "manage",
+  );
+  return { orgId, scope };
+}
+
+/** Budget items in the scope: the event's own rows, or annual rows of the year that belong to no event. */
+function budgetItemsInScope(scope: RenderableEventScope): SQL | undefined {
+  return scope.kind === "event"
+    ? eq(budgetItems.eventId, scope.event.id)
+    : and(eq(budgetItems.year, scope.year), isNull(budgetItems.eventId));
+}
+
+function requireItemId(formData: FormData): string {
+  const itemId = formData.get("itemId");
+  if (typeof itemId !== "string" || itemId.length === 0) throw new ValidationError("Budget item ID is required");
+  return itemId;
+}
+
+/** Returns vendorId only when it belongs to the caller's org + the scope's roster year; else null. */
 async function resolveVendorId(rawId: string, orgId: string, year: number): Promise<string | null> {
   if (!rawId) return null;
   const v = await dbAdmin.query.vendors.findFirst({
@@ -79,16 +115,13 @@ async function resolveVendorId(rawId: string, orgId: string, year: number): Prom
 
 async function createBudgetItem(formData: FormData) {
   "use server";
-  const { orgId } = await requireFinanceAdminContext();
-  const activeYear = await getActiveYear(orgId);
-  if (!activeYear) return; // Page gates access; this is a safety check
-  const year = activeYear.year;
+  const { orgId, scope } = await requireBudgetActionScope(formData);
 
   try {
-    // Validate vendorId belongs to this org + year. `budget_items.vendor_id`
+    // Validate vendorId belongs to this org + the scope's roster year. `budget_items.vendor_id`
     // only FKs `vendors.id`, so without scope-checking a crafted request
     // could create cross-org references.
-    const vendorId = await resolveVendorId((formData.get("vendorId") as string) ?? "", orgId, year);
+    const vendorId = await resolveVendorId((formData.get("vendorId") as string) ?? "", orgId, scope.year);
 
     await dbAdmin.insert(budgetItems).values({
       category: formData.get("category") as BudgetCategory,
@@ -99,7 +132,8 @@ async function createBudgetItem(formData: FormData) {
         : null,
       vendorId,
       notes: (formData.get("notes") as string) || null,
-      year,
+      eventId: scope.kind === "event" ? scope.event.id : null,
+      year: scope.year,
       orgId,
     });
   } catch (error) {
@@ -111,37 +145,171 @@ async function createBudgetItem(formData: FormData) {
 
 async function updateBudgetItem(formData: FormData) {
   "use server";
-  const { orgId } = await requireFinanceAdminContext();
-  const itemId = formData.get("itemId") as string;
+  const { orgId, scope } = await requireBudgetActionScope(formData);
+  const itemId = requireItemId(formData);
 
-  try {
-    await dbAdmin
-      .update(budgetItems)
-      .set({
-        actualAmount: formData.get("actualAmount")
-          ? Number.parseFloat(formData.get("actualAmount") as string).toString()
-          : null,
-      })
-      .where(and(eq(budgetItems.id, itemId), eq(budgetItems.orgId, orgId)));
-  } catch (error) {
-    logError(error, { action: "updateBudgetItem" });
-  }
+  const rows = await dbAdmin
+    .update(budgetItems)
+    .set({
+      actualAmount: formData.get("actualAmount")
+        ? Number.parseFloat(formData.get("actualAmount") as string).toString()
+        : null,
+    })
+    .where(and(eq(budgetItems.id, itemId), eq(budgetItems.orgId, orgId), budgetItemsInScope(scope)))
+    .returning({ id: budgetItems.id })
+    .catch((error: unknown) => {
+      logError(error, { action: "updateBudgetItem" });
+      return null;
+    });
+  if (rows === null) return;
+  // Another event's or the annual path's item: this form was not rendered for it.
+  if (rows.length === 0) throw new NotFoundError("Budget item", itemId);
 
   invalidate.adminBudget();
 }
 
 async function deleteBudgetItem(formData: FormData) {
   "use server";
-  const { orgId } = await requireFinanceAdminContext();
-  const itemId = formData.get("itemId") as string;
+  const { orgId, scope } = await requireBudgetActionScope(formData);
+  const itemId = requireItemId(formData);
 
-  try {
-    await dbAdmin.delete(budgetItems).where(and(eq(budgetItems.id, itemId), eq(budgetItems.orgId, orgId)));
-  } catch (error) {
-    logError(error, { action: "deleteBudgetItem" });
-  }
+  const rows = await dbAdmin
+    .delete(budgetItems)
+    .where(and(eq(budgetItems.id, itemId), eq(budgetItems.orgId, orgId), budgetItemsInScope(scope)))
+    .returning({ id: budgetItems.id })
+    .catch((error: unknown) => {
+      logError(error, { action: "deleteBudgetItem" });
+      return null;
+    });
+  if (rows === null) return;
+  if (rows.length === 0) throw new NotFoundError("Budget item", itemId);
 
   invalidate.adminBudget();
+}
+
+interface CategoryTotal {
+  category: string | null;
+  totalEstimated: number;
+  totalActual: number;
+}
+
+interface BudgetTotals {
+  totalBudget: number;
+  totalSpent: number;
+  remaining: number;
+}
+
+const toCents = (value: number) => Math.round(value * 100) / 100;
+
+/**
+ * Annual totals from the scoped items. The legacy budget_summary/budget_totals views group by
+ * year alone, so they also count event rows that carry a year; the annual path must not.
+ */
+function summarizeAnnualItems(
+  items: { category: string | null; estimatedAmount: string; actualAmount: string | null }[],
+) {
+  const byCategory = items.reduce<Map<string, CategoryTotal>>((acc, item) => {
+    const key = item.category ?? "other";
+    const prev = acc.get(key) ?? { category: item.category, totalEstimated: 0, totalActual: 0 };
+    return new Map(acc).set(key, {
+      ...prev,
+      totalEstimated: toCents(prev.totalEstimated + Number(item.estimatedAmount)),
+      totalActual: toCents(prev.totalActual + Number(item.actualAmount ?? 0)),
+    });
+  }, new Map());
+  const summary = [...byCategory.values()].sort((a, b) => String(a.category).localeCompare(String(b.category)));
+  const totalBudget = toCents(summary.reduce((sum, c) => sum + c.totalEstimated, 0));
+  const totalSpent = toCents(summary.reduce((sum, c) => sum + c.totalActual, 0));
+  return { summary, totals: { totalBudget, totalSpent, remaining: toCents(totalBudget - totalSpent) } };
+}
+
+async function loadEventTotals(orgId: string, eventId: string) {
+  const [totals, summary] = await Promise.all([
+    getEventBudgetTotals(orgId, eventId),
+    getEventBudgetSummary(orgId, eventId),
+  ]);
+  return {
+    totals: {
+      totalBudget: Number(totals?.totalBudget ?? 0),
+      totalSpent: Number(totals?.totalSpent ?? 0),
+      remaining: Number(totals?.remaining ?? 0),
+    } satisfies BudgetTotals,
+    summary: summary.map((row) => ({
+      category: row.category,
+      totalEstimated: Number(row.totalEstimated),
+      totalActual: Number(row.totalActual),
+    })) satisfies CategoryTotal[],
+  };
+}
+
+async function loadBudget(orgId: string, scope: RenderableEventScope) {
+  const [itemsRaw, vendorList] = await Promise.all([
+    dbAdmin
+      .select({
+        id: budgetItems.id,
+        category: budgetItems.category,
+        description: budgetItems.description,
+        estimatedAmount: budgetItems.estimatedAmount,
+        actualAmount: budgetItems.actualAmount,
+        vendorId: budgetItems.vendorId,
+        notes: budgetItems.notes,
+        year: budgetItems.year,
+        orgId: budgetItems.orgId,
+        vendorName: vendors.name,
+      })
+      .from(budgetItems)
+      .leftJoin(vendors, and(eq(budgetItems.vendorId, vendors.id), eq(vendors.orgId, orgId)))
+      .where(and(eq(budgetItems.orgId, orgId), budgetItemsInScope(scope)))
+      .orderBy(budgetItems.category, budgetItems.description),
+    // vendors has no event_id: the roster is the scope's year (the event's year on the event path).
+    dbAdmin
+      .select({ id: vendors.id, name: vendors.name })
+      .from(vendors)
+      .where(and(eq(vendors.year, scope.year), eq(vendors.orgId, orgId)))
+      .orderBy(vendors.name),
+  ]);
+
+  const items = itemsRaw.map((row) => ({
+    ...row,
+    vendor: row.vendorId ? { id: row.vendorId, name: row.vendorName } : null,
+  }));
+  const { totals, summary } =
+    scope.kind === "event" ? await loadEventTotals(orgId, scope.event.id) : summarizeAnnualItems(itemsRaw);
+  return { items, vendorList, totals, summary };
+}
+
+function BudgetHeader({ subtitle }: { subtitle: string }) {
+  return (
+    <div>
+      <h1 className="font-bold text-3xl">Budget Dashboard</h1>
+      <p className="text-base-content/60">{subtitle}</p>
+    </div>
+  );
+}
+
+/** A scope the page cannot render a form for: choose an event, set a year, or 404. */
+function UnrenderableScope({ scope }: { scope: Exclude<RequestEventScope, { kind: "event" | "annual" }> }) {
+  if (scope.kind === "event_not_found") notFound();
+  if (scope.kind === "event_required") {
+    return (
+      <div className="space-y-6">
+        <BudgetHeader subtitle="Track camp budget" />
+        <EventRequiredNotice year={scope.year} candidates={scope.candidates} action="/admin/budget" />
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-6">
+      <BudgetHeader subtitle="Track camp budget" />
+      <Card>
+        <p className="text-base-content/60">
+          {scope.reason === "undated_event"
+            ? "This event has no dates or camp year — set its dates to track its budget."
+            : "No active camp year — set one in Bookkeeping to track the budget."}
+        </p>
+      </Card>
+    </div>
+  );
 }
 
 export default async function AdminBudgetPage() {
@@ -152,74 +320,26 @@ export default async function AdminBudgetPage() {
     redirect("/admin");
   }
 
-  const { orgId } = await requireAdminContext();
-  await requireEventFeature("BudgetManagement", "admin");
+  const { orgId, profileId, role } = await requireAdminContext();
+  // ADR-132: the selected event, the year's single event, or the annual path; never the clock.
+  // Finance delegates (role "member" + adminRoles ["finance"]) passed the gate above.
+  const scope = await getRequestEventScope(financeScopeActor({ orgId, profileId, role }, hasFinance), "manage");
+  await requireEventFeatureInScope("BudgetManagement", orgId, scope.kind === "event" ? scope.event.id : null);
+  if (scope.kind !== "event" && scope.kind !== "annual") return <UnrenderableScope scope={scope} />;
 
-  const activeYear = await getActiveYear(orgId);
-  if (!activeYear) {
-    const planningYear = await getPlanningYear(orgId);
-    return (
-      <div className="space-y-6">
-        <h1 className="font-bold text-2xl">Budget</h1>
-        <NoActiveYearBanner hasPlanningYear={!!planningYear} />
-      </div>
-    );
-  }
+  const scopeToken = eventScopeToken(scope);
+  const { items, vendorList, totals, summary } = await loadBudget(orgId, scope);
 
-  const currentYear = activeYear.year;
-
-  const totalsRows = await dbAdmin
-    .select()
-    .from(budgetTotals)
-    .where(and(eq(budgetTotals.year, currentYear), eq(budgetTotals.orgId, orgId)));
-  const totals = totalsRows[0] ?? null;
-
-  const summary = await dbAdmin
-    .select()
-    .from(budgetSummary)
-    .where(and(eq(budgetSummary.year, currentYear), eq(budgetSummary.orgId, orgId)))
-    .orderBy(budgetSummary.category);
-
-  const itemsRaw = await dbAdmin
-    .select({
-      id: budgetItems.id,
-      category: budgetItems.category,
-      description: budgetItems.description,
-      estimatedAmount: budgetItems.estimatedAmount,
-      actualAmount: budgetItems.actualAmount,
-      vendorId: budgetItems.vendorId,
-      notes: budgetItems.notes,
-      year: budgetItems.year,
-      orgId: budgetItems.orgId,
-      vendorName: vendors.name,
-    })
-    .from(budgetItems)
-    .leftJoin(vendors, and(eq(budgetItems.vendorId, vendors.id), eq(vendors.orgId, orgId)))
-    .where(and(eq(budgetItems.year, currentYear), eq(budgetItems.orgId, orgId)))
-    .orderBy(budgetItems.category, budgetItems.description);
-
-  const items = itemsRaw.map((row) => ({
-    ...row,
-    vendor: row.vendorId ? { id: row.vendorId, name: row.vendorName } : null,
-  }));
-
-  const vendorList = await dbAdmin
-    .select({ id: vendors.id, name: vendors.name })
-    .from(vendors)
-    .where(and(eq(vendors.year, currentYear), eq(vendors.orgId, orgId)))
-    .orderBy(vendors.name);
-
-  const totalBudget = Number(totals?.totalBudget ?? 0);
-  const totalSpent = Number(totals?.totalSpent ?? 0);
-  const remaining = Number(totals?.remaining ?? 0);
+  const { totalBudget, totalSpent, remaining } = totals;
   const percentUsed = totalBudget > 0 ? Math.round((totalSpent / totalBudget) * 100) : 0;
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-bold text-3xl">Budget Dashboard</h1>
-        <p className="text-base-content/60">Track camp budget for {currentYear}</p>
-      </div>
+      <BudgetHeader
+        subtitle={
+          scope.kind === "event" ? `Track budget for ${scope.event.name}` : `Track camp budget for ${scope.year}`
+        }
+      />
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
         <div className="card col-span-1 border border-base-300 bg-base-100 shadow-sm md:col-span-2">
@@ -269,12 +389,12 @@ export default async function AdminBudgetPage() {
             </thead>
             <tbody>
               {summary.map((cat) => {
-                const variance = Number(cat.totalEstimated ?? 0) - Number(cat.totalActual ?? 0);
+                const variance = cat.totalEstimated - cat.totalActual;
                 return (
                   <tr key={cat.category}>
                     <td>{categoryLabels[cat.category as BudgetCategory]}</td>
-                    <td className="text-right font-mono">${Number(cat.totalEstimated ?? 0).toLocaleString()}</td>
-                    <td className="text-right font-mono">${Number(cat.totalActual ?? 0).toLocaleString()}</td>
+                    <td className="text-right font-mono">${cat.totalEstimated.toLocaleString()}</td>
+                    <td className="text-right font-mono">${cat.totalActual.toLocaleString()}</td>
                     <td className={`text-right font-mono ${variance >= 0 ? "text-success" : "text-error"}`}>
                       {variance >= 0 ? "+" : ""}
                       {variance.toLocaleString()}
@@ -295,9 +415,11 @@ export default async function AdminBudgetPage() {
       </Card>
 
       <BudgetItemForm
+        key={scopeToken}
         categories={BUDGET_CATEGORIES}
         categoryLabels={categoryLabels}
         vendors={vendorList}
+        scopeToken={scopeToken}
         createAction={createBudgetItem}
       />
 
@@ -325,6 +447,7 @@ export default async function AdminBudgetPage() {
                   <td className="text-right font-mono">${Number(item.estimatedAmount).toLocaleString()}</td>
                   <td className="text-right">
                     <form action={updateBudgetItem} className="inline-flex items-center gap-1">
+                      <input type="hidden" name="scope" value={scopeToken} />
                       <input type="hidden" name="itemId" value={item.id} />
                       <span className="font-mono">$</span>
                       <input
@@ -342,6 +465,7 @@ export default async function AdminBudgetPage() {
                   </td>
                   <td>
                     <form action={deleteBudgetItem}>
+                      <input type="hidden" name="scope" value={scopeToken} />
                       <input type="hidden" name="itemId" value={item.id} />
                       <Button variant="ghost" size="xs" className="text-error" type="submit">
                         Delete

@@ -44,6 +44,8 @@ export const paymentStatusColors: Record<string, string> = {
 
 export interface VendorTableRow {
   id: string;
+  /** Detail link; carries `?eventId=` on the event path so the detail page renders the same scope. */
+  href: string;
   name: string;
   vendor_type: string | null;
   service_type: string;
