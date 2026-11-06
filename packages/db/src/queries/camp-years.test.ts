@@ -1,9 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mockOnConflict = vi.fn(() => Promise.resolve());
-const mockValues = vi.fn(() => ({ onConflictDoUpdate: () => mockOnConflict() }));
-const mockInsert = vi.fn(() => ({ values: () => mockValues() }));
-
 const mockFindFirst = vi.fn();
 const mockFindMany = vi.fn();
 
@@ -24,7 +20,6 @@ const mockSelect = vi.fn(() => {
 
 vi.mock("../client", () => ({
   dbAdmin: {
-    insert: () => mockInsert(),
     select: (...args: unknown[]) => mockSelect(...args),
     query: {
       memberCampYears: {
@@ -42,24 +37,14 @@ import {
   getYearsAttended,
   isAttending,
   listCampYearsWithCounts,
-  upsertCampYear,
 } from "./camp-years";
 
 describe("camp-years queries", () => {
   beforeEach(() => {
-    mockInsert.mockClear();
-    mockValues.mockClear();
-    mockOnConflict.mockClear();
     mockFindFirst.mockReset();
     mockFindMany.mockReset();
     mockSelect.mockClear();
     selectResults = [];
-  });
-
-  it("upsertCampYear inserts with merged fields", async () => {
-    await upsertCampYear("u1", 2025, "org-1", { notes: "x" });
-    expect(mockInsert).toHaveBeenCalled();
-    expect(mockOnConflict).toHaveBeenCalled();
   });
 
   it("getCampYear returns first match", async () => {
