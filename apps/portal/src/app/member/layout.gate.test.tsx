@@ -108,6 +108,8 @@ vi.mock("./onboarding/shelter-wizard", () => ({ ShelterWizard: () => <div>SHELTE
 // loadMemberContext + isNotAttending: mock the loader; isNotAttending stays real.
 vi.mock("./load-member-context", () => ({ loadMemberContext: mockLoadMemberContext }));
 
+import { headers } from "next/headers";
+
 import MemberLayout from "./layout";
 
 const INCOMPLETE_PROFILE = {
@@ -185,6 +187,32 @@ describe("MemberLayout not-attending gate skip", () => {
 
     expect(view.container.textContent).toContain("PROFILE_GATE");
     expect(view.container.textContent).not.toContain("CHILDREN");
+  });
+
+  it.each(["/member/events", "/member/events/event-2"])(
+    "renders %s instead of an onboarding gate so volunteers can register and cancel",
+    async (pathname) => {
+      vi.mocked(headers).mockResolvedValueOnce(
+        new Headers({ "x-pathname": pathname, "x-playaos-event-id": "event-1" }),
+      );
+      mockLoadMemberContext.mockResolvedValue(ctx("attending"));
+
+      const view = await renderServerComponent(MemberLayout({ children: <div>CHILDREN</div> }));
+
+      expect(view.container.textContent).toContain("CHILDREN");
+      expect(view.container.textContent).not.toContain("PROFILE_GATE");
+    },
+  );
+
+  it("still gates a path that only shares the /member/events prefix", async () => {
+    vi.mocked(headers).mockResolvedValueOnce(
+      new Headers({ "x-pathname": "/member/eventsx", "x-playaos-event-id": "event-1" }),
+    );
+    mockLoadMemberContext.mockResolvedValue(ctx("attending"));
+
+    const view = await renderServerComponent(MemberLayout({ children: <div>CHILDREN</div> }));
+
+    expect(view.container.textContent).toContain("PROFILE_GATE");
   });
 
   it("renders the portal (no camp-prep gate) for a not-attending member even if their profile is incomplete", async () => {

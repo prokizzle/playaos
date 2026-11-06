@@ -1,3 +1,4 @@
+import type { Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import {
   campParticipationDetails,
@@ -244,7 +245,18 @@ export async function completeMemberEventRequirement(input: {
   if (requirement.templateVersion !== input.requirementVersion)
     throw new ConflictError("This requirement changed. Refresh the page and try again.");
 
-  await dbAdmin
+  await upsertEventRequirementCompletion(dbAdmin, input);
+}
+
+/**
+ * Record (or refresh) one member's self-attested completion of an event requirement: who completed
+ * it, when, and which template version they saw. Callers check the requirement and the member first.
+ */
+export async function upsertEventRequirementCompletion(
+  executor: Tx | typeof dbAdmin,
+  input: { orgId: string; eventId: string; profileId: string; requirementId: string; requirementVersion: number },
+) {
+  await executor
     .insert(eventRequirementCompletions)
     .values({
       orgId: input.orgId,

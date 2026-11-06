@@ -102,6 +102,13 @@ describe("invalidate", () => {
       expect(revalidatePath).toHaveBeenCalledTimes(2);
     });
 
+    it("eventChecklist invalidates the event's requirements page AND the member layout", () => {
+      invalidate.eventChecklist("event-1");
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/events/event-1/requirements");
+      expect(revalidatePath).toHaveBeenCalledWith("/member", "layout");
+      expect(revalidatePath).toHaveBeenCalledTimes(2);
+    });
+
     it("events invalidates the admin layout (event context) AND the member event picker", () => {
       invalidate.events();
       expect(revalidatePath).toHaveBeenCalledWith("/admin", "layout");

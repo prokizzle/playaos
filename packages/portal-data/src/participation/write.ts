@@ -199,7 +199,7 @@ async function assertOrgEvent(tx: Tx, orgId: string, eventId: string) {
  * The legacy year the event is the main event of, or null. An event is the main event only when
  * its mapped year maps to no other event; a shared year has no main event to mirror into.
  */
-async function mainEventYear(tx: Tx, orgId: string, eventId: string): Promise<number | null> {
+export async function mainEventYear(tx: Tx, orgId: string, eventId: string): Promise<number | null> {
   const [mapping] = await tx
     .select({ sourceYear: legacyCampYearDetails.sourceYear })
     .from(legacyCampYearDetails)
