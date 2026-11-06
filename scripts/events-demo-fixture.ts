@@ -30,7 +30,7 @@ export interface DemoEventSeed {
   startDate: string;
   endDate: string;
   timezone: string;
-  preset: "membership" | "theme_camp";
+  preset: "nonprofit" | "theme_camp";
   participantKeys: string[];
   completedRequirementKeys: string[];
   shiftSlots: number;
@@ -142,7 +142,7 @@ export function createEventsDemoFixture(anchorDate: string): EventsDemoFixture {
       startDate: addDays(anchorDate, 30),
       endDate: addDays(anchorDate, 32),
       timezone: "America/New_York",
-      preset: "membership",
+      preset: "nonprofit",
       participantKeys: aParticipants,
       completedRequirementKeys: aParticipants.slice(0, 7),
       shiftSlots: 4,
@@ -156,7 +156,7 @@ export function createEventsDemoFixture(anchorDate: string): EventsDemoFixture {
       startDate: addDays(anchorDate, 31),
       endDate: addDays(anchorDate, 31),
       timezone: "America/New_York",
-      preset: "membership",
+      preset: "nonprofit",
       participantKeys: bParticipants,
       completedRequirementKeys: ["harbor-volunteer", ...bParticipants.slice(1, 4)],
       shiftSlots: 3,
@@ -201,7 +201,7 @@ export function createEventsDemoFixture(anchorDate: string): EventsDemoFixture {
     anchorDate,
     scenarioYear,
     organizations: [
-      { key: "harbor", name: "Harbor Community Collective", slug: "demo-harbor-collective", preset: "membership" },
+      { key: "harbor", name: "Harbor Community Collective", slug: "demo-harbor-collective", preset: "nonprofit" },
       { key: "camp-ember", name: "Camp Ember (Demo)", slug: "demo-camp-ember", preset: "theme_camp" },
     ],
     profiles,

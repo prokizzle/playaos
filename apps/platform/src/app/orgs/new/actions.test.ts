@@ -133,6 +133,11 @@ describe("createOrg", () => {
     expect(result.success).toBe(false);
   });
 
+  it("accepts the nonprofit preset", async () => {
+    const result = await createOrg(validFormData({ preset: "nonprofit" }));
+    expect(result).toEqual({ success: true, slug: "waffles" });
+  });
+
   it("returns error for invalid schema", async () => {
     const result = await createOrg(validFormData({ name: "X" }));
     expect(result.success).toBe(false);

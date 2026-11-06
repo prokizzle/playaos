@@ -49,6 +49,12 @@ const PRESETS = [
     features: ["Members", "Payments", "Communication"],
   },
   {
+    id: "nonprofit",
+    label: "Nonprofit",
+    description: "Events, applications, shifts, dues, and budget without camp logistics",
+    features: ["Applications", "Shifts", "Payments", "Documents", "Tasks", "Budget"],
+  },
+  {
     id: "operations",
     label: "Operations",
     description: "Shifts, tasks, inventory, and budget",

@@ -26,6 +26,7 @@ const schema = insertOrgSchema.pick({ name: true, slug: true }).extend({
     "festival_camp",
     "regional_camp",
     "membership",
+    "nonprofit",
     "operations",
     "lite",
     "other",
