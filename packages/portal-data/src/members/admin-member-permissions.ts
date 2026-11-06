@@ -1,6 +1,6 @@
 export class AdminMemberError extends Error {
   constructor(
-    public code: "validation" | "not_found" | "forbidden" | "conflict",
+    public code: "validation" | "not_found" | "participation_not_found" | "forbidden" | "conflict",
     message: string,
   ) {
     super(message);

@@ -93,6 +93,8 @@ const calls = {
   writes: [] as Write[],
   /** Advisory locks, with how many selects ran before each one. */
   executes: [] as { query: unknown; afterSelects: number }[],
+  /** Row locks in the order taken: `table:strength`, with how many advisory locks preceded each. */
+  rowLocks: [] as { lock: string; afterExecutes: number }[],
 };
 
 const tx = {
@@ -107,11 +109,15 @@ const tx = {
         table = getTableName(t);
         return chain;
       },
+      leftJoin: () => chain,
       where: (where: unknown) => {
         calls.selects.push({ table, where });
         return chain;
       },
-      for: () => chain,
+      for: (strength: string) => {
+        calls.rowLocks.push({ lock: `${table}:${strength}`, afterExecutes: calls.executes.length });
+        return chain;
+      },
       limit: async () => calls.selectResults.shift() ?? [],
     };
     return chain;
@@ -156,6 +162,7 @@ beforeEach(() => {
   calls.insertReturning = [];
   calls.writes = [];
   calls.executes = [];
+  calls.rowLocks = [];
   warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 });
 
@@ -268,15 +275,16 @@ describe("writeParticipation — event scope", () => {
       "events",
       "legacy_camp_year_details",
       "legacy_camp_year_details",
+      "profiles",
       "member_camp_years",
       "event_participations",
     ]);
-    expect(render(calls.selects[3]?.where).params).toEqual([ORG, PROFILE, 2030]);
+    expect(render(calls.selects[4]?.where).params).toEqual([ORG, PROFILE, 2030]);
     expect(calls.writes).toEqual([]);
     // The member-year advisory lock comes before the annual and participation reads (deadlock-free
     // even when the annual row does not exist yet).
     expect(calls.executes).toHaveLength(1);
-    expect(calls.executes[0]?.afterSelects).toBe(3);
+    expect(calls.executes[0]?.afterSelects).toBe(4);
     const lock = render(calls.executes[0]?.query);
     expect(lock.sql).toContain("pg_advisory_xact_lock(hashtextextended(");
     expect(lock.params).toEqual([`participation:${ORG}:${PROFILE}:2030`]);
@@ -405,6 +413,26 @@ describe("writeParticipation — event scope", () => {
     expect(result.event).toMatchObject({ status: "written", created: true });
   });
 
+  it("returns the pre-edit values read after the participation lock when asked (capturePreEdit)", async () => {
+    calls.selectResults = [
+      [{ id: EVENT_B }],
+      [],
+      participationRow(),
+      [{ attendanceResponse: "undecided", ticketNotes: "old" }],
+    ];
+    const result = await writeParticipation(
+      tx,
+      { orgId: ORG, profileId: PROFILE, scope },
+      { attendanceResponse: "attending" },
+      { create: false, capturePreEdit: true },
+    );
+    expect(result.preEdit).toEqual({ attendanceResponse: "undecided", ticketNotes: "old" });
+    // The read follows the participation's FOR UPDATE, so no writer can change it in between.
+    expect(calls.rowLocks.map((lock) => lock.lock)).toContain("event_participations:update");
+    expect(calls.selects.at(-1)?.table).toBe("event_participations");
+    expect(calls.selects.filter((select) => select.table === "event_participations")).toHaveLength(2);
+  });
+
   it("rejects an arrival after the departure already on the participation", async () => {
     calls.selectResults = [[{ id: EVENT_B }], [], participationRow({ departureDate: "2030-08-25" })];
     await expect(
@@ -491,6 +519,18 @@ describe("writeParticipation — year scope", () => {
     expect(result).toEqual({ annualYear: null, event: { status: "skipped", reason: "no_event_fields" } });
   });
 
+  it("returns the locked annual row as the pre-edit values, without its updated_at (capturePreEdit)", async () => {
+    calls.selectResults = [[{ attendanceResponse: "undecided", updatedAt: "2030-06-01T00:00:00.000Z" }]];
+    const result = await writeParticipation(
+      tx,
+      { orgId: ORG, profileId: PROFILE, scope },
+      {},
+      { create: false, capturePreEdit: true },
+    );
+    expect(result.preEdit).toEqual({ attendanceResponse: "undecided" });
+    expect(calls.selects).toHaveLength(2);
+  });
+
   it("still creates a missing annual row for an empty write", async () => {
     calls.selectResults = [[]];
     const result = await writeParticipation(tx, { orgId: ORG, profileId: PROFILE, scope }, {}, { create: false });
@@ -501,9 +541,9 @@ describe("writeParticipation — year scope", () => {
   it("locks and scopes the annual row lookup by org, member and year", async () => {
     calls.selectResults = [[], []];
     await writeParticipation(tx, { orgId: ORG, profileId: PROFILE, scope }, { ticketNotes: "x" }, { create: false });
-    expect(calls.selects[0]?.table).toBe("member_camp_years");
-    expect(render(calls.selects[0]?.where).params).toEqual([ORG, PROFILE, 2030]);
-    expect(calls.executes.map((lock) => lock.afterSelects)).toEqual([0]);
+    expect(calls.selects[1]?.table).toBe("member_camp_years");
+    expect(render(calls.selects[1]?.where).params).toEqual([ORG, PROFILE, 2030]);
+    expect(calls.executes.map((lock) => lock.afterSelects)).toEqual([1]);
     expect(render(calls.executes[0]?.query).params).toEqual([`participation:${ORG}:${PROFILE}:2030`]);
   });
 
@@ -592,5 +632,50 @@ describe("writeParticipation — year scope", () => {
       writeParticipation(tx, { orgId: ORG, profileId: PROFILE, scope: { year: 1999 } }, {}, { create: false }),
     ).rejects.toBeInstanceOf(ValidationError);
     expect(calls.selects).toEqual([]);
+  });
+});
+
+describe("writeParticipation lock order (playa-0i3qp.39, playa-0i3qp.40)", () => {
+  it("year scope: profile row FOR UPDATE, then the member-year lock, then the annual row", async () => {
+    calls.selectResults = [[], []];
+    await writeParticipation(
+      tx,
+      { orgId: ORG, profileId: PROFILE, scope: { year: 2030 } },
+      { ticketNotes: "x" },
+      { create: false },
+    );
+    expect(calls.rowLocks.slice(0, 2)).toEqual([
+      { lock: "profiles:update", afterExecutes: 0 },
+      { lock: "member_camp_years:update", afterExecutes: 1 },
+    ]);
+    expect(render(calls.selects[0]?.where).params).toEqual([ORG, PROFILE]);
+  });
+
+  it("event scope: profile row FOR UPDATE before the member-year lock and the participation", async () => {
+    calls.selectResults = [[{ id: EVENT_A }], [{ sourceYear: 2030 }], [{ eventId: EVENT_A }], [], participationRow()];
+    await writeParticipation(
+      tx,
+      { orgId: ORG, profileId: PROFILE, scope: { eventId: EVENT_A } },
+      {},
+      { create: false },
+    );
+    expect(calls.rowLocks.map((lock) => lock.lock).slice(0, 2)).toEqual([
+      "profiles:update",
+      "member_camp_years:update",
+    ]);
+    expect(calls.rowLocks[0]?.afterExecutes).toBe(0);
+    expect(calls.rowLocks.slice(1).every((lock) => lock.afterExecutes === 1)).toBe(true);
+  });
+
+  it("event scope with no main event: profile row is still locked before the participation", async () => {
+    calls.selectResults = [[{ id: EVENT_B }], [], participationRow()];
+    await writeParticipation(
+      tx,
+      { orgId: ORG, profileId: PROFILE, scope: { eventId: EVENT_B } },
+      {},
+      { create: false },
+    );
+    expect(calls.executes).toEqual([]);
+    expect(calls.rowLocks[0]?.lock).toBe("profiles:update");
   });
 });

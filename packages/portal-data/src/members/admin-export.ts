@@ -1,9 +1,16 @@
 import { dbAdmin } from "@playa-os/db/client";
-import { duesPayments, memberCampYears, payments, profiles, shelters } from "@playa-os/db/schema";
+import { duesPayments, eventParticipations, memberCampYears, payments, profiles, shelters } from "@playa-os/db/schema";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
-/** Export an explicit camp year, including successful non-refunded payments only. */
-export async function getAdminMemberExport(orgId: string, year: number) {
+/**
+ * Export a resolved scope (ADR-132), including successful non-refunded payments only. An event
+ * reads its own dues lines, shelters and participations; an annual year reads only rows with no
+ * event, so a same-year event's rows never mix in.
+ */
+export async function getAdminMemberExport(orgId: string, scope: { eventId: string } | { year: number }) {
+  const inScope = (eventColumn: AnyPgColumn, yearColumn: AnyPgColumn) =>
+    "eventId" in scope ? eq(eventColumn, scope.eventId) : and(eq(yearColumn, scope.year), isNull(eventColumn));
   const members = await dbAdmin
     .select({
       id: profiles.id,
@@ -26,7 +33,7 @@ export async function getAdminMemberExport(orgId: string, year: number) {
       .where(
         and(
           eq(duesPayments.orgId, orgId),
-          eq(duesPayments.year, year),
+          inScope(duesPayments.eventId, duesPayments.year),
           inArray(duesPayments.userId, ids),
           eq(duesPayments.refunded, false),
           eq(payments.paymentStatus, "succeeded"),
@@ -36,14 +43,31 @@ export async function getAdminMemberExport(orgId: string, year: number) {
     dbAdmin
       .select({ ownerUserId: shelters.ownerUserId, shelterType: shelters.shelterType })
       .from(shelters)
-      .where(and(eq(shelters.orgId, orgId), eq(shelters.year, year), inArray(shelters.ownerUserId, ids)))
-      .orderBy(asc(shelters.id)),
-    dbAdmin
-      .select({ userId: memberCampYears.userId, response: memberCampYears.attendanceResponse })
-      .from(memberCampYears)
       .where(
-        and(eq(memberCampYears.orgId, orgId), eq(memberCampYears.year, year), inArray(memberCampYears.userId, ids)),
-      ),
+        and(eq(shelters.orgId, orgId), inScope(shelters.eventId, shelters.year), inArray(shelters.ownerUserId, ids)),
+      )
+      .orderBy(asc(shelters.id)),
+    "eventId" in scope
+      ? dbAdmin
+          .select({ userId: eventParticipations.profileId, response: eventParticipations.attendanceResponse })
+          .from(eventParticipations)
+          .where(
+            and(
+              eq(eventParticipations.orgId, orgId),
+              eq(eventParticipations.eventId, scope.eventId),
+              inArray(eventParticipations.profileId, ids),
+            ),
+          )
+      : dbAdmin
+          .select({ userId: memberCampYears.userId, response: memberCampYears.attendanceResponse })
+          .from(memberCampYears)
+          .where(
+            and(
+              eq(memberCampYears.orgId, orgId),
+              eq(memberCampYears.year, scope.year),
+              inArray(memberCampYears.userId, ids),
+            ),
+          ),
   ]);
   return members.map(({ id, ...member }) => {
     const paid = dues.filter((row) => row.userId === id).map((row) => row.duesType);

@@ -3,6 +3,7 @@ export type ErrorCode =
   | "AUTH_REQUIRED"
   | "FORBIDDEN"
   | "NOT_FOUND"
+  | "PARTICIPATION_NOT_FOUND"
   | "VALIDATION"
   | "CONFLICT"
   | "EVENT_REQUIRED"

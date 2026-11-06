@@ -9,8 +9,18 @@ import {
 } from "@playa-os/portal-data/members/admin-operations";
 import { adminMemberOperationSchema } from "@playa-os/portal-data/members/admin-operations-schema";
 import { memberSelfProfileSchema } from "@playa-os/portal-data/members/self-profile";
+import { ValidationError as PortalValidationError } from "@playa-os/portal-infra/errors";
 
-import { ApiError, NotFoundError } from "../../lib/errors";
+import { ApiError, NotFoundError, ValidationError } from "../../lib/errors";
+import {
+  eventRequired409,
+  eventRequiredOrConflict409,
+  eventScopeQuery,
+  rejectInvalidScopeParams,
+  resolveRequestEventScope,
+  resolveYearedEventScope,
+  type YearedEventScope,
+} from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
@@ -26,22 +36,46 @@ const errors = {
   429: rateLimit429(errorSchema),
 };
 const common = { tags: ["Members"], security: [{ apiKey: [], memberToken: [] }] };
+const scoped = { ...errors, 409: eventRequired409 };
+const SCOPE_NOTE =
+  "Pass `eventId`, or `year` for a year with one event (ADR-132). With neither, the configured active camp year is used; 400 when none is configured. A year with several events returns 409 `EVENT_REQUIRED`.";
+
+/** A resolved scope as portal-data takes it: the event plus its camp year, or the annual year. */
+function readScope(scope: YearedEventScope) {
+  return scope.kind === "event" ? { year: scope.year, eventId: scope.event.id } : { year: scope.year };
+}
+/**
+ * The event or annual year a request names. A sent `eventId` resolves by identity, so an undated
+ * event needs no year; only a request with neither param falls back to the configured active year.
+ */
+async function resolveIdentityScope(
+  orgId: string,
+  params: { year?: number; eventId?: string },
+): Promise<{ eventId: string } | { year: number }> {
+  const scope =
+    params.year === undefined && !params.eventId
+      ? await resolveYearedEventScope(orgId, params)
+      : await resolveRequestEventScope(orgId, params);
+  return scope.kind === "event" ? { eventId: scope.event.id } : { year: scope.year };
+}
+const ADMIN_MEMBER_ERRORS = {
+  validation: ["VALIDATION", 400],
+  not_found: ["NOT_FOUND", 404],
+  participation_not_found: ["PARTICIPATION_NOT_FOUND", 404],
+  forbidden: ["FORBIDDEN", 403],
+  conflict: ["CONFLICT", 409],
+} as const;
 async function operation<T>(run: () => Promise<T>) {
   try {
     return await run();
   } catch (error) {
-    if (error instanceof AdminMemberError)
-      throw new ApiError(
-        error.message,
-        error.code === "forbidden"
-          ? "FORBIDDEN"
-          : error.code === "not_found"
-            ? "NOT_FOUND"
-            : error.code === "conflict"
-              ? "CONFLICT"
-              : "VALIDATION",
-        error.code === "forbidden" ? 403 : error.code === "not_found" ? 404 : error.code === "conflict" ? 409 : 400,
-      );
+    if (error instanceof AdminMemberError) {
+      const [code, status] = ADMIN_MEMBER_ERRORS[error.code];
+      throw new ApiError(error.message, code, status);
+    }
+    // portal-data's writers throw the portal ValidationError (e.g. arrival after departure); it is
+    // not an ApiError, so unmapped it would reach the client as a 500.
+    if (error instanceof PortalValidationError) throw new ValidationError(error.message, error.fields);
     throw error;
   }
 }
@@ -52,9 +86,11 @@ membersAdminOperationsRouter.openapi(
     ...common,
     method: "post",
     path: "/members/admin/operation",
+    description: `The attendance, profile and bike_interest actions write one participation. ${SCOPE_NOTE} An event edit for a member with no participation in that event returns 404 \`PARTICIPATION_NOT_FOUND\`; it never creates one.`,
     request: { body: { required: true, content: { "application/json": { schema: adminMemberOperationSchema } } } },
     responses: {
       ...errors,
+      409: eventRequiredOrConflict409(errorSchema, "Conflict"),
       200: {
         description: "Updated",
         content: {
@@ -73,7 +109,11 @@ membersAdminOperationsRouter.openapi(
     const { orgId } = requireApiScope(c, "members:write");
     const actor = requireAdminMember(c);
     return c.json(
-      await operation(() => runAdminMemberOperation({ orgId, profileId: actor.profileId }, c.req.valid("json"))),
+      await operation(() =>
+        runAdminMemberOperation({ orgId, profileId: actor.profileId }, c.req.valid("json"), (params) =>
+          resolveIdentityScope(orgId, params),
+        ),
+      ),
       200,
     );
   },
@@ -118,12 +158,13 @@ membersAdminOperationsRouter.openapi(
     ...common,
     method: "get",
     path: "/members/admin/{id}/detail",
+    description: `On an event, \`campYear\` holds that event's participation under the same field names, or null when the member has none. ${SCOPE_NOTE}`,
     request: {
       params: z.object({ id: z.string().uuid() }),
-      query: z.object({ year: z.coerce.number().int().optional() }),
+      query: z.object(eventScopeQuery),
     },
     responses: {
-      ...errors,
+      ...scoped,
       200: {
         description: "Member profile and travel fields",
         content: { "application/json": { schema: memberSelfProfileSchema } },
@@ -133,10 +174,12 @@ membersAdminOperationsRouter.openapi(
   async (c) => {
     const { orgId } = requireApiScope(c, "members:read");
     requireAdminMember(c);
-    const result = await getAdminMemberDetail(orgId, c.req.valid("param").id, c.req.valid("query").year);
+    const scope = await resolveYearedEventScope(orgId, c.req.valid("query"));
+    const result = await getAdminMemberDetail(orgId, c.req.valid("param").id, readScope(scope));
     if (!result) throw new NotFoundError("Member");
     return c.json(memberSelfProfileSchema.parse(result), 200);
   },
+  rejectInvalidScopeParams,
 );
 membersAdminOperationsRouter.openapi(
   createRoute({
@@ -172,9 +215,10 @@ membersAdminOperationsRouter.openapi(
     ...common,
     method: "get",
     path: "/members/admin/export",
-    request: { query: z.object({ year: z.coerce.number().int().min(2000).max(2100) }) },
+    description: `An event exports its own dues lines, shelters and participations; a year with no event reads only rows with no event. ${SCOPE_NOTE}`,
+    request: { query: z.object(eventScopeQuery) },
     responses: {
-      ...errors,
+      ...scoped,
       200: {
         description: "Member contact export",
         content: {
@@ -203,6 +247,10 @@ membersAdminOperationsRouter.openapi(
   async (c) => {
     const { orgId } = requireApiScope(c, "members:read");
     requireAdminMember(c);
-    return c.json({ data: await getAdminMemberExport(orgId, c.req.valid("query").year) }, 200);
+    return c.json(
+      { data: await getAdminMemberExport(orgId, await resolveIdentityScope(orgId, c.req.valid("query"))) },
+      200,
+    );
   },
+  rejectInvalidScopeParams,
 );

@@ -41,6 +41,7 @@ export const adminMemberOperationSchema = z.discriminatedUnion("action", [
       profileId: id,
       attendanceResponse: z.enum(["attending", "not_attending", "undecided"]).nullable(),
       year: z.number().int().optional(),
+      eventId: id.optional(),
     })
     .strict(),
   z
@@ -50,6 +51,7 @@ export const adminMemberOperationSchema = z.discriminatedUnion("action", [
       profile: memberProfileFieldsSchema.optional(),
       campYear: memberTravelFieldsSchema.omit({ attendanceResponse: true }).optional(),
       year: z.number().int().optional(),
+      eventId: id.optional(),
     })
     .strict(),
   z.object({ action: z.literal("delete"), profileId: id }).strict(),
@@ -61,6 +63,7 @@ export const adminMemberOperationSchema = z.discriminatedUnion("action", [
       wantsBikeRental: z.boolean(),
       bikeTypePreference: z.enum(["ebike", "pedal"]).nullable(),
       year: z.number().int().optional(),
+      eventId: id.optional(),
     })
     .strict(),
   z
