@@ -15,22 +15,43 @@ interface RequestEventContextOptions {
   allowEvent?: (event: ResolvedEvent) => boolean;
 }
 
+/**
+ * The selected event forwarded by portal middleware, revalidated for this actor and operation.
+ * `not_found` means an explicit `?eventId=` the actor cannot use; an unusable remembered
+ * preference is treated as no selection so it never blocks unrelated pages.
+ */
+export type RequestEventSelection =
+  | { status: "none" }
+  | { status: "selected"; event: ResolvedEvent }
+  | { status: "not_found" };
+
+/** Read and revalidate the request's selected event without deciding how a miss is reported. */
+export async function readRequestEventSelection(
+  actor: EventAccessActor,
+  operation: EventAccessOperation,
+  options: RequestEventContextOptions = {},
+): Promise<RequestEventSelection> {
+  const requestHeaders = await headers();
+  const eventId = requestHeaders.get("x-playaos-event-id");
+  if (!eventId) return { status: "none" };
+
+  const source = requestHeaders.get("x-playaos-event-context-source");
+  const contextSource: EventContextSource = source === "preference" ? "preference" : "url";
+  const event = await resolveEventContextSelection(actor, { eventId, source: contextSource }, operation);
+  const selectedEvent = event && (!options.allowEvent || options.allowEvent(event)) ? event : undefined;
+  if (selectedEvent) return { status: "selected", event: selectedEvent };
+  return contextSource === "url" ? { status: "not_found" } : { status: "none" };
+}
+
 /** Read and revalidate the event navigation preference forwarded by portal middleware. */
 export async function getRequestEventContext(
   actor: EventAccessActor,
   operation: EventAccessOperation,
   options: RequestEventContextOptions = {},
 ) {
-  const requestHeaders = await headers();
-  const eventId = requestHeaders.get("x-playaos-event-id");
-  if (!eventId) return undefined;
-
-  const source = requestHeaders.get("x-playaos-event-context-source");
-  const contextSource: EventContextSource = source === "preference" ? "preference" : "url";
-  const event = await resolveEventContextSelection(actor, { eventId, source: contextSource }, operation);
-  const selectedEvent = event && (!options.allowEvent || options.allowEvent(event)) ? event : undefined;
-  if (!selectedEvent && contextSource === "url") notFound();
-  return selectedEvent;
+  const selection = await readRequestEventSelection(actor, operation, options);
+  if (selection.status === "not_found") notFound();
+  return selection.status === "selected" ? selection.event : undefined;
 }
 
 /**

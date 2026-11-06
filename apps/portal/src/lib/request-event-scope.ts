@@ -1,0 +1,209 @@
+import { NextResponse } from "next/server";
+
+import { type EventAccessActor, type EventAccessOperation, resolveEventContextSelection } from "@playa-os/portal-auth";
+import { loadEventComparisonYear } from "@playa-os/portal-data/members/event-requirement-status";
+import { MAX_EVENT_SCOPE_YEAR, MIN_EVENT_SCOPE_YEAR, resolveEventScope } from "@playa-os/portal-data/org/event-scope";
+import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
+import { ForbiddenError } from "@playa-os/portal-infra/errors";
+
+import { readRequestEventSelection } from "./request-event-context";
+
+type ResolvedEvent = NonNullable<Awaited<ReturnType<typeof resolveEventContextSelection>>>;
+
+/** An event a year-only request could mean, safe to show the actor who asked. */
+export interface EventScopeCandidate {
+  id: string;
+  name: string;
+  slug: string;
+  startDate: string | null;
+  endDate: string | null;
+}
+
+/**
+ * The scope a portal page, Server Action or /api route reads and writes (ADR-132).
+ *
+ * - `event`: the selected or single matching event; `year` is its legacy camp-year provenance,
+ *   else its start year.
+ * - `annual`: no event exists for the configured active year; keep the year-scoped path.
+ * - `event_required`: the configured year matches several events (or only events the actor cannot
+ *   use); the actor must choose. Never pick one.
+ * - `year_required`: there is no year to scope by — no active camp year is configured, the
+ *   configured one is out of range, or the selected event has neither a start date nor a legacy
+ *   mapping.
+ * - `event_not_found`: an explicit `?eventId=` is foreign, unknown or unusable by this actor.
+ *   Pages call `notFound()`; /api routes return it through apiEventScopeError as a JSON 404.
+ */
+/**
+ * Why no year could be resolved: the org has no active camp year, its active camp year is outside
+ * the supported range, or the selected event is undated and unmapped.
+ */
+export type YearRequiredReason = "no_active_year" | "invalid_active_year" | "undated_event";
+
+export type RequestEventScope =
+  | { kind: "event"; event: ResolvedEvent; year: number }
+  | { kind: "annual"; year: number }
+  | { kind: "event_required"; year: number; candidates: EventScopeCandidate[] }
+  | { kind: "year_required"; reason: YearRequiredReason }
+  | { kind: "event_not_found" };
+
+/** A scope a page can render a form for, and so bind into a Server Action. */
+export type RenderableEventScope = Extract<RequestEventScope, { kind: "event" | "annual" }>;
+
+export interface RequestEventScopeOptions {
+  /** Narrow which accessible events count, e.g. members may only use published events. */
+  allowEvent?: (event: ResolvedEvent) => boolean;
+}
+
+const ANNUAL_TOKEN_PREFIX = "annual:";
+
+const YEAR_REQUIRED_MESSAGES: Record<YearRequiredReason, string> = {
+  no_active_year: "Specify eventId: no camp year is configured for this request",
+  invalid_active_year: "Specify eventId: the active camp year is outside the supported range",
+  undated_event: "The selected event has no dates or legacy camp year; set its dates before using it",
+};
+
+/** Resolve an event the actor may use for this operation, or undefined. */
+async function accessibleEvent(
+  actor: EventAccessActor,
+  eventId: string,
+  operation: EventAccessOperation,
+  options: RequestEventScopeOptions,
+) {
+  const event = await resolveEventContextSelection(actor, { eventId, source: "url" }, operation);
+  if (!event || (options.allowEvent && !options.allowEvent(event))) return undefined;
+  return event;
+}
+
+async function eventScope(orgId: string, event: ResolvedEvent): Promise<RequestEventScope> {
+  const year = await loadEventComparisonYear(orgId, event.id, event.startDate);
+  if (year === null) return { kind: "year_required", reason: "undated_event" };
+  return { kind: "event", event, year };
+}
+
+/**
+ * Resolve the request's event scope. A selected event (URL or revalidated preference) wins; an
+ * explicit URL event the actor cannot use is `event_not_found`, never a fallback. Without one, the org's configured active camp year goes through
+ * the shared ADR-132 rule: one candidate is that event, none is the annual path, several require a
+ * choice. The server clock is never consulted.
+ */
+export async function getRequestEventScope(
+  actor: EventAccessActor,
+  operation: EventAccessOperation,
+  options: RequestEventScopeOptions = {},
+): Promise<RequestEventScope> {
+  const selection = await readRequestEventSelection(actor, operation, options);
+  if (selection.status === "not_found") return { kind: "event_not_found" };
+  if (selection.status === "selected") return eventScope(actor.orgId, selection.event);
+
+  const active = await getActiveYear(actor.orgId);
+  if (!active) return { kind: "year_required", reason: "no_active_year" };
+
+  const resolution = await resolveEventScope({ orgId: actor.orgId, year: active.year });
+  switch (resolution.status) {
+    case "annual":
+      return { kind: "annual", year: resolution.year };
+    case "event": {
+      const event = await accessibleEvent(actor, resolution.event.id, operation, options);
+      // The year belongs to an event this actor cannot use: do not fall back to annual rows.
+      if (!event) return { kind: "event_required", year: active.year, candidates: [] };
+      return eventScope(actor.orgId, event);
+    }
+    case "event_required": {
+      // Disclose only candidates the actor could actually choose.
+      const accessible = await Promise.all(
+        resolution.candidates.map((candidate) => accessibleEvent(actor, candidate.id, operation, options)),
+      );
+      const candidates = accessible
+        .filter((event): event is ResolvedEvent => event !== undefined)
+        .map(({ id, name, slug, startDate, endDate }) => ({ id, name, slug, startDate, endDate }));
+      return { kind: "event_required", year: resolution.year, candidates };
+    }
+    case "invalid_year":
+      // A misconfigured camp_years row is an actionable config problem, not a 500.
+      return { kind: "year_required", reason: "invalid_active_year" };
+    default:
+      // No eventId was sent, so the event-lookup statuses cannot come back.
+      throw new Error(`Unexpected event scope resolution: ${resolution.status}`);
+  }
+}
+
+/** The token a page binds into a Server Action for the scope it rendered: an event ID or `annual:<year>`. */
+export function eventScopeToken(scope: RenderableEventScope): string {
+  return scope.kind === "event" ? scope.event.id : `${ANNUAL_TOKEN_PREFIX}${scope.year}`;
+}
+
+function parseAnnualYear(token: string): number | undefined {
+  const raw = token.slice(ANNUAL_TOKEN_PREFIX.length);
+  if (!/^\d{4}$/.test(raw)) return undefined;
+  const year = Number(raw);
+  return year >= MIN_EVENT_SCOPE_YEAR && year <= MAX_EVENT_SCOPE_YEAR ? year : undefined;
+}
+
+/**
+ * Re-authorize the scope a form was rendered for. Server Actions must not reread the event
+ * preference cookie: another tab may have switched events since render. The token is
+ * client-supplied, so an event gets the same tenant, lifecycle and participation check as the
+ * request context. An annual year must still be the org's configured active camp year (the only
+ * year getRequestEventScope renders as annual) and must still have no event (one created since
+ * render would otherwise receive year-scoped writes). Anything else throws ForbiddenError.
+ */
+export async function resolveRenderedEventScope(
+  actor: EventAccessActor,
+  token: unknown,
+  operation: EventAccessOperation,
+  options: RequestEventScopeOptions = {},
+): Promise<RenderableEventScope> {
+  if (typeof token !== "string" || token.length === 0) throw new ForbiddenError("Missing event scope");
+
+  if (token.startsWith(ANNUAL_TOKEN_PREFIX)) {
+    const year = parseAnnualYear(token);
+    if (year === undefined) throw new ForbiddenError("Invalid event scope");
+    const active = await getActiveYear(actor.orgId);
+    if (active?.year !== year) throw new ForbiddenError("Event scope is no longer current");
+    const resolution = await resolveEventScope({ orgId: actor.orgId, year });
+    if (resolution.status !== "annual") throw new ForbiddenError("Choose an event for this year");
+    return { kind: "annual", year };
+  }
+
+  const event = await accessibleEvent(actor, token, operation, options);
+  if (!event) throw new ForbiddenError("Event is not available");
+  const scope = await eventScope(actor.orgId, event);
+  if (scope.kind !== "event") throw new ForbiddenError("Event has no camp year");
+  return scope;
+}
+
+/**
+ * Map a scope an /api route cannot serve to its error response, or null when the route may
+ * proceed. Bodies match services/api: 409 EVENT_REQUIRED lists the candidates so a client can
+ * retry with `?eventId=` (portal middleware forwards it as the selected event).
+ */
+export function apiEventScopeError(scope: RequestEventScope): NextResponse | null {
+  switch (scope.kind) {
+    case "event":
+    case "annual":
+      return null;
+    case "event_required":
+      return NextResponse.json(
+        {
+          error:
+            scope.candidates.length > 0
+              ? `Year ${scope.year} does not identify one event; specify eventId`
+              : `Year ${scope.year} has no event available to you; ask a camp organizer`,
+          code: "EVENT_REQUIRED",
+          details: { year: scope.year, candidates: scope.candidates },
+        },
+        { status: 409 },
+      );
+    case "year_required":
+      return NextResponse.json(
+        {
+          error: YEAR_REQUIRED_MESSAGES[scope.reason],
+          code: "VALIDATION",
+          details: { reason: scope.reason },
+        },
+        { status: 400 },
+      );
+    case "event_not_found":
+      return NextResponse.json({ error: "Event not found", code: "NOT_FOUND" }, { status: 404 });
+  }
+}

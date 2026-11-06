@@ -9,12 +9,22 @@ interface MemberEventOption {
   endDate: string | null;
 }
 
+const DEFAULT_ACTION = "/member/dashboard";
+
+/** Same-origin path only: a protocol-relative `//host` would submit the form cross-origin. */
+function sameOriginAction(action: string): string {
+  return action.startsWith("/") && !action.startsWith("//") && !action.startsWith("/\\") ? action : DEFAULT_ACTION;
+}
+
 export function MemberEventPicker({
   events,
   selectedEventId,
+  action = DEFAULT_ACTION,
 }: {
   events: MemberEventOption[];
   selectedEventId?: string;
+  /** Same-origin page the selection submits to; middleware turns its `?eventId=` into the event context. */
+  action?: `/${string}`;
 }) {
   if (events.length === 0) return <EventContextRouteRefresh />;
 
@@ -22,7 +32,7 @@ export function MemberEventPicker({
     <>
       <EventContextRouteRefresh />
       <Card title="Your events">
-        <form action="/member/dashboard" className="flex flex-wrap items-end gap-3" method="get">
+        <form action={sameOriginAction(action)} className="flex flex-wrap items-end gap-3" method="get">
           <label className="form-control min-w-64 flex-1">
             <span className="label-text mb-1">Event context</span>
             <select
