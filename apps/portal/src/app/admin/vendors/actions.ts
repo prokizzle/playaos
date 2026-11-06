@@ -1,7 +1,9 @@
 "use server";
 
+import type { Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import { profiles, vendorPayments, vendorQuotes, vendors } from "@playa-os/db/schema";
+import { budgetItems, profiles, vendorPayments, vendorQuotes, vendors } from "@playa-os/db/schema";
+import type { EventAccessActor } from "@playa-os/portal-auth";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import {
   assertValidVendorPaymentAmount,
@@ -12,7 +14,10 @@ import {
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, ne, or, type SQL } from "drizzle-orm";
+
+import { financeScopeActor } from "@/lib/finance-event-scope";
+import { type RenderableEventScope, resolveRenderedEventScope } from "@/lib/request-event-scope";
 
 import type { ServiceType } from "./types";
 
@@ -41,13 +46,91 @@ async function requireFinanceAdminContext() {
   return ctx;
 }
 
-async function requireVendorInOrg(vendorId: string, orgId: string) {
+/**
+ * Re-authorize the scope the form was rendered for (ADR-132). The token comes from the form, never
+ * the event cookie (another tab may have switched events) and never the clock.
+ */
+async function requireRenderedScope(ctx: EventAccessActor, formData: FormData) {
+  // requireFinanceAdminContext already verified finance: delegates scope as organizers here.
+  return resolveRenderedEventScope(
+    financeScopeActor({ orgId: ctx.orgId, profileId: ctx.profileId, role: ctx.role }, true),
+    formData.get("scope"),
+    "manage",
+  );
+}
+
+/** The vendor roster is year-scoped (vendors has no event_id): the rendered scope's year. */
+function vendorInRoster(orgId: string, scope: RenderableEventScope): SQL {
+  return and(eq(vendors.orgId, orgId), eq(vendors.year, scope.year)) as SQL;
+}
+
+async function requireVendorInRoster(vendorId: string, orgId: string, scope: RenderableEventScope) {
   const vendor = await dbAdmin.query.vendors.findFirst({
-    where: and(eq(vendors.id, vendorId), eq(vendors.orgId, orgId)),
+    where: and(eq(vendors.id, vendorId), vendorInRoster(orgId, scope)),
     columns: { id: true },
   });
-  if (!vendor) throw new NotFoundError("Vendor");
+  if (!vendor) throw new NotFoundError("Vendor", vendorId);
   return vendor;
+}
+
+/** The event a scoped write attributes to: the rendered event, or null on the annual path. */
+function scopeEventId(scope: RenderableEventScope): string | null {
+  return scope.kind === "event" ? scope.event.id : null;
+}
+
+/**
+ * Payments the rendered scope may touch: this org, the scope's event (or no event on the annual
+ * path), and a vendor on the scope's year roster. An A-rendered form never reaches B's or annual rows.
+ */
+function paymentInScope(paymentId: string, orgId: string, scope: RenderableEventScope): SQL {
+  const eventId = scopeEventId(scope);
+  const roster = dbAdmin.select({ id: vendors.id }).from(vendors).where(vendorInRoster(orgId, scope));
+  return and(
+    eq(vendorPayments.id, paymentId),
+    eq(vendorPayments.orgId, orgId),
+    eventId === null ? isNull(vendorPayments.eventId) : eq(vendorPayments.eventId, eventId),
+    inArray(vendorPayments.vendorId, roster),
+  ) as SQL;
+}
+
+type EventScopedTable = typeof vendorPayments | typeof vendorQuotes | typeof budgetItems;
+
+/**
+ * Rows of a vendor that the rendered scope does NOT own. Event path: another event's rows or any
+ * event-less row. Annual path: event rows, plus, for tables that carry their own year (quotes,
+ * budget items), event-less rows of another year or of no year — the vendor's roster year does
+ * not constrain theirs, and deleting the vendor would cascade or unlink them too.
+ */
+function vendorRowsOutsideScope(table: EventScopedTable, vendorId: string, orgId: string, scope: RenderableEventScope) {
+  const eventId = scopeEventId(scope);
+  let outside: SQL | undefined;
+  if (eventId !== null) outside = or(isNull(table.eventId), ne(table.eventId, eventId));
+  else if ("year" in table) outside = or(isNotNull(table.eventId), isNull(table.year), ne(table.year, scope.year));
+  else outside = isNotNull(table.eventId);
+  return and(eq(table.orgId, orgId), eq(table.vendorId, vendorId), outside) as SQL;
+}
+
+/**
+ * vendors has no event_id, so one vendor row is shared by every same-year event and the annual path.
+ * Deleting it cascades to vendor_payments/vendor_quotes and nulls budget_items.vendor_id everywhere,
+ * so refuse when any of those rows belong outside the rendered scope. Runs inside the caller's
+ * transaction after the vendor row is locked, so no out-of-scope row can appear before the delete.
+ */
+async function assertVendorOnlyUsedInScope(tx: Tx, vendorId: string, orgId: string, scope: RenderableEventScope) {
+  const [payment, quote, budgetItem] = await Promise.all(
+    [vendorPayments, vendorQuotes, budgetItems].map((table) =>
+      tx
+        .select({ id: table.id })
+        .from(table)
+        .where(vendorRowsOutsideScope(table, vendorId, orgId, scope))
+        .limit(1),
+    ),
+  );
+  if (payment.length > 0 || quote.length > 0 || budgetItem.length > 0) {
+    throw new ConflictError(
+      "This vendor has quotes, payments, or budget items in another event or year plan. Remove those first.",
+    );
+  }
 }
 
 function parseRequiredAmount(value: FormDataEntryValue | null) {
@@ -79,9 +162,10 @@ function parsePaymentStatus(value: FormDataEntryValue | null): VendorPaymentStat
 export async function createVendor(formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireFinanceAdminContext();
-      const parsedYear = Number.parseInt(formData.get("year") as string, 10);
-      const year = Number.isFinite(parsedYear) ? parsedYear : new Date().getFullYear();
+      const ctx = await requireFinanceAdminContext();
+      const { orgId } = ctx;
+      // Always the rendered scope's year: never the column's DB-clock default or a client year.
+      const { year } = await requireRenderedScope(ctx, formData);
 
       await dbAdmin.insert(vendors).values({
         name: formData.get("name") as string,
@@ -107,7 +191,9 @@ export async function createVendor(formData: FormData) {
 export async function updateVendor(formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireFinanceAdminContext();
+      const ctx = await requireFinanceAdminContext();
+      const { orgId } = ctx;
+      const scope = await requireRenderedScope(ctx, formData);
       const vendorId = formData.get("vendorId") as string;
 
       const updatedRows = await dbAdmin
@@ -124,7 +210,7 @@ export async function updateVendor(formData: FormData) {
           website: (formData.get("website") as string) || null,
           onPlayaAddress: (formData.get("onPlayaAddress") as string) || null,
         })
-        .where(and(eq(vendors.id, vendorId), eq(vendors.orgId, orgId)))
+        .where(and(eq(vendors.id, vendorId), vendorInRoster(orgId, scope)))
         .returning({ id: vendors.id });
 
       if (updatedRows.length === 0) {
@@ -140,17 +226,24 @@ export async function updateVendor(formData: FormData) {
 export async function deleteVendor(formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireFinanceAdminContext();
+      const ctx = await requireFinanceAdminContext();
+      const { orgId } = ctx;
+      const scope = await requireRenderedScope(ctx, formData);
       const vendorId = formData.get("vendorId") as string;
+      await dbAdmin.transaction(async (tx) => {
+        // Lock the vendor first: FK inserts of quotes/payments take KEY SHARE on it, so they wait
+        // until this transaction ends and cannot slip in between the check and the delete.
+        const [vendor] = await tx
+          .select({ id: vendors.id })
+          .from(vendors)
+          .where(and(eq(vendors.id, vendorId), vendorInRoster(orgId, scope)))
+          .for("update");
+        if (!vendor) throw new NotFoundError("Vendor", vendorId);
 
-      const deletedRows = await dbAdmin
-        .delete(vendors)
-        .where(and(eq(vendors.id, vendorId), eq(vendors.orgId, orgId)))
-        .returning({ id: vendors.id });
+        await assertVendorOnlyUsedInScope(tx, vendorId, orgId, scope);
 
-      if (deletedRows.length === 0) {
-        throw new NotFoundError("Vendor", vendorId);
-      }
+        await tx.delete(vendors).where(and(eq(vendors.id, vendorId), vendorInRoster(orgId, scope)));
+      });
 
       invalidate.adminVendors();
     },
@@ -161,11 +254,14 @@ export async function deleteVendor(formData: FormData) {
 export async function createPayment(formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireFinanceAdminContext();
+      const ctx = await requireFinanceAdminContext();
+      const { orgId } = ctx;
+      const scope = await requireRenderedScope(ctx, formData);
       const vendorId = formData.get("vendorId") as string;
-      await requireVendorInOrg(vendorId, orgId);
+      await requireVendorInRoster(vendorId, orgId, scope);
 
       await dbAdmin.insert(vendorPayments).values({
+        eventId: scopeEventId(scope),
         vendorId,
         amount: parseRequiredAmount(formData.get("amount")),
         description: (formData.get("description") as string) || null,
@@ -183,7 +279,9 @@ export async function createPayment(formData: FormData) {
 export async function updatePayment(formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireFinanceAdminContext();
+      const ctx = await requireFinanceAdminContext();
+      const { orgId } = ctx;
+      const scope = await requireRenderedScope(ctx, formData);
       const paymentId = formData.get("paymentId") as string;
 
       const updatedRows = await dbAdmin
@@ -193,7 +291,7 @@ export async function updatePayment(formData: FormData) {
           description: (formData.get("description") as string) || null,
           dueDate: (formData.get("dueDate") as string) || null,
         })
-        .where(and(eq(vendorPayments.id, paymentId), eq(vendorPayments.orgId, orgId)))
+        .where(paymentInScope(paymentId, orgId, scope))
         .returning({ id: vendorPayments.id });
 
       if (updatedRows.length === 0) {
@@ -209,7 +307,9 @@ export async function updatePayment(formData: FormData) {
 export async function updatePaymentStatus(formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireFinanceAdminContext();
+      const ctx = await requireFinanceAdminContext();
+      const { orgId } = ctx;
+      const scope = await requireRenderedScope(ctx, formData);
       const paymentId = formData.get("paymentId") as string;
       const status = parsePaymentStatus(formData.get("status"));
 
@@ -217,7 +317,7 @@ export async function updatePaymentStatus(formData: FormData) {
       // payments (paid/cancelled) can't be reopened, and only valid transitions
       // are allowed. Without this, any payment could be flipped to any status.
       const current = await dbAdmin.query.vendorPayments.findFirst({
-        where: and(eq(vendorPayments.id, paymentId), eq(vendorPayments.orgId, orgId)),
+        where: paymentInScope(paymentId, orgId, scope),
         columns: { status: true },
       });
       if (!current) throw new NotFoundError("Payment", paymentId);
@@ -237,13 +337,7 @@ export async function updatePaymentStatus(formData: FormData) {
       const updatedRows = await dbAdmin
         .update(vendorPayments)
         .set(setData)
-        .where(
-          and(
-            eq(vendorPayments.id, paymentId),
-            eq(vendorPayments.orgId, orgId),
-            eq(vendorPayments.status, current.status),
-          ),
-        )
+        .where(and(paymentInScope(paymentId, orgId, scope), eq(vendorPayments.status, current.status)))
         .returning({ id: vendorPayments.id });
 
       if (updatedRows.length === 0) {
@@ -259,23 +353,39 @@ export async function updatePaymentStatus(formData: FormData) {
 export async function upsertVendorQuote(formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireFinanceAdminContext();
+      const ctx = await requireFinanceAdminContext();
+      const { orgId } = ctx;
+      const scope = await requireRenderedScope(ctx, formData);
+      const eventId = scopeEventId(scope);
 
       const vendorId = formData.get("vendorId") as string;
-      const year = Number.parseInt(formData.get("year") as string, 10);
       const quoteAmount = formData.get("quoteAmount") as string;
       const priorYearAmount = formData.get("priorYearAmount") as string;
       const deadline = formData.get("deadline") as string;
       const estimateReceived = formData.get("estimateReceived") === "on";
       const emailSentAt = formData.get("emailSentAt") as string;
       const notes = formData.get("notes") as string;
-      await requireVendorInOrg(vendorId, orgId);
+      await requireVendorInRoster(vendorId, orgId, scope);
+
+      // Event path: one quote per (event, vendor), keyed by vendor_quotes_event_vendor_key; the
+      // year is kept as provenance. Annual path: the legacy (vendor, year) key with no event.
+      const conflict =
+        eventId === null
+          ? {
+              target: [vendorQuotes.orgId, vendorQuotes.vendorId, vendorQuotes.year],
+              targetWhere: isNull(vendorQuotes.eventId),
+            }
+          : {
+              target: [vendorQuotes.orgId, vendorQuotes.eventId, vendorQuotes.vendorId],
+              targetWhere: isNotNull(vendorQuotes.eventId),
+            };
 
       await dbAdmin
         .insert(vendorQuotes)
         .values({
+          eventId,
           vendorId,
-          year,
+          year: scope.year,
           quoteAmount: parseOptionalAmount(quoteAmount),
           priorYearAmount: parseOptionalAmount(priorYearAmount),
           deadline: deadline || null,
@@ -285,8 +395,7 @@ export async function upsertVendorQuote(formData: FormData) {
           orgId,
         })
         .onConflictDoUpdate({
-          target: [vendorQuotes.orgId, vendorQuotes.vendorId, vendorQuotes.year],
-          targetWhere: isNull(vendorQuotes.eventId),
+          ...conflict,
           set: {
             quoteAmount: parseOptionalAmount(quoteAmount),
             priorYearAmount: parseOptionalAmount(priorYearAmount),

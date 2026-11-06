@@ -18,11 +18,13 @@ interface Payment {
 interface PaymentRowProps {
   payment: Payment;
   statusColors: Record<string, string>;
+  /** The rendered event scope token (ADR-132); the action re-authorizes it. */
+  scope: string;
   updateAction: (formData: FormData) => Promise<Result<void>>;
   markPaidAction: (formData: FormData) => Promise<void>;
 }
 
-export function PaymentRow({ payment, statusColors, updateAction, markPaidAction }: PaymentRowProps) {
+export function PaymentRow({ payment, statusColors, scope, updateAction, markPaidAction }: PaymentRowProps) {
   // Memoize so the action object reference is stable across renders — the
   // payment id and updateAction prop are the only inputs that could
   // legitimately change the bound update function. No `delete` — payment
@@ -35,6 +37,7 @@ export function PaymentRow({ payment, statusColors, updateAction, markPaidAction
         // than via JSX so the edit render-prop doesn't need an extra
         // hidden-input row.
         formData.set("paymentId", payment.id);
+        formData.set("scope", scope);
         const result = await updateAction(formData);
         if (!result.success) {
           return { error: result.error };
@@ -42,7 +45,7 @@ export function PaymentRow({ payment, statusColors, updateAction, markPaidAction
         return {};
       },
     }),
-    [payment.id, updateAction],
+    [payment.id, scope, updateAction],
   );
 
   return (
@@ -67,6 +70,7 @@ export function PaymentRow({ payment, statusColors, updateAction, markPaidAction
                 // the display cluster stays compact.
                 <form action={markPaidAction} className="inline">
                   <input type="hidden" name="paymentId" value={payment.id} />
+                  <input type="hidden" name="scope" value={scope} />
                   <input type="hidden" name="status" value="paid" />
                   <Button type="submit" variant="success" size="xs">
                     Mark Paid

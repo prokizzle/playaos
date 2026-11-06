@@ -2,10 +2,12 @@
 
 import { useState } from "react";
 
+import type { Result } from "@playa-os/portal-infra/errors/result";
 import { Button, Card } from "@playaos/ui-kit";
 import { Pencil } from "lucide-react";
 
 import { VENDOR_TYPES, vendorTypeLabels } from "./types";
+import { VendorDeleteForm } from "./vendor-delete-form";
 
 interface Vendor {
   id: string;
@@ -25,8 +27,10 @@ interface VendorCardProps {
   vendor: Vendor;
   serviceTypeLabels: Record<string, string>;
   serviceTypes: readonly string[];
+  /** The rendered event scope token (ADR-132); the action re-authorizes it. */
+  scope: string;
   updateAction: (formData: FormData) => Promise<void>;
-  deleteAction: (formData: FormData) => Promise<void>;
+  deleteAction: (formData: FormData) => Promise<Result<void>>;
   children: React.ReactNode;
 }
 
@@ -34,6 +38,7 @@ export function VendorCard({
   vendor,
   serviceTypeLabels,
   serviceTypes,
+  scope,
   updateAction,
   deleteAction,
   children,
@@ -62,6 +67,7 @@ export function VendorCard({
         {isEditing ? (
           <form action={handleUpdate} className="w-full space-y-4">
             <input type="hidden" name="vendorId" value={vendor.id} />
+            <input type="hidden" name="scope" value={scope} />
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <fieldset className="fieldset">
                 <label className="fieldset-legend" htmlFor={`edit-name-${vendor.id}`}>
@@ -283,12 +289,7 @@ export function VendorCard({
                 <Pencil className="h-4 w-4" />
                 Edit
               </Button>
-              <form action={deleteAction}>
-                <input type="hidden" name="vendorId" value={vendor.id} />
-                <Button variant="ghost" size="sm" className="text-error" type="submit">
-                  Delete
-                </Button>
-              </form>
+              <VendorDeleteForm vendorId={vendor.id} scope={scope} deleteAction={deleteAction} />
             </div>
           </>
         )}

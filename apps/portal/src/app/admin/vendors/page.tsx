@@ -1,17 +1,25 @@
 import { Suspense } from "react";
 
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
+import { getEventVendorPaymentSummary } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import { campYears, vendorPayments, vendorQuotes, vendors } from "@playa-os/db/schema";
+import { vendorPayments, vendorQuotes, vendors } from "@playa-os/db/schema";
+import type { EventAccessActor } from "@playa-os/portal-auth";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
-import { getActiveYear, getPlanningYear } from "@playa-os/portal-data/queries/active-year";
-import { NoActiveYearBanner } from "@playa-os/portal-ui/admin/no-active-year-banner";
 import { Card, StatCard } from "@playaos/ui-kit";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 
-import { requireEventFeature } from "@/lib/event-features";
+import { EventRequiredNotice } from "@/components/event-required-notice";
+import { requireEventFeatureInScope } from "@/lib/event-features";
+import { financeScopeActor } from "@/lib/finance-event-scope";
+import {
+  eventScopeToken,
+  getRequestEventScope,
+  type RenderableEventScope,
+  type RequestEventScope,
+} from "@/lib/request-event-scope";
 
 import { createVendor } from "./actions";
 import type { VendorTableRow } from "./types";
@@ -25,11 +33,18 @@ async function createVendorFormAction(formData: FormData) {
   await createVendor(formData);
 }
 
-export default async function AdminVendorsPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ year?: string; type?: string }>;
-}) {
+/** A vendor's non-cancelled payments for the rendered scope. */
+interface PaymentTotals {
+  paid: number;
+  due: number;
+  total: number;
+  count: number;
+  hasOverdue: boolean;
+}
+
+const NO_PAYMENTS: PaymentTotals = { paid: 0, due: 0, total: 0, count: 0, hasOverdue: false };
+
+export default async function AdminVendorsPage({ searchParams }: { searchParams: Promise<{ type?: string }> }) {
   const hasFinance = await hasAdminRole("finance");
   if (!hasFinance) {
     redirect("/admin");
@@ -40,36 +55,127 @@ export default async function AdminVendorsPage({
   const typeFilter =
     rawTypeFilter === "all" || (VENDOR_TYPES as readonly string[]).includes(rawTypeFilter) ? rawTypeFilter : "all";
 
-  const { orgId } = await requireOrgContext();
-  await requireEventFeature("VendorManagement", "admin");
+  const { orgId, profileId, role } = await requireOrgContext();
+  // Finance delegates (role "member" + adminRoles ["finance"]) passed the gate above.
+  const actor = financeScopeActor({ orgId, profileId, role }, hasFinance);
+  // ADR-132: the selected event, the year's single event, or the annual path; never the clock.
+  const scope = await getRequestEventScope(actor, "manage");
+  await requireEventFeatureInScope("VendorManagement", orgId, scope.kind === "event" ? scope.event.id : null);
 
-  const activeYear = await getActiveYear(orgId);
-  if (!activeYear) {
-    const planningYear = await getPlanningYear(orgId);
+  return <VendorsContent actor={actor} scope={scope} typeFilter={typeFilter} />;
+}
+
+function VendorsHeader({ subtitle }: { subtitle: string }) {
+  return (
+    <div>
+      <h1 className="font-bold text-3xl">Vendors</h1>
+      <p className="text-base-content/60">{subtitle}</p>
+    </div>
+  );
+}
+
+/** A scope the page cannot render a form for: choose an event, set a year, or 404. */
+function UnrenderableScope({ scope }: { scope: Exclude<RequestEventScope, { kind: "event" | "annual" }> }) {
+  if (scope.kind === "event_not_found") notFound();
+  if (scope.kind === "event_required") {
     return (
       <div className="space-y-6">
-        <h1 className="font-bold text-2xl">Vendors</h1>
-        <NoActiveYearBanner hasPlanningYear={!!planningYear} />
+        <VendorsHeader subtitle="Manage vendor contracts and payments" />
+        <EventRequiredNotice year={scope.year} candidates={scope.candidates} action="/admin/vendors" />
       </div>
     );
   }
+  return (
+    <div className="space-y-6">
+      <VendorsHeader subtitle="Manage vendor contracts and payments" />
+      <Card>
+        <p className="text-base-content/60">
+          {scope.reason === "undated_event"
+            ? "This event has no dates or camp year — set its dates to manage vendors."
+            : "No active camp year — set one in Bookkeeping to manage vendors."}
+        </p>
+      </Card>
+    </div>
+  );
+}
 
-  const requestedYear = params.year && /^\d+$/.test(params.year) ? Number(params.year) : Number.NaN;
-  const currentYear = Number.isFinite(requestedYear) ? requestedYear : activeYear.year;
+/** Quotes for the rendered scope: the event's own (event path) or the year's event-less quotes (annual). */
+async function loadQuotes(orgId: string, scope: RenderableEventScope, vendorIds: string[]) {
+  const scopePredicate =
+    scope.kind === "event"
+      ? eq(vendorQuotes.eventId, scope.event.id)
+      : and(eq(vendorQuotes.year, scope.year), isNull(vendorQuotes.eventId));
+  return dbAdmin
+    .select({ vendorId: vendorQuotes.vendorId, quoteAmount: vendorQuotes.quoteAmount })
+    .from(vendorQuotes)
+    .where(and(eq(vendorQuotes.orgId, orgId), inArray(vendorQuotes.vendorId, vendorIds), scopePredicate));
+}
 
-  // Fetch camp years for the filter dropdown
-  const campYearsRows = await dbAdmin
-    .select({ year: campYears.year })
-    .from(campYears)
-    .where(eq(campYears.orgId, orgId))
-    .orderBy(asc(campYears.year));
-
-  const years = campYearsRows.map((cy) => cy.year);
-  if (!years.includes(currentYear)) {
-    years.unshift(currentYear);
+/**
+ * Payment totals per vendor for the rendered scope. The event path reads the event's payment
+ * summary only, so a same-year event's payments never count; the annual path reads event-less rows.
+ */
+async function loadPaymentTotals(
+  orgId: string,
+  scope: RenderableEventScope,
+  vendorIds: string[],
+): Promise<Map<string, PaymentTotals>> {
+  const totals = new Map<string, PaymentTotals>();
+  if (scope.kind === "event") {
+    const summary = await getEventVendorPaymentSummary(orgId, scope.event.id);
+    for (const row of summary) {
+      const paid = Number(row.paidAmount);
+      const due = Number(row.outstandingAmount);
+      totals.set(row.vendorId, {
+        paid,
+        due,
+        total: paid + due,
+        count: row.paidCount + row.pendingCount + row.overdueCount,
+        hasOverdue: row.overdueCount > 0,
+      });
+    }
+    return totals;
   }
 
-  // Fetch vendors for the selected year using dbAdmin.select to avoid TypeScript recursion
+  const rows = await dbAdmin
+    .select({ vendorId: vendorPayments.vendorId, amount: vendorPayments.amount, status: vendorPayments.status })
+    .from(vendorPayments)
+    .where(
+      and(eq(vendorPayments.orgId, orgId), inArray(vendorPayments.vendorId, vendorIds), isNull(vendorPayments.eventId)),
+    );
+  for (const p of rows) {
+    if (p.status === "cancelled") continue;
+    const amount = Number(p.amount);
+    const prev = totals.get(p.vendorId) ?? NO_PAYMENTS;
+    const isDue = p.status === "pending" || p.status === "overdue";
+    totals.set(p.vendorId, {
+      paid: prev.paid + (p.status === "paid" ? amount : 0),
+      due: prev.due + (isDue ? amount : 0),
+      total: prev.total + amount,
+      count: prev.count + 1,
+      hasOverdue: prev.hasOverdue || p.status === "overdue",
+    });
+  }
+  return totals;
+}
+
+export async function VendorsContent({
+  actor,
+  scope,
+  typeFilter,
+}: {
+  actor: EventAccessActor;
+  scope: RequestEventScope;
+  typeFilter: string;
+}) {
+  if (scope.kind !== "event" && scope.kind !== "annual") return <UnrenderableScope scope={scope} />;
+
+  const { orgId } = actor;
+  const currentYear = scope.year;
+  const scopeToken = eventScopeToken(scope);
+  const detailQuery = scope.kind === "event" ? `?eventId=${encodeURIComponent(scope.event.id)}` : "";
+
+  // The vendor roster is year-scoped (vendors has no event_id): the rendered scope's year.
   const vendorBaseRows = await dbAdmin
     .select({
       id: vendors.id,
@@ -82,78 +188,39 @@ export default async function AdminVendorsPage({
     .orderBy(asc(vendors.name));
 
   const vendorIds = vendorBaseRows.map((v) => v.id);
-
-  // Fetch quotes and payments separately
-  const [quoteRows, paymentRows] =
+  const [quoteRows, paymentTotals] =
     vendorIds.length > 0
-      ? await Promise.all([
-          dbAdmin
-            .select({ vendorId: vendorQuotes.vendorId, quoteAmount: vendorQuotes.quoteAmount })
-            .from(vendorQuotes)
-            .where(
-              and(
-                inArray(vendorQuotes.vendorId, vendorIds),
-                eq(vendorQuotes.year, currentYear),
-                eq(vendorQuotes.orgId, orgId),
-              ),
-            ),
-          dbAdmin
-            .select({
-              vendorId: vendorPayments.vendorId,
-              id: vendorPayments.id,
-              amount: vendorPayments.amount,
-              status: vendorPayments.status,
-            })
-            .from(vendorPayments)
-            .where(and(inArray(vendorPayments.vendorId, vendorIds), eq(vendorPayments.orgId, orgId))),
-        ])
-      : [[], []];
+      ? await Promise.all([loadQuotes(orgId, scope, vendorIds), loadPaymentTotals(orgId, scope, vendorIds)])
+      : [[], new Map<string, PaymentTotals>()];
 
   const quoteByVendor = new Map(quoteRows.map((q) => [q.vendorId, q.quoteAmount]));
-  const paymentsByVendor = new Map<string, Array<{ id: string; amount: string; status: string }>>();
-  for (const p of paymentRows) {
-    const list = paymentsByVendor.get(p.vendorId) ?? [];
-    list.push({ id: p.id, amount: p.amount, status: p.status });
-    paymentsByVendor.set(p.vendorId, list);
-  }
 
-  // Transform into VendorTableRow[], computing aggregates server-side
   let rows: VendorTableRow[] = vendorBaseRows.map((v) => {
-    const payments = paymentsByVendor.get(v.id) ?? [];
-    const activePayments = payments.filter((p) => p.status !== "cancelled");
-    const totalPaid = activePayments.filter((p) => p.status === "paid").reduce((sum, p) => sum + Number(p.amount), 0);
-    const totalAll = activePayments.reduce((sum, p) => sum + Number(p.amount), 0);
-    const totalDue = activePayments
-      .filter((p) => p.status === "pending" || p.status === "overdue")
-      .reduce((sum, p) => sum + Number(p.amount), 0);
-    const hasOverdue = activePayments.some((p) => p.status === "overdue");
-
+    const payments = paymentTotals.get(v.id) ?? NO_PAYMENTS;
     const rawQuote = quoteByVendor.get(v.id);
     const quoteAmount = rawQuote != null ? Number(rawQuote) : null;
-
-    const base = quoteAmount ?? totalAll;
-    const percentPaid = base > 0 ? Math.round((totalPaid / base) * 100) : 0;
+    const base = quoteAmount ?? payments.total;
+    const percentPaid = base > 0 ? Math.round((payments.paid / base) * 100) : 0;
 
     return {
       id: v.id,
+      href: `/admin/vendors/${v.id}${detailQuery}`,
       name: v.name,
       vendor_type: v.vendorType,
       service_type: v.serviceType,
       quote_amount: quoteAmount,
-      total_paid: totalPaid,
-      total_due: totalDue,
+      total_paid: payments.paid,
+      total_due: payments.due,
       percent_paid: percentPaid,
-      has_overdue: hasOverdue,
-      payment_count: activePayments.length,
+      has_overdue: payments.hasOverdue,
+      payment_count: payments.count,
     };
   });
 
-  // Apply type filter in app code
   if (typeFilter !== "all") {
     rows = rows.filter((r) => r.vendor_type === typeFilter);
   }
 
-  // Compute stats from filtered rows
   const stats = {
     totalVendors: rows.length,
     totalQuoted: rows.reduce((sum, r) => sum + (r.quote_amount ?? 0), 0),
@@ -163,10 +230,13 @@ export default async function AdminVendorsPage({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-bold text-3xl">Vendors</h1>
-        <p className="text-base-content/60">Manage vendor contracts and payments for {currentYear}</p>
-      </div>
+      <VendorsHeader
+        subtitle={
+          scope.kind === "event"
+            ? `Manage vendor contracts and payments for ${scope.event.name}`
+            : `Manage vendor contracts and payments for ${currentYear}`
+        }
+      />
 
       {/* Stats */}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
@@ -194,20 +264,22 @@ export default async function AdminVendorsPage({
         />
       </div>
 
-      {/* Filters + Add Vendor */}
+      {/* Filters + Add Vendor. The year follows the event scope (switch events with the picker). */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <Suspense>
-          <VendorFilters years={years} currentYear={currentYear} currentType={typeFilter} />
+          <VendorFilters years={[currentYear]} currentYear={currentYear} currentType={typeFilter} />
         </Suspense>
+        {/* Keyed by scope: switching events remounts the form, so a draft for one event can never
+            be submitted with the next event's token. */}
         <VendorForm
+          key={scopeToken}
           serviceTypes={SERVICE_TYPES}
           serviceTypeLabels={serviceTypeLabels}
-          year={currentYear}
+          scope={scopeToken}
           createAction={createVendorFormAction}
         />
       </div>
 
-      {/* Table */}
       <Card noPadding>
         {rows.length > 0 ? (
           <VendorsTable vendors={rows} />
