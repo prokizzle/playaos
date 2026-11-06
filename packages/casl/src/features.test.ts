@@ -68,4 +68,27 @@ describe("isEventFeatureEnabled", () => {
       }),
     ).toBe(false);
   });
+  it("applies nonprofit organization defaults and event overrides", () => {
+    const org = { orgFeatures: {}, orgPreset: "nonprofit" };
+    expect(isEventFeatureEnabled({ ...org, feature: "ApplicationWorkflow" })).toBe(true);
+    expect(isEventFeatureEnabled({ ...org, feature: "KitchenManagement" })).toBe(false);
+    expect(
+      isEventFeatureEnabled({ ...org, eventOverrides: { ShiftScheduling: false }, feature: "ShiftScheduling" }),
+    ).toBe(false);
+    expect(
+      isEventFeatureEnabled({ ...org, eventOverrides: { ShelterManagement: true }, feature: "ShelterManagement" }),
+    ).toBe(false);
+  });
+
+  it("lets a nonprofit organization's explicit enable reach an event override", () => {
+    expect(
+      isEventFeatureEnabled({
+        orgFeatures: { ShelterManagement: true },
+        orgPreset: "nonprofit",
+        eventPreset: "nonprofit",
+        eventOverrides: { ShelterManagement: true },
+        feature: "ShelterManagement",
+      }),
+    ).toBe(true);
+  });
 });
