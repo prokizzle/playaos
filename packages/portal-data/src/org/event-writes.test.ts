@@ -213,6 +213,13 @@ describe("createOrgEvent", () => {
     expect(inserts[0]?.values.sourceEventId).toBe(OTHER_ORG_EVENT);
   });
 
+  it("rejects a capacity beyond the int4 column as a field error, not a database failure", async () => {
+    const result = createOrgEvent(ctx, { slug: "x", name: "X", capacity: 2_147_483_648 });
+    await expect(result).rejects.toBeInstanceOf(ValidationError);
+    await expect(result).rejects.toMatchObject({ fields: { capacity: expect.any(String) } });
+    expect(inserts).toHaveLength(0);
+  });
+
   it("rejects an invalid configuration with field errors before touching the database", async () => {
     const result = createOrgEvent(ctx, { slug: "Bad Slug", name: "" });
     await expect(result).rejects.toBeInstanceOf(ValidationError);
@@ -288,6 +295,20 @@ describe("archiveOrgEvent", () => {
     await expect(archiveOrgEvent(ctx, EVENT_ID)).resolves.toBe(row);
     expect(updates).toHaveLength(0);
     expect(logInfo).not.toHaveBeenCalled();
+  });
+});
+
+describe("malformed event ids", () => {
+  it.each([
+    ["updateOrgEvent", () => updateOrgEvent(ctx, "not-a-uuid", { name: "X" })],
+    ["updateOrgEvent with a source", () => updateOrgEvent(ctx, "not-a-uuid", { sourceEventId: SOURCE_ID })],
+    ["publishOrgEvent", () => publishOrgEvent(ctx, "not-a-uuid")],
+    ["archiveOrgEvent", () => archiveOrgEvent(ctx, "not-a-uuid")],
+  ])("%s treats a non-UUID event id as not found without querying", async (_name, write) => {
+    await expect(write()).rejects.toBeInstanceOf(NotFoundError);
+    expect(selectWhere.current).toBeNull();
+    expect(pairLock.calls).toHaveLength(0);
+    expect(updates).toHaveLength(0);
   });
 });
 

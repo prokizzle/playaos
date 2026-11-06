@@ -31,8 +31,9 @@ const ADMIN_ROOT = resolve(PORTAL_ROOT, "src/app/admin");
 // doesn't count as reaching the gate.
 const GATE_RE = /\b(requireAdminContext|requireFullAdminContext|hasAdminRole)\s*\(/;
 
-const EXPORT_ASYNC_RE = /^export async function (\w+)\s*\(/gm;
-const ANY_FN_RE = /^(?:export\s+)?(?:async\s+)?function\s+(\w+)\s*\(/gm;
+// Type parameters (`function runWrite<T>(`) are optional, so generic helpers are walked too.
+const EXPORT_ASYNC_RE = /^export async function (\w+)\s*(?:<[^(]*>)?\s*\(/gm;
+const ANY_FN_RE = /^(?:export\s+)?(?:async\s+)?function\s+(\w+)\s*(?:<[^(]*>)?\s*\(/gm;
 const CALL_RE = /\b([A-Za-z_][A-Za-z0-9_]*)\s*\(/g;
 // Backward-compat alias exports, e.g. `export const getMembers = getProfiles;`
 const ALIAS_EXPORT_RE = /^export const (\w+) = (\w+);/gm;

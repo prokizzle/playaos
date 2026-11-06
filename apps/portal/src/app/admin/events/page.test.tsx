@@ -213,4 +213,39 @@ describe("admin events workspace", () => {
     expect(mockListEventRoster).not.toHaveBeenCalled();
     expect(mockRoster).not.toHaveBeenCalled();
   });
+  it("links a full admin to each event's management page and to a new event", async () => {
+    const view = await renderServerComponent(AdminEventsPage());
+
+    expect(view.getByRole("link", { name: "Manage Burning Man 2027" }).getAttribute("href")).toBe(
+      "/admin/events/bm-2027",
+    );
+    expect(view.getByRole("link", { name: "New event" }).getAttribute("href")).toBe("/admin/events/new");
+  });
+
+  it("offers a full admin a first event from the empty state", async () => {
+    mockListEvents.mockResolvedValueOnce([]);
+
+    const view = await renderServerComponent(AdminEventsPage());
+
+    expect(view.getByText("No events yet")).toBeTruthy();
+    expect(view.getAllByRole("link", { name: "New event" })).toHaveLength(1);
+  });
+
+  it("links the selected event to its management page and keeps the ?eventId workspace", async () => {
+    mockGetRequestEventContext.mockResolvedValueOnce(event("regional-2027", "Regional 2027"));
+
+    const view = await renderServerComponent(AdminEventsPage());
+
+    expect(view.getByRole("link", { name: "Manage event" }).getAttribute("href")).toBe("/admin/events/regional-2027");
+    expect(view.getByRole("link", { name: "Clear selection" }).getAttribute("href")).toBe("/admin/events?eventId=");
+  });
+
+  it("gives a scoped finance admin no event management links", async () => {
+    mockRequireAdminContext.mockResolvedValueOnce({ orgId: "org-1", profileId: "profile-1", role: "member" });
+
+    const view = await renderServerComponent(AdminEventsPage());
+
+    expect(view.queryByRole("link", { name: /^Manage / })).toBeNull();
+    expect(view.queryByRole("link", { name: "New event" })).toBeNull();
+  });
 });

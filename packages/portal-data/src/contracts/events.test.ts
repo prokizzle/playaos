@@ -33,6 +33,7 @@ describe("canonical event configuration", () => {
     { timezone: "+01:00" },
     { capacity: 0 },
     { capacity: 1.5 },
+    { capacity: 2_147_483_648 },
     { status: "active" },
     { registrationMode: "anyone" },
     { featureOverrides: { ShelterManagement: "false" } },
