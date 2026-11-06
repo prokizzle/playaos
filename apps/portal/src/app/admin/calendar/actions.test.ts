@@ -29,6 +29,7 @@ interface Condition {
 const h = vi.hoisted(() => {
   const state = {
     campYears: [] as unknown[],
+    eventRows: [] as unknown[],
     members: [] as unknown[],
     queries: [] as { table: string; where: unknown }[],
   };
@@ -36,7 +37,7 @@ const h = vi.hoisted(() => {
     state,
     mockRequireAdminContext: vi.fn(),
     mockGetToken: vi.fn(),
-    mockGetActiveYear: vi.fn(),
+    mockResolveScope: vi.fn(),
     mockListCalendars: vi.fn(),
     mockListEvents: vi.fn(),
     mockCreateCampEvent: vi.fn(),
@@ -74,6 +75,14 @@ vi.mock("drizzle-orm", () => ({
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
+    select: () => ({
+      from: (table: { __table: string }) => ({
+        where: async (where: unknown) => {
+          h.state.queries.push({ table: table.__table, where });
+          return h.state.eventRows;
+        },
+      }),
+    }),
     query: {
       memberCampYears: {
         findMany: async (args: { where: unknown }) => {
@@ -93,7 +102,10 @@ vi.mock("@playa-os/db/client", () => ({
 
 vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: h.mockRequireAdminContext }));
 vi.mock("@playa-os/portal-data/google/tokens", () => ({ getValidGoogleAccessToken: h.mockGetToken }));
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: h.mockGetActiveYear }));
+vi.mock("@/lib/request-event-scope", () => ({ resolveRenderedEventScope: h.mockResolveScope }));
+vi.mock("@/lib/active-event-participants", () => ({
+  activeParticipationCondition: () => ({ type: "activeParticipation" }),
+}));
 
 vi.mock("@playa-os/portal-data/google/calendar", () => ({
   listCalendars: h.mockListCalendars,
@@ -149,6 +161,7 @@ function eventArgAt(index: number) {
 }
 
 const ORIGINAL_TZ = process.env.TZ;
+const TOKEN = "annual:2026";
 
 describe("admin calendar actions", () => {
   beforeEach(() => {
@@ -156,9 +169,15 @@ describe("admin calendar actions", () => {
     h.state.queries.length = 0;
     h.state.campYears = [{ userId: "member-1", arrivalDate: "2026-08-20", departureDate: "2026-09-01" }];
     h.state.members = [{ id: "member-1", firstName: "Ada", lastName: "Member", name: "Ada Member", birthday: null }];
-    h.mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", userId: "admin-1", profileId: "admin-1" });
+    h.mockRequireAdminContext.mockResolvedValue({
+      orgId: "org-1",
+      userId: "admin-1",
+      profileId: "admin-1",
+      role: "admin",
+    });
     h.mockGetToken.mockResolvedValue("token-1");
-    h.mockGetActiveYear.mockResolvedValue({ year: 2026 });
+    h.mockResolveScope.mockResolvedValue({ kind: "annual", year: 2026 });
+    h.state.eventRows = [];
     h.mockCreateCampEvent.mockResolvedValue({ googleEventId: "evt-1" });
     h.mockListCalendars.mockResolvedValue([{ id: "cal-1" }]);
     h.mockListEvents.mockResolvedValue([]);
@@ -245,27 +264,88 @@ describe("admin calendar actions", () => {
     });
 
     it("scopes both reads to the caller's org", async () => {
-      await syncBirthdays("cal-1");
+      await syncBirthdays("cal-1", TOKEN);
 
       // Without this the sync publishes another camp's members and their birthdays.
       expect(whereFor("memberCampYears")).toContain("org-1");
       expect(whereFor("profiles")).toContain("org-1");
     });
 
-    it("refuses when the org has no active camp year", async () => {
-      h.mockGetActiveYear.mockResolvedValue(null);
+    it("refuses when the rendered scope is no longer valid", async () => {
+      h.mockResolveScope.mockRejectedValue(new Error("Event scope is no longer current"));
 
-      const result = await syncBirthdays("cal-1");
+      const result = await syncBirthdays("cal-1", TOKEN);
 
       expect(result.success).toBe(false);
-      if (!result.success) expect(result.error).toMatch(/active camp year/i);
+      if (!result.success) expect(result.error).toBe("Event scope is no longer current");
       expect(h.mockCreateCampEvent).not.toHaveBeenCalled();
+    });
+
+    it("re-authorizes the token the page rendered", async () => {
+      await syncBirthdays("cal-1", TOKEN);
+
+      expect(h.mockResolveScope).toHaveBeenCalledWith(
+        { orgId: "org-1", profileId: "admin-1", role: "admin" },
+        TOKEN,
+        "manage",
+      );
+    });
+
+    it.each([
+      ["syncBirthdays", syncBirthdays],
+      ["syncTravelDates", syncTravelDates],
+    ] as const)(
+      "%s re-authorizes a delegated admin admitted by requireAdminContext as an organizer",
+      async (_name, sync) => {
+        h.mockRequireAdminContext.mockResolvedValue({
+          orgId: "org-1",
+          userId: "admin-1",
+          profileId: "admin-1",
+          role: "member",
+        });
+
+        await sync("cal-1", TOKEN);
+
+        expect(h.mockResolveScope).toHaveBeenCalledWith(
+          { orgId: "org-1", profileId: "admin-1", role: "admin" },
+          TOKEN,
+          "manage",
+        );
+      },
+    );
+
+    it.each([
+      ["syncBirthdays", syncBirthdays],
+      ["syncTravelDates", syncTravelDates],
+    ] as const)("%s denies a plain member at the gate, before resolving the scope", async (_name, sync) => {
+      h.mockRequireAdminContext.mockRejectedValue(new Error("Forbidden"));
+
+      const result = await sync("cal-1", TOKEN);
+
+      expect(result.success).toBe(false);
+      expect(h.mockResolveScope).not.toHaveBeenCalled();
+      expect(h.mockCreateCampEvent).not.toHaveBeenCalled();
+    });
+
+    it("for an event, pushes only that event's active participants, in its year", async () => {
+      h.mockResolveScope.mockResolvedValue({ kind: "event", event: { id: "event-a" }, year: 2027 });
+      h.state.eventRows = [{ userId: "member-1", arrivalDate: null, departureDate: null }];
+
+      await syncBirthdays("cal-1", "event-a");
+
+      const query = h.state.queries.find((q) => q.table === "eventParticipations");
+      expect(boundValues(query?.where)).toEqual(["org-1", "event-a"]);
+      expect(JSON.stringify(query?.where)).toContain("activeParticipation");
+      // Never the annual roster: that would include other same-year events' people.
+      expect(h.state.queries.some((q) => q.table === "memberCampYears")).toBe(false);
+      expect(whereFor("profiles")).toEqual(["org-1", "member-1"]);
+      expect(eventArgAt(0).start.getFullYear()).toBe(2027);
     });
 
     it("skips the profile read entirely when nobody is attending", async () => {
       h.state.campYears = [];
 
-      const result = await syncBirthdays("cal-1");
+      const result = await syncBirthdays("cal-1", TOKEN);
 
       // `inArray(profiles.id, [])` is not a dependable empty match.
       expect(h.state.queries.some((q) => q.table === "profiles")).toBe(false);
@@ -274,13 +354,13 @@ describe("admin calendar actions", () => {
     });
 
     it("creates the birthday in the camp's year, not the year of birth", async () => {
-      await syncBirthdays("cal-1");
+      await syncBirthdays("cal-1", TOKEN);
 
       expect(eventArgAt(0).start.getFullYear()).toBe(2026);
     });
 
     it("creates an all-day event named for the member", async () => {
-      const result = await syncBirthdays("cal-1");
+      const result = await syncBirthdays("cal-1", TOKEN);
 
       expect(eventArgAt(0)).toMatchObject({ summary: "🎂 Ada Member's Birthday", allDay: true });
       expect(result.success).toBe(true);
@@ -288,7 +368,7 @@ describe("admin calendar actions", () => {
     });
 
     it("spans exactly one day", async () => {
-      await syncBirthdays("cal-1");
+      await syncBirthdays("cal-1", TOKEN);
 
       const { start, end } = eventArgAt(0);
       expect(Math.round((end.getTime() - start.getTime()) / 86_400_000)).toBe(1);
@@ -297,7 +377,7 @@ describe("admin calendar actions", () => {
     it("falls back to first and last name when no display name is set", async () => {
       h.state.members = [{ ...(h.state.members[0] as object), name: null }];
 
-      await syncBirthdays("cal-1");
+      await syncBirthdays("cal-1", TOKEN);
 
       expect(eventArgAt(0).summary).toBe("🎂 Ada Member's Birthday");
     });
@@ -313,7 +393,7 @@ describe("admin calendar actions", () => {
         // Node re-reads process.env.TZ on each Date construction (nodejs/node#38642),
         // but assert it rather than trust it.
         expect(new Date("1990-06-15").getDate(), "TZ change did not take effect").toBe(14);
-        await syncBirthdays("cal-1");
+        await syncBirthdays("cal-1", TOKEN);
 
         expect(localYMD(eventArgAt(0).start)).toBe("2026-06-15");
       } finally {
@@ -324,23 +404,41 @@ describe("admin calendar actions", () => {
 
   describe("syncTravelDates", () => {
     it("scopes both reads to the caller's org", async () => {
-      await syncTravelDates("cal-1");
+      await syncTravelDates("cal-1", TOKEN);
 
       expect(whereFor("memberCampYears")).toContain("org-1");
       expect(whereFor("profiles")).toContain("org-1");
     });
 
-    it("refuses when the org has no active camp year", async () => {
-      h.mockGetActiveYear.mockResolvedValue(null);
+    it("refuses when the rendered scope is no longer valid", async () => {
+      h.mockResolveScope.mockRejectedValue(new Error("Event is not available"));
 
-      const result = await syncTravelDates("cal-1");
+      const result = await syncTravelDates("cal-1", TOKEN);
 
       expect(result.success).toBe(false);
       expect(h.mockCreateCampEvent).not.toHaveBeenCalled();
     });
 
+    it("for an event, pushes that event's participation travel dates only", async () => {
+      h.mockResolveScope.mockResolvedValue({ kind: "event", event: { id: "event-a" }, year: 2026 });
+      h.state.eventRows = [{ userId: "member-1", arrivalDate: "2026-08-22", departureDate: null }];
+
+      const result = await syncTravelDates("cal-1", "event-a");
+
+      const query = h.state.queries.find((q) => q.table === "eventParticipations");
+      expect(boundValues(query?.where)).toEqual(["org-1", "event-a"]);
+      expect(notNullColumns(query?.where)).toEqual([
+        "eventParticipations.arrivalDate",
+        "eventParticipations.departureDate",
+      ]);
+      expect(h.state.queries.some((q) => q.table === "memberCampYears")).toBe(false);
+      expect(eventArgAt(0)).toMatchObject({ summary: "🚗 Ada Member arrives" });
+      expect(localYMD(eventArgAt(0).start)).toBe("2026-08-22");
+      expect(result).toMatchObject({ success: true, data: { created: 1 } });
+    });
+
     it("creates an arrival and a departure event for a full round trip", async () => {
-      const result = await syncTravelDates("cal-1");
+      const result = await syncTravelDates("cal-1", TOKEN);
 
       expect(h.mockCreateCampEvent).toHaveBeenCalledTimes(2);
       expect(eventArgAt(0).summary).toBe("🚗 Ada Member arrives");
@@ -352,7 +450,7 @@ describe("admin calendar actions", () => {
     it("creates only an arrival when there is no departure date", async () => {
       h.state.campYears = [{ userId: "member-1", arrivalDate: "2026-08-20", departureDate: null }];
 
-      const result = await syncTravelDates("cal-1");
+      const result = await syncTravelDates("cal-1", TOKEN);
 
       expect(h.mockCreateCampEvent).toHaveBeenCalledTimes(1);
       expect(result.success).toBe(true);
@@ -367,7 +465,7 @@ describe("admin calendar actions", () => {
       // regardless of the where clause — so the filter itself is asserted.
       h.state.campYears = [{ userId: "member-1", arrivalDate: null, departureDate: "2026-09-01" }];
 
-      const result = await syncTravelDates("cal-1");
+      const result = await syncTravelDates("cal-1", TOKEN);
 
       const filtered = notNullColumns(h.state.queries.find((q) => q.table === "memberCampYears")?.where);
       expect(filtered).toEqual(
@@ -381,7 +479,7 @@ describe("admin calendar actions", () => {
     it("skips a camp-year row whose profile is missing", async () => {
       h.state.members = [];
 
-      const result = await syncTravelDates("cal-1");
+      const result = await syncTravelDates("cal-1", TOKEN);
 
       // A dangling userId must not produce an event titled after nobody. Asserting
       // success explicitly matters here: without the `continue`, reading `profile.name`
@@ -394,7 +492,7 @@ describe("admin calendar actions", () => {
     it("returns early when nobody has travel dates", async () => {
       h.state.campYears = [];
 
-      const result = await syncTravelDates("cal-1");
+      const result = await syncTravelDates("cal-1", TOKEN);
 
       expect(h.state.queries.some((q) => q.table === "profiles")).toBe(false);
       expect(result.success).toBe(true);
@@ -409,7 +507,7 @@ describe("admin calendar actions", () => {
         // Node re-reads process.env.TZ on each Date construction (nodejs/node#38642),
         // but assert it rather than trust it.
         expect(new Date("1990-06-15").getDate(), "TZ change did not take effect").toBe(14);
-        await syncTravelDates("cal-1");
+        await syncTravelDates("cal-1", TOKEN);
 
         expect(localYMD(eventArgAt(0).start)).toBe("2026-08-20");
         expect(localYMD(eventArgAt(1).start)).toBe("2026-09-01");

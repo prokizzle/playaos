@@ -2,7 +2,6 @@ import { dbAdmin } from "@playa-os/db/client";
 import { profiles, tasks } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { areDependenciesMet } from "@playa-os/portal-data/contracts/tasks";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import {
   getTaskPhases,
   getTaskPriorities,
@@ -12,10 +11,14 @@ import {
   toLabelMap,
 } from "@playa-os/portal-data/tasks/categories";
 import { Button, Card } from "@playaos/ui-kit";
-import { and, asc, count, desc, eq } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNull, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
-import { requireEventFeature } from "@/lib/event-features";
+import { AdminScopeUnavailable } from "@/components/admin-scope-unavailable";
+import { listActiveEventParticipantIds } from "@/lib/active-event-participants";
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
+import { requireEventFeatureInScope } from "@/lib/event-features";
+import { eventScopeToken, getRequestEventScope, type RenderableEventScope } from "@/lib/request-event-scope";
 
 import {
   createTask,
@@ -30,25 +33,34 @@ import { TaskForm } from "./task-form";
 import type { ScheduleTask } from "./task-schedule-grid";
 import { TaskScheduleGrid } from "./task-schedule-grid";
 import { TaskTable } from "./task-table";
+
+/** The selected event's tasks, or the annual year's tasks that belong to no event (ADR-132). */
+function taskScopeCondition(scope: RenderableEventScope): SQL {
+  return scope.kind === "event"
+    ? eq(tasks.eventId, scope.event.id)
+    : (and(eq(tasks.year, scope.year), isNull(tasks.eventId)) as SQL);
+}
+
 export default async function AdminTasksPage(props: {
   searchParams: Promise<{ phase?: string; status?: string; team?: string; view?: string }>;
 }) {
   const searchParams = await props.searchParams;
-  const { orgId, userId } = await requireAdminContext();
-  await requireEventFeature("TasksManagement", "admin");
+  const { orgId, userId, profileId, role } = await requireAdminContext();
 
-  const activeYear = await getActiveYear(orgId);
-  if (!activeYear) {
+  // ADR-132: the selected event, the year's single event, or the annual path; never the clock.
+  // requireAdminContext() above admitted the caller, delegates included: that is the gate result.
+  const scope = await getRequestEventScope(delegatedScopeActor({ orgId, profileId, role }, true), "manage");
+  // The guard checks the scope the page reads, so the year's single event's override applies too.
+  await requireEventFeatureInScope("TasksManagement", orgId, scope.kind === "event" ? scope.event.id : null);
+  if (scope.kind !== "event" && scope.kind !== "annual") {
     return (
       <div className="space-y-6">
         <h1 className="font-bold text-2xl">Tasks</h1>
-        <Card>
-          <p className="text-base-content/60">No active camp year — set one in Bookkeeping to enable tasks.</p>
-        </Card>
+        <AdminScopeUnavailable scope={scope} action="/admin/tasks" feature="tasks" />
       </div>
     );
   }
-  const currentYear = activeYear.year;
+  const scopeLabel = scope.kind === "event" ? scope.event.name : String(scope.year);
 
   const [phases, priorities, statusRows, teams] = await Promise.all([
     getTaskPhases(),
@@ -72,7 +84,7 @@ export default async function AdminTasksPage(props: {
   const cancelledSlug = statusRows.find((s) => s.is_terminal && !s.is_completed)?.slug ?? "cancelled";
   const openSlug = statusRows.find((s) => !s.is_terminal)?.slug ?? "open";
 
-  const whereConditions = [eq(tasks.year, currentYear), eq(tasks.orgId, orgId)];
+  const whereConditions = [taskScopeCondition(scope), eq(tasks.orgId, orgId)];
   if (searchParams.phase && searchParams.phase !== "all") {
     whereConditions.push(eq(tasks.phase, searchParams.phase as "pre_event" | "build_week" | "burn_week" | "strike"));
   }
@@ -124,12 +136,12 @@ export default async function AdminTasksPage(props: {
 
   const myTasks = taskRows.filter((t) => t.assigneeId === userId);
 
-  // Blocked badge is derived from unmet dependencies against the full org/year status set
+  // Blocked badge is derived from unmet dependencies against the full scope's status set
   // (not just the filtered `taskRows`), so dependencies outside the current filter still resolve.
   const allYearStatuses = await dbAdmin
     .select({ id: tasks.id, status: tasks.status })
     .from(tasks)
-    .where(and(eq(tasks.year, currentYear), eq(tasks.orgId, orgId)));
+    .where(and(taskScopeCondition(scope), eq(tasks.orgId, orgId)));
   const statusById = new Map(allYearStatuses.map((t) => [t.id, t.status]));
 
   function isTaskBlocked(status: string, dependencies: string[] | null): boolean {
@@ -153,12 +165,23 @@ export default async function AdminTasksPage(props: {
     .from(profiles)
     .where(and(eq(profiles.role, "admin"), eq(profiles.orgId, orgId)))
     .orderBy(asc(profiles.name));
-  const admins = adminsRaw.map((a) => ({ ...a, name: a.name ?? "Unknown" }));
+  // An event task can only be assigned to someone taking part in that event.
+  const eventParticipants =
+    scope.kind === "event"
+      ? await listActiveEventParticipantIds(
+          orgId,
+          scope.event.id,
+          adminsRaw.map((a) => a.id),
+        )
+      : null;
+  const admins = adminsRaw
+    .filter((a) => !eventParticipants || eventParticipants.has(a.id))
+    .map((a) => ({ ...a, name: a.name ?? "Unknown" }));
 
   const totalTasksResult = await dbAdmin
     .select({ count: count() })
     .from(tasks)
-    .where(and(eq(tasks.year, currentYear), eq(tasks.orgId, orgId)));
+    .where(and(taskScopeCondition(scope), eq(tasks.orgId, orgId)));
   const totalTasks = totalTasksResult[0]?.count ?? 0;
 
   const completedTasks = taskRows.filter((t) => t.status === completedSlug).length;
@@ -189,7 +212,7 @@ export default async function AdminTasksPage(props: {
       <div className="flex items-start justify-between">
         <div>
           <h1 className="font-bold text-3xl">Admin Tasks</h1>
-          <p className="text-base-content/60">Manage camp tasks for {currentYear}</p>
+          <p className="text-base-content/60">Manage camp tasks for {scopeLabel}</p>
         </div>
         <div className="join">
           <Button asChild size="sm" className={`join-item ${!isScheduleView ? "btn-active" : ""}`}>
@@ -370,7 +393,7 @@ export default async function AdminTasksPage(props: {
         teams={TEAMS}
         teamLabels={teamLabels}
         admins={admins}
-        createAction={createTask}
+        createAction={createTask.bind(null, eventScopeToken(scope))}
       />
     </div>
   );

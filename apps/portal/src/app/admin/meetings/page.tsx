@@ -1,10 +1,12 @@
 import { Suspense } from "react";
 
 import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
-import { Card } from "@playaos/ui-kit";
 import { Calendar } from "lucide-react";
 import type { Metadata } from "next";
+
+import { AdminScopeUnavailable } from "@/components/admin-scope-unavailable";
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
+import { eventScopeToken, getRequestEventScope } from "@/lib/request-event-scope";
 
 import { createMeeting } from "./actions";
 import { MeetingForm } from "./meeting-form";
@@ -17,24 +19,24 @@ export const metadata: Metadata = {
 
 export default async function AdminMeetingsPage() {
   // V2: admin entry-gate (was requireOrgContext).
-  const { orgId } = await requireAdminContext();
+  const { orgId, profileId, role } = await requireAdminContext();
 
-  // V3: derive year from camp's active year, not server clock.
-  const activeYear = await getActiveYear(orgId);
-  if (!activeYear) {
+  // ADR-132: the selected event, the year's single event, or the annual path; never the clock.
+  // requireAdminContext() above admitted the caller, delegates included: that is the gate result.
+  const scope = await getRequestEventScope(delegatedScopeActor({ orgId, profileId, role }, true), "manage");
+  if (scope.kind !== "event" && scope.kind !== "annual") {
     return (
       <div className="space-y-8">
         <h1 className="flex items-center gap-2 font-bold text-2xl">
           <Calendar className="h-6 w-6 text-primary" />
           Meetings
         </h1>
-        <Card>
-          <p className="text-base-content/60">No active camp year — set one in Bookkeeping to enable meetings.</p>
-        </Card>
+        <AdminScopeUnavailable scope={scope} action="/admin/meetings" feature="meetings" />
       </div>
     );
   }
-  const currentYear = activeYear.year;
+  const scopeLabel = scope.kind === "event" ? scope.event.name : String(scope.year);
+  const meetingsScope = { year: scope.year, eventId: scope.kind === "event" ? scope.event.id : null };
 
   // Form is a sibling of the data Suspense boundary so Create Meeting can
   // flush before stats/list queries finish. A late list abort must not replace
@@ -44,15 +46,15 @@ export default async function AdminMeetingsPage() {
       <div>
         <h1 className="flex items-center gap-2 font-bold text-2xl">
           <Calendar className="h-6 w-6 text-primary" />
-          Meetings {currentYear}
+          Meetings {scopeLabel}
         </h1>
         <p className="mt-1 text-base-content/60">Schedule meetings and track RSVPs</p>
       </div>
 
-      <MeetingForm actions={{ createMeeting }} />
+      <MeetingForm actions={{ createMeeting: createMeeting.bind(null, eventScopeToken(scope)) }} />
 
       <Suspense fallback={<MeetingsDashboardFallback />}>
-        <MeetingsDashboard orgId={orgId} year={currentYear} />
+        <MeetingsDashboard orgId={orgId} scope={meetingsScope} />
       </Suspense>
     </div>
   );
