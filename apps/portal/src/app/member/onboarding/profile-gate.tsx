@@ -38,6 +38,10 @@ interface ProfileGateProps {
     transport_mode: string | null;
   };
   requireTransportMode: boolean;
+  /** False when the event has no kitchen; the dietary question is not asked. */
+  requireDietary?: boolean;
+  /** False when the event has no camp logistics; the shirt-size question is not asked. */
+  requireTshirtSize?: boolean;
   eventName?: string;
   actions: ProfileGateActions;
   logoSrc?: string;
@@ -45,23 +49,40 @@ interface ProfileGateProps {
 
 type MissingField = "name" | "phone" | "emergency_contact" | "dietary_restrictions" | "tshirt_size" | "transport_mode";
 
-function getMissingFields(profile: ProfileGateProps["profile"], requireTransportMode: boolean): MissingField[] {
+interface RequiredFieldFlags {
+  transportMode: boolean;
+  dietary: boolean;
+  tshirtSize: boolean;
+}
+
+function getMissingFields(profile: ProfileGateProps["profile"], required: RequiredFieldFlags): MissingField[] {
   const missing: MissingField[] = [];
   if (!profile.first_name || !profile.last_name) missing.push("name");
   if (!profile.phone) missing.push("phone");
   if (!profile.emergency_contact_name || !profile.emergency_contact_phone) missing.push("emergency_contact");
-  if (!profile.dietary_restrictions || profile.dietary_restrictions.length === 0) missing.push("dietary_restrictions");
-  if (!profile.tshirt_size) missing.push("tshirt_size");
-  if (requireTransportMode && !profile.transport_mode) missing.push("transport_mode");
+  if (required.dietary && (!profile.dietary_restrictions || profile.dietary_restrictions.length === 0)) {
+    missing.push("dietary_restrictions");
+  }
+  if (required.tshirtSize && !profile.tshirt_size) missing.push("tshirt_size");
+  if (required.transportMode && !profile.transport_mode) missing.push("transport_mode");
   return missing;
 }
 
-export function ProfileGate({ profile, actions, logoSrc, requireTransportMode, eventName }: ProfileGateProps) {
+export function ProfileGate({
+  profile,
+  actions,
+  logoSrc,
+  requireTransportMode,
+  requireDietary = true,
+  requireTshirtSize = true,
+  eventName,
+}: ProfileGateProps) {
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const missingFields = getMissingFields(profile, requireTransportMode);
+  const required = { transportMode: requireTransportMode, dietary: requireDietary, tshirtSize: requireTshirtSize };
+  const missingFields = getMissingFields(profile, required);
 
   const [firstName, setFirstName] = useState(profile.first_name ?? "");
   const [lastName, setLastName] = useState(profile.last_name ?? "");
@@ -72,7 +93,7 @@ export function ProfileGate({ profile, actions, logoSrc, requireTransportMode, e
   const [tshirtSize, setTshirtSize] = useState(profile.tshirt_size ?? "");
   const [transportMode, setTransportMode] = useState(profile.transport_mode ?? "");
 
-  const totalFields = requireTransportMode ? 6 : 5;
+  const totalFields = 3 + Object.values(required).filter(Boolean).length;
   const completedFields = totalFields - missingFields.length;
 
   async function handleSubmit(e: FormEvent) {
@@ -92,8 +113,9 @@ export function ProfileGate({ profile, actions, logoSrc, requireTransportMode, e
       phone,
       emergency_contact_name: emergencyName,
       emergency_contact_phone: emergencyPhone,
-      dietary_restrictions: dietary,
-      tshirt_size: tshirtSize,
+      // Fields this event does not ask for are left out, so the save never touches them.
+      dietary_restrictions: requireDietary ? dietary : undefined,
+      tshirt_size: requireTshirtSize ? tshirtSize : undefined,
       transport_mode: transportMode,
     });
 

@@ -16,20 +16,27 @@ function isEventStatus(value: string): value is "draft" | "published" | "archive
   return EVENT_STATUSES.has(value);
 }
 
+type ResolvedContextEvent = NonNullable<Awaited<ReturnType<typeof getEventById>>>;
+
 /**
- * Resolve a navigation preference only after validating tenant ownership and lifecycle access.
- * The source is used by the portal adapter to reject bad explicit URLs while ignoring stale
- * preferences; neither source grants access by itself.
+ * Outcome of an event selection with the reason for a refusal: `missing` is an unknown, foreign
+ * or malformed id; `denied` is a real event of this org the operation may not use, with its status.
  */
-export async function resolveEventContextSelection(
+export type EventContextResolution =
+  | { status: "allowed"; event: ResolvedContextEvent }
+  | { status: "denied"; eventStatus: "draft" | "published" | "archived" }
+  | { status: "missing" };
+
+/** Like resolveEventContextSelection, but says why a selection was refused. */
+export async function resolveEventContextAccess(
   actor: EventAccessActor,
   selection: EventContextSelection,
   operation: EventAccessOperation,
-) {
-  if (!UUID_PATTERN.test(selection.eventId)) return undefined;
+): Promise<EventContextResolution> {
+  if (!UUID_PATTERN.test(selection.eventId)) return { status: "missing" };
 
   const event = await getEventById(actor.orgId, selection.eventId);
-  if (!event || !isEventStatus(event.status)) return undefined;
+  if (!event || !isEventStatus(event.status)) return { status: "missing" };
 
   let participation: { profileId: string; status: string } | null = null;
   if (operation !== "manage" && operation !== "read_roster") {
@@ -50,9 +57,23 @@ export async function resolveEventContextSelection(
 
   try {
     assertEventAccess(actor, { orgId: event.orgId, status: event.status }, participation, operation);
-    return event;
+    return { status: "allowed", event };
   } catch (error) {
-    if (error instanceof ForbiddenError) return undefined;
+    if (error instanceof ForbiddenError) return { status: "denied", eventStatus: event.status };
     throw error;
   }
+}
+
+/**
+ * Resolve a navigation preference only after validating tenant ownership and lifecycle access.
+ * The source is used by the portal adapter to reject bad explicit URLs while ignoring stale
+ * preferences; neither source grants access by itself.
+ */
+export async function resolveEventContextSelection(
+  actor: EventAccessActor,
+  selection: EventContextSelection,
+  operation: EventAccessOperation,
+) {
+  const resolution = await resolveEventContextAccess(actor, selection, operation);
+  return resolution.status === "allowed" ? resolution.event : undefined;
 }

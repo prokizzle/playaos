@@ -18,6 +18,11 @@ import { and, eq, ilike, inArray, isNotNull, isNull, or } from "drizzle-orm";
 
 import { isAdminRole } from "../contracts/profile-role";
 import { RV_SHELTER_TYPES } from "../contracts/shelters";
+import {
+  isEventCampLogisticsEnabled,
+  isEventKitchenEnabled,
+  loadEventCapabilityContext,
+} from "../members/event-requirement-status";
 import { getActiveYear } from "../queries/active-year";
 import { checkActiveGate, checkAllGates, checkShelterGate, checkShiftGate, type GateCheckInput } from "./index";
 
@@ -200,6 +205,9 @@ export async function fetchGateCheckInput(profileId: string, orgId: string, even
   // Get RV dimensions from owned shelter (if any)
   const ownedRv = ownedRvShelter[0] ?? null;
 
+  // Event view: shirt size follows camp logistics, dietary follows the kitchen. Annual view asks for both.
+  const capability = eventId ? await loadEventCapabilityContext(orgId, eventId) : undefined;
+
   return {
     // Dues status (binary)
     hasPaidBaseDues: duesStatus?.hasPaidBaseDues ?? false,
@@ -219,7 +227,9 @@ export async function fetchGateCheckInput(profileId: string, orgId: string, even
     emergencyContactName: profile?.emergencyContactName ?? null,
     emergencyContactPhone: profile?.emergencyContactPhone ?? null,
     dietaryRestrictions: profile?.dietaryRestrictions ?? null,
+    dietaryApplicable: capability ? isEventKitchenEnabled(capability) : true,
     tshirtSize: profile?.tshirtSize ?? null,
+    tshirtSizeApplicable: capability ? isEventCampLogisticsEnabled(capability) : true,
     transportMode: campYear?.transportMode ?? null,
     // Admin fields
     isAdmin,

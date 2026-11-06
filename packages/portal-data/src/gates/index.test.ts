@@ -100,6 +100,32 @@ describe("checkProfileGate", () => {
     expect(result.requirements.find((r) => r.id === "dietary")).toMatchObject({ status: "complete" });
     expect(result.status).toBe("unlocked");
   });
+
+  const unanswered = {
+    name: "Ada",
+    phone: "555-0100",
+    emergencyContactName: "Bob",
+    emergencyContactPhone: "555-0101",
+    dietaryRestrictions: null,
+    tshirtSize: null,
+    transportMode: "drive",
+  };
+
+  it("requires dietary and shirt size by default (annual view and camp events)", () => {
+    const result = checkProfileGate(unanswered);
+    expect(result.requirements.filter((r) => r.status === "incomplete").map((r) => r.id)).toEqual([
+      "dietary",
+      "tshirt",
+    ]);
+    expect(result.status).toBe("locked");
+  });
+
+  it("skips dietary and shirt size when the event does not ask for them", () => {
+    const result = checkProfileGate({ ...unanswered, dietaryApplicable: false, tshirtSizeApplicable: false });
+    expect(result.requirements.map((r) => r.id)).not.toEqual(expect.arrayContaining(["dietary"]));
+    expect(result.requirements.map((r) => r.id)).not.toContain("tshirt");
+    expect(result.status).toBe("unlocked");
+  });
 });
 
 describe("checkActiveGate", () => {

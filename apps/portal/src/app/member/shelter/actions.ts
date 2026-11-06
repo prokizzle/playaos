@@ -248,13 +248,14 @@ export async function getShelterInviteCandidates(
   shelterId: string,
 ): Promise<InviteCandidate[]> {
   const { orgId, userId, role } = await requireOrgContext();
-  // A read for an event that is no longer published lists nobody, as before; other errors propagate.
+  // A read for an event that is no longer published (or no longer visible) lists nobody, as before;
+  // other errors propagate.
   const selectedEvent = await resolveRenderedEvent(
     { orgId, profileId: userId, role },
     renderedEventId,
     "read_member_event",
   ).catch((error: unknown) => {
-    if (error instanceof ForbiddenError) return undefined;
+    if (error instanceof ForbiddenError || error instanceof NotFoundError) return undefined;
     throw error;
   });
   if (!selectedEvent) return [];

@@ -22,6 +22,7 @@ import { getActiveCampYear } from "../queries/active-year";
 import { interpolateWaiverContent, interpolateWaiverString } from "../waivers/interpolate";
 import { parseWaiverContent } from "../waivers/types";
 import { getWaiverVars } from "../waivers/vars";
+import { loadYearMainEventProfileFieldApplicability } from "./event-requirement-status";
 import { buildMemberGatePlan } from "./onboarding-gates";
 
 export interface MemberReadContext {
@@ -102,7 +103,7 @@ async function assignedShelters({ orgId, profileId }: MemberReadContext, year: n
 /** Gate data is fetched separately from the dashboard so blocked members do not pay for both. */
 async function getMemberPreparation(context: MemberReadContext) {
   const year = await getActiveCampYear(context.orgId);
-  const [profile, campYear, confirmedShelterAssignment] = await Promise.all([
+  const [profile, campYear, confirmedShelterAssignment, profileFields] = await Promise.all([
     getSelfProfile(context),
     dbAdmin.query.memberCampYears.findFirst({
       where: and(
@@ -113,6 +114,7 @@ async function getMemberPreparation(context: MemberReadContext) {
       columns: { transportMode: true, attendanceResponse: true, shelterWizardDone: true },
     }),
     assignedShelters(context, year, true),
+    loadYearMainEventProfileFieldApplicability(context.orgId, year),
   ]);
   const required =
     profile.role !== "applicant" && campYear?.attendanceResponse !== "not_attending"
@@ -125,6 +127,7 @@ async function getMemberPreparation(context: MemberReadContext) {
     documents: required.all,
     signedDocumentIds: required.signedIds,
     hasConfirmedShelter: confirmedShelterAssignment !== null,
+    profileFieldApplicability: profileFields,
   });
   return { year, profile, campYear: campYear ?? null, confirmedShelterAssignment, gates, required };
 }
