@@ -20,6 +20,7 @@ A calendar year does not identify an activity. Making organizers create another 
 - Event-scoped records and reports identify the correct event explicitly; a year-only ambiguous request fails clearly.
 - Organization assets and people remain available across events without copying private records into another organization.
 - Festival-specific capabilities are optional per event and do not impose playa questions on a general nonprofit.
+- A new nonprofit can start from a nonprofit setup that turns on applications, shifts, dues, documents, content, budget, tasks, vendors and admin teams, and leaves the camp-only modules off: shelters, kitchen, summer camp, camp check-in, bike rentals, vehicle registration, crew and inventory.
 - Historical financial, signed-document and event-preparation completion evidence survives profile deletion without fabricated records; deleted audit actors may be cleared while the completion remains.
 - A fictional demonstration uses the same working event behavior as camps, with repeatable setup/reset and no external side effects.
 - Organizers can explicitly choose an organization's event in an event workspace and see that event's participation and finance without mixing same-year festivals.
@@ -55,6 +56,8 @@ Organizers can also see, for one selected event, who still needs a ticket, each 
 Event organizers can read a single finance rollup for one selected event, combining its dues, budget, vendor liabilities and confirmed participation. Same-year events remain financially separate, and the annual finance summary remains available for legacy year-based callers during cutover.
 
 Camp documents, meetings, important dates, vendors, email audiences, broadcast history and the interview calendar feed can each be read for one selected event through the public API. An event's view also includes its year's shared records that belong to no event, such as legacy documents, system dates and camp-wide broadcasts, so a year with one event, or none, keeps its annual behaviour; a year shared by several events asks for the event, and one event's own records never appear under another. Vendors stay camp-owned and appear for an event when they have a quote or payment for it, or when the year's vendor has no event-specific work yet. Provider email segments stay camp-wide. A member reads an event's document page only when taking part in it; a default request from a member not yet taking part keeps the year's documents. Only an event's participants can respond to its meetings.
+
+Organization creation offers a Nonprofit preset alongside the camp presets. It decides every module explicitly, so a nonprofit never inherits a camp-only module by omission, and it leaves the existing camp presets unchanged. The fictional demonstration's nonprofit organization and its events use it.
 
 ## Related
 

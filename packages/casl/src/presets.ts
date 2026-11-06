@@ -9,6 +9,7 @@ export const ORG_PRESETS = [
   "festival_camp",
   "regional_camp",
   "membership",
+  "nonprofit",
   "operations",
   "lite",
   "other",
@@ -105,6 +106,24 @@ export function buildPresetFeatures(preset: OrgPreset) {
       cannot("access", "VendorManagement");
       cannot("access", "CampCheckin");
       cannot("access", "AdminTeams");
+      cannot("access", "BikeRentals");
+      break;
+
+    case "nonprofit":
+      // General nonprofit event operations (ADR-128): keep the shared operational
+      // modules, explicitly disable camp-only ones (absent flags mean enabled).
+      can("access", "ApplicationWorkflow");
+      can("access", "BudgetManagement");
+      can("access", "TasksManagement");
+      can("access", "VendorManagement");
+      can("access", "AdminTeams");
+      cannot("access", "ShelterManagement");
+      cannot("access", "KitchenManagement");
+      cannot("access", "VehicleRegistration");
+      cannot("access", "CrewManagement");
+      cannot("access", "SummerCamp");
+      cannot("access", "InventoryManagement");
+      cannot("access", "CampCheckin");
       cannot("access", "BikeRentals");
       break;
 
