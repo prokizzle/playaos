@@ -1,6 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 
 import { paginatedResponse, paginationQuery } from "../../lib/cursor";
+import { eventRequired409, eventScopeQuery } from "../../lib/event-scope";
 import { APPLICATION_STATUSES, ApplicationErrorSchema, ApplicationSchema } from "./applications-schemas";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
@@ -12,12 +13,12 @@ export const listApplicationsRoute = createRoute({
   tags: ["Applications"],
   summary: "List camp applications",
   description:
-    "List applications with optional status and year filters. Includes profile info and custom fields. Requires a member token; applicants and members see only their own application, admins the whole camp.",
+    "List applications with optional status and event filters. Includes profile info and custom fields. Requires a member token; applicants and members see only their own application, admins the whole camp. Scoped with `eventId` or `year` (ADR-132): an event's applications, or a year's when it has no event. With neither, every year. An unknown event is 404; a year matching several events is 409 EVENT_REQUIRED.",
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     query: z.object({
       status: z.enum(APPLICATION_STATUSES).optional().openapi({ description: "Filter by status" }),
-      year: z.coerce.number().int().optional().openapi({ description: "Filter by year (e.g. 2025)" }),
+      ...eventScopeQuery,
       ...paginationQuery,
     }),
   },
@@ -26,8 +27,11 @@ export const listApplicationsRoute = createRoute({
       content: { "application/json": { schema: ApplicationsListResponseSchema } },
       description: "List of applications",
     },
+    400: { content: { "application/json": { schema: ApplicationErrorSchema } }, description: "Invalid scope" },
     401: { content: { "application/json": { schema: ApplicationErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ApplicationErrorSchema } }, description: "Insufficient scope" },
+    404: { content: { "application/json": { schema: ApplicationErrorSchema } }, description: "Event not found" },
+    409: eventRequired409,
     429: rateLimit429(ApplicationErrorSchema),
   },
 });

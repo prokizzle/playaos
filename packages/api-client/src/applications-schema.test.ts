@@ -11,6 +11,11 @@ const _formMatchesPayload: AssertExtends<ApplicationFormData, ApplicationCreateP
 const _payloadMatchesForm: AssertExtends<ApplicationCreatePayload, ApplicationFormData> = true;
 void _formMatchesPayload;
 void _payloadMatchesForm;
+// Mutual assignability misses an optional field present on only one side, so `event_id` went
+// missing from the payload unnoticed. The key sets must match exactly as well.
+type AssertSameKeys<A, B> = [keyof A] extends [keyof B] ? ([keyof B] extends [keyof A] ? true : never) : never;
+const _sameKeys: AssertSameKeys<ApplicationFormData, ApplicationCreatePayload> = true;
+void _sameKeys;
 
 describe("apply schemas", () => {
   describe("step4Schema", () => {

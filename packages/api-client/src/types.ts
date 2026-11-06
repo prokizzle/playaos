@@ -966,6 +966,11 @@ export interface MemberGroupRosterRow {
 export interface ApplicationCreatePayload {
   /** Stable opaque UUID for exact-payload receipt recovery; never reuse for changed answers. */
   submission_id?: string;
+  /**
+   * The event to apply to. Required only when the active camp year has several events: the server
+   * answers 409 EVENT_REQUIRED with the candidates, and the retry sends one of them (ADR-132).
+   */
+  event_id?: string;
   acknowledged_expectations?: true;
   first_name: string;
   last_name: string;

@@ -912,7 +912,8 @@ export class PlayaOSClient {
 
   readonly applications = {
     list: (
-      params?: { status?: ApplicationStatus; year?: number } & PaginationParams,
+      /** `eventId` or `year` narrows to one event, or a year with no event (ADR-132); neither lists every year. */
+      params?: { status?: ApplicationStatus } & EventScopeParams & PaginationParams,
       opts?: { signal?: AbortSignal },
     ): Promise<Paginated<Application>> =>
       request(buildUrl(this.baseUrl, "/applications", params), this.auth, opts?.signal),
@@ -2379,11 +2380,11 @@ export class PlayaOSClient {
       list: (
         params?: {
           status?: ApplicationStatus;
-          year?: number;
           virginBurner?: "true" | "false";
           hasReferral?: "true" | "false";
           q?: string;
-        } & PaginationParams,
+        } & EventScopeParams &
+          PaginationParams,
         opts?: { signal?: AbortSignal },
       ): Promise<Paginated<ApplicationAdmin>> => {
         if (!this.memberToken) {
@@ -2392,11 +2393,12 @@ export class PlayaOSClient {
         return request(buildUrl(this.baseUrl, "/admin/applications", params), this.auth, opts?.signal);
       },
       /**
-       * Application capacity for a camp year (PLA-1328): the approved count
-       * against the camp cap, defaulting to the org's active camp year. v1-only
-       * — requires a member token (`withMember`).
+       * Application capacity (PLA-1328): the approved count against the camp
+       * cap for one event, or a year with no event (ADR-132), defaulting to the
+       * org's configured active camp year. v1-only — requires a member token
+       * (`withMember`).
        */
-      capacity: (params?: { year?: number }, opts?: { signal?: AbortSignal }): Promise<ApplicationCapacity> => {
+      capacity: (params?: EventScopeParams, opts?: { signal?: AbortSignal }): Promise<ApplicationCapacity> => {
         if (!this.memberToken) {
           throw new Error("applications.capacity requires withMember(token)");
         }

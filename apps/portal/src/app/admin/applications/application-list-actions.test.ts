@@ -5,12 +5,23 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import "./actions.test-harness";
 
 import { getAdminUsers, getApplications, getInterviewerWorkload } from "./actions";
-import { drizzleFindManyQueue, drizzleSelectQueue, resetDrizzleMock } from "./actions.test-harness";
+import {
+  drizzleFindManyQueue,
+  drizzleSelectQueue,
+  mockApplicationScope,
+  resetDrizzleMock,
+} from "./actions.test-harness";
 
 describe("getApplications", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetDrizzleMock();
+  });
+
+  it("lists nothing without querying when the active year has several events", async () => {
+    mockApplicationScope.mockResolvedValueOnce({ status: "event_required", year: 2026, candidates: [] });
+    expect(await getApplications("all")).toEqual([]);
+    expect(drizzleSelectQueue).toHaveLength(0);
   });
 
   it("fetches all applications when status is 'all'", async () => {

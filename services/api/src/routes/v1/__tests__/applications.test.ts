@@ -19,6 +19,12 @@ vi.mock("@playa-os/db", async () => {
   };
 });
 
+const resolveScopeMock = vi.hoisted(() => vi.fn());
+vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
+  ...(await original<typeof import("@playa-os/portal-data/org/event-scope")>()),
+  resolveEventScope: resolveScopeMock,
+}));
+
 // Member token (PLA-1195): route the JWT verify through the shared helpers so
 // `asMember()` / `asAdmin()` can prime it per test.
 vi.mock("@playa-os/auth", async () => ({
@@ -52,6 +58,8 @@ function applicationRow(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resolveScopeMock.mockReset();
+  resolveScopeMock.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
   asAdmin();
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG_ID,
@@ -128,5 +136,78 @@ describe("GET /applications/{id} (member scoping, PLA-1195)", () => {
     getApplicationByIdMock.mockResolvedValueOnce(undefined);
     const missing = await applicationsRouter.request(`/applications/${APPLICATION_ID}`, { headers: ADMIN_HEADER });
     expect(missing.status).toBe(404);
+  });
+});
+
+describe("GET /applications event scope (ADR-132)", () => {
+  const EVENT_ID = "44444444-4444-4444-8444-444444444444";
+  const OTHER_EVENT_ID = "55555555-5555-4555-8555-555555555555";
+  const event = { id: EVENT_ID, name: "Burn 2026", slug: "burn-2026", startDate: "2026-08-25", endDate: null };
+
+  beforeEach(() => listApplicationsMock.mockResolvedValue([]));
+
+  it("lists every year when no scope is sent", async () => {
+    expect((await applicationsRouter.request("/applications", { headers: ADMIN_HEADER })).status).toBe(200);
+    expect(resolveScopeMock).not.toHaveBeenCalled();
+    const filters = listApplicationsMock.mock.calls[0]?.[1];
+    expect(filters).not.toHaveProperty("eventId");
+    expect(filters).not.toHaveProperty("year");
+  });
+
+  it("filters one event when eventId is sent", async () => {
+    resolveScopeMock.mockResolvedValue({ status: "event", event });
+    const res = await applicationsRouter.request(`/applications?eventId=${EVENT_ID}`, { headers: ADMIN_HEADER });
+    expect(res.status).toBe(200);
+    expect(listApplicationsMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ eventId: EVENT_ID }));
+    expect(listApplicationsMock.mock.calls[0]?.[1]).not.toHaveProperty("year");
+  });
+
+  it("filters a year's single event when only the year is sent", async () => {
+    resolveScopeMock.mockResolvedValue({ status: "event", event });
+    expect((await applicationsRouter.request("/applications?year=2026", { headers: ADMIN_HEADER })).status).toBe(200);
+    expect(listApplicationsMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ eventId: EVENT_ID }));
+  });
+
+  it("keeps the year filter for a year with no event", async () => {
+    expect((await applicationsRouter.request("/applications?year=2025", { headers: ADMIN_HEADER })).status).toBe(200);
+    expect(listApplicationsMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ year: 2025 }));
+  });
+
+  it("answers 409 EVENT_REQUIRED for a year with several events", async () => {
+    resolveScopeMock.mockResolvedValue({
+      status: "event_required",
+      year: 2026,
+      candidates: [event, { ...event, id: OTHER_EVENT_ID }],
+    });
+    const res = await applicationsRouter.request("/applications?year=2026", { headers: ADMIN_HEADER });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "EVENT_REQUIRED" });
+    expect(listApplicationsMock).not.toHaveBeenCalled();
+  });
+
+  it("answers 404 for another org's event", async () => {
+    resolveScopeMock.mockResolvedValue({ status: "event_not_found", eventId: OTHER_EVENT_ID });
+    const res = await applicationsRouter.request(`/applications?eventId=${OTHER_EVENT_ID}`, { headers: ADMIN_HEADER });
+    expect(res.status).toBe(404);
+    expect(listApplicationsMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects an API-key-only caller with 401 before resolving any scope", async () => {
+    resolveScopeMock.mockResolvedValue({ status: "event_required", year: 2026, candidates: [event] });
+    const res = await applicationsRouter.request("/applications?year=2026", { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(401);
+    expect(resolveScopeMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps a member pinned to their own application inside an event", async () => {
+    resolveScopeMock.mockResolvedValue({ status: "event", event });
+    const res = await applicationsRouter.request(`/applications?eventId=${EVENT_ID}`, {
+      headers: { ...ORG_KEY_ONLY, ...asMember("applicant") },
+    });
+    expect(res.status).toBe(200);
+    expect(listApplicationsMock).toHaveBeenCalledWith(
+      ORG_ID,
+      expect.objectContaining({ eventId: EVENT_ID, userId: SELF_PROFILE_ID }),
+    );
   });
 });

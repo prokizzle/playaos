@@ -12,15 +12,15 @@ vi.mock("@playa-os/portal-data/applications/workflow", async () => ({
 vi.mock("@playa-os/portal-data/applications/workflow-options", () => ({
   getApplicationWorkflowOptions: workflowOptionsMock,
 }));
-const { transitionMock, getApplicationByIdMock, listApplicationsMock, capacityMock, activeYearMock } = vi.hoisted(
-  () => ({
+const { transitionMock, getApplicationByIdMock, listApplicationsMock, capacityMock, activeYearMock, resolveScopeMock } =
+  vi.hoisted(() => ({
     transitionMock: vi.fn(),
     getApplicationByIdMock: vi.fn(),
     listApplicationsMock: vi.fn(),
     capacityMock: vi.fn(),
     activeYearMock: vi.fn(),
-  }),
-);
+    resolveScopeMock: vi.fn(),
+  }));
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
@@ -46,8 +46,13 @@ vi.mock("@playa-os/portal-data/applications/capacity", () => ({
   getApplicationCapacityForOrg: capacityMock,
 }));
 
+// A request with no scope reads the configured active camp year, never the clock (ADR-132).
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({
-  getActiveCampYear: activeYearMock,
+  getActiveYear: activeYearMock,
+}));
+vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
+  ...(await original<typeof import("@playa-os/portal-data/org/event-scope")>()),
+  resolveEventScope: resolveScopeMock,
 }));
 
 vi.mock("@playa-os/auth", async () => ({
@@ -68,7 +73,9 @@ const ADMIN_HEADER = { ...ORG_KEY_ONLY, ...MEMBER_HEADER };
 beforeEach(() => {
   vi.clearAllMocks();
   asAdmin();
-  activeYearMock.mockResolvedValue(2026);
+  activeYearMock.mockResolvedValue({ year: 2026 });
+  resolveScopeMock.mockReset();
+  resolveScopeMock.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG_ID,
     keyId: "22222222-2222-4222-8222-222222222222",
@@ -202,7 +209,7 @@ describe("GET /admin/applications/capacity (PLA-1328)", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ atCapacity: true, current: 150, limit: 150 });
     expect(activeYearMock).toHaveBeenCalledWith(ORG_ID);
-    expect(capacityMock).toHaveBeenCalledWith(ORG_ID, expect.anything(), 2026);
+    expect(capacityMock).toHaveBeenCalledWith(ORG_ID, expect.anything(), { year: 2026 });
   });
 
   it("uses an explicit year without resolving the active year", async () => {
@@ -212,7 +219,7 @@ describe("GET /admin/applications/capacity (PLA-1328)", () => {
     });
     expect(res.status).toBe(200);
     expect(activeYearMock).not.toHaveBeenCalled();
-    expect(capacityMock).toHaveBeenCalledWith(ORG_ID, expect.anything(), 2025);
+    expect(capacityMock).toHaveBeenCalledWith(ORG_ID, expect.anything(), { year: 2025 });
   });
 
   it("is not read as an application id by the detail route", async () => {
@@ -394,5 +401,94 @@ describe("admin application capability scope projection", () => {
         ),
       ).toBe(true);
     }
+  });
+});
+
+const EVENT_ID = "33333333-3333-4333-8333-333333333333";
+const OTHER_EVENT_ID = "44444444-4444-4444-8444-444444444444";
+const burn = { id: EVENT_ID, name: "Burn 2026", slug: "burn-2026", startDate: "2026-08-30", endDate: null };
+const retreat = { ...burn, id: OTHER_EVENT_ID, name: "Retreat 2026", slug: "retreat-2026", startDate: "2026-04-10" };
+const get = (path: string) => applicationsAdminRouter.request(path, { headers: ADMIN_HEADER });
+
+describe("event scope on the admin application reads (ADR-132)", () => {
+  it("keeps the unscoped list across every year", async () => {
+    listApplicationsMock.mockResolvedValue([]);
+    expect((await get("/admin/applications")).status).toBe(200);
+    expect(resolveScopeMock).not.toHaveBeenCalled();
+    const [, filters] = listApplicationsMock.mock.calls[0] ?? [];
+    expect(filters).not.toHaveProperty("eventId");
+    expect(filters).not.toHaveProperty("year");
+  });
+
+  it("lists one event's applications for an explicit eventId", async () => {
+    listApplicationsMock.mockResolvedValue([]);
+    resolveScopeMock.mockResolvedValue({ status: "event", event: burn });
+    expect((await get(`/admin/applications?eventId=${EVENT_ID}`)).status).toBe(200);
+    expect(listApplicationsMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ eventId: EVENT_ID }));
+    expect(listApplicationsMock.mock.calls[0]?.[1]).not.toHaveProperty("year");
+  });
+
+  it("narrows a year-only request to the year's single event", async () => {
+    listApplicationsMock.mockResolvedValue([]);
+    resolveScopeMock.mockResolvedValue({ status: "event", event: burn });
+    expect((await get("/admin/applications?year=2026")).status).toBe(200);
+    expect(listApplicationsMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ eventId: EVENT_ID }));
+  });
+
+  it("keeps the year filter for a year with no event, annual rows only", async () => {
+    listApplicationsMock.mockResolvedValue([]);
+    expect((await get("/admin/applications?year=2024")).status).toBe(200);
+    expect(listApplicationsMock).toHaveBeenCalledWith(
+      ORG_ID,
+      expect.objectContaining({ year: 2024, annualOnly: true }),
+    );
+  });
+
+  it("answers 409 EVENT_REQUIRED for a year with two events, before any read", async () => {
+    resolveScopeMock.mockResolvedValue({ status: "event_required", year: 2026, candidates: [burn, retreat] });
+    for (const path of ["/admin/applications?year=2026", "/admin/applications/capacity?year=2026"]) {
+      const res = await get(path);
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ code: "EVENT_REQUIRED", details: { year: 2026 } });
+    }
+    expect(listApplicationsMock).not.toHaveBeenCalled();
+    expect(capacityMock).not.toHaveBeenCalled();
+  });
+
+  it("answers 404 for another org's event and 400 for a year that disagrees with it", async () => {
+    resolveScopeMock.mockResolvedValueOnce({ status: "event_not_found", eventId: OTHER_EVENT_ID });
+    expect((await get(`/admin/applications?eventId=${OTHER_EVENT_ID}`)).status).toBe(404);
+    resolveScopeMock.mockResolvedValueOnce({ status: "year_mismatch", eventId: EVENT_ID, year: 2025 });
+    expect((await get(`/admin/applications/capacity?eventId=${EVENT_ID}&year=2025`)).status).toBe(400);
+    expect(listApplicationsMock).not.toHaveBeenCalled();
+    expect(capacityMock).not.toHaveBeenCalled();
+  });
+
+  it("counts capacity for one event, so a same-year event never shares the count", async () => {
+    capacityMock.mockResolvedValue({ atCapacity: false, current: 3, limit: 10 });
+    resolveScopeMock.mockResolvedValue({ status: "event", event: retreat });
+    expect((await get(`/admin/applications/capacity?eventId=${OTHER_EVENT_ID}`)).status).toBe(200);
+    expect(capacityMock).toHaveBeenCalledWith(ORG_ID, expect.anything(), { eventId: OTHER_EVENT_ID });
+  });
+
+  it("reports capacity for an undated event named by eventId alone", async () => {
+    capacityMock.mockResolvedValue({ atCapacity: false, current: 1, limit: 10 });
+    resolveScopeMock.mockResolvedValue({ status: "event", event: { ...retreat, startDate: null, endDate: null } });
+    expect((await get(`/admin/applications/capacity?eventId=${OTHER_EVENT_ID}`)).status).toBe(200);
+    expect(resolveScopeMock).toHaveBeenCalledWith({ orgId: ORG_ID, year: undefined, eventId: OTHER_EVENT_ID });
+    expect(activeYearMock).not.toHaveBeenCalled();
+    expect(capacityMock).toHaveBeenCalledWith(ORG_ID, expect.anything(), { eventId: OTHER_EVENT_ID });
+  });
+
+  it("answers 400 for capacity when no camp year is configured and no scope is sent", async () => {
+    activeYearMock.mockResolvedValue(null);
+    expect((await get("/admin/applications/capacity")).status).toBe(400);
+    expect(capacityMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects a malformed eventId with the standard 400 envelope", async () => {
+    const res = await get("/admin/applications?eventId=not-a-uuid");
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: "VALIDATION" });
   });
 });
