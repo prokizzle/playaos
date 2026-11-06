@@ -1,4 +1,5 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
+import { listMemberEvents } from "@playa-os/db";
 import {
   createDocumentUploadUrl,
   DocumentOperationError,
@@ -10,9 +11,15 @@ import {
   signatureDownloadUrl,
   sourceDocumentDownloadUrl,
 } from "@playa-os/portal-data/documents/admin";
-import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 
-import { NotFoundError, ValidationError } from "../../lib/errors";
+import { EventRequiredError, NotFoundError, ValidationError } from "../../lib/errors";
+import {
+  eventRequired409,
+  eventScopeQuery,
+  rejectInvalidScopeParams,
+  resolveYearedEventScope,
+  type YearedEventScope,
+} from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { isAdminMember, requireMember } from "../../middleware/member-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
@@ -106,7 +113,13 @@ documentManagementRouter.openapi(
     const admin = isAdminMember(member);
     if (admin) requireAdminMember(c);
     return c.json(
-      await documentOperation(() => sourceDocumentDownloadUrl({ orgId, ...c.req.valid("json"), admin })),
+      await documentOperation(() =>
+        sourceDocumentDownloadUrl(
+          admin
+            ? { orgId, ...c.req.valid("json"), admin }
+            : { orgId, ...c.req.valid("json"), admin, profileId: member.profileId },
+        ),
+      ),
       200,
     );
   },
@@ -247,7 +260,9 @@ documentManagementRouter.openapi(
     method: "get",
     path: "/members/documents/page",
     summary: "Member documents and own signatures",
-    request: { query: z.object({ year: z.coerce.number().int().min(2000).max(2100).optional() }) },
+    description:
+      "Scope with `eventId` or `year` (ADR-132). An event lists its own documents plus the year's unscoped (legacy and shared) documents, never another event's; a year with no event lists that year's documents. With neither, the configured active camp year (400 when none). A member who is not an admin reads an explicit `eventId` only for a published event they participate in, otherwise 404; a year-only or default request for a member without such participation reads that year's documents, as before. A year matching several events fails with 409 EVENT_REQUIRED; for such a member it resolves against the events they take part in (one: that event; none: the year's documents; several: 409 listing only theirs).",
+    request: { query: z.object(eventScopeQuery) },
     responses: {
       200: {
         description: "Member document page",
@@ -274,12 +289,59 @@ documentManagementRouter.openapi(
         },
       },
       ...errors,
+      409: eventRequired409,
     },
   }),
   async (c) => {
     const { orgId } = requireApiScope(c, "documents:read");
     const member = requireMember(c);
-    const year = c.req.valid("query").year ?? (await getActiveCampYear(orgId));
-    return c.json(await documentOperation(() => memberDocumentPage(orgId, member.profileId, year)), 200);
+    const query = c.req.valid("query");
+    // Draft events stay admin-only; a member reads only a published event they take part in.
+    const readableEventIds = isAdminMember(member)
+      ? undefined
+      : (await listMemberEvents(orgId, member.profileId)).map((event) => event.id);
+    const scope = await resolveMemberPageScope(orgId, query, readableEventIds);
+    let eventId = scope.kind === "event" ? scope.event.id : undefined;
+    if (readableEventIds) {
+      if (eventId && !readableEventIds.includes(eventId)) {
+        if (query.eventId) throw new NotFoundError("Event", eventId);
+        // A year-only or default request keeps the annual read for a member with no visible
+        // participation yet (newly approved, not backfilled, or a draft event), as before ADR-132.
+        // That read still hides documents of events the member does not take part in.
+        eventId = undefined;
+      }
+    }
+    return c.json(
+      await documentOperation(() =>
+        memberDocumentPage(orgId, member.profileId, scope.year, eventId, { readableEventIds }),
+      ),
+      200,
+    );
   },
+  rejectInvalidScopeParams,
 );
+
+/**
+ * Scope for the member document page. A member who is not an admin and sends no `eventId` cannot
+ * answer a 409 EVENT_REQUIRED for a year with several events when they take part in none of them:
+ * every candidate would be 404 for them. So an ambiguous year resolves against the member's own
+ * readable events: exactly one picks that event, none keeps the annual read (which still hides other
+ * events' documents), several stays 409 with only the member's events as candidates.
+ */
+async function resolveMemberPageScope(
+  orgId: string,
+  query: { year?: number; eventId?: string },
+  readableEventIds: string[] | undefined,
+): Promise<YearedEventScope> {
+  try {
+    return await resolveYearedEventScope(orgId, query);
+  } catch (err) {
+    if (!(err instanceof EventRequiredError) || !readableEventIds || query.eventId) throw err;
+    const readable = err.candidates.filter((candidate) => readableEventIds.includes(candidate.id));
+    if (readable.length > 1) throw new EventRequiredError(err.year, readable);
+    const [only] = readable;
+    if (!only) return { kind: "annual", year: err.year };
+    const { id, name, slug, startDate } = only;
+    return { kind: "event", event: { id, name, slug, startDate }, year: err.year };
+  }
+}

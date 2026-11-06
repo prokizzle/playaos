@@ -2,7 +2,7 @@ import { dbAdmin } from "@playa-os/db/client";
 import { emailBroadcastRecipients, emailBroadcasts, orgIntegrations, profiles } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { broadcastPreparationPayloadSchema, pgmqName } from "@playa-os/queue";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
 import { render } from "react-email";
 import { z } from "zod";
 
@@ -10,7 +10,7 @@ import type { SegmentKey } from "../contracts/segments";
 import { isDemoMode } from "../demo-mode";
 import { getActiveCampYear } from "../queries/active-year";
 import { EmailAdminError } from "./admin-delivery";
-import { type EmailRecipientFilter, getEmailRecipients } from "./admin-recipients";
+import { type EmailAudienceScope, type EmailRecipientFilter, getEmailRecipients } from "./admin-recipients";
 import { getEmailSendProps } from "./email-content";
 import { marketingContext } from "./marketing-context";
 import { enqueueResend } from "./resend-client";
@@ -94,10 +94,15 @@ export async function syncCampEmailTemplates(orgId: string) {
 }
 const MAX_CUSTOM_BROADCAST_RECIPIENTS = 5_000;
 
+/**
+ * Send or queue a camp broadcast. `scope` (ADR-132) picks the audience year or event for the
+ * filter and is recorded on the broadcast; without one, the active camp year.
+ */
 export async function sendCampBroadcast(
   orgId: string,
   actorProfileId: string,
   input: { subject: string; body: string; filter?: EmailRecipientFilter; segmentKey?: SegmentKey },
+  scope?: EmailAudienceScope,
 ) {
   if (isDemoMode()) throw new EmailAdminError("validation", "External email is disabled in demo mode");
   const context = await marketingContext(orgId);
@@ -106,7 +111,7 @@ export async function sendCampBroadcast(
   const fromAddress = context.metadata.fromAddress;
   const recipients = input.segmentKey
     ? []
-    : await getEmailRecipients(orgId, input.filter ?? {}, MAX_CUSTOM_BROADCAST_RECIPIENTS + 1);
+    : await getEmailRecipients(orgId, input.filter ?? {}, MAX_CUSTOM_BROADCAST_RECIPIENTS + 1, scope);
   if (!input.segmentKey && !recipients.length)
     throw new EmailAdminError("validation", "No recipients match the filter criteria");
   if (recipients.length > MAX_CUSTOM_BROADCAST_RECIPIENTS) {
@@ -120,7 +125,8 @@ export async function sendCampBroadcast(
     throw new EmailAdminError("validation", `Segment ${input.segmentKey} is not configured; run contact setup first`);
   const id = randomUUID();
   const isHtml = /<[^>]+>/.test(input.body);
-  const year = await getActiveCampYear(orgId);
+  const year = scope?.year ?? (await getActiveCampYear(orgId));
+  const eventId = scope?.eventId ?? null;
   const props = await getEmailSendProps(
     "broadcast",
     { firstName: "{{{FIRST_NAME|Member}}}", subject: input.subject, body: input.body },
@@ -160,6 +166,7 @@ export async function sendCampBroadcast(
         filters: input.filter ?? {},
         recipientCount: recipients.length,
         year,
+        eventId,
         preparationStatus: "queued",
         preparationData: {
           html,
@@ -203,6 +210,7 @@ export async function sendCampBroadcast(
       filters: input.filter ?? { segmentKey: input.segmentKey },
       recipientCount: recipients.length,
       year,
+      eventId,
     });
     if (recipients.length)
       await tx.insert(emailBroadcastRecipients).values(
@@ -250,8 +258,17 @@ export async function sendCampBroadcast(
     total: recipients.length,
   };
 }
-export async function campEmailHistory(orgId: string) {
-  const year = await getActiveCampYear(orgId);
+/**
+ * Broadcast history for a resolved scope (ADR-132). An event lists its own broadcasts plus the
+ * year's unscoped ones (camp-wide segment sends and broadcasts sent before events existed); another
+ * event's broadcasts never match. The annual path lists the year's broadcasts. The caller resolves
+ * the scope from the request or the configured camp year, never the server clock.
+ */
+export async function campEmailHistory(orgId: string, scope: EmailAudienceScope) {
+  const { year, eventId } = scope;
+  const scopeCondition = eventId
+    ? or(eq(emailBroadcasts.eventId, eventId), and(isNull(emailBroadcasts.eventId), eq(emailBroadcasts.year, year)))
+    : eq(emailBroadcasts.year, year);
   const rows = await dbAdmin
     .select({
       id: emailBroadcasts.id,
@@ -264,7 +281,7 @@ export async function campEmailHistory(orgId: string) {
     })
     .from(emailBroadcasts)
     .leftJoin(profiles, and(eq(profiles.id, emailBroadcasts.sentBy), eq(profiles.orgId, orgId)))
-    .where(and(eq(emailBroadcasts.orgId, orgId), eq(emailBroadcasts.year, year)))
+    .where(and(eq(emailBroadcasts.orgId, orgId), scopeCondition))
     .orderBy(desc(emailBroadcasts.sentAt));
   return { broadcasts: rows };
 }

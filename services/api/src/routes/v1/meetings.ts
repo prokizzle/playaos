@@ -5,12 +5,23 @@ import {
   cancelMeetingRsvp,
   createMeeting,
   deactivateMeeting,
+  MeetingRsvpNotParticipantError,
   sendMeetingInvitations,
   setMeetingRsvp,
 } from "@playa-os/portal-data/meetings";
+import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
-import { ConflictError, NotFoundError, ValidationError } from "../../lib/errors";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors";
+import {
+  eventRequired409,
+  eventScopeBody,
+  eventScopeQuery,
+  rejectInvalidScopeParams,
+  resolveRequestEventScope,
+  resolveYearedEventScope,
+  sharedRowsYear,
+} from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireMember } from "../../middleware/member-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
@@ -40,6 +51,11 @@ const MeetingSchema = z
     id: z.string(),
     orgId: z.string(),
     year: z.number().int(),
+    eventId: z
+      .string()
+      .uuid()
+      .nullable()
+      .openapi({ description: "Canonical event the meeting belongs to; null for an annual meeting" }),
     title: z.string(),
     description: z.string().nullable(),
     isMandatory: z.boolean(),
@@ -70,6 +86,7 @@ const CreateMeetingBodySchema = z
         location: z.string().optional().nullable(),
       }),
     ),
+    ...eventScopeBody,
   })
   .openapi("CreateMeetingBody");
 
@@ -78,16 +95,20 @@ const listRoute = createRoute({
   path: "/meetings",
   tags: ["Meetings"],
   summary: "List meetings",
-  description: "Returns active camp meetings with date options. Requires the meetings:read scope.",
+  description:
+    "Returns active camp meetings with date options. Requires the meetings:read scope. Scope with `eventId` or `year` (ADR-132): an event lists its own meetings plus the year's unscoped (annual) meetings, never another event's; a year with no event lists that year's meetings; with neither, every active meeting in the organization. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
   security: [{ apiKey: [] }],
   request: {
     query: z.object({
-      year: z.coerce.number().int().optional().openapi({ description: "Filter by camp year" }),
+      ...eventScopeQuery,
       ...paginationQuery,
     }),
   },
   responses: {
     200: { content: { "application/json": { schema: MeetingListResponseSchema } }, description: "List of meetings" },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Invalid scope" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Event not found" },
+    409: eventRequired409,
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
     429: rateLimit429(ErrorSchema),
@@ -117,7 +138,7 @@ const createMeetingRoute = createRoute({
   tags: ["Meetings"],
   summary: "Create a meeting",
   description:
-    "Admin-only. Creates a meeting with date options; the camp year comes from the active camp year. Requires meetings:write and a member token (PLA-1266).",
+    "Admin-only. Creates a meeting with date options. Requires meetings:write and a member token (PLA-1266). Scope with `eventId` or `year` (ADR-132): an event creates that event's meeting and invites its participants; a year with no event creates an annual meeting. With neither, the active camp year (409 when none). An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
   security: [{ apiKey: [], memberToken: [] }],
   request: { body: { content: { "application/json": { schema: CreateMeetingBodySchema } }, required: true } },
   responses: {
@@ -125,7 +146,11 @@ const createMeetingRoute = createRoute({
     400: { content: { "application/json": { schema: ErrorSchema } }, description: "Validation error" },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Forbidden" },
-    409: { content: { "application/json": { schema: ErrorSchema } }, description: "No active camp year" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Event not found" },
+    409: {
+      content: { "application/json": { schema: ErrorSchema.or(eventRequired409.content["application/json"].schema) } },
+      description: "No active camp year, or the year matches more than one event",
+    },
     429: rateLimit429(ErrorSchema),
   },
 });
@@ -155,7 +180,10 @@ export const meetingsRouter = new OpenAPIHono();
 const rsvpResponses = {
   200: { content: { "application/json": { schema: z.object({ ok: z.literal(true) }) } }, description: "Saved" },
   401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
-  403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+  403: {
+    content: { "application/json": { schema: ErrorSchema } },
+    description: "Insufficient scope, or the member does not take part in the meeting's event",
+  },
   404: { content: { "application/json": { schema: ErrorSchema } }, description: "Meeting date option not found" },
   429: rateLimit429(ErrorSchema),
 };
@@ -195,9 +223,14 @@ meetingsRouter.openapi(rsvpRoute, async (c) => {
   const { profileId } = requireMember(c);
   const { id: meetingId } = c.req.valid("param");
   const { dateOptionId } = c.req.valid("json");
-  if (!(await setMeetingRsvp({ db: dbAdmin, orgId, profileId, meetingId, dateOptionId }))) {
-    throw new NotFoundError("Meeting date option", dateOptionId);
+  let saved: boolean;
+  try {
+    saved = await setMeetingRsvp({ db: dbAdmin, orgId, profileId, meetingId, dateOptionId });
+  } catch (error) {
+    if (error instanceof MeetingRsvpNotParticipantError) throw new ForbiddenError(error.message);
+    throw error;
   }
+  if (!saved) throw new NotFoundError("Meeting date option", dateOptionId);
   return c.json({ ok: true as const }, 200);
 });
 
@@ -214,6 +247,7 @@ function serializeMeeting(row: NonNullable<Awaited<ReturnType<typeof getMeetingB
     id: row.id,
     orgId: row.orgId,
     year: row.year,
+    eventId: row.eventId ?? null,
     title: row.title,
     description: row.description,
     isMandatory: row.isMandatory,
@@ -234,14 +268,24 @@ function serializeMeeting(row: NonNullable<Awaited<ReturnType<typeof getMeetingB
   };
 }
 
-meetingsRouter.openapi(listRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "meetings:read");
-  const { year, limit, cursor } = c.req.valid("query");
-  const offset = decodeCursor(cursor);
-  const rows = await listMeetings(orgId, { year, limit: limit + 1, offset });
-  const page = paginate(rows, limit, offset);
-  return c.json({ data: page.data.map(serializeMeeting), nextCursor: page.nextCursor }, 200);
-});
+meetingsRouter.openapi(
+  listRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "meetings:read");
+    const { year, eventId, limit, cursor } = c.req.valid("query");
+    const offset = decodeCursor(cursor);
+    // Neither param is the documented organization-wide read.
+    const scope = year === undefined && !eventId ? undefined : await resolveRequestEventScope(orgId, { year, eventId });
+    const filter =
+      scope?.kind === "event"
+        ? { eventId: scope.event.id, year: sharedRowsYear(scope.event, year) }
+        : { year: scope?.year };
+    const rows = await listMeetings(orgId, { ...filter, limit: limit + 1, offset });
+    const page = paginate(rows, limit, offset);
+    return c.json({ data: page.data.map(serializeMeeting), nextCursor: page.nextCursor }, 200);
+  },
+  rejectInvalidScopeParams,
+);
 
 meetingsRouter.openapi(getRoute, async (c) => {
   const { orgId } = requireApiScope(c, "meetings:read");
@@ -251,30 +295,45 @@ meetingsRouter.openapi(getRoute, async (c) => {
   return c.json(serializeMeeting(meeting), 200);
 });
 
-meetingsRouter.openapi(createMeetingRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "meetings:write");
-  const member = requireAdminMember(c);
-  const body = c.req.valid("json");
-  const result = await createMeeting({ db: dbAdmin, orgId, profileId: member.profileId, data: body });
-  if (!result.ok) {
-    if (result.code === "conflict") throw new ConflictError(result.error);
-    throw new ValidationError(result.error);
-  }
-  const meeting = await getMeetingById(result.value.id, orgId);
-  if (!meeting) throw new NotFoundError("Meeting", result.value.id);
-  if (body.notifyMembers) {
-    await sendMeetingInvitations(orgId, {
-      id: meeting.id,
-      year: meeting.year,
-      title: meeting.title,
-      description: meeting.description,
-      isMandatory: meeting.isMandatory,
-      targetGroup: body.targetGroup,
-      dateOptions: meeting.meetingDateOptions,
-    });
-  }
-  return c.json(serializeMeeting(meeting), 201);
-});
+meetingsRouter.openapi(
+  createMeetingRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "meetings:write");
+    const member = requireAdminMember(c);
+    const { year, eventId, ...body } = c.req.valid("json");
+    let scopeYear = year;
+    if (scopeYear === undefined && !eventId) {
+      // Unscoped creates keep their 409 when no camp year is active; never the server clock.
+      const active = await getActiveYear(orgId);
+      if (!active) throw new ConflictError("No active camp year — set one in Bookkeeping before scheduling meetings");
+      scopeYear = active.year;
+    }
+    const resolved = await resolveYearedEventScope(orgId, { year: scopeYear, eventId });
+    const scope =
+      resolved.kind === "event" ? { year: resolved.year, eventId: resolved.event.id } : { year: resolved.year };
+    const result = await createMeeting({ db: dbAdmin, orgId, profileId: member.profileId, data: body, scope });
+    if (!result.ok) {
+      if (result.code === "conflict") throw new ConflictError(result.error);
+      throw new ValidationError(result.error);
+    }
+    const meeting = await getMeetingById(result.value.id, orgId);
+    if (!meeting) throw new NotFoundError("Meeting", result.value.id);
+    if (body.notifyMembers) {
+      await sendMeetingInvitations(orgId, {
+        id: meeting.id,
+        year: meeting.year,
+        eventId: meeting.eventId,
+        title: meeting.title,
+        description: meeting.description,
+        isMandatory: meeting.isMandatory,
+        targetGroup: body.targetGroup,
+        dateOptions: meeting.meetingDateOptions,
+      });
+    }
+    return c.json(serializeMeeting(meeting), 201);
+  },
+  rejectInvalidScopeParams,
+);
 
 meetingsRouter.openapi(deleteMeetingRoute, async (c) => {
   const { orgId } = requireApiScope(c, "meetings:write");

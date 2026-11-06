@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const validateApiKeyMock = vi.fn();
 const listMeetingsMock = vi.fn();
 const getMeetingByIdMock = vi.fn();
+const resolveEventScopeMock = vi.fn();
+const getActiveYearMock = vi.fn();
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
@@ -28,13 +30,25 @@ const cancelMeetingRsvpMock = vi.fn();
 const createMeetingMock = vi.fn();
 const sendMeetingInvitationsMock = vi.fn();
 const deactivateMeetingMock = vi.fn();
+const { MeetingRsvpNotParticipantErrorMock } = vi.hoisted(() => ({
+  MeetingRsvpNotParticipantErrorMock: class extends Error {},
+}));
 vi.mock("@playa-os/portal-data/meetings", () => ({
+  MeetingRsvpNotParticipantError: MeetingRsvpNotParticipantErrorMock,
   setMeetingRsvp: (...args: unknown[]) => setMeetingRsvpMock(...args),
   cancelMeetingRsvp: (...args: unknown[]) => cancelMeetingRsvpMock(...args),
   createMeeting: (...args: unknown[]) => createMeetingMock(...args),
   sendMeetingInvitations: (...args: unknown[]) => sendMeetingInvitationsMock(...args),
   deactivateMeeting: (...args: unknown[]) => deactivateMeetingMock(...args),
 }));
+
+vi.mock("@playa-os/portal-data/org/event-scope", () => ({
+  resolveEventScope: resolveEventScopeMock,
+  MIN_EVENT_SCOPE_YEAR: 2000,
+  MAX_EVENT_SCOPE_YEAR: 2100,
+}));
+// Unscoped creates read the configured active camp year, never the clock (ADR-132).
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: getActiveYearMock }));
 
 const { meetingsRouter } = await import("../meetings");
 const { errorHandler } = await import("../../../middleware/error-handler");
@@ -71,6 +85,8 @@ function meetingRow(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resolveEventScopeMock.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
+  getActiveYearMock.mockResolvedValue({ year: 2026 });
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
@@ -177,13 +193,92 @@ describe("POST /meetings (PLA-1266)", () => {
   });
 
   it("returns 409 when there is no active camp year", async () => {
-    createMeetingMock.mockResolvedValue({ ok: false, code: "conflict", error: "No active camp year" });
+    getActiveYearMock.mockResolvedValueOnce(null);
     const res = await meetingsRouter.request("/meetings", {
       method: "POST",
       headers: { ...AUTH_HEADER, ...asAdmin(), "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
     expect(res.status).toBe(409);
+    expect(createMeetingMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("meetings with an event scope (ADR-132)", () => {
+  const EVENT = "55555555-5555-4555-8555-555555555555";
+  const event = { id: EVENT, name: "Regional", slug: "regional", startDate: "2027-03-01", endDate: null };
+  const body = { title: "Prep", isMandatory: false, targetGroup: "all_members", dateOptions: [] };
+  const post = (payload: Record<string, unknown>) =>
+    meetingsRouter.request("/meetings", {
+      method: "POST",
+      headers: { ...AUTH_HEADER, ...asAdmin(), "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+
+  it("lists every active meeting when neither eventId nor year is sent", async () => {
+    listMeetingsMock.mockResolvedValueOnce([]);
+    await meetingsRouter.request("/meetings", { headers: AUTH_HEADER });
+    expect(resolveEventScopeMock).not.toHaveBeenCalled();
+    expect(listMeetingsMock).toHaveBeenCalledWith(ORG, expect.objectContaining({ year: undefined }));
+  });
+
+  it("lists an explicit event's meetings plus its year's unscoped ones and labels them", async () => {
+    resolveEventScopeMock.mockResolvedValueOnce({ status: "event", event });
+    listMeetingsMock.mockResolvedValueOnce([meetingRow({ eventId: EVENT })]);
+    const res = await meetingsRouter.request(`/meetings?eventId=${EVENT}`, { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect(listMeetingsMock.mock.calls[0][1]).toEqual({ eventId: EVENT, year: 2027, limit: 51, offset: 0 });
+    expect(((await res.json()) as { data: Array<{ eventId: string }> }).data[0].eventId).toBe(EVENT);
+  });
+
+  it("keeps a year with no event on the annual read", async () => {
+    listMeetingsMock.mockResolvedValueOnce([meetingRow()]);
+    const res = await meetingsRouter.request("/meetings?year=2026", { headers: AUTH_HEADER });
+    expect(((await res.json()) as { data: Array<{ eventId: null }> }).data[0].eventId).toBeNull();
+    expect(listMeetingsMock).toHaveBeenCalledWith(ORG, expect.objectContaining({ year: 2026 }));
+  });
+
+  it("returns 409 EVENT_REQUIRED for an ambiguous year on read and create", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event_required", year: 2027, candidates: [event] });
+    const list = await meetingsRouter.request("/meetings?year=2027", { headers: AUTH_HEADER });
+    expect(list.status).toBe(409);
+    expect(((await list.json()) as { code: string }).code).toBe("EVENT_REQUIRED");
+    const created = await post({ ...body, year: 2027 });
+    expect(created.status).toBe(409);
+    expect(listMeetingsMock).not.toHaveBeenCalled();
+    expect(createMeetingMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 for an event outside the organization", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event_not_found", eventId: EVENT });
+    expect((await meetingsRouter.request(`/meetings?eventId=${EVENT}`, { headers: AUTH_HEADER })).status).toBe(404);
+    expect((await post({ ...body, eventId: EVENT })).status).toBe(404);
+    expect(createMeetingMock).not.toHaveBeenCalled();
+  });
+
+  it("creates an event meeting and invites that event's participants", async () => {
+    resolveEventScopeMock.mockResolvedValueOnce({ status: "event", event });
+    createMeetingMock.mockResolvedValue({ ok: true, value: { id: MEETING_ID } });
+    getMeetingByIdMock.mockResolvedValue(meetingRow({ year: 2027, eventId: EVENT }));
+    const res = await post({ ...body, eventId: EVENT, notifyMembers: true });
+    expect(res.status).toBe(201);
+    expect(getActiveYearMock).not.toHaveBeenCalled();
+    expect(createMeetingMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        scope: { year: 2027, eventId: EVENT },
+        data: expect.not.objectContaining({ eventId: EVENT }),
+      }),
+    );
+    expect(sendMeetingInvitationsMock).toHaveBeenCalledWith(ORG, expect.objectContaining({ eventId: EVENT }));
+  });
+
+  it("resolves the active camp year through the event rule when unscoped", async () => {
+    resolveEventScopeMock.mockResolvedValueOnce({ status: "event", event: { ...event, startDate: "2026-08-30" } });
+    createMeetingMock.mockResolvedValue({ ok: true, value: { id: MEETING_ID } });
+    getMeetingByIdMock.mockResolvedValue(meetingRow({ eventId: EVENT }));
+    await post(body);
+    expect(resolveEventScopeMock).toHaveBeenCalledWith({ orgId: ORG, year: 2026, eventId: undefined });
+    expect(createMeetingMock).toHaveBeenCalledWith(expect.objectContaining({ scope: { year: 2026, eventId: EVENT } }));
   });
 });
 
@@ -248,6 +343,16 @@ describe("member meeting responses", () => {
       body: JSON.stringify({ dateOptionId }),
     });
     expect(res.status).toBe(404);
+  });
+
+  it("returns 403 when the member does not take part in the meeting's event", async () => {
+    setMeetingRsvpMock.mockRejectedValue(new MeetingRsvpNotParticipantErrorMock("not a participant"));
+    const res = await meetingsRouter.request(`/meetings/${MEETING_ID}/rsvp`, {
+      method: "PUT",
+      headers: { ...AUTH_HEADER, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({ dateOptionId }),
+    });
+    expect(res.status).toBe(403);
   });
 
   it("cancels the member response without requiring an admin role", async () => {

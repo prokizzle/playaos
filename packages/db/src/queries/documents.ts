@@ -2,14 +2,15 @@ import { and, count, desc, eq, inArray, isNotNull, isNull, type SQL, sql } from 
 
 import { dbAdmin } from "../client";
 import { bikeRentals, documentReminders, documentSignatures, documents, profiles } from "../schema/schema";
+import { eventOrSharedYearRows } from "./event-scope-rows";
 
 type DocumentFilters = {
   /** Filter to a single document type (waiver, policy, guide, announcement, …). */
   documentType?: string;
-  /** Filter to a canonical organization event. Takes precedence over the legacy year filter. */
-  eventId?: string;
-  /** Filter to a specific camp year. */
+  /** Filter to a specific camp year. With `eventId`, the year whose unscoped documents the event also shows. */
   year?: number;
+  /** Filter to one canonical event (ADR-132): its documents plus `year`'s unscoped ones. */
+  eventId?: string;
   /**
    * Only the year-scoped rows (`event_id IS NULL`), the ADR-132 annual path. Ignored when
    * `eventId` is set. Without it a year filter also matches event rows that carry that year.
@@ -26,7 +27,7 @@ export type CreateDocumentInput = {
   content?: unknown;
   requiresEsignature?: boolean;
   year: number;
-  /** Canonical event the document belongs to (ADR-128). Omitted keeps the annual (null event) row. */
+  /** Canonical event the document belongs to; null/absent keeps it an annual document. */
   eventId?: string | null;
   filePath?: string | null;
   externalUrl?: string | null;
@@ -52,7 +53,7 @@ export async function listDocuments(orgId: string, filters: DocumentFilters = {}
   const conditions: SQL[] = [eq(documents.orgId, orgId)];
 
   if (filters.documentType !== undefined) conditions.push(eq(documents.documentType, filters.documentType));
-  if (filters.eventId !== undefined) conditions.push(eq(documents.eventId, filters.eventId));
+  if (filters.eventId !== undefined) conditions.push(eventOrSharedYearRows(documents, filters.eventId, filters.year));
   else {
     if (filters.year !== undefined) conditions.push(eq(documents.year, filters.year));
     if (filters.annualOnly) conditions.push(isNull(documents.eventId));

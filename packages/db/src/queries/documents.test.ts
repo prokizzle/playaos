@@ -26,14 +26,18 @@ beforeEach(() => {
   insertValues.mockReset();
 });
 
-it("listDocuments filters by event identity in place of the legacy year", async () => {
+it("listDocuments reads an event's documents plus the year's shared (unscoped) ones", async () => {
   await listDocuments("org-1", { eventId: "event-1", year: 2026 });
+  await listDocuments("org-1", { eventId: "event-1" });
   await listDocuments("org-1", { year: 2026 });
   const eventQuery = new PgDialect().sqlToQuery(findMany.mock.calls[0][0].where);
   expect(eventQuery.sql).toContain('"documents"."event_id" =');
-  expect(eventQuery.sql).not.toContain('"documents"."year" =');
-  expect(eventQuery.params).toEqual(["org-1", "event-1"]);
-  const yearQuery = new PgDialect().sqlToQuery(findMany.mock.calls[1][0].where);
+  expect(eventQuery.sql).toContain('"documents"."event_id" is null');
+  expect(eventQuery.params).toEqual(["org-1", "event-1", 2026]);
+  const eventOnly = new PgDialect().sqlToQuery(findMany.mock.calls[1][0].where);
+  expect(eventOnly.sql).not.toContain('"documents"."year" =');
+  expect(eventOnly.params).toEqual(["org-1", "event-1"]);
+  const yearQuery = new PgDialect().sqlToQuery(findMany.mock.calls[2][0].where);
   expect(yearQuery.sql).toContain('"documents"."year" =');
   expect(yearQuery.params).toEqual(["org-1", 2026]);
 });

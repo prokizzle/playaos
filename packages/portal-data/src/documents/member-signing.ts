@@ -5,6 +5,7 @@ import { getSignedDownloadUrl, uploadFile } from "@playa-os/portal-infra/storage
 import { and, eq, isNotNull } from "drizzle-orm";
 
 import type { SignatureType, WaiverContent } from "../waivers/types";
+import { documentReadableByMember } from "./member-event-access";
 import { buildSignedPdf } from "./signed-pdf";
 import { randomUUID } from "node:crypto";
 
@@ -36,6 +37,8 @@ export async function signMemberDocument(input: {
   documentId: string;
   ipAddress?: string | null;
   signature?: SignMemberDocumentSignature;
+  /** Verified org admin: exempt from the event-participation gate, like the member document page. */
+  admin?: boolean;
 }): Promise<
   | { ok: true; value: { id: string; signedAt: string | null; signedPdfPath: string | null } }
   | { ok: false; code: MemberSigningErrorCode; error: string }
@@ -43,12 +46,13 @@ export async function signMemberDocument(input: {
   try {
     const document = await dbAdmin.query.documents.findFirst({
       columns: { id: true, orgId: true, source: true, filePath: true, content: true, year: true },
-      // Members may only sign published (member-visible) documents.
+      // Members may only sign published (member-visible) documents of an event they may read.
       where: and(
         eq(documents.id, input.documentId),
         eq(documents.orgId, input.orgId),
         isNotNull(documents.publishedAt),
         eq(documents.isActive, true),
+        input.admin ? undefined : documentReadableByMember(input.orgId, input.profileId),
       ),
     });
     if (!document) return { ok: false, code: "not_found", error: "Document not found" };
@@ -148,18 +152,21 @@ export async function getMemberDocumentDownloadUrl(input: {
   orgId: string;
   profileId: string;
   documentId: string;
+  /** Verified org admin: exempt from the event-participation gate, like the member document page. */
+  admin?: boolean;
 }): Promise<
   { ok: true; value: { url: string; signed: boolean } } | { ok: false; code: MemberSigningErrorCode; error: string }
 > {
   try {
     const document = await dbAdmin.query.documents.findFirst({
       columns: { id: true, filePath: true },
-      // Members may only download published (member-visible) documents.
+      // Members may only download published (member-visible) documents of an event they may read.
       where: and(
         eq(documents.id, input.documentId),
         eq(documents.orgId, input.orgId),
         isNotNull(documents.publishedAt),
         eq(documents.isActive, true),
+        input.admin ? undefined : documentReadableByMember(input.orgId, input.profileId),
       ),
     });
     if (!document) return { ok: false, code: "not_found", error: "Document not found" };

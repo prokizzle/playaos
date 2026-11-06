@@ -6,6 +6,7 @@ import { and, eq, isNotNull } from "drizzle-orm";
 
 import { renderDocumentContract } from "./admin";
 import { buildContractSignedPdf } from "./contract-pdf";
+import { documentReadableByMember } from "./member-event-access";
 import type { MemberSigningErrorCode, SignMemberDocumentSignature } from "./member-signing";
 import { randomUUID } from "node:crypto";
 
@@ -17,6 +18,8 @@ export async function signContractDocument(input: {
   ipAddress?: string | null;
   userAgent?: string | null;
   signature?: SignMemberDocumentSignature;
+  /** Verified org admin: exempt from the event-participation gate, like the member document page. */
+  admin?: boolean;
 }): Promise<
   | { ok: true; value: { id: string; signedAt: string; signedPdfPath: string } }
   | { ok: false; code: MemberSigningErrorCode; error: string }
@@ -43,6 +46,7 @@ export async function signContractDocument(input: {
             eq(documents.orgId, input.orgId),
             isNotNull(documents.publishedAt),
             eq(documents.isActive, true),
+            input.admin ? undefined : documentReadableByMember(input.orgId, input.profileId),
           ),
         )
         .for("share");

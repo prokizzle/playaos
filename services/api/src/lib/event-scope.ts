@@ -132,6 +132,19 @@ export async function resolveRequestEventScope(
   }
 }
 
+/**
+ * The year whose unscoped (`event_id IS NULL`) rows an event read also returns (ADR-132): the
+ * requested year, else the event's start year, else none. Legacy and shared rows that no backfill
+ * attributed to an event stay visible, so a year with one event keeps its annual result.
+ */
+export function sharedRowsYear(
+  event: Extract<RequestEventScope, { kind: "event" }>["event"],
+  requestedYear: number | undefined,
+): number | undefined {
+  if (requestedYear !== undefined) return requestedYear;
+  return event.startDate ? Number(event.startDate.slice(0, 4)) : undefined;
+}
+
 function scopeRequiredError() {
   return new ValidationError("Specify eventId or year", {
     eventId: "Required when year is absent",

@@ -3,13 +3,14 @@ import { dbAdmin } from "@playa-os/db/client";
 import { documentSignatures, documents, organizations, profiles } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { createSignedUploadUrl, deleteFile, getSignedDownloadUrl } from "@playa-os/portal-infra/storage/client";
-import { and, desc, eq, isNotNull, lt } from "drizzle-orm";
+import { and, countDistinct, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { interpolateWaiverContent, interpolateWaiverString } from "../waivers/interpolate";
 import { parseWaiverContent, type WaiverContent } from "../waivers/types";
 import { getWaiverVars } from "../waivers/vars";
 import { renderContractHtml } from "./contract-template";
+import { documentReadableByMember } from "./member-event-access";
 import { randomUUID } from "node:crypto";
 
 export class DocumentOperationError extends Error {
@@ -159,17 +160,45 @@ export async function renderDocumentContract(orgId: string, id: string) {
   };
 }
 
-export async function sourceDocumentDownloadUrl(input: {
-  orgId: string;
-  filePath: string;
-  admin: boolean;
-  download?: boolean;
-}) {
+/**
+ * Member signatures per document for one event (ADR-132): signatures attributed to that event plus
+ * legacy unattributed ones, as the member page reads them. A signature for another event of a
+ * shared document is not counted. Each member counts once.
+ */
+export async function countEventDocumentSignatures(orgId: string, eventId: string, documentIds: string[]) {
+  if (documentIds.length === 0) return [];
+  return dbAdmin
+    .select({ documentId: documentSignatures.documentId, count: countDistinct(documentSignatures.userId) })
+    .from(documentSignatures)
+    .where(
+      and(
+        eq(documentSignatures.orgId, orgId),
+        isNotNull(documentSignatures.userId),
+        inArray(documentSignatures.documentId, documentIds),
+        or(eq(documentSignatures.eventId, eventId), isNull(documentSignatures.eventId)),
+      ),
+    )
+    .groupBy(documentSignatures.documentId);
+}
+
+/** A member (`admin: false`) reads only an active published file of an event they may read. */
+export async function sourceDocumentDownloadUrl(
+  input: { orgId: string; filePath: string; download?: boolean } & (
+    | { admin: true }
+    | { admin: false; profileId: string }
+  ),
+) {
   const row = await dbAdmin.query.documents.findFirst({
     where: and(
       eq(documents.orgId, input.orgId),
       eq(documents.filePath, input.filePath),
-      input.admin ? undefined : and(isNotNull(documents.publishedAt), eq(documents.isActive, true)),
+      input.admin
+        ? undefined
+        : and(
+            isNotNull(documents.publishedAt),
+            eq(documents.isActive, true),
+            documentReadableByMember(input.orgId, input.profileId),
+          ),
     ),
   });
   if (!row) throw new DocumentOperationError("not_found", "Document not found");
@@ -236,11 +265,60 @@ export async function deleteDocumentWithStorage(orgId: string, id: string) {
   return true;
 }
 
-export async function memberDocumentPage(orgId: string, profileId: string, year: number) {
-  const [profile, current, past] = await Promise.all([
+/**
+ * Event attribution a member page may show: none (unscoped, `event_id IS NULL`) plus `allowed`.
+ * `undefined` leaves attribution unrestricted (an admin's annual read).
+ */
+function documentEventVisibility(allowed: string[] | undefined) {
+  if (allowed === undefined) return undefined;
+  return allowed.length > 0
+    ? or(isNull(documents.eventId), inArray(documents.eventId, allowed))
+    : isNull(documents.eventId);
+}
+
+type SignatureMatch = { signatureId: string | null; signedAt: string | null; signatureEventId: string | null };
+
+/**
+ * One signature per document. Separate events may each hold a signature for a shared document, so
+ * the selected event's own signature wins, then a legacy unscoped one (ADR-132). Signatures of equal
+ * rank (an annual read over several events' signatures) keep the first row, and the caller orders
+ * rows newest signature first, so the pick does not depend on join order.
+ */
+function pickSignatures<T extends SignatureMatch & { document: { id: string } }>(rows: T[], eventId?: string) {
+  const rank = (row: T) => (!row.signatureId ? 0 : row.signatureEventId === (eventId ?? null) ? 2 : 1);
+  const byDocument = new Map<string, T>();
+  for (const row of rows) {
+    const existing = byDocument.get(row.document.id);
+    if (!existing || rank(row) > rank(existing)) byDocument.set(row.document.id, row);
+  }
+  return [...byDocument.values()];
+}
+
+/**
+ * Member documents for a camp year or, with `eventId`, for one canonical event (ADR-132). The event
+ * path lists that event's documents plus the year's unscoped (`event_id IS NULL`) ones: legacy and
+ * shared documents no backfill attributed to an event. Another event's documents never match, so
+ * two same-year events never mix, and earlier years' resources are limited the same way. The caller
+ * checks the member may read the event. `readableEventIds` (a non-admin member's visible events)
+ * keeps an annual read from showing documents of events the member does not take part in.
+ */
+export async function memberDocumentPage(
+  orgId: string,
+  profileId: string,
+  year: number,
+  eventId?: string,
+  options: { readableEventIds?: string[] } = {},
+) {
+  const visibility = documentEventVisibility(eventId === undefined ? options.readableEventIds : [eventId]);
+  const [profile, currentRows, past] = await Promise.all([
     dbAdmin.query.profiles.findFirst({ where: and(eq(profiles.orgId, orgId), eq(profiles.id, profileId)) }),
     dbAdmin
-      .select({ document: documents, signatureId: documentSignatures.id, signedAt: documentSignatures.signedAt })
+      .select({
+        document: documents,
+        signatureId: documentSignatures.id,
+        signedAt: documentSignatures.signedAt,
+        signatureEventId: documentSignatures.eventId,
+      })
       .from(documents)
       .leftJoin(
         documentSignatures,
@@ -248,17 +326,23 @@ export async function memberDocumentPage(orgId: string, profileId: string, year:
           eq(documentSignatures.documentId, documents.id),
           eq(documentSignatures.orgId, orgId),
           eq(documentSignatures.userId, profileId),
+          eventId === undefined
+            ? undefined
+            : or(eq(documentSignatures.eventId, eventId), isNull(documentSignatures.eventId)),
         ),
       )
       .where(
         and(
           eq(documents.orgId, orgId),
-          eq(documents.year, year),
+          eventId === undefined
+            ? and(eq(documents.year, year), visibility)
+            : or(eq(documents.eventId, eventId), and(isNull(documents.eventId), eq(documents.year, year))),
           eq(documents.isActive, true),
           isNotNull(documents.publishedAt),
         ),
       )
-      .orderBy(desc(documents.documentType)),
+      // Newest signature first: `pickSignatures` keeps the first of equally ranked signatures.
+      .orderBy(desc(documents.documentType), sql`${documentSignatures.signedAt} desc nulls last`),
     dbAdmin.query.documents.findMany({
       where: and(
         eq(documents.orgId, orgId),
@@ -266,10 +350,12 @@ export async function memberDocumentPage(orgId: string, profileId: string, year:
         eq(documents.documentType, "resource"),
         eq(documents.isActive, true),
         isNotNull(documents.publishedAt),
+        visibility,
       ),
       orderBy: [desc(documents.year)],
     }),
   ]);
+  const current = pickSignatures(currentRows, eventId);
   if (!profile) throw new DocumentOperationError("not_found", "Member not found");
   const pastYearGroups: {
     year: number;

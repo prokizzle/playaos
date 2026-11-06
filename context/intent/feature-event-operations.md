@@ -54,6 +54,8 @@ Organizers can also see, for one selected event, who still needs a ticket, each 
 
 Event organizers can read a single finance rollup for one selected event, combining its dues, budget, vendor liabilities and confirmed participation. Same-year events remain financially separate, and the annual finance summary remains available for legacy year-based callers during cutover.
 
+Camp documents, meetings, important dates, vendors, email audiences, broadcast history and the interview calendar feed can each be read for one selected event through the public API. An event's view also includes its year's shared records that belong to no event, such as legacy documents, system dates and camp-wide broadcasts, so a year with one event, or none, keeps its annual behaviour; a year shared by several events asks for the event, and one event's own records never appear under another. Vendors stay camp-owned and appear for an event when they have a quote or payment for it, or when the year's vendor has no event-specific work yet. Provider email segments stay camp-wide. A member reads an event's document page only when taking part in it; a default request from a member not yet taking part keeps the year's documents. Only an event's participants can respond to its meetings.
+
 ## Related
 
 - [Project intent](project-intent.md)

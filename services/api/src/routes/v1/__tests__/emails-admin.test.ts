@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
   preview: vi.fn(),
   contactSync: vi.fn(),
   release: vi.fn(),
+  resolveEventScope: vi.fn(),
+  activeYear: vi.fn(),
 }));
 vi.mock("@playa-os/db", async () => ({
   ...(await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db")),
@@ -28,7 +30,18 @@ vi.mock("@playa-os/db", async () => ({
 vi.mock("@playa-os/auth", async () => ({
   verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
 }));
-vi.mock("@playa-os/portal-data/email/admin-recipients", () => ({
+vi.mock("@playa-os/portal-data/org/event-scope", () => ({
+  resolveEventScope: mocks.resolveEventScope,
+  MIN_EVENT_SCOPE_YEAR: 2000,
+  MAX_EVENT_SCOPE_YEAR: 2100,
+}));
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: mocks.activeYear }));
+vi.mock("@playa-os/portal-data/email/admin-recipients", async () => ({
+  filterNeedsAudienceScope: (
+    await vi.importActual<typeof import("@playa-os/portal-data/email/admin-recipients")>(
+      "@playa-os/portal-data/email/admin-recipients",
+    )
+  ).filterNeedsAudienceScope,
   getEmailRecipients: mocks.recipients,
   getEmailComposerOptions: mocks.composer,
 }));
@@ -64,6 +77,8 @@ beforeEach(() => {
   mocks.rate.mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null });
   mocks.key.mockResolvedValue({ orgId: ORG, keyId: "k", scopes: ["emails:read", "emails:write"], plan: "free" });
   mocks.super.mockResolvedValue(false);
+  mocks.activeYear.mockResolvedValue({ year: 2026 });
+  mocks.resolveEventScope.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
 });
 describe("admin communications API", () => {
   it("requires a live member admin for recipient data", async () => {
@@ -91,7 +106,7 @@ describe("admin communications API", () => {
       body: JSON.stringify(filter),
     });
     expect(r.status).toBe(200);
-    expect(mocks.recipients).toHaveBeenCalledWith(ORG, filter);
+    expect(mocks.recipients).toHaveBeenCalledWith(ORG, filter, undefined, { year: 2026 });
   });
   it("binds broadcast sender to authenticated actor and refuses conflicting audiences", async () => {
     mocks.broadcast.mockResolvedValue({ success: true, sent: 1, failed: 0, total: 1 });
@@ -101,7 +116,12 @@ describe("admin communications API", () => {
       body: JSON.stringify({ subject: "Hi", body: "Content" }),
     });
     expect(r.status).toBe(200);
-    expect(mocks.broadcast).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, { subject: "Hi", body: "Content" });
+    expect(mocks.broadcast).toHaveBeenCalledWith(
+      ORG,
+      SELF_PROFILE_ID,
+      { subject: "Hi", body: "Content" },
+      { year: 2026 },
+    );
     const bad = await emailsAdminRouter.request("/email/broadcasts", {
       method: "POST",
       headers,
@@ -169,5 +189,179 @@ describe("admin communications API", () => {
     expect(r.status).toBe(403);
     expect(mocks.super).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID);
     expect(mocks.setup).not.toHaveBeenCalled();
+  });
+});
+
+describe("admin communications with an event scope (ADR-132)", () => {
+  const EVENT = "66666666-6666-4666-8666-666666666666";
+  const event = { id: EVENT, name: "Regional", slug: "regional", startDate: "2027-03-01", endDate: null };
+  const post = (path: string, payload: unknown) =>
+    emailsAdminRouter.request(path, { method: "POST", headers, body: JSON.stringify(payload) });
+
+  it("targets an explicit event's participants with the event's year", async () => {
+    mocks.resolveEventScope.mockResolvedValueOnce({ status: "event", event });
+    mocks.recipients.mockResolvedValue([]);
+    const r = await post("/email/recipients", { paymentStatus: ["unpaid"], eventId: EVENT });
+    expect(r.status).toBe(200);
+    expect(mocks.resolveEventScope).toHaveBeenCalledWith({ orgId: ORG, year: undefined, eventId: EVENT });
+    expect(mocks.recipients).toHaveBeenCalledWith(ORG, { paymentStatus: ["unpaid"] }, undefined, {
+      year: 2027,
+      eventId: EVENT,
+    });
+  });
+
+  it("keeps an unambiguous year-only audience on the annual path", async () => {
+    mocks.recipients.mockResolvedValue([]);
+    await post("/email/recipients", { isAttending: true, year: 2025 });
+    expect(mocks.recipients).toHaveBeenCalledWith(ORG, { isAttending: true }, undefined, { year: 2025 });
+  });
+
+  it("does not resolve a scope for a plain member-id audience", async () => {
+    mocks.recipients.mockResolvedValue([]);
+    await post("/email/recipients", { memberIds: [ID] });
+    expect(mocks.resolveEventScope).not.toHaveBeenCalled();
+    expect(mocks.recipients).toHaveBeenCalledWith(ORG, { memberIds: [ID] }, undefined, undefined);
+  });
+
+  it("bounds an explicit event's role-only audience to the event, but keeps a year-only one camp-wide", async () => {
+    mocks.resolveEventScope.mockResolvedValueOnce({ status: "event", event });
+    mocks.recipients.mockResolvedValue([]);
+    await post("/email/recipients", { roles: ["admin"], eventId: EVENT });
+    expect(mocks.recipients).toHaveBeenCalledWith(ORG, { roles: ["admin"] }, undefined, { year: 2027, eventId: EVENT });
+    mocks.resolveEventScope.mockClear();
+    // Matches a send: a year-only filter that depends on no year never selects an event.
+    await post("/email/recipients", { roles: ["admin"], year: 2027 });
+    expect(mocks.resolveEventScope).not.toHaveBeenCalled();
+    expect(mocks.recipients).toHaveBeenLastCalledWith(ORG, { roles: ["admin"] }, undefined, undefined);
+  });
+
+  it("returns 409 EVENT_REQUIRED for an ambiguous year on recipients, composer and broadcasts", async () => {
+    mocks.resolveEventScope.mockResolvedValue({ status: "event_required", year: 2027, candidates: [event] });
+    const recipients = await post("/email/recipients", { isBuildWeek: true, year: 2027 });
+    expect(recipients.status).toBe(409);
+    expect(((await recipients.json()) as { code: string }).code).toBe("EVENT_REQUIRED");
+    expect((await emailsAdminRouter.request("/email/composer-options?year=2027", { headers })).status).toBe(409);
+    expect(
+      (await post("/email/broadcasts", { subject: "Hi", body: "Content", filter: { isAttending: true }, year: 2027 }))
+        .status,
+    ).toBe(409);
+    expect((await emailsAdminRouter.request("/email/history?year=2027", { headers })).status).toBe(409);
+    expect(mocks.recipients).not.toHaveBeenCalled();
+    expect(mocks.composer).not.toHaveBeenCalled();
+    expect(mocks.broadcast).not.toHaveBeenCalled();
+    expect(mocks.history).not.toHaveBeenCalled();
+  });
+
+  it("sends a year-independent broadcast in an ambiguous active year, labelled with that year", async () => {
+    mocks.resolveEventScope.mockResolvedValue({ status: "event_required", year: 2026, candidates: [event] });
+    mocks.broadcast.mockResolvedValue({ success: true, sent: 1, failed: 0, total: 1 });
+    const r = await post("/email/broadcasts", { subject: "Hi", body: "Content", filter: { tagIds: [ID] } });
+    expect(r.status).toBe(200);
+    expect(mocks.resolveEventScope).not.toHaveBeenCalled();
+    expect(mocks.broadcast).toHaveBeenCalledWith(
+      ORG,
+      SELF_PROFILE_ID,
+      { subject: "Hi", body: "Content", filter: { tagIds: [ID] } },
+      { year: 2026 },
+    );
+  });
+
+  it("still resolves an explicit event for a year-independent broadcast filter", async () => {
+    mocks.resolveEventScope.mockResolvedValueOnce({ status: "event", event });
+    mocks.broadcast.mockResolvedValue({ success: true, sent: 1, failed: 0, total: 1 });
+    await post("/email/broadcasts", { subject: "Hi", body: "Content", filter: { roles: ["member"] }, eventId: EVENT });
+    expect(mocks.broadcast).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, expect.anything(), {
+      year: 2027,
+      eventId: EVENT,
+    });
+  });
+
+  it("loads the composer with unknown counts when the unscoped active year holds several events", async () => {
+    mocks.resolveEventScope.mockResolvedValue({ status: "event_required", year: 2026, candidates: [event] });
+    mocks.composer.mockResolvedValue({ tags: [], members: [], segmentCounts: {} });
+    const r = await emailsAdminRouter.request("/email/composer-options?q=ad", { headers });
+    expect(r.status).toBe(200);
+    expect(mocks.composer).toHaveBeenCalledWith(ORG, "ad", null);
+  });
+
+  it("lists an explicit event's broadcast history", async () => {
+    mocks.resolveEventScope.mockResolvedValueOnce({ status: "event", event });
+    mocks.history.mockResolvedValue({ broadcasts: [] });
+    const r = await emailsAdminRouter.request(`/email/history?eventId=${EVENT}`, { headers });
+    expect(r.status).toBe(200);
+    expect(mocks.history).toHaveBeenCalledWith(ORG, { year: 2027, eventId: EVENT });
+  });
+
+  it("lists the configured camp year's history when no scope is sent, never the clock year", async () => {
+    mocks.history.mockResolvedValue({ broadcasts: [] });
+    await emailsAdminRouter.request("/email/history", { headers });
+    expect(mocks.resolveEventScope).toHaveBeenCalledWith({ orgId: ORG, year: 2026, eventId: undefined });
+    expect(mocks.history).toHaveBeenCalledWith(ORG, { year: 2026 });
+  });
+
+  it("answers an unscoped history read with 400 when no camp year is configured", async () => {
+    mocks.activeYear.mockResolvedValue(null);
+    const r = await emailsAdminRouter.request("/email/history", { headers });
+    expect(r.status).toBe(400);
+    expect(mocks.history).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 for an event outside the organization", async () => {
+    mocks.resolveEventScope.mockResolvedValue({ status: "event_not_found", eventId: EVENT });
+    expect((await post("/email/recipients", { isAttending: true, eventId: EVENT })).status).toBe(404);
+    expect((await emailsAdminRouter.request(`/email/composer-options?eventId=${EVENT}`, { headers })).status).toBe(404);
+    expect((await post("/email/broadcasts", { subject: "Hi", body: "Content", eventId: EVENT })).status).toBe(404);
+    expect(mocks.broadcast).not.toHaveBeenCalled();
+  });
+
+  it("scopes composer counts to an explicit event", async () => {
+    mocks.resolveEventScope.mockResolvedValueOnce({ status: "event", event });
+    mocks.composer.mockResolvedValue({ tags: [], members: [], segmentCounts: {} });
+    const r = await emailsAdminRouter.request(`/email/composer-options?eventId=${EVENT}`, { headers });
+    expect(r.status).toBe(200);
+    expect(mocks.composer).toHaveBeenCalledWith(ORG, undefined, { year: 2027, eventId: EVENT });
+  });
+
+  it("leaves composer counts unknown when no scope is sent and no camp year is configured", async () => {
+    mocks.activeYear.mockResolvedValue(null);
+    mocks.composer.mockResolvedValue({ tags: [], members: [], segmentCounts: {} });
+    await emailsAdminRouter.request("/email/composer-options", { headers });
+    expect(mocks.resolveEventScope).not.toHaveBeenCalled();
+    expect(mocks.composer).toHaveBeenCalledWith(ORG, undefined, null);
+  });
+
+  it("sends a broadcast to an explicit event's audience", async () => {
+    mocks.resolveEventScope.mockResolvedValueOnce({ status: "event", event });
+    mocks.broadcast.mockResolvedValue({ success: true, sent: 1, failed: 0, total: 1 });
+    const r = await post("/email/broadcasts", { subject: "Hi", body: "Content", eventId: EVENT });
+    expect(r.status).toBe(200);
+    expect(mocks.broadcast).toHaveBeenCalledWith(
+      ORG,
+      SELF_PROFILE_ID,
+      { subject: "Hi", body: "Content" },
+      { year: 2027, eventId: EVENT },
+    );
+  });
+
+  it("refuses an event on a camp-wide provider segment", async () => {
+    const r = await post("/email/broadcasts", { subject: "Hi", body: "Content", segmentKey: "admins", eventId: EVENT });
+    expect(r.status).toBe(400);
+    // The root-level refine's message reaches the client instead of a bare "Invalid request parameters".
+    expect(((await r.json()) as { error: string; code: string }).error).toBe(
+      "Provider segments are camp-wide; use a filter to target an event",
+    );
+    expect(mocks.broadcast).not.toHaveBeenCalled();
+  });
+
+  it("labels a segment broadcast with the active year without resolving an event", async () => {
+    mocks.broadcast.mockResolvedValue({ success: true, sent: 1, failed: 0, total: 1 });
+    await post("/email/broadcasts", { subject: "Hi", body: "Content", segmentKey: "admins" });
+    expect(mocks.resolveEventScope).not.toHaveBeenCalled();
+    expect(mocks.broadcast).toHaveBeenCalledWith(
+      ORG,
+      SELF_PROFILE_ID,
+      { subject: "Hi", body: "Content", segmentKey: "admins" },
+      { year: 2026 },
+    );
   });
 });

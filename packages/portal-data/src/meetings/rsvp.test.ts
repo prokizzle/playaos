@@ -3,16 +3,17 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { describe, expect, it, vi } from "vitest";
 
-import { cancelMeetingRsvp, setMeetingRsvp } from "./rsvp";
+import { cancelMeetingRsvp, MeetingRsvpNotParticipantError, setMeetingRsvp } from "./rsvp";
 
 const context = { orgId: "org-1", profileId: "member-1", meetingId: "meeting-1" };
 
-function setup(found = true) {
+function setup(found = true, eventId: string | null = null, participant = true) {
   const query = {
     from: vi.fn().mockReturnThis(),
     innerJoin: vi.fn().mockReturnThis(),
     where: vi.fn().mockReturnThis(),
-    for: vi.fn().mockResolvedValue(found ? [{ id: "option-1" }] : []),
+    for: vi.fn().mockResolvedValue(found ? [{ id: "option-1", eventId }] : []),
+    limit: vi.fn().mockResolvedValue(participant ? [{ id: "participation-1" }] : []),
   };
   const write = {
     values: vi.fn().mockReturnThis(),
@@ -53,6 +54,38 @@ describe("meeting RSVP ownership", () => {
     const { db, write } = setup();
     write.returning.mockResolvedValue([]);
     await expect(setMeetingRsvp({ ...context, db, dateOptionId: "option-1" })).resolves.toBe(false);
+  });
+
+  it("refuses an event meeting the member does not take part in, before writing", async () => {
+    const { db, query, tx } = setup(true, "event-1", false);
+    await expect(setMeetingRsvp({ ...context, db, dateOptionId: "option-1" })).rejects.toBeInstanceOf(
+      MeetingRsvpNotParticipantError,
+    );
+    const participation = new PgDialect().sqlToQuery(query.where.mock.calls[1][0]);
+    expect(participation.params).toEqual([
+      "org-1",
+      "event-1",
+      "member-1",
+      "pending",
+      "confirmed",
+      "waitlisted",
+      "legacy_unknown",
+    ]);
+    const eventJoin = new PgDialect().sqlToQuery(query.innerJoin.mock.calls[1][1]);
+    expect(eventJoin.params).toEqual(["org-1", "published"]);
+    expect(tx.insert).not.toHaveBeenCalled();
+  });
+
+  it("records an event meeting RSVP for a participant of that event", async () => {
+    const { db, write } = setup(true, "event-1", true);
+    await expect(setMeetingRsvp({ ...context, db, dateOptionId: "option-1" })).resolves.toBe(true);
+    expect(write.values).toHaveBeenCalled();
+  });
+
+  it("skips the participation check for an annual meeting", async () => {
+    const { db, query } = setup(true, null, false);
+    await expect(setMeetingRsvp({ ...context, db, dateOptionId: "option-1" })).resolves.toBe(true);
+    expect(query.limit).not.toHaveBeenCalled();
   });
 
   it("cancels only this member's response in this org and meeting", async () => {

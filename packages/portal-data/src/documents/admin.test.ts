@@ -41,10 +41,21 @@ const dialect = new PgDialect();
 describe("document tenant and ownership boundaries", () => {
   it("only signs member source URLs for active published files in their camp", async () => {
     mocks.document.mockResolvedValue({ id: "doc" });
-    await sourceDocumentDownloadUrl({ orgId: "org", filePath: "path", admin: false, download: true });
+    await sourceDocumentDownloadUrl({
+      orgId: "org",
+      filePath: "path",
+      admin: false,
+      profileId: "member",
+      download: true,
+    });
     const where = dialect.sqlToQuery(mocks.document.mock.calls[0][0].where);
     expect(where.params).toEqual(expect.arrayContaining(["org", "path", true]));
     expect(where.sql).toContain('"published_at" is not null');
+    expect(where.sql).toContain('"documents"."event_id" is null');
+    expect(where.sql).toContain('"event_participations"');
+    expect(where.sql).toContain("member_ev.status = 'published'");
+    expect(where.params).toEqual(expect.arrayContaining(["member", "pending", "confirmed"]));
+    expect(where.params).not.toContain("cancelled");
     expect(mocks.signed).toHaveBeenCalledWith("documents", "path", 3600, { download: true });
   });
   it("scopes signature lookup to the member and camp before signing any path", async () => {

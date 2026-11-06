@@ -1,5 +1,6 @@
 import { dbAdmin } from "@playa-os/db/client";
-import { applications, memberCampYears, organizations, profiles } from "@playa-os/db/schema";
+import { applications, eventParticipations, memberCampYears, organizations, profiles } from "@playa-os/db/schema";
+import { MEMBER_VISIBLE_PARTICIPATION_STATUSES } from "@playa-os/db/schema/event-participation";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { orgOrigin } from "@playa-os/shared";
 import { and, eq, inArray } from "drizzle-orm";
@@ -11,6 +12,8 @@ import type { CreateMeetingDateOption, MeetingTargetGroup } from "./write";
 export interface MeetingInvitationInput {
   id: string;
   year: number;
+  /** The meeting's canonical event. When set, the audience is that event's participants (ADR-132). */
+  eventId?: string | null;
   title: string;
   description: string | null;
   isMandatory: boolean;
@@ -25,18 +28,40 @@ export async function sendMeetingInvitations(orgId: string, meeting: MeetingInvi
     if (!org) throw new Error("Camp not found");
     const origin = org.customDomain && org.customDomainVerifiedAt ? `https://${org.customDomain}` : orgOrigin(org.slug);
     const filters = [eq(profiles.orgId, orgId)];
-    if (meeting.targetGroup === "admins") {
-      filters.push(inArray(profiles.role, ["admin", "super_admin"]));
-    } else {
+    const eventId = meeting.eventId ?? undefined;
+    // An event meeting invites only that event's participants, whatever the target group: only they
+    // can RSVP to it (ADR-132). Admins outside the event are not invited.
+    if (eventId) {
       filters.push(
         inArray(
           profiles.id,
           dbAdmin
-            .select({ id: memberCampYears.userId })
-            .from(memberCampYears)
-            .where(and(eq(memberCampYears.orgId, orgId), eq(memberCampYears.year, meeting.year))),
+            .select({ id: eventParticipations.profileId })
+            .from(eventParticipations)
+            .where(
+              and(
+                eq(eventParticipations.orgId, orgId),
+                eq(eventParticipations.eventId, eventId),
+                inArray(eventParticipations.status, [...MEMBER_VISIBLE_PARTICIPATION_STATUSES]),
+              ),
+            ),
         ),
       );
+    }
+    if (meeting.targetGroup === "admins") {
+      filters.push(inArray(profiles.role, ["admin", "super_admin"]));
+    } else {
+      if (!eventId) {
+        filters.push(
+          inArray(
+            profiles.id,
+            dbAdmin
+              .select({ id: memberCampYears.userId })
+              .from(memberCampYears)
+              .where(and(eq(memberCampYears.orgId, orgId), eq(memberCampYears.year, meeting.year))),
+          ),
+        );
+      }
       if (meeting.targetGroup === "virgin_burners") {
         filters.push(
           inArray(
@@ -47,7 +72,7 @@ export async function sendMeetingInvitations(orgId: string, meeting: MeetingInvi
               .where(
                 and(
                   eq(applications.orgId, orgId),
-                  eq(applications.year, meeting.year),
+                  eventId ? eq(applications.eventId, eventId) : eq(applications.year, meeting.year),
                   eq(applications.status, "approved"),
                   eq(applications.burningManBefore, false),
                 ),

@@ -117,7 +117,7 @@ function assertValidEventYear(year: number): void {
 }
 
 /** An event belongs to a year by its legacy camp-year provenance or by its start date. */
-function eventInYear(year: number) {
+export function eventInYear(year: number) {
   return or(
     and(gte(events.startDate, `${year}-01-01`), lte(events.startDate, `${year}-12-31`)),
     sql`EXISTS (SELECT 1 FROM ${legacyCampYearDetails} WHERE ${legacyCampYearDetails.orgId} = ${events.orgId} AND ${legacyCampYearDetails.eventId} = ${events.id} AND ${legacyCampYearDetails.sourceYear} = ${year})`,

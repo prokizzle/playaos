@@ -1,4 +1,5 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
+import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { SettingsError } from "@playa-os/portal-data/settings/admin";
 import {
   dateOperationSchema,
@@ -7,6 +8,13 @@ import {
 } from "@playa-os/portal-data/settings/important-dates-admin";
 
 import { ConflictError, NotFoundError } from "../../lib/errors";
+import {
+  eventRequired409,
+  eventScopeQuery,
+  rejectInvalidScopeParams,
+  resolveRequestEventScope,
+  resolveYearedEventScope,
+} from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
@@ -25,20 +33,33 @@ const row = z.object({
   notifyDaysBefore: z.array(z.number()).nullable(),
   isSystem: z.boolean().nullable(),
   slug: z.string().nullable(),
+  eventId: z.string().uuid().nullable().optional(),
 });
 const get = createRoute({
   method: "get",
   path: "/admin/important-dates",
   tags: ["Important dates"],
-  summary: "Read active-year dates including system and reminder metadata",
+  summary: "Read camp dates for an event or year, including system and reminder metadata",
+  description:
+    "Scope with `eventId` or `year` (ADR-132): an event lists its own dates plus the year's unscoped (annual and system) dates, never another event's; a year with no event lists that year's dates. With neither, the active camp year (409 when none). An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
   security: [{ apiKey: [], memberToken: [] }],
-  responses: { 200: { description: "Dates", content: { "application/json": { schema: z.array(row) } } }, ...errors },
+  request: { query: z.object(eventScopeQuery) },
+  responses: {
+    200: { description: "Dates", content: { "application/json": { schema: z.array(row) } } },
+    ...errors,
+    409: {
+      description: "No active camp year, or the year matches more than one event",
+      content: { "application/json": { schema: error.or(eventRequired409.content["application/json"].schema) } },
+    },
+  },
 });
 const post = createRoute({
   method: "post",
   path: "/admin/important-dates",
   tags: ["Important dates"],
   summary: "Create, edit, or delete a custom camp date",
+  description:
+    "A create may send `eventId` to attach the date to that event (ADR-132); an event outside the organization is 404. Without it the date is an annual camp date.",
   security: [{ apiKey: [], memberToken: [] }],
   request: { body: { required: true, content: { "application/json": { schema: dateOperationSchema } } } },
   responses: {
@@ -55,21 +76,44 @@ function reject(error: unknown): never {
 }
 export const importantDatesAdminRouter = new OpenAPIHono();
 importantDatesAdminRouter.use("*", ...withApiKeyAndMember());
-importantDatesAdminRouter.openapi(get, async (c) => {
-  const { orgId } = requireApiScope(c, "org:read");
-  requireAdminMember(c);
-  try {
-    return c.json(await listAdminImportantDates(orgId), 200);
-  } catch (error) {
-    return reject(error);
-  }
-});
-importantDatesAdminRouter.openapi(post, async (c) => {
-  const { orgId } = requireApiScope(c, "members:write");
-  requireAdminMember(c);
-  try {
-    return c.json(await updateAdminImportantDates(orgId, c.req.valid("json")), 200);
-  } catch (error) {
-    return reject(error);
-  }
-});
+importantDatesAdminRouter.openapi(
+  get,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "org:read");
+    requireAdminMember(c);
+    const { year, eventId } = c.req.valid("query");
+    let scopeYear = year;
+    if (scopeYear === undefined && !eventId) {
+      // Unscoped reads use the active camp year (409 when none), then resolve it like any year.
+      const active = await getActiveYear(orgId);
+      if (!active) throw new ConflictError("No active camp year");
+      scopeYear = active.year;
+    }
+    const resolved = await resolveYearedEventScope(orgId, { year: scopeYear, eventId });
+    const scope =
+      resolved.kind === "event" ? { year: resolved.year, eventId: resolved.event.id } : { year: resolved.year };
+    try {
+      return c.json(await listAdminImportantDates(orgId, scope), 200);
+    } catch (error) {
+      return reject(error);
+    }
+  },
+  rejectInvalidScopeParams,
+);
+importantDatesAdminRouter.openapi(
+  post,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:write");
+    requireAdminMember(c);
+    const operation = c.req.valid("json");
+    // A date may only join an event the organization owns (404 otherwise).
+    if (operation.action === "create" && operation.eventId)
+      await resolveRequestEventScope(orgId, { eventId: operation.eventId });
+    try {
+      return c.json(await updateAdminImportantDates(orgId, operation), 200);
+    } catch (error) {
+      return reject(error);
+    }
+  },
+  rejectInvalidScopeParams,
+);

@@ -74,7 +74,10 @@ export interface EventCandidate {
 
 /** A year-only request matched more than one org event; the caller must send an eventId (ADR-132). */
 export class EventRequiredError extends ApiError {
-  constructor(year: number, candidates: EventCandidate[]) {
+  constructor(
+    public readonly year: number,
+    public readonly candidates: EventCandidate[],
+  ) {
     super(`Year ${year} matches more than one event; specify eventId`, "EVENT_REQUIRED", 409, { year, candidates });
   }
 }

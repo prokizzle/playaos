@@ -22,7 +22,7 @@ vi.mock("drizzle-orm", async (importOriginal) => ({
   and: (...values: unknown[]) => ({ and: values }),
 }));
 
-import { applications, memberCampYears } from "@playa-os/db/schema";
+import { applications, eventParticipations, memberCampYears } from "@playa-os/db/schema";
 
 import { type MeetingInvitationInput, sendMeetingInvitations } from "./notifications";
 
@@ -50,7 +50,8 @@ beforeEach(() => {
     from: (table: unknown) => ({
       where: (predicate: unknown) => {
         mocks.wheres.push(predicate);
-        if (table === memberCampYears || table === applications) return { subquery: predicate };
+        if (table === memberCampYears || table === applications || table === eventParticipations)
+          return { subquery: predicate };
         return Promise.resolve([{ id: "member-a", email: "ada@example.com", firstName: "Ada", name: "Ada Lovelace" }]);
       },
     }),
@@ -88,6 +89,43 @@ describe("meeting invitations", () => {
         { eq: ["burning_man_before", false] },
       ],
     });
+  });
+  it("invites only admins who take part in the event for an event admin meeting (ADR-132)", async () => {
+    await sendMeetingInvitations("org-a", { ...meeting, eventId: "event-a", targetGroup: "admins" });
+    const participants = {
+      and: [
+        { eq: ["org_id", "org-a"] },
+        { eq: ["event_id", "event-a"] },
+        { in: ["status", ["pending", "confirmed", "waitlisted", "legacy_unknown"]] },
+      ],
+    };
+    expect(mocks.wheres).toContainEqual(participants);
+    expect(mocks.wheres.at(-1)).toEqual({
+      and: [
+        { eq: ["org_id", "org-a"] },
+        { in: ["id", { subquery: participants }] },
+        { in: ["role", ["admin", "super_admin"]] },
+      ],
+    });
+  });
+  it("invites the meeting event's participants, not the year's members, on the event path (ADR-132)", async () => {
+    await sendMeetingInvitations("org-a", { ...meeting, eventId: "event-a", targetGroup: "virgin_burners" });
+    expect(mocks.wheres).toContainEqual({
+      and: [
+        { eq: ["org_id", "org-a"] },
+        { eq: ["event_id", "event-a"] },
+        { in: ["status", ["pending", "confirmed", "waitlisted", "legacy_unknown"]] },
+      ],
+    });
+    expect(mocks.wheres).toContainEqual({
+      and: [
+        { eq: ["org_id", "org-a"] },
+        { eq: ["event_id", "event-a"] },
+        { eq: ["status", "approved"] },
+        { eq: ["burning_man_before", false] },
+      ],
+    });
+    expect(mocks.wheres).not.toContainEqual({ and: [{ eq: ["org_id", "org-a"] }, { eq: ["year", 2032] }] });
   });
   it("uses a verified custom domain", async () => {
     mocks.org.mockResolvedValue({
