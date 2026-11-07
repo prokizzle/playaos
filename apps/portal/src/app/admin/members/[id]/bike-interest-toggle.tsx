@@ -10,8 +10,9 @@ interface BikeInterestToggleProps {
   memberId: string;
   wantsBikeRental: boolean;
   bikeTypePreference: BikeType | null;
-  // Action is passed as a prop (not bound) so tests can inject a vi.fn() and the
-  // server-action signature stays stable.
+  // Action is passed as a prop so tests can inject a vi.fn(). The panel binds the rendered
+  // event-scope token first (`setBikeInterest.bind(null, token)`), so the save writes the
+  // scope the page rendered, never the one another tab selected since.
   action: (
     memberId: string,
     wantsBikeRental: boolean,
