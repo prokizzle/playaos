@@ -1,11 +1,14 @@
-import { dbAdmin } from "@playa-os/db/client";
-import { dailyHeadcount } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
-import { getEventPhaseBounds, shiftDays } from "@playa-os/portal-data/queries/event-phase";
-import { and, eq, gte, lte } from "drizzle-orm";
+import { shiftDays } from "@playa-os/portal-data/queries/event-phase";
+import { Card } from "@playaos/ui-kit";
 import { ChefHat, Moon, Sun, Sunrise } from "lucide-react";
 import type { Metadata } from "next";
+
+import { AdminScopeUnavailable } from "@/components/admin-scope-unavailable";
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
+import { getRequestEventScope } from "@/lib/request-event-scope";
+
+import { BUILD_WEEK_DAYS, type BurnWindow, loadMealReport, type MealDayRow, STRIKE_DAYS } from "./meal-rows";
 
 export const metadata: Metadata = {
   title: "Daily Meals Headcount | Reports",
@@ -23,15 +26,15 @@ interface PhaseConfig {
   color: string;
 }
 
-// Build/burn/strike windows anchored to the org's event ("burn") dates — from important_dates
-// (PLA-941), honoring multi-day end_date — with build the ~work-week before and strike the week
-// after. getEventPhaseBounds falls back to a Labor-Day-derived burn week when the org hasn't set
-// its event dates, so this is no longer hardcoded to a fixed Aug 25–Sep 1 window.
-function buildPhasesFromBurn(burn: { start: string; end: string }): Record<Phase, PhaseConfig> {
+// Build/burn/strike windows anchored to the "burn" dates, with build the ~work-week before and
+// strike the week after. On an event scope the burn is the event's own start/end dates (ADR-132);
+// on the annual path it is the org's important_dates event week (PLA-941), which falls back to a
+// Labor-Day-derived burn week when the org hasn't set its event dates.
+function buildPhasesFromBurn(burn: BurnWindow): Record<Phase, PhaseConfig> {
   return {
     build: {
       name: "Build Week",
-      start: shiftDays(burn.start, -5),
+      start: shiftDays(burn.start, -BUILD_WEEK_DAYS),
       end: shiftDays(burn.start, -1),
       meals: ["breakfast", "lunch", "dinner"],
       color: "bg-warning/10 border-warning/30",
@@ -46,7 +49,7 @@ function buildPhasesFromBurn(burn: { start: string; end: string }): Record<Phase
     strike: {
       name: "Strike",
       start: shiftDays(burn.end, 1),
-      end: shiftDays(burn.end, 7),
+      end: shiftDays(burn.end, STRIKE_DAYS),
       meals: ["breakfast", "lunch", "dinner"],
       color: "bg-info/10 border-info/30",
     },
@@ -81,60 +84,58 @@ const mealIcons: Record<MealType, React.ReactNode> = {
   dinner: <Moon className="h-4 w-4" />,
 };
 
+function MealsHeader({ subtitle }: { subtitle: string }) {
+  return (
+    <div>
+      <h1 className="flex items-center gap-2 font-bold text-3xl">
+        <ChefHat className="h-8 w-8" />
+        Daily Meals Headcount
+      </h1>
+      <p className="text-base-content/60">{subtitle}</p>
+    </div>
+  );
+}
+
 export default async function MealsReportPage() {
-  const { orgId } = await requireAdminContext();
+  const { orgId, profileId, role } = await requireAdminContext();
 
-  // Year-scope per §V.V1 + §V.V3: derive year from data (active camp year),
-  // not the server clock. Reject when no active year is configured so we
-  // can't silently query the wrong cohort.
-  const activeYear = await getActiveYear(orgId);
-  const year = activeYear?.year;
-
-  if (!year) {
+  // ADR-132: the selected event, the year's single event, or the annual path; never the clock.
+  // requireAdminContext() above admitted the caller, delegates included: that is the gate result.
+  const scope = await getRequestEventScope(delegatedScopeActor({ orgId, profileId, role }, true), "manage");
+  if (scope.kind !== "event" && scope.kind !== "annual") {
     return (
       <div className="space-y-6">
-        <div>
-          <h1 className="flex items-center gap-2 font-bold text-3xl">
-            <ChefHat className="h-8 w-8" />
-            Daily Meals Headcount
-          </h1>
-          <p className="text-base-content/60">No active camp year configured for this org.</p>
-        </div>
+        <MealsHeader subtitle="Attendance per meal by event phase" />
+        <AdminScopeUnavailable scope={scope} action="/admin/reports/meals" feature="the meals report" />
       </div>
     );
   }
+  const scopeLabel = scope.kind === "event" ? scope.event.name : String(scope.year);
 
-  const yearStart = `${year}-01-01`;
-  const yearEnd = `${year}-12-31`;
-
-  const [headcounts, burn] = await Promise.all([
-    dbAdmin
-      .select()
-      .from(dailyHeadcount)
-      .where(
-        and(
-          eq(dailyHeadcount.orgId, orgId),
-          gte(dailyHeadcount.dateValue, yearStart),
-          lte(dailyHeadcount.dateValue, yearEnd),
-        ),
-      )
-      .orderBy(dailyHeadcount.dateValue),
-    getEventPhaseBounds(orgId, year),
-  ]);
-  const PHASES = buildPhasesFromBurn(burn);
+  const report = await loadMealReport(orgId, scope);
+  if (report.status === "undated_event") {
+    return (
+      <div className="space-y-6">
+        <MealsHeader subtitle={`Attendance per meal by event phase · ${scopeLabel}`} />
+        <Card>
+          <p className="text-base-content/60">This event has no start date — set its dates to see meal headcounts.</p>
+        </Card>
+      </div>
+    );
+  }
+  const PHASES = buildPhasesFromBurn(report.burn);
 
   // Group by phase
-  const phaseData: Record<Phase, typeof headcounts> = {
+  const phaseData: Record<Phase, MealDayRow[]> = {
     build: [],
     burn: [],
     strike: [],
   };
 
-  for (const day of headcounts) {
-    if (!day.dateValue) continue;
+  for (const day of report.days) {
     const phase = getPhase(PHASES, day.dateValue);
     if (phase) {
-      phaseData[phase]?.push(day);
+      phaseData[phase].push(day);
     }
   }
 
@@ -145,11 +146,11 @@ export default async function MealsReportPage() {
     strike: { breakfast: 0, lunch: 0, dinner: 0 },
   };
 
-  for (const [phase, days] of Object.entries(phaseData) as [Phase, typeof headcounts][]) {
+  for (const [phase, days] of Object.entries(phaseData) as [Phase, MealDayRow[]][]) {
     const config = PHASES[phase];
-    for (const day of days ?? []) {
+    for (const day of days) {
       for (const meal of config.meals) {
-        phaseTotals[phase][meal] += day.totalPresent ?? 0;
+        phaseTotals[phase][meal] += day.totalPresent;
       }
     }
   }
@@ -166,13 +167,7 @@ export default async function MealsReportPage() {
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="flex items-center gap-2 font-bold text-3xl">
-          <ChefHat className="h-8 w-8" />
-          Daily Meals Headcount
-        </h1>
-        <p className="text-base-content/60">Attendance per meal by event phase</p>
-      </div>
+      <MealsHeader subtitle={`Attendance per meal by event phase · ${scopeLabel}`} />
 
       {/* Summary Cards */}
       <div className="grid gap-4 md:grid-cols-3">
@@ -240,33 +235,29 @@ export default async function MealsReportPage() {
                 </tr>
               </thead>
               <tbody>
-                {phaseData[phase]
-                  ?.filter((d) => d.dateValue)
-                  .map((day) => (
-                    <tr key={day.dateValue}>
-                      <td className="font-medium">{formatDate(day.dateValue ?? "")}</td>
-                      <td className="text-base-content/60">{getDayOfWeek(day.dateValue ?? "")}</td>
-                      <td className="text-center font-mono text-lg">{day.totalPresent ?? 0}</td>
-                      {config.meals.includes("lunch") && (
-                        <td className="text-center font-mono text-lg">{day.totalPresent ?? 0}</td>
-                      )}
-                      <td className="text-center font-mono text-lg">{day.totalPresent ?? 0}</td>
-                      <td className="text-center">
-                        <div className="flex flex-wrap justify-center gap-1">
-                          {(day.vegans ?? 0) > 0 && (
-                            <span className="badge badge-sm badge-success">{day.vegans} vegan</span>
-                          )}
-                          {(day.vegetarians ?? 0) > 0 && (
-                            <span className="badge badge-sm badge-info">{day.vegetarians} veg</span>
-                          )}
-                          {(day.glutenFree ?? 0) > 0 && (
-                            <span className="badge badge-sm badge-warning">{day.glutenFree} GF</span>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                {(!phaseData[phase] || phaseData[phase]?.length === 0) && (
+                {phaseData[phase].map((day) => (
+                  <tr key={day.dateValue}>
+                    <td className="font-medium">{formatDate(day.dateValue)}</td>
+                    <td className="text-base-content/60">{getDayOfWeek(day.dateValue)}</td>
+                    <td className="text-center font-mono text-lg">{day.totalPresent}</td>
+                    {config.meals.includes("lunch") && (
+                      <td className="text-center font-mono text-lg">{day.totalPresent}</td>
+                    )}
+                    <td className="text-center font-mono text-lg">{day.totalPresent}</td>
+                    <td className="text-center">
+                      <div className="flex flex-wrap justify-center gap-1">
+                        {day.vegans > 0 && <span className="badge badge-sm badge-success">{day.vegans} vegan</span>}
+                        {day.vegetarians > 0 && (
+                          <span className="badge badge-sm badge-info">{day.vegetarians} veg</span>
+                        )}
+                        {day.glutenFree > 0 && (
+                          <span className="badge badge-sm badge-warning">{day.glutenFree} GF</span>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                {phaseData[phase].length === 0 && (
                   <tr>
                     <td colSpan={config.meals.includes("lunch") ? 6 : 5} className="text-center text-base-content/60">
                       No attendance data for this phase

@@ -68,6 +68,8 @@ The admin and member portals show only the modules enabled for the organization 
 
 Delegated admins (role "member" with sub-roles) keep the event scope of the admin pages their sub-role opens. Each page and Server Action checks its own gate first. Only then is the delegate treated as an organizer for the event scope check, through `delegatedScopeActor`. Tickets and vehicle passes now require the operations role, which already decided whether they appear in navigation. Givebutter widget writes require the finance role, which the page already did. Documents and the waiver builder stay open to every admin and delegate. The event, participation-decision and requirement pages stay limited to full admins. A guard test fails when an admin page passes a manage-level event scope check an actor that did not come through the helper.
 
+The admin headcount, meals report, build-week and strike-crew roster, and logistics pages follow the selected event. For an event they count its confirmed, attending participants, whatever their organization role. Dietary answers fall back to the member's profile until the member answers for that event. The meals report reads attendance from five days before the event to seven days after, using the event's own dates. T-shirt totals are listed in size order. Logistics and its unsure-dates page require the operations role, and the unsure-dates reminders keep their behaviour. The annual view keeps its legacy views, which only cover the active camp year.
+
 ## Related
 
 - [Project intent](project-intent.md)

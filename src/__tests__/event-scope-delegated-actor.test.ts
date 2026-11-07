@@ -140,6 +140,12 @@ const READ_ACCESS_ALLOWED: readonly ReadAllowEntry[] = [
     action: "updatePaymentStatus",
     reason: "reconciliation: marks a vendor payment paid or cancelled after the event ends",
   },
+  {
+    file: "apps/portal/src/app/admin/logistics/unsure-dates/actions.ts",
+    callee: RENDERED_SCOPE,
+    action: "getUnsureDateMembers",
+    reason: "read-only: lists members missing a travel date; never writes",
+  },
 ];
 
 interface AstNode {

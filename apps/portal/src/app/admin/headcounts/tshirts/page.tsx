@@ -1,29 +1,58 @@
 import Link from "next/link";
 
+import { getEventTshirtSizeTotals } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { tshirtSizeTotals } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { sortBySizeRank } from "@playa-os/portal-data/queries/shirt-size-rank";
 import { Button, Card } from "@playaos/ui-kit";
 import { eq } from "drizzle-orm";
 import { ArrowLeft, Shirt } from "lucide-react";
 import type { Metadata } from "next";
+
+import { AdminScopeUnavailable } from "@/components/admin-scope-unavailable";
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
+import { getRequestEventScope } from "@/lib/request-event-scope";
+
+import { headcountScopeQuery } from "../headcount-scope";
+
 export const metadata: Metadata = {
   title: "T-Shirt Headcount | Admin",
   description: "T-shirt size breakdown for swag ordering",
 };
 
 export default async function TshirtHeadcountPage() {
-  const { orgId } = await requireAdminContext();
-  const sizes = await dbAdmin.select().from(tshirtSizeTotals).where(eq(tshirtSizeTotals.orgId, orgId));
+  const { orgId, profileId, role } = await requireAdminContext();
+  // ADR-132: requireAdminContext() admitted the caller, delegates included: that is the gate result.
+  const scope = await getRequestEventScope(delegatedScopeActor({ orgId, profileId, role }, true), "manage");
+  if (scope.kind !== "event" && scope.kind !== "annual") {
+    return (
+      <div className="space-y-6">
+        <h1 className="flex items-center gap-2 font-bold text-3xl">
+          <Shirt className="h-8 w-8" />
+          T-Shirt Sizes
+        </h1>
+        <AdminScopeUnavailable scope={scope} action="/admin/headcounts/tshirts" feature="t-shirt headcounts" />
+      </div>
+    );
+  }
 
-  const rows = sizes ?? [];
+  // Event path: confirmed + attending participants, no role filter (the legacy view counted
+  // camp-headcount roles only). Both paths render in size order, XS..3XL, then everything else.
+  const sizes =
+    scope.kind === "event"
+      ? await getEventTshirtSizeTotals(orgId, scope.event.id)
+      : await dbAdmin.select().from(tshirtSizeTotals).where(eq(tshirtSizeTotals.orgId, orgId));
+
+  const rows = sortBySizeRank(sizes);
+  const scopeLabel = scope.kind === "event" ? scope.event.name : String(scope.year);
   const total = rows.reduce((sum, r) => sum + (r.count ?? 0), 0);
 
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-4">
         <Button asChild variant="ghost" size="sm">
-          <Link href="/admin/headcounts">
+          <Link href={`/admin/headcounts${headcountScopeQuery(scope)}`}>
             <ArrowLeft className="h-4 w-4" />
             Headcounts
           </Link>
@@ -35,7 +64,7 @@ export default async function TshirtHeadcountPage() {
           <Shirt className="h-8 w-8" />
           T-Shirt Sizes
         </h1>
-        <p className="text-base-content/60">Size breakdown for confirmed attending members</p>
+        <p className="text-base-content/60">Size breakdown for confirmed attendees · {scopeLabel}</p>
       </div>
 
       {/* Summary stat */}

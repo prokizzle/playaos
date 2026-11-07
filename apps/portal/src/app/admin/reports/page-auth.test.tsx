@@ -2,13 +2,13 @@ import type { ReactNode } from "react";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockRequireAdminContext, mockRequireOrgContext, mockFetchAll, mockSelect, mockGetActiveYear } = vi.hoisted(
+const { mockRequireAdminContext, mockRequireOrgContext, mockFetchAll, mockGetScope, mockLoadMealReport } = vi.hoisted(
   () => ({
     mockRequireAdminContext: vi.fn(),
     mockRequireOrgContext: vi.fn(),
     mockFetchAll: vi.fn(),
-    mockSelect: vi.fn(),
-    mockGetActiveYear: vi.fn(),
+    mockGetScope: vi.fn(),
+    mockLoadMealReport: vi.fn(),
   }),
 );
 
@@ -25,29 +25,14 @@ vi.mock("@playa-os/portal-data/gates/bulk", () => ({
   fetchAllMemberReadiness: mockFetchAll,
 }));
 
-vi.mock("@playa-os/db/client", () => ({
-  dbAdmin: { select: mockSelect },
-}));
-
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
-  getActiveYear: mockGetActiveYear,
-}));
+// The meals page resolves its event scope and loads rows through meal-rows (ADR-132); the scope
+// kinds themselves are covered by meals/page-scope.test.tsx.
+vi.mock("@/lib/request-event-scope", () => ({ getRequestEventScope: mockGetScope }));
+vi.mock("./meals/meal-rows", () => ({ BUILD_WEEK_DAYS: 5, STRIKE_DAYS: 7, loadMealReport: mockLoadMealReport }));
 
 const { default: ReportsIndexPage } = await import("./page");
 const { default: MealsReportPage } = await import("./meals/page");
 const { default: ReadinessReportPage } = await import("./readiness/page");
-
-function makeQuery(result: unknown[]) {
-  const query = Promise.resolve(result) as Promise<unknown[]> & {
-    from: ReturnType<typeof vi.fn>;
-    where: ReturnType<typeof vi.fn>;
-    orderBy: ReturnType<typeof vi.fn>;
-  };
-  query.from = vi.fn().mockReturnValue(query);
-  query.where = vi.fn().mockReturnValue(query);
-  query.orderBy = vi.fn().mockResolvedValue(result);
-  return query;
-}
 
 describe("admin reports pages", () => {
   beforeEach(() => {
@@ -55,8 +40,12 @@ describe("admin reports pages", () => {
     mockRequireAdminContext.mockResolvedValue({ orgId: "org-1" });
     mockRequireOrgContext.mockResolvedValue({ orgId: "org-1" });
     mockFetchAll.mockResolvedValue([]);
-    mockSelect.mockImplementation(() => makeQuery([]));
-    mockGetActiveYear.mockResolvedValue({ year: 2026 });
+    mockGetScope.mockResolvedValue({ kind: "annual", year: 2026 });
+    mockLoadMealReport.mockResolvedValue({
+      status: "ready",
+      burn: { start: "2026-08-30", end: "2026-09-07" },
+      days: [],
+    });
   });
 
   it("reports index gates entry with requireAdminContext (apps/portal admin layout doesn't enforce yet)", async () => {
@@ -69,6 +58,7 @@ describe("admin reports pages", () => {
     await MealsReportPage();
     expect(mockRequireAdminContext).toHaveBeenCalledTimes(1);
     expect(mockRequireOrgContext).not.toHaveBeenCalled();
+    expect(mockLoadMealReport).toHaveBeenCalledWith("org-1", { kind: "annual", year: 2026 });
   });
 
   it("readiness report requires admin access and forwards orgId to fetchAllMemberReadiness", async () => {
@@ -76,13 +66,5 @@ describe("admin reports pages", () => {
     expect(mockRequireAdminContext).toHaveBeenCalledTimes(1);
     expect(mockRequireOrgContext).not.toHaveBeenCalled();
     expect(mockFetchAll).toHaveBeenCalledWith("org-1");
-  });
-
-  it("meals report renders empty-state when no active camp year is configured (no server-clock fallback)", async () => {
-    mockGetActiveYear.mockResolvedValueOnce(null);
-    await MealsReportPage();
-    // dbAdmin.select() is the row-fetch; with no active year we must not even
-    // run a query, so the select fn should never be called.
-    expect(mockSelect).not.toHaveBeenCalled();
   });
 });
