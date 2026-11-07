@@ -4,23 +4,22 @@ import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { and, eq } from "drizzle-orm";
 
 import { UpcomingMeetingsWidget } from "@/components/dashboard/upcoming-meetings-widget";
+import type { RenderableEventScope } from "@/lib/request-event-scope";
 
 import { withSectionBoundary } from "../lib/with-section-boundary";
-import { resolveActiveYear } from "../queries/active-year";
 import { fetchRsvpedMeetingIds, fetchUpcomingMeetingRows } from "../queries/meetings";
 import { aggregateUpcomingMeetings } from "../selectors/upcoming-meetings";
 
-export function MeetingsSection() {
+export function MeetingsSection({ scope }: { scope: RenderableEventScope }) {
   return withSectionBoundary("dashboard.member.meetings", async () => {
     const { profileId, orgId } = await requireOrgContext();
-    const { year } = await resolveActiveYear(orgId);
 
     const [profile, rows, rsvpedMeetingIds] = await Promise.all([
       dbAdmin.query.profiles.findFirst({
         where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
         columns: { role: true },
       }),
-      fetchUpcomingMeetingRows(orgId, year),
+      fetchUpcomingMeetingRows(orgId, scope),
       fetchRsvpedMeetingIds(profileId, orgId),
     ]);
 

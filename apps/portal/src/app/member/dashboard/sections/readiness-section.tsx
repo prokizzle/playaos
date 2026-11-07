@@ -9,14 +9,13 @@ import { and, eq } from "drizzle-orm";
 import { CampReadinessChecklist } from "@/components/dashboard/camp-readiness-checklist";
 import { GettingStartedChecklist } from "@/components/dashboard/getting-started-checklist";
 import { getCampFeatures } from "@/config/camp";
-import { getRequestEventContext } from "@/lib/request-event-context";
+import type { RenderableEventScope } from "@/lib/request-event-scope";
 import { buildPortalRequestUrl } from "@/lib/request-origin";
 
 import { DietaryInfo } from "../components/dietary-info";
 import { DocumentsNeededCta } from "../components/documents-needed-cta";
 import { ReferralLink } from "../components/referral-link";
 import { withSectionBoundary } from "../lib/with-section-boundary";
-import { resolveActiveYear } from "../queries/active-year";
 import { getCampSettingsMap } from "../queries/camp-settings";
 import { fetchRequiredAndSignedDocs } from "../queries/documents";
 import { hasPaidBaseDues } from "../queries/dues";
@@ -24,23 +23,22 @@ import { getCurrentShelterAssignment } from "../queries/shelter";
 import { computeOnboardingStatus } from "../selectors/onboarding-status";
 import { mapPendingDocuments } from "../selectors/pending-documents";
 
-export function ReadinessSection() {
+export function ReadinessSection({ scope }: { scope: RenderableEventScope }) {
   return withSectionBoundary("dashboard.member.readiness", async () => {
-    const { profileId, orgId, role } = await requireOrgContext();
-    const { year } = await resolveActiveYear(orgId);
+    const { profileId, orgId } = await requireOrgContext();
     // Event profile saves write event participation, not member_camp_years, so readiness must read
-    // the selected event or it reports stale (or another event's) dates and transport.
-    const selectedEvent = await getRequestEventContext({ orgId, profileId, role }, "read_member_event");
+    // the rendered event or it reports stale (or another event's) dates and transport.
+    const eventId = scope.kind === "event" ? scope.event.id : undefined;
 
     const [profile, hasPaidDues, docsRaw, gateStatuses, shelterAssignmentData, campSettingsMap] = await Promise.all([
       dbAdmin.query.profiles.findFirst({
         where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
         columns: { role: true, referralCode: true, dietaryRestrictions: true, otherAllergies: true, hasEpipen: true },
       }),
-      hasPaidBaseDues(profileId, orgId, year),
-      fetchRequiredAndSignedDocs(profileId, orgId, year),
-      getGateStatuses(profileId, orgId, selectedEvent?.id),
-      getCurrentShelterAssignment(profileId, orgId, year),
+      hasPaidBaseDues(profileId, orgId, scope),
+      fetchRequiredAndSignedDocs(profileId, orgId, scope),
+      getGateStatuses(profileId, orgId, eventId),
+      getCurrentShelterAssignment(profileId, orgId, scope),
       getCampSettingsMap(orgId),
     ]);
 

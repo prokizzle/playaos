@@ -4,29 +4,33 @@ import { Card } from "@playaos/ui-kit";
 import { ExternalLink } from "lucide-react";
 
 import { DocumentList, type DocumentListActions } from "@/components/documents/document-list";
-import { requireEventFeature } from "@/lib/event-features";
-import { getRequestEventContext } from "@/lib/request-event-context";
+import { MemberScopeUnavailable } from "@/components/member-scope-unavailable";
+import { requireEventFeatureInScope } from "@/lib/event-features";
+import { MEMBER_EVENT_OPTIONS } from "@/lib/request-event-context";
+import { eventScopeToken, getRequestEventScope } from "@/lib/request-event-scope";
 
 import { getDocumentDownloadUrl, signDocument } from "./actions";
 import { getMemberDocumentsData } from "./load-member-documents";
 
 export default async function MemberDocumentsPage() {
-  const context = await requireOrgContext();
-  await requireEventFeature("DocumentManagement", "member");
-  const { profileId, orgId } = context;
-  const selectedEvent = await getRequestEventContext(context, "read_member_event");
+  const { profileId, orgId, role } = await requireOrgContext();
+  // ADR-132: the selected event (or the year's single event, or the annual year) scopes the list.
+  const scope = await getRequestEventScope({ orgId, profileId, role }, "read_member_event", MEMBER_EVENT_OPTIONS);
+  await requireEventFeatureInScope("DocumentManagement", orgId, scope.kind === "event" ? scope.event.id : null);
 
-  const { requiredDocuments, resourceDocuments, pastYearGroups, signerName, year } = await getMemberDocumentsData(
-    orgId,
-    profileId,
-    selectedEvent
-      ? {
-          id: selectedEvent.id,
-          year: selectedEvent.startDate ? Number(selectedEvent.startDate.slice(0, 4)) : undefined,
-        }
-      : undefined,
-  );
-  const waiverVars = await getWaiverVars(orgId, year);
+  if (scope.kind !== "event" && scope.kind !== "annual") {
+    return (
+      <div className="container space-y-6 py-6">
+        <h1 className="font-bold text-2xl">Documents</h1>
+        <MemberScopeUnavailable scope={scope} action="/member/documents" />
+      </div>
+    );
+  }
+
+  const [{ requiredDocuments, resourceDocuments, pastYearGroups, signerName }, waiverVars] = await Promise.all([
+    getMemberDocumentsData(orgId, profileId, scope),
+    getWaiverVars(orgId, scope.year),
+  ]);
 
   // Actions passed to DocumentList
   const documentActions: DocumentListActions = {
@@ -34,8 +38,9 @@ export default async function MemberDocumentsPage() {
     sign: signDocument,
   };
 
+  // Keyed by scope: switching events remounts the signing forms, so no draft from one event survives into another.
   return (
-    <div className="container space-y-6 py-6">
+    <div key={eventScopeToken(scope)} className="container space-y-6 py-6">
       <h1 className="font-bold text-2xl">Documents</h1>
       <DocumentList
         requiredDocuments={requiredDocuments}

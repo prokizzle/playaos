@@ -27,6 +27,6 @@ export interface MemberDocumentsData {
   resourceDocuments: MemberDocument[];
   pastYearGroups: PastYearGroup[];
   signerName: string;
-  /** Active camp year, returned so callers can reuse it without re-querying. */
+  /** The rendered scope's year, returned so callers can reuse it without re-querying. */
   year: number;
 }
