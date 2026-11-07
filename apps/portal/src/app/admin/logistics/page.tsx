@@ -1,28 +1,19 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
-import { dbAdmin } from "@playa-os/db/client";
-import {
-  buildWeekHeadcount,
-  dailyHeadcount,
-  memberCampYears,
-  profiles,
-  rvAmperageTotals,
-  sapAllocations,
-  sapAssignments,
-  sapDayAllocations,
-  strikeCrewHeadcount,
-  tshirtSizeTotals,
-} from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
-import { getShelterOccupancySummaryByType } from "@playa-os/portal-data/queries/shelters";
-import { Card, StatCard } from "@playaos/ui-kit";
-import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { hasAdminRole } from "@playa-os/portal-auth/roles";
+import { StatCard } from "@playaos/ui-kit";
 import { CalendarX, Home, KeyRound, Ticket, Truck, Users, Wrench } from "lucide-react";
 
+import { AdminScopeUnavailable } from "@/components/admin-scope-unavailable";
 import { CollapsibleSection } from "@/components/dashboard/collapsible-section";
 import { StickySectionIndex } from "@/components/dashboard/sticky-section-index";
-import { requireEventFeature } from "@/lib/event-features";
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
+import { requireEventFeatureInScope } from "@/lib/event-features";
+import { getRequestEventScope } from "@/lib/request-event-scope";
+
+import { loadLogisticsData } from "./logistics-data";
 
 function overcrowdedShelterCount(
   summaries: { shelters: { occupantCount: number | null; maxOccupants: number | null }[] }[],
@@ -38,117 +29,42 @@ function overcrowdedShelterCount(
 }
 
 export default async function LogisticsPage() {
-  // V2: admin entry-gate (was requireOrgContext).
-  const { orgId } = await requireAdminContext();
-  await requireEventFeature("ShelterManagement", "admin");
+  const { orgId, profileId, role } = await requireAdminContext();
+  const hasOperations = await hasAdminRole("operations");
+  if (!hasOperations) redirect("/admin");
 
-  // V3: derive year from camp's active year, not server clock.
-  const activeYear = await getActiveYear(orgId);
-  if (!activeYear) {
+  // ADR-132: the selected event, the year's single event, or the annual path; never the clock.
+  // Operations delegates (role "member" + adminRoles ["operations"]) passed the gate above.
+  const scope = await getRequestEventScope(delegatedScopeActor({ orgId, profileId, role }, hasOperations), "manage");
+  await requireEventFeatureInScope("ShelterManagement", orgId, scope.kind === "event" ? scope.event.id : null);
+
+  if (scope.kind !== "event" && scope.kind !== "annual") {
     return (
       <div className="space-y-6">
         <h1 className="font-bold text-3xl">Logistics Dashboard</h1>
-        <Card>
-          <p className="text-base-content/60">No active camp year — set one in Bookkeeping to enable logistics.</p>
-        </Card>
+        <AdminScopeUnavailable scope={scope} action="/admin/logistics" feature="logistics" />
       </div>
     );
   }
-  const currentYear = activeYear.year;
 
-  // The headcount views (daily_headcount / build_week_headcount / strike_crew_headcount /
-  // tshirt_size_totals) are org-scoped and keyed off the active camp year (PLA-942/944), so
-  // query them directly — no server-year gate. (rv_amperage_totals is still server-year
-  // keyed; tracked separately.)
-  const [
-    dailyRows,
-    rvAmpRows,
-    buildWeekRows,
-    strikeRows,
-    tshirtRows,
-    unsureDateResult,
-    sapAllocResult,
-    sapAssignedResult,
-    ticketGapResult,
-    sapDayResult,
+  const isEvent = scope.kind === "event";
+  // Child pages resolve their own scope; carry the selected event so they count the same one.
+  const eventQuery = isEvent ? `?eventId=${encodeURIComponent(scope.event.id)}` : "";
+  const {
+    daily: dailyHeadcountData,
+    rvAmperage,
+    buildWeek,
+    strikeCrewCount,
+    tshirtSizes,
+    unsureDateCount,
+    sap,
+    ticketGapCount,
     shelterTypeSummaries,
-  ] = await Promise.all([
-    dbAdmin.select().from(dailyHeadcount).where(eq(dailyHeadcount.orgId, orgId)).orderBy(dailyHeadcount.dateValue),
-    dbAdmin.select().from(rvAmperageTotals).where(eq(rvAmperageTotals.orgId, orgId)),
-    dbAdmin.select().from(buildWeekHeadcount).where(eq(buildWeekHeadcount.orgId, orgId)),
-    dbAdmin.select().from(strikeCrewHeadcount).where(eq(strikeCrewHeadcount.orgId, orgId)),
-    dbAdmin.select().from(tshirtSizeTotals).where(eq(tshirtSizeTotals.orgId, orgId)),
-    // Badge count joins profiles + role filter so it matches getUnsureDateMembers
-    // (member/admin/super_admin). Without the role filter the badge over-counts
-    // non-camp roles with incomplete dates.
-    dbAdmin
-      .select({ count: sql<number>`count(*)::int` })
-      .from(memberCampYears)
-      .innerJoin(profiles, and(eq(memberCampYears.userId, profiles.id), eq(profiles.orgId, orgId)))
-      .where(
-        and(
-          eq(memberCampYears.orgId, orgId),
-          eq(memberCampYears.year, currentYear),
-          eq(memberCampYears.attendanceResponse, "attending"),
-          inArray(profiles.role, ["member", "admin", "super_admin"]),
-          or(isNull(memberCampYears.arrivalDate), isNull(memberCampYears.departureDate)),
-        ),
-      ),
-    // Real SAP (Setup Access Pass) allocation + assignment counts for the
-    // active year. These are concrete tables keyed by (orgId, year), so —
-    // unlike the CURRENT_DATE-defined views above — they need no
-    // viewsMatchActiveYear guard.
-    dbAdmin
-      .select({ totalAllocated: sapAllocations.totalAllocated })
-      .from(sapAllocations)
-      .where(and(eq(sapAllocations.orgId, orgId), eq(sapAllocations.year, currentYear)))
-      .limit(1),
-    dbAdmin
-      .select({ count: sql<number>`count(*)::int` })
-      .from(sapAssignments)
-      .where(and(eq(sapAssignments.orgId, orgId), eq(sapAssignments.year, currentYear))),
-    // Ticket gap: members still needing a ticket (need_ticket OR unset).
-    // Mirrors the gap query on the tickets admin page.
-    dbAdmin
-      .select({ count: sql<number>`count(*)::int` })
-      .from(memberCampYears)
-      .innerJoin(profiles, and(eq(memberCampYears.userId, profiles.id), eq(profiles.orgId, orgId)))
-      .where(
-        and(
-          eq(memberCampYears.orgId, orgId),
-          eq(memberCampYears.year, currentYear),
-          or(eq(memberCampYears.ticketStatus, "need_ticket"), isNull(memberCampYears.ticketStatus)),
-        ),
-      ),
-    // SAP day-level distribution: when a camp uses per-day SAP slots, the true
-    // allocated total is the sum of those slots (mirrors /admin/sap), not the
-    // single sap_allocations.total_allocated value.
-    dbAdmin
-      .select({
-        dayCount: sql<number>`count(*)::int`,
-        totalSlots: sql<number>`coalesce(sum(${sapDayAllocations.slotsAvailable}), 0)::int`,
-      })
-      .from(sapDayAllocations)
-      .where(and(eq(sapDayAllocations.orgId, orgId), eq(sapDayAllocations.year, currentYear))),
-    // Shelter-type summary cards with a per-shelter occupant drill-down (PLA-216).
-    // shelter_occupancy is keyed off the active camp year already, no server-year guard needed.
-    getShelterOccupancySummaryByType(orgId),
-  ]);
+  } = await loadLogisticsData(orgId, scope);
 
-  const dailyHeadcountData = dailyRows;
-  const rvAmperage = rvAmpRows;
-  const buildWeek = buildWeekRows[0] ?? null;
-  const strikeCrew = strikeRows[0] ?? null;
-  const tshirtSizes = tshirtRows;
-  const unsureDateCount = unsureDateResult[0]?.count ?? 0;
-  // Mirror /admin/sap: when day-level allocations exist, the allocated total is
-  // the sum of their slots; otherwise fall back to the single total_allocated.
-  const sapDay = sapDayResult[0];
-  const hasDayAllocations = (sapDay?.dayCount ?? 0) > 0;
-  const sapAllocated = hasDayAllocations ? (sapDay?.totalSlots ?? 0) : (sapAllocResult[0]?.totalAllocated ?? 0);
-  const sapAssigned = sapAssignedResult[0]?.count ?? 0;
+  const sapAllocated = sap.allocated;
+  const sapAssigned = sap.assigned;
   const sapRemaining = Math.max(sapAllocated - sapAssigned, 0);
-  const ticketGapCount = ticketGapResult[0]?.count ?? 0;
   const overviewAlerts = unsureDateCount + ticketGapCount;
   const shelterAlerts = overcrowdedShelterCount(shelterTypeSummaries);
 
@@ -156,7 +72,11 @@ export default async function LogisticsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="font-bold text-3xl">Logistics Dashboard</h1>
-        <p className="text-base-content/60">Headcounts and logistics queries for planning</p>
+        <p className="text-base-content/60">
+          {isEvent
+            ? `Headcounts and logistics for ${scope.event.name}`
+            : `Headcounts and logistics queries for planning (${scope.year})`}
+        </p>
       </div>
 
       <StickySectionIndex
@@ -176,10 +96,12 @@ export default async function LogisticsPage() {
           <StatCard
             icon={Wrench}
             label="Build Week"
-            value={String(buildWeek?.sapCount ?? 0)}
-            sub={`${buildWeek?.confirmedBuildWeek ?? 0} confirmed`}
+            value={String(buildWeek.count)}
+            sub={`${buildWeek.confirmed} confirmed`}
           />
-          <Link href="/admin/sap" className="block transition-transform hover:-translate-y-0.5">
+          {isEvent ? (
+            // TODO(playa-0i3qp.11.2.12): link to /admin/sap with the event scope once that page reads it.
+            // Until then /admin/sap is annual-only, so the event card would open another scope's numbers.
             <StatCard
               icon={KeyRound}
               label="SAPs"
@@ -187,13 +109,18 @@ export default async function LogisticsPage() {
               sub={`${sapRemaining} remaining`}
               variant="info"
             />
-          </Link>
-          <StatCard
-            icon={Truck}
-            label="Strike Crew"
-            value={String(strikeCrew?.strikeCrewCount ?? 0)}
-            sub="Available for strike"
-          />
+          ) : (
+            <Link href="/admin/sap" className="block transition-transform hover:-translate-y-0.5">
+              <StatCard
+                icon={KeyRound}
+                label="SAPs"
+                value={`${sapAssigned} / ${sapAllocated}`}
+                sub={`${sapRemaining} remaining`}
+                variant="info"
+              />
+            </Link>
+          )}
+          <StatCard icon={Truck} label="Strike Crew" value={String(strikeCrewCount)} sub="Available for strike" />
           <StatCard
             icon={Home}
             label="Shelters"
@@ -214,7 +141,10 @@ export default async function LogisticsPage() {
             sub="Max daily headcount"
             variant="info"
           />
-          <Link href="/admin/logistics/unsure-dates" className="block transition-transform hover:-translate-y-0.5">
+          <Link
+            href={`/admin/logistics/unsure-dates${eventQuery}`}
+            className="block transition-transform hover:-translate-y-0.5"
+          >
             <StatCard
               icon={CalendarX}
               label="Unsure Dates"
@@ -223,7 +153,7 @@ export default async function LogisticsPage() {
               variant="warning"
             />
           </Link>
-          <Link href="/admin/tickets" className="block transition-transform hover:-translate-y-0.5">
+          <Link href={`/admin/tickets${eventQuery}`} className="block transition-transform hover:-translate-y-0.5">
             <StatCard
               icon={Ticket}
               label="Ticket Gap"

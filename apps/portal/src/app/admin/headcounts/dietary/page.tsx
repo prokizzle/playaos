@@ -3,10 +3,17 @@ import Link from "next/link";
 import { dbAdmin } from "@playa-os/db/client";
 import { memberCampYears, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { listHeadcountEventRoster } from "@playa-os/portal-data/queries/event-logistics";
 import { Button, Card } from "@playaos/ui-kit";
 import { and, eq, inArray } from "drizzle-orm";
 import { ArrowLeft, UtensilsCrossed } from "lucide-react";
 import type { Metadata } from "next";
+
+import { AdminScopeUnavailable } from "@/components/admin-scope-unavailable";
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
+import { getRequestEventScope } from "@/lib/request-event-scope";
+
+import { headcountScopeQuery } from "../headcount-scope";
 export const metadata: Metadata = {
   title: "Dietary Restrictions Headcount | Admin",
   description: "Dietary restriction breakdown for meal planning",
@@ -35,35 +42,61 @@ function labelFor(r: string): string {
   return RESTRICTION_LABELS[r] ?? r.replace(/_/g, " ").replace(/-/g, " ");
 }
 
-export default async function DietaryHeadcountPage() {
-  const { orgId } = await requireAdminContext();
-  const currentYear = new Date().getFullYear();
+interface DietaryMember {
+  id: string;
+  name: string | null;
+  dietaryRestrictions: string[] | null;
+}
 
-  // Get attending user_ids from member_camp_years
+/** Annual path (no event for the year): the year's member_camp_years rows, read by the scope's year. */
+async function loadAnnualDietaryMembers(orgId: string, year: number): Promise<DietaryMember[]> {
   const campYears = await dbAdmin
     .select({ userId: memberCampYears.userId })
     .from(memberCampYears)
-    .where(and(eq(memberCampYears.year, currentYear), eq(memberCampYears.orgId, orgId)));
+    .where(and(eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId)));
   const attendingIds = campYears.map((cy) => cy.userId);
+  if (attendingIds.length === 0) return [];
+  return dbAdmin
+    .select({
+      id: profiles.id,
+      name: profiles.name,
+      dietaryRestrictions: profiles.dietaryRestrictions,
+    })
+    .from(profiles)
+    .where(
+      and(
+        inArray(profiles.role, ["member", "admin", "super_admin"]),
+        inArray(profiles.id, attendingIds),
+        eq(profiles.orgId, orgId),
+      ),
+    )
+    .orderBy(profiles.name);
+}
 
-  const members =
-    attendingIds.length > 0
-      ? await dbAdmin
-          .select({
-            id: profiles.id,
-            name: profiles.name,
-            dietaryRestrictions: profiles.dietaryRestrictions,
-          })
-          .from(profiles)
-          .where(
-            and(
-              inArray(profiles.role, ["member", "admin", "super_admin"]),
-              inArray(profiles.id, attendingIds),
-              eq(profiles.orgId, orgId),
-            ),
-          )
-          .orderBy(profiles.name)
-      : [];
+export default async function DietaryHeadcountPage() {
+  const { orgId, profileId, role } = await requireAdminContext();
+  // ADR-132: the year comes from the scope, never the server clock. requireAdminContext() admitted
+  // the caller, delegates included: that is the gate result.
+  const scope = await getRequestEventScope(delegatedScopeActor({ orgId, profileId, role }, true), "manage");
+  if (scope.kind !== "event" && scope.kind !== "annual") {
+    return (
+      <div className="space-y-6">
+        <h1 className="flex items-center gap-2 font-bold text-3xl">
+          <UtensilsCrossed className="h-8 w-8" />
+          Dietary Restrictions
+        </h1>
+        <AdminScopeUnavailable scope={scope} action="/admin/headcounts/dietary" feature="dietary headcounts" />
+      </div>
+    );
+  }
+
+  // Event path: confirmed + attending participants with no role filter (the annual path keeps the
+  // member/admin/super_admin roles), dietary answer = COALESCE(event answer, profile answer).
+  const members: DietaryMember[] =
+    scope.kind === "event"
+      ? await listHeadcountEventRoster(orgId, scope.event.id)
+      : await loadAnnualDietaryMembers(orgId, scope.year);
+  const scopeLabel = scope.kind === "event" ? scope.event.name : String(scope.year);
 
   const allMembers = members;
   const total = allMembers.length;
@@ -104,7 +137,7 @@ export default async function DietaryHeadcountPage() {
     <div className="space-y-6">
       <div className="flex items-center gap-4">
         <Button asChild variant="ghost" size="sm">
-          <Link href="/admin/headcounts">
+          <Link href={`/admin/headcounts${headcountScopeQuery(scope)}`}>
             <ArrowLeft className="h-4 w-4" />
             Headcounts
           </Link>
@@ -116,7 +149,9 @@ export default async function DietaryHeadcountPage() {
           <UtensilsCrossed className="h-8 w-8" />
           Dietary Restrictions
         </h1>
-        <p className="text-base-content/60">Restriction breakdown for {total} confirmed attending members</p>
+        <p className="text-base-content/60">
+          Restriction breakdown for {total} confirmed attending members · {scopeLabel}
+        </p>
       </div>
 
       {/* Summary stats */}

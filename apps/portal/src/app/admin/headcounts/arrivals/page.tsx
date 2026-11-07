@@ -3,11 +3,17 @@ import Link from "next/link";
 import { dbAdmin } from "@playa-os/db/client";
 import { memberCampYears, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
+import { listHeadcountEventRoster } from "@playa-os/portal-data/queries/event-logistics";
 import { Button, Card } from "@playaos/ui-kit";
 import { and, eq, inArray } from "drizzle-orm";
 import { ArrowLeft, CalendarDays } from "lucide-react";
 import type { Metadata } from "next";
+
+import { AdminScopeUnavailable } from "@/components/admin-scope-unavailable";
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
+import { getRequestEventScope } from "@/lib/request-event-scope";
+
+import { headcountScopeQuery } from "../headcount-scope";
 export const metadata: Metadata = {
   title: "Arrival & Departure Headcount | Admin",
   description: "Member arrival and departure date distribution",
@@ -22,12 +28,16 @@ function formatDate(dateStr: string): string {
   });
 }
 
-export default async function ArrivalsHeadcountPage() {
-  const { orgId } = await requireAdminContext();
-  // Year from the org's active camp year — matches the headcounts hub (PLA-827).
-  const year = await getActiveCampYear(orgId);
+interface ArrivalMember {
+  id: string;
+  name: string | null;
+  arrival_date: string | null;
+  departure_date: string | null;
+  build_arrival_date: string | null;
+}
 
-  // Get camp year data for attending members
+/** Annual path (no event for the year): attending member_camp_years rows for the scope's year. */
+async function loadAnnualArrivals(orgId: string, year: number): Promise<ArrivalMember[]> {
   const campYears = await dbAdmin
     .select({
       userId: memberCampYears.userId,
@@ -47,7 +57,6 @@ export default async function ArrivalsHeadcountPage() {
   const campYearUserIds = campYears.map((cy) => cy.userId);
   const campYearMap = new Map(campYears.map((cy) => [cy.userId, cy]));
 
-  // Get profile names for attending members
   const profilesData =
     campYearUserIds.length > 0
       ? await dbAdmin
@@ -62,18 +71,57 @@ export default async function ArrivalsHeadcountPage() {
           )
       : [];
 
-  const allMembers = profilesData
-    .map((p) => {
-      const cy = campYearMap.get(p.id);
-      return {
-        id: p.id,
-        name: p.name,
-        arrival_date: cy?.arrivalDate ?? null,
-        departure_date: cy?.departureDate ?? null,
-        build_arrival_date: cy?.buildArrivalDate ?? null,
-      };
-    })
-    .sort((a, b) => (a.arrival_date ?? "").localeCompare(b.arrival_date ?? ""));
+  return profilesData.map((p) => {
+    const cy = campYearMap.get(p.id);
+    return {
+      id: p.id,
+      name: p.name,
+      arrival_date: cy?.arrivalDate ?? null,
+      departure_date: cy?.departureDate ?? null,
+      build_arrival_date: cy?.buildArrivalDate ?? null,
+    };
+  });
+}
+
+/**
+ * Event path: confirmed + attending participants of the event. There is no role filter (the annual
+ * path keeps member/admin/super_admin), so these totals match the hub's event projections.
+ */
+async function loadEventArrivals(orgId: string, eventId: string): Promise<ArrivalMember[]> {
+  const roster = await listHeadcountEventRoster(orgId, eventId);
+  return roster.map((r) => ({
+    id: r.id,
+    name: r.name,
+    arrival_date: r.arrivalDate,
+    departure_date: r.departureDate,
+    build_arrival_date: r.buildArrivalDate,
+  }));
+}
+
+export default async function ArrivalsHeadcountPage() {
+  const { orgId, profileId, role } = await requireAdminContext();
+  // ADR-132: the selected event, the year's single event, or the annual path; never the clock.
+  // requireAdminContext() admitted the caller, delegates included: that is the gate result.
+  const scope = await getRequestEventScope(delegatedScopeActor({ orgId, profileId, role }, true), "manage");
+  if (scope.kind !== "event" && scope.kind !== "annual") {
+    return (
+      <div className="space-y-6">
+        <h1 className="flex items-center gap-2 font-bold text-3xl">
+          <CalendarDays className="h-8 w-8" />
+          Arrivals & Departures
+        </h1>
+        <AdminScopeUnavailable scope={scope} action="/admin/headcounts/arrivals" feature="arrival headcounts" />
+      </div>
+    );
+  }
+
+  const members =
+    scope.kind === "event"
+      ? await loadEventArrivals(orgId, scope.event.id)
+      : await loadAnnualArrivals(orgId, scope.year);
+  const allMembers = [...members].sort((a, b) => (a.arrival_date ?? "").localeCompare(b.arrival_date ?? ""));
+  const scopeQuery = headcountScopeQuery(scope);
+  const scopeLabel = scope.kind === "event" ? scope.event.name : String(scope.year);
   const total = allMembers.length;
 
   // Arrival date distribution
@@ -124,7 +172,7 @@ export default async function ArrivalsHeadcountPage() {
     <div className="space-y-6">
       <div className="flex items-center gap-4">
         <Button asChild variant="ghost" size="sm">
-          <Link href="/admin/headcounts">
+          <Link href={`/admin/headcounts${scopeQuery}`}>
             <ArrowLeft className="h-4 w-4" />
             Headcounts
           </Link>
@@ -136,7 +184,9 @@ export default async function ArrivalsHeadcountPage() {
           <CalendarDays className="h-8 w-8" />
           Arrivals & Departures
         </h1>
-        <p className="text-base-content/60">When {total} confirmed members are arriving and leaving</p>
+        <p className="text-base-content/60">
+          When {total} confirmed members are arriving and leaving · {scopeLabel}
+        </p>
       </div>
 
       {/* Arrival Dates */}
@@ -157,7 +207,7 @@ export default async function ArrivalsHeadcountPage() {
                 {arrivalDates.map((row) => (
                   <tr key={row.date}>
                     <td className="font-medium">
-                      <Link href={`/admin/headcounts/${row.date}`} className="link">
+                      <Link href={`/admin/headcounts/${row.date}${scopeQuery}`} className="link">
                         {formatDate(row.date)}
                       </Link>
                     </td>

@@ -69,6 +69,7 @@ export REQUIRE_EVENT_LIABILITY_ALERT_TESTS=1
 export REQUIRE_EVENT_TASK_REPORT_TESTS=1
 export REQUIRE_EVENT_ANNUAL_REPORT_TESTS=1
 export REQUIRE_EVENT_DASHBOARD_TESTS=1
+export REQUIRE_EVENT_DAILY_PRESENCE_TESTS=1
 
 if ! docker info >/dev/null 2>&1; then
   red "Docker is not running — the local Supabase stack needs it."
@@ -158,6 +159,7 @@ pnpm --filter @playa-os/db exec vitest run \
   --pool=forks --maxWorkers=1
 
 # PLA-1185: the email retry executor's claim, ranking and window SQL, run through dbAdmin.
+# playa-0i3qp.11.2.8: the meals report's -5/+7 day presence window.
 # playa-0i3qp.4: registration capacity, cancel/decide and checklist races against real row locks.
 # playa-0i3qp.5: shift signup lock order (participation, then shift) and the leave seat release,
 # with real concurrent transactions, plus a self-profile save racing its referrer's seat release.
@@ -168,6 +170,7 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/shifts/signup-locks.integration.test.ts \
   src/members/self-profile-seat-locks.integration.test.ts \
   src/org/event-dashboard.integration.test.ts \
+  src/queries/event-daily-presence.integration.test.ts \
   --pool=forks --maxWorkers=1
 
 green "Runtime RLS suites passed."

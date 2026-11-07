@@ -50,6 +50,7 @@ const ids = {
   otherKnown: randomUUID(),
   buildPhase: randomUUID(),
   strikePhase: randomUUID(),
+  fallbackOrg: randomUUID(),
   fallbackEvent: randomUUID(),
   profileOnly: randomUUID(),
   eventWins: randomUUID(),
@@ -63,12 +64,12 @@ describe.skipIf(!client)("event daily headcount", () => {
   afterAll(async () => {
     if (!client) return;
     await client.begin(async (tx) => {
-      await tx`DELETE FROM public.event_phases WHERE org_id IN (${ids.org}, ${ids.otherOrg})`;
-      await tx`DELETE FROM public.event_participations WHERE org_id IN (${ids.org}, ${ids.otherOrg})`;
-      await tx`DELETE FROM public.profiles WHERE org_id IN (${ids.org}, ${ids.otherOrg})`;
+      await tx`DELETE FROM public.event_phases WHERE org_id IN (${ids.org}, ${ids.otherOrg}, ${ids.fallbackOrg})`;
+      await tx`DELETE FROM public.event_participations WHERE org_id IN (${ids.org}, ${ids.otherOrg}, ${ids.fallbackOrg})`;
+      await tx`DELETE FROM public.profiles WHERE org_id IN (${ids.org}, ${ids.otherOrg}, ${ids.fallbackOrg})`;
       await tx`DELETE FROM auth.users WHERE id IN (${ids.adminUser}, ${ids.memberUser})`;
-      await tx`DELETE FROM public.events WHERE org_id IN (${ids.org}, ${ids.otherOrg})`;
-      await tx`DELETE FROM public.organizations WHERE id IN (${ids.org}, ${ids.otherOrg})`;
+      await tx`DELETE FROM public.events WHERE org_id IN (${ids.org}, ${ids.otherOrg}, ${ids.fallbackOrg})`;
+      await tx`DELETE FROM public.organizations WHERE id IN (${ids.org}, ${ids.otherOrg}, ${ids.fallbackOrg})`;
     });
     await client.end();
   });
@@ -181,23 +182,26 @@ describe.skipIf(!client)("event daily headcount", () => {
 
   it("falls back to the profile's dietary answer until the member answers for the event (playa-0i3qp.11.2.28)", async () => {
     if (!client) throw new Error("DATABASE_URL must point at an isolated migration test database");
+    // Its own org, so this case runs alone or shuffled without the first case's fixtures.
     await client.begin(async (tx) => {
+      await tx`INSERT INTO public.organizations (id, name, slug) VALUES
+        (${ids.fallbackOrg}, 'Synthetic Fallback Org', ${`event-headcount-${ids.fallbackOrg}`})`;
       await tx`INSERT INTO public.events (id, org_id, slug, name, status, start_date, end_date, timezone) VALUES
-        (${ids.fallbackEvent}, ${ids.org}, 'fallback-event', 'Fallback event', 'published', '2036-10-01', '2036-10-02', 'UTC')`;
+        (${ids.fallbackEvent}, ${ids.fallbackOrg}, 'fallback-event', 'Fallback event', 'published', '2036-10-01', '2036-10-02', 'UTC')`;
       // Camp-backfilled participations carry NULL dietary_restrictions; the answer lives on the profile.
       await tx`INSERT INTO public.profiles (id, org_id, supabase_user_id, referral_code, role, status, dietary_restrictions) VALUES
-        (${ids.profileOnly}, ${ids.org}, NULL, ${ids.profileOnly.slice(0, 12)}, 'member', 'active', ARRAY['vegan', 'nut_allergy']),
-        (${ids.eventWins}, ${ids.org}, NULL, ${ids.eventWins.slice(0, 12)}, 'member', 'active', ARRAY['vegan']),
-        (${ids.answeredNone}, ${ids.org}, NULL, ${ids.answeredNone.slice(0, 12)}, 'member', 'active', ARRAY['dairy_free'])`;
+        (${ids.profileOnly}, ${ids.fallbackOrg}, NULL, ${ids.profileOnly.slice(0, 12)}, 'member', 'active', ARRAY['vegan', 'nut_allergy']),
+        (${ids.eventWins}, ${ids.fallbackOrg}, NULL, ${ids.eventWins.slice(0, 12)}, 'member', 'active', ARRAY['vegan']),
+        (${ids.answeredNone}, ${ids.fallbackOrg}, NULL, ${ids.answeredNone.slice(0, 12)}, 'member', 'active', ARRAY['dairy_free'])`;
       await tx`INSERT INTO public.event_participations
         (id, org_id, event_id, profile_id, status, attendance_response, arrival_date, departure_date, dietary_restrictions)
         VALUES
-        (${ids.profileOnlyParticipation}, ${ids.org}, ${ids.fallbackEvent}, ${ids.profileOnly}, 'confirmed', 'attending', '2036-10-01', '2036-10-02', NULL),
-        (${ids.eventWinsParticipation}, ${ids.org}, ${ids.fallbackEvent}, ${ids.eventWins}, 'confirmed', 'attending', '2036-10-01', '2036-10-02', ARRAY['gluten_free']),
-        (${ids.answeredNoneParticipation}, ${ids.org}, ${ids.fallbackEvent}, ${ids.answeredNone}, 'confirmed', 'attending', '2036-10-01', '2036-10-02', ARRAY[]::text[])`;
+        (${ids.profileOnlyParticipation}, ${ids.fallbackOrg}, ${ids.fallbackEvent}, ${ids.profileOnly}, 'confirmed', 'attending', '2036-10-01', '2036-10-02', NULL),
+        (${ids.eventWinsParticipation}, ${ids.fallbackOrg}, ${ids.fallbackEvent}, ${ids.eventWins}, 'confirmed', 'attending', '2036-10-01', '2036-10-02', ARRAY['gluten_free']),
+        (${ids.answeredNoneParticipation}, ${ids.fallbackOrg}, ${ids.fallbackEvent}, ${ids.answeredNone}, 'confirmed', 'attending', '2036-10-01', '2036-10-02', ARRAY[]::text[])`;
     });
 
-    const [firstDay] = await getEventDailyHeadcount(ids.org, ids.fallbackEvent);
+    const [firstDay] = await getEventDailyHeadcount(ids.fallbackOrg, ids.fallbackEvent);
     expect(firstDay).toMatchObject({
       dateValue: "2036-10-01",
       totalPresent: 3,
@@ -210,7 +214,7 @@ describe.skipIf(!client)("event daily headcount", () => {
       dairyFree: 0,
     });
 
-    await expect(getEventKitchenAllergyAlerts(ids.org, ids.fallbackEvent)).resolves.toEqual([
+    await expect(getEventKitchenAllergyAlerts(ids.fallbackOrg, ids.fallbackEvent)).resolves.toEqual([
       expect.objectContaining({
         date: "2036-10-01",
         dietaryRestrictions: ["gluten_free", "nut_allergy", "vegan"],
