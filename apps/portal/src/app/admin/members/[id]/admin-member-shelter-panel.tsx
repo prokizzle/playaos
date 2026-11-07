@@ -1,9 +1,14 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { shelterAssignments, shelters } from "@playa-os/db/schema";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
+import { requireOrgContext } from "@playa-os/portal-auth/context";
+import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { and, desc, eq } from "drizzle-orm";
 
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
+import { eventScopeToken, getRequestEventScope } from "@/lib/request-event-scope";
+
 import { transferShelterOwnership } from "../../shelters/actions";
+import { assignmentScopeWhere, shelterScopeWhere, toShelterScope } from "../../shelters/shelter-scope";
 import { MakeOwnerButton } from "./make-owner-button";
 
 interface AdminMemberShelterPanelProps {
@@ -12,12 +17,24 @@ interface AdminMemberShelterPanelProps {
 }
 
 /**
- * Shows this member's shelter assignment for the active camp year, with an
- * inline "Make Owner" action for confirmed non-owner assignments.
+ * Shows this member's shelter assignment in the selected event (or the annual year), with an
+ * inline "Make Owner" action for confirmed non-owner assignments. Reading the panel is open to any
+ * admin who can see the member page (finance and membership delegates included), so the scope is
+ * resolved for reading. The action is an operations write, so it is offered only to callers with
+ * the operations role; it re-checks the role itself.
  */
 export async function AdminMemberShelterPanel({ memberId, orgId }: AdminMemberShelterPanelProps) {
-  const activeYear = await getActiveYear(orgId);
-  if (!activeYear) return null;
+  // ADR-132: the selected event, the year's single event, or the annual path; never the clock.
+  const { profileId, role } = await requireOrgContext();
+  const hasOperations = await hasAdminRole("operations");
+  const scope = await getRequestEventScope(
+    delegatedScopeActor({ orgId, profileId, role }, hasOperations),
+    "read_description",
+  );
+  if (scope.kind !== "event" && scope.kind !== "annual") return null;
+  const shelterScope = toShelterScope(scope);
+  // An archived event is read-only (ADR-132): the transfer would be refused, so it is not offered.
+  const canTransfer = hasOperations && !(scope.kind === "event" && scope.event.status === "archived");
 
   const assignment = await dbAdmin
     .select({
@@ -34,7 +51,8 @@ export async function AdminMemberShelterPanel({ memberId, orgId }: AdminMemberSh
         eq(shelterAssignments.userId, memberId),
         eq(shelterAssignments.orgId, orgId),
         eq(shelterAssignments.status, "confirmed"),
-        eq(shelters.year, activeYear.year),
+        assignmentScopeWhere(shelterScope),
+        shelterScopeWhere(shelterScope),
       ),
     )
     // A member can theoretically end up with more than one confirmed assignment; pick
@@ -57,8 +75,16 @@ export async function AdminMemberShelterPanel({ memberId, orgId }: AdminMemberSh
               {assignment.isOwner && <span className="badge badge-success badge-sm">Owner</span>}
             </div>
           </div>
-          {!assignment.isOwner && (
-            <MakeOwnerButton shelterId={assignment.shelterId} memberId={memberId} action={transferShelterOwnership} />
+          {/* Rendered for owners too: a transfer re-renders this member as the owner, and the
+              control must stay mounted so its fee warning survives until it is dismissed. */}
+          {canTransfer && (
+            <MakeOwnerButton
+              key={assignment.shelterId}
+              shelterId={assignment.shelterId}
+              memberId={memberId}
+              isOwner={assignment.isOwner === true}
+              action={transferShelterOwnership.bind(null, eventScopeToken(scope))}
+            />
           )}
         </div>
       </div>

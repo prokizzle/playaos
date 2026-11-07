@@ -1,12 +1,14 @@
 import { dbAdmin } from "@playa-os/db/client";
-import { memberCampYears, profiles, sapAllocations, sapAssignments, sapDayAllocations } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
-import { Button, Card } from "@playaos/ui-kit";
-import { and, asc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
+import { profiles, sapAllocations, sapAssignments, sapDayAllocations } from "@playa-os/db/schema";
+import { getSapRoster } from "@playa-os/portal-data/queries/sap";
+import { Badge, Button, Card } from "@playaos/ui-kit";
+import { and, asc, eq, isNull, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
-import { requireEventFeature } from "@/lib/event-features";
+import { AdminScopeUnavailable } from "@/components/admin-scope-unavailable";
+import { requireEventFeatureInScope } from "@/lib/event-features";
+import { getOperationsPageScope, OPERATIONS_ROLE_REQUIRED } from "@/lib/operations-event-scope";
+import { eventScopeToken } from "@/lib/request-event-scope";
 
 import {
   addDayAllocation,
@@ -22,55 +24,73 @@ import { SapAssignmentForm } from "./sap-assignment-form";
 import { SapAssignmentsTable } from "./sap-assignments-table";
 import { SapDayAllocations } from "./sap-day-allocations";
 
-function requireLegacyYear(year: number | null): number {
-  if (year === null) throw new Error("Legacy SAP record is missing its year");
-  return year;
+const TITLE = "Early Arrival Passes";
+
+/** The scope's rows: the event's, or the year's annual (`event_id IS NULL`) rows. */
+function inScope(
+  table: typeof sapAllocations | typeof sapAssignments | typeof sapDayAllocations,
+  scope: { year: number; eventId?: string },
+): SQL {
+  return scope.eventId
+    ? eq(table.eventId, scope.eventId)
+    : (and(isNull(table.eventId), eq(table.year, scope.year)) as SQL);
 }
 
 export default async function AdminSapPage() {
-  // V2: admin entry-gate (was requireOrgContext).
-  const { orgId } = await requireAdminContext();
-  await requireEventFeature("ShelterManagement", "admin");
-
-  // V3: derive year from camp's active year, not server clock.
-  const activeYear = await getActiveYear(orgId);
-  if (!activeYear) {
+  const page = await getOperationsPageScope();
+  if (!page) {
     return (
       <div className="space-y-6">
-        <h1 className="font-bold text-3xl">Early Arrival Passes</h1>
+        <h1 className="font-bold text-3xl">{TITLE}</h1>
         <Card>
-          <p className="text-base-content/60">No active camp year — set one in Bookkeeping to enable SAPs.</p>
+          <p className="text-base-content/60">{OPERATIONS_ROLE_REQUIRED} to manage SAPs.</p>
         </Card>
       </div>
     );
   }
-  const currentYear = activeYear.year;
+  const { orgId, scope: requestScope } = page;
+  // ADR-132: the selected event, the year's single event, or the annual path; never the clock.
+  await requireEventFeatureInScope(
+    "ShelterManagement",
+    orgId,
+    requestScope.kind === "event" ? requestScope.event.id : null,
+  );
+  if (requestScope.kind !== "event" && requestScope.kind !== "annual") {
+    return (
+      <div className="space-y-6">
+        <h1 className="font-bold text-3xl">{TITLE}</h1>
+        <AdminScopeUnavailable scope={requestScope} action="/admin/sap" feature="SAPs" />
+      </div>
+    );
+  }
+  const currentYear = requestScope.year;
+  const scope =
+    requestScope.kind === "event" ? { year: currentYear, eventId: requestScope.event.id } : { year: currentYear };
+  const label = requestScope.kind === "event" ? requestScope.event.name : String(currentYear);
+  // An archived event is shown read-only: no mutation is rendered, and every write action refuses.
+  // ADR-132: an archived event loads read-only; every action re-resolves with write access and is
+  // refused centrally, so this flag only hides controls.
+  const readOnly = requestScope.kind === "event" && requestScope.event.status === "archived";
+  const token = eventScopeToken(requestScope);
 
   const allocation = await dbAdmin.query.sapAllocations.findFirst({
-    where: and(isNull(sapAllocations.eventId), eq(sapAllocations.year, currentYear), eq(sapAllocations.orgId, orgId)),
+    where: and(inScope(sapAllocations, scope), eq(sapAllocations.orgId, orgId)),
   });
 
   const rawDayAllocations = await dbAdmin
     .select({
       id: sapDayAllocations.id,
-      year: sapDayAllocations.year,
       accessDate: sapDayAllocations.accessDate,
       slotsAvailable: sapDayAllocations.slotsAvailable,
       notes: sapDayAllocations.notes,
     })
     .from(sapDayAllocations)
-    .where(
-      and(
-        isNull(sapDayAllocations.eventId),
-        eq(sapDayAllocations.year, currentYear),
-        eq(sapDayAllocations.orgId, orgId),
-      ),
-    )
+    .where(and(inScope(sapDayAllocations, scope), eq(sapDayAllocations.orgId, orgId)))
     .orderBy(asc(sapDayAllocations.accessDate));
 
   const dayAllocations = rawDayAllocations.map((da) => ({
     id: da.id,
-    year: requireLegacyYear(da.year),
+    year: currentYear,
     access_date: da.accessDate,
     slots_available: da.slotsAvailable,
     notes: da.notes,
@@ -83,7 +103,6 @@ export default async function AdminSapPage() {
     .select({
       id: sapAssignments.id,
       userId: sapAssignments.userId,
-      year: sapAssignments.year,
       vehicleDescription: sapAssignments.vehicleDescription,
       licensePlate: sapAssignments.licensePlate,
       arrivalDate: sapAssignments.arrivalDate,
@@ -95,40 +114,31 @@ export default async function AdminSapPage() {
     })
     .from(sapAssignments)
     .leftJoin(sapProfileAlias, and(eq(sapAssignments.userId, sapProfileAlias.id), eq(sapProfileAlias.orgId, orgId)))
-    .where(and(isNull(sapAssignments.eventId), eq(sapAssignments.year, currentYear), eq(sapAssignments.orgId, orgId)))
+    .where(and(inScope(sapAssignments, scope), eq(sapAssignments.orgId, orgId)))
     .orderBy(asc(sapAssignments.createdAt));
 
-  const rawAssignmentsCast = rawAssignments.map((a) => ({
+  // The scope's roster: an event's participants with their event build arrival, or every member
+  // with the year's annual arrival.
+  const roster = await getSapRoster(orgId, scope);
+  const buildArrivalMap = new Map(roster.map((member) => [member.id, member.buildArrivalDate ?? null]));
+
+  const assignments = rawAssignments.map((a) => ({
     id: a.id,
     user_id: a.userId,
-    year: requireLegacyYear(a.year),
+    year: currentYear,
     vehicle_description: a.vehicleDescription,
     license_plate: a.licensePlate,
     arrival_date: a.arrivalDate,
     notes: a.notes,
     sap_number: a.sapNumber,
-    profile: a.profileId ? { id: a.profileId, name: a.profileName, email: a.profileEmail ?? "" } : null,
-  }));
-
-  const assignmentUserIds = rawAssignmentsCast.map((a) => a.profile?.id ?? a.user_id);
-  let assignmentCampYears: { userId: string; buildArrivalDate: string | null }[] = [];
-  if (assignmentUserIds.length > 0) {
-    assignmentCampYears = await dbAdmin
-      .select({ userId: memberCampYears.userId, buildArrivalDate: memberCampYears.buildArrivalDate })
-      .from(memberCampYears)
-      .where(
-        and(
-          eq(memberCampYears.year, currentYear),
-          eq(memberCampYears.orgId, orgId),
-          inArray(memberCampYears.userId, assignmentUserIds),
-        ),
-      );
-  }
-  const buildArrivalMap = new Map(assignmentCampYears.map((cy) => [cy.userId, cy.buildArrivalDate]));
-
-  const assignments = rawAssignmentsCast.map((a) => ({
-    ...a,
-    profile: a.profile ? { ...a.profile, build_arrival_date: buildArrivalMap.get(a.profile.id) ?? null } : null,
+    profile: a.profileId
+      ? {
+          id: a.profileId,
+          name: a.profileName,
+          email: a.profileEmail ?? "",
+          build_arrival_date: buildArrivalMap.get(a.profileId) ?? null,
+        }
+      : null,
   }));
 
   const assignedPerDay = new Map<string, number>();
@@ -157,51 +167,16 @@ export default async function AdminSapPage() {
     .filter((da) => da.remaining > 0)
     .map((da) => ({ date: da.accessDate, remaining: da.remaining }));
 
-  const assignedUserIds = assignments.map((a) => a.user_id);
-  const availableMembers = await dbAdmin
-    .select({ id: profiles.id, name: profiles.name, email: profiles.email })
-    .from(profiles)
-    .where(
-      and(
-        eq(profiles.orgId, orgId),
-        or(eq(profiles.status, "active"), eq(profiles.role, "member"), eq(profiles.role, "admin")),
-      ),
-    )
-    .orderBy(asc(profiles.name));
+  const assignedUserIds = new Set(assignments.map((a) => a.user_id));
+  const unassignedMembers = roster
+    .filter((m) => m.status === "active" || m.role === "member" || m.role === "admin")
+    .filter((m) => !assignedUserIds.has(m.id))
+    .map((m) => ({ id: m.id, name: m.name ?? "Unknown", email: m.email }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 
-  const unassignedMembers = availableMembers
-    .filter((m) => !assignedUserIds.includes(m.id))
-    .map((m) => ({ ...m, name: m.name ?? "Unknown" }));
-
-  const buildCampYears = await dbAdmin
-    .select({ userId: memberCampYears.userId, buildArrivalDate: memberCampYears.buildArrivalDate })
-    .from(memberCampYears)
-    .where(
-      and(
-        eq(memberCampYears.year, currentYear),
-        eq(memberCampYears.orgId, orgId),
-        isNotNull(memberCampYears.buildArrivalDate),
-      ),
-    )
-    .orderBy(asc(memberCampYears.buildArrivalDate));
-
-  const buildUserIds = buildCampYears.map((cy) => cy.userId);
-  const buildDateMap = new Map(buildCampYears.map((cy) => [cy.userId, cy.buildArrivalDate]));
-
-  let buildProfiles: { id: string; name: string | null; email: string | null }[] = [];
-  if (buildUserIds.length > 0) {
-    buildProfiles = await dbAdmin
-      .select({ id: profiles.id, name: profiles.name, email: profiles.email })
-      .from(profiles)
-      .where(and(eq(profiles.status, "active"), eq(profiles.orgId, orgId), inArray(profiles.id, buildUserIds)))
-      .orderBy(asc(profiles.name));
-  }
-
-  const buildWeekMembers = buildProfiles
-    .map((p) => ({
-      ...p,
-      build_arrival_date: buildDateMap.get(p.id) ?? null,
-    }))
+  const buildWeekMembers = roster
+    .filter((m) => m.status === "active" && m.buildArrivalDate)
+    .map((m) => ({ id: m.id, name: m.name, email: m.email, build_arrival_date: m.buildArrivalDate ?? null }))
     .sort(
       (a, b) =>
         (a.build_arrival_date ?? "").localeCompare(b.build_arrival_date ?? "") ||
@@ -271,13 +246,17 @@ export default async function AdminSapPage() {
     notes: a.notes,
   }));
 
-  const canAssign = remaining > 0 && unassignedMembers.length > 0;
+  const canAssign = !readOnly && remaining > 0 && unassignedMembers.length > 0;
 
+  // Keyed by scope: switching events remounts every form, so no draft from event A survives into B.
   return (
-    <div className="space-y-6">
+    <div key={token} className="space-y-6">
       <div>
-        <h1 className="font-bold text-3xl">Early Arrival Passes</h1>
-        <p className="text-base-content/60">Manage Staff Access Passes (SAPs) for build week {currentYear}</p>
+        <div className="flex items-center gap-3">
+          <h1 className="font-bold text-3xl">{TITLE}</h1>
+          {readOnly && <Badge tone="neutral">Archived · read-only</Badge>}
+        </div>
+        <p className="text-base-content/60">Manage Staff Access Passes (SAPs) for build week {label}</p>
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -303,15 +282,17 @@ export default async function AdminSapPage() {
         </div>
       </div>
 
-      <SapDayAllocations
-        dayAllocations={dayAllocationData}
-        year={currentYear}
-        addAction={addDayAllocation}
-        updateAction={updateDayAllocation}
-        deleteAction={deleteDayAllocation}
-      />
+      {!readOnly && (
+        <SapDayAllocations
+          dayAllocations={dayAllocationData}
+          year={currentYear}
+          addAction={addDayAllocation.bind(null, token)}
+          updateAction={updateDayAllocation.bind(null, token)}
+          deleteAction={deleteDayAllocation.bind(null, token)}
+        />
+      )}
 
-      {!hasDayAllocations && (
+      {!readOnly && !hasDayAllocations && (
         <Card title="Overall Allocation">
           <p className="mb-4 text-base-content/60 text-sm">
             Set a total SAP count, or use the day-level distribution above for per-day control.
@@ -319,11 +300,10 @@ export default async function AdminSapPage() {
           <form
             action={async (fd: FormData) => {
               "use server";
-              await updateAllocation(fd);
+              await updateAllocation(token, fd);
             }}
             className="flex flex-wrap items-end gap-4"
           >
-            <input type="hidden" name="year" value={currentYear} />
             <fieldset className="fieldset">
               <label className="fieldset-legend" htmlFor="sap-total-allocated">
                 Total SAPs Allocated
@@ -368,12 +348,12 @@ export default async function AdminSapPage() {
         <SapAssignmentForm
           members={unassignedMembers}
           year={currentYear}
-          createAction={createAssignment}
+          createAction={createAssignment.bind(null, token)}
           availableDays={availableDays}
         />
       )}
 
-      {!canAssign && assignedCount > 0 && (
+      {!readOnly && !canAssign && assignedCount > 0 && (
         <div className="alert alert-warning">
           <svg
             aria-hidden="true"
@@ -396,8 +376,8 @@ export default async function AdminSapPage() {
       <SapAssignmentsTable
         assignments={tableAssignments}
         year={currentYear}
-        updateAction={updateAssignment}
-        deleteAction={deleteAssignment}
+        updateAction={readOnly ? undefined : updateAssignment.bind(null, token)}
+        deleteAction={readOnly ? undefined : deleteAssignment.bind(null, token)}
       />
     </div>
   );

@@ -1,7 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
-  mockRequireAdminContext,
+  mockRequireOperationsScope,
   mockSheltersFindFirst,
   mockUpdateSet,
   mockCalculateMemberFees,
@@ -9,7 +9,7 @@ const {
   mockLogError,
   mockInvalidate,
 } = vi.hoisted(() => ({
-  mockRequireAdminContext: vi.fn(),
+  mockRequireOperationsScope: vi.fn(),
   mockSheltersFindFirst: vi.fn(),
   mockUpdateSet: vi.fn(),
   mockCalculateMemberFees: vi.fn(),
@@ -18,7 +18,8 @@ const {
   mockInvalidate: { adminShelters: vi.fn(), adminMemberDetail: vi.fn() },
 }));
 
-vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: mockRequireAdminContext }));
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/operations-event-scope", () => ({ requireOperationsScope: mockRequireOperationsScope }));
 
 vi.mock("@playa-os/db/schema", () => ({
   feeAssignments: {},
@@ -86,21 +87,51 @@ vi.mock("@playa-os/portal-infra/errors/handler", () => ({
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: mockLogError }));
 
 import { updateShelter } from "./actions";
+import { annualRvFeeNotUpdated, EVENT_RV_FEE_NOT_UPDATED } from "./shelter-scope";
+
+const TOKEN = "annual:2026";
+const EVENT_A = "0b7c6a8e-1f2d-4c3b-9a8e-7d6c5b4a3f21";
 
 describe("updateShelter — RV amperage fee sync", () => {
   beforeEach(() => {
+    // The fee writer bills the clock's year; pin it inside the 2026 scope unless a test moves it.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2026-07-01T12:00:00Z"));
     vi.clearAllMocks();
-    mockRequireAdminContext.mockResolvedValue({ orgId: "org-1" });
+    mockRequireOperationsScope.mockResolvedValue({
+      orgId: "org-1",
+      profileId: "admin-1",
+      scope: { kind: "annual", year: 2026 },
+    });
     mockCalculateMemberFees.mockResolvedValue({ feeTierId: "tier-50amp", discountCodeId: null });
     mockUpdateMemberFees.mockResolvedValue(undefined);
   });
 
-  it("syncs the fee and reports success when amperage changes on an RV shelter", async () => {
+  afterEach(() => {
+    vi.clearAllTimers();
+    vi.useRealTimers();
+  });
+
+  it("does not re-tier last year's annual RV in January and tells the admin to adjust it", async () => {
+    vi.setSystemTime(new Date("2027-01-15T12:00:00Z"));
     mockSheltersFindFirst
-      .mockResolvedValueOnce({ shelterType: "rv" })
+      .mockResolvedValueOnce({ shelterType: "rv", eventId: null, year: 2026 })
       .mockResolvedValueOnce({ ownerUserId: "owner-1", rvDuesPayerUserId: null });
 
-    const result = await updateShelter("shelter-1", { rv_amperage: 50 });
+    const result = await updateShelter(TOKEN, "shelter-1", { rv_amperage: 50 });
+
+    expect(result).toEqual({ success: true, data: { feeSyncMessage: annualRvFeeNotUpdated(2026) } });
+    expect(mockUpdateSet).toHaveBeenCalledWith(expect.objectContaining({ rvAmperage: 50 }));
+    expect(mockCalculateMemberFees).not.toHaveBeenCalled();
+    expect(mockUpdateMemberFees).not.toHaveBeenCalled();
+  });
+
+  it("syncs the fee and reports success when amperage changes on an RV shelter", async () => {
+    mockSheltersFindFirst
+      .mockResolvedValueOnce({ shelterType: "rv", eventId: null, year: 2026 })
+      .mockResolvedValueOnce({ ownerUserId: "owner-1", rvDuesPayerUserId: null });
+
+    const result = await updateShelter(TOKEN, "shelter-1", { rv_amperage: 50 });
 
     expect(result).toEqual({ success: true, data: { feeSyncMessage: "RV amperage fee synced." } });
     expect(mockCalculateMemberFees).toHaveBeenCalledWith("owner-1", "rv", 50, null, undefined, { orgId: "org-1" });
@@ -110,10 +141,10 @@ describe("updateShelter — RV amperage fee sync", () => {
 
   it("syncs the RV addon fee to rv_dues_payer_user_id when it differs from the owner", async () => {
     mockSheltersFindFirst
-      .mockResolvedValueOnce({ shelterType: "rv" })
+      .mockResolvedValueOnce({ shelterType: "rv", eventId: null, year: 2026 })
       .mockResolvedValueOnce({ ownerUserId: "owner-1", rvDuesPayerUserId: "payer-2" });
 
-    const result = await updateShelter("shelter-1", { rv_amperage: 50 });
+    const result = await updateShelter(TOKEN, "shelter-1", { rv_amperage: 50 });
 
     expect(result).toEqual({ success: true, data: { feeSyncMessage: "RV amperage fee synced." } });
     expect(mockCalculateMemberFees).toHaveBeenCalledWith("payer-2", "rv", 50, null, undefined, { orgId: "org-1" });
@@ -123,11 +154,11 @@ describe("updateShelter — RV amperage fee sync", () => {
 
   it("reports a failure message but still succeeds overall when the fee sync throws", async () => {
     mockSheltersFindFirst
-      .mockResolvedValueOnce({ shelterType: "rv" })
+      .mockResolvedValueOnce({ shelterType: "rv", eventId: null, year: 2026 })
       .mockResolvedValueOnce({ ownerUserId: "owner-1", rvDuesPayerUserId: null });
     mockCalculateMemberFees.mockRejectedValue(new Error("fee tier lookup failed"));
 
-    const result = await updateShelter("shelter-1", { rv_amperage: 50 });
+    const result = await updateShelter(TOKEN, "shelter-1", { rv_amperage: 50 });
 
     expect(result).toEqual({
       success: true,
@@ -139,10 +170,10 @@ describe("updateShelter — RV amperage fee sync", () => {
 
   it("skips the fee sync entirely for a non-RV shelter type", async () => {
     mockSheltersFindFirst
-      .mockResolvedValueOnce({ shelterType: "tent" })
+      .mockResolvedValueOnce({ shelterType: "tent", eventId: null, year: 2026 })
       .mockResolvedValueOnce({ ownerUserId: "owner-1", rvDuesPayerUserId: null });
 
-    const result = await updateShelter("shelter-1", { name: "New name" });
+    const result = await updateShelter(TOKEN, "shelter-1", { name: "New name" });
 
     expect(result).toEqual({ success: true, data: { feeSyncMessage: undefined } });
     expect(mockCalculateMemberFees).not.toHaveBeenCalled();
@@ -150,10 +181,10 @@ describe("updateShelter — RV amperage fee sync", () => {
 
   it("skips the fee sync when amperage is not part of the update", async () => {
     mockSheltersFindFirst
-      .mockResolvedValueOnce({ shelterType: "rv" })
+      .mockResolvedValueOnce({ shelterType: "rv", eventId: null, year: 2026 })
       .mockResolvedValueOnce({ ownerUserId: "owner-1", rvDuesPayerUserId: null });
 
-    const result = await updateShelter("shelter-1", { name: "New name" });
+    const result = await updateShelter(TOKEN, "shelter-1", { name: "New name" });
 
     expect(result).toEqual({ success: true, data: { feeSyncMessage: undefined } });
     expect(mockCalculateMemberFees).not.toHaveBeenCalled();
@@ -161,10 +192,10 @@ describe("updateShelter — RV amperage fee sync", () => {
 
   it("skips the fee sync when the submitted amperage matches the shelter's current amperage", async () => {
     mockSheltersFindFirst
-      .mockResolvedValueOnce({ shelterType: "rv", rvAmperage: 50 })
+      .mockResolvedValueOnce({ shelterType: "rv", rvAmperage: 50, eventId: null, year: 2026 })
       .mockResolvedValueOnce({ ownerUserId: "owner-1", rvDuesPayerUserId: null });
 
-    const result = await updateShelter("shelter-1", { name: "New name", rv_amperage: 50 });
+    const result = await updateShelter(TOKEN, "shelter-1", { name: "New name", rv_amperage: 50 });
 
     expect(result).toEqual({ success: true, data: { feeSyncMessage: undefined } });
     expect(mockCalculateMemberFees).not.toHaveBeenCalled();
@@ -172,12 +203,40 @@ describe("updateShelter — RV amperage fee sync", () => {
 
   it("skips the fee sync when the shelter has no owner", async () => {
     mockSheltersFindFirst
-      .mockResolvedValueOnce({ shelterType: "rv" })
+      .mockResolvedValueOnce({ shelterType: "rv", eventId: null, year: 2026 })
       .mockResolvedValueOnce({ ownerUserId: null, rvDuesPayerUserId: null });
 
-    const result = await updateShelter("shelter-1", { rv_amperage: 50 });
+    const result = await updateShelter(TOKEN, "shelter-1", { rv_amperage: 50 });
 
     expect(result).toEqual({ success: true, data: { feeSyncMessage: undefined } });
     expect(mockCalculateMemberFees).not.toHaveBeenCalled();
+  });
+
+  it("does not re-tier an event RV shelter's fee and tells the admin to adjust it (ADR-132)", async () => {
+    mockRequireOperationsScope.mockResolvedValue({
+      orgId: "org-1",
+      profileId: "admin-1",
+      scope: { kind: "event", year: 2026, event: { id: EVENT_A, status: "published" } },
+    });
+    mockSheltersFindFirst
+      .mockResolvedValueOnce({ shelterType: "rv", eventId: EVENT_A, year: 2026 })
+      .mockResolvedValueOnce({ ownerUserId: "owner-1", rvDuesPayerUserId: null });
+
+    const result = await updateShelter(EVENT_A, "shelter-1", { rv_amperage: 50 });
+
+    expect(result).toEqual({ success: true, data: { feeSyncMessage: EVENT_RV_FEE_NOT_UPDATED } });
+    expect(mockUpdateSet).toHaveBeenCalledWith(expect.objectContaining({ rvAmperage: 50 }));
+    // The fee writer still bills annual (clock-year) rows: no fee is computed or written.
+    expect(mockCalculateMemberFees).not.toHaveBeenCalled();
+    expect(mockUpdateMemberFees).not.toHaveBeenCalled();
+  });
+
+  it("refuses an annual shelter of another year as not found", async () => {
+    mockSheltersFindFirst.mockResolvedValueOnce({ shelterType: "rv", eventId: null, year: 2025 });
+
+    const result = await updateShelter(TOKEN, "shelter-1", { rv_amperage: 50 });
+
+    expect(result).toEqual({ success: false, error: "Shelter not found" });
+    expect(mockUpdateSet).not.toHaveBeenCalled();
   });
 });

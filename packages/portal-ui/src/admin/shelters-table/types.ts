@@ -49,7 +49,8 @@ export interface Shelter {
 
 export interface SheltersTableProps {
   shelters: Shelter[];
-  actions: SheltersTableActions;
+  /** Omit for a read-only table (an archived event): no edit, approve, remove or delete controls. */
+  actions?: SheltersTableActions;
 }
 
 export const SHELTER_TYPE_LABELS: Record<string, string> = {
