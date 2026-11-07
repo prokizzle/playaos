@@ -41,7 +41,8 @@ interface MenuPlanningClientProps {
   dailyNotes: Record<string, DailyNote>;
   eventDates: { date: string; title: string }[];
   headcounts: Record<string, number>;
-  year: number;
+  /** The scope the page rendered (ADR-132), bound into every write. */
+  scopeToken: string;
 }
 
 const mealTypes = ["breakfast", "lunch", "dinner", "snack"] as const;
@@ -52,7 +53,7 @@ export function MenuPlanningClient({
   dailyNotes,
   eventDates,
   headcounts,
-  year: _year,
+  scopeToken,
 }: MenuPlanningClientProps) {
   const [showAddForm, setShowAddForm] = useState(false);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
@@ -74,7 +75,7 @@ export function MenuPlanningClient({
 
   async function handleCreateItem(formData: FormData) {
     setLoading(true);
-    await createMenuItem(formData);
+    await createMenuItem(scopeToken, formData);
     setLoading(false);
     setShowAddForm(false);
   }
@@ -82,19 +83,19 @@ export function MenuPlanningClient({
   async function _handleDeleteItem(itemId: string) {
     if (!confirm("Remove this menu item?")) return;
     setLoading(true);
-    await deleteMenuItem(itemId);
+    await deleteMenuItem(scopeToken, itemId);
     setLoading(false);
   }
 
   async function _handleAddIngredient(menuItemId: string, formData: FormData) {
     setLoading(true);
-    await addIngredient(menuItemId, formData);
+    await addIngredient(scopeToken, menuItemId, formData);
     setLoading(false);
   }
 
   async function _handleRemoveIngredient(ingredientId: string) {
     setLoading(true);
-    await removeIngredient(ingredientId);
+    await removeIngredient(scopeToken, ingredientId);
     setLoading(false);
   }
 

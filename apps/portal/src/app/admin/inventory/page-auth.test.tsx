@@ -38,6 +38,9 @@ vi.mock("@playaos/ui-kit", () => ({
   PageHeader: () => null,
   StatCard: () => null,
 }));
+// The page only passes this action to a client list. Its real module resolves event scope, which
+// pulls in the database layer this page test does not need.
+vi.mock("../shopping/actions", () => ({ convertPurchasedItemToInventory: vi.fn() }));
 vi.mock("./inventory-item-form", () => ({ InventoryItemForm: () => null }));
 vi.mock("./inventory-table-row", () => ({ InventoryTableRow: () => null }));
 
