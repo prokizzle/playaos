@@ -1,8 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockRequireAdminContext, mockFindFirstProfile } = vi.hoisted(() => ({
+const { mockRequireAdminContext, mockFindFirstProfile, mockRequireReconciliationScope } = vi.hoisted(() => ({
   mockRequireAdminContext: vi.fn(),
   mockFindFirstProfile: vi.fn(),
+  mockRequireReconciliationScope: vi.fn(),
+}));
+
+vi.mock("@/lib/finance-payments-scope", () => ({
+  requireFinanceReconciliationScope: mockRequireReconciliationScope,
+  requireFinancePaymentsScope: vi.fn(),
+  toPaymentScope: vi.fn(),
+}));
+
+vi.mock("@playa-os/portal-data/payments/admin", () => ({ applyAdminPaymentOperation: vi.fn() }));
+vi.mock("@playa-os/portal-data/payments/dues-scope", () => ({
+  isDuesPaid: vi.fn(),
+  mayChangeProfileLifecycle: vi.fn().mockResolvedValue(true),
 }));
 
 vi.mock("@playa-os/portal-auth/context", () => ({
@@ -65,18 +78,17 @@ describe("admin payments action finance gate", () => {
     mockFindFirstProfile.mockResolvedValue({ role: "admin", adminRoles: [], isDeveloper: false });
   });
 
-  it("calls requireAdminContext before finance sub-role check, fetching the profile only once", async () => {
-    mockFindFirstProfile.mockResolvedValueOnce({ role: "member", adminRoles: [], isDeveloper: false });
+  it("refuses recordManualPayment through the finance scope gate before touching the db", async () => {
+    mockRequireReconciliationScope.mockRejectedValueOnce(new Error("Finance role required"));
 
     const formData = new FormData();
     formData.set("user_id", "user-1");
     formData.set("amount", "10");
     formData.set("method", "cash");
 
-    const result = await recordManualPayment(formData);
+    const result = await recordManualPayment("token-a", formData);
 
-    expect(mockRequireAdminContext).toHaveBeenCalledTimes(1);
-    expect(mockFindFirstProfile).toHaveBeenCalledTimes(1);
+    expect(mockRequireReconciliationScope).toHaveBeenCalledWith("token-a");
     expect(result.success).toBe(false);
     if (!result.success) {
       expect(result.error).toMatch(/finance/i);

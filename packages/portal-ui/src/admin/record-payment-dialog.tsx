@@ -17,11 +17,17 @@ interface Member {
 }
 
 interface RecordPaymentDialogProps {
+  /** Who can pay. */
   members: Member[];
+  /**
+   * Who a payment can cover, when that is narrower than `members`: an event payment covers only
+   * the event's participants, while any camp member may pay on their behalf. Defaults to `members`.
+   */
+  recipients?: Member[];
   actions: RecordPaymentDialogActions;
 }
 
-export function RecordPaymentDialog({ members, actions }: RecordPaymentDialogProps) {
+export function RecordPaymentDialog({ members, recipients = members, actions }: RecordPaymentDialogProps) {
   const [loading, setLoading] = useState(false);
   const [selectedMember, setSelectedMember] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
@@ -124,7 +130,7 @@ export function RecordPaymentDialog({ members, actions }: RecordPaymentDialogPro
                 defaultValue=""
               >
                 <option value="">Same as above (self-payment)</option>
-                {members
+                {recipients
                   .filter((m) => m.id !== selectedMember)
                   .map((m) => (
                     <option key={m.id} value={m.id}>

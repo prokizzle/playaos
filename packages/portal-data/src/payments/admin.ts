@@ -31,7 +31,7 @@ import { requireVerifiedGivebutterRefund } from "../givebutter/verify-refund";
 import { notifyAdminsOfMemberChange } from "../notifications/logistics";
 import { sendPush } from "../notifications/push";
 import { getActiveYear } from "../queries/active-year";
-import { isDuesPaid } from "./dues-scope";
+import { isDuesPaid, mayChangeProfileLifecycle } from "./dues-scope";
 import type { PaymentReadScope } from "./read-scope";
 export type AdminPaymentOperation =
   | {
@@ -429,9 +429,16 @@ export async function applyAdminPaymentOperation(
         // count this event payment toward the annual balance (matches the webhook's duesYear).
         year: eventId ? null : year,
       });
+      // The profile lifecycle follows only the current ledger: a payment toward a past or archived
+      // event is recorded but promotes no one (playa-0i3qp.11.3.16).
       if (
         members.find((m) => m.id === recipientId)?.status === "approved" &&
-        (await isDuesPaid(tx, orgId, recipientId, scope))
+        (await isDuesPaid(tx, orgId, recipientId, scope)) &&
+        (await mayChangeProfileLifecycle(tx, orgId, scope, {
+          action: "recordManualPayment",
+          memberId: recipientId,
+          to: "active",
+        }))
       )
         await tx
           .update(profiles)

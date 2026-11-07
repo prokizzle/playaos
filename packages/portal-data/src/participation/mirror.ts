@@ -189,7 +189,7 @@ export async function upsertCampDetails(
 }
 
 /** Events `legacy_camp_year_details` maps to the year. At most two are read: two already means ambiguous. */
-export async function findMainEvents(tx: Tx, orgId: string, year: number): Promise<string[]> {
+export async function findMainEvents(tx: Pick<Tx, "select">, orgId: string, year: number): Promise<string[]> {
   const rows = await tx
     .select({ eventId: legacyCampYearDetails.eventId })
     .from(legacyCampYearDetails)

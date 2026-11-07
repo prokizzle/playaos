@@ -1,6 +1,7 @@
 import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
+import type { Tx } from "../plan-limits";
 import { legacyCampYearDetails } from "../schema/event-migration";
 import { eventParticipations, MEMBER_VISIBLE_PARTICIPATION_STATUSES } from "../schema/event-participation";
 import { events } from "../schema/events";
@@ -129,11 +130,16 @@ export function eventInYear(year: number) {
  * org event whose start date falls in that year, one row per event. Status is not filtered, so a
  * draft or archived event still makes the year ambiguous; callers decide what to disclose.
  */
-export async function resolveYearOnlyEvent(orgId: string, year: number): Promise<YearOnlyEventResolution> {
+export async function resolveYearOnlyEvent(
+  orgId: string,
+  year: number,
+  /** A caller already in a transaction passes it, so the read uses that connection. */
+  db: Pick<Tx, "select"> = dbAdmin,
+): Promise<YearOnlyEventResolution> {
   assertValidEventYear(year);
   // No limit: ADR-132 promises the 409 lists every candidate so a client can retry with any
   // of them without another lookup. Truncating would silently hide selectable events.
-  const candidates = await dbAdmin
+  const candidates = await db
     .select({
       id: events.id,
       name: events.name,

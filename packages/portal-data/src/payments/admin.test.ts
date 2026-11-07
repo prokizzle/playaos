@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 const m = vi.hoisted(() => ({
   profile: vi.fn(),
+  lifecycle: vi.fn(),
   payment: vi.fn(),
   transaction: vi.fn(),
   select: vi.fn(),
@@ -39,7 +40,7 @@ vi.mock("../notifications/push", () => push);
 vi.mock("../email/templates/payment-reminder", () => ({
   PaymentReminderEmail: (props: Record<string, unknown>) => ({ props }),
 }));
-vi.mock("./dues-scope", () => ({ isDuesPaid: m.paid }));
+vi.mock("./dues-scope", () => ({ isDuesPaid: m.paid, mayChangeProfileLifecycle: m.lifecycle }));
 const { applyAdminPaymentOperation, requireFinanceProfile } = await import("./admin");
 const { duesPayments, eventParticipations, feeAssignments, profiles, scholarships } = await import(
   "@playa-os/db/schema"
@@ -60,6 +61,7 @@ function query(rows: unknown[]) {
 }
 beforeEach(() => {
   vi.resetAllMocks();
+  m.lifecycle.mockResolvedValue(true);
   m.profile.mockResolvedValue({ id: "member", role: "member", adminRoles: ["finance"], status: "active" });
   m.event.mockResolvedValue({ status: "published" });
   m.transaction.mockImplementation((callback) =>
@@ -162,6 +164,34 @@ it("records an annual year's manual payment on the year and promotes on a paid a
 
   expect(values).toHaveBeenLastCalledWith(expect.objectContaining({ eventId: null, year: 2027 }));
   expect(set).toHaveBeenCalledWith({ status: "active", role: "member" });
+});
+// playa-0i3qp.11.3.16: profiles.status is org-wide, so a payment toward a past event promotes no one.
+it("records a manual payment on a non-current ledger without promoting the member", async () => {
+  m.campYear.mockResolvedValue({ year: 2025 });
+  m.select.mockReturnValue(query([{ id: "member", status: "approved" }]));
+  m.paid.mockResolvedValue(true);
+  m.lifecycle.mockResolvedValue(false);
+  const { values, set } = manualPaymentWrites();
+
+  await applyAdminPaymentOperation(
+    "org",
+    "admin",
+    { action: "manual_payment", payerId: "member", amount: 50, method: "cash" },
+    { year: 2025 },
+  );
+
+  expect(values).toHaveBeenLastCalledWith(expect.objectContaining({ eventId: null, year: 2025 }));
+  expect(m.lifecycle).toHaveBeenCalledWith(
+    expect.anything(),
+    "org",
+    { year: 2025 },
+    {
+      action: "recordManualPayment",
+      memberId: "member",
+      to: "active",
+    },
+  );
+  expect(set).not.toHaveBeenCalled();
 });
 it("uses fee tier year rather than server calendar year", async () => {
   m.tier.mockResolvedValue({ id: "tier", year: 2028 });
