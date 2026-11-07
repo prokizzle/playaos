@@ -8,7 +8,11 @@ import {
   resolveEventContextAccess,
   resolveEventContextSelection,
 } from "@playa-os/portal-auth";
-import { ForbiddenError, NotFoundError } from "@playa-os/portal-infra/errors";
+import {
+  EventReadOnlyError as CentralEventReadOnlyError,
+  ForbiddenError,
+  NotFoundError,
+} from "@playa-os/portal-infra/errors";
 import { isAdminRole } from "@playa-os/shared";
 
 type ResolvedEvent = NonNullable<Awaited<ReturnType<typeof resolveEventContextSelection>>>;
@@ -69,7 +73,11 @@ export async function getRequestEventContext(
 export const EVENT_READ_ONLY_REASON = "event_read_only";
 export const EVENT_READ_ONLY_MESSAGE = "This event is archived and is read-only";
 
-/** A member write to an archived event. A ForbiddenError, so existing 403 handling still applies. */
+/**
+ * A member write to an archived event. A ForbiddenError, so existing 403 handling still applies.
+ * Admin rendered-scope writes throw the portal-infra EventReadOnlyError (code EVENT_READ_ONLY)
+ * instead, imported here as CentralEventReadOnlyError; this one keeps code FORBIDDEN for members.
+ */
 export class EventReadOnlyError extends ForbiddenError {
   constructor() {
     super(EVENT_READ_ONLY_MESSAGE);
@@ -114,17 +122,31 @@ export async function resolveRenderedEvent(
 }
 
 /**
+ * Whether a Server Action re-authorizes the scope it rendered to write it (the default) or only to
+ * read it. A write to an archived event is refused with EventReadOnlyError (ADR-132); a read is not.
+ */
+export type RenderedScopeAccess = "read" | "write";
+
+export interface RenderedAdminEventOptions {
+  /** Default `"write"`. Pass `"read"` only from an action that never writes the event. */
+  access?: RenderedScopeAccess;
+}
+
+/**
  * Admin counterpart of resolveRenderedEvent. Admins manage draft events too, so only the
  * operation is reauthorized; an event the actor can no longer reach is refused, never
- * swapped for the current preference.
+ * swapped for the current preference. A write (the default) to an archived event the actor can
+ * reach is EventReadOnlyError. No rendered event stays a no-event (annual) action.
  */
 export async function resolveRenderedAdminEvent(
   actor: EventAccessActor,
   renderedEventId: string | null | undefined,
   operation: EventAccessOperation,
+  options: RenderedAdminEventOptions = {},
 ) {
   if (!renderedEventId) return undefined;
   const event = await resolveEventContextSelection(actor, { eventId: renderedEventId, source: "url" }, operation);
   if (!event) throw new ForbiddenError("Event is not available");
+  if ((options.access ?? "write") === "write" && event.status === "archived") throw new CentralEventReadOnlyError();
   return event;
 }

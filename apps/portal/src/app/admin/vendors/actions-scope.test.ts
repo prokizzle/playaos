@@ -469,6 +469,7 @@ describe("finance delegates (role member + adminRoles finance)", () => {
       { orgId: "org-1", profileId: "delegate-1", role: "admin" },
       "event-a",
       "manage",
+      { access: "read" },
     );
     expect(mockInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({ eventId: "event-a", vendorId: "vendor-1", orgId: "org-1" }),
@@ -499,6 +500,51 @@ describe("finance delegates (role member + adminRoles finance)", () => {
     expect(result).toMatchObject({ success: false, error: "Finance role required" });
     expect(mockResolveRenderedEventScope).not.toHaveBeenCalled();
     expect(mockVendorFindFirst).not.toHaveBeenCalled();
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+});
+
+describe("archived events (ADR-132): vendor payments are reconciliation, vendor config is not", () => {
+  const archived = { kind: "event", event: { id: "event-old", name: "Old 2029", status: "archived" }, year: 2029 };
+
+  beforeEach(() => {
+    // Mirrors resolveRenderedEventScope: an archived event resolves only for access "read".
+    mockResolveRenderedEventScope.mockImplementation(
+      async (_actor: unknown, _token: unknown, _op: unknown, options?: { access?: string }) => {
+        if (options?.access === "read") return archived;
+        throw Object.assign(new Error("This event is archived and read-only"), { code: "EVENT_READ_ONLY" });
+      },
+    );
+  });
+
+  it("records a late vendor payment on an archived event", async () => {
+    const result = await createPayment(form({ scope: "event-old", vendorId: "vendor-1", amount: "100" }));
+
+    expect(result).toMatchObject({ success: true });
+    expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ eventId: "event-old" }));
+  });
+
+  it("corrects a recorded vendor payment on an archived event", async () => {
+    mockUpdateReturning.mockResolvedValue([{ id: "pay-1" }]);
+    const result = await updatePayment(form({ scope: "event-old", paymentId: "pay-1", amount: "120" }));
+
+    expect(result).toMatchObject({ success: true });
+    expect(mockUpdateWhere).toHaveBeenCalled();
+  });
+
+  it("marks a vendor payment paid on an archived event", async () => {
+    mockPaymentFindFirst.mockResolvedValue({ status: "pending" });
+    mockUpdateReturning.mockResolvedValue([{ id: "pay-1" }]);
+    const result = await updatePaymentStatus(form({ scope: "event-old", paymentId: "pay-1", status: "paid" }));
+
+    expect(result).toMatchObject({ success: true });
+    expect(mockUpdateWhere).toHaveBeenCalled();
+  });
+
+  it("refuses creating a vendor on an archived event, with nothing written", async () => {
+    const result = await createVendor(form({ scope: "event-old", name: "Late Vendor" }));
+
+    expect(result).toMatchObject({ success: false, code: "EVENT_READ_ONLY" });
     expect(mockInsertValues).not.toHaveBeenCalled();
   });
 });

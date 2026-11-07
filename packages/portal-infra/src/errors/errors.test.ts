@@ -2,6 +2,7 @@ import {
   ActionError,
   AuthError,
   ConflictError,
+  EventReadOnlyError,
   ForbiddenError,
   NotFoundError,
   PlanLimitError,
@@ -43,6 +44,18 @@ describe("Error classes", () => {
 
       expect(error.message).toBe("Permission denied");
       expect(error.code).toBe("FORBIDDEN");
+    });
+  });
+
+  describe("EventReadOnlyError", () => {
+    it("is a ForbiddenError with its own code and the read-only message", () => {
+      const error = new EventReadOnlyError();
+
+      expect(error).toBeInstanceOf(ForbiddenError);
+      expect(error).toBeInstanceOf(ActionError);
+      expect(error.message).toBe("This event is archived and read-only");
+      expect(error.message).toBe(EventReadOnlyError.MESSAGE);
+      expect(error.code).toBe("EVENT_READ_ONLY");
     });
   });
 

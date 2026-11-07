@@ -1,7 +1,7 @@
 import { PlanLimitError } from "@playa-os/db";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ActionError, AuthError, NotFoundError } from "./errors";
+import { ActionError, AuthError, EventReadOnlyError, NotFoundError } from "./errors";
 import { withErrorHandling } from "./handler";
 import { logError, logWarning } from "./logger";
 
@@ -166,6 +166,21 @@ describe("withErrorHandling", () => {
       success: false,
       error: "Something went wrong. Please try again.",
       code: "UNKNOWN",
+    });
+  });
+
+  it("returns an archived-event write refusal with its message and EVENT_READ_ONLY code", async () => {
+    const result = await withErrorHandling(
+      async () => {
+        throw new EventReadOnlyError();
+      },
+      { action: "createFeeTier" },
+    );
+
+    expect(result).toEqual({
+      success: false,
+      error: "This event is archived and read-only",
+      code: "EVENT_READ_ONLY",
     });
   });
 

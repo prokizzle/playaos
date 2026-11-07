@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { mockRequireAdminContext } = vi.hoisted(() => ({
   mockRequireAdminContext: vi.fn().mockResolvedValue({
@@ -18,6 +18,13 @@ vi.mock("@playa-os/portal-auth/context", () => ({
 
 vi.mock("@/lib/request-event-context", () => ({
   resolveRenderedAdminEvent: vi.fn().mockResolvedValue({ id: "event-1", startDate: "2030-08-01" }),
+}));
+
+// The archived-event checks are covered in lib/row-event-writable.test.ts and archived-writes.test.ts.
+vi.mock("@/lib/row-event-writable", () => ({
+  assertDocumentWritable: vi.fn().mockResolvedValue(undefined),
+  assertDocumentDeletable: vi.fn().mockResolvedValue(undefined),
+  assertSignatureWritable: vi.fn().mockResolvedValue(undefined),
 }));
 
 const mockDeleteFile = vi.fn();
@@ -55,6 +62,9 @@ vi.mock("@playa-os/portal-infra/cache", () => ({
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logError: vi.fn(),
 }));
+
+import { invalidate } from "@playa-os/portal-infra/cache";
+import { EventReadOnlyError } from "@playa-os/portal-infra/errors/errors";
 
 import { resolveRenderedAdminEvent } from "@/lib/request-event-context";
 
@@ -179,5 +189,37 @@ describe("document publication", () => {
   it("keeps publication history when deactivating a document", async () => {
     await toggleDocumentActive("doc-1", false);
     expect(mockUpdateSet).toHaveBeenCalledWith({ isActive: false });
+  });
+});
+
+describe("createDocument on an archived event (ADR-132 read-only)", () => {
+  const RENDERED_EVENT = { id: "event-1", startDate: "2030-08-01" };
+
+  beforeEach(() => {
+    // The rendered event was archived after the page rendered: the resolver refuses the write.
+    vi.mocked(resolveRenderedAdminEvent).mockReset();
+    vi.mocked(resolveRenderedAdminEvent).mockRejectedValue(new EventReadOnlyError());
+  });
+
+  afterEach(() => {
+    vi.mocked(resolveRenderedAdminEvent).mockReset();
+    vi.mocked(resolveRenderedAdminEvent).mockResolvedValue(RENDERED_EVENT as never);
+  });
+
+  it("refuses with EVENT_READ_ONLY and inserts nothing", async () => {
+    const result = await createDocument("event-1", { name: "Waiver", document_type: "waiver" });
+
+    expect(result).toEqual({ success: false, error: "This event is archived and read-only", code: "EVENT_READ_ONLY" });
+    expect(mockInsertValues).not.toHaveBeenCalled();
+    expect(invalidate.adminDocuments).not.toHaveBeenCalled();
+  });
+
+  it("re-authorizes the rendered event for a write (default access)", async () => {
+    await createDocument("event-1", { name: "Waiver", document_type: "waiver" });
+
+    // Exactly (actor, renderedEventId, operation): no options object, so access defaults to "write".
+    expect(resolveRenderedAdminEvent).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(resolveRenderedAdminEvent).mock.calls[0]).toHaveLength(3);
+    expect(vi.mocked(resolveRenderedAdminEvent).mock.calls[0]?.slice(1)).toEqual(["event-1", "manage"]);
   });
 });

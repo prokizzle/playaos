@@ -26,6 +26,8 @@ import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 
+import { assertScholarshipWritable } from "@/lib/row-event-writable";
+
 interface CreateScholarshipInput {
   userId: string;
   promoCode: string;
@@ -132,6 +134,11 @@ export async function updateScholarshipStatus(scholarshipId: string, status: "as
   return withErrorHandling(
     async () => {
       const { orgId } = await requireFinanceAdminContext();
+      // An archived event's scholarships are read-only (ADR-132); markScholarshipExpired and
+      // reactivateScholarship route through here. "used" is exempt: markScholarshipUsed records a
+      // succeeded payment after the fact, and that follow-up must never be blocked. Pre-check: the
+      // writer's transaction is shared with the REST API, so the check stays out of it.
+      if (status !== "used") await assertScholarshipWritable(orgId, scholarshipId);
 
       const result = await updateScholarshipStatusRecord({ db: dbAdmin, orgId, scholarshipId, status });
       if (!result.ok) throwScholarshipError(result.code, result.error);
@@ -216,6 +223,8 @@ export async function deleteScholarship(scholarshipId: string) {
   return withErrorHandling(
     async () => {
       const { orgId } = await requireFinanceAdminContext();
+      // deleteScholarshipFromForm routes through here. Pre-check, as above.
+      await assertScholarshipWritable(orgId, scholarshipId);
 
       const result = await deleteScholarshipRecord({ db: dbAdmin, orgId, scholarshipId });
       if (!result.ok) throwScholarshipError(result.code, result.error);

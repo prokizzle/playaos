@@ -4,9 +4,9 @@ import { type EventAccessActor, type EventAccessOperation, resolveEventContextSe
 import { loadEventComparisonYear } from "@playa-os/portal-data/members/event-requirement-status";
 import { MAX_EVENT_SCOPE_YEAR, MIN_EVENT_SCOPE_YEAR, resolveEventScope } from "@playa-os/portal-data/org/event-scope";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
-import { ForbiddenError } from "@playa-os/portal-infra/errors";
+import { EventReadOnlyError, ForbiddenError } from "@playa-os/portal-infra/errors";
 
-import { readRequestEventSelection } from "./request-event-context";
+import { type RenderedScopeAccess, readRequestEventSelection } from "./request-event-context";
 
 type ResolvedEvent = NonNullable<Awaited<ReturnType<typeof resolveEventContextSelection>>>;
 
@@ -52,6 +52,11 @@ export type RenderableEventScope = Extract<RequestEventScope, { kind: "event" | 
 export interface RequestEventScopeOptions {
   /** Narrow which accessible events count, e.g. members may only use published events. */
   allowEvent?: (event: ResolvedEvent) => boolean;
+}
+
+export interface RenderedEventScopeOptions extends RequestEventScopeOptions {
+  /** Default `"write"`. Pass `"read"` only from an action that never writes the scope. */
+  access?: RenderedScopeAccess;
 }
 
 const ANNUAL_TOKEN_PREFIX = "annual:";
@@ -146,12 +151,16 @@ function parseAnnualYear(token: string): number | undefined {
  * request context. An annual year must still be the org's configured active camp year (the only
  * year getRequestEventScope renders as annual) and must still have no event (one created since
  * render would otherwise receive year-scoped writes). Anything else throws ForbiddenError.
+ *
+ * `access` defaults to `"write"`: an archived event the actor can otherwise use is read-only and
+ * throws EventReadOnlyError (ADR-132). `"read"` returns it as before. The annual path has no event
+ * status and is unaffected.
  */
 export async function resolveRenderedEventScope(
   actor: EventAccessActor,
   token: unknown,
   operation: EventAccessOperation,
-  options: RequestEventScopeOptions = {},
+  options: RenderedEventScopeOptions = {},
 ): Promise<RenderableEventScope> {
   if (typeof token !== "string" || token.length === 0) throw new ForbiddenError("Missing event scope");
 
@@ -167,6 +176,7 @@ export async function resolveRenderedEventScope(
 
   const event = await accessibleEvent(actor, token, operation, options);
   if (!event) throw new ForbiddenError("Event is not available");
+  if ((options.access ?? "write") === "write" && event.status === "archived") throw new EventReadOnlyError();
   const scope = await eventScope(actor.orgId, event);
   if (scope.kind !== "event") throw new ForbiddenError("Event has no camp year");
   return scope;

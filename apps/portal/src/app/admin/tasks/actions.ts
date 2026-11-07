@@ -15,6 +15,7 @@ import { and, eq } from "drizzle-orm";
 import { listActiveEventParticipantIds } from "@/lib/active-event-participants";
 import { delegatedScopeActor } from "@/lib/delegated-event-scope";
 import { resolveRenderedEventScope } from "@/lib/request-event-scope";
+import { assertTaskWritable } from "@/lib/row-event-writable";
 
 function parseEstimatedHours(value: FormDataEntryValue | null) {
   if (value == null || value === "") return null;
@@ -30,16 +31,6 @@ async function assertAssigneeInEvent(orgId: string, eventId: string | null, assi
   if (!eventId || !assigneeId) return;
   const active = await listActiveEventParticipantIds(orgId, eventId, [assigneeId]);
   if (!active.has(assigneeId)) throw new ValidationError("The assignee does not take part in this task's event");
-}
-
-/** The event an existing task belongs to (null for an annual task), scoped to the org. */
-async function loadTaskEventId(orgId: string, taskId: string): Promise<string | null> {
-  const [task] = await dbAdmin
-    .select({ eventId: tasks.eventId })
-    .from(tasks)
-    .where(and(eq(tasks.id, taskId), eq(tasks.orgId, orgId)))
-    .limit(1);
-  return task?.eventId ?? null;
 }
 
 /**
@@ -96,6 +87,8 @@ export async function updateTaskStatus(formData: FormData) {
   return withErrorHandling(
     async () => {
       const { orgId } = await requireAdminContext();
+      // An archived event's tasks are read-only (ADR-132). Pre-check: no transaction here.
+      await assertTaskWritable(orgId, taskId);
 
       const context = await loadTaskStatusGuardContext(taskId, orgId);
       assertTaskStatusTransitionContract(context, nextStatus);
@@ -116,7 +109,8 @@ export async function updateTaskAssignee(formData: FormData) {
   return withErrorHandling(
     async () => {
       const { orgId } = await requireAdminContext();
-      await assertAssigneeInEvent(orgId, await loadTaskEventId(orgId, taskId), assigneeId || null);
+      const eventId = await assertTaskWritable(orgId, taskId);
+      await assertAssigneeInEvent(orgId, eventId, assigneeId || null);
       await dbAdmin
         .update(tasks)
         .set({ assigneeId: assigneeId || null })
@@ -133,6 +127,7 @@ export async function deleteTask(formData: FormData) {
   return withErrorHandling(
     async () => {
       const { orgId } = await requireAdminContext();
+      await assertTaskWritable(orgId, taskId);
       await dbAdmin.delete(tasks).where(and(eq(tasks.id, taskId), eq(tasks.orgId, orgId)));
       invalidate.adminTasks();
     },
@@ -147,11 +142,12 @@ export async function updateTask(formData: FormData) {
   return withErrorHandling(
     async () => {
       const { orgId } = await requireAdminContext();
+      const eventId = await assertTaskWritable(orgId, taskId);
 
       const context = await loadTaskStatusGuardContext(taskId, orgId);
       assertTaskStatusTransitionContract(context, nextStatus);
       const assigneeId = (formData.get("assigneeId") as string) || null;
-      await assertAssigneeInEvent(orgId, await loadTaskEventId(orgId, taskId), assigneeId);
+      await assertAssigneeInEvent(orgId, eventId, assigneeId);
 
       await dbAdmin
         .update(tasks)
@@ -191,6 +187,7 @@ export async function toggleTaskComplete(formData: FormData) {
   return withErrorHandling(
     async () => {
       const { orgId } = await requireAdminContext();
+      await assertTaskWritable(orgId, taskId);
 
       const context = await loadTaskStatusGuardContext(taskId, orgId);
 

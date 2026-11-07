@@ -288,6 +288,7 @@ describe("admin calendar actions", () => {
         { orgId: "org-1", profileId: "admin-1", role: "admin" },
         TOKEN,
         "manage",
+        { access: "read" },
       );
     });
 
@@ -310,6 +311,7 @@ describe("admin calendar actions", () => {
           { orgId: "org-1", profileId: "admin-1", role: "admin" },
           TOKEN,
           "manage",
+          { access: "read" },
         );
       },
     );
@@ -325,6 +327,25 @@ describe("admin calendar actions", () => {
       expect(result.success).toBe(false);
       expect(h.mockResolveScope).not.toHaveBeenCalled();
       expect(h.mockCreateCampEvent).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["syncBirthdays", syncBirthdays],
+      ["syncTravelDates", syncTravelDates],
+    ] as const)("%s still syncs an archived event: it resolves with read access", async (_name, sync) => {
+      const archived = { kind: "event", event: { id: "event-old", status: "archived" }, year: 2025 };
+      // Mirrors resolveRenderedEventScope (ADR-132): an archived event resolves only for access "read".
+      h.mockResolveScope.mockImplementation(
+        async (_actor: unknown, _token: unknown, _op: unknown, options?: { access?: string }) => {
+          if (options?.access === "read") return archived;
+          throw new Error("This event is archived and read-only");
+        },
+      );
+      h.state.eventRows = [{ userId: "member-1", arrivalDate: "2025-08-20", departureDate: "2025-09-01" }];
+
+      const result = await sync("cal-1", "event-old");
+
+      expect(result.success).toBe(true);
     });
 
     it("for an event, pushes only that event's active participants, in its year", async () => {

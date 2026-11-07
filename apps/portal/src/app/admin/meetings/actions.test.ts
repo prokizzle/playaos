@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 /**
  * Tier 2 coverage (PLA-211): meetings delegate to the portal-data core, so the
  * action's own job is validation + result mapping + cache invalidation. The core
- * is stubbed.
+ * is stubbed. deleteMeeting refuses an archived event's meeting (ADR-132): the row lookup is
+ * stubbed here and covered in lib/row-event-writable.test.ts.
  */
 
 const h = vi.hoisted(() => ({
@@ -14,10 +15,12 @@ const h = vi.hoisted(() => ({
   mockAdminMeetings: vi.fn(),
   mockMemberMeetings: vi.fn(),
   mockResolveScope: vi.fn(),
+  mockAssertMeetingWritable: vi.fn(),
 }));
 
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: {} }));
 vi.mock("@/lib/request-event-scope", () => ({ resolveRenderedEventScope: h.mockResolveScope }));
+vi.mock("@/lib/row-event-writable", () => ({ assertMeetingWritable: h.mockAssertMeetingWritable }));
 vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: h.mockRequireAdminContext }));
 vi.mock("@playa-os/portal-data/meetings", () => ({
   createMeeting: h.mockCreateMeetingRecord,
@@ -36,7 +39,7 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logInfo: vi.fn(),
 }));
 
-import { ForbiddenError } from "@playa-os/portal-infra/errors/errors";
+import { EventReadOnlyError, ForbiddenError } from "@playa-os/portal-infra/errors/errors";
 
 import { createMeeting, deleteMeeting } from "./actions";
 
@@ -55,6 +58,8 @@ beforeEach(() => {
   h.mockCreateMeetingRecord.mockResolvedValue({ ok: true, value: { id: "m-1" } });
   h.mockDeactivateMeeting.mockResolvedValue({ ok: true });
   h.mockResolveScope.mockResolvedValue({ kind: "annual", year: 2026 });
+  h.mockAssertMeetingWritable.mockReset();
+  h.mockAssertMeetingWritable.mockResolvedValue(undefined);
 });
 
 const TOKEN = "annual:2026";
@@ -180,5 +185,27 @@ describe("deleteMeeting", () => {
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.code).toBe("NOT_FOUND");
+  });
+});
+
+describe("deleteMeeting on an archived event (ADR-132 read-only)", () => {
+  it("refuses with EVENT_READ_ONLY and deactivates nothing", async () => {
+    h.mockAssertMeetingWritable.mockRejectedValue(new EventReadOnlyError());
+
+    const result = await deleteMeeting("m-1");
+
+    expect(result).toMatchObject({ success: false, error: EventReadOnlyError.MESSAGE, code: "EVENT_READ_ONLY" });
+    expect(h.mockAssertMeetingWritable).toHaveBeenCalledWith("org-1", "m-1");
+    expect(h.mockDeactivateMeeting).not.toHaveBeenCalled();
+    expect(h.mockAdminMeetings).not.toHaveBeenCalled();
+    expect(h.mockMemberMeetings).not.toHaveBeenCalled();
+  });
+
+  it("still deactivates an annual or published event's meeting (the check passes)", async () => {
+    const result = await deleteMeeting("m-1");
+
+    expect(result.success).toBe(true);
+    expect(h.mockAssertMeetingWritable).toHaveBeenCalledWith("org-1", "m-1");
+    expect(h.mockDeactivateMeeting).toHaveBeenCalledOnce();
   });
 });
