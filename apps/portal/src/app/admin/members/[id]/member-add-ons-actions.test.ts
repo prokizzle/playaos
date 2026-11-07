@@ -189,7 +189,7 @@ describe("setMemberAddOnAttestation", () => {
     const result = await setMemberAddOnAttestation("event-a", "member-1", "add-on-1", "purchased");
 
     expect(result.success).toBe(true);
-    expect(mockResolveRendered).toHaveBeenCalledWith(ACTOR, "event-a", "manage");
+    expect(mockResolveRendered).toHaveBeenCalledWith(ACTOR, "event-a", "manage", { access: "read" });
     expect(mockGetRequestScope).not.toHaveBeenCalled();
     expect(mockDefinitionScope).toHaveBeenCalledWith(addOns, { eventId: "event-a", year: 2027 });
     expect(mockSelectWhere).toHaveBeenCalledWith(addOns, {
@@ -220,6 +220,29 @@ describe("setMemberAddOnAttestation", () => {
     expect(invalidate.adminProfiles).toHaveBeenCalled();
     expect(invalidate.adminMemberDetail).toHaveBeenCalledWith("member-1");
     expect(logError).not.toHaveBeenCalled();
+  });
+
+  it("records a late refund on an archived event: attestation is reconciliation (ADR-132)", async () => {
+    const archived = { kind: "event", event: { id: "event-old", name: "Old", status: "archived" }, year: 2026 };
+    // Mirrors resolveRenderedEventScope: an archived event resolves only for access "read".
+    mockResolveRendered.mockImplementation(
+      async (_actor: unknown, _token: unknown, _op: unknown, options?: { access?: string }) => {
+        if (options?.access === "read") return archived;
+        throw Object.assign(new Error("This event is archived and read-only"), { code: "EVENT_READ_ONLY" });
+      },
+    );
+    mockSelectQueue.push(
+      [{ id: "add-on-1", name: "bikes", eventId: "event-old" }],
+      [{ id: "member-1" }],
+      [{ profileId: "member-1" }],
+    );
+
+    const result = await setMemberAddOnAttestation("event-old", "member-1", "add-on-1", "refunded");
+
+    expect(result.success).toBe(true);
+    expect(mockInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({ eventId: "event-old", status: "refunded" }),
+    );
   });
 
   it("refuses an add-on outside the rendered scope (e.g. event B's) and does not write", async () => {
@@ -303,7 +326,7 @@ describe("setMemberAddOnAttestation", () => {
     const result = await setMemberAddOnAttestation("annual:2027", "member-1", "add-on-1", "purchased");
 
     expect(result.success).toBe(true);
-    expect(mockResolveRendered).toHaveBeenCalledWith(ACTOR, "annual:2027", "manage");
+    expect(mockResolveRendered).toHaveBeenCalledWith(ACTOR, "annual:2027", "manage", { access: "read" });
     expect(mockDefinitionScope).toHaveBeenCalledWith(addOns, { eventId: null, year: 2027 });
     // No participation lookup on the annual path.
     expect(mockSelectWhere).toHaveBeenCalledTimes(2);
@@ -377,6 +400,7 @@ describe("setMemberAddOnAttestation", () => {
       { orgId: "org-1", profileId: "member-profile-1", role: "admin" },
       "event-a",
       "manage",
+      { access: "read" },
     );
     expect(mockInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({ orgId: "org-1", eventId: "event-a", attestedBy: "member-profile-1" }),

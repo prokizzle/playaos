@@ -18,12 +18,17 @@ vi.mock("@playa-os/portal-auth", () => ({
   resolveEventContextAccess: mockResolveEventContextAccess,
 }));
 
-import { ForbiddenError, NotFoundError } from "@playa-os/portal-infra/errors";
+import {
+  EventReadOnlyError as CentralEventReadOnlyError,
+  ForbiddenError,
+  NotFoundError,
+} from "@playa-os/portal-infra/errors";
 
 import {
   EVENT_READ_ONLY_REASON,
   EventReadOnlyError,
   getRequestEventContext,
+  resolveRenderedAdminEvent,
   resolveRenderedEvent,
 } from "./request-event-context";
 
@@ -206,5 +211,62 @@ describe("resolveRenderedEvent", () => {
     const error = await resolveRenderedEvent(actor, "event-a", "read_member_event").catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ForbiddenError);
     expect(error).not.toBeInstanceOf(EventReadOnlyError);
+  });
+});
+
+describe("resolveRenderedAdminEvent access (archived events are read-only, ADR-132)", () => {
+  beforeEach(() => {
+    mockResolveEventContextSelection.mockReset();
+    mockHeaders.mockReset();
+  });
+
+  const admin = { ...actor, role: "admin" };
+  const eventWith = (status: string) => ({ id: "event-a", orgId: "org-1", status });
+
+  it.each([
+    ["by default", {}],
+    ["with access write", { access: "write" as const }],
+  ])("refuses an archived event the admin can manage as EventReadOnlyError %s", async (_label, options) => {
+    mockResolveEventContextSelection.mockResolvedValue(eventWith("archived"));
+
+    const error = await resolveRenderedAdminEvent(admin, "event-a", "manage", options).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(CentralEventReadOnlyError);
+    expect(error).toBeInstanceOf(ForbiddenError);
+    expect((error as CentralEventReadOnlyError).code).toBe("EVENT_READ_ONLY");
+    expect((error as Error).message).toBe("This event is archived and read-only");
+  });
+
+  it("returns an archived event with access read", async () => {
+    mockResolveEventContextSelection.mockResolvedValue(eventWith("archived"));
+
+    await expect(resolveRenderedAdminEvent(admin, "event-a", "manage", { access: "read" })).resolves.toEqual(
+      eventWith("archived"),
+    );
+  });
+
+  it.each(["published", "draft"])("still returns a %s event for a write", async (status) => {
+    mockResolveEventContextSelection.mockResolvedValue(eventWith(status));
+
+    await expect(resolveRenderedAdminEvent(admin, "event-a", "manage")).resolves.toEqual(eventWith(status));
+    expect(mockResolveEventContextSelection).toHaveBeenCalledWith(
+      admin,
+      { eventId: "event-a", source: "url" },
+      "manage",
+    );
+  });
+
+  it("keeps an event the admin cannot reach as not available, not read-only", async () => {
+    mockResolveEventContextSelection.mockResolvedValue(undefined);
+
+    const error = await resolveRenderedAdminEvent(admin, "event-a", "manage").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ForbiddenError);
+    expect(error).not.toBeInstanceOf(CentralEventReadOnlyError);
+    expect((error as Error).message).toBe("Event is not available");
+  });
+
+  it.each([null, undefined, ""])("keeps a no-event (annual) action unaffected (%s)", async (renderedEventId) => {
+    await expect(resolveRenderedAdminEvent(admin, renderedEventId, "manage")).resolves.toBeUndefined();
+    expect(mockResolveEventContextSelection).not.toHaveBeenCalled();
   });
 });

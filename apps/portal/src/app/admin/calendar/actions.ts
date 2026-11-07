@@ -152,10 +152,13 @@ export async function syncBirthdays(calendarId: string, scopeToken: string) {
     async () => {
       const { orgId, userId, profileId, role } = await requireAdminContext();
       // requireAdminContext() above admitted the caller, delegates included: that is the gate result.
+      // Read access: this reads portal rows and writes only to Google Calendar, so it still runs for
+      // an archived event (ADR-132; allowlisted in event-scope-delegated-actor.test.ts).
       const scope = await resolveRenderedEventScope(
         delegatedScopeActor({ orgId, profileId, role }, true),
         scopeToken,
         "manage",
+        { access: "read" },
       );
       const accessToken = await getValidGoogleAccessToken(userId);
       const year = scope.year;
@@ -207,10 +210,13 @@ export async function syncTravelDates(calendarId: string, scopeToken: string) {
     async () => {
       const { orgId, userId, profileId, role } = await requireAdminContext();
       // requireAdminContext() above admitted the caller, delegates included: that is the gate result.
+      // Read access: this reads portal rows and writes only to Google Calendar, so it still runs for
+      // an archived event (ADR-132; allowlisted in event-scope-delegated-actor.test.ts).
       const scope = await resolveRenderedEventScope(
         delegatedScopeActor({ orgId, profileId, role }, true),
         scopeToken,
         "manage",
+        { access: "read" },
       );
       const accessToken = await getValidGoogleAccessToken(userId);
 

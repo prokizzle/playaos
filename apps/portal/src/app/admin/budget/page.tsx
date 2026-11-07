@@ -77,7 +77,8 @@ async function requireFinanceAdminContext() {
 
 /**
  * Re-authorize the scope the form was rendered for (ADR-132). Never the event cookie and never
- * the clock: another tab may have switched events since this form rendered.
+ * the clock: another tab may have switched events since this form rendered. Every caller writes, so
+ * this keeps the default `access: "write"`: an archived event throws EventReadOnlyError before any write.
  */
 async function requireBudgetActionScope(formData: FormData) {
   const { orgId, profileId, role } = await requireFinanceAdminContext();

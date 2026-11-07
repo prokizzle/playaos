@@ -25,6 +25,7 @@ export const GENERIC_ERROR_MESSAGE = "Something went wrong. Please try again.";
 const USER_SAFE_CODES: ReadonlySet<ErrorCode> = new Set<ErrorCode>([
   "AUTH_REQUIRED",
   "FORBIDDEN",
+  "EVENT_READ_ONLY",
   "NOT_FOUND",
   "VALIDATION",
   "CONFLICT",

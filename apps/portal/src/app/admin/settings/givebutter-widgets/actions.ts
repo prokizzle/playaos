@@ -17,6 +17,7 @@ import { and, eq, isNotNull, isNull } from "drizzle-orm";
 
 import { delegatedScopeActor } from "@/lib/delegated-event-scope";
 import { resolveRenderedAdminEvent } from "@/lib/request-event-context";
+import { assertGivebutterWidgetWritable } from "@/lib/row-event-writable";
 
 /** The scope the widget form was rendered for: one event, or the annual (event-less) year. */
 export interface WidgetScope {
@@ -104,6 +105,8 @@ export async function deleteWidget(id: string) {
   return withErrorHandling(
     async () => {
       const { orgId } = await requireFinanceContext();
+      // An archived event's widgets are read-only (ADR-132). Pre-check: no transaction here.
+      await assertGivebutterWidgetWritable(orgId, id);
 
       await dbAdmin
         .delete(givebutterWidgets)
@@ -119,6 +122,7 @@ export async function toggleWidget(id: string, isActive: boolean) {
   return withErrorHandling(
     async () => {
       const { orgId } = await requireFinanceContext();
+      await assertGivebutterWidgetWritable(orgId, id);
 
       await dbAdmin
         .update(givebutterWidgets)

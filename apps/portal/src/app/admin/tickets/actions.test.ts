@@ -20,6 +20,17 @@ vi.mock("@playa-os/portal-infra/cache", () => ({
 
 vi.mock("@/lib/write-rendered-scope", () => ({ writeRenderedScopeFields: mockWrite }));
 
+// Only reached when a test routes mockWrite through the real writeRenderedScopeFields.
+const { mockResolveRenderedEventScope, mockWriteParticipation } = vi.hoisted(() => ({
+  mockResolveRenderedEventScope: vi.fn(),
+  mockWriteParticipation: vi.fn(),
+}));
+vi.mock("@/lib/request-event-scope", () => ({ resolveRenderedEventScope: mockResolveRenderedEventScope }));
+vi.mock("@playa-os/portal-data/participation/write", () => ({ writeParticipation: mockWriteParticipation }));
+vi.mock("@playa-os/db/client", () => ({
+  dbAdmin: { transaction: (fn: (tx: unknown) => unknown) => fn({}) },
+}));
+
 const { updateTicketStatus } = await import("./actions");
 
 const USER_ID = "11111111-1111-4111-8111-111111111111";
@@ -119,5 +130,36 @@ describe("ticket actions", () => {
     expect(result).toMatchObject({ success: false, code: "FORBIDDEN" });
     expect(mockWrite).not.toHaveBeenCalled();
     expect(mockInvalidateAdminTickets).not.toHaveBeenCalled();
+  });
+});
+
+describe("ticket writes on an archived event (ADR-132 read-only)", () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    mockRequireAdminContext.mockReset().mockResolvedValue(ACTOR);
+    mockHasAdminRole.mockReset().mockResolvedValue(true);
+    mockWriteParticipation.mockReset();
+    // The rendered event was archived after the page rendered: the scope resolver refuses the write.
+    const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors/errors");
+    mockResolveRenderedEventScope.mockReset().mockRejectedValue(new EventReadOnlyError());
+    // Route the action through the real writeRenderedScopeFields so its resolver call is exercised.
+    const actual = await vi.importActual<typeof import("@/lib/write-rendered-scope")>("@/lib/write-rendered-scope");
+    mockWrite.mockReset().mockImplementation(actual.writeRenderedScopeFields);
+  });
+
+  it("returns EVENT_READ_ONLY without writing a participation or invalidating", async () => {
+    const result = await updateTicketStatus(ticketForm());
+
+    expect(result).toEqual({ success: false, error: "This event is archived and read-only", code: "EVENT_READ_ONLY" });
+    expect(mockWriteParticipation).not.toHaveBeenCalled();
+    expect(mockInvalidateAdminTickets).not.toHaveBeenCalled();
+  });
+
+  it("re-authorizes the rendered scope for a write (default access)", async () => {
+    await updateTicketStatus(ticketForm());
+
+    // Exactly (actor, token, operation): writeRenderedScopeFields passes no options, so access is "write".
+    expect(mockResolveRenderedEventScope).toHaveBeenCalledTimes(1);
+    expect(mockResolveRenderedEventScope.mock.calls[0]).toEqual([ACTOR, "event-a", "manage"]);
   });
 });

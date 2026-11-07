@@ -36,6 +36,8 @@ vi.mock("@playa-os/portal-data/scholarships/write", () => ({
   deleteScholarship: vi.fn(),
 }));
 vi.mock("@playa-os/portal-data/analytics", () => ({ EVENTS: {}, track: vi.fn(() => Promise.resolve()) }));
+// The archived-event check (ADR-132) is covered in scholarship-lifecycle-actions.test.ts.
+vi.mock("@/lib/row-event-writable", () => ({ assertScholarshipWritable: vi.fn().mockResolvedValue(undefined) }));
 
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: vi.fn() }));
 vi.mock("@playa-os/portal-data/services/scholarship-sync", () => ({

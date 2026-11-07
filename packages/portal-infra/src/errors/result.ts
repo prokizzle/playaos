@@ -5,6 +5,7 @@
 export const ERROR_CODES = [
   "AUTH_REQUIRED",
   "FORBIDDEN",
+  "EVENT_READ_ONLY",
   "NOT_FOUND",
   "VALIDATION",
   "CONFLICT",

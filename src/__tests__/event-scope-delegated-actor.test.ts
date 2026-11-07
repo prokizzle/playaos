@@ -15,6 +15,11 @@ import { join, relative, sep } from "node:path";
  * FULL_ADMIN_ONLY with the reason. Hard-coding `role: "admin"` in the actor is refused outright:
  * it elevates without naming the gate that justifies it.
  *
+ * Second guard (playa-0i3qp.11.2.32): archived events are read-only, so resolveRenderedEventScope
+ * and resolveRenderedAdminEvent refuse an archived event unless the caller passes `access: "read"`.
+ * A Server Action that opts into read access must be listed in READ_ACCESS_ALLOWED with the reason
+ * it never writes the scope, or an archived event's data could be mutated behind a "read" label.
+ *
  * Parses with oxc via `vitest/node`'s `parseAst` (TypeScript 7 ships no JS parser API).
  */
 
@@ -69,6 +74,71 @@ const FULL_ADMIN_ONLY: readonly AllowEntry[] = [
     file: "apps/portal/src/app/admin/events/page.tsx",
     callee: "getRequestEventContext",
     reason: "finance delegates get read_description on purpose; only full admins manage",
+  },
+];
+
+/** Resolvers that take an `access` option, and the index of their options argument. */
+const ACCESS_RESOLVERS: Readonly<Record<string, number>> = {
+  resolveRenderedEventScope: 3,
+  resolveRenderedAdminEvent: 3,
+};
+/**
+ * The whole portal source tree: "use server" files also live outside app/ (server/, components/,
+ * lib/content/), and server-only helpers in lib/ run inside the actions that call them.
+ */
+const ACCESS_SCAN_ROOT = "apps/portal/src";
+
+interface ReadAllowEntry extends AllowEntry {
+  /** The named function that makes the call, so each allowed action carries its own reason. */
+  readonly action: string;
+}
+
+const CALENDAR_ACTIONS = "apps/portal/src/app/admin/calendar/actions.ts";
+const VENDOR_ACTIONS = "apps/portal/src/app/admin/vendors/actions.ts";
+const RENDERED_SCOPE = "resolveRenderedEventScope";
+
+/**
+ * Server Actions allowed to resolve the rendered scope with `access: "read"` (or an access value the
+ * scanner cannot prove is "write"), so they still run on an archived event. Archived refuses config
+ * and operational writes; it allows reads, writes outside the portal, and reconciliation (money
+ * recorded after the fact). Add an entry only with the reason the action is one of those.
+ */
+const READ_ACCESS_ALLOWED: readonly ReadAllowEntry[] = [
+  {
+    file: CALENDAR_ACTIONS,
+    callee: RENDERED_SCOPE,
+    action: "syncBirthdays",
+    reason: "reads portal rows; writes only to external Google Calendar",
+  },
+  {
+    file: CALENDAR_ACTIONS,
+    callee: RENDERED_SCOPE,
+    action: "syncTravelDates",
+    reason: "reads portal rows; writes only to external Google Calendar",
+  },
+  {
+    file: "apps/portal/src/app/admin/members/[id]/member-add-ons-actions.ts",
+    callee: RENDERED_SCOPE,
+    action: "setMemberAddOnAttestation",
+    reason: "reconciliation: records add-on purchase/refund",
+  },
+  {
+    file: VENDOR_ACTIONS,
+    callee: RENDERED_SCOPE,
+    action: "createPayment",
+    reason: "reconciliation: vendor invoices routinely arrive after the event ends",
+  },
+  {
+    file: VENDOR_ACTIONS,
+    callee: RENDERED_SCOPE,
+    action: "updatePayment",
+    reason: "reconciliation: corrects a recorded vendor payment after the event ends",
+  },
+  {
+    file: VENDOR_ACTIONS,
+    callee: RENDERED_SCOPE,
+    action: "updatePaymentStatus",
+    reason: "reconciliation: marks a vendor payment paid or cancelled after the event ends",
   },
 ];
 
@@ -196,6 +266,162 @@ const isAllowed = (call: ResolverCall): boolean =>
 const describeCall = (call: ResolverCall): string =>
   `${call.file}:${call.line} ${call.callee}(${call.actor} actor, ${call.operation})`;
 
+/** "write" when the call cannot open read access, "read" for a literal read, "dynamic" when unprovable. */
+type AccessKind = "write" | "read" | "dynamic";
+
+interface ReadAccessCall {
+  readonly file: string;
+  readonly callee: string;
+  /** The innermost named function around the call, or "" at module level. */
+  readonly action: string;
+  readonly line: number;
+  readonly access: Exclude<AccessKind, "write">;
+}
+
+const FUNCTION_TYPES = new Set(["FunctionDeclaration", "FunctionExpression", "ArrowFunctionExpression"]);
+
+/** True when `statements` opens with a "use server" directive prologue entry. */
+function hasUseServerDirective(statements: unknown): boolean {
+  if (!Array.isArray(statements)) return false;
+  for (const statement of statements) {
+    if (!isNode(statement) || statement.type !== "ExpressionStatement") return false;
+    const expression = statement.expression;
+    if (!isNode(expression) || expression.type !== "Literal" || typeof expression.value !== "string") return false;
+    if (statement.directive === "use server" || expression.value === "use server") return true;
+  }
+  return false;
+}
+
+function isInlineServerFunction(node: AstNode): boolean {
+  if (!FUNCTION_TYPES.has(node.type)) return false;
+  const body = node.body;
+  if (!isNode(body) || (body.type !== "BlockStatement" && body.type !== "FunctionBody")) return false;
+  return hasUseServerDirective(body.body);
+}
+
+/** Like walk, but tells the visitor whether the node sits in a "use server" file or function. */
+function walkServer(node: AstNode, inServer: boolean, visit: (node: AstNode, inServer: boolean) => void): void {
+  const here = inServer || isInlineServerFunction(node);
+  visit(node, here);
+  for (const value of Object.values(node)) {
+    for (const child of Array.isArray(value) ? value : [value]) {
+      if (isNode(child)) walkServer(child, here, visit);
+    }
+  }
+}
+
+/**
+ * Only an inline object literal is proven. An options identifier is dynamic even when it is bound to
+ * a const: `opts.access = "read"` mutates a const object, so its initializer proves nothing.
+ */
+function accessOfOptions(node: AstNode | undefined): AccessKind {
+  if (!node) return "write";
+  if (node.type !== "ObjectExpression") return "dynamic";
+  const properties = ((node.properties as unknown[]) ?? []).filter(isNode);
+  const access = properties.find((prop) => {
+    const key = prop.key;
+    return prop.type === "Property" && isNode(key) && (key.name ?? key.value) === "access";
+  });
+  if (!access) return properties.some((prop) => prop.type === "SpreadElement") ? "dynamic" : "write";
+  // A spread after `access` can override it, so the literal no longer decides the value.
+  if (properties.slice(properties.indexOf(access) + 1).some((prop) => prop.type === "SpreadElement")) return "dynamic";
+  const value = access.value;
+  if (!isNode(value) || value.type !== "Literal") return "dynamic";
+  if (value.value === "write") return "write";
+  return value.value === "read" ? "read" : "dynamic";
+}
+
+/** Local names bound to a resolver, so `import { resolveRenderedEventScope as scope }` is still seen. */
+function collectResolverAliases(program: AstNode): Map<string, string> {
+  const aliases = new Map<string, string>();
+  walk(program, (node) => {
+    if (node.type !== "ImportSpecifier" || !isNode(node.imported) || !isNode(node.local)) return;
+    const imported = (node.imported.name ?? node.imported.value) as string;
+    if (imported in ACCESS_RESOLVERS) aliases.set(node.local.name as string, imported);
+  });
+  return aliases;
+}
+
+/** The resolver a call targets: a bare or aliased identifier, or a namespace member (`ns.resolve…`). */
+function resolverCallee(node: AstNode, aliases: Map<string, string>): string | undefined {
+  const callee = node.callee;
+  if (!isNode(callee)) return undefined;
+  if (callee.type === "Identifier") {
+    const name = callee.name as string;
+    return aliases.get(name) ?? (name in ACCESS_RESOLVERS ? name : undefined);
+  }
+  if (callee.type !== "MemberExpression" || !isNode(callee.property)) return undefined;
+  const property = callee.property.name as string;
+  return property in ACCESS_RESOLVERS ? property : undefined;
+}
+
+interface NamedRange {
+  readonly name: string;
+  readonly start: number;
+  readonly end: number;
+}
+
+/** Spans of named functions: declarations, and functions bound to a variable. */
+function collectFunctionRanges(program: AstNode): NamedRange[] {
+  const ranges: NamedRange[] = [];
+  walk(program, (node) => {
+    const fn =
+      node.type === "VariableDeclarator" && isNode(node.init) && FUNCTION_TYPES.has(node.init.type) ? node : undefined;
+    const named = node.type === "FunctionDeclaration" ? node : fn;
+    if (!named || !isNode(named.id) || named.id.type !== "Identifier") return;
+    if (typeof named.start !== "number" || typeof named.end !== "number") return;
+    ranges.push({ name: named.id.name as string, start: named.start, end: named.end });
+  });
+  return ranges;
+}
+
+function enclosingName(ranges: readonly NamedRange[], offset: unknown): string {
+  if (typeof offset !== "number") return "";
+  const around = ranges.filter((range) => range.start <= offset && offset < range.end);
+  around.sort((a, b) => b.start - a.start);
+  return around[0]?.name ?? "";
+}
+
+/** True for a module that imports "server-only": its helpers run inside the Server Actions calling them. */
+function importsServerOnly(program: AstNode): boolean {
+  return ((program.body as unknown[]) ?? [])
+    .filter(isNode)
+    .some((node) => node.type === "ImportDeclaration" && isNode(node.source) && node.source.value === "server-only");
+}
+
+/** Resolver calls in Server Action code that may open read access to the rendered scope. */
+function scanReadAccess(file: string, text: string): ReadAccessCall[] {
+  const program = parseAst(text, { lang: file.endsWith(".tsx") ? "tsx" : "ts" } as Parameters<
+    typeof parseAst
+  >[1]) as unknown as AstNode;
+
+  const aliases = collectResolverAliases(program);
+  const serverModule = hasUseServerDirective(program.body) || importsServerOnly(program);
+  const ranges = collectFunctionRanges(program);
+
+  const found: ReadAccessCall[] = [];
+  walkServer(program, serverModule, (node, inServer) => {
+    if (!inServer || node.type !== "CallExpression") return;
+    const callee = resolverCallee(node, aliases) ?? "";
+    const optionsIndex = ACCESS_RESOLVERS[callee];
+    if (optionsIndex === undefined) return;
+    const access = accessOfOptions(args(node)[optionsIndex]);
+    if (access === "write") return;
+    found.push({ file, callee, action: enclosingName(ranges, node.start), line: lineAt(text, node.start), access });
+  });
+  return found;
+}
+
+const READ_ACCESS_CALLS = sourceFiles(ACCESS_SCAN_ROOT).flatMap((file) =>
+  scanReadAccess(toRepoPath(file), readFileSync(join(ROOT, file), "utf8")),
+);
+const isAllowedBy =
+  (entry: ReadAllowEntry) =>
+  (call: ReadAccessCall): boolean =>
+    entry.file === call.file && entry.callee === call.callee && entry.action === call.action;
+const isReadAccessAllowed = (call: ReadAccessCall): boolean =>
+  READ_ACCESS_ALLOWED.some((entry) => isAllowedBy(entry)(call));
+
 describe("event scope honors delegated admin roles (playa-0i3qp.11.2.27)", () => {
   it("finds the admin scope resolver calls it guards", () => {
     expect(ALL_CALLS.length).toBeGreaterThan(10);
@@ -236,5 +462,138 @@ describe("event scope honors delegated admin roles (playa-0i3qp.11.2.27)", () =>
       (entry) => !ALL_CALLS.some((call) => call.file === entry.file && call.callee === entry.callee),
     ).map((entry) => `${entry.file} ${entry.callee}`);
     expect(stale).toEqual([]);
+  });
+});
+
+describe("rendered-scope read access is allowlisted (playa-0i3qp.11.2.32)", () => {
+  it("lists every Server Action resolver call that opens read access", () => {
+    const offenders = READ_ACCESS_CALLS.filter((call) => !isReadAccessAllowed(call)).map(
+      (call) => `${call.file}:${call.line} ${call.action} ${call.callee}(access ${call.access})`,
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  it("keeps every READ_ACCESS_ALLOWED entry matched to a live call, so the allowlist cannot go stale", () => {
+    const stale = READ_ACCESS_ALLOWED.filter((entry) => !READ_ACCESS_CALLS.some(isAllowedBy(entry))).map(
+      (entry) => `${entry.file} ${entry.action} ${entry.callee}`,
+    );
+    expect(stale).toEqual([]);
+  });
+
+  it("gives every READ_ACCESS_ALLOWED entry a reason", () => {
+    expect(READ_ACCESS_ALLOWED.filter((entry) => entry.reason.trim().length === 0)).toEqual([]);
+  });
+
+  describe("detector self-test", () => {
+    const detect = (source: string) => scanReadAccess("fixture.ts", source).map((call) => call.access);
+
+    it("flags a literal read in a use-server file, for both resolvers", () => {
+      expect(
+        detect(`"use server";
+          export async function a() { await resolveRenderedEventScope(actor, token, "manage", { access: "read" }); }
+          export async function b() { await resolveRenderedAdminEvent(actor, id, "manage", { access: "read" }); }`),
+      ).toEqual(["read", "read"]);
+    });
+
+    it("flags a read inside an inline use-server action in a non-server file", () => {
+      expect(
+        detect(`export default async function Page() {
+          async function save() {
+            "use server";
+            await resolveRenderedEventScope(actor, token, "manage", { allowEvent, access: "read" });
+          }
+          return save;
+        }`),
+      ).toEqual(["read"]);
+    });
+
+    it("treats an options identifier as dynamic, even a const bound to write", () => {
+      expect(
+        detect(`"use server";
+          const readOpts = { access: "read" };
+          const writeOpts = { access: "write" };
+          export async function a() { await resolveRenderedEventScope(actor, token, "manage", readOpts); }
+          export async function b() { await resolveRenderedEventScope(actor, token, "manage", writeOpts); }`),
+      ).toEqual(["dynamic", "dynamic"]);
+    });
+
+    it("does not trust a const options object, whose access can be mutated", () => {
+      expect(
+        detect(`"use server";
+          const opts = { access: "write" };
+          opts.access = "read";
+          export async function a() { await resolveRenderedEventScope(actor, token, "manage", opts); }`),
+      ).toEqual(["dynamic"]);
+    });
+
+    it("flags an access value it cannot prove is write as dynamic", () => {
+      expect(
+        detect(`"use server";
+          export async function a(mode) { await resolveRenderedEventScope(actor, token, "manage", { access: mode }); }
+          export async function b(opts) { await resolveRenderedAdminEvent(actor, id, "manage", opts); }
+          export async function c(rest) { await resolveRenderedEventScope(actor, token, "manage", { ...rest }); }`),
+      ).toEqual(["dynamic", "dynamic", "dynamic"]);
+    });
+
+    it("names the action that makes the call", () => {
+      expect(
+        scanReadAccess(
+          "fixture.ts",
+          `"use server";
+          export async function createPayment() { await resolveRenderedEventScope(actor, token, "manage", { access: "read" }); }
+          export const sync = async () => { await resolveRenderedEventScope(actor, token, "manage", { access: "read" }); };`,
+        ).map((call) => call.action),
+      ).toEqual(["createPayment", "sync"]);
+    });
+
+    it("treats a spread after access as dynamic", () => {
+      expect(
+        detect(`"use server";
+          export async function a(rest) { await resolveRenderedEventScope(actor, token, "manage", { access: "write", ...rest }); }`),
+      ).toEqual(["dynamic"]);
+    });
+
+    it("sees aliased and namespace resolver calls", () => {
+      expect(
+        detect(`"use server";
+          import { resolveRenderedEventScope as scope } from "@/lib/request-event-scope";
+          import * as ctx from "@/lib/request-event-context";
+          export async function a() { await scope(actor, token, "manage", { access: "read" }); }
+          export async function b() { await ctx.resolveRenderedAdminEvent(actor, id, "manage", { access: "read" }); }`),
+      ).toEqual(["read", "read"]);
+    });
+
+    it("does not trust a let options object, which can be reassigned", () => {
+      expect(
+        detect(`"use server";
+          let opts = { access: "write" };
+          opts = { access: "read" };
+          export async function a() { await resolveRenderedEventScope(actor, token, "manage", opts); }`),
+      ).toEqual(["dynamic"]);
+    });
+
+    it("scans server-only helper modules that actions call", () => {
+      expect(
+        detect(`import "server-only";
+          export async function helper() { await resolveRenderedEventScope(actor, token, "manage", { access: "read" }); }`),
+      ).toEqual(["read"]);
+    });
+
+    it("ignores default and explicit write access", () => {
+      expect(
+        detect(`"use server";
+          export async function a() { await resolveRenderedEventScope(actor, token, "manage"); }
+          export async function b() { await resolveRenderedEventScope(actor, token, "manage", { allowEvent }); }
+          export async function c() { await resolveRenderedAdminEvent(actor, id, "manage", { access: "write" }); }`),
+      ).toEqual([]);
+    });
+
+    it("ignores read access outside Server Action code", () => {
+      expect(
+        detect(`export async function load() {
+          await resolveRenderedEventScope(actor, token, "manage", { access: "read" });
+        }`),
+      ).toEqual([]);
+    });
   });
 });

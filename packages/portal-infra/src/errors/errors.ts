@@ -40,6 +40,20 @@ export class ForbiddenError extends ActionError {
   }
 }
 
+/**
+ * A write to an archived event (ADR-128/132: archived events are read-only). A ForbiddenError, so
+ * every `instanceof ForbiddenError` 403 mapping still applies; the distinct code lets a Result
+ * consumer tell "read-only" apart from "not allowed".
+ */
+export class EventReadOnlyError extends ForbiddenError {
+  static readonly MESSAGE = "This event is archived and read-only";
+
+  constructor() {
+    super(EventReadOnlyError.MESSAGE);
+    this.code = "EVENT_READ_ONLY";
+  }
+}
+
 /** Resource not found */
 export class NotFoundError extends ActionError {
   constructor(resource: string, id?: string) {

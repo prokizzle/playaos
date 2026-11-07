@@ -128,7 +128,7 @@ import { addOns, commitments } from "@playa-os/db/schema";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { definitionScope } from "@playa-os/portal-data/dues/definition-scope";
 import { invalidate } from "@playa-os/portal-infra/cache";
-import { ForbiddenError } from "@playa-os/portal-infra/errors";
+import { EventReadOnlyError, ForbiddenError } from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 
 import {
@@ -932,5 +932,61 @@ describe("finance delegates (role member + adminRoles finance)", () => {
     expect(mockResolveRenderedEventScope).not.toHaveBeenCalled();
     expect(mockUpdateReturning).not.toHaveBeenCalled();
     expect(mockUpdateWhere).not.toHaveBeenCalled();
+  });
+});
+
+describe("fee tier writes on an archived event (ADR-132 read-only)", () => {
+  const ARCHIVED_MESSAGE = "This event is archived and read-only";
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(hasAdminRole).mockReset();
+    vi.mocked(hasAdminRole).mockResolvedValue(true);
+    mockSelectQueue.length = 0;
+    mockInsertValues.mockReset();
+    mockUpdateWhere.mockReset();
+    mockUpdateReturning.mockReset();
+    mockDeleteReturning.mockReset();
+    mockSelectWhere.mockReset();
+    // The rendered event was archived after the page rendered: the resolver refuses the write.
+    mockResolveRenderedEventScope.mockReset();
+    mockResolveRenderedEventScope.mockRejectedValue(new EventReadOnlyError());
+  });
+
+  const writes: ReadonlyArray<readonly [string, () => Promise<{ success: boolean; error?: string; code?: string }>]> = [
+    ["createFeeTier", () => createFeeTier(TOKEN_A, tierForm({ name: "standard", display_name: "S", amount: "1" }))],
+    ["createRvFeeTier", () => createRvFeeTier(TOKEN_A, tierForm({ name: "rv_big", display_name: "R", amount: "1" }))],
+    ["updateFeeTier", () => updateFeeTier(TOKEN_A, "tier-1", tierForm({ display_name: "S", amount: "1" }))],
+    ["deleteFeeTier", () => deleteFeeTier(TOKEN_A, "tier-1")],
+    ["setFeeTierActive", () => setFeeTierActive(TOKEN_A, "tier-1", false)],
+    ["updateTierEligibilityRules", () => updateTierEligibilityRules(TOKEN_A, "tier-1", "[]")],
+  ];
+
+  it.each(writes)("%s refuses with the read-only message and writes nothing", async (_name, run) => {
+    const result = await run();
+
+    expect(result.success).toBe(false);
+    expect(result.error).toBe(ARCHIVED_MESSAGE);
+    expect(mockInsertValues).not.toHaveBeenCalled();
+    expect(mockUpdateWhere).not.toHaveBeenCalled();
+    expect(mockUpdateReturning).not.toHaveBeenCalled();
+    expect(mockDeleteReturning).not.toHaveBeenCalled();
+    expect(mockSelectWhere).not.toHaveBeenCalled();
+    expect(invalidate.settingsFees).not.toHaveBeenCalled();
+    expect(invalidate.memberPayDues).not.toHaveBeenCalled();
+  });
+
+  it("returns the EVENT_READ_ONLY code from a Result-returning action", async () => {
+    const result = await createFeeTier(TOKEN_A, tierForm({ name: "standard", display_name: "S", amount: "1" }));
+
+    expect(result).toEqual({ success: false, error: ARCHIVED_MESSAGE, code: "EVENT_READ_ONLY" });
+  });
+
+  it.each(writes)("%s re-authorizes the rendered scope for a write (default access)", async (_name, run) => {
+    await run();
+
+    // Exactly (actor, token, operation): no options object, so access defaults to "write".
+    expect(mockResolveRenderedEventScope).toHaveBeenCalledTimes(1);
+    expect(mockResolveRenderedEventScope.mock.calls[0]).toEqual([ACTOR, TOKEN_A, "manage"]);
   });
 });

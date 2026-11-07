@@ -45,10 +45,13 @@ export async function setMemberAddOnAttestation(
     async () => {
       const { orgId, profileId, role } = await requireFinanceContext();
       // requireFinanceContext threw unless hasAdminRole("finance") passed.
+      // Read access: attesting a purchase or refund is reconciliation, which an archived event still
+      // allows (ADR-132; allowlisted in event-scope-delegated-actor.test.ts).
       const scope = await resolveRenderedEventScope(
         financeScopeActor({ orgId, profileId, role }, true),
         scopeToken,
         "manage",
+        { access: "read" },
       );
       const eventId = scope.kind === "event" ? scope.event.id : null;
 
