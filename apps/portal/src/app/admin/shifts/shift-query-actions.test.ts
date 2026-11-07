@@ -1,7 +1,7 @@
 import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { mocks, resetMockDefaults } from "./shift-actions.test-harness";
+import { mocks, resetMockDefaults, TOKEN } from "./shift-actions.test-harness";
 import {
   fetchRosterWithQuotas,
   getAvailableMembersForShift,
@@ -16,6 +16,33 @@ describe("getAvailableMembersForShift", () => {
     resetMockDefaults();
   });
 
+  it("offers only the rendered event's active participants, with their event travel dates", async () => {
+    mocks.requireShiftReadScope.mockResolvedValue({
+      orgId: "org-1",
+      profileId: "admin-user",
+      scope: { year: 2025, eventId: "event-a" },
+    });
+    mocks.mockSelectWhere.mockResolvedValueOnce([
+      { id: "u-1", name: "Alice", email: null, dietaryRestrictions: null, shiftCapabilities: null },
+      { id: "u-2", name: "Bob", email: null, dietaryRestrictions: null, shiftCapabilities: null },
+    ]);
+    // event_participations: only u-1 is an active participant of event-a
+    mocks.mockSelectWhere.mockResolvedValueOnce([
+      { userId: "u-1", arrivalDate: "2025-08-20", departureDate: "2025-09-02" },
+    ]);
+
+    const result = await getAvailableMembersForShift(TOKEN, "2025-08-28");
+
+    expect(result.members.map((m) => m.id)).toEqual(["u-1"]);
+    expect(result.members[0]).toMatchObject({ arrival_date: "2025-08-20", departure_date: "2025-09-02" });
+    const where = new PgDialect().sqlToQuery(mocks.mockSelectWhere.mock.calls[1][0]);
+    expect(where.sql).toContain('"event_participations"."event_id"');
+    expect(where.params).toContain("event-a");
+    // Bounded by the one event's participants, not an IN list of every org member (Copilot #2298).
+    expect(where.sql).not.toContain('"event_participations"."profile_id" in');
+    expect(where.params).not.toContain("u-2");
+  });
+
   it("returns available members filtered by travel dates", async () => {
     // First select: members query
     mocks.mockSelectWhere.mockResolvedValueOnce([
@@ -28,7 +55,7 @@ describe("getAvailableMembersForShift", () => {
       { userId: "m-2", arrivalDate: "2025-08-28", departureDate: "2025-09-01" },
     ]);
 
-    const result = await getAvailableMembersForShift("2025-08-25");
+    const result = await getAvailableMembersForShift(TOKEN, "2025-08-25");
 
     // Alice is available (arrives 8/20), Bob is NOT (arrives 8/28, shift is 8/25)
     expect(result.members).toHaveLength(1);
@@ -43,7 +70,7 @@ describe("getAvailableMembersForShift", () => {
     // No camp year records
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
-    const result = await getAvailableMembersForShift("2025-08-25");
+    const result = await getAvailableMembersForShift(TOKEN, "2025-08-25");
 
     expect(result.members).toHaveLength(1);
     expect(result.members[0].arrival_date).toBeNull();
@@ -53,7 +80,7 @@ describe("getAvailableMembersForShift", () => {
   it("returns empty array when no members match", async () => {
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
-    const result = await getAvailableMembersForShift("2025-08-25");
+    const result = await getAvailableMembersForShift(TOKEN, "2025-08-25");
 
     expect(result.members).toHaveLength(0);
   });
@@ -72,7 +99,7 @@ describe("getAvailableMembersForShift", () => {
       { userId: "m-1", arrivalDate: "2025-08-20", departureDate: "2025-09-01" },
     ]);
 
-    const result = await getAvailableMembersForShift("2025-08-25");
+    const result = await getAvailableMembersForShift(TOKEN, "2025-08-25");
 
     expect(result.members[0].dietary_restrictions).toEqual(["vegan"]);
     expect(result.members[0].shift_capabilities).toEqual(["grill_master"]);
@@ -84,7 +111,7 @@ describe("getAvailableMembersForShift", () => {
     ]);
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
-    const result = await getAvailableMembersForShift("2025-08-25");
+    const result = await getAvailableMembersForShift(TOKEN, "2025-08-25");
 
     expect(result.members[0].name).toBe("Unknown");
   });
@@ -94,6 +121,46 @@ describe("getAvailableSheltersForShift", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetMockDefaults();
+  });
+
+  it("reads the rendered event's shelters, not the year's (Copilot #2298)", async () => {
+    mocks.requireShiftReadScope.mockResolvedValue({
+      orgId: "org-1",
+      profileId: "admin-user",
+      scope: { year: 2025, eventId: "event-a" },
+    });
+    mocks.mockSelectWhere.mockResolvedValueOnce([]);
+
+    await getAvailableSheltersForShift(TOKEN, "2025-08-25");
+
+    const where = new PgDialect().sqlToQuery(mocks.mockSelectWhere.mock.calls[0][0]);
+    // Event-owned shelters may carry no year, so the event id alone decides.
+    expect(where.sql).toContain('"shelters"."event_id" = $');
+    expect(where.sql).not.toContain('"shelters"."year"');
+    expect(where.params).toContain("event-a");
+  });
+
+  it("joins occupant profiles within the caller's org only (Copilot #2298)", async () => {
+    mocks.mockSelectWhere.mockResolvedValueOnce([]);
+
+    await getAvailableSheltersForShift(TOKEN, "2025-08-25");
+
+    const profileJoin = mocks.mockLeftJoin.mock.calls
+      .map(([, on]) => new PgDialect().sqlToQuery(on))
+      .find((q) => q.sql.includes('"profiles"."id"'));
+    expect(profileJoin?.sql).toContain('"profiles"."org_id" = $');
+    expect(profileJoin?.params).toContain("org-1");
+  });
+
+  it("limits the annual scope to that year's untagged shelters", async () => {
+    mocks.mockSelectWhere.mockResolvedValueOnce([]);
+
+    await getAvailableSheltersForShift(TOKEN, "2025-08-25");
+
+    const where = new PgDialect().sqlToQuery(mocks.mockSelectWhere.mock.calls[0][0]);
+    expect(where.sql).toContain('"shelters"."year" = $');
+    expect(where.sql).toContain('"shelters"."event_id" is null');
+    expect(where.params).toContain(2025);
   });
 
   it("returns shelters with member availability", async () => {
@@ -114,7 +181,7 @@ describe("getAvailableSheltersForShift", () => {
       { userId: "u-1", arrivalDate: "2025-08-20", departureDate: "2025-09-01" },
     ]);
 
-    const result = await getAvailableSheltersForShift("2025-08-25");
+    const result = await getAvailableSheltersForShift(TOKEN, "2025-08-25");
 
     expect(result.shelters).toHaveLength(1);
     expect(result.shelters[0].id).toBe("s-1");
@@ -142,7 +209,7 @@ describe("getAvailableSheltersForShift", () => {
       { userId: "u-1", arrivalDate: "2025-08-28", departureDate: "2025-09-01" },
     ]);
 
-    const result = await getAvailableSheltersForShift("2025-08-25");
+    const result = await getAvailableSheltersForShift(TOKEN, "2025-08-25");
 
     expect(result.shelters[0].members[0].available).toBe(false);
     expect(result.shelters[0].allAvailable).toBe(false);
@@ -163,7 +230,7 @@ describe("getAvailableSheltersForShift", () => {
     ]);
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
-    const result = await getAvailableSheltersForShift("2025-08-25");
+    const result = await getAvailableSheltersForShift(TOKEN, "2025-08-25");
 
     // Shelter should be filtered out since it has no active members
     expect(result.shelters).toHaveLength(0);
@@ -183,7 +250,7 @@ describe("getAvailableSheltersForShift", () => {
     ]);
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
-    const result = await getAvailableSheltersForShift("2025-08-25");
+    const result = await getAvailableSheltersForShift(TOKEN, "2025-08-25");
 
     expect(result.shelters).toHaveLength(0);
   });
@@ -214,7 +281,7 @@ describe("getAvailableSheltersForShift", () => {
       { userId: "u-2", arrivalDate: "2025-08-20", departureDate: "2025-09-01" },
     ]);
 
-    const result = await getAvailableSheltersForShift("2025-08-25");
+    const result = await getAvailableSheltersForShift(TOKEN, "2025-08-25");
 
     expect(result.shelters).toHaveLength(1);
     expect(result.shelters[0].members).toHaveLength(2);
@@ -224,7 +291,7 @@ describe("getAvailableSheltersForShift", () => {
     // orderBy is chained after where on the shelterRows query
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
-    const result = await getAvailableSheltersForShift("2025-08-25");
+    const result = await getAvailableSheltersForShift(TOKEN, "2025-08-25");
 
     expect(result.shelters).toHaveLength(0);
   });
@@ -249,7 +316,7 @@ describe("getUnassignedMembers", () => {
       { userId: "u-2", arrivalDate: "2025-08-20", departureDate: "2025-09-01" },
     ]);
 
-    const result = await getUnassignedMembers();
+    const result = await getUnassignedMembers(TOKEN);
 
     // Only Bob should be returned (Alice already has signups)
     expect(result.members).toHaveLength(1);
@@ -265,7 +332,7 @@ describe("getUnassignedMembers", () => {
     ]);
     mocks.mockSelectWhere.mockResolvedValueOnce([]); // no campYears
 
-    const result = await getUnassignedMembers();
+    const result = await getUnassignedMembers(TOKEN);
 
     expect(result.members).toHaveLength(1);
     expect(result.members[0].arrival_date).toBeNull();
@@ -279,7 +346,7 @@ describe("getUnassignedMembers", () => {
     ]);
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
-    const result = await getUnassignedMembers();
+    const result = await getUnassignedMembers(TOKEN);
 
     expect(result.members).toHaveLength(0);
   });
@@ -291,7 +358,7 @@ describe("getUnassignedMembers", () => {
     ]);
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
-    const result = await getUnassignedMembers();
+    const result = await getUnassignedMembers(TOKEN);
 
     expect(result.members[0].dietary_restrictions).toEqual(["vegan"]);
     expect(result.members[0].shift_capabilities).toEqual(["lead"]);
@@ -324,12 +391,32 @@ describe("getShelterMatesForShift", () => {
 
   /** Queue the shift-year lookup that every call issues first (PLA-371). */
   function queueShiftYear(year: number = SHIFT_YEAR) {
-    mocks.mockSelectWhere.mockResolvedValueOnce([{ year }]);
+    mocks.mockSelectWhere.mockResolvedValueOnce([{ year, eventId: null }]);
   }
 
   beforeEach(() => {
     vi.clearAllMocks();
     resetMockDefaults();
+    // The rendered scope is the annual path of the shift's year.
+    mocks.requireShiftReadScope.mockResolvedValue({
+      orgId: "org-1",
+      profileId: "admin-user",
+      scope: { year: SHIFT_YEAR },
+    });
+  });
+
+  it("reads another event's shift as missing", async () => {
+    mocks.requireShiftReadScope.mockResolvedValue({
+      orgId: "org-1",
+      profileId: "admin-user",
+      scope: { year: SHIFT_YEAR, eventId: "event-a" },
+    });
+    mocks.mockSelectWhere.mockResolvedValueOnce([{ year: SHIFT_YEAR, eventId: "event-b" }]);
+
+    const result = await getShelterMatesForShift(TOKEN, "shift-1");
+
+    expect(result).toEqual({ shelterMates: [], signedUpUserIds: [] });
+    expect(mocks.mockSelectWhere).toHaveBeenCalledTimes(1);
   });
 
   it("returns empty when no existing signups", async () => {
@@ -337,7 +424,7 @@ describe("getShelterMatesForShift", () => {
     // existingSignups query
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
-    const result = await getShelterMatesForShift("shift-1");
+    const result = await getShelterMatesForShift(TOKEN, "shift-1");
 
     expect(result.shelterMates).toHaveLength(0);
     expect(result.signedUpUserIds).toHaveLength(0);
@@ -350,7 +437,7 @@ describe("getShelterMatesForShift", () => {
     // signedUpShelters
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
-    const result = await getShelterMatesForShift("shift-1");
+    const result = await getShelterMatesForShift(TOKEN, "shift-1");
 
     expect(result.shelterMates).toHaveLength(0);
     expect(result.signedUpUserIds).toEqual(["u-1"]);
@@ -375,7 +462,7 @@ describe("getShelterMatesForShift", () => {
       },
     ]);
 
-    const result = await getShelterMatesForShift("shift-1");
+    const result = await getShelterMatesForShift(TOKEN, "shift-1");
 
     expect(result.shelterMates).toHaveLength(1);
     expect(result.shelterMates[0].user_id).toBe("u-2");
@@ -388,7 +475,7 @@ describe("getShelterMatesForShift", () => {
     // Shift-year lookup finds nothing — a shift id from another org.
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
-    const result = await getShelterMatesForShift("shift-other-org");
+    const result = await getShelterMatesForShift(TOKEN, "shift-other-org");
 
     expect(result).toEqual({ shelterMates: [], signedUpUserIds: [] });
     // Only the shift lookup ran; no shelter queries were issued.
@@ -402,7 +489,7 @@ describe("getShelterMatesForShift", () => {
     mocks.mockSelectWhere.mockResolvedValueOnce([{ shelterId: "s-1" }]);
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
-    await getShelterMatesForShift("shift-1");
+    await getShelterMatesForShift(TOKEN, "shift-1");
 
     // call 0 = shift-year lookup, 1 = existing signups,
     // 2 = shelters of signed-up users, 3 = shelter mates.
@@ -419,7 +506,7 @@ describe("getShelterMatesForShift", () => {
     // are excluded at the DB level — the query returns an empty result set
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
-    const result = await getShelterMatesForShift("shift-1");
+    const result = await getShelterMatesForShift(TOKEN, "shift-1");
 
     expect(result.shelterMates).toHaveLength(0);
   });
@@ -440,7 +527,7 @@ describe("getShelterMatesForShift", () => {
       },
     ]);
 
-    const result = await getShelterMatesForShift("shift-1");
+    const result = await getShelterMatesForShift(TOKEN, "shift-1");
 
     expect(result.shelterMates[0].profile?.name).toBe("Unknown");
     expect(result.shelterMates[0].shelter_name).toBe("Unknown");
@@ -455,6 +542,27 @@ describe("fetchRosterWithQuotas", () => {
     mocks.mockSelectWhere.mockResolvedValueOnce([{ minMemberShifts: 0 }]);
   });
 
+  it("groups the roster by the rendered event's shelter placements (Copilot #2298)", async () => {
+    mocks.requireShiftReadScope.mockResolvedValue({
+      orgId: "org-1",
+      profileId: "admin-user",
+      scope: { year: 2025, eventId: "event-a" },
+    });
+    mocks.mockSelectWhere.mockResolvedValueOnce([{ id: "u-1", name: "Alice" }]);
+    mocks.mockSelectWhere.mockResolvedValueOnce([]);
+    mocks.mockSelectWhere.mockResolvedValueOnce([]);
+    mocks.mockSelectWhere.mockResolvedValueOnce([]);
+
+    await fetchRosterWithQuotas(TOKEN);
+
+    // calls[0] org, [1] members, [2] shelter assignments.
+    const where = new PgDialect().sqlToQuery(mocks.mockSelectWhere.mock.calls[2][0]);
+    expect(where.sql).toContain('"shelters"."event_id" = $');
+    expect(where.sql).toContain('"shelter_assignments"."event_id" = $');
+    expect(where.sql).not.toContain('"shelters"."year"');
+    expect(where.params.filter((p) => p === "event-a")).toHaveLength(2);
+  });
+
   it("scopes every roster join to orgId, not just the WHERE clause", async () => {
     // fetchRosterWithQuotas runs on dbAdmin, which bypasses RLS. Filtering only in
     // the WHERE lets a shift_signups row that points at another org's shift join
@@ -466,7 +574,7 @@ describe("fetchRosterWithQuotas", () => {
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
-    await fetchRosterWithQuotas();
+    await fetchRosterWithQuotas(TOKEN);
 
     const dialect = new PgDialect();
     const joinConditions = mocks.mockInnerJoin.mock.calls.map(([, condition]) => dialect.sqlToQuery(condition).sql);
@@ -494,7 +602,7 @@ describe("fetchRosterWithQuotas", () => {
       { userId: "u-1", arrivalDate: "2025-08-20", departureDate: "2025-09-01" },
     ]);
 
-    const result = await fetchRosterWithQuotas();
+    const result = await fetchRosterWithQuotas(TOKEN);
 
     expect(result.roster).toBeDefined();
     expect(result.roster!.length).toBeGreaterThanOrEqual(1);
@@ -513,7 +621,7 @@ describe("fetchRosterWithQuotas", () => {
   it("returns empty roster when no active members", async () => {
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
-    const result = await fetchRosterWithQuotas();
+    const result = await fetchRosterWithQuotas(TOKEN);
 
     expect(result.roster).toEqual([]);
   });
@@ -524,7 +632,7 @@ describe("fetchRosterWithQuotas", () => {
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
-    await fetchRosterWithQuotas();
+    await fetchRosterWithQuotas(TOKEN);
 
     // call 0 = org, 1 = members, 2 = shelter assignments, 3 = signups.
     // A confirmed-only filter dropped `completed` — the fulfilled end state — so
@@ -545,7 +653,7 @@ describe("fetchRosterWithQuotas", () => {
     ]);
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
-    const result = await fetchRosterWithQuotas();
+    const result = await fetchRosterWithQuotas(TOKEN);
 
     // minMemberShifts is 0 in this suite, so isComplete is trivially true —
     // totalCompleted is the assertion that catches the undercount.
@@ -570,7 +678,7 @@ describe("fetchRosterWithQuotas", () => {
     // campYears
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
-    const result = await fetchRosterWithQuotas();
+    const result = await fetchRosterWithQuotas(TOKEN);
 
     expect(result.roster).toBeDefined();
     // Named shelter should come first, null last
@@ -588,7 +696,7 @@ describe("fetchRosterWithQuotas", () => {
     ]);
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
-    const result = await fetchRosterWithQuotas();
+    const result = await fetchRosterWithQuotas(TOKEN);
 
     const alice = result.roster![0].members[0];
     expect(alice.quota.isComplete).toBe(true);
@@ -601,7 +709,7 @@ describe("fetchRosterWithQuotas", () => {
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
-    const result = await fetchRosterWithQuotas();
+    const result = await fetchRosterWithQuotas(TOKEN);
 
     expect(result.roster![0].members[0].name).toBe("Unknown");
   });
@@ -614,7 +722,7 @@ describe("fetchRosterWithQuotas", () => {
       { userId: "u-1", arrivalDate: "2025-08-20", departureDate: "2025-09-01" },
     ]);
 
-    const result = await fetchRosterWithQuotas();
+    const result = await fetchRosterWithQuotas(TOKEN);
 
     expect(result.roster![0].members[0].arrival_date).toBe("2025-08-20");
     expect(result.roster![0].members[0].departure_date).toBe("2025-09-01");
@@ -641,7 +749,7 @@ describe("getAvailableSheltersForShift – fallback branches", () => {
     ]);
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
-    const result = await getAvailableSheltersForShift("2025-08-25");
+    const result = await getAvailableSheltersForShift(TOKEN, "2025-08-25");
 
     expect(result.shelters).toHaveLength(1);
     expect(result.shelters[0].name).toBe("Unnamed Shelter");
@@ -661,7 +769,7 @@ describe("getAvailableSheltersForShift – fallback branches", () => {
     ]);
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
-    const result = await getAvailableSheltersForShift("2025-08-25");
+    const result = await getAvailableSheltersForShift(TOKEN, "2025-08-25");
 
     expect(result.shelters[0].members[0].name).toBe("Unknown");
   });
@@ -680,7 +788,7 @@ describe("getAvailableSheltersForShift – fallback branches", () => {
     ]);
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
-    const result = await getAvailableSheltersForShift("2025-08-25");
+    const result = await getAvailableSheltersForShift(TOKEN, "2025-08-25");
 
     expect(result.shelters).toHaveLength(0);
   });
@@ -701,7 +809,7 @@ describe("getAvailableSheltersForShift – fallback branches", () => {
       { userId: "u-1", arrivalDate: "2025-08-28", departureDate: "2025-09-01" },
     ]);
 
-    const result = await getAvailableSheltersForShift("2025-08-25");
+    const result = await getAvailableSheltersForShift(TOKEN, "2025-08-25");
 
     expect(result.shelters[0].members[0].available).toBe(false);
     expect(result.shelters[0].members[0].reason).toBe("Member arrives after this shift date");
@@ -723,7 +831,7 @@ describe("getAvailableSheltersForShift – fallback branches", () => {
       { userId: "u-1", arrivalDate: "2025-08-20", departureDate: "2025-09-01" },
     ]);
 
-    const result = await getAvailableSheltersForShift("2025-08-25");
+    const result = await getAvailableSheltersForShift(TOKEN, "2025-08-25");
 
     expect(result.shelters[0].members[0].available).toBe(true);
     expect(result.shelters[0].members[0].reason).toBeUndefined();
@@ -744,7 +852,7 @@ describe("getAvailableSheltersForShift – fallback branches", () => {
     // No camp year records
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
-    const result = await getAvailableSheltersForShift("2025-08-25");
+    const result = await getAvailableSheltersForShift(TOKEN, "2025-08-25");
 
     // With no dates, validateShiftAssignment returns valid
     expect(result.shelters[0].members[0].available).toBe(true);
@@ -764,7 +872,7 @@ describe("getUnassignedMembers – additional branches", () => {
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
     // campYears should NOT be queried when memberIds is empty
 
-    const result = await getUnassignedMembers();
+    const result = await getUnassignedMembers(TOKEN);
 
     expect(result.members).toHaveLength(0);
     // Only 2 select queries should be made (signups + members), not 3
@@ -781,7 +889,7 @@ describe("getAvailableMembersForShift – empty memberIds branch", () => {
   it("skips campYears query when no members found", async () => {
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
-    const result = await getAvailableMembersForShift("2025-08-25");
+    const result = await getAvailableMembersForShift(TOKEN, "2025-08-25");
 
     expect(result.members).toHaveLength(0);
     // Only 1 select query for members; campYears query is skipped
@@ -812,7 +920,7 @@ describe("fetchRosterWithQuotas – sorting branches", () => {
     // campYears
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
-    const result = await fetchRosterWithQuotas();
+    const result = await fetchRosterWithQuotas(TOKEN);
 
     expect(result.roster).toBeDefined();
     // Alpha first, Beta second, null last
@@ -834,7 +942,7 @@ describe("fetchRosterWithQuotas – sorting branches", () => {
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
-    const result = await fetchRosterWithQuotas();
+    const result = await fetchRosterWithQuotas(TOKEN);
 
     expect(result.roster![0].members[0].name).toBe("Alice");
     expect(result.roster![0].members[1].name).toBe("Zara");
@@ -854,7 +962,7 @@ describe("fetchRosterWithQuotas – sorting branches", () => {
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
-    const result = await fetchRosterWithQuotas();
+    const result = await fetchRosterWithQuotas(TOKEN);
 
     expect(result.roster).toBeDefined();
     expect(result.roster!.length).toBe(2);
@@ -867,7 +975,7 @@ describe("fetchRosterWithQuotas – sorting branches", () => {
     mocks.mockSelectWhere.mockResolvedValueOnce([]); // no signups
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
-    const result = await fetchRosterWithQuotas();
+    const result = await fetchRosterWithQuotas(TOKEN);
 
     expect(result.roster![0].members[0].quota.isComplete).toBe(true); // minRequired=0 → quota satisfied
     expect(result.roster![0].members[0].quota.status).toBe("none"); // 0 shifts → none regardless of minimum
@@ -882,7 +990,7 @@ describe("fetchRosterWithQuotas – sorting branches", () => {
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
     mocks.mockSelectWhere.mockResolvedValueOnce([]); // no campYears
 
-    const result = await fetchRosterWithQuotas();
+    const result = await fetchRosterWithQuotas(TOKEN);
 
     expect(result.roster![0].members[0].arrival_date).toBeNull();
     expect(result.roster![0].members[0].departure_date).toBeNull();

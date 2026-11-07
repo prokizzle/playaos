@@ -3,6 +3,32 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mocks, resetMockDefaults } from "./shift-actions.test-harness";
 import { createShiftType, deleteShiftType, updateShiftType } from "./shift-type-actions";
 
+describe("shift type gate (decision 6)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetMockDefaults();
+  });
+
+  it("refuses every shift type write when the planner gate refuses, before touching the database", async () => {
+    mocks.requireShiftOperator.mockRejectedValue(new Error("Operations role required"));
+    const formData = new FormData();
+    formData.set("name", "Service Shift");
+    formData.set("duration_hours", "3");
+
+    const results = [
+      await createShiftType(formData),
+      await updateShiftType("type-1", { name: "Renamed" }),
+      await deleteShiftType("type-1"),
+    ];
+
+    for (const result of results) expect(result).toMatchObject({ success: false });
+    expect(mocks.requireShiftOperator).toHaveBeenCalledTimes(3);
+    expect(mocks.mockInsertValues).not.toHaveBeenCalled();
+    expect(mocks.mockUpdateSet).not.toHaveBeenCalled();
+    expect(mocks.mockDeleteFn).not.toHaveBeenCalled();
+  });
+});
+
 describe("createShiftType", () => {
   beforeEach(() => {
     vi.clearAllMocks();

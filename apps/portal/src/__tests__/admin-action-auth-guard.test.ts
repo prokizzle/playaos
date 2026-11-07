@@ -17,6 +17,12 @@ import { fileURLToPath } from "node:url";
  * Cross-file / package-boundary call graphs are out of scope for v1; admin wrappers
  * almost always call same-file siblings. Document intentional exceptions in
  * admin-action-auth-allowlist.ts.
+ *
+ * One cross-file case is recognized: a shared scope gate (RECOGNIZED_GATE_HELPERS) that a
+ * whole surface's actions call instead of the primitives. A helper counts only where the
+ * action file imports it from that helper's own module, and a self-test below proves each
+ * helper itself reaches both requireAdminContext and hasAdminRole, so the list cannot
+ * certify an ungated helper.
  */
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -30,6 +36,41 @@ const ADMIN_ROOT = resolve(PORTAL_ROOT, "src/app/admin");
 // Requires an actual call (trailing `(`) so a mention in a comment or string
 // doesn't count as reaching the gate.
 const GATE_RE = /\b(requireAdminContext|requireFullAdminContext|hasAdminRole)\s*\(/;
+
+/**
+ * Shared scope gates (ADR-132 decision 6): helper name → its module, relative to the admin tree.
+ * Each must reach requireAdminContext and hasAdminRole itself (asserted below).
+ */
+const RECOGNIZED_GATE_HELPERS: Record<string, string> = {
+  requireShiftScope: "shifts/shift-scope.ts",
+  requireShiftOperator: "shifts/shift-scope.ts",
+  requireShiftReadScope: "shifts/shift-scope.ts",
+};
+
+const IMPORT_RE = /^import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+"([^"]+)";/gm;
+
+/** The recognized gate helpers `file` imports from their own module (relative imports only). */
+function importedGateHelpers(source: string, file: string): string[] {
+  const helpers: string[] = [];
+  IMPORT_RE.lastIndex = 0;
+  for (const match of source.matchAll(IMPORT_RE)) {
+    const [, names, spec] = match;
+    if (!spec.startsWith(".")) continue;
+    const target = relative(ADMIN_ROOT, resolve(dirname(file), spec)).replaceAll("\\", "/");
+    for (const raw of names.split(",")) {
+      const name = raw.trim();
+      // A renamed import (`a as b`) is not recognized: the guard reads call names.
+      if (!name || name.includes(" ")) continue;
+      if (RECOGNIZED_GATE_HELPERS[name] === `${target}.ts`) helpers.push(name);
+    }
+  }
+  return helpers;
+}
+
+function gateRe(helpers: readonly string[]): RegExp {
+  if (helpers.length === 0) return GATE_RE;
+  return new RegExp(`\\b(requireAdminContext|requireFullAdminContext|hasAdminRole|${helpers.join("|")})\\s*\\(`);
+}
 
 // Type parameters (`function runWrite<T>(`) are optional, so generic helpers are walked too.
 const EXPORT_ASYNC_RE = /^export async function (\w+)\s*(?:<[^(]*>)?\s*\(/gm;
@@ -120,8 +161,12 @@ function listExportedAsyncNames(source: string): string[] {
   return names;
 }
 
-/** Same-file BFS: does `exportName` reach a gate token? */
-function reachesGate(source: string, exportName: string): boolean {
+/**
+ * Same-file BFS: does `exportName` reach a gate token? `helpers` are recognized gate helpers the
+ * file imports from their own module (see importedGateHelpers).
+ */
+function reachesGate(source: string, exportName: string, helpers: readonly string[] = []): boolean {
+  const gate = gateRe(helpers);
   const bodies = splitFunctionBodies(source);
   const memo = new Map<string, boolean>();
 
@@ -134,7 +179,7 @@ function reachesGate(source: string, exportName: string): boolean {
       memo.set(name, false);
       return false;
     }
-    if (GATE_RE.test(body)) {
+    if (gate.test(body)) {
       memo.set(name, true);
       return true;
     }
@@ -166,10 +211,11 @@ function findUngatedExports(): string[] {
   for (const file of listActionFiles(ADMIN_ROOT)) {
     const source = readFileSync(file, "utf8");
     const rel = relative(ADMIN_ROOT, file).replaceAll("\\", "/");
+    const helpers = importedGateHelpers(source, file);
     for (const name of listExportedAsyncNames(source)) {
       const key = `${rel}::${name}`;
       if (ADMIN_ACTION_AUTH_ALLOWLIST[key]) continue;
-      if (!reachesGate(source, name)) ungated.push(key);
+      if (!reachesGate(source, name, helpers)) ungated.push(key);
     }
   }
   return ungated.sort();
@@ -272,12 +318,80 @@ export const doThingAlias = doThing;
     expect(reachesGate(src, "doThingAlias")).toBe(false);
   });
 
+  it("recognizes a gate helper only when imported from its own module", () => {
+    const file = join(ADMIN_ROOT, "shifts/shift-crud-actions.ts");
+    const src = `
+import { requireShiftScope } from "./shift-scope";
+export async function doThing() {
+  await requireShiftScope("token");
+}
+`;
+    const helpers = importedGateHelpers(src, file);
+    expect(helpers).toEqual(["requireShiftScope"]);
+    expect(reachesGate(src, "doThing", helpers)).toBe(true);
+  });
+
+  it("does not recognize a same-named helper from another module", () => {
+    const file = join(ADMIN_ROOT, "shifts/shift-crud-actions.ts");
+    const src = `
+import { requireShiftScope } from "./my-own-scope";
+export async function doThing() {
+  await requireShiftScope("token");
+}
+`;
+    const helpers = importedGateHelpers(src, file);
+    expect(helpers).toEqual([]);
+    expect(reachesGate(src, "doThing", helpers)).toBe(false);
+  });
+
+  it("does not recognize a same-named local helper that was never imported", () => {
+    const src = `
+async function requireShiftScope() {
+  return { orgId: "hardcoded" };
+}
+export async function doThing() {
+  await requireShiftScope();
+}
+`;
+    expect(reachesGate(src, "doThing", importedGateHelpers(src, join(ADMIN_ROOT, "shifts/x-actions.ts")))).toBe(false);
+  });
+
   it("allowlist entries must include a non-empty rationale", () => {
     for (const [key, rationale] of Object.entries(ADMIN_ACTION_AUTH_ALLOWLIST)) {
       expect(rationale.trim().length, `empty rationale for ${key}`).toBeGreaterThan(0);
     }
   });
 });
+
+describe("recognized gate helpers are gated themselves", () => {
+  for (const [helper, module] of Object.entries(RECOGNIZED_GATE_HELPERS)) {
+    it(`${helper} (${module}) reaches requireAdminContext and hasAdminRole`, () => {
+      const source = readFileSync(join(ADMIN_ROOT, module), "utf8");
+      // Only the primitives count here: a helper may not certify itself through the list.
+      const requiresAdmin = /\brequireAdminContext\s*\(/;
+      const requiresRole = /\bhasAdminRole\s*\(/;
+      expect(reachesPattern(source, helper, requiresAdmin), `${helper} must call requireAdminContext`).toBe(true);
+      expect(reachesPattern(source, helper, requiresRole), `${helper} must call hasAdminRole`).toBe(true);
+    });
+  }
+});
+
+/** Same-file BFS against an arbitrary call pattern, for the helper self-test. */
+function reachesPattern(source: string, name: string, pattern: RegExp): boolean {
+  const bodies = splitFunctionBodies(source);
+  const seen = new Set<string>();
+  const queue = [name];
+  while (queue.length > 0) {
+    const current = queue.shift() as string;
+    if (seen.has(current)) continue;
+    seen.add(current);
+    const body = bodies.get(current);
+    if (!body) continue;
+    if (pattern.test(body)) return true;
+    for (const match of body.matchAll(CALL_RE)) if (bodies.has(match[1])) queue.push(match[1]);
+  }
+  return false;
+}
 
 describe("admin Server Actions reach an auth gate (PLA-1083)", () => {
   it("finds the admin tree", () => {

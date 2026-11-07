@@ -10,23 +10,28 @@ import {
   shifts,
   shiftTypes,
 } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { QUOTA_COUNTING_STATUSES } from "@playa-os/portal-data/contracts/shift-signup";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
-import { buildCampYearMap, getCampYearsForUsers } from "@playa-os/portal-data/queries/camp-years";
 import type { RosterMember, RosterShelter, ShelterForShift } from "@playa-os/portal-data/shifts/roster-types";
+import { type ShiftScope, shiftScopeWhere } from "@playa-os/portal-data/shifts/scope";
 import { getMemberShiftQuotaStatus, validateShiftAssignment } from "@playa-os/portal-data/shifts/utils";
 import { and, eq, inArray, not } from "drizzle-orm";
 
+import { type AttendanceDates, scopeAttendance } from "./scope-attendance";
+import { shelterAssignmentScopeWhere, shelterScopeWhere } from "./shelter-scope-where";
+import { requireShiftReadScope, shiftRowInScope } from "./shift-scope";
+
 const MEMBER_ROLES = ["member", "admin", "super_admin"] as const;
+
+/** Whether a member may be staffed in the scope: any member for annual, a participant for an event. */
+const staffable = (scope: ShiftScope, attendance: AttendanceDates, memberId: string) =>
+  !scope.eventId || attendance.has(memberId);
 
 /**
  * Returns a list of members available for a specific shift date.
  * Filters out members who won't be on playa that day.
  */
-export async function getAvailableMembersForShift(shiftDate: string) {
-  const { orgId } = await requireAdminContext();
-  const shiftYear = Number(shiftDate.slice(0, 4));
+export async function getAvailableMembersForShift(scopeToken: string, shiftDate: string) {
+  const { orgId, scope } = await requireShiftReadScope(scopeToken);
 
   const members = await dbAdmin
     .select({
@@ -40,9 +45,10 @@ export async function getAvailableMembersForShift(shiftDate: string) {
     .where(and(eq(profiles.orgId, orgId), eq(profiles.status, "active"), inArray(profiles.role, MEMBER_ROLES)));
 
   const memberIds = members.map((m) => m.id);
-  const campYearMap = buildCampYearMap(await getCampYearsForUsers(memberIds, shiftYear, orgId));
+  const campYearMap = await scopeAttendance(orgId, scope, memberIds);
 
   const availableMembers = members
+    .filter((member) => staffable(scope, campYearMap, member.id))
     .map((member) => {
       const dates = campYearMap.get(member.id);
       return {
@@ -72,9 +78,8 @@ export type { RosterMember, RosterShelter, ShelterForShift } from "@playa-os/por
  * Returns shelters with their occupants and per-member availability for a shift date.
  * Used by the "By Shelter" tab in the assign modal.
  */
-export async function getAvailableSheltersForShift(shiftDate: string) {
-  const { orgId } = await requireAdminContext();
-  const year = Number(shiftDate.slice(0, 4));
+export async function getAvailableSheltersForShift(scopeToken: string, shiftDate: string) {
+  const { orgId, scope } = await requireShiftReadScope(scopeToken);
 
   const shelterRows = await dbAdmin
     .select({
@@ -89,15 +94,19 @@ export async function getAvailableSheltersForShift(shiftDate: string) {
     .from(shelters)
     .leftJoin(
       shelterAssignments,
-      and(eq(shelterAssignments.shelterId, shelters.id), eq(shelterAssignments.orgId, orgId)),
+      and(
+        eq(shelterAssignments.shelterId, shelters.id),
+        eq(shelterAssignments.orgId, orgId),
+        shelterAssignmentScopeWhere(scope),
+      ),
     )
-    .leftJoin(profiles, eq(profiles.id, shelterAssignments.userId))
-    .where(and(eq(shelters.year, year), eq(shelters.orgId, orgId)))
+    .leftJoin(profiles, and(eq(profiles.id, shelterAssignments.userId), eq(profiles.orgId, orgId)))
+    .where(and(shelterScopeWhere(scope), eq(shelters.orgId, orgId)))
     .orderBy(shelters.name);
 
   // Deduplicate user IDs before querying camp years
   const allUserIds = [...new Set(shelterRows.map((r) => r.assignmentUserId).filter(Boolean))] as string[];
-  const campYearMap = buildCampYearMap(await getCampYearsForUsers(allUserIds, year, orgId));
+  const campYearMap = await scopeAttendance(orgId, scope, allUserIds);
 
   const shelterMap = new Map<
     string,
@@ -110,6 +119,7 @@ export async function getAvailableSheltersForShift(shiftDate: string) {
 
   for (const row of shelterRows) {
     if (!row.assignmentUserId || !row.profileId || row.profileStatus !== "active") continue;
+    if (!staffable(scope, campYearMap, row.assignmentUserId)) continue;
 
     let entry = shelterMap.get(row.shelterId);
     if (!entry) {
@@ -150,21 +160,16 @@ export async function getAvailableSheltersForShift(shiftDate: string) {
 }
 
 /**
- * Returns members who don't have any shift assignments for the current year.
+ * Returns members the rendered scope can staff who have no shift assignment in it.
  */
-export async function getUnassignedMembers() {
-  const { orgId } = await requireAdminContext();
-  const activeYear = await getActiveYear(orgId);
-  if (!activeYear) {
-    return { members: [] };
-  }
-  const year = activeYear.year;
+export async function getUnassignedMembers(scopeToken: string) {
+  const { orgId, scope } = await requireShiftReadScope(scopeToken);
 
   const signupRows = await dbAdmin
     .select({ userId: shiftSignups.userId })
     .from(shiftSignups)
-    .innerJoin(shifts, eq(shifts.id, shiftSignups.shiftId))
-    .where(and(eq(shiftSignups.orgId, orgId), eq(shifts.year, year)));
+    .innerJoin(shifts, and(eq(shifts.id, shiftSignups.shiftId), eq(shifts.orgId, orgId)))
+    .where(and(eq(shiftSignups.orgId, orgId), shiftScopeWhere(scope)));
 
   const assignedUserIds = new Set(signupRows.map((s) => s.userId));
 
@@ -179,10 +184,10 @@ export async function getUnassignedMembers() {
     .where(and(eq(profiles.orgId, orgId), eq(profiles.status, "active"), inArray(profiles.role, MEMBER_ROLES)));
 
   const memberIds = members.map((m) => m.id);
-  const campYearMap = buildCampYearMap(await getCampYearsForUsers(memberIds, year, orgId));
+  const campYearMap = await scopeAttendance(orgId, scope, memberIds);
 
   const unassignedMembers = members
-    .filter((m) => !assignedUserIds.has(m.id))
+    .filter((m) => !assignedUserIds.has(m.id) && staffable(scope, campYearMap, m.id))
     .map((m) => {
       const dates = campYearMap.get(m.id);
       return {
@@ -202,18 +207,19 @@ export async function getUnassignedMembers() {
  * Returns members who share the same shelter with anyone already signed up for a shift.
  * Encourages shelter-mates to work together on shifts.
  */
-export async function getShelterMatesForShift(shiftId: string) {
-  const { orgId } = await requireAdminContext();
+export async function getShelterMatesForShift(scopeToken: string, shiftId: string) {
+  const { orgId, scope } = await requireShiftReadScope(scopeToken);
 
-  // Shelter assignments carry no year of their own, so both queries below join
-  // through `shelters` and constrain on the SHIFT's year. Without this, a member
-  // with a prior-year shelter assignment drags in that year's roster (PLA-371).
+  // Both queries below scope shelters and assignments to the shift's scope (the shift is checked
+  // against it first). Without this, a member's prior-year or other-event placement drags in that
+  // shelter's roster (PLA-371).
   const [shift] = await dbAdmin
-    .select({ year: shifts.year })
+    .select({ year: shifts.year, eventId: shifts.eventId })
     .from(shifts)
     .where(and(eq(shifts.id, shiftId), eq(shifts.orgId, orgId)));
 
-  if (!shift) {
+  // Another event's shift reads as missing.
+  if (!shift || !shiftRowInScope({ event_id: shift.eventId, year: shift.year }, scope)) {
     return { shelterMates: [], signedUpUserIds: [] };
   }
 
@@ -241,7 +247,8 @@ export async function getShelterMatesForShift(shiftId: string) {
     .where(
       and(
         eq(shelterAssignments.orgId, orgId),
-        eq(shelters.year, shift.year),
+        shelterScopeWhere(scope),
+        shelterAssignmentScopeWhere(scope),
         inArray(shelterAssignments.userId, signedUpUserIds),
       ),
     );
@@ -268,7 +275,8 @@ export async function getShelterMatesForShift(shiftId: string) {
     .where(
       and(
         eq(shelterAssignments.orgId, orgId),
-        eq(shelters.year, shift.year),
+        shelterScopeWhere(scope),
+        shelterAssignmentScopeWhere(scope),
         inArray(shelterAssignments.shelterId, shelterIds),
         not(inArray(shelterAssignments.userId, signedUpUserIds)),
         eq(profiles.status, "active"),
@@ -304,13 +312,8 @@ export async function getShelterMatesForShift(shiftId: string) {
  * Fetches all active members grouped by shelter with shift quota status.
  * Used by the Roster tab for batch shift assignment.
  */
-export async function fetchRosterWithQuotas(): Promise<{ roster?: RosterShelter[]; error?: string }> {
-  const { orgId } = await requireAdminContext();
-  const activeYear = await getActiveYear(orgId);
-  if (!activeYear) {
-    return { error: "No active camp year" };
-  }
-  const year = activeYear.year;
+export async function fetchRosterWithQuotas(scopeToken: string): Promise<{ roster?: RosterShelter[]; error?: string }> {
+  const { orgId, scope } = await requireShiftReadScope(scopeToken);
 
   const orgRow = await dbAdmin
     .select({ minMemberShifts: organizations.minMemberShifts })
@@ -339,7 +342,12 @@ export async function fetchRosterWithQuotas(): Promise<{ roster?: RosterShelter[
     .from(shelterAssignments)
     .innerJoin(shelters, and(eq(shelters.id, shelterAssignments.shelterId), eq(shelters.orgId, orgId)))
     .where(
-      and(eq(shelterAssignments.orgId, orgId), eq(shelters.year, year), inArray(shelterAssignments.userId, memberIds)),
+      and(
+        eq(shelterAssignments.orgId, orgId),
+        shelterScopeWhere(scope),
+        shelterAssignmentScopeWhere(scope),
+        inArray(shelterAssignments.userId, memberIds),
+      ),
     );
 
   const memberShelterMap = new Map(
@@ -366,7 +374,7 @@ export async function fetchRosterWithQuotas(): Promise<{ roster?: RosterShelter[
         // so members who had actually worked their shifts were counted short of
         // the quota (PLA-372). The status set lives in the signup contract.
         inArray(shiftSignups.status, [...QUOTA_COUNTING_STATUSES]),
-        eq(shifts.year, year),
+        shiftScopeWhere(scope),
         inArray(shiftSignups.userId, memberIds),
       ),
     );
@@ -385,11 +393,12 @@ export async function fetchRosterWithQuotas(): Promise<{ roster?: RosterShelter[
     memberSignupsMap.set(row.userId, existing);
   }
 
-  const campYearMap = buildCampYearMap(await getCampYearsForUsers(memberIds, year, orgId));
+  const campYearMap = await scopeAttendance(orgId, scope, memberIds);
 
   const shelterGroupMap = new Map<string | null, { shelterName: string | null; members: RosterMember[] }>();
 
   for (const member of members) {
+    if (!staffable(scope, campYearMap, member.id)) continue;
     const shelterInfo = memberShelterMap.get(member.id);
     const shelterId = shelterInfo?.shelterId ?? null;
     const shelterName = shelterInfo?.shelterName ?? null;

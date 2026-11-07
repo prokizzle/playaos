@@ -140,6 +140,10 @@ export async function runShiftAdminOperation(
   operation: ShiftAdminOperation,
   scope?: ShiftScope,
 ): Promise<ShiftAdminOperationResult> {
+  // Resolved before the transaction opens: resolveEventScope reads through the shared pool, so
+  // calling it inside the transaction would hold one connection while waiting for another.
+  const copySource =
+    operation.action === "copy_day" ? await copySourceScope(orgId, operation.sourceDate, scope) : undefined;
   return dbAdmin.transaction(async (tx) => {
     if (operation.action === "create_type") {
       const [row] = await tx
@@ -267,7 +271,7 @@ export async function runShiftAdminOperation(
     if (operation.action === "copy_day") {
       assertDatesInScope([operation.targetDate], scope);
       await assertDatesInEventWindow(tx, orgId, [operation.targetDate], scope);
-      const sourceScope = await copySourceScope(orgId, operation.sourceDate, scope);
+      const sourceScope = copySource;
       // Serialize copies into the same target day so a retry or double-click cannot duplicate shifts.
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`${orgId}:shifts-copy:${operation.targetDate}`}))`);
       const rows = await tx
