@@ -99,7 +99,7 @@ vi.mock("@playa-os/portal-auth/event-context", () => ({
 }));
 
 vi.mock("@playa-os/portal-infra/cache", () => ({
-  invalidate: { memberShifts: vi.fn() },
+  invalidate: { memberShifts: vi.fn(), eventDashboard: vi.fn() },
 }));
 
 import { invalidate } from "@playa-os/portal-infra/cache";
@@ -161,6 +161,21 @@ describe("signUpForShift", () => {
       timeZone: "America/New_York",
     });
     expect(invalidate.memberShifts).toHaveBeenCalled();
+    expect(invalidate.eventDashboard).toHaveBeenCalledWith("event-1");
+  });
+
+  it("invalidates the dashboard of the resolved event, not the raw argument", async () => {
+    mockResolveEventContextSelection.mockResolvedValue({
+      id: "event-resolved",
+      orgId: "org-1",
+      status: "published",
+      timezone: "America/New_York",
+    });
+
+    await signUpForShift("event-from-url", "shift-1");
+
+    expect(invalidate.eventDashboard).toHaveBeenCalledTimes(1);
+    expect(invalidate.eventDashboard).toHaveBeenCalledWith("event-resolved");
   });
 
   it("surfaces a guard rejection as a failed Result and does not revalidate", async () => {
@@ -170,6 +185,7 @@ describe("signUpForShift", () => {
 
     expect(result.success).toBe(false);
     expect(invalidate.memberShifts).not.toHaveBeenCalled();
+    expect(invalidate.eventDashboard).not.toHaveBeenCalled();
   });
 
   it("never takes the org or the member id from its argument", async () => {
@@ -211,6 +227,16 @@ describe("cancelShiftSignup", () => {
     });
     expect(mockDeleteFn).not.toHaveBeenCalled();
     expect(invalidate.memberShifts).toHaveBeenCalled();
+    expect(invalidate.eventDashboard).toHaveBeenCalledWith("event-1");
+  });
+
+  it("still invalidates the event dashboard when the signup was already canceled", async () => {
+    mockCancelShared.mockResolvedValue({ ok: true, value: { canceled: false, promotedSignupId: null } });
+
+    const result = await cancelShiftSignup("event-1", "signup-1");
+
+    expect(result.success).toBe(true);
+    expect(invalidate.eventDashboard).toHaveBeenCalledWith("event-1");
   });
 
   it("refuses to cancel another member's signup", async () => {
@@ -220,6 +246,7 @@ describe("cancelShiftSignup", () => {
 
     expect(result.success).toBe(false);
     expect(mockDeleteFn).not.toHaveBeenCalled();
+    expect(invalidate.eventDashboard).not.toHaveBeenCalled();
   });
 
   it("returns not found when the signup doesn't exist", async () => {

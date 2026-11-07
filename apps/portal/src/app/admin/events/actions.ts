@@ -63,6 +63,7 @@ export async function decideParticipation(renderedEventId: string | null, partic
       });
 
       invalidate.eventParticipation();
+      invalidate.eventDashboard(event.id);
       invalidate.adminMemberDetail(result.profileId);
       return result;
     },

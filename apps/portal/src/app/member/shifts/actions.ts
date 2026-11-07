@@ -31,6 +31,7 @@ export async function signUpForShift(eventId: string, shiftId: string) {
         timeZone: event.timezone,
       });
       invalidate.memberShifts();
+      invalidate.eventDashboard(event.id);
     },
     { action: "signUpForShift" },
   );
@@ -64,6 +65,7 @@ export async function cancelShiftSignup(eventId: string, signupId: string) {
       }
 
       invalidate.memberShifts();
+      invalidate.eventDashboard(event.id);
     },
     { action: "cancelShiftSignup" },
   );

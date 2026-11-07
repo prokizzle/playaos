@@ -109,6 +109,13 @@ describe("invalidate", () => {
       expect(revalidatePath).toHaveBeenCalledTimes(2);
     });
 
+    it("eventDashboard invalidates only that event's admin workspace layout", () => {
+      invalidate.eventDashboard("event-a");
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/events/event-a", "layout");
+      expect(revalidatePath).not.toHaveBeenCalledWith("/admin/events/event-b", "layout");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
     it("events invalidates the admin layout (event context) AND the member event picker", () => {
       invalidate.events();
       expect(revalidatePath).toHaveBeenCalledWith("/admin", "layout");

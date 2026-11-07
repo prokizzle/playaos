@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   resolveRenderedAdminEvent: vi.fn(),
   decideEventParticipation: vi.fn(),
   eventParticipation: vi.fn(),
+  eventDashboard: vi.fn(),
   adminMemberDetail: vi.fn(),
 }));
 
@@ -33,6 +34,7 @@ vi.mock("@playa-os/portal-data/members/event-participation-status", () => ({
 vi.mock("@playa-os/portal-infra/cache", () => ({
   invalidate: {
     eventParticipation: mocks.eventParticipation,
+    eventDashboard: mocks.eventDashboard,
     adminMemberDetail: mocks.adminMemberDetail,
     events: mocks.events,
   },
@@ -81,6 +83,8 @@ describe("decideParticipation", () => {
       editorProfileId: "admin-1",
     });
     expect(mocks.eventParticipation).toHaveBeenCalledTimes(1);
+    expect(mocks.eventDashboard).toHaveBeenCalledTimes(1);
+    expect(mocks.eventDashboard).toHaveBeenCalledWith("event-1");
     expect(mocks.adminMemberDetail).toHaveBeenCalledWith("member-1");
   });
 
@@ -94,6 +98,19 @@ describe("decideParticipation", () => {
     expect(mocks.resolveRenderedAdminEvent.mock.calls[0][0]).toMatchObject({ role: "member" });
     expect(mocks.decideEventParticipation).not.toHaveBeenCalled();
     expect(mocks.eventParticipation).not.toHaveBeenCalled();
+    expect(mocks.eventDashboard).not.toHaveBeenCalled();
+  });
+
+  it("leaves every event view cached when the decision is refused", async () => {
+    mocks.decideEventParticipation.mockRejectedValue(
+      new ConflictError("A confirmed participation cannot be confirmed."),
+    );
+
+    const result = await decideParticipation("event-1", PARTICIPATION_ID, "confirmed");
+
+    expect(result).toMatchObject({ success: false });
+    expect(mocks.eventParticipation).not.toHaveBeenCalled();
+    expect(mocks.eventDashboard).not.toHaveBeenCalled();
   });
 
   it("requires a rendered event rather than falling back to the current preference", async () => {
