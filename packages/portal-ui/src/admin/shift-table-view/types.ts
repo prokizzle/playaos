@@ -68,4 +68,6 @@ export interface ShiftTableViewProps {
   currentUserId?: string;
   /** Configurable roles from shift_roles table; when provided, used for dropdown and labels. */
   shiftRoles?: ShiftRoleOption[];
+  /** An archived event: no delete, remove, role, edit or add-member controls. */
+  readOnly?: boolean;
 }

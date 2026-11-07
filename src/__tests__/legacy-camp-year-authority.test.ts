@@ -295,8 +295,7 @@ function staleVerdict(stale: readonly string[], strict: boolean): "ok" | "report
 const CAMP_YEAR_HELPERS: readonly string[] = [
   "apps/portal/src/app/admin/members/[id]/admin-member-bike-panel.tsx",
   "apps/portal/src/app/admin/members/actions.ts",
-  "apps/portal/src/app/admin/shifts/shift-assignment-actions.ts",
-  "apps/portal/src/app/admin/shifts/shift-query-actions.ts",
+  "apps/portal/src/app/admin/shifts/scope-attendance.ts",
   "apps/portal/src/app/admin/tickets/actions.ts",
   "apps/portal/src/app/admin/vehicle-passes/actions.ts",
   "apps/portal/src/app/api/admin/applications/[id]/route.ts",

@@ -64,6 +64,8 @@ export interface ShiftExpandedPanelProps {
   handleRemoveSignup: (signupId: string) => void;
   edit: ShiftEditControls;
   addMember: ShiftAddMemberControls;
+  /** An archived event: roles shown as text, no remove, edit or add-member controls. */
+  readOnly?: boolean;
 }
 
 export function ShiftExpandedPanel({
@@ -75,6 +77,7 @@ export function ShiftExpandedPanel({
   handleRemoveSignup,
   edit,
   addMember,
+  readOnly = false,
 }: ShiftExpandedPanelProps): JSX.Element {
   // Destructured here rather than threaded through the body: the two groups keep
   // the call site readable while every reference below stays on the flat names.
@@ -112,7 +115,7 @@ export function ShiftExpandedPanel({
           {shift.shift_type_name} — {format(parseISO(shift.shift_date), "EEEE, MMMM d")}
         </h4>
         <div className="flex gap-1">
-          {onUpdateShift && editingShiftId !== shift.id && (
+          {!readOnly && onUpdateShift && editingShiftId !== shift.id && (
             <Button
               type="button"
               variant="ghost"
@@ -235,26 +238,32 @@ export function ShiftExpandedPanel({
                         </div>
                       </td>
                       <td className="text-xs">
-                        <ShiftRoleSelect
-                          currentRole={s.role}
-                          onChange={(r) => handleUpdateRole(s.id, r)}
-                          roles={roleList}
-                        />
+                        {readOnly ? (
+                          <span>{roleList.find((r) => r.value === s.role)?.label ?? s.role}</span>
+                        ) : (
+                          <ShiftRoleSelect
+                            currentRole={s.role}
+                            onChange={(r) => handleUpdateRole(s.id, r)}
+                            roles={roleList}
+                          />
+                        )}
                       </td>
                       <td>
                         <span className="badge badge-ghost badge-xs capitalize">{s.status}</span>
                       </td>
                       <td>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="xs"
-                          className="text-error"
-                          onClick={() => handleRemoveSignup(s.id)}
-                          title="Remove"
-                        >
-                          <X className="h-3 w-3" />
-                        </Button>
+                        {!readOnly && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="xs"
+                            className="text-error"
+                            onClick={() => handleRemoveSignup(s.id)}
+                            title="Remove"
+                          >
+                            <X className="h-3 w-3" />
+                          </Button>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -265,7 +274,7 @@ export function ShiftExpandedPanel({
         </table>
       )}
 
-      {addingToShiftId === shift.id ? (
+      {readOnly ? null : addingToShiftId === shift.id ? (
         <div className="mt-2 rounded bg-base-200 p-2">
           {addMemberError && (
             <div className="alert alert-warning mb-2 py-2 text-sm">

@@ -2,11 +2,15 @@
 
 import { dbAdmin } from "@playa-os/db/client";
 import { campServices, shifts, shiftTypes } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { and, eq, sql } from "drizzle-orm";
+
+import { requireShiftOperator } from "./shift-scope";
+
+// Shift types are org-wide, so these actions take no event scope. They share the planner's gate
+// (operations role); requireAdminContext alone let any delegated admin edit them by direct POST.
 
 async function resolveServiceId(orgId: string, raw: string | null | undefined): Promise<string | null | undefined> {
   if (raw === undefined) return undefined;
@@ -24,7 +28,7 @@ async function resolveServiceId(orgId: string, raw: string | null | undefined): 
 export async function createShiftType(formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
+      const { orgId } = await requireShiftOperator();
 
       const name = formData.get("name") as string;
       const description = formData.get("description") as string;
@@ -59,7 +63,7 @@ export async function updateShiftType(
 ) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
+      const { orgId } = await requireShiftOperator();
 
       if (updates.duration_hours !== undefined) {
         if (!Number.isFinite(updates.duration_hours) || updates.duration_hours <= 0) {
@@ -94,7 +98,7 @@ export async function updateShiftType(
 export async function deleteShiftType(shiftTypeId: string) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
+      const { orgId } = await requireShiftOperator();
 
       // Check if any shifts use this type
       const usageCount = await dbAdmin

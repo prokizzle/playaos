@@ -83,6 +83,8 @@ interface ShiftSpreadsheetViewProps {
   currentUserId?: string;
   /** Configurable roles from shift_roles; used for dropdowns and labels. */
   shiftRoles?: { value: string; label: string; group: string; isLead?: boolean }[];
+  /** An archived event: no mutation controls, and no optimistic edits (mutation callbacks are ignored). */
+  readOnly?: boolean;
 }
 
 export function ShiftSpreadsheetView({
@@ -97,6 +99,7 @@ export function ShiftSpreadsheetView({
   memberTags,
   currentUserId,
   shiftRoles,
+  readOnly = false,
 }: ShiftSpreadsheetViewProps) {
   const [rosterOpen, setRosterOpen] = useState(false);
   const [batchMemberIds, setBatchMemberIds] = useState<string[]>([]);
@@ -146,22 +149,26 @@ export function ShiftSpreadsheetView({
         </div>
 
         <div className="flex-1 overflow-y-auto pr-2">
-          <ShiftTableView
-            shifts={localShifts}
-            onRemoveSignup={onRemoveSignup}
-            onDeleteShift={onDeleteShift}
-            onUpdateShift={onUpdateShift}
-            onOptimisticRemoveSignup={removeSignup}
-            onOptimisticRemoveShift={removeShift}
-            onAssignMember={onAssignMember}
-            onUpdateRole={
-              onUpdateRole as (signupId: string, role: string) => Promise<{ error?: string; success?: boolean }>
-            }
-            fetchAvailableMembers={fetchAvailableMembers}
-            shiftRoles={shiftRoles}
-            memberTags={memberTags}
-            currentUserId={currentUserId}
-          />
+          {readOnly ? (
+            <ShiftTableView shifts={localShifts} readOnly shiftRoles={shiftRoles} memberTags={memberTags} />
+          ) : (
+            <ShiftTableView
+              shifts={localShifts}
+              onRemoveSignup={onRemoveSignup}
+              onDeleteShift={onDeleteShift}
+              onUpdateShift={onUpdateShift}
+              onOptimisticRemoveSignup={removeSignup}
+              onOptimisticRemoveShift={removeShift}
+              onAssignMember={onAssignMember}
+              onUpdateRole={
+                onUpdateRole as (signupId: string, role: string) => Promise<{ error?: string; success?: boolean }>
+              }
+              fetchAvailableMembers={fetchAvailableMembers}
+              shiftRoles={shiftRoles}
+              memberTags={memberTags}
+              currentUserId={currentUserId}
+            />
+          )}
         </div>
       </div>
 
@@ -174,12 +181,12 @@ export function ShiftSpreadsheetView({
               <X className="h-4 w-4" />
             </button>
           </div>
-          <ShiftRosterTab fetchRoster={fetchRoster} onAssignSelected={handleAssignSelected} />
+          <ShiftRosterTab fetchRoster={fetchRoster} onAssignSelected={readOnly ? undefined : handleAssignSelected} />
         </div>
       )}
 
       {/* Batch assign modal */}
-      {onAssignMember && (
+      {onAssignMember && !readOnly && (
         <BatchAssignModal
           memberIds={batchMemberIds}
           shifts={localShifts}

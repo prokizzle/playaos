@@ -1,22 +1,52 @@
 "use server";
 
-import {
-  deleteShift as deleteShiftRecord,
-  ShiftCapacityBelowSignupsError,
-  updateShift as updateShiftRecord,
-} from "@playa-os/db";
+import { lockShiftRows, ShiftCapacityBelowSignupsError, updateShift as updateShiftRecord } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { shifts, shiftTypes } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/context";
+import {
+  eventWindowMessage,
+  firstDateOutsideEventWindow,
+  loadEventShiftWindow,
+} from "@playa-os/portal-data/shifts/event-window";
+import type { ShiftScope } from "@playa-os/portal-data/shifts/scope";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { and, eq } from "drizzle-orm";
 
-export async function createShift(formData: FormData) {
+import { assertDatesInShiftScope, assertShiftRowInScope, requireShiftScope, shiftScopeColumns } from "./shift-scope";
+
+/**
+ * Every action takes the scope token the planner rendered (ADR-132): new shifts land in that
+ * event (or the annual year), and an id-keyed write is refused unless the locked row is in it.
+ */
+
+type NewShiftRow = typeof shifts.$inferInsert;
+
+/**
+ * Insert new shift rows for a scope. An event scope first checks every date against the event's
+ * operational window (main dates plus setup/teardown phases, ADR-128) in the same transaction as
+ * the insert: `loadEventShiftWindow` locks the event row, so an event edit cannot move the dates
+ * between the check and the write. Annual scopes and undated events have no window.
+ */
+async function insertShiftsInScope(orgId: string, scope: ShiftScope, rows: NewShiftRow[]): Promise<void> {
+  await dbAdmin.transaction(async (tx) => {
+    if (scope.eventId) {
+      const window = await loadEventShiftWindow(tx, orgId, scope.eventId);
+      const outside = firstDateOutsideEventWindow(
+        rows.map((row) => row.shiftDate),
+        window,
+      );
+      if (outside !== undefined && window) throw new ValidationError(eventWindowMessage(outside, window));
+    }
+    await tx.insert(shifts).values(rows);
+  });
+}
+
+export async function createShift(scopeToken: string, formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
+      const { orgId, scope } = await requireShiftScope(scopeToken);
 
       const shiftTypeId = formData.get("shift_type_id") as string;
       const shiftDate = formData.get("shift_date") as string;
@@ -28,9 +58,7 @@ export async function createShift(formData: FormData) {
       validateShiftDate(shiftDate);
       validateMaxSlots(maxSlots);
       validateTimeRange(startTime, endTime);
-
-      // Derive year only after the date is validated.
-      const year = Number(shiftDate.slice(0, 4));
+      assertDatesInShiftScope([shiftDate], scope);
 
       const shiftType = await dbAdmin.query.shiftTypes.findFirst({
         where: and(eq(shiftTypes.id, shiftTypeId), eq(shiftTypes.orgId, orgId)),
@@ -38,16 +66,9 @@ export async function createShift(formData: FormData) {
       });
       if (!shiftType) throw new NotFoundError("Shift type");
 
-      await dbAdmin.insert(shifts).values({
-        shiftTypeId,
-        shiftDate,
-        startTime,
-        endTime,
-        maxSlots,
-        notes,
-        year,
-        orgId,
-      });
+      await insertShiftsInScope(orgId, scope, [
+        { shiftTypeId, shiftDate, startTime, endTime, maxSlots, notes, ...shiftScopeColumns(scope), orgId },
+      ]);
 
       invalidate.adminShifts();
     },
@@ -73,10 +94,15 @@ const MAX_BULK_SHIFTS = 500;
 const SHIFT_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const SHIFT_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-export async function bulkCreateShifts(shiftTypeId: string, dates: string[], windows: BulkShiftWindow[]) {
+export async function bulkCreateShifts(
+  scopeToken: string,
+  shiftTypeId: string,
+  dates: string[],
+  windows: BulkShiftWindow[],
+) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
+      const { orgId, scope } = await requireShiftScope(scopeToken);
 
       if (dates.length === 0) throw new ValidationError("Select at least one date");
       if (windows.length === 0) throw new ValidationError("Add at least one time window");
@@ -85,6 +111,7 @@ export async function bulkCreateShifts(shiftTypeId: string, dates: string[], win
       }
 
       for (const date of dates) validateShiftDate(date);
+      assertDatesInShiftScope(dates, scope);
       for (const window of windows) {
         validateMaxSlots(window.maxSlots);
         validateTimeRange(window.startTime, window.endTime);
@@ -111,12 +138,12 @@ export async function bulkCreateShifts(shiftTypeId: string, dates: string[], win
           startTime: window.startTime,
           endTime: window.endTime,
           maxSlots: window.maxSlots,
-          year: Number(date.slice(0, 4)),
+          ...shiftScopeColumns(scope),
           orgId,
         })),
       );
 
-      await dbAdmin.insert(shifts).values(shiftValues);
+      await insertShiftsInScope(orgId, scope, shiftValues);
 
       invalidate.adminShifts();
     },
@@ -124,13 +151,18 @@ export async function bulkCreateShifts(shiftTypeId: string, dates: string[], win
   );
 }
 
-export async function deleteShift(shiftId: string) {
+export async function deleteShift(scopeToken: string, shiftId: string) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
+      const { orgId, scope } = await requireShiftScope(scopeToken);
 
-      // Deleting the parent first uses the signup FK cascade and the shared lock order.
-      if (!(await deleteShiftRecord(shiftId, orgId))) throw new NotFoundError("Shift");
+      await dbAdmin.transaction(async (tx) => {
+        // Lock the shift, then check its scope under the lock; deleting the parent then uses the
+        // signup FK cascade and the shared lock order.
+        const [locked] = await lockShiftRows(tx, orgId, [shiftId]);
+        assertShiftRowInScope(locked, scope);
+        await tx.delete(shifts).where(and(eq(shifts.id, shiftId), eq(shifts.orgId, orgId)));
+      });
 
       invalidate.adminShifts();
     },
@@ -139,12 +171,13 @@ export async function deleteShift(shiftId: string) {
 }
 
 export async function updateShift(
+  scopeToken: string,
   shiftId: string,
   updates: { max_slots?: number; notes?: string; start_time?: string; end_time?: string },
 ) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
+      const { orgId, scope } = await requireShiftScope(scopeToken);
 
       if (updates.max_slots !== undefined) {
         validateMaxSlots(updates.max_slots);
@@ -153,6 +186,7 @@ export async function updateShift(
         validateTimeRange(updates.start_time, updates.end_time);
       }
 
+      // Only these columns are writable here: a shift never moves to another event or year.
       const updateValues = {
         ...(updates.max_slots !== undefined && { maxSlots: updates.max_slots }),
         ...(updates.notes !== undefined && { notes: updates.notes }),
@@ -164,10 +198,16 @@ export async function updateShift(
         throw new ValidationError("No fields to update");
       }
 
-      await updateShiftRecord(shiftId, orgId, updateValues).catch((error: unknown) => {
-        if (error instanceof ShiftCapacityBelowSignupsError) throw new ValidationError(error.message);
-        throw error;
-      });
+      await dbAdmin
+        .transaction(async (tx) => {
+          const [locked] = await lockShiftRows(tx, orgId, [shiftId]);
+          assertShiftRowInScope(locked, scope);
+          if (!(await updateShiftRecord(shiftId, orgId, updateValues, tx))) throw new NotFoundError("Shift");
+        })
+        .catch((error: unknown) => {
+          if (error instanceof ShiftCapacityBelowSignupsError) throw new ValidationError(error.message);
+          throw error;
+        });
 
       invalidate.adminShifts();
     },

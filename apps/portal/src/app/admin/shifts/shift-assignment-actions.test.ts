@@ -2,7 +2,17 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Harness first so vi.mock factories register before mocked module imports.
-import { mocks, resetMockDefaults } from "./shift-actions.test-harness";
+import { mocks, resetMockDefaults, TOKEN } from "./shift-actions.test-harness";
+
+/** Scope the next action call to event-1, as an event page's bound token would. */
+function useEventScope(eventId = "event-1") {
+  mocks.requireShiftScope.mockResolvedValue({
+    orgId: "org-1",
+    profileId: "admin-user",
+    scope: { year: 2025, eventId },
+  });
+}
+
 import {
   assignShelterToShift,
   assignUserToShift,
@@ -15,14 +25,26 @@ describe("removeShiftSignup", () => {
     vi.clearAllMocks();
     resetMockDefaults();
     mocks.mockDeleteWhere.mockResolvedValue([]);
+    mocks.mockFindFirst.mockResolvedValue({ shiftId: "shift-1" });
   });
 
   it("removes signup successfully", async () => {
-    const result = await removeShiftSignup("signup-123");
+    const result = await removeShiftSignup(TOKEN, "signup-123");
 
     expect(result.success).toBe(true);
-    expect(mocks.removeSignup).toHaveBeenCalledWith("signup-123", "org-1");
+    expect(mocks.lockShifts).toHaveBeenCalledWith(expect.anything(), "org-1", ["shift-1"]);
+    expect(mocks.removeSignup).toHaveBeenCalledWith("signup-123", "org-1", expect.anything());
     expect(mocks.invalidateAdminShifts).toHaveBeenCalled();
+  });
+
+  it("refuses a signup on another event's shift, checked on the locked row (ADR-132)", async () => {
+    useEventScope("event-a");
+    mocks.lockShifts.mockResolvedValueOnce([{ id: "shift-1", event_id: "event-b", year: 2025 }]);
+
+    const result = await removeShiftSignup(TOKEN, "signup-123");
+
+    expect(result).toMatchObject({ success: false, error: expect.stringContaining("Shift signup not found") });
+    expect(mocks.removeSignup).not.toHaveBeenCalled();
   });
 });
 
@@ -31,10 +53,30 @@ describe("updateSignupRole", () => {
     vi.clearAllMocks();
     resetMockDefaults();
     mocks.mockUpdateWhere.mockResolvedValue([]);
+    mocks.mockFindFirst.mockResolvedValue({ shiftId: "shift-1" });
+  });
+
+  it("refuses a role change on another event's shift", async () => {
+    useEventScope("event-a");
+    mocks.lockShifts.mockResolvedValueOnce([{ id: "shift-1", event_id: "event-b", year: 2025 }]);
+
+    const result = await updateSignupRole(TOKEN, "signup-123", "lead");
+
+    expect(result.success).toBe(false);
+    expect(mocks.mockUpdateSet).not.toHaveBeenCalled();
+  });
+
+  it("reports a signup removed or moved before the lock as missing, not as a success", async () => {
+    mocks.mockUpdateReturning.mockResolvedValueOnce([]);
+
+    const result = await updateSignupRole(TOKEN, "signup-123", "lead");
+
+    expect(result).toMatchObject({ success: false, error: expect.stringContaining("Shift signup not found") });
+    expect(mocks.invalidateAdminShifts).not.toHaveBeenCalled();
   });
 
   it("updates signup role to lead", async () => {
-    const result = await updateSignupRole("signup-123", "lead");
+    const result = await updateSignupRole(TOKEN, "signup-123", "lead");
 
     expect(result.success).toBe(true);
     expect(mocks.mockUpdateSet).toHaveBeenCalledWith(expect.objectContaining({ role: "lead" }));
@@ -42,25 +84,25 @@ describe("updateSignupRole", () => {
   });
 
   it("updates signup role to grill_master", async () => {
-    const result = await updateSignupRole("signup-123", "grill_master");
+    const result = await updateSignupRole(TOKEN, "signup-123", "grill_master");
 
     expect(result.success).toBe(true);
   });
 
   it("updates signup role to volunteer", async () => {
-    const result = await updateSignupRole("signup-123", "volunteer");
+    const result = await updateSignupRole(TOKEN, "signup-123", "volunteer");
 
     expect(result.success).toBe(true);
   });
 
   it("updates signup role to camp role (water)", async () => {
-    const result = await updateSignupRole("signup-123", "water");
+    const result = await updateSignupRole(TOKEN, "signup-123", "water");
 
     expect(result.success).toBe(true);
   });
 
   it("updates signup role to camp role (pump_trucks)", async () => {
-    const result = await updateSignupRole("signup-123", "pump_trucks");
+    const result = await updateSignupRole(TOKEN, "signup-123", "pump_trucks");
 
     expect(result.success).toBe(true);
   });
@@ -76,8 +118,8 @@ describe("assignUserToShift", () => {
 
   it("assigns user to shift successfully with forceAssign", async () => {
     // Shift org check (always happens now)
-    mocks.mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
-    const result = await assignUserToShift("shift-1", "user-1", { forceAssign: true });
+    mocks.mockFindFirst.mockResolvedValueOnce({ eventId: null, year: 2025, shiftDate: "2025-08-25" });
+    const result = await assignUserToShift(TOKEN, "shift-1", "user-1", { forceAssign: true });
 
     expect(result.success).toBe(true);
     expect(mocks.mockInsertValues).toHaveBeenCalledWith(
@@ -107,37 +149,82 @@ describe("assignUserToShift", () => {
   });
 
   it("refuses a non-participant on an event-tagged shift, even when forced (playa-0i3qp.5)", async () => {
-    mocks.mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
+    useEventScope();
+    mocks.mockFindFirst.mockResolvedValueOnce({ eventId: "event-1", year: 2025, shiftDate: "2025-08-25" });
     mocks.lockForSignup.mockResolvedValueOnce({
-      shift: { id: "shift-1", event_id: "event-1", max_slots: 4 },
+      shift: { id: "shift-1", event_id: "event-1", year: 2025, max_slots: 4 },
       participations: new Map([["user-1", { profile_id: "user-1", status: "declined", attendance_response: null }]]),
       eventTimeZone: "America/Denver",
     });
 
-    const result = await assignUserToShift("shift-1", "user-1", { forceAssign: true });
+    const result = await assignUserToShift(TOKEN, "shift-1", "user-1", { forceAssign: true });
 
     expect(result).toMatchObject({ success: false, error: expect.stringContaining("not a confirmed participant") });
     expect(mocks.mockInsertValues).not.toHaveBeenCalled();
   });
 
   it("assigns a confirmed participant to an event-tagged shift", async () => {
-    mocks.mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
+    useEventScope();
+    mocks.mockFindFirst.mockResolvedValueOnce({ eventId: "event-1", year: 2025, shiftDate: "2025-08-25" });
     mocks.lockForSignup.mockResolvedValueOnce({
-      shift: { id: "shift-1", event_id: "event-1", max_slots: 4 },
+      shift: { id: "shift-1", event_id: "event-1", year: 2025, max_slots: 4 },
       participations: new Map([["user-1", { profile_id: "user-1", status: "confirmed", attendance_response: null }]]),
       eventTimeZone: "America/Denver",
     });
 
-    const result = await assignUserToShift("shift-1", "user-1", { forceAssign: true });
+    const result = await assignUserToShift(TOKEN, "shift-1", "user-1", { forceAssign: true });
+
+    expect(result.success).toBe(true);
+    expect(mocks.mockInsertValues).toHaveBeenCalled();
+  });
+
+  it("re-authorizes the token the page rendered, not the event cookie", async () => {
+    mocks.mockFindFirst.mockResolvedValueOnce({ eventId: null, year: 2025, shiftDate: "2025-08-25" });
+
+    await assignUserToShift("event-a", "shift-1", "user-1", { forceAssign: true });
+
+    expect(mocks.requireShiftScope).toHaveBeenCalledWith("event-a");
+  });
+
+  it("refuses an event A token on event B's shift as not found, before any lock", async () => {
+    useEventScope("event-a");
+    mocks.mockFindFirst.mockResolvedValueOnce({ eventId: "event-b", year: 2025, shiftDate: "2025-08-25" });
+
+    const result = await assignUserToShift(TOKEN, "shift-1", "user-1", { forceAssign: true });
+
+    expect(result).toMatchObject({ success: false, error: expect.stringContaining("Shift not found") });
+    expect(mocks.lockForSignup).not.toHaveBeenCalled();
+    expect(mocks.mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("re-checks the scope on the locked row, so a shift re-tagged before the lock is refused", async () => {
+    useEventScope("event-a");
+    mocks.mockFindFirst.mockResolvedValueOnce({ eventId: "event-a", year: 2025, shiftDate: "2025-08-25" });
+    mocks.lockForSignup.mockResolvedValueOnce({
+      shift: { id: "shift-1", event_id: "event-b", year: 2025, max_slots: 4 },
+      participations: new Map([["user-1", { profile_id: "user-1", status: "confirmed", attendance_response: null }]]),
+      eventTimeZone: null,
+    });
+
+    const result = await assignUserToShift(TOKEN, "shift-1", "user-1", { forceAssign: true });
+
+    expect(result).toMatchObject({ success: false, error: expect.stringContaining("Shift not found") });
+    expect(mocks.mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("keeps an annual (no-event) shift assignable on the annual scope (decision 5)", async () => {
+    mocks.mockFindFirst.mockResolvedValueOnce({ eventId: null, year: 2025, shiftDate: "2025-08-25" });
+
+    const result = await assignUserToShift(TOKEN, "shift-1", "user-1", { forceAssign: true });
 
     expect(result.success).toBe(true);
     expect(mocks.mockInsertValues).toHaveBeenCalled();
   });
 
   it("refuses a foreign or missing target profile even for a forced assignment", async () => {
-    mocks.mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
+    mocks.mockFindFirst.mockResolvedValueOnce({ eventId: null, year: 2025, shiftDate: "2025-08-25" });
     mocks.targetProfile.mockResolvedValue(undefined);
-    const result = await assignUserToShift("shift-1", "foreign-profile", { forceAssign: true });
+    const result = await assignUserToShift(TOKEN, "shift-1", "foreign-profile", { forceAssign: true });
     expect(result.success).toBe(false);
     expect(mocks.mockInsertValues).not.toHaveBeenCalled();
     expect(mocks.invalidateAdminShifts).not.toHaveBeenCalled();
@@ -145,13 +232,33 @@ describe("assignUserToShift", () => {
     expect(lookup.params).toEqual(["foreign-profile", "org-1"]);
   });
 
+  it("checks an event shift against the member's event travel dates, not camp dates (Copilot #2298)", async () => {
+    useEventScope();
+    mocks.mockFindFirst.mockResolvedValueOnce({ eventId: "event-1", year: 2025, shiftDate: "2025-08-25" });
+    // The event participation: arrives after the shift.
+    mocks.mockFindFirst.mockResolvedValueOnce({
+      arrivalDate: "2025-08-27",
+      departureDate: "2025-09-01",
+      status: "confirmed",
+      attendanceResponse: null,
+    });
+
+    const result = await assignUserToShift(TOKEN, "shift-1", "user-1");
+
+    expect(result).toMatchObject({ success: true, data: { conflictType: "availability" } });
+    const travelLookup = new PgDialect().sqlToQuery(mocks.mockFindFirst.mock.calls[1][0].where);
+    expect(travelLookup.sql).toContain('"event_participations"."event_id"');
+    expect(travelLookup.params).toContain("event-1");
+    expect(mocks.mockInsertValues).not.toHaveBeenCalled();
+  });
+
   it("validates availability when not force-assigning", async () => {
     // First findFirst call: shift lookup
-    mocks.mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
+    mocks.mockFindFirst.mockResolvedValueOnce({ eventId: null, year: 2025, shiftDate: "2025-08-25" });
     // Second findFirst call: campYear lookup — member arrives after shift
     mocks.mockFindFirst.mockResolvedValueOnce({ arrivalDate: "2025-08-27", departureDate: "2025-09-01" });
 
-    const result = await assignUserToShift("shift-1", "user-1");
+    const result = await assignUserToShift(TOKEN, "shift-1", "user-1");
 
     expect(result.success).toBe(true);
     if (result.success) {
@@ -167,11 +274,11 @@ describe("assignUserToShift", () => {
 
   it("allows assignment when member is available", async () => {
     // shift lookup
-    mocks.mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
+    mocks.mockFindFirst.mockResolvedValueOnce({ eventId: null, year: 2025, shiftDate: "2025-08-25" });
     // campYear lookup — member is present
     mocks.mockFindFirst.mockResolvedValueOnce({ arrivalDate: "2025-08-20", departureDate: "2025-09-01" });
 
-    const result = await assignUserToShift("shift-1", "user-1");
+    const result = await assignUserToShift(TOKEN, "shift-1", "user-1");
 
     expect(result.success).toBe(true);
     expect(mocks.mockInsertValues).toHaveBeenCalled();
@@ -179,11 +286,11 @@ describe("assignUserToShift", () => {
 
   it("allows assignment when no travel dates exist", async () => {
     // shift lookup
-    mocks.mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
+    mocks.mockFindFirst.mockResolvedValueOnce({ eventId: null, year: 2025, shiftDate: "2025-08-25" });
     // campYear lookup — no record
     mocks.mockFindFirst.mockResolvedValueOnce(undefined);
 
-    const result = await assignUserToShift("shift-1", "user-1");
+    const result = await assignUserToShift(TOKEN, "shift-1", "user-1");
 
     expect(result.success).toBe(true);
     expect(mocks.mockInsertValues).toHaveBeenCalled();
@@ -191,8 +298,8 @@ describe("assignUserToShift", () => {
 
   it("skips validation when forceAssign is true", async () => {
     // Shift org check (always happens now, even with forceAssign)
-    mocks.mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
-    const result = await assignUserToShift("shift-1", "user-1", { forceAssign: true });
+    mocks.mockFindFirst.mockResolvedValueOnce({ eventId: null, year: 2025, shiftDate: "2025-08-25" });
+    const result = await assignUserToShift(TOKEN, "shift-1", "user-1", { forceAssign: true });
 
     expect(result.success).toBe(true);
     expect(mocks.mockInsertValues).toHaveBeenCalled();
@@ -201,10 +308,10 @@ describe("assignUserToShift", () => {
   });
 
   it("defaults forceAssigned to false when options not provided", async () => {
-    mocks.mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
+    mocks.mockFindFirst.mockResolvedValueOnce({ eventId: null, year: 2025, shiftDate: "2025-08-25" });
     mocks.mockFindFirst.mockResolvedValueOnce(undefined);
 
-    await assignUserToShift("shift-1", "user-1");
+    await assignUserToShift(TOKEN, "shift-1", "user-1");
 
     expect(mocks.mockInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -214,10 +321,10 @@ describe("assignUserToShift", () => {
   });
 
   it("sends push notification after assignment", async () => {
-    mocks.mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
+    mocks.mockFindFirst.mockResolvedValueOnce({ eventId: null, year: 2025, shiftDate: "2025-08-25" });
     mocks.mockFindFirst.mockResolvedValueOnce(undefined);
 
-    await assignUserToShift("shift-1", "user-1");
+    await assignUserToShift(TOKEN, "shift-1", "user-1");
 
     // notifyMemberOfShiftAssignment is fire-and-forget, it calls db.query.shifts.findFirst
     // We just check it doesn't throw
@@ -225,10 +332,10 @@ describe("assignUserToShift", () => {
   });
 
   it("tracks the assignment event", async () => {
-    mocks.mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
+    mocks.mockFindFirst.mockResolvedValueOnce({ eventId: null, year: 2025, shiftDate: "2025-08-25" });
     mocks.mockFindFirst.mockResolvedValueOnce(undefined);
 
-    await assignUserToShift("shift-1", "user-1");
+    await assignUserToShift(TOKEN, "shift-1", "user-1");
 
     expect(mocks.track).toHaveBeenCalledWith("admin-user", "Shift Assignment Created", {
       shiftId: "shift-1",
@@ -237,10 +344,10 @@ describe("assignUserToShift", () => {
   });
 
   it("returns conflict when member departs before shift", async () => {
-    mocks.mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-09-05" });
+    mocks.mockFindFirst.mockResolvedValueOnce({ eventId: null, year: 2025, shiftDate: "2025-09-05" });
     mocks.mockFindFirst.mockResolvedValueOnce({ arrivalDate: "2025-08-20", departureDate: "2025-09-01" });
 
-    const result = await assignUserToShift("shift-1", "user-1");
+    const result = await assignUserToShift(TOKEN, "shift-1", "user-1");
 
     expect(result.success).toBe(true);
     if (result.success) {
@@ -268,7 +375,7 @@ describe("assignShelterToShift", () => {
       { userId: "u-2", profileId: "p-2", profileStatus: "active" },
     ]);
     // shift findFirst
-    mocks.mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
+    mocks.mockFindFirst.mockResolvedValueOnce({ eventId: null, year: 2025, shiftDate: "2025-08-25" });
     // campYears query
     mocks.mockSelectWhere.mockResolvedValueOnce([
       { userId: "u-1", arrivalDate: "2025-08-20", departureDate: "2025-09-01" },
@@ -277,7 +384,7 @@ describe("assignShelterToShift", () => {
     // existing signup bulk check — none already assigned
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
-    const result = await assignShelterToShift("shift-1", "shelter-1", { forceAssign: true });
+    const result = await assignShelterToShift(TOKEN, "shift-1", "shelter-1", { forceAssign: true });
 
     expect(result.success).toBe(true);
     if (result.success) {
@@ -291,16 +398,17 @@ describe("assignShelterToShift", () => {
       { userId: "u-1", profileId: "p-1", profileStatus: "active" },
       { userId: "u-2", profileId: "p-2", profileStatus: "active" },
     ]);
-    mocks.mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
+    useEventScope();
+    mocks.mockFindFirst.mockResolvedValueOnce({ eventId: "event-1", year: 2025, shiftDate: "2025-08-25" });
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
     mocks.lockForSignup.mockResolvedValueOnce({
-      shift: { id: "shift-1", event_id: "event-1", max_slots: 4 },
+      shift: { id: "shift-1", event_id: "event-1", year: 2025, max_slots: 4 },
       participations: new Map([["u-1", { profile_id: "u-1", status: "confirmed", attendance_response: null }]]),
       eventTimeZone: "America/Denver",
     });
 
-    const result = await assignShelterToShift("shift-1", "shelter-1", { forceAssign: true });
+    const result = await assignShelterToShift(TOKEN, "shift-1", "shelter-1", { forceAssign: true });
 
     expect(result).toMatchObject({ success: false, error: expect.stringContaining("1 of 2 shelter members") });
     expect(mocks.lockForSignup).toHaveBeenCalledWith(expect.anything(), "org-1", "shift-1", ["u-1", "u-2"], {
@@ -309,11 +417,37 @@ describe("assignShelterToShift", () => {
     expect(mocks.mockInsertValues).not.toHaveBeenCalled();
   });
 
+  it("checks an event shift's occupants against their event travel dates (Copilot #2298)", async () => {
+    mocks.mockSelectWhere.mockResolvedValueOnce([{ userId: "u-1", profileId: "p-1", profileStatus: "active" }]);
+    useEventScope();
+    mocks.mockFindFirst.mockResolvedValueOnce({ eventId: "event-1", year: 2025, shiftDate: "2025-08-25" });
+    // event_participations: u-1 arrives after the shift.
+    mocks.mockSelectWhere.mockResolvedValueOnce([
+      { userId: "u-1", arrivalDate: "2025-08-28", departureDate: "2025-09-01" },
+    ]);
+
+    const result = await assignShelterToShift(TOKEN, "shift-1", "shelter-1");
+
+    expect(result).toMatchObject({
+      success: true,
+      data: { conflictType: "shelter_availability", unavailableCount: 1 },
+    });
+    const travel = new PgDialect().sqlToQuery(mocks.mockSelectWhere.mock.calls[1][0]);
+    expect(travel.sql).toContain('"event_participations"."event_id"');
+    expect(travel.sql).not.toContain("member_camp_years");
+    expect(travel.params).toContain("event-1");
+    // The same active-participant predicate the member picker uses: a declined or pending
+    // participation's dates never decide availability (Copilot #2298).
+    expect(travel.sql).toContain('"event_participations"."status"');
+    expect(travel.sql).toContain('"event_participations"."attendance_response"');
+    expect(travel.params).toEqual(expect.arrayContaining(["confirmed", "not_attending"]));
+  });
+
   it("throws ConflictError when no active members in shelter", async () => {
     // All inactive
     mocks.mockSelectWhere.mockResolvedValueOnce([{ userId: "u-1", profileId: "p-1", profileStatus: "inactive" }]);
 
-    const result = await assignShelterToShift("shift-1", "shelter-1");
+    const result = await assignShelterToShift(TOKEN, "shift-1", "shelter-1");
 
     expect(result.success).toBe(false);
     if (!result.success) {
@@ -325,7 +459,7 @@ describe("assignShelterToShift", () => {
     mocks.mockSelectWhere.mockResolvedValueOnce([{ userId: "u-1", profileId: "p-1", profileStatus: "active" }]);
     mocks.mockFindFirst.mockResolvedValueOnce(undefined); // shift not found
 
-    const result = await assignShelterToShift("shift-1", "shelter-1");
+    const result = await assignShelterToShift(TOKEN, "shift-1", "shelter-1");
 
     expect(result.success).toBe(false);
     if (!result.success) {
@@ -335,13 +469,13 @@ describe("assignShelterToShift", () => {
 
   it("returns conflict when members are unavailable and not force-assigning", async () => {
     mocks.mockSelectWhere.mockResolvedValueOnce([{ userId: "u-1", profileId: "p-1", profileStatus: "active" }]);
-    mocks.mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
+    mocks.mockFindFirst.mockResolvedValueOnce({ eventId: null, year: 2025, shiftDate: "2025-08-25" });
     // campYear: member arrives after shift
     mocks.mockSelectWhere.mockResolvedValueOnce([
       { userId: "u-1", arrivalDate: "2025-08-28", departureDate: "2025-09-01" },
     ]);
 
-    const result = await assignShelterToShift("shift-1", "shelter-1");
+    const result = await assignShelterToShift(TOKEN, "shift-1", "shelter-1");
 
     expect(result.success).toBe(true);
     if (result.success) {
@@ -357,14 +491,14 @@ describe("assignShelterToShift", () => {
 
   it("skips already-assigned users", async () => {
     mocks.mockSelectWhere.mockResolvedValueOnce([{ userId: "u-1", profileId: "p-1", profileStatus: "active" }]);
-    mocks.mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
+    mocks.mockFindFirst.mockResolvedValueOnce({ eventId: null, year: 2025, shiftDate: "2025-08-25" });
     mocks.mockSelectWhere.mockResolvedValueOnce([
       { userId: "u-1", arrivalDate: "2025-08-20", departureDate: "2025-09-01" },
     ]);
     // existing signup bulk check — u-1 already assigned
     mocks.mockSelectWhere.mockResolvedValueOnce([{ userId: "u-1" }]);
 
-    const result = await assignShelterToShift("shift-1", "shelter-1", { forceAssign: true });
+    const result = await assignShelterToShift(TOKEN, "shift-1", "shelter-1", { forceAssign: true });
 
     expect(result.success).toBe(true);
     if (result.success) {
@@ -373,9 +507,46 @@ describe("assignShelterToShift", () => {
     expect(mocks.mockInsertValues).not.toHaveBeenCalled();
   });
 
+  it("refuses another event's shelter before reading its occupants (Copilot #2298)", async () => {
+    useEventScope("event-a");
+    mocks.shelterLookup.mockResolvedValueOnce(undefined);
+
+    const result = await assignShelterToShift(TOKEN, "shift-1", "shelter-of-event-b", { forceAssign: true });
+
+    expect(result).toMatchObject({ success: false, error: expect.stringContaining("not found") });
+    const lookup = new PgDialect().sqlToQuery(mocks.shelterLookup.mock.calls[0][0].where);
+    expect(lookup.sql).toContain('"shelters"."event_id" = $');
+    expect(lookup.params).toEqual(expect.arrayContaining(["shelter-of-event-b", "org-1", "event-a"]));
+    expect(mocks.mockSelectWhere).not.toHaveBeenCalled();
+    expect(mocks.mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("collects only the occupants placed in the scope (Copilot #2298)", async () => {
+    useEventScope("event-a");
+    mocks.mockSelectWhere.mockResolvedValueOnce([]);
+
+    await assignShelterToShift(TOKEN, "shift-1", "shelter-1", { forceAssign: true });
+
+    const occupants = new PgDialect().sqlToQuery(mocks.mockSelectWhere.mock.calls[0][0]);
+    expect(occupants.sql).toContain('"shelter_assignments"."event_id" = $');
+    expect(occupants.params).toContain("event-a");
+  });
+
+  it("scopes an annual shelter to the year's untagged shelters and placements", async () => {
+    mocks.mockSelectWhere.mockResolvedValueOnce([]);
+
+    await assignShelterToShift(TOKEN, "shift-1", "shelter-1", { forceAssign: true });
+
+    const lookup = new PgDialect().sqlToQuery(mocks.shelterLookup.mock.calls[0][0].where);
+    expect(lookup.sql).toContain('"shelters"."event_id" is null');
+    expect(lookup.params).toContain(2025);
+    const occupants = new PgDialect().sqlToQuery(mocks.mockSelectWhere.mock.calls[0][0]);
+    expect(occupants.sql).toContain('"shelter_assignments"."event_id" is null');
+  });
+
   it("skips validation when forceAssign is true", async () => {
     mocks.mockSelectWhere.mockResolvedValueOnce([{ userId: "u-1", profileId: "p-1", profileStatus: "active" }]);
-    mocks.mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
+    mocks.mockFindFirst.mockResolvedValueOnce({ eventId: null, year: 2025, shiftDate: "2025-08-25" });
     // campYear: member arrives after shift — would fail validation
     mocks.mockSelectWhere.mockResolvedValueOnce([
       { userId: "u-1", arrivalDate: "2025-08-28", departureDate: "2025-09-01" },
@@ -383,7 +554,7 @@ describe("assignShelterToShift", () => {
     // existing signup bulk check — not yet assigned
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
-    const result = await assignShelterToShift("shift-1", "shelter-1", { forceAssign: true });
+    const result = await assignShelterToShift(TOKEN, "shift-1", "shelter-1", { forceAssign: true });
 
     expect(result.success).toBe(true);
     if (result.success) {
@@ -404,7 +575,7 @@ describe("assignUserToShift – additional branches", () => {
     // shift findFirst returns undefined — shift not in this org
     mocks.mockFindFirst.mockResolvedValueOnce(undefined);
 
-    const result = await assignUserToShift("shift-1", "user-1");
+    const result = await assignUserToShift(TOKEN, "shift-1", "user-1");
 
     expect(result.success).toBe(false);
     if (!result.success) {
@@ -415,11 +586,11 @@ describe("assignUserToShift – additional branches", () => {
 
   it("proceeds with assignment when shift found but campYear missing", async () => {
     // shift found
-    mocks.mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
+    mocks.mockFindFirst.mockResolvedValueOnce({ eventId: null, year: 2025, shiftDate: "2025-08-25" });
     // campYear not found
     mocks.mockFindFirst.mockResolvedValueOnce(undefined);
 
-    const result = await assignUserToShift("shift-1", "user-1");
+    const result = await assignUserToShift(TOKEN, "shift-1", "user-1");
 
     // (shift && campYear) is false → skips validation → proceeds to insert
     expect(result.success).toBe(true);
@@ -428,10 +599,10 @@ describe("assignUserToShift – additional branches", () => {
 
   it("defaults forceAssigned to false when options is undefined", async () => {
     // Shift org check + campYear lookup (no travel dates)
-    mocks.mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
+    mocks.mockFindFirst.mockResolvedValueOnce({ eventId: null, year: 2025, shiftDate: "2025-08-25" });
     mocks.mockFindFirst.mockResolvedValueOnce(undefined);
 
-    await assignUserToShift("shift-1", "user-1", undefined);
+    await assignUserToShift(TOKEN, "shift-1", "user-1", undefined);
 
     expect(mocks.mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ forceAssigned: false }));
   });
@@ -440,10 +611,10 @@ describe("assignUserToShift – additional branches", () => {
     // This covers the ?? "Member unavailable for this shift date" fallback.
     // validateShiftAssignment always returns an error string, but the ?? handles defensive case.
     // We test the normal path (error is present) to ensure the branch is entered.
-    mocks.mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
+    mocks.mockFindFirst.mockResolvedValueOnce({ eventId: null, year: 2025, shiftDate: "2025-08-25" });
     mocks.mockFindFirst.mockResolvedValueOnce({ arrivalDate: "2025-08-27", departureDate: "2025-09-01" });
 
-    const result = await assignUserToShift("shift-1", "user-1");
+    const result = await assignUserToShift(TOKEN, "shift-1", "user-1");
 
     expect(result.success).toBe(true);
     if (result.success) {
@@ -469,7 +640,7 @@ describe("assignShelterToShift – additional branches", () => {
     // shelter assignments
     mocks.mockSelectWhere.mockResolvedValueOnce([{ userId: "u-1", profileId: "p-1", profileStatus: "active" }]);
     // shift findFirst
-    mocks.mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
+    mocks.mockFindFirst.mockResolvedValueOnce({ eventId: null, year: 2025, shiftDate: "2025-08-25" });
     // campYears — member available
     mocks.mockSelectWhere.mockResolvedValueOnce([
       { userId: "u-1", arrivalDate: "2025-08-20", departureDate: "2025-09-01" },
@@ -477,7 +648,7 @@ describe("assignShelterToShift – additional branches", () => {
     // existing signup bulk check — not yet assigned
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
-    const result = await assignShelterToShift("shift-1", "shelter-1");
+    const result = await assignShelterToShift(TOKEN, "shift-1", "shelter-1");
 
     expect(result.success).toBe(true);
     if (result.success) {
@@ -490,14 +661,14 @@ describe("assignShelterToShift – additional branches", () => {
     // shelter assignments
     mocks.mockSelectWhere.mockResolvedValueOnce([{ userId: "u-1", profileId: "p-1", profileStatus: "active" }]);
     // shift findFirst
-    mocks.mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
+    mocks.mockFindFirst.mockResolvedValueOnce({ eventId: null, year: 2025, shiftDate: "2025-08-25" });
     // campYears — empty (no travel data)
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
     // existing signup bulk check — not yet assigned
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
     // Without travel dates, validateShiftAssignment returns valid
-    const result = await assignShelterToShift("shift-1", "shelter-1");
+    const result = await assignShelterToShift(TOKEN, "shift-1", "shelter-1");
 
     expect(result.success).toBe(true);
     if (result.success) {
@@ -512,7 +683,7 @@ describe("assignShelterToShift – additional branches", () => {
       { userId: "u-2", profileId: "p-2", profileStatus: "active" },
     ]);
     // shift findFirst
-    mocks.mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
+    mocks.mockFindFirst.mockResolvedValueOnce({ eventId: null, year: 2025, shiftDate: "2025-08-25" });
     // campYears
     mocks.mockSelectWhere.mockResolvedValueOnce([
       { userId: "u-1", arrivalDate: "2025-08-20", departureDate: "2025-09-01" },
@@ -521,7 +692,7 @@ describe("assignShelterToShift – additional branches", () => {
     // existing signup bulk check — u-1 already assigned, u-2 is new
     mocks.mockSelectWhere.mockResolvedValueOnce([{ userId: "u-1" }]);
 
-    const result = await assignShelterToShift("shift-1", "shelter-1", { forceAssign: true });
+    const result = await assignShelterToShift(TOKEN, "shift-1", "shelter-1", { forceAssign: true });
 
     expect(result.success).toBe(true);
     if (result.success) {
@@ -536,7 +707,7 @@ describe("assignShelterToShift – additional branches", () => {
       { userId: "u-2", profileId: "p-2", profileStatus: "inactive" },
     ]);
     // shift findFirst
-    mocks.mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
+    mocks.mockFindFirst.mockResolvedValueOnce({ eventId: null, year: 2025, shiftDate: "2025-08-25" });
     // campYears
     mocks.mockSelectWhere.mockResolvedValueOnce([
       { userId: "u-1", arrivalDate: "2025-08-20", departureDate: "2025-09-01" },
@@ -544,7 +715,7 @@ describe("assignShelterToShift – additional branches", () => {
     // existing signup bulk check — u-1 not yet assigned
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
-    const result = await assignShelterToShift("shift-1", "shelter-1", { forceAssign: true });
+    const result = await assignShelterToShift(TOKEN, "shift-1", "shelter-1", { forceAssign: true });
 
     expect(result.success).toBe(true);
     if (result.success) {
@@ -564,7 +735,7 @@ describe("notifyMemberOfShiftAssignment (via assignUserToShift)", () => {
 
   it("sends push notification with shift details when shift found", async () => {
     // First findFirst: shift org check
-    mocks.mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
+    mocks.mockFindFirst.mockResolvedValueOnce({ eventId: null, year: 2025, shiftDate: "2025-08-25" });
     // Second findFirst: duplicate signup check — no duplicate
     mocks.mockFindFirst.mockResolvedValueOnce(undefined);
     // select: notification lookup returns flat row
@@ -572,7 +743,7 @@ describe("notifyMemberOfShiftAssignment (via assignUserToShift)", () => {
       { shiftDate: "2025-08-25", startTime: "09:00:00", shiftTypeName: "Service Shift" },
     ]);
 
-    await assignUserToShift("shift-1", "user-1", { forceAssign: true });
+    await assignUserToShift(TOKEN, "shift-1", "user-1", { forceAssign: true });
 
     // Wait for fire-and-forget notification
     await vi.waitFor(() => {
@@ -590,13 +761,13 @@ describe("notifyMemberOfShiftAssignment (via assignUserToShift)", () => {
 
   it("handles null shiftType in notification gracefully", async () => {
     // First findFirst: shift org check
-    mocks.mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
+    mocks.mockFindFirst.mockResolvedValueOnce({ eventId: null, year: 2025, shiftDate: "2025-08-25" });
     // Second findFirst: duplicate signup check — no duplicate
     mocks.mockFindFirst.mockResolvedValueOnce(undefined);
     // select: notification lookup — null shiftTypeName
     mocks.mockSelectWhere.mockResolvedValueOnce([{ shiftDate: "2025-08-25", startTime: null, shiftTypeName: null }]);
 
-    await assignUserToShift("shift-1", "user-1", { forceAssign: true });
+    await assignUserToShift(TOKEN, "shift-1", "user-1", { forceAssign: true });
 
     await vi.waitFor(() => {
       expect(mocks.sendPush).toHaveBeenCalled();
@@ -612,12 +783,12 @@ describe("notifyMemberOfShiftAssignment (via assignUserToShift)", () => {
 
   it("does not send push when shift not found in notification", async () => {
     // First findFirst: shift org check — shift exists
-    mocks.mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
+    mocks.mockFindFirst.mockResolvedValueOnce({ eventId: null, year: 2025, shiftDate: "2025-08-25" });
     // Second findFirst: duplicate signup check — no duplicate
     mocks.mockFindFirst.mockResolvedValueOnce(undefined);
     // select: notification lookup returns empty (default from resetMockDefaults)
 
-    await assignUserToShift("shift-1", "user-1", { forceAssign: true });
+    await assignUserToShift(TOKEN, "shift-1", "user-1", { forceAssign: true });
 
     // Yield so fire-and-forget work can settle, then assert it never pushed
     await Promise.resolve();
