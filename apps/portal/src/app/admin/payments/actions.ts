@@ -2,57 +2,48 @@
 
 import { dbAdmin } from "@playa-os/db/client";
 import {
+  discountCodeEvents,
   discountsApplied,
   duesPayments,
+  eventParticipations,
   feeAssignments,
   feeTiers,
   payments,
   profiles,
   userPaymentStatus,
 } from "@playa-os/db/schema";
+import { MEMBER_VISIBLE_PARTICIPATION_STATUSES } from "@playa-os/db/schema/event-participation";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { profileHasAdminRole } from "@playa-os/portal-auth/roles";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
 import { buildRefundablePaymentOptions } from "@playa-os/portal-data/billing/refund-ledger";
-import {
-  assertApplicationProfileSync,
-  assertValidProfileTransition,
-  type ProfileStatus,
-} from "@playa-os/portal-data/contracts";
+import { assertValidProfileTransition, type ProfileStatus } from "@playa-os/portal-data/contracts";
 import { GivebutterClient } from "@playa-os/portal-data/givebutter/client";
 import { getGivebutterSecrets } from "@playa-os/portal-data/givebutter/credentials";
 import { requireVerifiedGivebutterRefund } from "@playa-os/portal-data/givebutter/verify-refund";
-import { getMemberDuesBalance, isDuesPaid, resolveDuesScope } from "@playa-os/portal-data/payments/dues-scope";
-import type { PaymentReadScope } from "@playa-os/portal-data/payments/read-scope";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
+import { applyAdminPaymentOperation } from "@playa-os/portal-data/payments/admin";
+import { isDuesPaid, mayChangeProfileLifecycle } from "@playa-os/portal-data/payments/dues-scope";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { isUniqueViolation } from "@playa-os/portal-infra/db/errors";
 import { ConflictError, ForbiddenError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { logError, logInfo } from "@playa-os/portal-infra/errors/logger";
-import { and, asc, eq, gte, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
-/**
- * Admin layout gate + finance sub-role — mirrors payments/page.tsx.
- *
- * Reuses `requireAdminContext()`'s profile fetch instead of also calling
- * `hasAdminRole()`, which resolves its own session and re-queries the same
- * profile row (see `apps/portal/src/app/admin/vendors/actions.ts` for the
- * established pattern).
- */
-/**
- * The dues lines that belong to `scope`: the event's lines, or the year's annual
- * (`event_id IS NULL`) lines. Backfilled event lines keep their year as provenance, so the year
- * alone no longer separates the two ledgers (playa-0i3qp.29, ADR-132).
- */
-function duesLinesInScope(scope: PaymentReadScope) {
-  return scope.eventId
-    ? eq(duesPayments.eventId, scope.eventId)
-    : and(eq(duesPayments.year, scope.year), isNull(duesPayments.eventId));
-}
+import {
+  requireFinancePaymentsScope,
+  requireFinanceReconciliationScope,
+  toPaymentScope,
+} from "@/lib/finance-payments-scope";
 
+import { duesLinesInScope } from "./dues-lines-scope";
+
+/**
+ * Admin layout gate + finance sub-role, for the actions that are not scoped to a rendered event
+ * (the summary and the Monarch export). Scoped actions use lib/finance-payments-scope.
+ */
 async function requireFinanceAdmin(message: string) {
   const ctx = await requireAdminContext();
   const profile = await dbAdmin.query.profiles.findFirst({
@@ -65,24 +56,19 @@ async function requireFinanceAdmin(message: string) {
   return ctx;
 }
 
-export async function recordManualPayment(formData: FormData) {
+/**
+ * Record a manual payment in the ledger the page rendered (ADR-132): the event's, or the year's
+ * annual ledger. Reconciliation, so an archived event stays open. The portal-data writer refuses a
+ * recipient who does not take part in the event and activates an approved member once paid.
+ */
+export async function recordManualPayment(scopeToken: string, formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireFinanceAdmin("Finance role required to record manual payments");
-      const activeCampYear = await getActiveYear(orgId);
-      if (!activeCampYear) throw new ValidationError("No active camp year");
-      const ledgerYear = activeCampYear.year;
-      // The active year's ledger: its event when it has one, else the annual ledger. Recording
-      // an annual line for an event year would leave the event balance unpaid (playa-0i3qp.29).
-      const scope = await resolveDuesScope(orgId, ledgerYear);
+      const { orgId, profileId, scope } = await requireFinanceReconciliationScope(scopeToken);
 
       // Validate inputs before parsing — bare parseFloat on a missing input
       // becomes NaN, and NaN.toString() inserts the literal "NaN" into a
       // numeric column. Same risk for method / payer.
-      const payerIdRaw = formData.get("user_id");
-      const methodRaw = formData.get("method");
-      const amountRaw = formData.get("amount");
-
       const recordPaymentSchema = z.object({
         user_id: z.string().min(1, "Payer id is required"),
         paid_for_user_id: z.string().nullish(),
@@ -91,10 +77,10 @@ export async function recordManualPayment(formData: FormData) {
         notes: z.string().nullish(),
       });
       const parsed = recordPaymentSchema.safeParse({
-        user_id: payerIdRaw,
+        user_id: formData.get("user_id"),
         paid_for_user_id: formData.get("paid_for_user_id"),
-        amount: amountRaw,
-        method: methodRaw,
+        amount: formData.get("amount"),
+        method: formData.get("method"),
         notes: formData.get("notes"),
       });
       if (!parsed.success) {
@@ -103,74 +89,16 @@ export async function recordManualPayment(formData: FormData) {
 
       const payerId = parsed.data.user_id;
       const paidForUserId = parsed.data.paid_for_user_id || null;
-      const amount = parsed.data.amount;
-      const method = parsed.data.method;
-      const notes = parsed.data.notes ?? "";
-
+      const { amount, method } = parsed.data;
       // The recipient is either the explicit paid_for user or the payer themselves
       const recipientId = paidForUserId || payerId;
 
-      // Wrap all database operations in a transaction to ensure atomicity
-      await dbAdmin.transaction(async (tx) => {
-        // An event line only counts for a participant: event_user_payment_status lists
-        // participants only, so a line for anyone else would be money no balance shows.
-        if (scope.eventId && !(await getMemberDuesBalance(orgId, recipientId, scope, tx))) {
-          throw new ValidationError("This member is not a participant of the active event");
-        }
-
-        // Record the payment (user_id = payer)
-        const [payment] = await tx
-          .insert(payments)
-          .values({
-            userId: payerId,
-            amount: amount.toString(),
-            paymentMethod: method,
-            paymentStatus: "succeeded",
-            paymentDate: new Date().toISOString(),
-            rawWebhookData: { manual: true, notes, paid_for_user_id: paidForUserId },
-            orgId,
-          })
-          .returning({ id: payments.id });
-
-        if (!payment) {
-          throw new Error("Failed to record payment");
-        }
-
-        await tx.insert(duesPayments).values({
-          paymentId: payment.id,
-          userId: recipientId,
-          paidByUserId: paidForUserId && paidForUserId !== payerId ? payerId : null,
-          description: notes || "Manual payment",
-          itemType: "manual",
-          price: amount.toString(),
-          discount: "0",
-          total: amount.toString(),
-          quantity: 1,
-          category: "base_dues",
-          duesType: "base_dues",
-          eventId: scope.eventId ?? null,
-          year: scope.eventId ? null : ledgerYear,
-          orgId,
-        });
-
-        // Check if recipient should be activated
-        const profile = await tx.query.profiles.findFirst({
-          where: and(eq(profiles.id, recipientId), eq(profiles.orgId, orgId)),
-          columns: { status: true },
-        });
-
-        if (profile?.status === "approved" && (await isDuesPaid(tx, orgId, recipientId, scope))) {
-          // Contract: Validate profile status transition (approved -> active)
-          assertValidProfileTransition(profile.status as ProfileStatus, "active");
-          await tx
-            .update(profiles)
-            .set({ status: "active", role: "member" })
-            .where(and(eq(profiles.id, recipientId), eq(profiles.orgId, orgId)));
-
-          // Postcondition: application stays approved while profile becomes active
-          assertApplicationProfileSync("approved", "active");
-        }
-      });
+      await applyAdminPaymentOperation(
+        orgId,
+        profileId,
+        { action: "manual_payment", payerId, paidForUserId, amount, method, notes: parsed.data.notes ?? "" },
+        toPaymentScope(scope),
+      );
 
       invalidate.adminPayments();
       invalidate.adminProfiles();
@@ -180,10 +108,14 @@ export async function recordManualPayment(formData: FormData) {
   );
 }
 
-export async function recordRefund(formData: FormData) {
+/**
+ * Record a refund against a payment in the ledger the page rendered (ADR-132). Reconciliation, so
+ * an archived event stays open: refunds routinely follow an event's end.
+ */
+export async function recordRefund(scopeToken: string, formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireFinanceAdmin("Finance role required to record refunds");
+      const { orgId, scope: rendered } = await requireFinanceReconciliationScope(scopeToken);
 
       // parseFloat used to accept "10abc" as 10 — mirror the zod-coerce shape
       // recordManualPayment uses so the ledger never gets a malformed amount.
@@ -212,11 +144,9 @@ export async function recordRefund(formData: FormData) {
       const revertStatusRaw = formData.get("revert_status");
       const revertStatus = revertStatusRaw === null ? true : String(revertStatusRaw) === "true";
 
-      const activeCampYear = await getActiveYear(orgId);
-      if (!activeCampYear) throw new ValidationError("No active camp year");
-      const ledgerYear = activeCampYear.year;
-      // Refunds act on the active year's ledger: its event's lines, or its annual lines.
-      const scope = await resolveDuesScope(orgId, ledgerYear);
+      // Refunds act on the rendered scope's ledger: its event's lines, or its year's annual lines.
+      const scope = toPaymentScope(rendered);
+      const ledgerYear = scope.year;
       const scopeLines = duesLinesInScope(scope);
 
       // Scope the pre-flight lookup to this member's dues, not just the org. The transaction
@@ -341,7 +271,7 @@ export async function recordRefund(formData: FormData) {
           throw new Error("Failed to record refund");
         }
 
-        // The refund line joins the original's ledger: the active event, or the annual year.
+        // The refund line joins the original's ledger: the rendered event, or the annual year.
         await tx.insert(duesPayments).values({
           paymentId: payment.id,
           userId: memberId,
@@ -360,8 +290,15 @@ export async function recordRefund(formData: FormData) {
 
         // If refund causes member to no longer be "paid" in that ledger, optionally revert to
         // approved. The admin confirms this choice in the refund dialog (revert_status flag).
+        // Only the current ledger drives the org-wide status: refunding a past or archived
+        // event's payment is ledger-only (playa-0i3qp.11.3.16).
         const stillPaid = await isDuesPaid(tx, orgId, memberId, scope);
-        if (revertStatus && memberProfile.status === "active" && !stillPaid) {
+        if (
+          revertStatus &&
+          memberProfile.status === "active" &&
+          !stillPaid &&
+          (await mayChangeProfileLifecycle(tx, orgId, scope, { action: "recordRefund", memberId, to: "approved" }))
+        ) {
           assertValidProfileTransition(memberProfile.status as ProfileStatus, "approved");
           await tx
             .update(profiles)
@@ -408,60 +345,56 @@ export async function getPaymentSummary() {
   );
 }
 
+/**
+ * Assign a fee tier to a member in the scope the page rendered. No caller today (kept for the
+ * payments surface); routed through the portal-data `assign_fee` writer so the tier decides the
+ * event or annual row and must agree with the scope. The acting admin is the caller, never an id
+ * the client sends.
+ */
 export async function assignFeeTier(
+  scopeToken: string,
   userId: string,
   feeTierId: string,
-  adminUserId: string,
   feeType: "base" | "addon" = "base",
 ) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireFinanceAdmin("Finance role required to assign fee tiers");
-      const activeCampYear = await getActiveYear(orgId);
-      if (!activeCampYear) throw new ValidationError("No active camp year");
-      const year = activeCampYear.year;
+      const { orgId, profileId, scope } = await requireFinancePaymentsScope(scopeToken);
 
-      // Constraint changed in migration 00057: UNIQUE(user_id, fee_type, year)
-      await dbAdmin
-        .insert(feeAssignments)
-        .values({
-          userId,
-          year,
-          feeTierId,
-          feeType,
-          assignedBy: adminUserId,
-          orgId,
-        })
-        .onConflictDoUpdate({
-          target: [feeAssignments.orgId, feeAssignments.userId, feeAssignments.year, feeAssignments.feeType],
-          targetWhere: isNull(feeAssignments.eventId),
-          set: {
-            feeTierId,
-            assignedBy: adminUserId,
-          },
-        });
+      await applyAdminPaymentOperation(
+        orgId,
+        profileId,
+        { action: "assign_fee", memberId: userId, feeTierId, feeType },
+        toPaymentScope(scope),
+      );
 
       invalidate.adminPayments();
-      track(adminUserId, EVENTS.FEE_TIER_ASSIGNED, { userId, feeTierId, feeType });
+      track(profileId, EVENTS.FEE_TIER_ASSIGNED, { userId, feeTierId, feeType });
     },
     { action: "assignFeeTier" },
   );
 }
 
-export async function applyDiscount(userId: string, discountCodeId: string, adminUserId: string) {
+/**
+ * Apply a discount code to a member in the scope the page rendered. Like a dues line, an event
+ * discount carries the event and no year; an annual one carries the scope's year, never the clock.
+ * An event discount needs a code enabled for that event and a member taking part in it.
+ */
+export async function applyDiscount(scopeToken: string, userId: string, discountCodeId: string) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireFinanceAdmin("Finance role required to apply discounts");
-      const activeCampYear = await getActiveYear(orgId);
-      if (!activeCampYear) throw new ValidationError("No active camp year");
-      const year = activeCampYear.year;
+      const { orgId, profileId, scope: rendered } = await requireFinancePaymentsScope(scopeToken);
+      const scope = toPaymentScope(rendered);
+
+      if (scope.eventId) await assertEventDiscountAllowed(orgId, scope.eventId, userId, discountCodeId);
 
       try {
         await dbAdmin.insert(discountsApplied).values({
           userId,
-          year,
+          eventId: scope.eventId ?? null,
+          year: scope.eventId ? null : scope.year,
           discountCodeId,
-          appliedBy: adminUserId,
+          appliedBy: profileId,
           orgId,
         });
       } catch (err) {
@@ -470,10 +403,41 @@ export async function applyDiscount(userId: string, discountCodeId: string, admi
       }
 
       invalidate.adminPayments();
-      track(adminUserId, EVENTS.DISCOUNT_APPLIED, { userId, discountCodeId });
+      track(profileId, EVENTS.DISCOUNT_APPLIED, { userId, discountCodeId });
     },
     { action: "applyDiscount" },
   );
+}
+
+/** The event discount's foreign keys, checked first so a refusal reads as a validation error. */
+async function assertEventDiscountAllowed(orgId: string, eventId: string, userId: string, discountCodeId: string) {
+  const [eligible] = await dbAdmin
+    .select({ id: discountCodeEvents.discountCodeId })
+    .from(discountCodeEvents)
+    .where(
+      and(
+        eq(discountCodeEvents.orgId, orgId),
+        eq(discountCodeEvents.eventId, eventId),
+        eq(discountCodeEvents.discountCodeId, discountCodeId),
+      ),
+    )
+    .limit(1);
+  if (!eligible) throw new ValidationError("This discount code is not enabled for this event");
+  const [participant] = await dbAdmin
+    .select({ id: eventParticipations.id })
+    .from(eventParticipations)
+    .where(
+      and(
+        eq(eventParticipations.orgId, orgId),
+        eq(eventParticipations.eventId, eventId),
+        eq(eventParticipations.profileId, userId),
+        // Declined and cancelled rows are kept, but count as no participation, as in the
+        // manual_payment and assign_fee writers (ADR-128).
+        inArray(eventParticipations.status, [...MEMBER_VISIBLE_PARTICIPATION_STATUSES]),
+      ),
+    )
+    .limit(1);
+  if (!participant) throw new ValidationError("This member does not take part in this event");
 }
 
 interface ExportOptions {

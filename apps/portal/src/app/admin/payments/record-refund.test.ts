@@ -59,7 +59,7 @@ const h = vi.hoisted(() => {
     refundableOptions: [] as unknown[],
     /** FIFO queue for `tx.execute` — drizzle-orm/postgres-js returns rows as a plain array. */
     executeResults: [] as unknown[][],
-    /** The ledger the active year resolves to (playa-0i3qp.29); annual unless a test sets eventId. */
+    /** The rendered scope the token re-authorizes to (ADR-132); annual unless a test sets eventId. */
     scope: { eventId: undefined as string | undefined },
     /** Post-refund status on the annual ledger and on the event ledger. */
     paymentStatus: "unpaid",
@@ -119,18 +119,14 @@ const h = vi.hoisted(() => {
       return { getTransaction: mockGetTransaction };
     }),
     mockGetGivebutterSecrets: vi.fn(),
-    mockRequireAdminContext: vi.fn(),
-    mockFinanceProfileFindFirst: vi.fn(),
-    mockGetActiveYear: vi.fn(),
+    mockRequireReconciliationScope: vi.fn(),
     mockBuildRefundablePaymentOptions: vi.fn(() => state.refundableOptions),
     mockTrack: vi.fn(),
     mockLogInfo: vi.fn(),
     mockInvalidatePayments: vi.fn(),
     mockInvalidateProfiles: vi.fn(),
-    mockResolveDuesScope: vi.fn(async (_orgId: string, year: number) =>
-      state.scope.eventId ? { year, eventId: state.scope.eventId } : { year },
-    ),
     // Answers per ledger, so a test can make the annual ledger read unpaid while the event is paid.
+    mockMayChangeLifecycle: vi.fn(),
     mockIsDuesPaid: vi.fn(
       async (_tx: unknown, _orgId: string, _userId: string, scope: { eventId?: string }) =>
         (scope.eventId ? state.eventPaymentStatus : state.paymentStatus) === "paid",
@@ -140,24 +136,26 @@ const h = vi.hoisted(() => {
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
-    query: { profiles: { findFirst: h.mockFinanceProfileFindFirst } },
     select: h.mockPreflightSelect,
     transaction: h.mockTransaction,
   },
 }));
 
-vi.mock("@playa-os/portal-auth/context", () => ({
-  requireAdminContext: h.mockRequireAdminContext,
+vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: vi.fn() }));
+vi.mock("@playa-os/portal-auth/roles", () => ({ profileHasAdminRole: vi.fn() }));
+
+vi.mock("@/lib/finance-payments-scope", () => ({
+  requireFinanceReconciliationScope: h.mockRequireReconciliationScope,
+  requireFinancePaymentsScope: vi.fn(),
+  toPaymentScope: (scope: { kind: string; year: number; event?: { id: string } }) =>
+    scope.kind === "event" && scope.event ? { year: scope.year, eventId: scope.event.id } : { year: scope.year },
 }));
 
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
-  getActiveYear: h.mockGetActiveYear,
-}));
+vi.mock("@playa-os/portal-data/payments/admin", () => ({ applyAdminPaymentOperation: vi.fn() }));
 
 vi.mock("@playa-os/portal-data/payments/dues-scope", () => ({
-  resolveDuesScope: h.mockResolveDuesScope,
   isDuesPaid: h.mockIsDuesPaid,
-  getMemberDuesBalance: vi.fn(),
+  mayChangeProfileLifecycle: h.mockMayChangeLifecycle,
 }));
 
 vi.mock("@playa-os/portal-data/analytics", () => ({
@@ -283,16 +281,15 @@ describe("recordRefund", () => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
 
-    h.mockRequireAdminContext.mockResolvedValue({
+    h.mockRequireReconciliationScope.mockImplementation(async () => ({
       orgId: "org-1",
       profileId: "admin-1",
-      userId: "admin-1",
-      role: "admin",
-      email: "admin@test.com",
-    });
-    h.mockFinanceProfileFindFirst.mockResolvedValue({ role: "admin", adminRoles: ["finance"], isDeveloper: false });
-    h.mockGetActiveYear.mockResolvedValue({ year: 2026 });
+      scope: h.state.scope.eventId
+        ? { kind: "event", year: 2026, event: { id: h.state.scope.eventId, status: "archived" } }
+        : { kind: "annual", year: 2026 },
+    }));
     h.mockTxProfileFindFirst.mockResolvedValue({ id: "member-1", status: "active" });
+    h.mockMayChangeLifecycle.mockResolvedValue(true);
     h.mockGetGivebutterSecrets.mockResolvedValue({ apiKey: "gb-key", webhookSecret: "gb-secret" });
 
     // Default: a manual payment with no Givebutter linkage, fully refundable.
@@ -315,7 +312,7 @@ describe("recordRefund", () => {
         givebutterTransaction([{ refunded: true, refunded_at: GIVEBUTTER_REFUNDED_AT }]),
       );
 
-      const result = await recordRefund(refundFormData());
+      const result = await recordRefund("token-a", refundFormData());
 
       expect(result.success).toBe(true);
       expect(h.mockGetTransaction).toHaveBeenCalledWith("gb-txn-1");
@@ -327,7 +324,7 @@ describe("recordRefund", () => {
       h.state.preflightRows = [{ givebutterTransactionId: "gb-txn-1" }];
       h.mockGetTransaction.mockResolvedValue(givebutterTransaction([{ refunded: true, refunded_at: null }]));
 
-      const result = await recordRefund(refundFormData());
+      const result = await recordRefund("token-a", refundFormData());
 
       expect(result.success).toBe(true);
       expect(insertedPaymentValues()?.paymentDate).toBe(NOW.toISOString());
@@ -337,7 +334,7 @@ describe("recordRefund", () => {
       h.state.preflightRows = [{ givebutterTransactionId: "gb-txn-1" }];
       h.mockGetTransaction.mockResolvedValue(givebutterTransaction([{ refunded: false }]));
 
-      const result = await recordRefund(refundFormData());
+      const result = await recordRefund("token-a", refundFormData());
 
       expect(result.success).toBe(false);
       if (!result.success) {
@@ -354,7 +351,7 @@ describe("recordRefund", () => {
       h.state.preflightRows = [{ givebutterTransactionId: "gb-txn-1" }];
       h.mockGetTransaction.mockResolvedValue(givebutterTransaction(undefined));
 
-      const result = await recordRefund(refundFormData());
+      const result = await recordRefund("token-a", refundFormData());
 
       expect(result.success).toBe(false);
       if (!result.success) {
@@ -369,7 +366,7 @@ describe("recordRefund", () => {
       h.state.preflightRows = [{ givebutterTransactionId: "gb-txn-1" }];
       h.mockGetGivebutterSecrets.mockResolvedValue(null);
 
-      const result = await recordRefund(refundFormData());
+      const result = await recordRefund("token-a", refundFormData());
 
       expect(result.success).toBe(false);
       if (!result.success) {
@@ -385,7 +382,7 @@ describe("recordRefund", () => {
       h.state.preflightRows = [{ givebutterTransactionId: "gb-txn-1" }];
       h.mockGetTransaction.mockRejectedValue(new Error("Givebutter API unavailable"));
 
-      const result = await recordRefund(refundFormData());
+      const result = await recordRefund("token-a", refundFormData());
 
       expect(result.success).toBe(false);
       if (!result.success) {
@@ -395,7 +392,7 @@ describe("recordRefund", () => {
     });
 
     it("skips verification entirely for a manual payment with no Givebutter transaction id", async () => {
-      const result = await recordRefund(refundFormData());
+      const result = await recordRefund("token-a", refundFormData());
 
       expect(result.success).toBe(true);
       expect(h.mockGetGivebutterSecrets).not.toHaveBeenCalled();
@@ -415,7 +412,7 @@ describe("recordRefund", () => {
       h.state.preflightRows = [];
       h.state.refundableOptions = [refundableOption({ paymentId: "pay-belonging-to-someone-else" })];
 
-      const result = await recordRefund(refundFormData());
+      const result = await recordRefund("token-a", refundFormData());
 
       expect(result.success).toBe(false);
       if (!result.success) {
@@ -433,7 +430,7 @@ describe("recordRefund", () => {
         givebutterTransaction([{ refunded: true, refunded_at: GIVEBUTTER_REFUNDED_AT }]),
       );
 
-      await recordRefund(refundFormData());
+      await recordRefund("token-a", refundFormData());
 
       expect(h.mockPreflightSelect).toHaveBeenCalledTimes(1);
       expect(h.mockPreflightSelect.mock.invocationCallOrder[0]).toBeLessThan(
@@ -444,7 +441,7 @@ describe("recordRefund", () => {
     it("joins dues_payments so the lookup is filtered by member and year, not org alone", async () => {
       // Guards the regression directly: an org-only lookup would let a payment belonging to a
       // different member reach the Givebutter call, so assert the query shape, not just its rows.
-      await recordRefund(refundFormData());
+      await recordRefund("token-a", refundFormData());
 
       expect(preflightCall("from")?.args[0]).toBe(payments);
 
@@ -461,7 +458,7 @@ describe("recordRefund", () => {
     it("rejects a refund larger than the remaining refundable balance", async () => {
       h.state.refundableOptions = [refundableOption({ remainingRefundable: 10 })];
 
-      const result = await recordRefund(refundFormData({ amount: "25" }));
+      const result = await recordRefund("token-a", refundFormData({ amount: "25" }));
 
       expect(result.success).toBe(false);
       if (!result.success) {
@@ -473,7 +470,7 @@ describe("recordRefund", () => {
     it("rejects a member that does not belong to the caller's org", async () => {
       h.mockTxProfileFindFirst.mockResolvedValue(undefined);
 
-      const result = await recordRefund(refundFormData());
+      const result = await recordRefund("token-a", refundFormData());
 
       expect(result.success).toBe(false);
       if (!result.success) {
@@ -482,32 +479,25 @@ describe("recordRefund", () => {
       expect(h.mockInsert).not.toHaveBeenCalled();
     });
 
-    it("rejects when the org has no active camp year, before reaching Givebutter", async () => {
-      h.mockGetActiveYear.mockResolvedValue(null);
+    it("re-authorizes the scope token the page rendered", async () => {
+      await recordRefund("token-b", refundFormData());
 
-      const result = await recordRefund(refundFormData());
-
-      expect(result.success).toBe(false);
-      if (!result.success) {
-        expect(result.error).toBe("No active camp year");
-      }
-      expect(h.mockPreflightSelect).not.toHaveBeenCalled();
-      expect(h.mockGetGivebutterSecrets).not.toHaveBeenCalled();
+      expect(h.mockRequireReconciliationScope).toHaveBeenCalledWith("token-b");
     });
 
     it("rejects a non-positive amount before touching the database", async () => {
-      const result = await recordRefund(refundFormData({ amount: "0" }));
+      const result = await recordRefund("token-a", refundFormData({ amount: "0" }));
 
       expect(result.success).toBe(false);
       if (!result.success) {
         expect(result.error).toMatch(/greater than zero/i);
       }
-      expect(h.mockGetActiveYear).not.toHaveBeenCalled();
+      expect(h.mockPreflightSelect).not.toHaveBeenCalled();
       expect(h.mockTransaction).not.toHaveBeenCalled();
     });
 
     it("rejects a blank reason", async () => {
-      const result = await recordRefund(refundFormData({ reason: "   " }));
+      const result = await recordRefund("token-a", refundFormData({ reason: "   " }));
 
       expect(result.success).toBe(false);
       if (!result.success) {
@@ -517,33 +507,29 @@ describe("recordRefund", () => {
     });
 
     it("rejects an absent reason field", async () => {
-      const result = await recordRefund(refundFormData({ reason: null }));
+      const result = await recordRefund("token-a", refundFormData({ reason: null }));
 
       expect(result.success).toBe(false);
       expect(h.mockTransaction).not.toHaveBeenCalled();
     });
 
-    it("denies a caller without the finance sub-role before any other work", async () => {
-      h.mockFinanceProfileFindFirst.mockResolvedValue({
-        role: "admin",
-        adminRoles: ["operations"],
-        isDeveloper: false,
-      });
+    it("denies a caller the scope gate refuses before any other work", async () => {
+      h.mockRequireReconciliationScope.mockRejectedValue(new Error("Finance role required"));
 
-      const result = await recordRefund(refundFormData());
+      const result = await recordRefund("token-a", refundFormData());
 
       expect(result.success).toBe(false);
       if (!result.success) {
-        expect(result.error).toBe("Finance role required to record refunds");
+        expect(result.error).toBe("Finance role required");
       }
-      expect(h.mockGetActiveYear).not.toHaveBeenCalled();
+      expect(h.mockPreflightSelect).not.toHaveBeenCalled();
       expect(h.mockTransaction).not.toHaveBeenCalled();
     });
   });
 
   describe("ledger writes", () => {
-    it("writes a negative payment and a matching dues line scoped to the org and active year", async () => {
-      const result = await recordRefund(refundFormData({ amount: "25" }));
+    it("writes a negative payment and a matching dues line scoped to the org and rendered year", async () => {
+      const result = await recordRefund("token-a", refundFormData({ amount: "25" }));
 
       expect(result.success).toBe(true);
       expect(insertedPaymentValues()).toMatchObject({
@@ -574,14 +560,13 @@ describe("recordRefund", () => {
         eventId: null,
         orgId: "org-1",
       });
-      expect(h.mockResolveDuesScope).toHaveBeenCalledWith("org-1", 2026);
     });
 
     // playa-0i3qp.29: an event year's dues live on the event ledger, so the refund line must join it.
-    it("writes the refund line to the event ledger when the active year resolves to one event", async () => {
+    it("writes the refund line to the rendered event's ledger, archived included", async () => {
       h.state.scope = { eventId: "event-1" };
 
-      const result = await recordRefund(refundFormData({ amount: "25" }));
+      const result = await recordRefund("token-a", refundFormData({ amount: "25" }));
 
       expect(result.success).toBe(true);
       expect(insertedDuesValues()).toMatchObject({ eventId: "event-1", year: null, price: "-25" });
@@ -592,14 +577,14 @@ describe("recordRefund", () => {
     });
 
     it("uses the bare reason as the dues description when no notes are supplied", async () => {
-      const result = await recordRefund(refundFormData({ notes: null }));
+      const result = await recordRefund("token-a", refundFormData({ notes: null }));
 
       expect(result.success).toBe(true);
       expect(insertedDuesValues()?.description).toBe("Duplicate charge");
     });
 
     it("invalidates the payments and profiles caches and tracks the refund", async () => {
-      const result = await recordRefund(refundFormData());
+      const result = await recordRefund("token-a", refundFormData());
 
       expect(result.success).toBe(true);
       expect(h.mockInvalidatePayments).toHaveBeenCalledTimes(1);
@@ -614,16 +599,50 @@ describe("recordRefund", () => {
 
   describe("member status revert", () => {
     it("reverts an active member to approved when the refund leaves them unpaid", async () => {
-      const result = await recordRefund(refundFormData());
+      const result = await recordRefund("token-a", refundFormData());
 
       expect(result.success).toBe(true);
       expect(h.mockUpdateSet).toHaveBeenCalledWith({ status: "approved" });
     });
 
+    it("asks whether the refund's ledger drives the org-wide status before demoting", async () => {
+      await recordRefund("token-a", refundFormData());
+
+      expect(h.mockMayChangeLifecycle).toHaveBeenCalledWith(
+        expect.anything(),
+        "org-1",
+        { year: 2026 },
+        {
+          action: "recordRefund",
+          memberId: "member-1",
+          to: "approved",
+        },
+      );
+    });
+
+    // playa-0i3qp.11.3.16: profiles.status is org-wide, so refunding a past or archived event's
+    // payment must not demote a member who is paid for the current event.
+    it("records a refund on a non-current ledger without demoting the member", async () => {
+      h.state.scope = { eventId: "event-1" };
+      h.state.eventPaymentStatus = "partial";
+      h.mockMayChangeLifecycle.mockResolvedValue(false);
+
+      const result = await recordRefund("token-a", refundFormData());
+
+      expect(result.success).toBe(true);
+      expect(h.mockMayChangeLifecycle).toHaveBeenCalledWith(
+        expect.anything(),
+        "org-1",
+        { year: 2026, eventId: "event-1" },
+        { action: "recordRefund", memberId: "member-1", to: "approved" },
+      );
+      expect(h.mockUpdate).not.toHaveBeenCalled();
+    });
+
     it("leaves the member active when the refund still leaves them paid", async () => {
       setPaymentStatus("paid");
 
-      const result = await recordRefund(refundFormData());
+      const result = await recordRefund("token-a", refundFormData());
 
       expect(result.success).toBe(true);
       expect(h.mockUpdate).not.toHaveBeenCalled();
@@ -636,7 +655,7 @@ describe("recordRefund", () => {
       h.state.eventPaymentStatus = "paid";
       setPaymentStatus("unpaid");
 
-      const result = await recordRefund(refundFormData());
+      const result = await recordRefund("token-a", refundFormData());
 
       expect(result.success).toBe(true);
       expect(h.mockIsDuesPaid).toHaveBeenCalledWith(expect.anything(), "org-1", "member-1", {
@@ -651,14 +670,14 @@ describe("recordRefund", () => {
       h.state.eventPaymentStatus = "partial";
       setPaymentStatus("paid");
 
-      const result = await recordRefund(refundFormData());
+      const result = await recordRefund("token-a", refundFormData());
 
       expect(result.success).toBe(true);
       expect(h.mockUpdateSet).toHaveBeenCalledWith({ status: "approved" });
     });
 
     it("leaves the member active when the admin opts out via revert_status", async () => {
-      const result = await recordRefund(refundFormData({ revert_status: "false" }));
+      const result = await recordRefund("token-a", refundFormData({ revert_status: "false" }));
 
       expect(result.success).toBe(true);
       expect(h.mockUpdate).not.toHaveBeenCalled();
@@ -675,7 +694,7 @@ describe("recordRefund", () => {
       const formData = refundFormData();
       expect(formData.get("revert_status")).toBeNull();
 
-      const result = await recordRefund(formData);
+      const result = await recordRefund("token-a", formData);
 
       expect(result.success).toBe(true);
       expect(h.mockUpdateSet).toHaveBeenCalledWith({ status: "approved" });
@@ -684,7 +703,7 @@ describe("recordRefund", () => {
     it("does not revert a member who is not active", async () => {
       h.mockTxProfileFindFirst.mockResolvedValue({ id: "member-1", status: "approved" });
 
-      const result = await recordRefund(refundFormData());
+      const result = await recordRefund("token-a", refundFormData());
 
       expect(result.success).toBe(true);
       expect(h.mockUpdate).not.toHaveBeenCalled();

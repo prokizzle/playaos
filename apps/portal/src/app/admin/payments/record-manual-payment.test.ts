@@ -1,152 +1,52 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * recordManualPayment is how money gets into the ledger by hand, and it decides two things
- * that nothing downstream re-checks:
+ * recordManualPayment is a thin adapter over the portal-data `manual_payment` writer
+ * (playa-0i3qp.11.3.16). The writer owns the ledger rows, the participant check and activation,
+ * and `packages/portal-data/src/payments/admin.test.ts` covers them. This file pins what the
+ * adapter itself decides:
  *
- *  - Who the payment is *for*. The payer and the recipient are different people whenever an
- *    admin records one member covering another's dues. Get the split wrong and the payment
- *    lands on the wrong ledger — the recipient still reads as unpaid and the payer is
- *    credited twice.
- *  - Whether the recipient gets activated. An approved profile whose dues come out "paid"
- *    is promoted to active/member inside the same transaction. If that check misfires, a
- *    member is either stranded in approved after paying in full, or activated without it.
- *
- * The activation branch asks `isDuesPaid` about the active year's ledger (playa-0i3qp.29):
- * the event's balance when the year has one event, else the annual ledger. The mock below
- * answers per ledger, so a test can make the two disagree. That is the production hazard: the
- * annual ledger excludes event rows, so for an event year it sees owed = 0 and calls any
- * payment "paid". Its SQL is covered by the dues-scope integration test.
- *
- * `actions.test.ts` in this directory covers the finance gate via a db Proxy that throws on
- * any non-`query` access, so these tests need their own file rather than an extension of it.
+ *  - The ledger. It re-authorizes the scope token the page rendered and files the payment in that
+ *    scope: the event's ledger, or the year's annual one. Never the event cookie, never the clock.
+ *  - The gate. A caller the reconciliation scope refuses writes nothing.
+ *  - The input. A malformed form never reaches the writer, so NaN never lands in a numeric column.
+ *  - Who pays and who is covered. The payer and recipient go to the writer unchanged.
  */
 
-interface Condition {
-  type: string;
-  left?: unknown;
-  right?: unknown;
-  conditions?: Condition[];
-}
-
-const h = vi.hoisted(() => {
-  const state = {
-    profile: null as unknown,
-    paymentStatus: "unpaid",
-    /** Status on the event ledger, and whether the recipient participates in the event. */
-    eventPaymentStatus: "unpaid",
-    isEventParticipant: true,
-    scope: { year: 2026 } as { year: number; eventId?: string },
-    /** Rows handed to `tx.insert(...).values(...)`, tagged with the table. */
-    inserted: [] as { table: string; values: unknown }[],
-    updates: [] as { values: unknown; condition: unknown }[],
-    paymentRows: [{ id: "payment-1" }] as unknown[],
-  };
-  return {
-    state,
-    mockRequireAdminContext: vi.fn(),
-    mockProfileHasAdminRole: vi.fn(),
-    mockGetActiveYear: vi.fn(),
-    mockTrack: vi.fn(),
-    mockFindFirstProfile: vi.fn(),
-  };
-});
-
-/** Any table/column resolves to a sentinel, so the schema list never needs maintaining. */
-const schema = vi.hoisted(
-  () =>
-    new Proxy({} as Record<string, unknown>, {
-      get: (target, prop: string | symbol) => {
-        if (typeof prop !== "string" || prop === "__esModule") return undefined;
-        if (!target[prop]) {
-          target[prop] = new Proxy(
-            { __table: prop },
-            { get: (_t, col: string | symbol) => (col === "__table" ? prop : `${prop}.${String(col)}`) },
-          );
-        }
-        return target[prop];
-      },
-      has: () => true,
-    }),
-);
-
-vi.mock("@playa-os/db/schema", () => schema);
-
-vi.mock("drizzle-orm", () => ({
-  and: (...conditions: Condition[]): Condition => ({ type: "and", conditions }),
-  eq: (left: unknown, right: unknown): Condition => ({ type: "eq", left, right }),
-  asc: (left: unknown): Condition => ({ type: "asc", left }),
-  gte: (left: unknown, right: unknown): Condition => ({ type: "gte", left, right }),
-  isNull: (left: unknown): Condition => ({ type: "isNull", left }),
-  sql: (strings: TemplateStringsArray, ...values: unknown[]) => ({ type: "sql", strings, values }),
+const h = vi.hoisted(() => ({
+  mockRequireReconciliationScope: vi.fn(),
+  mockApply: vi.fn(),
+  mockTrack: vi.fn(),
 }));
 
-vi.mock("drizzle-orm/pg-core", () => ({ alias: (table: unknown) => table }));
-
-const tx = vi.hoisted(() => ({
-  insert: (table: { __table?: string }) => ({
-    values: (values: unknown) => {
-      const name = table?.__table ?? "unknown";
-      h.state.inserted.push({ table: name, values });
-      const result = {
-        returning: async () => h.state.paymentRows,
-        // `tx.insert(duesPayments).values(...)` is awaited directly, with no `.returning()`.
-        // biome-ignore lint/suspicious/noThenProperty: intentional thenable stub
-        then: (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
-          Promise.resolve(undefined).then(resolve, reject),
-      };
-      return result;
-    },
-  }),
-  update: () => ({
-    set: (values: unknown) => ({
-      where: async (condition: unknown) => {
-        h.state.updates.push({ values, condition });
-      },
-    }),
-  }),
-  query: {
-    profiles: { findFirst: async () => h.state.profile },
-  },
-  // Plain array, matching drizzle-orm/postgres-js. NOT `{ rows: [...] }`.
-  execute: async () => [{ get_payment_status: h.state.paymentStatus }],
+vi.mock("@/lib/finance-payments-scope", () => ({
+  requireFinanceReconciliationScope: h.mockRequireReconciliationScope,
+  requireFinancePaymentsScope: vi.fn(),
+  toPaymentScope: (scope: { kind: string; year: number; event?: { id: string } }) =>
+    scope.kind === "event" && scope.event ? { year: scope.year, eventId: scope.event.id } : { year: scope.year },
 }));
 
-vi.mock("@playa-os/db/client", () => ({
-  dbAdmin: {
-    query: { profiles: { findFirst: h.mockFindFirstProfile } },
-    transaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx),
-  },
-}));
-
-vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: h.mockRequireAdminContext }));
-vi.mock("@playa-os/portal-auth/roles", () => ({ profileHasAdminRole: h.mockProfileHasAdminRole }));
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: h.mockGetActiveYear }));
+vi.mock("@playa-os/portal-data/payments/admin", () => ({ applyAdminPaymentOperation: h.mockApply }));
 vi.mock("@playa-os/portal-data/payments/dues-scope", () => ({
-  resolveDuesScope: async (_orgId: string, year: number) => ({ ...h.state.scope, year }),
-  isDuesPaid: async (_tx: unknown, _orgId: string, _userId: string, scope: { eventId?: string }) =>
-    (scope.eventId ? h.state.eventPaymentStatus : h.state.paymentStatus) === "paid",
-  getMemberDuesBalance: async () =>
-    h.state.isEventParticipant ? { paymentStatus: h.state.eventPaymentStatus } : undefined,
+  isDuesPaid: vi.fn(),
+  mayChangeProfileLifecycle: vi.fn().mockResolvedValue(true),
 }));
-
+vi.mock("@playa-os/db/client", () => ({ dbAdmin: {} }));
+vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: vi.fn() }));
+vi.mock("@playa-os/portal-auth/roles", () => ({ profileHasAdminRole: vi.fn() }));
 vi.mock("@playa-os/portal-data/analytics", () => ({
   EVENTS: { MANUAL_PAYMENT_RECORDED: "manual_payment_recorded" },
   track: h.mockTrack,
 }));
-
 vi.mock("@playa-os/portal-data/billing/refund-ledger", () => ({ buildRefundablePaymentOptions: vi.fn() }));
 vi.mock("@playa-os/portal-data/givebutter/client", () => ({ GivebutterClient: vi.fn() }));
 vi.mock("@playa-os/portal-data/givebutter/credentials", () => ({ getGivebutterSecrets: vi.fn() }));
 vi.mock("@playa-os/portal-data/givebutter/verify-refund", () => ({ requireVerifiedGivebutterRefund: vi.fn() }));
-
 vi.mock("@playa-os/portal-infra/cache", () => ({
   invalidate: { adminPayments: vi.fn(), adminProfiles: vi.fn() },
 }));
-
 vi.mock("@playa-os/portal-infra/db/errors", () => ({ isUniqueViolation: vi.fn(() => false) }));
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn(), logInfo: vi.fn() }));
-
 vi.mock("@playa-os/portal-infra/errors/handler", () => ({
   withErrorHandling: async (fn: () => Promise<unknown>) => {
     try {
@@ -159,14 +59,9 @@ vi.mock("@playa-os/portal-infra/errors/handler", () => ({
 
 import { recordManualPayment } from "./actions";
 
-/** Every bound value in a condition tree, so scoping can be asserted. */
-function boundValues(condition: unknown, out: unknown[] = []): unknown[] {
-  const c = condition as Condition | undefined;
-  if (!c || typeof c !== "object") return out;
-  if (c.type === "and") for (const sub of c.conditions ?? []) boundValues(sub, out);
-  else if (c.type === "eq") out.push(c.right);
-  return out;
-}
+const ANNUAL = { kind: "annual", year: 2019 };
+const EVENT = { kind: "event", year: 2026, event: { id: "event-1", status: "archived" } };
+const VALID = { user_id: "payer-1", amount: "250", method: "cash", notes: "paid at the meeting" };
 
 function form(fields: Record<string, string | null>): FormData {
   const fd = new FormData();
@@ -174,241 +69,102 @@ function form(fields: Record<string, string | null>): FormData {
   return fd;
 }
 
-function rowFor(table: string) {
-  return h.state.inserted.find((i) => i.table === table)?.values as Record<string, unknown> | undefined;
-}
-
-const VALID = { user_id: "payer-1", amount: "250", method: "cash", notes: "paid at the meeting" };
-
 describe("recordManualPayment", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    h.state.inserted.length = 0;
-    h.state.updates.length = 0;
-    h.state.profile = { status: "approved" };
-    h.state.paymentStatus = "unpaid";
-    h.state.eventPaymentStatus = "unpaid";
-    h.state.isEventParticipant = true;
-    h.state.scope = { year: 2026 };
-    h.state.paymentRows = [{ id: "payment-1" }];
-    h.mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "admin-1", role: "admin" });
-    h.mockFindFirstProfile.mockResolvedValue({ role: "admin", adminRoles: ["finance"], isDeveloper: false });
-    h.mockProfileHasAdminRole.mockReturnValue(true);
-    h.mockGetActiveYear.mockResolvedValue({ year: 2026 });
+    h.mockRequireReconciliationScope.mockReset();
+    h.mockApply.mockReset();
+    h.mockTrack.mockReset();
+    h.mockRequireReconciliationScope.mockResolvedValue({ orgId: "org-1", profileId: "admin-1", scope: ANNUAL });
+    h.mockApply.mockResolvedValue({ success: true, paymentId: "payment-1" });
   });
 
   describe("gating and validation", () => {
-    it("refuses an admin without the finance sub-role", async () => {
-      h.mockProfileHasAdminRole.mockReturnValue(false);
+    it("re-authorizes the scope token the page rendered", async () => {
+      await recordManualPayment("token-a", form(VALID));
 
-      const result = await recordManualPayment(form(VALID));
-
-      expect(result.success).toBe(false);
-      expect(h.state.inserted).toHaveLength(0);
+      expect(h.mockRequireReconciliationScope).toHaveBeenCalledWith("token-a");
     });
 
-    it("refuses when the org has no active camp year", async () => {
-      // The year is what the dues row is filed under; without it the payment cannot be
-      // attributed to a season at all.
-      h.mockGetActiveYear.mockResolvedValue(null);
+    it("writes nothing when the scope gate refuses the caller", async () => {
+      h.mockRequireReconciliationScope.mockRejectedValue(new Error("Finance role required"));
 
-      const result = await recordManualPayment(form(VALID));
+      const result = await recordManualPayment("token-a", form(VALID));
 
       expect(result.success).toBe(false);
-      expect(h.state.inserted).toHaveLength(0);
-    });
-
-    it("rejects a missing payer", async () => {
-      const result = await recordManualPayment(form({ ...VALID, user_id: null }));
-
-      expect(result.success).toBe(false);
-      expect(h.state.inserted).toHaveLength(0);
-    });
-
-    it("rejects a missing payment method", async () => {
-      const result = await recordManualPayment(form({ ...VALID, method: null }));
-
-      expect(result.success).toBe(false);
-      expect(h.state.inserted).toHaveLength(0);
-    });
-
-    it("rejects a non-numeric amount instead of writing NaN to the ledger", async () => {
-      // A bare parseFloat here would yield NaN, and NaN.toString() puts the literal
-      // string "NaN" into a numeric column.
-      const result = await recordManualPayment(form({ ...VALID, amount: "not a number" }));
-
-      expect(result.success).toBe(false);
-      expect(h.state.inserted).toHaveLength(0);
+      expect(h.mockApply).not.toHaveBeenCalled();
     });
 
     it.each([
-      ["zero", "0"],
-      ["negative", "-50"],
-    ])("rejects a %s amount", async (_label, amount) => {
-      const result = await recordManualPayment(form({ ...VALID, amount }));
+      ["a missing payer", { ...VALID, user_id: null }],
+      ["a missing payment method", { ...VALID, method: null }],
+      // A bare parseFloat would yield NaN, and NaN.toString() puts "NaN" into a numeric column.
+      ["a non-numeric amount", { ...VALID, amount: "not a number" }],
+      ["a zero amount", { ...VALID, amount: "0" }],
+      ["a negative amount", { ...VALID, amount: "-50" }],
+    ])("rejects %s before any write", async (_label, fields) => {
+      const result = await recordManualPayment("token-a", form(fields));
 
       expect(result.success).toBe(false);
-      expect(h.state.inserted).toHaveLength(0);
+      expect(h.mockApply).not.toHaveBeenCalled();
     });
   });
 
-  describe("the ledger rows", () => {
-    it("records the payment against the payer, scoped to the org", async () => {
-      const result = await recordManualPayment(form(VALID));
+  describe("the ledger", () => {
+    it("files an annual scope's payment under the scope's year, not the server clock", async () => {
+      await recordManualPayment("token-a", form(VALID));
+
+      expect(h.mockApply).toHaveBeenCalledWith("org-1", "admin-1", expect.anything(), { year: 2019 });
+    });
+
+    it("files an event scope's payment on that event, archived included", async () => {
+      // Money arrives after an event ends, so reconciliation stays open on an archived event.
+      h.mockRequireReconciliationScope.mockResolvedValue({ orgId: "org-1", profileId: "admin-1", scope: EVENT });
+
+      const result = await recordManualPayment("token-b", form(VALID));
 
       expect(result.success).toBe(true);
-      expect(rowFor("payments")).toMatchObject({
-        userId: "payer-1",
-        amount: "250",
-        paymentMethod: "cash",
-        paymentStatus: "succeeded",
-        orgId: "org-1",
+      expect(h.mockApply).toHaveBeenCalledWith("org-1", "admin-1", expect.anything(), {
+        year: 2026,
+        eventId: "event-1",
       });
     });
 
-    it("files the dues row under the active camp year, not the server clock", async () => {
-      // Deriving the year from the clock files a late-season payment under the wrong year.
-      h.mockGetActiveYear.mockResolvedValue({ year: 2019 });
+    it("surfaces the writer's refusal, e.g. a recipient outside the event", async () => {
+      h.mockApply.mockRejectedValue(new Error("Member does not participate in this event"));
 
-      await recordManualPayment(form(VALID));
+      const result = await recordManualPayment("token-a", form(VALID));
 
-      expect(rowFor("duesPayments")).toMatchObject({ year: 2019, eventId: null, orgId: "org-1" });
-    });
-
-    it("files an event-year payment on the event, with no year", async () => {
-      // The annual ledger excludes event rows, so an annual line in an event year would leave
-      // the member's event balance unpaid (playa-0i3qp.29).
-      h.state.scope = { year: 2026, eventId: "event-1" };
-
-      const result = await recordManualPayment(form(VALID));
-
-      expect(result.success).toBe(true);
-      expect(rowFor("duesPayments")).toMatchObject({ eventId: "event-1", year: null, orgId: "org-1" });
-    });
-
-    it("refuses an event-year payment for someone who is not in the event", async () => {
-      h.state.scope = { year: 2026, eventId: "event-1" };
-      h.state.isEventParticipant = false;
-
-      const result = await recordManualPayment(form(VALID));
-
-      expect(result.success).toBe(false);
-      expect(h.state.inserted).toHaveLength(0);
-    });
-
-    it("credits a self-payment to the payer with no third-party attribution", async () => {
-      await recordManualPayment(form(VALID));
-
-      expect(rowFor("duesPayments")).toMatchObject({ userId: "payer-1", paidByUserId: null });
-    });
-
-    it("credits the recipient and attributes the payer when one member covers another", async () => {
-      const result = await recordManualPayment(form({ ...VALID, paid_for_user_id: "member-2" }));
-
-      expect(result.success).toBe(true);
-      // The dues row must land on the recipient, or they still read as unpaid while the
-      // payer is credited twice.
-      expect(rowFor("duesPayments")).toMatchObject({ userId: "member-2", paidByUserId: "payer-1" });
-      // The payment itself still belongs to whoever handed over the money.
-      expect(rowFor("payments")).toMatchObject({ userId: "payer-1" });
-    });
-
-    it("treats paying explicitly for yourself as a self-payment", async () => {
-      // paid_for_user_id === payer is the same transaction as omitting it; recording the
-      // payer as having paid on their own behalf would be a meaningless attribution.
-      await recordManualPayment(form({ ...VALID, paid_for_user_id: "payer-1" }));
-
-      expect(rowFor("duesPayments")).toMatchObject({ userId: "payer-1", paidByUserId: null });
-    });
-
-    it("falls back to a stock description when no note is given", async () => {
-      await recordManualPayment(form({ ...VALID, notes: null }));
-
-      expect(rowFor("duesPayments")).toMatchObject({ description: "Manual payment" });
-    });
-
-    it("carries the admin's note onto the dues row", async () => {
-      await recordManualPayment(form(VALID));
-
-      expect(rowFor("duesPayments")).toMatchObject({ description: "paid at the meeting" });
-    });
-
-    it("aborts when the payment insert returns no row", async () => {
-      h.state.paymentRows = [];
-
-      const result = await recordManualPayment(form(VALID));
-
-      // Without the payment id there is nothing to hang the dues row off. Dropping the
-      // explicit guard still fails — but as a TypeError on `payment.id`, so the assertion
-      // is on the message rather than merely on failing.
-      expect(result.success).toBe(false);
-      if (!result.success) expect(result.error).toBe("Failed to record payment");
-      expect(h.state.inserted.some((i) => i.table === "duesPayments")).toBe(false);
+      expect(result).toEqual({ success: false, error: "Member does not participate in this event" });
+      expect(h.mockTrack).not.toHaveBeenCalled();
     });
   });
 
-  describe("activation", () => {
-    it("activates an approved member whose dues are now fully paid", async () => {
-      h.state.profile = { status: "approved" };
-      h.state.paymentStatus = "paid";
+  describe("payer and recipient", () => {
+    it("hands a self-payment to the writer with no recipient", async () => {
+      await recordManualPayment("token-a", form(VALID));
 
-      await recordManualPayment(form(VALID));
-
-      expect(h.state.updates).toHaveLength(1);
-      expect(h.state.updates[0]?.values).toMatchObject({ status: "active", role: "member" });
-      expect(boundValues(h.state.updates[0]?.condition)).toEqual(expect.arrayContaining(["payer-1", "org-1"]));
+      expect(h.mockApply.mock.calls[0]?.[2]).toEqual({
+        action: "manual_payment",
+        payerId: "payer-1",
+        paidForUserId: null,
+        amount: 250,
+        method: "cash",
+        notes: "paid at the meeting",
+      });
+      expect(h.mockTrack).toHaveBeenCalledWith("payer-1", "manual_payment_recorded", { amount: 250, method: "cash" });
     });
 
-    it("activates the recipient rather than the payer", async () => {
-      h.state.paymentStatus = "paid";
+    it("hands the covered member as the recipient when one member pays for another", async () => {
+      await recordManualPayment("token-a", form({ ...VALID, paid_for_user_id: "member-2" }));
 
-      await recordManualPayment(form({ ...VALID, paid_for_user_id: "member-2" }));
-
-      // Activating the payer would promote someone who may not have paid their own dues.
-      expect(boundValues(h.state.updates[0]?.condition)).toContain("member-2");
+      expect(h.mockApply.mock.calls[0]?.[2]).toMatchObject({ payerId: "payer-1", paidForUserId: "member-2" });
+      expect(h.mockTrack).toHaveBeenCalledWith("member-2", "manual_payment_recorded", expect.anything());
     });
 
-    it("leaves a partially paid member alone", async () => {
-      h.state.paymentStatus = "unpaid";
+    it("sends an empty note so the writer uses its stock description", async () => {
+      await recordManualPayment("token-a", form({ ...VALID, notes: null }));
 
-      await recordManualPayment(form(VALID));
-
-      expect(h.state.updates).toHaveLength(0);
-    });
-
-    it("does not promote an event-year member on the annual ledger's owed = 0", async () => {
-      // The annual ledger sees no event fee assignment, so owed = 0 and any payment reads paid.
-      // The event still has a balance; promotion must follow the event.
-      h.state.scope = { year: 2026, eventId: "event-1" };
-      h.state.paymentStatus = "paid";
-      h.state.eventPaymentStatus = "partial";
-
-      const result = await recordManualPayment(form(VALID));
-
-      expect(result.success).toBe(true);
-      expect(h.state.updates).toHaveLength(0);
-    });
-
-    it("promotes an event-year member once the event balance is paid", async () => {
-      h.state.scope = { year: 2026, eventId: "event-1" };
-      h.state.eventPaymentStatus = "paid";
-
-      await recordManualPayment(form(VALID));
-
-      expect(h.state.updates[0]?.values).toMatchObject({ status: "active", role: "member" });
-    });
-
-    it.each([
-      ["pending", "pending"],
-      ["already active", "active"],
-    ])("does not activate a %s profile", async (_label, status) => {
-      h.state.profile = { status };
-      h.state.paymentStatus = "paid";
-
-      const result = await recordManualPayment(form(VALID));
-
-      expect(result.success).toBe(true);
-      expect(h.state.updates).toHaveLength(0);
+      expect(h.mockApply.mock.calls[0]?.[2]).toMatchObject({ notes: "" });
     });
   });
 });

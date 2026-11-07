@@ -164,6 +164,7 @@ pnpm --filter @playa-os/db exec vitest run \
 # playa-0i3qp.5: shift signup lock order (participation, then shift) and the leave seat release,
 # with real concurrent transactions, plus a self-profile save racing its referrer's seat release.
 # playa-0i3qp.6: the event readiness dashboard's counts and drilldowns against seeded rows.
+# playa-0i3qp.11.3.16: an event fee assignment is the row event_user_payment_status counts.
 pnpm --filter @playa-os/portal-data exec vitest run \
   src/email/retry-executor.integration.test.ts \
   src/members/event-registration.integration.test.ts \
@@ -171,6 +172,7 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/members/self-profile-seat-locks.integration.test.ts \
   src/org/event-dashboard.integration.test.ts \
   src/queries/event-daily-presence.integration.test.ts \
+  src/payments/assign-fee-event.integration.test.ts \
   --pool=forks --maxWorkers=1
 
 green "Runtime RLS suites passed."

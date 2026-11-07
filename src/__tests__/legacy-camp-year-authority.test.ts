@@ -341,8 +341,6 @@ const ACTIVE_YEAR_READERS: readonly string[] = [
   "apps/portal/src/app/admin/meetings/page.tsx",
   "apps/portal/src/app/admin/members/[id]/member-add-ons-panel.tsx",
   "apps/portal/src/app/admin/members/actions.ts",
-  "apps/portal/src/app/admin/payments/actions.ts",
-  "apps/portal/src/app/admin/payments/page.tsx",
   "apps/portal/src/app/admin/scholarships/actions.ts",
   "apps/portal/src/app/admin/scholarships/page.tsx",
   "apps/portal/src/app/admin/settings/add-ons/actions.ts",
