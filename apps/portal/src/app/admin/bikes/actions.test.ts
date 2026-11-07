@@ -109,8 +109,8 @@ vi.mock("@playa-os/portal-auth/context", () => ({
   requireOrgContext: h.mockRequireOrgContext,
 }));
 vi.mock("@/lib/request-event-scope", () => ({ resolveRenderedEventScope: h.mockResolveScope }));
-// The real condition's SQL is pinned in bike-scope.test.ts; here a marker proves where it lands.
-vi.mock("./bike-scope", () => ({
+// The real condition's SQL is pinned in packages/portal-data/src/members/bike-rental-scope.test.ts; here a marker proves where it lands.
+vi.mock("@playa-os/portal-data/members/bike-rental-scope", () => ({
   bikeRentalScopeCondition: (orgId: string, scope: unknown): Condition => ({ type: "scope", orgId, scope }),
 }));
 vi.mock("@playa-os/portal-infra/cache", () => ({ invalidate: { adminBikes: h.mockAdminBikes } }));

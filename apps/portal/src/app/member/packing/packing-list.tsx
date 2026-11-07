@@ -2,10 +2,11 @@
 
 import { useState, useTransition } from "react";
 
+import type { Result } from "@playa-os/portal-infra/errors/result";
 import { Button, type ButtonVariant } from "@playaos/ui-kit";
 import { Check, ExternalLink, Plus, Trash2 } from "lucide-react";
 
-import { addCustomItem, deleteCustomItem, type PackingStatus, updateItemStatus } from "./actions";
+import type { PackingStatus } from "./actions";
 
 interface Category {
   id: string;
@@ -24,7 +25,15 @@ interface PackingItem {
   isCustom: boolean;
 }
 
+/** Server actions wired by the page; `updateItemStatus` arrives already bound to the rendered scope token. */
+export interface PackingListActions {
+  updateItemStatus: (slug: string, status: PackingStatus) => Promise<Result<void>>;
+  addCustomItem: (formData: FormData) => Promise<Result<void>>;
+  deleteCustomItem: (slug: string) => Promise<Result<void>>;
+}
+
 interface PackingListProps {
+  actions: PackingListActions;
   categories: Category[];
   items: PackingItem[];
 }
@@ -37,8 +46,9 @@ const STATUS_OPTIONS: { value: PackingStatus; label: string; variant: ButtonVari
   { value: "packed", label: "Packed", variant: "primary" },
 ];
 
-export function PackingList({ categories, items }: PackingListProps) {
+export function PackingList({ actions, categories, items }: PackingListProps) {
   const [isPending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<PackingStatus | "all">("all");
   const [showAddForm, setShowAddForm] = useState<string | null>(null);
   const [pendingItems, setPendingItems] = useState<Set<string>>(new Set());
@@ -61,8 +71,10 @@ export function PackingList({ categories, items }: PackingListProps) {
 
   async function handleStatusChange(itemId: string, status: PackingStatus) {
     setPendingItems((prev) => new Set(prev).add(itemId));
+    setError(null);
     startTransition(async () => {
-      await updateItemStatus(itemId, status);
+      const result = await actions.updateItemStatus(itemId, status);
+      if (!result.success) setError(result.error);
       setPendingItems((prev) => {
         const next = new Set(prev);
         next.delete(itemId);
@@ -72,16 +84,23 @@ export function PackingList({ categories, items }: PackingListProps) {
   }
 
   async function handleAddCustomItem(formData: FormData) {
+    setError(null);
     startTransition(async () => {
-      await addCustomItem(formData);
+      const result = await actions.addCustomItem(formData);
+      if (!result.success) {
+        setError(result.error);
+        return;
+      }
       setShowAddForm(null);
     });
   }
 
   async function handleDeleteCustomItem(itemId: string) {
     if (!confirm("Delete this custom item?")) return;
+    setError(null);
     startTransition(async () => {
-      await deleteCustomItem(itemId);
+      const result = await actions.deleteCustomItem(itemId);
+      if (!result.success) setError(result.error);
     });
   }
 
@@ -96,6 +115,12 @@ export function PackingList({ categories, items }: PackingListProps) {
 
   return (
     <div className="space-y-6">
+      {error && (
+        <p role="alert" className="text-error text-sm">
+          {error}
+        </p>
+      )}
+
       {/* Progress & Stats */}
       <div className="card bg-base-100 shadow-sm">
         <div className="card-body">

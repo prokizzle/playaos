@@ -3,7 +3,6 @@
 import { PACKING_ITEM_STATUSES, type PackingItemStatusValue } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
-import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import {
   createPersonalItem,
   deletePersonalItem,
@@ -15,16 +14,29 @@ import { invalidate } from "@playa-os/portal-infra/cache";
 import { NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 
+import { MEMBER_EVENT_OPTIONS } from "@/lib/request-event-context";
+import { resolveRenderedEventScope } from "@/lib/request-event-scope";
+
 export type PackingStatus = PackingItemStatusValue;
 
-export async function updateItemStatus(slug: string, status: PackingStatus) {
+/**
+ * Checklist status is keyed by year (ADR-071), so the rendered scope token is re-authorized and its
+ * year, never the clock or a fresh selection, decides which year's status row is written (ADR-132).
+ */
+export async function updateItemStatus(scopeToken: string, slug: string, status: PackingStatus) {
   return withErrorHandling(
     async () => {
       if (!PACKING_ITEM_STATUSES.includes(status)) {
         throw new ValidationError("Invalid packing status");
       }
-      const { supabaseUserId, profileId, orgId } = await requireOrgContext();
-      const year = await getActiveCampYear(orgId);
+      const { supabaseUserId, profileId, orgId, role } = await requireOrgContext();
+      const { year } = await resolveRenderedEventScope(
+        { orgId, profileId, role },
+        scopeToken,
+        "mutate_own",
+        // Explicit write access: the guard must prove these never open an archived event (ADR-132).
+        { ...MEMBER_EVENT_OPTIONS, access: "write" },
+      );
       if (!(await isKnownPackingSlug({ supabaseUserId, orgId, year, slug }))) {
         throw new ValidationError("Unknown packing item");
       }
@@ -38,6 +50,7 @@ export async function updateItemStatus(slug: string, status: PackingStatus) {
   );
 }
 
+/** Personal items have no year, org or event, so they need no event scope. */
 export async function addCustomItem(formData: FormData) {
   return withErrorHandling(
     async () => {

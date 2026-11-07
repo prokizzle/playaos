@@ -1,12 +1,18 @@
 import { dbAdmin } from "@playa-os/db/client";
-import { applications, meetingDateOptions, meetingRsvps, meetings, profiles } from "@playa-os/db/schema";
+import { applications, meetingDateOptions, meetingRsvps, meetings } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
+import { isAdminRole } from "@playa-os/shared";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { Calendar } from "lucide-react";
 import type { Metadata } from "next";
 
+import { MemberScopeUnavailable } from "@/components/member-scope-unavailable";
+import { MEMBER_EVENT_OPTIONS } from "@/lib/request-event-context";
+import { eventScopeToken, getRequestEventScope } from "@/lib/request-event-scope";
+
+import { cancelRsvp, rsvpToMeeting } from "./actions";
 import { MeetingRsvpCard } from "./meeting-rsvp-card";
+import { meetingScopeCondition } from "./meeting-scope";
 
 export const metadata: Metadata = {
   title: "Meetings | Member",
@@ -14,23 +20,26 @@ export const metadata: Metadata = {
 };
 
 export default async function MemberMeetingsPage() {
-  const { profileId, orgId } = await requireOrgContext();
+  const { profileId, orgId, role } = await requireOrgContext();
 
-  // V3: align with admin (which now uses active-year via getActiveYear).
-  // Without this, admin-created meetings for active-year ≠ server-year are invisible to members.
-  const activeYear = await getActiveYear(orgId);
-  if (!activeYear) {
+  // ADR-132: the selected event (or the year's single event, or the annual year) scopes the list.
+  const scope = await getRequestEventScope({ orgId, profileId, role }, "read_member_event", MEMBER_EVENT_OPTIONS);
+  if (scope.kind !== "event" && scope.kind !== "annual") {
     return (
       <div className="space-y-6">
         <h1 className="flex items-center gap-2 font-bold text-2xl">
           <Calendar className="h-6 w-6 text-primary" />
           Meetings
         </h1>
-        <p className="text-base-content/60">No active camp year — meetings will appear here once one is set.</p>
+        <MemberScopeUnavailable scope={scope} action="/member/meetings" />
       </div>
     );
   }
-  const currentYear = activeYear.year;
+  const scopeToken = eventScopeToken(scope);
+  const actions = {
+    rsvp: rsvpToMeeting.bind(null, scopeToken),
+    cancel: cancelRsvp.bind(null, scopeToken),
+  };
 
   // Fetch all active meetings using dbAdmin.select to avoid TypeScript recursion with deep with clauses
   const meetingsRows = await dbAdmin
@@ -42,7 +51,7 @@ export default async function MemberMeetingsPage() {
       targetGroup: meetings.targetGroup,
     })
     .from(meetings)
-    .where(and(eq(meetings.year, currentYear), eq(meetings.isActive, true), eq(meetings.orgId, orgId)))
+    .where(and(eq(meetings.orgId, orgId), eq(meetings.isActive, true), meetingScopeCondition(orgId, scope)))
     .orderBy(desc(meetings.createdAt));
 
   const meetingIds = meetingsRows.map((m) => m.id);
@@ -59,7 +68,7 @@ export default async function MemberMeetingsPage() {
             location: meetingDateOptions.location,
           })
           .from(meetingDateOptions)
-          .where(inArray(meetingDateOptions.meetingId, meetingIds))
+          .where(and(eq(meetingDateOptions.orgId, orgId), inArray(meetingDateOptions.meetingId, meetingIds)))
       : [];
 
   const dateOptionIds = dateOptionsRows.map((o) => o.id);
@@ -73,7 +82,7 @@ export default async function MemberMeetingsPage() {
             id: meetingRsvps.id,
           })
           .from(meetingRsvps)
-          .where(inArray(meetingRsvps.dateOptionId, dateOptionIds))
+          .where(and(eq(meetingRsvps.orgId, orgId), inArray(meetingRsvps.dateOptionId, dateOptionIds)))
       : [];
 
   const rsvpCountByOption = new Map<string, number>();
@@ -98,14 +107,23 @@ export default async function MemberMeetingsPage() {
     optionsByMeeting.set(opt.meetingId, list);
   }
 
-  // Fetch user's RSVPs to know which option they picked per meeting
-  const myRsvps = await dbAdmin
-    .select({
-      meetingId: meetingRsvps.meetingId,
-      dateOptionId: meetingRsvps.dateOptionId,
-    })
-    .from(meetingRsvps)
-    .where(and(eq(meetingRsvps.userId, profileId), eq(meetingRsvps.orgId, orgId)));
+  // Fetch user's RSVPs to the scoped meetings to know which option they picked per meeting
+  const myRsvps =
+    meetingIds.length > 0
+      ? await dbAdmin
+          .select({
+            meetingId: meetingRsvps.meetingId,
+            dateOptionId: meetingRsvps.dateOptionId,
+          })
+          .from(meetingRsvps)
+          .where(
+            and(
+              eq(meetingRsvps.userId, profileId),
+              eq(meetingRsvps.orgId, orgId),
+              inArray(meetingRsvps.meetingId, meetingIds),
+            ),
+          )
+      : [];
 
   const rsvpMap = new Map<string, string>();
   for (const rsvp of myRsvps) {
@@ -121,13 +139,8 @@ export default async function MemberMeetingsPage() {
 
   const isVirginBurner = application[0]?.burningManBefore === false;
 
-  // Fetch user's role for admin meeting filtering
-  const profileRow = await dbAdmin
-    .select({ role: profiles.role })
-    .from(profiles)
-    .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)))
-    .limit(1);
-  const isAdmin = profileRow[0]?.role === "admin" || profileRow[0]?.role === "super_admin";
+  // The context's role drives admin meeting filtering
+  const isAdmin = isAdminRole(role);
 
   // Build meeting data and filter by target group
   const meetingsData = meetingsRows
@@ -151,8 +164,9 @@ export default async function MemberMeetingsPage() {
   const upcoming = meetingsData.filter((m) => m.date_options.some((opt) => new Date(opt.starts_at) >= now));
   const past = meetingsData.filter((m) => m.date_options.every((opt) => new Date(opt.starts_at) < now));
 
+  // Keyed by scope: switching events remounts every form, so no draft from one event survives into another.
   return (
-    <div className="space-y-8">
+    <div key={scopeToken} className="space-y-8">
       <div>
         <h1 className="font-bold text-2xl">Meetings</h1>
         <p className="text-base-content/60">View upcoming meetings and RSVP to your preferred time</p>
@@ -170,9 +184,10 @@ export default async function MemberMeetingsPage() {
           <div className="grid gap-4 md:grid-cols-2">
             {upcoming.map((meeting) => (
               <MeetingRsvpCard
-                key={meeting.id}
+                key={`${scopeToken}:${meeting.id}`}
                 meeting={meeting}
                 currentRsvpOptionId={rsvpMap.get(meeting.id) ?? null}
+                actions={actions}
               />
             ))}
           </div>
@@ -196,9 +211,10 @@ export default async function MemberMeetingsPage() {
           <div className="grid gap-4 opacity-60 md:grid-cols-2">
             {past.map((meeting) => (
               <MeetingRsvpCard
-                key={meeting.id}
+                key={`${scopeToken}:${meeting.id}`}
                 meeting={meeting}
                 currentRsvpOptionId={rsvpMap.get(meeting.id) ?? null}
+                actions={actions}
               />
             ))}
           </div>
