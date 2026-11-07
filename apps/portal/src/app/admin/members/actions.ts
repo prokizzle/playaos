@@ -20,11 +20,6 @@ import {
   statusCountsAgainstAdminCap,
   statusCountsAgainstMemberCap,
 } from "@playa-os/portal-data/gates/plan-limits";
-import {
-  lockAnnualYearRow,
-  type MainEventYearPatch,
-  syncMainEventParticipation,
-} from "@playa-os/portal-data/members/main-event-sync";
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { getCampYear, getYearsAttended, upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 import { invalidate } from "@playa-os/portal-infra/cache";
@@ -43,6 +38,8 @@ import { and, count, desc, eq, ilike, inArray, or, type SQL, sql } from "drizzle
 
 import type { ProfileFormData } from "@/app/member/profile/actions";
 import { mergeProfileWithCampYear } from "@/app/member/profile/profile-transforms";
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
+import { writeRenderedScopeFields } from "@/lib/write-rendered-scope";
 
 import { sendInviteToMember } from "./import-actions";
 
@@ -345,39 +342,37 @@ export async function updateAdminRoles(profileId: string, adminRoles: string[]) 
 }
 
 /**
- * Writes bike interest to the annual row and mirrors it onto the year's main event in one
- * transaction, so the event tables hold the current answer. Event bike-interest reads still fall
- * back to `member_camp_years` until every writer syncs (playa-0i3qp.25).
+ * Writes bike interest for the scope the member panel rendered (ADR-132). `scopeToken` is that
+ * scope (`eventScopeToken`), re-authorized here, never re-read from the event cookie.
+ *
+ * - Event: writes that event's camp details only (an archived event is refused; a member with no
+ *   participation there is NotFound). On the year's main event the shared writer also writes the
+ *   annual row.
+ * - Annual: writes the rendered year's `member_camp_years` row and mirrors it onto the year's
+ *   main event in one transaction, under the same profile / member-year / annual-row locks the
+ *   former annual-only writer took (`writeParticipation` year scope).
  */
-async function writeBikeInterest(
-  orgId: string,
-  profileId: string,
-  year: number,
-  patch: Pick<MainEventYearPatch, "wantsBikeRental" | "bikeTypePreference">,
-): Promise<void> {
-  await dbAdmin.transaction(async (tx) => {
-    const before = await lockAnnualYearRow(tx, orgId, profileId, year);
-    await upsertCampYear(profileId, year, orgId, patch, tx);
-    await syncMainEventParticipation(tx, orgId, profileId, year, patch, before);
-  });
-}
-
 export async function setBikeInterest(
+  scopeToken: unknown,
   profileId: string,
   wantsBikeRental: boolean,
   bikeTypePreference: "ebike" | "pedal" | null,
 ) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
-
-      const currentYear = await getActiveCampYear(orgId);
+      const { orgId, profileId: actorProfileId, role } = await requireAdminContext();
+      // gate: requireAdminContext() above admitted the caller, delegates included: that is the gate result.
       // A declined bike rental can't carry a type preference — normalize server-side so this
       // holds regardless of what a direct caller sends.
-      await writeBikeInterest(orgId, profileId, currentYear, {
-        wantsBikeRental,
-        bikeTypePreference: wantsBikeRental ? bikeTypePreference : null,
-      });
+      await writeRenderedScopeFields(
+        delegatedScopeActor({ orgId, profileId: actorProfileId, role }, true),
+        scopeToken,
+        profileId,
+        {
+          wantsBikeRental,
+          bikeTypePreference: wantsBikeRental ? bikeTypePreference : null,
+        },
+      );
 
       invalidate.adminMemberDetail(profileId);
     },

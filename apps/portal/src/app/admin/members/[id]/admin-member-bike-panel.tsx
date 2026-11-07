@@ -1,12 +1,17 @@
-import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
-import { getCampYear } from "@playa-os/portal-data/queries/camp-years";
+import type { ReactNode } from "react";
+
+import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { readMemberBikeInterest } from "@playa-os/portal-data/participation/member-bike-interest";
+
+import { EventRequiredNotice } from "@/components/event-required-notice";
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
+import { eventScopeToken, getRequestEventScope, type RequestEventScope } from "@/lib/request-event-scope";
 
 import { setBikeInterest } from "../actions";
 import { BikeInterestToggle } from "./bike-interest-toggle";
 
 interface AdminMemberBikePanelProps {
   memberId: string;
-  orgId: string;
 }
 
 /** bike_type_preference is a plain text column — sanitize to the allowed union at read time
@@ -15,27 +20,85 @@ function toBikeType(value: unknown): "ebike" | "pedal" | null {
   return value === "ebike" || value === "pedal" ? value : null;
 }
 
-/**
- * Bike rental interest for the active camp year. Reads directly from
- * member_camp_years rather than through getProfileById/ProfileForm — see
- * PLA-1133, which tracks a mismatch between that path's camelCase/snake_case
- * field names that leaves year-scoped fields (this one included) blank there.
- */
-export async function AdminMemberBikePanel({ memberId, orgId }: AdminMemberBikePanelProps) {
-  const year = await getActiveCampYear(orgId);
-  const campYear = await getCampYear(memberId, year, orgId);
-
+function PanelCard({ children }: { children: ReactNode }) {
   return (
     <div className="card mb-8 bg-base-100 shadow">
       <div className="card-body">
         <h2 className="card-title">Bike Rental</h2>
-        <BikeInterestToggle
-          memberId={memberId}
-          wantsBikeRental={campYear?.wantsBikeRental ?? false}
-          bikeTypePreference={toBikeType(campYear?.bikeTypePreference)}
-          action={setBikeInterest}
-        />
+        {children}
       </div>
     </div>
+  );
+}
+
+/** A scope the panel cannot read or write: choose an event, set a year, or the event is gone. */
+function UnrenderableScope({
+  memberId,
+  scope,
+}: {
+  memberId: string;
+  scope: Exclude<RequestEventScope, { kind: "event" | "annual" }>;
+}) {
+  if (scope.kind === "event_required") {
+    return (
+      <PanelCard>
+        <EventRequiredNotice year={scope.year} candidates={scope.candidates} action={`/admin/members/${memberId}`} />
+      </PanelCard>
+    );
+  }
+  const message =
+    scope.kind === "event_not_found"
+      ? "The selected event is not available, so bike rental interest cannot be shown."
+      : scope.reason === "undated_event"
+        ? "This event has no dates or camp year — set its dates to manage bike rental interest."
+        : "No active camp year — set one in Bookkeeping to manage bike rental interest.";
+  return (
+    <PanelCard>
+      <p className="text-base-content/60 text-sm">{message}</p>
+    </PanelCard>
+  );
+}
+
+/**
+ * Bike rental interest for the scope the page renders (ADR-132): the selected event, the year's
+ * single event, or the annual year — never the clock. The event path reads the member's
+ * participation in that event (with the main-event annual fallback in readMemberBikeInterest); the
+ * annual path reads member_camp_years for that year. Both read directly rather than through
+ * getProfileById/ProfileForm — see PLA-1133, which tracks a mismatch between that path's
+ * camelCase/snake_case field names that leaves year-scoped fields (this one included) blank there.
+ */
+export async function AdminMemberBikePanel({ memberId }: AdminMemberBikePanelProps) {
+  const { orgId, profileId, role } = await requireAdminContext();
+  // gate: requireAdminContext() above admitted the caller, delegates included: that is the gate result.
+  const scope = await getRequestEventScope(delegatedScopeActor({ orgId, profileId, role }, true), "manage");
+  if (scope.kind !== "event" && scope.kind !== "annual") {
+    return <UnrenderableScope memberId={memberId} scope={scope} />;
+  }
+
+  const eventId = scope.kind === "event" ? scope.event.id : null;
+  const interest = await readMemberBikeInterest(orgId, { eventId, year: scope.year }, memberId);
+  const scopeLabel = scope.kind === "event" ? scope.event.name : String(scope.year);
+
+  if (!interest.participating) {
+    return (
+      <PanelCard>
+        <p className="text-base-content/60 text-sm">{`Not participating in ${scopeLabel}.`}</p>
+      </PanelCard>
+    );
+  }
+
+  // The rendered scope travels with every save so the action writes exactly this scope.
+  const token = eventScopeToken(scope);
+  return (
+    <PanelCard>
+      <p className="text-base-content/60 text-sm">{`For ${scopeLabel}`}</p>
+      <BikeInterestToggle
+        key={token}
+        memberId={memberId}
+        wantsBikeRental={interest.wantsBikeRental ?? false}
+        bikeTypePreference={toBikeType(interest.bikeTypePreference)}
+        action={setBikeInterest.bind(null, token)}
+      />
+    </PanelCard>
   );
 }

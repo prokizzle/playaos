@@ -70,6 +70,8 @@ Delegated admins (role "member" with sub-roles) keep the event scope of the admi
 
 The admin headcount, meals report, build-week and strike-crew roster, and logistics pages follow the selected event. For an event they count its confirmed, attending participants, whatever their organization role. Dietary answers fall back to the member's profile until the member answers for that event. The meals report reads attendance from five days before the event to seven days after, using the event's own dates. T-shirt totals are listed in size order. Logistics and its unsure-dates page require the operations role, and the unsure-dates reminders keep their behaviour. The annual view keeps its legacy views, which only cover the active camp year.
 
+The admin bike fleet page, the bike panel on a member's admin page and the admin packing list follow the selected event. For an event, the bike page lists that event's rentals, plus legacy rentals from the camp year mapped to it, and shows members who asked for a bike but hold no reservation. Bike inventory and bike types stay shared across events. Checking a bike out is refused on an archived event; returning a bike and settling its deposit is still allowed afterwards. The member bike panel reads and saves the answer for the selected event, and says so when the member is not taking part in it. The camp packing list stays shared across events; member packing status counts cover the event's whole year, so events in the same year show the same totals.
+
 ## Related
 
 - [Project intent](project-intent.md)

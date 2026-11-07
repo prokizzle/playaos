@@ -1,15 +1,34 @@
 import type { ReactNode } from "react";
 
+import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockRequireAdminContext, mockGetActiveYear } = vi.hoisted(() => ({
+/**
+ * Admin bikes page gates (ADR-132). The admin context is the entry gate and runs before the scope
+ * resolver; a delegate who passed it is scoped as an organizer of their own org; a scope the page
+ * cannot render shows what to set and never touches the database.
+ */
+
+const h = vi.hoisted(() => ({
   mockRequireAdminContext: vi.fn(),
-  mockGetActiveYear: vi.fn(),
+  mockRequireOrgContext: vi.fn(),
+  mockGetScope: vi.fn(),
 }));
 
-vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: mockRequireAdminContext }));
-
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: mockGetActiveYear }));
+vi.mock("@playa-os/portal-auth/context", () => ({
+  requireAdminContext: h.mockRequireAdminContext,
+  requireOrgContext: h.mockRequireOrgContext,
+}));
+vi.mock("@/lib/request-event-scope", () => ({
+  getRequestEventScope: h.mockGetScope,
+  eventScopeToken: vi.fn(),
+}));
+vi.mock("@/components/event-required-notice", () => ({ EventRequiredNotice: () => null }));
+vi.mock("next/navigation", () => ({
+  notFound: vi.fn(() => {
+    throw new Error("NEXT_NOT_FOUND");
+  }),
+}));
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: new Proxy(
@@ -21,54 +40,63 @@ vi.mock("@playa-os/db/client", () => ({
     },
   ),
 }));
+vi.mock("@playa-os/portal-data/dustjunkie/interest", () => ({
+  listBikeInterestForEvent: vi.fn(() => {
+    throw new Error("interest should not be read in gate-only tests");
+  }),
+  listBikeInterestForYear: vi.fn(() => {
+    throw new Error("interest should not be read in gate-only tests");
+  }),
+}));
 
 vi.mock("@playaos/ui-kit", () => ({
   Button: ({ children }: { children?: ReactNode }) => children ?? null,
-  Card: ({ children }: { children?: ReactNode }) => children ?? null,
-  PageHeader: () => null,
-  StatCard: () => null,
+  Card: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
 }));
 
-vi.mock("./actions", () => ({ returnBike: vi.fn() }));
+vi.mock("./actions", () => ({ checkoutBike: vi.fn(), returnBike: vi.fn() }));
 vi.mock("./bike-inventory-table", () => ({ BikeInventoryTable: () => null }));
 vi.mock("./rental-queue", () => ({ RentalQueue: () => null }));
 vi.mock("./return-bike-button", () => ({ ReturnBikeButton: () => null }));
 
 const { default: AdminBikesPage } = await import("./page");
 
-function collectText(node: unknown): string {
-  if (node == null || typeof node === "boolean") return "";
-  if (typeof node === "string" || typeof node === "number") return String(node);
-  if (Array.isArray(node)) return node.map(collectText).join(" ");
-  if (typeof node === "object") {
-    const el = node as { props?: { children?: unknown } };
-    return collectText(el.props?.children);
-  }
-  return "";
-}
-
 describe("admin bikes page gates", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    mockRequireAdminContext.mockResolvedValue({ orgId: "org-1" });
-    mockGetActiveYear.mockResolvedValue(null);
+    h.mockRequireAdminContext.mockReset();
+    h.mockRequireOrgContext.mockReset();
+    h.mockGetScope.mockReset();
+    h.mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "admin-1", role: "admin" });
+    h.mockGetScope.mockResolvedValue({ kind: "year_required", reason: "no_active_year" });
   });
 
-  it("gates entry with requireAdminContext (§V.V2)", async () => {
-    await AdminBikesPage();
-    expect(mockRequireAdminContext).toHaveBeenCalledTimes(1);
+  it("gates entry with requireAdminContext before resolving the scope", async () => {
+    render(await AdminBikesPage());
+
+    expect(h.mockRequireAdminContext).toHaveBeenCalledTimes(1);
+    const ctxOrder = h.mockRequireAdminContext.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY;
+    const scopeOrder = h.mockGetScope.mock.invocationCallOrder[0] ?? Number.NEGATIVE_INFINITY;
+    expect(ctxOrder).toBeLessThan(scopeOrder);
   });
 
-  it("calls requireAdminContext BEFORE getActiveYear (ordering)", async () => {
-    await AdminBikesPage();
-    const ctxOrder = mockRequireAdminContext.mock.invocationCallOrder[0];
-    const yearOrder = mockGetActiveYear.mock.invocationCallOrder[0];
-    expect(ctxOrder).toBeLessThan(yearOrder);
+  it("resolves no scope when the admin gate rejects", async () => {
+    h.mockRequireAdminContext.mockRejectedValue(new Error("Forbidden"));
+
+    await expect(AdminBikesPage()).rejects.toThrow("Forbidden");
+    expect(h.mockGetScope).not.toHaveBeenCalled();
   });
 
-  it("renders no-active-year empty state when getActiveYear returns null (§V.V3)", async () => {
-    mockGetActiveYear.mockResolvedValueOnce(null);
-    const tree = await AdminBikesPage();
-    expect(collectText(tree)).toContain("No active camp year");
+  it("scopes a delegate who passed the admin gate as an organizer of their own org", async () => {
+    h.mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "delegate-1", role: "member" });
+
+    render(await AdminBikesPage());
+
+    expect(h.mockGetScope).toHaveBeenCalledWith({ orgId: "org-1", profileId: "delegate-1", role: "admin" }, "manage");
+  });
+
+  it("renders the no-active-year notice without touching the database", async () => {
+    render(await AdminBikesPage());
+
+    expect(screen.getByText("No active camp year — set one in Bookkeeping to enable bike rentals.")).toBeTruthy();
   });
 });

@@ -86,7 +86,7 @@ export default async function AdminMemberDetailPage(props: { params: Promise<{ i
 
       <MemberAddOnsPanel memberId={id} orgId={orgId} />
 
-      <AdminMemberBikePanel memberId={id} orgId={orgId} />
+      <AdminMemberBikePanel memberId={id} />
 
       <AdminMemberShelterPanel memberId={id} orgId={orgId} />
 

@@ -1,7 +1,6 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { packingListCategories } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import {
   campItemIdFromSlug,
   countPackingStatusBySlug,
@@ -9,7 +8,10 @@ import {
 } from "@playa-os/portal-data/queries/packing";
 import { asc, eq } from "drizzle-orm";
 
-import { requireEventFeature } from "@/lib/event-features";
+import { AdminScopeUnavailable } from "@/components/admin-scope-unavailable";
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
+import { requireEventFeatureInScope } from "@/lib/event-features";
+import { getRequestEventScope } from "@/lib/request-event-scope";
 
 import { PackingListAdmin } from "./packing-list-admin";
 
@@ -32,10 +34,33 @@ interface Item {
   layer: "global" | "camp" | "personal";
 }
 
+function PackingListHeader() {
+  return (
+    <div>
+      <h1 className="font-bold text-3xl">Packing List</h1>
+      <p className="text-base-content/60">Camp list plus the shared base — members see this same merged view</p>
+    </div>
+  );
+}
+
 export default async function AdminPackingListPage() {
-  const { orgId } = await requireAdminContext();
-  await requireEventFeature("Packing", "admin");
-  const year = await getActiveCampYear(orgId);
+  const { orgId, profileId, role } = await requireAdminContext();
+  // gate: requireAdminContext() above admitted the caller, delegates included: that is the gate result.
+  const scope = await getRequestEventScope(delegatedScopeActor({ orgId, profileId, role }, true), "manage");
+  await requireEventFeatureInScope("Packing", orgId, scope.kind === "event" ? scope.event.id : null);
+
+  if (scope.kind !== "event" && scope.kind !== "annual") {
+    return (
+      <div className="space-y-6">
+        <PackingListHeader />
+        <AdminScopeUnavailable scope={scope} action="/admin/packing-list" feature="the packing list" />
+      </div>
+    );
+  }
+
+  // ADR-071/132: the camp layer is org-wide (it has no event column). The scope's year, never the
+  // clock, binds the year-keyed reads: packing status and the resolved list's per-year layers.
+  const year = scope.year;
 
   const [categoriesData, resolved, usageMap] = await Promise.all([
     dbAdmin
@@ -84,10 +109,11 @@ export default async function AdminPackingListPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-bold text-3xl">Packing List</h1>
-        <p className="text-base-content/60">Camp list plus the shared base — members see this same merged view</p>
-      </div>
+      <PackingListHeader />
+      <p className="text-base-content/60 text-sm">
+        The camp list is shared across events. Member status counts cover all of {scope.year}, so every event that year
+        shows the same totals.
+      </p>
 
       <PackingListAdmin categories={categories} items={items} />
     </div>

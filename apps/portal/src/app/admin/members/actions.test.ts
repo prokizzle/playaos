@@ -1,6 +1,6 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { PgDialect } from "drizzle-orm/pg-core";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Mock next/cache
 vi.mock("next/cache", () => ({
@@ -692,172 +692,152 @@ describe("updateAdminRoles", () => {
 // ---------------------------------------------------------------------------
 // setBikeInterest
 // ---------------------------------------------------------------------------
+// The panel binds the rendered scope token; setBikeInterest re-authorizes it through the real
+// writeRenderedScopeFields, so only the resolver and the shared participation writer are mocked.
+const { mockResolveRenderedEventScope, mockWriteParticipation } = vi.hoisted(() => ({
+  mockResolveRenderedEventScope: vi.fn(),
+  mockWriteParticipation: vi.fn(),
+}));
+vi.mock("@/lib/request-event-scope", () => ({ resolveRenderedEventScope: mockResolveRenderedEventScope }));
+vi.mock("@playa-os/portal-data/participation/write", () => ({ writeParticipation: mockWriteParticipation }));
+
 describe("setBikeInterest", () => {
-  const OLD = "2026-03-01T00:00:00.000Z";
-  const preEditRow = {
-    attendanceResponse: "attending",
-    arrivalDate: "2026-08-20",
-    departureDate: "2026-09-01",
-    wantsBikeRental: false,
-    bikeTypePreference: null,
-    updatedAt: OLD,
+  const ACTOR = { orgId: "org-1", profileId: "admin-user-123", role: "admin" };
+  const EVENT_A = { id: "event-a", name: "Event A", status: "published" };
+  const written = {
+    annualYear: null,
+    event: { status: "written", eventId: "event-a", participationId: "part-1", created: false },
   };
 
   beforeEach(() => {
     vi.clearAllMocks();
-    mockFindFirst.mockReset();
     mockLockRow.mockReset();
     mockSyncMainEvent.mockReset();
-    mockSyncMainEvent.mockResolvedValue(undefined);
+    mockResolveRenderedEventScope.mockReset().mockResolvedValue({ kind: "event", event: EVENT_A, year: 2026 });
+    mockWriteParticipation.mockReset().mockResolvedValue(written);
     setupOrgContext();
   });
 
-  it("upserts the camp year row for the active year and invalidates the member detail cache", async () => {
-    vi.mocked(getActiveCampYear).mockResolvedValueOnce(2026);
+  afterEach(() => {
+    vi.clearAllTimers();
+    vi.useRealTimers();
+  });
 
-    const result = await setBikeInterest("profile-1", true, "ebike");
+  it("re-authorizes the rendered event token and writes only that event's participation", async () => {
+    const result = await setBikeInterest("event-a", "profile-1", true, "ebike");
 
-    expect(result.success).toBe(true);
-    expect(upsertCampYear).toHaveBeenCalledWith(
-      "profile-1",
-      2026,
-      "org-1",
-      { wantsBikeRental: true, bikeTypePreference: "ebike" },
+    expect(result).toEqual({ success: true, data: undefined });
+    // Exactly (actor, token, operation): no options, so archived events stay refused (default write access).
+    expect(mockResolveRenderedEventScope.mock.calls).toEqual([[ACTOR, "event-a", "manage"]]);
+    expect(vi.mocked(dbAdmin.transaction)).toHaveBeenCalledOnce();
+    expect(mockWriteParticipation).toHaveBeenCalledWith(
       mockTx,
+      { orgId: "org-1", profileId: "profile-1", scope: { eventId: "event-a" } },
+      { wantsBikeRental: true, bikeTypePreference: "ebike" },
+      { create: false },
     );
     expect(invalidate.adminMemberDetail).toHaveBeenCalledWith("profile-1");
+    // The clock-backed active year and the annual-only writer are never consulted.
+    expect(getActiveCampYear).not.toHaveBeenCalled();
+    expect(mockLockRow).not.toHaveBeenCalled();
+    expect(mockSyncMainEvent).not.toHaveBeenCalled();
+    expect(upsertCampYear).not.toHaveBeenCalled();
+  });
+
+  it("scopes a delegated admin (role member + adminRoles) as an organizer for the resolver", async () => {
+    setupOrgContext({ role: "member", adminRoles: ["operations"] });
+
+    await setBikeInterest("event-a", "profile-1", true, "pedal");
+
+    expect(mockResolveRenderedEventScope).toHaveBeenCalledWith(
+      { orgId: "org-1", profileId: "admin-user-123", role: "admin" },
+      "event-a",
+      "manage",
+    );
   });
 
   it("normalizes bikeTypePreference to null when declining, even if the caller passes one", async () => {
-    vi.mocked(getActiveCampYear).mockResolvedValueOnce(2026);
+    await setBikeInterest("event-a", "profile-1", false, "ebike");
 
-    const result = await setBikeInterest("profile-1", false, "ebike");
-
-    expect(result.success).toBe(true);
-    expect(upsertCampYear).toHaveBeenCalledWith(
-      "profile-1",
-      2026,
-      "org-1",
-      { wantsBikeRental: false, bikeTypePreference: null },
-      mockTx,
-    );
-    expect(mockSyncMainEvent).toHaveBeenCalledWith(
-      mockTx,
-      "org-1",
-      "profile-1",
-      2026,
-      { wantsBikeRental: false, bikeTypePreference: null },
-      undefined,
-    );
+    const patch = mockWriteParticipation.mock.calls[0]?.[2];
+    expect(patch).toEqual({ wantsBikeRental: false, bikeTypePreference: null });
   });
 
-  it("reads the pre-edit row, upserts, then mirrors to the main event inside one transaction", async () => {
-    vi.mocked(getActiveCampYear).mockResolvedValueOnce(2026);
-    const order: string[] = [];
-    mockLockRow.mockImplementationOnce(async () => {
-      order.push("read");
-      return preEditRow;
-    });
-    vi.mocked(upsertCampYear).mockImplementationOnce(async () => {
-      order.push("upsert");
-    });
-    mockSyncMainEvent.mockImplementationOnce(async () => {
-      order.push("sync");
-    });
+  it("passes only bike fields to the participation writer, never attendance or dates", async () => {
+    await setBikeInterest("event-a", "profile-1", true, "ebike");
 
-    const result = await setBikeInterest("profile-1", true, "pedal");
-
-    expect(result.success).toBe(true);
-    expect(vi.mocked(dbAdmin.transaction)).toHaveBeenCalledOnce();
-    expect(order).toEqual(["read", "upsert", "sync"]);
-    // The pre-edit row is read FOR UPDATE inside the same transaction (lockAnnualYearRow).
-    expect(mockLockRow).toHaveBeenCalledWith(mockTx, "org-1", "profile-1", 2026);
-    // mockTx is distinct from the global client: anything else here means the write escaped the transaction.
-    expect(mockSyncMainEvent).toHaveBeenCalledWith(
-      mockTx,
-      "org-1",
-      "profile-1",
-      2026,
-      { wantsBikeRental: true, bikeTypePreference: "pedal" },
-      preEditRow,
-    );
-  });
-
-  it("passes only bike fields to the main-event sync, never attendance or dates", async () => {
-    vi.mocked(getActiveCampYear).mockResolvedValueOnce(2026);
-    mockLockRow.mockResolvedValueOnce(preEditRow);
-
-    await setBikeInterest("profile-1", true, "ebike");
-
-    const patch = mockSyncMainEvent.mock.calls[0]?.[4] as Record<string, unknown>;
+    const patch = mockWriteParticipation.mock.calls[0]?.[2] as Record<string, unknown>;
     expect(Object.keys(patch).sort()).toEqual(["bikeTypePreference", "wantsBikeRental"]);
   });
 
-  it("does not mirror to the event when the annual upsert fails", async () => {
-    vi.mocked(getActiveCampYear).mockResolvedValueOnce(2026);
-    vi.mocked(upsertCampYear).mockRejectedValueOnce(new Error("DB error"));
+  it("refuses a member with no participation in the event, without invalidating", async () => {
+    mockWriteParticipation.mockResolvedValue({
+      annualYear: null,
+      event: { status: "skipped", reason: "no_participation", eventId: "event-a" },
+    });
 
-    const result = await setBikeInterest("profile-1", true, "ebike");
+    const result = await setBikeInterest("event-a", "profile-1", true, "ebike");
 
     expect(result.success).toBe(false);
-    expect(mockSyncMainEvent).not.toHaveBeenCalled();
     expect(invalidate.adminMemberDetail).not.toHaveBeenCalled();
   });
 
-  it("overwrites an older main-event bike answer with the admin's newer answer", async () => {
-    // Real sync against a fake tx: the main event exists, the member already participates, and
-    // the event's details row holds an older "no bike" answer.
-    const actual = await vi.importActual<typeof import("@playa-os/portal-data/members/main-event-sync")>(
-      "@playa-os/portal-data/members/main-event-sync",
-    );
-    mockSyncMainEvent.mockImplementationOnce(actual.syncMainEventParticipation);
-    mockLockRow.mockResolvedValueOnce(preEditRow);
-    const selectResults: unknown[][] = [
-      [{ eventId: "event-2026" }],
-      [{ id: "part-1", attendanceResponse: "attending", arrivalDate: null, departureDate: null, updatedAt: OLD }],
-      [{ wantsBikeRental: false, updatedAt: OLD }],
-    ];
-    const inserts: { values: Record<string, unknown>; set: Record<string, unknown> }[] = [];
-    const chain = {
-      from: () => chain,
-      where: () => chain,
-      for: () => chain,
-      limit: async () => selectResults.shift() ?? [],
-    };
-    const fakeTx = {
-      // lockMemberYear's pg_advisory_xact_lock.
-      execute: async () => [],
-      // releaseEventShiftSeats re-reads the participation: still active, so it releases nothing.
-      query: {
-        eventParticipations: { findFirst: async () => ({ status: "confirmed", attendanceResponse: "attending" }) },
-      },
-      select: () => chain,
-      // The shared mirror carries the pre-edit annual values onto the participation row.
-      update: () => ({ set: () => ({ where: async () => undefined }) }),
-      insert: () => ({
-        values: (values: Record<string, unknown>) => ({
-          onConflictDoUpdate: async ({ set }: { set: Record<string, unknown> }) => {
-            inserts.push({ values, set });
-          },
-        }),
-      }),
-    };
-    vi.mocked(dbAdmin.transaction).mockImplementationOnce((async (fn: (tx: unknown) => Promise<unknown>) =>
-      fn(fakeTx)) as never);
-    vi.mocked(getActiveCampYear).mockResolvedValueOnce(2026);
+  it("refuses an archived event with EVENT_READ_ONLY and writes nothing", async () => {
+    const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors/errors");
+    mockResolveRenderedEventScope.mockRejectedValue(new EventReadOnlyError());
 
-    const result = await setBikeInterest("profile-1", true, "ebike");
+    const result = await setBikeInterest("event-a", "profile-1", true, "ebike");
+
+    expect(result).toEqual({ success: false, error: EventReadOnlyError.MESSAGE });
+    expect(mockResolveRenderedEventScope.mock.calls[0]).toHaveLength(3);
+    expect(mockWriteParticipation).not.toHaveBeenCalled();
+    expect(invalidate.adminMemberDetail).not.toHaveBeenCalled();
+  });
+
+  it("refuses a missing or stale token without writing", async () => {
+    mockResolveRenderedEventScope.mockRejectedValue(new Error("Missing event scope"));
+
+    const result = await setBikeInterest(undefined, "profile-1", true, "ebike");
+
+    expect(result).toEqual({ success: false, error: "Missing event scope" });
+    expect(mockWriteParticipation).not.toHaveBeenCalled();
+  });
+
+  it("writes the rendered annual year through the year-scope writer, never the clock year", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2031-01-15T12:00:00Z"));
+    mockResolveRenderedEventScope.mockResolvedValue({ kind: "annual", year: 2026 });
+    mockWriteParticipation.mockResolvedValue({
+      annualYear: 2026,
+      event: { status: "written", eventId: "event-2026", participationId: "part-1", created: false },
+    });
+
+    const result = await setBikeInterest("annual:2026", "profile-1", true, "pedal");
 
     expect(result).toEqual({ success: true, data: undefined });
-    expect(inserts).toHaveLength(1);
-    expect(inserts[0]?.values).toMatchObject({
-      orgId: "org-1",
-      eventId: "event-2026",
-      participationId: "part-1",
-      wantsBikeRental: true,
-      bikeTypePreference: "ebike",
-    });
-    expect(inserts[0]?.set).toEqual({ wantsBikeRental: true, bikeTypePreference: "ebike" });
+    expect(mockResolveRenderedEventScope).toHaveBeenCalledWith(ACTOR, "annual:2026", "manage");
+    // One transaction; writeParticipation's { year } scope takes the profile, member-year and
+    // annual-row locks, upserts member_camp_years and mirrors onto the year's main event without
+    // creating a participation, as writeBikeInterest did (participation/write.test.ts).
+    expect(vi.mocked(dbAdmin.transaction)).toHaveBeenCalledOnce();
+    expect(mockWriteParticipation).toHaveBeenCalledWith(
+      mockTx,
+      { orgId: "org-1", profileId: "profile-1", scope: { year: 2026 } },
+      { wantsBikeRental: true, bikeTypePreference: "pedal" },
+      { create: false },
+    );
+    expect(getActiveCampYear).not.toHaveBeenCalled();
+    expect(invalidate.adminMemberDetail).toHaveBeenCalledWith("profile-1");
+  });
+
+  it("does not invalidate when the annual write fails", async () => {
+    mockResolveRenderedEventScope.mockResolvedValue({ kind: "annual", year: 2026 });
+    mockWriteParticipation.mockRejectedValue(new Error("DB error"));
+
+    const result = await setBikeInterest("annual:2026", "profile-1", true, "ebike");
+
+    expect(result).toEqual({ success: false, error: "DB error" });
+    expect(invalidate.adminMemberDetail).not.toHaveBeenCalled();
   });
 });
 
