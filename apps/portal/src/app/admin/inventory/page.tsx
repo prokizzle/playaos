@@ -13,7 +13,7 @@ import { z } from "zod";
 
 import { requireEventFeature } from "@/lib/event-features";
 
-import { convertToInventoryItem } from "../shopping/actions";
+import { convertPurchasedItemToInventory } from "../shopping/actions";
 import { CATEGORIES, type Category, categoryLabels, requireCategory } from "./inventory.types";
 import { InventoryItemForm } from "./inventory-item-form";
 import { InventoryTableRow } from "./inventory-table-row";
@@ -229,7 +229,7 @@ export default async function AdminInventoryPage(props: {
       </div>
 
       {!isShoppingView && recentlyPurchased.length > 0 && (
-        <RecentlyPurchased items={recentlyPurchased} convertAction={convertToInventoryItem} />
+        <RecentlyPurchased items={recentlyPurchased} convertAction={convertPurchasedItemToInventory} />
       )}
 
       {/* Add Item Form - at top so no scrolling to add */}

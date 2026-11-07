@@ -1,23 +1,24 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
+import { getEventKitchenAllergyAlerts } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import {
-  dailyHeadcount,
-  kitchenAllergyAlerts,
-  kitchenDailyNotes,
-  menuIngredients,
-  menuItems,
-} from "@playa-os/db/schema";
+import { kitchenAllergyAlerts, kitchenDailyNotes, menuIngredients, menuItems } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { Button, Card, PageHeader, StatCard } from "@playaos/ui-kit";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { AlertTriangle, Calendar, ChefHat, Sparkles, Utensils } from "lucide-react";
 import type { Metadata } from "next";
 
-import { requireEventFeature } from "@/lib/event-features";
+import { AdminScopeUnavailable } from "@/components/admin-scope-unavailable";
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
+import { requireEventFeatureInScope } from "@/lib/event-features";
+import { eventScopeToken, getRequestEventScope, type RenderableEventScope } from "@/lib/request-event-scope";
 
 import { DailyAlerts } from "./daily-alerts";
 import { IngredientSummary } from "./ingredient-summary";
+import { kitchenRowScope, kitchenScopeLabel, kitchenScopeQuery, loadKitchenHeadcounts } from "./kitchen-read-scope";
 import { MenuBuilder } from "./menu-builder";
 
 export const metadata: Metadata = {
@@ -25,18 +26,78 @@ export const metadata: Metadata = {
   description: "Manage menus, ingredients, and dietary alerts",
 };
 
+interface KitchenAllergyAlertRow {
+  date: string | null;
+  dietaryRestrictions: string[] | null;
+  epipenCount: number | null;
+  totalWithRestrictions: number | null;
+}
+
+/**
+ * Dietary alerts for the rendered scope. The event path counts only that event's participants, so a
+ * second event in the same year never adds its people to this list.
+ */
+async function loadAllergyAlerts(orgId: string, scope: RenderableEventScope): Promise<KitchenAllergyAlertRow[]> {
+  if (scope.kind === "event") return getEventKitchenAllergyAlerts(orgId, scope.event.id);
+  // TODO(playa-0i3qp.11.16): the annual kitchen_allergy_alerts view picks member years with CURRENT_DATE; replace with a year-parameterised query
+  const rows = await dbAdmin.select().from(kitchenAllergyAlerts).where(eq(kitchenAllergyAlerts.orgId, orgId));
+  return rows
+    .filter((row) => row.year !== null && Number(row.year) === scope.year)
+    .map((row) => ({
+      date: row.date,
+      // The legacy view returns a text[] that drizzle-kit pulled as text.
+      dietaryRestrictions: row.dietaryRestrictions as string[] | null,
+      epipenCount: row.epipenCount,
+      totalWithRestrictions: row.totalWithRestrictions,
+    }));
+}
+
+function KitchenHeader({ briefingHref }: { briefingHref?: string }) {
+  return (
+    <PageHeader
+      title={
+        <span className="flex items-center gap-2">
+          <ChefHat className="h-6 w-6" />
+          Kitchen Operations
+        </span>
+      }
+      subtitle="Plan menus, track ingredients, and monitor dietary needs"
+      actions={
+        briefingHref ? (
+          <Button asChild size="sm" className="gap-2">
+            <Link href={briefingHref}>
+              <Sparkles className="h-4 w-4" />
+              AI Briefing
+            </Link>
+          </Button>
+        ) : undefined
+      }
+    />
+  );
+}
+
 export default async function KitchenPage() {
-  const { orgId } = await requireAdminContext();
-  await requireEventFeature("KitchenManagement", "admin");
+  const { orgId, profileId, role } = await requireAdminContext();
+  const hasOperations = await hasAdminRole("operations");
+  if (!hasOperations) redirect("/admin");
 
-  // Get current year
-  const currentYear = new Date().getFullYear();
+  // ADR-132: the selected event, the year's single event, or the annual path; never the clock.
+  // gate: requireAdminContext() + hasAdminRole("operations") above admitted the caller, operations delegates included.
+  const scope = await getRequestEventScope(delegatedScopeActor({ orgId, profileId, role }, true), "manage");
+  await requireEventFeatureInScope("KitchenManagement", orgId, scope.kind === "event" ? scope.event.id : null);
+  if (scope.kind !== "event" && scope.kind !== "annual") {
+    return (
+      <div className="space-y-8">
+        <KitchenHeader />
+        <AdminScopeUnavailable scope={scope} action="/admin/kitchen" feature="kitchen operations" />
+      </div>
+    );
+  }
 
-  // Fetch menu items for current year with ingredients
   const menuItemRows = await dbAdmin
     .select()
     .from(menuItems)
-    .where(and(eq(menuItems.year, currentYear), eq(menuItems.orgId, orgId), eq(menuItems.isActive, true)))
+    .where(and(eq(menuItems.orgId, orgId), eq(menuItems.isActive, true), kitchenRowScope(menuItems, scope)))
     .orderBy(asc(menuItems.date), asc(menuItems.mealType));
 
   // Fetch ingredients for all menu items
@@ -79,41 +140,21 @@ export default async function KitchenPage() {
     })),
   }));
 
-  // Fetch daily notes
-  const dailyNoteRows = await dbAdmin
-    .select()
-    .from(kitchenDailyNotes)
-    .where(and(eq(kitchenDailyNotes.year, currentYear), eq(kitchenDailyNotes.orgId, orgId)))
-    .orderBy(asc(kitchenDailyNotes.date));
+  const [dailyNoteRows, allergyAlertRows, headcountRows] = await Promise.all([
+    dbAdmin
+      .select()
+      .from(kitchenDailyNotes)
+      .where(and(eq(kitchenDailyNotes.orgId, orgId), kitchenRowScope(kitchenDailyNotes, scope)))
+      .orderBy(asc(kitchenDailyNotes.date)),
+    loadAllergyAlerts(orgId, scope),
+    loadKitchenHeadcounts(orgId, scope),
+  ]);
 
-  // Fetch allergy alerts view (filtered to this org)
-  const allergyAlertRows = await dbAdmin
-    .select()
-    .from(kitchenAllergyAlerts)
-    .where(eq(kitchenAllergyAlerts.orgId, orgId));
-
-  // Fetch daily headcount from existing view for context (filtered to this org)
-  const headcountRows = await dbAdmin.select().from(dailyHeadcount).where(eq(dailyHeadcount.orgId, orgId));
+  const scopeToken = eventScopeToken(scope);
 
   return (
     <div className="space-y-8">
-      <PageHeader
-        title={
-          <span className="flex items-center gap-2">
-            <ChefHat className="h-6 w-6" />
-            Kitchen Operations
-          </span>
-        }
-        subtitle="Plan menus, track ingredients, and monitor dietary needs"
-        actions={
-          <Button asChild size="sm" className="gap-2">
-            <Link href="/admin/kitchen/briefing">
-              <Sparkles className="h-4 w-4" />
-              AI Briefing
-            </Link>
-          </Button>
-        }
-      />
+      <KitchenHeader briefingHref={`/admin/kitchen/briefing${kitchenScopeQuery(scope)}`} />
 
       {/* Stats Cards */}
       <div className="grid gap-4 md:grid-cols-3">
@@ -121,7 +162,7 @@ export default async function KitchenPage() {
           icon={Calendar}
           label="Menu Items"
           value={String(menuItemRows.length)}
-          sub="Meals planned this year"
+          sub={`Meals planned for ${kitchenScopeLabel(scope)}`}
         />
         <StatCard icon={Utensils} label="Daily Notes" value={String(dailyNoteRows.length)} sub="Prep notes recorded" />
         <StatCard
@@ -138,8 +179,8 @@ export default async function KitchenPage() {
         <DailyAlerts
           alerts={allergyAlertRows.map((a) => ({
             date: a.date,
-            year: a.year ? Number(a.year) : null,
-            dietary_restrictions: a.dietaryRestrictions as string[] | null,
+            year: scope.year,
+            dietary_restrictions: a.dietaryRestrictions,
             epipen_count: a.epipenCount,
             total_with_restrictions: a.totalWithRestrictions,
           }))}
@@ -157,7 +198,7 @@ export default async function KitchenPage() {
 
       {/* Menu Builder Section */}
       <Card title="Menu Builder" noPadding>
-        <MenuBuilder menuItems={menuItemsWithIngredients} />
+        <MenuBuilder key={scopeToken} scopeToken={scopeToken} menuItems={menuItemsWithIngredients} />
       </Card>
 
       {/* Ingredient Summary Section */}
@@ -166,7 +207,9 @@ export default async function KitchenPage() {
           menuItems={menuItemsWithIngredients}
           headcounts={headcountRows.map((h) => ({
             date_value: h.dateValue,
-            total_present: h.totalPresent,
+            // Quantities use the projection, like event_kitchen_ingredient_needs, so attendees with
+            // unknown travel dates are still fed. Attendance displays keep totalPresent.
+            total_present: h.projectedPresent ?? h.totalPresent,
           }))}
         />
       </Card>

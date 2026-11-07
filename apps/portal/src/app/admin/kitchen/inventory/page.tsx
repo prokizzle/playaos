@@ -1,10 +1,13 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import { dbAdmin } from "@playa-os/db/client";
 import { inventoryItems, inventoryLocations } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { requireUUID } from "@playa-os/portal-data/contracts";
 import { invalidate } from "@playa-os/portal-infra/cache";
+import { ForbiddenError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { Button, Card, StatCard } from "@playaos/ui-kit";
 import { and, asc, eq } from "drizzle-orm";
@@ -27,9 +30,21 @@ function parseOptionalUnitCost(value: FormDataEntryValue | null): string | null 
   return Number.isFinite(n) && n >= 0 ? n.toString() : null;
 }
 
+/**
+ * gate: the kitchen surface is operations-only, like its nav entry. Server actions are POST
+ * endpoints callable on their own, so each one re-checks the role before any read or write.
+ * Kitchen inventory is org-level stock with no event, so there is no event scope to resolve.
+ */
+async function requireKitchenOperations() {
+  const { orgId } = await requireAdminContext();
+  const hasOperations = await hasAdminRole("operations");
+  if (!hasOperations) throw new ForbiddenError("Operations role required.");
+  return { orgId };
+}
+
 async function createKitchenItem(formData: FormData): Promise<{ error?: string }> {
   "use server";
-  const { orgId } = await requireAdminContext();
+  const { orgId } = await requireKitchenOperations();
 
   const name = (formData.get("name") as string | null)?.trim();
   if (!name) return { error: "Name is required" };
@@ -48,7 +63,7 @@ async function createKitchenItem(formData: FormData): Promise<{ error?: string }
       unitCost: parseOptionalUnitCost(formData.get("unitCost")),
       purchaseUrl: (formData.get("purchaseUrl") as string) || null,
       notes: (formData.get("notes") as string) || null,
-      year: new Date().getFullYear(),
+      // No explicit year: inventory is org-level stock and the column default applies.
       orgId,
     });
   } catch (error) {
@@ -63,7 +78,7 @@ async function createKitchenItem(formData: FormData): Promise<{ error?: string }
 
 async function updateKitchenItem(formData: FormData): Promise<{ error?: string }> {
   "use server";
-  const { orgId } = await requireAdminContext();
+  const { orgId } = await requireKitchenOperations();
   const itemId = formData.get("itemId") as string;
   requireUUID(itemId, "itemId");
   const name = (formData.get("name") as string)?.trim();
@@ -99,7 +114,7 @@ async function updateKitchenItem(formData: FormData): Promise<{ error?: string }
 
 async function deleteItem(formData: FormData): Promise<{ error?: string }> {
   "use server";
-  const { orgId } = await requireAdminContext();
+  const { orgId } = await requireKitchenOperations();
   const itemId = formData.get("itemId") as string;
   requireUUID(itemId, "itemId");
 
@@ -118,6 +133,8 @@ async function deleteItem(formData: FormData): Promise<{ error?: string }> {
 export default async function KitchenInventoryPage(props: { searchParams: Promise<{ location?: string }> }) {
   const searchParams = await props.searchParams;
   const { orgId } = await requireAdminContext();
+  // gate: operations-only, matching the Kitchen nav entry.
+  if (!(await hasAdminRole("operations"))) redirect("/admin");
   await requireEventFeature("KitchenManagement", "admin");
 
   const conditions = [eq(inventoryItems.category, "kitchen"), eq(inventoryItems.orgId, orgId)];

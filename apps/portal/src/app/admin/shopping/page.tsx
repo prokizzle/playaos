@@ -5,6 +5,11 @@ import { Card } from "@playaos/ui-kit";
 import { and, asc, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
+import { AdminScopeUnavailable } from "@/components/admin-scope-unavailable";
+import { listActiveEventParticipantIds } from "@/lib/active-event-participants";
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
+import { eventScopeToken, getRequestEventScope } from "@/lib/request-event-scope";
+
 import {
   addShoppingItem,
   convertToInventoryItem,
@@ -14,10 +19,24 @@ import {
 } from "./actions";
 import type { ShoppingItem, ShoppingStatus } from "./shopping.types";
 import { ShoppingList } from "./shopping-list";
+import { shoppingScopeCondition } from "./shopping-scope";
 
 export default async function AdminShoppingPage() {
-  const { orgId } = await requireAdminContext();
-  const currentYear = new Date().getFullYear();
+  const { orgId, profileId, role } = await requireAdminContext();
+
+  // ADR-132: the selected event, the year's single event, or the annual path; never the clock.
+  // gate: requireAdminContext() above admitted the caller, delegates included: that is the gate result.
+  const scope = await getRequestEventScope(delegatedScopeActor({ orgId, profileId, role }, true), "manage");
+  if (scope.kind !== "event" && scope.kind !== "annual") {
+    return (
+      <div className="space-y-6">
+        <h1 className="font-bold text-3xl">Shopping List</h1>
+        <AdminScopeUnavailable scope={scope} action="/admin/shopping" feature="the shopping list" />
+      </div>
+    );
+  }
+  const scopeLabel = scope.kind === "event" ? scope.event.name : String(scope.year);
+  const scopeToken = eventScopeToken(scope);
 
   const assigneeProfiles = alias(profiles, "shopping_assignee_profiles");
 
@@ -38,8 +57,11 @@ export default async function AdminShoppingPage() {
         inventoryItemId: shoppingItems.inventoryItemId,
       })
       .from(shoppingItems)
-      .leftJoin(assigneeProfiles, eq(shoppingItems.assigneeId, assigneeProfiles.id))
-      .where(and(eq(shoppingItems.year, currentYear), eq(shoppingItems.orgId, orgId)))
+      .leftJoin(
+        assigneeProfiles,
+        and(eq(shoppingItems.assigneeId, assigneeProfiles.id), eq(assigneeProfiles.orgId, orgId)),
+      )
+      .where(and(eq(shoppingItems.orgId, orgId), shoppingScopeCondition(scope)))
       .orderBy(asc(shoppingItems.createdAt)),
     dbAdmin
       .select({ id: profiles.id, name: profiles.name })
@@ -64,13 +86,24 @@ export default async function AdminShoppingPage() {
   const cancelled = shoppingItemRows.filter((i) => i.status === "cancelled");
   const unlinkedPurchased = purchased.filter((i) => !i.inventoryItemId);
 
-  const adminOptions = admins.map((a) => ({ ...a, name: a.name ?? "Unknown" }));
+  // An event item can only be assigned to someone taking part in that event.
+  const eventParticipants =
+    scope.kind === "event"
+      ? await listActiveEventParticipantIds(
+          orgId,
+          scope.event.id,
+          admins.map((a) => a.id),
+        )
+      : null;
+  const adminOptions = admins
+    .filter((a) => !eventParticipants || eventParticipants.has(a.id))
+    .map((a) => ({ ...a, name: a.name ?? "Unknown" }));
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="font-bold text-3xl">Shopping List</h1>
-        <p className="text-base-content/60">Procurement tracking for {currentYear}</p>
+        <p className="text-base-content/60">Procurement tracking for {scopeLabel}</p>
       </div>
 
       <div className="grid grid-cols-3 gap-4">
@@ -96,15 +129,16 @@ export default async function AdminShoppingPage() {
 
       <Card noPadding>
         <ShoppingList
+          key={scopeToken}
           items={shoppingItemRows}
           admins={adminOptions}
           inventoryItems={recentlyPurchased}
           unlinkedPurchasedCount={unlinkedPurchased.length}
-          addAction={addShoppingItem}
-          updateAction={updateShoppingItem}
-          toggleAction={toggleShoppingItem}
-          deleteAction={deleteShoppingItem}
-          convertAction={convertToInventoryItem}
+          addAction={addShoppingItem.bind(null, scopeToken)}
+          updateAction={updateShoppingItem.bind(null, scopeToken)}
+          toggleAction={toggleShoppingItem.bind(null, scopeToken)}
+          deleteAction={deleteShoppingItem.bind(null, scopeToken)}
+          convertAction={convertToInventoryItem.bind(null, scopeToken)}
         />
       </Card>
     </div>

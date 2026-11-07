@@ -29,11 +29,13 @@ interface MenuItem {
 
 interface MenuBuilderProps {
   menuItems: MenuItem[];
+  /** The scope the page rendered (ADR-132), bound into every write. */
+  scopeToken: string;
 }
 
 const mealTypes = ["breakfast", "lunch", "dinner", "snack"] as const;
 
-export function MenuBuilder({ menuItems }: MenuBuilderProps) {
+export function MenuBuilder({ menuItems, scopeToken }: MenuBuilderProps) {
   const [showAddForm, setShowAddForm] = useState(false);
   const [selectedItem, setSelectedItem] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -50,7 +52,7 @@ export function MenuBuilder({ menuItems }: MenuBuilderProps) {
 
   async function handleCreateItem(formData: FormData) {
     setLoading(true);
-    await createMenuItem(formData);
+    await createMenuItem(scopeToken, formData);
     setLoading(false);
     setShowAddForm(false);
   }
@@ -58,19 +60,19 @@ export function MenuBuilder({ menuItems }: MenuBuilderProps) {
   async function handleDeleteItem(itemId: string) {
     if (!confirm("Remove this menu item?")) return;
     setLoading(true);
-    await deleteMenuItem(itemId);
+    await deleteMenuItem(scopeToken, itemId);
     setLoading(false);
   }
 
   async function handleAddIngredient(menuItemId: string, formData: FormData) {
     setLoading(true);
-    await addIngredient(menuItemId, formData);
+    await addIngredient(scopeToken, menuItemId, formData);
     setLoading(false);
   }
 
   async function handleRemoveIngredient(ingredientId: string) {
     setLoading(true);
-    await removeIngredient(ingredientId);
+    await removeIngredient(scopeToken, ingredientId);
     setLoading(false);
   }
 
