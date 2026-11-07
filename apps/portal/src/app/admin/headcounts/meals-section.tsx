@@ -28,7 +28,12 @@ export function MealsSection({ days }: MealsSectionProps) {
     () => [...days].filter((d) => d.dateValue).sort((a, b) => (a.dateValue ?? "").localeCompare(b.dateValue ?? "")),
     [days],
   );
-  const [selectedDate, setSelectedDate] = useState<string | null>(sortedDays[0]?.dateValue ?? null);
+  const [pickedDate, setSelectedDate] = useState<string | null>(sortedDays[0]?.dateValue ?? null);
+  // A soft navigation to another event keeps this component mounted with new rows. A picked date
+  // that is not in the new rows falls back to the first day instead of showing nothing.
+  const selectedDate = sortedDays.some((d) => d.dateValue === pickedDate)
+    ? pickedDate
+    : (sortedDays[0]?.dateValue ?? null);
 
   const selectedDay = useMemo(
     () => sortedDays.find((d) => d.dateValue === selectedDate) ?? null,

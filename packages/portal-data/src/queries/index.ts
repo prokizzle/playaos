@@ -26,6 +26,7 @@ export {
 
 export * from "./active-year";
 export * from "./camp-years";
+export * from "./event-logistics";
 export * from "./member-groups";
 export * from "./member-groups-admin";
 export * from "./member-groups-edit";

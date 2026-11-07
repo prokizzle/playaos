@@ -1,13 +1,21 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { getEventDailyHeadcount } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { dailyHeadcount, memberCampYears, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { listHeadcountEventRoster } from "@playa-os/portal-data/queries/event-logistics";
 import { hasUnknownTravelDates, isPresentOnDate } from "@playa-os/portal-data/queries/travel-dates";
 import { Button, Card } from "@playaos/ui-kit";
 import { and, eq, inArray } from "drizzle-orm";
 import { ArrowLeft, CalendarX, Moon, Sun, Sunrise } from "lucide-react";
+
+import { AdminScopeUnavailable } from "@/components/admin-scope-unavailable";
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
+import { getRequestEventScope } from "@/lib/request-event-scope";
+
+import { headcountScopeQuery } from "../headcount-scope";
 
 function formatDate(dateStr: string): string {
   const date = new Date(`${dateStr}T12:00:00`);
@@ -24,20 +32,49 @@ export async function generateMetadata({ params }: { params: Promise<{ date: str
   return { title };
 }
 
-export default async function HeadcountDetailPage({ params }: { params: Promise<{ date: string }> }) {
-  const { orgId } = await requireAdminContext();
-  const { date } = await params;
+interface DateRosterRow {
+  id: string;
+  name: string;
+  dietaryRestrictions: string[] | null;
+  arrivalDate: string | null;
+  departureDate: string | null;
+  isBuildWeek: boolean | null;
+  isStrike: boolean | null;
+  datesUnknown: boolean;
+}
 
-  if (!DATE_PATTERN.test(date)) {
-    notFound();
-  }
+interface DateHeadcount {
+  roster: DateRosterRow[];
+  /** The aggregate headcount for the date, when the projection has a row for it. */
+  totalPresent: number | null;
+}
 
-  // Derive year from the route date so /headcounts/2023-08-25 queries the
-  // 2023 cohort, not whoever happens to be attending the server's current
-  // year. Matches the "derive year from data, not the server clock" rule
-  // in CLAUDE.md.
-  const routeYear = Number(date.slice(0, 4));
+/**
+ * Event path: the event's confirmed + attending participants present on (or with unknown travel
+ * dates around) the date. No role filter, unlike the annual path; dietary is COALESCE(event, profile).
+ */
+async function loadEventDate(orgId: string, eventId: string, date: string): Promise<DateHeadcount> {
+  const [roster, days] = await Promise.all([
+    listHeadcountEventRoster(orgId, eventId),
+    getEventDailyHeadcount(orgId, eventId),
+  ]);
+  const rows = roster
+    .filter((r) => isPresentOnDate(r, date) || hasUnknownTravelDates(r))
+    .map((r) => ({
+      id: r.id,
+      name: r.name ?? "Unknown",
+      dietaryRestrictions: r.dietaryRestrictions,
+      arrivalDate: r.arrivalDate,
+      departureDate: r.departureDate,
+      isBuildWeek: r.isBuildCrew,
+      isStrike: r.isStrikeCrew,
+      datesUnknown: hasUnknownTravelDates(r),
+    }));
+  return { roster: rows, totalPresent: days.find((d) => d.dateValue === date)?.totalPresent ?? null };
+}
 
+/** Annual path (no event for the year): attending member_camp_years rows for the scope's year. */
+async function loadAnnualDate(orgId: string, year: number, date: string): Promise<DateHeadcount> {
   const attendees = await dbAdmin
     .select({
       userId: memberCampYears.userId,
@@ -50,7 +87,7 @@ export default async function HeadcountDetailPage({ params }: { params: Promise<
     .where(
       and(
         eq(memberCampYears.orgId, orgId),
-        eq(memberCampYears.year, routeYear),
+        eq(memberCampYears.year, year),
         eq(memberCampYears.attendanceResponse, "attending"),
       ),
     );
@@ -59,7 +96,6 @@ export default async function HeadcountDetailPage({ params }: { params: Promise<
   const campYearUserIds = relevant.map((cy) => cy.userId);
   const campYearMap = new Map(relevant.map((cy) => [cy.userId, cy]));
 
-  // Get profiles for these members
   const memberProfiles =
     campYearUserIds.length > 0
       ? await dbAdmin
@@ -79,7 +115,7 @@ export default async function HeadcountDetailPage({ params }: { params: Promise<
           .orderBy(profiles.name)
       : [];
 
-  const rosterRows = memberProfiles.map((p) => {
+  const roster = memberProfiles.map((p) => {
     const cy = campYearMap.get(p.id);
     return {
       id: p.id,
@@ -93,15 +129,46 @@ export default async function HeadcountDetailPage({ params }: { params: Promise<
     };
   });
 
-  const presentMembers = rosterRows.filter((m) => !m.datesUnknown);
-  const unknownDateMembers = rosterRows.filter((m) => m.datesUnknown);
-
-  // Get aggregate headcount from the view for this date
   const dailyDataRows = await dbAdmin
     .select()
     .from(dailyHeadcount)
     .where(and(eq(dailyHeadcount.dateValue, date), eq(dailyHeadcount.orgId, orgId)));
-  const dailyData = dailyDataRows[0] ?? null;
+  return { roster, totalPresent: dailyDataRows[0]?.totalPresent ?? null };
+}
+
+export default async function HeadcountDetailPage({ params }: { params: Promise<{ date: string }> }) {
+  const { orgId, profileId, role } = await requireAdminContext();
+  const { date } = await params;
+
+  if (!DATE_PATTERN.test(date)) {
+    notFound();
+  }
+
+  // ADR-132: the selected event, the year's single event, or the annual path. requireAdminContext()
+  // admitted the caller, delegates included: that is the gate result.
+  const scope = await getRequestEventScope(delegatedScopeActor({ orgId, profileId, role }, true), "manage");
+  if (scope.kind !== "event" && scope.kind !== "annual") {
+    return (
+      <div className="space-y-6">
+        <h1 className="font-bold text-3xl">{formatDate(date)}</h1>
+        <AdminScopeUnavailable scope={scope} action={`/admin/headcounts/${date}`} feature="headcounts" />
+      </div>
+    );
+  }
+
+  // The annual roster is the scope's year, so a date from another year has no cohort to show.
+  if (scope.kind === "annual" && Number(date.slice(0, 4)) !== scope.year) {
+    notFound();
+  }
+
+  const { roster: rosterRows, totalPresent } =
+    scope.kind === "event"
+      ? await loadEventDate(orgId, scope.event.id, date)
+      : await loadAnnualDate(orgId, scope.year, date);
+  const scopeQuery = headcountScopeQuery(scope);
+
+  const presentMembers = rosterRows.filter((m) => !m.datesUnknown);
+  const unknownDateMembers = rosterRows.filter((m) => m.datesUnknown);
 
   // Dietary breakdown from members present
   const dietaryCounts = {
@@ -132,7 +199,7 @@ export default async function HeadcountDetailPage({ params }: { params: Promise<
   return (
     <div className="space-y-6">
       <Button asChild variant="ghost" size="sm" className="gap-2">
-        <Link href="/admin/headcounts">
+        <Link href={`/admin/headcounts${scopeQuery}`}>
           <ArrowLeft className="h-4 w-4" />
           Back to Headcounts
         </Link>
@@ -156,21 +223,21 @@ export default async function HeadcountDetailPage({ params }: { params: Promise<
               <Sunrise className="h-4 w-4" />
               <span>Breakfast</span>
             </div>
-            <p className="mt-1 font-mono font-semibold text-2xl">{dailyData?.totalPresent ?? presentMembers.length}</p>
+            <p className="mt-1 font-mono font-semibold text-2xl">{totalPresent ?? presentMembers.length}</p>
           </div>
           <div className="rounded-lg border p-4">
             <div className="flex items-center gap-2 text-base-content/60 text-sm">
               <Sun className="h-4 w-4" />
               <span>Lunch</span>
             </div>
-            <p className="mt-1 font-mono font-semibold text-2xl">{dailyData?.totalPresent ?? presentMembers.length}</p>
+            <p className="mt-1 font-mono font-semibold text-2xl">{totalPresent ?? presentMembers.length}</p>
           </div>
           <div className="rounded-lg border p-4">
             <div className="flex items-center gap-2 text-base-content/60 text-sm">
               <Moon className="h-4 w-4" />
               <span>Dinner</span>
             </div>
-            <p className="mt-1 font-mono font-semibold text-2xl">{dailyData?.totalPresent ?? presentMembers.length}</p>
+            <p className="mt-1 font-mono font-semibold text-2xl">{totalPresent ?? presentMembers.length}</p>
           </div>
         </div>
       </Card>
