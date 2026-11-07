@@ -38,6 +38,16 @@ describe("AdminNav", () => {
     expect(screen.queryByRole("link", { name: "Members" })).toBeNull();
   });
 
+  it("shows Vendors to a finance delegate and hides it from an operations-only delegate", () => {
+    const { unmount } = render(<AdminNav adminRoles={["finance"]} isFullAdmin={false} />);
+    expect(screen.getByRole("link", { name: "Vendors" }).getAttribute("href")).toBe("/admin/vendors");
+    unmount();
+
+    render(<AdminNav adminRoles={["operations"]} isFullAdmin={false} />);
+    expect(screen.queryByRole("link", { name: "Vendors" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Logistics" }).getAttribute("href")).toBe("/admin/logistics");
+  });
+
   it("shows every gated item for a full admin / superuser", () => {
     render(<AdminNav adminRoles={[]} isFullAdmin={true} />);
     expect(screen.getByRole("link", { name: "Payments" })).toBeDefined();
