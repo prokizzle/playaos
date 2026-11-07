@@ -20,7 +20,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
  *  2. ACTIVE_YEAR_READERS — files importing getActiveYear / getActiveCampYear /
  *     getPlanningYear / hasNoCampYears from portal-data `queries/active-year`,
  *     getOperationalCampYear from `@playa-os/db`, or a wrapper that reads the active year
- *     for its caller: the portal member dashboard's resolveActiveYear, and services/api's
+ *     for its caller: services/api's
  *     requireConfiguredCampYear / resolveYearedEventScope / resolveEmbedYearedEventScope (whose no-scope default is the
  *     configured active camp year). A new wrapper over a legacy helper is itself a reader:
  *     add it to ACTIVE_YEAR_MODULES so its importers are counted too.
@@ -107,13 +107,6 @@ const DB_OPERATIONAL_YEAR_MODULE: LegacyModule = {
   names: ["getOperationalCampYear"],
 };
 
-/** Portal member dashboard wrapper: getActiveYear with a server-clock fallback. */
-const DASHBOARD_ACTIVE_YEAR_MODULE: LegacyModule = {
-  files: ["apps/portal/src/app/member/dashboard/queries/active-year"],
-  specifiers: [],
-  names: ["resolveActiveYear"],
-};
-
 /** services/api wrappers whose no-scope default is the configured active camp year. */
 const API_EVENT_SCOPE_MODULE: LegacyModule = {
   files: ["services/api/src/lib/event-scope"],
@@ -125,7 +118,6 @@ const CAMP_YEARS_MODULES: readonly LegacyModule[] = [CAMP_YEARS_MODULE, DB_CAMP_
 const ACTIVE_YEAR_MODULES: readonly LegacyModule[] = [
   ACTIVE_YEAR_MODULE,
   DB_OPERATIONAL_YEAR_MODULE,
-  DASHBOARD_ACTIVE_YEAR_MODULE,
   API_EVENT_SCOPE_MODULE,
 ];
 
@@ -366,15 +358,8 @@ const ACTIVE_YEAR_READERS: readonly string[] = [
   "apps/portal/src/app/api/member/packing/route.ts",
   "apps/portal/src/app/api/member/profile/route.ts",
   "apps/portal/src/app/api/member/shifts/route.ts",
-  "apps/portal/src/app/member/dashboard/queries/active-year.ts",
-  "apps/portal/src/app/member/dashboard/sections/meetings-section.tsx",
-  "apps/portal/src/app/member/dashboard/sections/needs-attention-section.tsx",
-  "apps/portal/src/app/member/dashboard/sections/profile-section.tsx",
-  "apps/portal/src/app/member/dashboard/sections/readiness-section.tsx",
-  "apps/portal/src/app/member/dashboard/sections/status-cards-section.tsx",
   "apps/portal/src/app/member/directory/[id]/page.tsx",
   "apps/portal/src/app/member/directory/page.tsx",
-  "apps/portal/src/app/member/documents/load-member-documents.ts",
   "apps/portal/src/app/member/pay-dues/page.tsx",
   "apps/portal/src/app/member/profile/actions.ts",
   "apps/portal/src/app/member/profile/page.tsx",
@@ -591,12 +576,7 @@ describe("legacy camp-year authority detection", () => {
     expect(legacyImports(source(unrelated), at, ACTIVE_YEAR_MODULES)).toEqual([]);
   });
 
-  it("flags importers of active-year wrappers, by relative path or the @/ alias", () => {
-    const section = "apps/portal/src/app/member/dashboard/sections/x.tsx";
-    const relativeImport = 'import { resolveActiveYear } from "../queries/active-year";';
-    expect(legacyImports(source(relativeImport), section, ACTIVE_YEAR_MODULES)).toEqual(["resolveActiveYear"]);
-    const alias = 'import { resolveActiveYear } from "@/app/member/dashboard/queries/active-year";';
-    expect(legacyImports(source(alias), at, ACTIVE_YEAR_MODULES)).toEqual(["resolveActiveYear"]);
+  it("flags importers of the services/api event-scope wrappers by relative path", () => {
     const route = "services/api/src/routes/v1/x.ts";
     const scope = 'import { resolveRequestEventScope, resolveYearedEventScope } from "../../lib/event-scope";';
     expect(legacyImports(source(scope), route, ACTIVE_YEAR_MODULES)).toEqual(["resolveYearedEventScope"]);

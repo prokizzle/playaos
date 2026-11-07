@@ -17,28 +17,38 @@ vi.mock("@playa-os/db/client", () => ({
     select: () => ({ from: () => ({ where: pastWhere }) }),
   },
 }));
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveCampYear: async () => 2026 }));
+
+import { eventScopeFixture } from "@/__tests__/event-scope-fixture";
+import type { RenderableEventScope } from "@/lib/request-event-scope";
 
 import { fetchRequiredAndSignedDocs } from "../dashboard/queries/documents";
 import { getMemberDocumentsData } from "./load-member-documents";
 
+const ANNUAL: RenderableEventScope = { kind: "annual", year: 2026 };
+
 beforeEach(() => {
-  vi.clearAllMocks();
+  for (const mock of [docs, signatures, profile, pastWhere]) mock.mockReset();
   docs.mockResolvedValue([]);
   signatures.mockResolvedValue([]);
   profile.mockResolvedValue({ name: "Member" });
   pastWhere.mockReturnValue({ orderBy: async () => [] });
 });
 
-it("dashboard reminders select only published active documents in the camp year", async () => {
-  await fetchRequiredAndSignedDocs("self", "org-1", 2026);
+it.each<[string, RenderableEventScope]>([
+  ["annual", ANNUAL],
+  ["event", eventScopeFixture({ id: "event-a" }, 2026)],
+])("dashboard reminders on the %s path select only published active documents in the scope", async (_kind, scope) => {
+  await fetchRequiredAndSignedDocs("self", "org-1", scope);
   const { sql, params } = new PgDialect().sqlToQuery(docs.mock.calls[0][0].where);
   expect(sql).toContain('"documents"."published_at" is not null');
   expect(params).toEqual(expect.arrayContaining(["org-1", 2026, true]));
 });
 
-it("current and past member document lists both exclude unpublished documents", async () => {
-  await getMemberDocumentsData("org-1", "self");
+it.each<[string, RenderableEventScope]>([
+  ["annual", ANNUAL],
+  ["event", eventScopeFixture({ id: "event-a" }, 2026)],
+])("current and past member document lists on the %s path both exclude unpublished documents", async (_kind, scope) => {
+  await getMemberDocumentsData("org-1", "self", scope);
   for (const where of [docs.mock.calls[0][0].where, pastWhere.mock.calls[0][0]]) {
     const { sql, params } = new PgDialect().sqlToQuery(where);
     expect(sql).toContain('"documents"."published_at" is not null');
