@@ -19,6 +19,8 @@ interface Props {
   targetProfileId: string;
   memberLabel: string;
   openShifts: OpenShiftOption[];
+  /** The rendered scope (ADR-132); the action re-authorizes it and signs up within it. */
+  scopeToken: string;
   action: (formData: FormData) => Promise<SignUpGroupMemberResult>;
 }
 
@@ -29,7 +31,7 @@ interface Props {
  * guard — the server re-checks capacity, the member's attendance window, their active
  * status, and duplicates against the TARGET before writing anything.
  */
-export function SignUpMemberForShiftForm({ targetProfileId, memberLabel, openShifts, action }: Props) {
+export function SignUpMemberForShiftForm({ targetProfileId, memberLabel, openShifts, scopeToken, action }: Props) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
@@ -68,6 +70,7 @@ export function SignUpMemberForShiftForm({ targetProfileId, memberLabel, openShi
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-wrap items-end gap-3">
+      <input type="hidden" name="scope_token" value={scopeToken} />
       <Field htmlFor={`shift-${targetProfileId}`} label="Sign up for a shift">
         <Select id={`shift-${targetProfileId}`} name="shift_id" required disabled={isPending}>
           <option value="">Select a shift…</option>

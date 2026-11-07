@@ -1,13 +1,12 @@
 import type { Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import { type memberCampYears, profileEditLogs, profiles } from "@playa-os/db/schema";
+import { eventParticipations, type memberCampYears, profileEditLogs, profiles } from "@playa-os/db/schema";
+import { MEMBER_VISIBLE_PARTICIPATION_STATUSES } from "@playa-os/db/schema/event-participation";
 import { ValidationError } from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 
-import { lockAnnualYearRow, type MainEventYearPatch, syncMainEventParticipation } from "../members/main-event-sync";
-import { getActiveYear } from "./active-year";
-import { upsertCampYear } from "./camp-years";
+import { type ParticipationPatch, type ParticipationScope, writeParticipation } from "../participation/write";
 import { assertLeadsGroupContaining } from "./member-groups";
 
 /**
@@ -78,8 +77,11 @@ export interface UpdateGroupMemberProfileInput {
   targetProfileId: string;
   orgId: string;
   fields: LeaderEditableFields;
-  /** Defaults to the org's active camp year; only used for the camp-year fields. */
-  year?: number;
+  /**
+   * The resolved scope the arrival/departure fields belong to (ADR-132): an event, or a legacy
+   * year. The caller resolves it; this never picks a year itself.
+   */
+  scope: ParticipationScope;
 }
 
 const PROFILE_FIELD_SET = new Set<string>(LEADER_EDITABLE_PROFILE_FIELDS);
@@ -123,22 +125,10 @@ export async function updateGroupMemberProfile(
   const updatedProfileFields = Object.keys(profileUpdate) as LeaderEditableProfileField[];
   const updatedCampYearFields = Object.keys(campYearUpdate) as LeaderEditableCampYearField[];
 
-  // 3. Resolve the camp year BEFORE any write. Doing it lazily between the two writes meant a
-  // request carrying both profile AND camp-year fields could persist the profile half and THEN
-  // throw on a missing active year — a partial cross-table write, on a path the caller is told
-  // was rejected. Validate everything that can fail up front so the writes below are the only
-  // fallible step.
-  let campYear: number | undefined;
-  if (updatedCampYearFields.length > 0) {
-    // Year from camp data, not the server clock (the camp's operating year can differ).
-    campYear = input.year ?? (await getActiveYear(orgId))?.year;
-    if (!campYear) throw new ValidationError("No active camp year — arrival/departure can't be set yet.");
-  }
-
-  // 4. Writes are org-scoped in the WHERE, so a target id from another org can't be reached even
-  // if the relationship gate were ever loosened. Keep the profile row and camp-year row atomic:
+  // 3. Writes are org-scoped in the WHERE, so a target id from another org can't be reached even
+  // if the relationship gate were ever loosened. Keep the profile row and the participation atomic:
   // callers should never see "save failed" after only half of the cross-table edit committed.
-  if (updatedProfileFields.length > 0 || campYear !== undefined) {
+  if (updatedProfileFields.length > 0 || updatedCampYearFields.length > 0) {
     await dbAdmin.transaction(async (tx) => {
       if (updatedProfileFields.length > 0) {
         await tx
@@ -146,13 +136,8 @@ export async function updateGroupMemberProfile(
           .set({ ...profileUpdate, updatedAt: new Date().toISOString() })
           .where(and(eq(profiles.id, targetProfileId), eq(profiles.orgId, orgId)));
       }
-
-      if (campYear !== undefined) {
-        // UPSERT, not UPDATE: a member ingested in Slice 2 has a profile + membership but NO
-        // camp-year row yet, so a bare UPDATE matches zero rows and silently discards the leader's
-        // edit while the UI reports success. upsertCampYear owns the (user_id, year, org_id)
-        // conflict target, so the row is created on first edit and merged thereafter.
-        await writeCampYear(tx, orgId, targetProfileId, campYear, campYearUpdate);
+      if (updatedCampYearFields.length > 0) {
+        await writeTravelDates(tx, { orgId, profileId: targetProfileId, scope: input.scope }, campYearUpdate);
       }
     });
   }
@@ -178,31 +163,66 @@ export async function updateGroupMemberProfile(
   return { groupId, updatedProfileFields, updatedCampYearFields };
 }
 
-/** The leader-editable camp-year fields that also live on the year's main event (all of them today). */
-function toMainEventPatch(update: Partial<typeof memberCampYears.$inferInsert>): MainEventYearPatch {
-  const patch: MainEventYearPatch = {};
+/**
+ * Writes arrival/departure through the shared participation writer (ADR-128, ADR-132). On the
+ * `{ year }` path it upserts the annual row (a freshly ingested member has none yet) and mirrors
+ * the year's main event; on the `{ eventId }` path it writes that event's participation. It takes
+ * the annual-year and participation locks itself, so this caller adds none.
+ *
+ * Seat release stays inline (no `deferSeatRelease`): the defer exists for callers that make a
+ * foreign-key-checked write AFTER the participation write, because that write's KEY SHARE locks on
+ * organizations/profiles must come before the shift locks the release takes. Here the profile
+ * update is the transaction's only other write and it runs BEFORE this one; the audit insert runs
+ * after commit, outside the transaction. So the release is already the last lock taken.
+ *
+ * The edit never creates a participation (`create: false`). On the event path a member with no
+ * participation, or one whose status members can't see, is an error, thrown inside the
+ * transaction so the profile half rolls back too.
+ */
+async function writeTravelDates(
+  tx: Tx,
+  target: { orgId: string; profileId: string; scope: ParticipationScope },
+  update: Partial<typeof memberCampYears.$inferInsert>,
+): Promise<void> {
+  const patch: ParticipationPatch = {};
   if (update.arrivalDate !== undefined) patch.arrivalDate = update.arrivalDate;
   if (update.departureDate !== undefined) patch.departureDate = update.departureDate;
-  return patch;
+
+  const result = await writeParticipation(tx, target, patch, { create: false });
+  if (!("eventId" in target.scope)) return;
+  const registered =
+    result.event.status === "written" && (await isVisibleParticipation(tx, target.orgId, result.event.participationId));
+  if (!registered) {
+    throw new ValidationError(
+      `${await memberName(tx, target.orgId, target.profileId)} isn't registered for this event`,
+    );
+  }
 }
 
 /**
- * Upserts the annual row and mirrors the edit onto the year's main event in the same transaction
- * (playa-0i3qp.25): event reads no longer fall back to `member_camp_years`, so an annual-only write
- * would leave the event showing the member's older dates. The sync never creates a participation.
+ * A withdrawn or otherwise hidden participation is not a registration the leader may edit: the
+ * dashboard lists that member as not registered, so a crafted form must not change their dates.
+ * Read AFTER the write on purpose: `writeParticipation` already holds this row's lock, and reading
+ * it FOR UPDATE beforehand would take the participation lock ahead of the member-year lock and
+ * break the shared lock order (profiles, `lockMemberYear`, then rows). Throwing here rolls back the
+ * participation write, any seat release and the profile half together.
  */
-async function writeCampYear(
-  tx: Tx,
-  orgId: string,
-  profileId: string,
-  year: number,
-  update: Partial<typeof memberCampYears.$inferInsert>,
-): Promise<void> {
-  const before = await lockAnnualYearRow(tx, orgId, profileId, year);
-  await upsertCampYear(profileId, year, orgId, update, tx);
-  const eventPatch = toMainEventPatch(update);
-  if (Object.keys(eventPatch).length > 0)
-    await syncMainEventParticipation(tx, orgId, profileId, year, eventPatch, before, update);
+async function isVisibleParticipation(tx: Tx, orgId: string, participationId: string): Promise<boolean> {
+  const [row] = await tx
+    .select({ status: eventParticipations.status })
+    .from(eventParticipations)
+    .where(and(eq(eventParticipations.orgId, orgId), eq(eventParticipations.id, participationId)))
+    .limit(1);
+  return row !== undefined && (MEMBER_VISIBLE_PARTICIPATION_STATUSES as readonly string[]).includes(row.status);
+}
+
+async function memberName(tx: Tx, orgId: string, profileId: string): Promise<string> {
+  const [row] = await tx
+    .select({ name: profiles.name, firstName: profiles.firstName, lastName: profiles.lastName })
+    .from(profiles)
+    .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)))
+    .limit(1);
+  return row?.name?.trim() || `${row?.firstName ?? ""} ${row?.lastName ?? ""}`.trim() || "This member";
 }
 
 export type { LeaderEditableCampYearField, LeaderEditableProfileField };

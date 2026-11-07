@@ -24,6 +24,13 @@ export interface EditableGroupMember {
 
 interface EditGroupMemberFormProps {
   member: EditableGroupMember;
+  /** The rendered scope (ADR-132); the action re-authorizes it before writing. */
+  scopeToken: string;
+  /**
+   * Whether the member takes part in the rendered scope. A member not registered for the event
+   * has no travel dates there, so the date fields are not rendered and never submitted.
+   */
+  showDates: boolean;
   action: (formData: FormData) => Promise<UpdateGroupMemberResult>;
 }
 
@@ -32,7 +39,7 @@ interface EditGroupMemberFormProps {
  * identity/auth fields (role, status, email, …) are absent by construction here and rejected
  * server-side by the domain allowlist regardless of what a crafted request sends.
  */
-export function EditGroupMemberForm({ member, action }: EditGroupMemberFormProps) {
+export function EditGroupMemberForm({ member, scopeToken, showDates, action }: EditGroupMemberFormProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -64,6 +71,7 @@ export function EditGroupMemberForm({ member, action }: EditGroupMemberFormProps
   return (
     <form onSubmit={handleSubmit} className="space-y-3">
       <input type="hidden" name="target_profile_id" value={member.profileId} />
+      <input type="hidden" name="scope_token" value={scopeToken} />
 
       {error && (
         <div role="alert" className="alert alert-error text-sm">
@@ -103,32 +111,36 @@ export function EditGroupMemberForm({ member, action }: EditGroupMemberFormProps
             className="input input-bordered w-full"
           />
         </fieldset>
-        <fieldset className="fieldset">
-          <label className="fieldset-legend" htmlFor={id("arrivalDate")}>
-            Arrival date
-          </label>
-          <input
-            id={id("arrivalDate")}
-            name="arrivalDate"
-            type="date"
-            defaultValue={member.arrivalDate ?? ""}
-            disabled={isPending}
-            className="input input-bordered w-full"
-          />
-        </fieldset>
-        <fieldset className="fieldset">
-          <label className="fieldset-legend" htmlFor={id("departureDate")}>
-            Departure date
-          </label>
-          <input
-            id={id("departureDate")}
-            name="departureDate"
-            type="date"
-            defaultValue={member.departureDate ?? ""}
-            disabled={isPending}
-            className="input input-bordered w-full"
-          />
-        </fieldset>
+        {showDates ? (
+          <>
+            <fieldset className="fieldset">
+              <label className="fieldset-legend" htmlFor={id("arrivalDate")}>
+                Arrival date
+              </label>
+              <input
+                id={id("arrivalDate")}
+                name="arrivalDate"
+                type="date"
+                defaultValue={member.arrivalDate ?? ""}
+                disabled={isPending}
+                className="input input-bordered w-full"
+              />
+            </fieldset>
+            <fieldset className="fieldset">
+              <label className="fieldset-legend" htmlFor={id("departureDate")}>
+                Departure date
+              </label>
+              <input
+                id={id("departureDate")}
+                name="departureDate"
+                type="date"
+                defaultValue={member.departureDate ?? ""}
+                disabled={isPending}
+                className="input input-bordered w-full"
+              />
+            </fieldset>
+          </>
+        ) : null}
       </div>
 
       <fieldset className="fieldset">

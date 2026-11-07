@@ -74,6 +74,8 @@ The admin bike fleet page, the bike panel on a member's admin page and the admin
 
 The member bikes, packing and meetings pages follow the selected event, which must be a published event the member takes part in. Bikes shows the member's rental for that event, plus a legacy rental from the camp year mapped to it, and the event's own bike waiver; a new reservation is recorded for that event. Packing keeps the camp list shared across events; checklist status is for the event's year, so two events in the same year share it. Meetings lists the event's meetings, plus legacy meetings from the camp year mapped to it, never another event's; only the event's participants can respond. A year with several events asks the member to choose one first.
 
+The member group page follows the selected event for a group leader; the managed-member and no-group views are unchanged. The roster lists the group members who take part in that event. Other active members appear under "Not registered for {event}": the leader can still invite, edit or remove them, but they have no travel dates and no shift picker. The headline counts participants. A leader's travel-date edit is written to the member's event participation and can release the member's future shift seats when they stop attending; editing the dates of a member who is not registered, or whose registration was declined or cancelled, is refused and nothing is saved. Pending group members are marked "Pending" and counted separately. Shift sign-ups for a member use the event's time zone. The annual view keeps the camp-year behaviour, counts only shifts with no event, and treats every member as taking part.
+
 ## Related
 
 - [Project intent](project-intent.md)
