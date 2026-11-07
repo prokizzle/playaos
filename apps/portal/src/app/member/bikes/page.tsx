@@ -1,24 +1,49 @@
 import { dbAdmin } from "@playa-os/db/client";
-import { bikeInventory, bikeRentals, bikeTypes, documentSignatures, documents } from "@playa-os/db/schema";
+import { bikeInventory, bikeRentals, bikeTypes } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
-import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
+import { bikeRentalScopeCondition } from "@playa-os/portal-data/members/bike-rental-scope";
 import { Button, Card } from "@playaos/ui-kit";
-import { and, eq, isNotNull, notInArray } from "drizzle-orm";
+import { and, eq, notInArray } from "drizzle-orm";
 import { AlertTriangle, Bike, CheckCircle, Clock } from "lucide-react";
 
+import { MemberScopeUnavailable } from "@/components/member-scope-unavailable";
+import { MEMBER_EVENT_OPTIONS } from "@/lib/request-event-context";
+import { eventScopeToken, getRequestEventScope } from "@/lib/request-event-scope";
+
+import { reserveBike } from "./actions";
 import { BikeTypeCard } from "./bike-type-card";
+import { loadBikeWaiverStatus } from "./waiver-scope";
+
+function BikesHeader() {
+  return (
+    <div>
+      <h1 className="font-bold text-2xl">Bike Rentals</h1>
+      <p className="text-base-content/60">Rent a bike for getting around Black Rock City</p>
+    </div>
+  );
+}
 
 export default async function MemberBikesPage() {
-  const { profileId, orgId } = await requireOrgContext();
-  const year = await getActiveCampYear(orgId);
+  const { profileId, orgId, role } = await requireOrgContext();
+  const scope = await getRequestEventScope({ orgId, profileId, role }, "read_member_event", MEMBER_EVENT_OPTIONS);
+  if (scope.kind !== "event" && scope.kind !== "annual") {
+    return (
+      <div className="space-y-6">
+        <BikesHeader />
+        <MemberScopeUnavailable scope={scope} action="/member/bikes" />
+      </div>
+    );
+  }
+  const scopeToken = eventScopeToken(scope);
+  const reserve = reserveBike.bind(null, scopeToken);
 
-  // Get bike types
+  // Get bike types (org-level catalogue, no event column)
   const bikeTypesData = await dbAdmin.query.bikeTypes.findMany({
     where: and(eq(bikeTypes.isActive, true), eq(bikeTypes.orgId, orgId)),
     orderBy: (t, { asc }) => [asc(t.name)],
   });
 
-  // Get user's current rental (if any) with related data using dbAdmin.select to avoid TypeScript recursion
+  // Get the member's current rental in this scope (if any) using dbAdmin.select to avoid TypeScript recursion
   const rentalRows = await dbAdmin
     .select({
       id: bikeRentals.id,
@@ -30,12 +55,12 @@ export default async function MemberBikesPage() {
       inventoryBikeId: bikeInventory.bikeId,
     })
     .from(bikeRentals)
-    .leftJoin(bikeTypes, eq(bikeRentals.typeId, bikeTypes.id))
-    .leftJoin(bikeInventory, eq(bikeRentals.bikeId, bikeInventory.id))
+    .leftJoin(bikeTypes, and(eq(bikeRentals.typeId, bikeTypes.id), eq(bikeTypes.orgId, orgId)))
+    .leftJoin(bikeInventory, and(eq(bikeRentals.bikeId, bikeInventory.id), eq(bikeInventory.orgId, orgId)))
     .where(
       and(
         eq(bikeRentals.memberId, profileId),
-        eq(bikeRentals.year, year),
+        bikeRentalScopeCondition(orgId, scope),
         notInArray(bikeRentals.status, ["returned", "cancelled"]),
         eq(bikeRentals.orgId, orgId),
       ),
@@ -53,29 +78,8 @@ export default async function MemberBikesPage() {
       }
     : null;
 
-  // Check if user has signed bike waiver
-  const waiverDoc = await dbAdmin.query.documents.findFirst({
-    where: and(
-      eq(documents.documentType, "bike_waiver"),
-      eq(documents.isActive, true),
-      isNotNull(documents.publishedAt),
-      eq(documents.orgId, orgId),
-    ),
-    columns: { id: true },
-  });
-
-  let hasSignedWaiver = false;
-  if (waiverDoc) {
-    const signedWaiver = await dbAdmin.query.documentSignatures.findFirst({
-      where: and(
-        eq(documentSignatures.documentId, waiverDoc.id),
-        eq(documentSignatures.userId, profileId),
-        eq(documentSignatures.orgId, orgId),
-      ),
-      columns: { id: true },
-    });
-    hasSignedWaiver = !!signedWaiver;
-  }
+  // Check if the member signed this scope's bike waiver
+  const { signed: hasSignedWaiver } = await loadBikeWaiverStatus(orgId, profileId, scope);
 
   const statusColors: Record<string, string> = {
     pending_waiver: "badge-warning",
@@ -91,12 +95,10 @@ export default async function MemberBikesPage() {
     checked_out: "Checked Out",
   };
 
+  // Keyed by scope: switching events remounts every form, so no draft from one event survives into another.
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="font-bold text-2xl">Bike Rentals</h1>
-        <p className="text-base-content/60">Rent a bike for getting around Black Rock City</p>
-      </div>
+    <div key={scopeToken} className="space-y-6">
+      <BikesHeader />
 
       {/* Current Rental Status */}
       {currentRental && (
@@ -185,7 +187,7 @@ export default async function MemberBikesPage() {
       {!currentRental && (
         <div>
           <h2 className="mb-4 font-semibold text-lg">Available Bike Types</h2>
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          <div key={scopeToken} className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {bikeTypesData.map((type) => (
               <BikeTypeCard
                 key={type.id}
@@ -197,6 +199,7 @@ export default async function MemberBikesPage() {
                   deposit_amount: Number(type.depositAmount),
                 }}
                 hasSignedWaiver={hasSignedWaiver}
+                reserve={reserve}
               />
             ))}
           </div>

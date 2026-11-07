@@ -4,6 +4,7 @@ import { dbAdmin } from "@playa-os/db/client";
 import { bikeInventory, bikeRentals } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
+import { bikeRentalScopeCondition } from "@playa-os/portal-data/members/bike-rental-scope";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
@@ -12,8 +13,6 @@ import { z } from "zod";
 
 import { delegatedScopeActor } from "@/lib/delegated-event-scope";
 import { resolveRenderedEventScope } from "@/lib/request-event-scope";
-
-import { bikeRentalScopeCondition } from "./bike-scope";
 
 const BIKE_STATUS_VALUES = ["available", "rented", "maintenance", "retired"] as const;
 const bikeStatusSchema = z.enum(BIKE_STATUS_VALUES);

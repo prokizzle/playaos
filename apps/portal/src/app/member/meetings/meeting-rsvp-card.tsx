@@ -2,10 +2,9 @@
 
 import { useState } from "react";
 
+import type { Result } from "@playa-os/portal-infra/errors/result";
 import { Button } from "@playaos/ui-kit";
 import { Calendar, Check, MapPin, X } from "lucide-react";
-
-import { cancelRsvp, rsvpToMeeting } from "./actions";
 
 interface DateOption {
   id: string;
@@ -13,6 +12,12 @@ interface DateOption {
   ends_at: string | null;
   location: string | null;
   rsvp_count: number;
+}
+
+/** RSVP actions bound by the page to the scope it rendered (ADR-132). */
+export interface MeetingRsvpActions {
+  rsvp: (meetingId: string, dateOptionId: string) => Promise<Result<void>>;
+  cancel: (meetingId: string) => Promise<Result<void>>;
 }
 
 interface MeetingRsvpCardProps {
@@ -25,25 +30,34 @@ interface MeetingRsvpCardProps {
     date_options: DateOption[];
   };
   currentRsvpOptionId: string | null;
+  actions: MeetingRsvpActions;
 }
 
-export function MeetingRsvpCard({ meeting, currentRsvpOptionId }: MeetingRsvpCardProps) {
+export function MeetingRsvpCard({ meeting, currentRsvpOptionId, actions }: MeetingRsvpCardProps) {
   const [selectedOption, setSelectedOption] = useState<string | null>(currentRsvpOptionId);
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const hasRsvped = !!currentRsvpOptionId;
 
   async function handleRsvp() {
     if (!selectedOption) return;
     setSubmitting(true);
-    await rsvpToMeeting(meeting.id, selectedOption);
+    setError(null);
+    const result = await actions.rsvp(meeting.id, selectedOption);
+    if (result.success === false) setError(result.error);
     setSubmitting(false);
   }
 
   async function handleCancel() {
     setSubmitting(true);
-    await cancelRsvp(meeting.id);
-    setSelectedOption(null);
+    setError(null);
+    const result = await actions.cancel(meeting.id);
+    if (result.success === false) {
+      setError(result.error);
+    } else {
+      setSelectedOption(null);
+    }
     setSubmitting(false);
   }
 
@@ -118,6 +132,12 @@ export function MeetingRsvpCard({ meeting, currentRsvpOptionId }: MeetingRsvpCar
             </label>
           ))}
         </div>
+
+        {error && (
+          <p role="alert" className="mt-3 text-error text-sm">
+            {error}
+          </p>
+        )}
 
         {/* Action buttons */}
         <div className="mt-3 flex gap-2">

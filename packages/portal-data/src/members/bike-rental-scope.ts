@@ -1,7 +1,11 @@
 import { bikeRentals } from "@playa-os/db/schema";
 import { type SQL, sql } from "drizzle-orm";
 
-import type { RenderableEventScope } from "@/lib/request-event-scope";
+/**
+ * The rendered scope a rental read is for (ADR-132). Structural so this package never imports
+ * the portal's `RenderableEventScope`; that type satisfies it.
+ */
+export type BikeRentalScope = { kind: "event"; event: { id: string } } | { kind: "annual"; year: number };
 
 /**
  * The bike rentals that belong to a rendered scope (ADR-132). Callers still filter `orgId` on the
@@ -16,7 +20,7 @@ import type { RenderableEventScope } from "@/lib/request-event-scope";
  * column in its WHERE to the root table, which would point `legacy_camp_year_details` columns at
  * `bike_rentals`.
  */
-export function bikeRentalScopeCondition(orgId: string, scope: RenderableEventScope): SQL {
+export function bikeRentalScopeCondition(orgId: string, scope: BikeRentalScope): SQL {
   if (scope.kind === "annual") {
     return sql`(${bikeRentals.eventId} is null and ${bikeRentals.year} = ${scope.year})`;
   }
