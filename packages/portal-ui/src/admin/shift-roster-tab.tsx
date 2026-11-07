@@ -13,7 +13,8 @@ const EMPTY_SHIFTS: [] = [];
 
 interface ShiftRosterTabProps {
   fetchRoster: () => Promise<{ roster?: RosterShelter[]; error?: string }>;
-  onAssignSelected: (memberIds: string[]) => void;
+  /** Omit for a read-only roster (an archived event): no assign action. */
+  onAssignSelected?: (memberIds: string[]) => void;
 }
 
 function QuotaPill({ quota }: { quota: RosterMember["quota"] }) {
@@ -228,7 +229,7 @@ export function ShiftRosterTab({ fetchRoster, onAssignSelected }: ShiftRosterTab
       })}
 
       {/* Sticky action bar */}
-      {selectedIds.size > 0 && (
+      {onAssignSelected && selectedIds.size > 0 && (
         <div className="sticky bottom-4 z-20 flex items-center justify-between rounded-lg bg-primary p-3 text-primary-content shadow-lg">
           <span className="font-medium">
             {selectedIds.size} member{selectedIds.size !== 1 ? "s" : ""} selected

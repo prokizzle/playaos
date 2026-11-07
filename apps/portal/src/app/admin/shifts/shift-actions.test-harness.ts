@@ -7,13 +7,24 @@
  */
 import { vi } from "vitest";
 
+/** The scope every action resolves by default: the annual path for 2025. */
+export const ANNUAL_SCOPE = { orgId: "org-1", profileId: "admin-user", scope: { year: 2025 } };
+/** The token tests pass; requireShiftScope is mocked, so its value only reaches that mock. */
+export const TOKEN = "annual:2025";
+
 export const mocks = {
+  requireShiftScope: vi.fn(),
+  requireShiftReadScope: vi.fn(),
+  requireShiftOperator: vi.fn(),
   mockInsertValues: vi.fn().mockResolvedValue([] as unknown[]),
   mockDeleteWhere: vi.fn().mockResolvedValue([] as unknown[]),
   mockUpdateSet: vi.fn(),
   mockUpdateWhere: vi.fn().mockResolvedValue([] as unknown[]),
+  /** Rows an `update(...).where(...).returning()` reports; one row unless a test empties it. */
+  mockUpdateReturning: vi.fn().mockResolvedValue([{ id: "updated-1" }] as unknown[]),
   mockSelectWhere: vi.fn().mockResolvedValue([] as unknown[]),
   mockInnerJoin: vi.fn(),
+  mockLeftJoin: vi.fn(),
   mockFindFirst: vi.fn(),
   mockDeleteFn: vi.fn(),
   mockGetActiveYear: vi.fn().mockResolvedValue({ year: 2025, orgId: "org-1", status: "active" }),
@@ -28,8 +39,21 @@ export const mocks = {
   lockForSignup: vi.fn(),
   overAssign: vi.fn(),
   targetProfile: vi.fn(),
+  /** `dbAdmin.query.shelters.findFirst`: the in-scope shelter lookup (default: found). */
+  shelterLookup: vi.fn(),
   sendPush: vi.fn().mockResolvedValue(undefined),
+  /** The event's operational window (`loadEventShiftWindow`); null = undated event, no bound. */
+  loadEventWindow: vi.fn(),
 };
+
+vi.mock("server-only", () => ({}));
+
+vi.mock("./shift-scope", async (original) => ({
+  ...(await original<typeof import("./shift-scope")>()),
+  requireShiftScope: (...args: unknown[]) => mocks.requireShiftScope(...args),
+  requireShiftReadScope: (...args: unknown[]) => mocks.requireShiftReadScope(...args),
+  requireShiftOperator: (...args: unknown[]) => mocks.requireShiftOperator(...args),
+}));
 
 vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
@@ -45,7 +69,10 @@ vi.mock("@playa-os/db/client", () => {
       mocks.mockInnerJoin(...args);
       return chain;
     };
-    chain.leftJoin = vi.fn(() => chain);
+    chain.leftJoin = (...args: unknown[]) => {
+      mocks.mockLeftJoin(...args);
+      return chain;
+    };
     chain.orderBy = vi.fn(() => chain);
     chain.limit = vi.fn(() => chain);
     chain.where = (...args: unknown[]) => {
@@ -81,7 +108,14 @@ vi.mock("@playa-os/db/client", () => {
     update: () => ({
       set: (...setArgs: unknown[]) => {
         mocks.mockUpdateSet(...setArgs);
-        return { where: mocks.mockUpdateWhere };
+        return {
+          where: (...whereArgs: unknown[]) => {
+            const result = mocks.mockUpdateWhere(...whereArgs);
+            return Object.assign(Promise.resolve(result), {
+              returning: () => Promise.resolve(result).then(() => mocks.mockUpdateReturning()),
+            });
+          },
+        };
       },
     }),
     query: {
@@ -90,7 +124,9 @@ vi.mock("@playa-os/db/client", () => {
       shiftTypes: { findFirst: (...args: unknown[]) => mocks.mockFindFirst(...args) },
       shiftSignups: { findFirst: (...args: unknown[]) => mocks.mockFindFirst(...args) },
       memberCampYears: { findFirst: (...args: unknown[]) => mocks.mockFindFirst(...args) },
+      eventParticipations: { findFirst: (...args: unknown[]) => mocks.mockFindFirst(...args) },
       shelterAssignments: { findFirst: (...args: unknown[]) => mocks.mockFindFirst(...args) },
+      shelters: { findFirst: (...args: unknown[]) => mocks.shelterLookup(...args) },
     },
   };
   return { dbAdmin: { ...database, transaction: async (callback: (tx: unknown) => unknown) => callback(database) } };
@@ -103,6 +139,11 @@ vi.mock("@playa-os/db", async (original) => ({
   removeShiftSignupAsAdmin: (...args: unknown[]) => mocks.removeSignup(...args),
   lockShiftRows: (...args: unknown[]) => mocks.lockShifts(...args),
   lockShiftForSignup: (...args: unknown[]) => mocks.lockForSignup(...args),
+}));
+
+vi.mock("@playa-os/portal-data/shifts/event-window", async (original) => ({
+  ...(await original<typeof import("@playa-os/portal-data/shifts/event-window")>()),
+  loadEventShiftWindow: (...args: unknown[]) => mocks.loadEventWindow(...args),
 }));
 
 vi.mock("@playa-os/portal-data/shifts/over-assign", () => ({
@@ -140,12 +181,17 @@ vi.mock("@playa-os/portal-data/notifications/push", () => ({
 
 /** Reset mock defaults and clear leftover mockResolvedValueOnce queues. */
 export function resetMockDefaults(): void {
+  mocks.requireShiftScope.mockReset().mockResolvedValue(ANNUAL_SCOPE);
+  mocks.requireShiftReadScope.mockReset().mockResolvedValue(ANNUAL_SCOPE);
+  mocks.requireShiftOperator.mockReset().mockResolvedValue({ orgId: "org-1", profileId: "admin-user", role: "admin" });
   mocks.selectChainState.pendingResult = Promise.resolve([]);
   mocks.mockInsertValues.mockReset().mockResolvedValue([]);
   mocks.mockDeleteWhere.mockReset().mockResolvedValue([]);
   mocks.mockUpdateWhere.mockReset().mockResolvedValue([]);
+  mocks.mockUpdateReturning.mockReset().mockResolvedValue([{ id: "updated-1" }]);
   mocks.mockSelectWhere.mockReset().mockResolvedValue([]);
   mocks.mockInnerJoin.mockReset();
+  mocks.mockLeftJoin.mockReset();
   mocks.mockFindFirst.mockReset();
   mocks.mockDeleteFn.mockReset();
   mocks.mockUpdateSet.mockReset();
@@ -157,13 +203,17 @@ export function resetMockDefaults(): void {
   mocks.deleteShiftRecord.mockReset().mockResolvedValue(true);
   mocks.removeSignup.mockReset().mockResolvedValue(true);
   mocks.targetProfile.mockReset().mockResolvedValue({ id: "user-1" });
+  mocks.shelterLookup.mockReset().mockResolvedValue({ id: "shelter-1" });
   mocks.lockShifts
     .mockReset()
-    .mockImplementation((_tx: unknown, _orgId: unknown, ids: string[]) => ids.map((id) => ({ id })));
+    .mockImplementation((_tx: unknown, _orgId: unknown, ids: string[]) =>
+      ids.map((id) => ({ id, event_id: null, year: 2025 })),
+    );
   mocks.lockForSignup.mockReset().mockImplementation(async (_tx: unknown, _orgId: unknown, shiftId: string) => ({
-    shift: { id: shiftId, event_id: null, max_slots: null },
+    shift: { id: shiftId, event_id: null, year: 2025, max_slots: null },
     participations: new Map(),
     eventTimeZone: null,
   }));
   mocks.overAssign.mockReset().mockResolvedValue(undefined);
+  mocks.loadEventWindow.mockReset().mockResolvedValue(null);
 }

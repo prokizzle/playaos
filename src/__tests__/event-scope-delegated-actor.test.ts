@@ -105,6 +105,13 @@ const RENDERED_SCOPE = "resolveRenderedEventScope";
  */
 const READ_ACCESS_ALLOWED: readonly ReadAllowEntry[] = [
   {
+    file: "apps/portal/src/app/admin/shifts/shift-scope.ts",
+    callee: RENDERED_SCOPE,
+    action: "requireShiftReadScope",
+    reason:
+      "the planner's lookup entry: only shift-query-actions.ts calls it, and those exports never write (pinned in shift-scope.test.ts)",
+  },
+  {
     file: CALENDAR_ACTIONS,
     callee: RENDERED_SCOPE,
     action: "syncBirthdays",

@@ -25,6 +25,7 @@ export function ShiftTableView({
   // biome-ignore lint/correctness/noUnusedFunctionParameters: reserved for future per-row "is me" highlighting
   currentUserId,
   shiftRoles,
+  readOnly = false,
 }: ShiftTableViewProps) {
   const {
     roleList,
@@ -149,7 +150,11 @@ export function ShiftTableView({
       </div>
 
       {viewMode === "grouped" ? (
-        <DayGroupedView shifts={filtered} onDeleteShift={handleDeleteShift} roleLabels={roleList} />
+        <DayGroupedView
+          shifts={filtered}
+          onDeleteShift={readOnly ? undefined : handleDeleteShift}
+          roleLabels={roleList}
+        />
       ) : (
         <>
           {/* Table */}
@@ -231,19 +236,21 @@ export function ShiftTableView({
                       </td>
                       <td>
                         <div className="flex gap-1">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="xs"
-                            className="text-error"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleDeleteShift(shift.id);
-                            }}
-                            title="Delete shift"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </Button>
+                          {!readOnly && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="xs"
+                              className="text-error"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDeleteShift(shift.id);
+                              }}
+                              title="Delete shift"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </Button>
+                          )}
                           <ChevronDown className={`h-4 w-4 transition-transform ${isExpanded ? "rotate-180" : ""}`} />
                         </div>
                       </td>
@@ -273,6 +280,7 @@ export function ShiftTableView({
                   setExpandedShiftId={setExpandedShiftId}
                   handleUpdateRole={handleUpdateRole}
                   handleRemoveSignup={handleRemoveSignup}
+                  readOnly={readOnly}
                   edit={{
                     editingShiftId,
                     editForm,

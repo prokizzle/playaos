@@ -1,17 +1,22 @@
 "use server";
 
-import { lockShiftRows } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { profiles, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { pushNoop, sendPush } from "@playa-os/portal-data/notifications/push";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
-import { runShiftAdminOperation, ShiftAdminOperationError } from "@playa-os/portal-data/shifts/admin-operations";
+import {
+  runShiftAdminOperation,
+  type ShiftAdminOperation,
+  ShiftAdminOperationError,
+  type ShiftAdminOperationResult,
+} from "@playa-os/portal-data/shifts/admin-operations";
+import { type ShiftScope, shiftScopeWhere } from "@playa-os/portal-data/shifts/scope";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { format, parseISO } from "date-fns";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
+
+import { requireShiftScope } from "./shift-scope";
 
 interface MemberShiftEntry {
   email: string | null;
@@ -70,34 +75,31 @@ function groupRowsByMember(
   return memberShifts;
 }
 
+/** Run a day-level operation in the rendered scope; a scope validation failure is a 400. */
+async function runScopedDayOperation(
+  orgId: string,
+  operation: ShiftAdminOperation,
+  scope: ShiftScope,
+): Promise<ShiftAdminOperationResult> {
+  try {
+    return await runShiftAdminOperation(orgId, operation, scope);
+  } catch (error) {
+    if (error instanceof ShiftAdminOperationError && error.code === "validation") {
+      throw new ValidationError(error.message);
+    }
+    throw error;
+  }
+}
+
 /**
- * Clear all shifts for a specific date.
+ * Clear the rendered scope's shifts on a date: that event's, or the year's untagged ones.
  */
-export async function clearShiftsForDate(date: string) {
+export async function clearShiftsForDate(scopeToken: string, date: string) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
-      const year = Number(date.slice(0, 4));
-
-      const deletedCount = await dbAdmin.transaction(async (tx) => {
-        const candidates = await tx
-          .select({ id: shifts.id })
-          .from(shifts)
-          .where(and(eq(shifts.shiftDate, date), eq(shifts.year, year), eq(shifts.orgId, orgId)));
-        if (!candidates.length) return 0;
-        const locked = await lockShiftRows(
-          tx,
-          orgId,
-          candidates.map((row) => row.id),
-        );
-        const shiftIds = locked.filter((row) => row.shift_date === date && row.year === year).map((row) => row.id);
-        if (!shiftIds.length) return 0;
-        await tx
-          .delete(shiftSignups)
-          .where(and(inArray(shiftSignups.shiftId, shiftIds), eq(shiftSignups.orgId, orgId)));
-        await tx.delete(shifts).where(and(inArray(shifts.id, shiftIds), eq(shifts.orgId, orgId)));
-        return shiftIds.length;
-      });
+      const { orgId, scope } = await requireShiftScope(scopeToken);
+      const result = await runScopedDayOperation(orgId, { action: "clear_day", date }, scope);
+      const deletedCount = result.deletedCount ?? 0;
       if (deletedCount) invalidate.adminShifts();
       return { deletedCount };
     },
@@ -106,45 +108,34 @@ export async function clearShiftsForDate(date: string) {
 }
 
 /**
- * Copy all shifts from one date to another.
+ * Copy a day's shifts to another date in the rendered scope. Copies take the scope's event and
+ * year; the target date must fall in that year.
  */
-export async function copyShiftDay(sourceDate: string, targetDate: string) {
+export async function copyShiftDay(scopeToken: string, sourceDate: string, targetDate: string) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
-      try {
-        const result = await runShiftAdminOperation(orgId, {
-          action: "copy_day",
-          sourceDate,
-          targetDate,
-          publish: true,
-        });
-        invalidate.adminShifts();
-        return { copiedCount: result.copiedCount ?? 0, skippedCount: result.skippedCount ?? 0 };
-      } catch (error) {
-        if (error instanceof ShiftAdminOperationError && error.code === "validation") {
-          throw new ValidationError(error.message);
-        }
-        throw error;
-      }
+      const { orgId, scope } = await requireShiftScope(scopeToken);
+      const result = await runScopedDayOperation(
+        orgId,
+        { action: "copy_day", sourceDate, targetDate, publish: true },
+        scope,
+      );
+      invalidate.adminShifts();
+      return { copiedCount: result.copiedCount ?? 0, skippedCount: result.skippedCount ?? 0 };
     },
     { action: "copyShiftDay" },
   );
 }
 
 /**
- * Notify all members with confirmed shift assignments that their shifts are scheduled (push).
- * Shifts are visible to members as soon as they're created — this only sends the notification.
+ * Notify members with confirmed assignments in the rendered scope that their shifts are
+ * scheduled (push). Another event's assignees are never notified. Shifts are visible to members
+ * as soon as they're created — this only sends the notification.
  */
-export async function notifyAssignedMembers() {
+export async function notifyAssignedMembers(scopeToken: string) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
-      const activeYear = await getActiveYear(orgId);
-      if (!activeYear) {
-        throw new ValidationError("No active camp year");
-      }
-      const year = activeYear.year;
+      const { orgId, scope } = await requireShiftScope(scopeToken);
 
       const rows = await dbAdmin
         .select({
@@ -162,7 +153,7 @@ export async function notifyAssignedMembers() {
         .innerJoin(shiftTypes, and(eq(shiftTypes.id, shifts.shiftTypeId), eq(shiftTypes.orgId, orgId)))
         .innerJoin(shiftSignups, and(eq(shiftSignups.shiftId, shifts.id), eq(shiftSignups.orgId, orgId)))
         .innerJoin(profiles, and(eq(profiles.id, shiftSignups.userId), eq(profiles.orgId, orgId)))
-        .where(and(eq(shifts.year, year), eq(shifts.orgId, orgId), eq(shiftSignups.status, "confirmed")));
+        .where(and(shiftScopeWhere(scope), eq(shifts.orgId, orgId), eq(shiftSignups.status, "confirmed")));
 
       if (rows.length === 0) {
         throw new ValidationError("No confirmed shift assignments to notify");

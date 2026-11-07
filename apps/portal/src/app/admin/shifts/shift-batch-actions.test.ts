@@ -1,55 +1,59 @@
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Harness first so vi.mock factories register before mocked module imports.
-import { mocks, resetMockDefaults } from "./shift-actions.test-harness";
+import { mocks, resetMockDefaults, TOKEN } from "./shift-actions.test-harness";
 import { clearShiftsForDate, copyShiftDay, notifyAssignedMembers } from "./shift-batch-actions";
-
-describe("clearShiftsForDate", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    resetMockDefaults();
-    mocks.mockDeleteWhere.mockResolvedValue([]);
-  });
-
-  it("clears all shifts for a date", async () => {
-    // First select returns shifts for the date
-    mocks.mockSelectWhere.mockResolvedValueOnce([{ id: "shift-2" }, { id: "shift-1" }]);
-    mocks.lockShifts.mockResolvedValueOnce([
-      { id: "shift-1", shift_date: "2025-08-28", year: 2025 },
-      { id: "shift-2", shift_date: "2025-08-28", year: 2025 },
-    ]);
-
-    const result = await clearShiftsForDate("2025-08-28");
-
-    expect(result.success).toBe(true);
-    if (result.success) expect(result.data.deletedCount).toBe(2);
-    expect(mocks.lockShifts).toHaveBeenCalledWith(expect.anything(), "org-1", ["shift-2", "shift-1"]);
-    expect(mocks.lockShifts.mock.invocationCallOrder[0]).toBeLessThan(mocks.mockDeleteFn.mock.invocationCallOrder[0]);
-  });
-
-  it("does not delete a shift that moved to another date before the parent lock", async () => {
-    mocks.mockSelectWhere.mockResolvedValueOnce([{ id: "shift-1" }]);
-    mocks.lockShifts.mockResolvedValueOnce([{ id: "shift-1", shift_date: "2025-08-29", year: 2025 }]);
-    const result = await clearShiftsForDate("2025-08-28");
-    expect(result).toMatchObject({ success: true, data: { deletedCount: 0 } });
-    expect(mocks.mockDeleteFn).not.toHaveBeenCalled();
-    expect(mocks.invalidateAdminShifts).not.toHaveBeenCalled();
-  });
-
-  it("returns zero count when no shifts on date", async () => {
-    mocks.mockSelectWhere.mockResolvedValueOnce([]);
-
-    const result = await clearShiftsForDate("2025-08-28");
-
-    expect(result.success).toBe(true);
-    if (result.success) expect(result.data.deletedCount).toBe(0);
-  });
-});
 
 const operationMocks = vi.hoisted(() => ({ run: vi.fn() }));
 vi.mock("@playa-os/portal-data/shifts/admin-operations", async (importOriginal) => {
   const original = await importOriginal<typeof import("@playa-os/portal-data/shifts/admin-operations")>();
   return { ...original, runShiftAdminOperation: operationMocks.run };
+});
+
+const EVENT_A = { orgId: "org-1", profileId: "admin-user", scope: { year: 2025, eventId: "event-a" } };
+
+describe("clearShiftsForDate", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetMockDefaults();
+    operationMocks.run.mockReset().mockResolvedValue({ deletedCount: 2 });
+  });
+
+  it("clears only the rendered scope's shifts through the canonical scoped operation", async () => {
+    mocks.requireShiftScope.mockResolvedValue(EVENT_A);
+
+    const result = await clearShiftsForDate("event-a", "2025-08-28");
+
+    expect(mocks.requireShiftScope).toHaveBeenCalledWith("event-a");
+    expect(operationMocks.run).toHaveBeenCalledWith(
+      "org-1",
+      { action: "clear_day", date: "2025-08-28" },
+      EVENT_A.scope,
+    );
+    expect(result).toEqual({ success: true, data: { deletedCount: 2 } });
+    expect(mocks.invalidateAdminShifts).toHaveBeenCalledOnce();
+  });
+
+  it("returns zero without invalidating when nothing was cleared", async () => {
+    operationMocks.run.mockResolvedValue({ deletedCount: 0 });
+
+    const result = await clearShiftsForDate(TOKEN, "2025-08-28");
+
+    expect(result).toEqual({ success: true, data: { deletedCount: 0 } });
+    expect(mocks.invalidateAdminShifts).not.toHaveBeenCalled();
+  });
+
+  it("surfaces a date outside the scope's year as a validation error", async () => {
+    const { ShiftAdminOperationError } = await import("@playa-os/portal-data/shifts/admin-operations");
+    operationMocks.run.mockRejectedValue(
+      new ShiftAdminOperationError("validation", "Shift date 2026-01-01 is outside year 2025"),
+    );
+
+    const result = await clearShiftsForDate(TOKEN, "2026-01-01");
+
+    expect(result).toMatchObject({ success: false, error: "Shift date 2026-01-01 is outside year 2025" });
+  });
 });
 
 describe("copyShiftDay", () => {
@@ -60,13 +64,12 @@ describe("copyShiftDay", () => {
   });
 
   it("delegates to the canonical copy operation with the authenticated org and preserves skipped counts", async () => {
-    const result = await copyShiftDay("2025-12-31", "2026-01-01");
-    expect(operationMocks.run).toHaveBeenCalledWith("org-1", {
-      action: "copy_day",
-      sourceDate: "2025-12-31",
-      targetDate: "2026-01-01",
-      publish: true,
-    });
+    const result = await copyShiftDay(TOKEN, "2025-12-31", "2026-01-01");
+    expect(operationMocks.run).toHaveBeenCalledWith(
+      "org-1",
+      { action: "copy_day", sourceDate: "2025-12-31", targetDate: "2026-01-01", publish: true },
+      { year: 2025 },
+    );
     expect(result).toEqual({ success: true, data: { copiedCount: 1, skippedCount: 2 } });
     expect(mocks.mockInsertValues).not.toHaveBeenCalled();
     expect(mocks.invalidateAdminShifts).toHaveBeenCalledOnce();
@@ -74,7 +77,7 @@ describe("copyShiftDay", () => {
 
   it("preserves zero copies when all source shifts already exist", async () => {
     operationMocks.run.mockResolvedValue({ copiedCount: 0, skippedCount: 3 });
-    await expect(copyShiftDay("2025-08-28", "2025-08-29")).resolves.toEqual({
+    await expect(copyShiftDay(TOKEN, "2025-08-28", "2025-08-29")).resolves.toEqual({
       success: true,
       data: { copiedCount: 0, skippedCount: 3 },
     });
@@ -83,7 +86,7 @@ describe("copyShiftDay", () => {
   it("surfaces a missing source day's validation error without invalidating", async () => {
     const { ShiftAdminOperationError } = await import("@playa-os/portal-data/shifts/admin-operations");
     operationMocks.run.mockRejectedValue(new ShiftAdminOperationError("validation", "No shifts found on source date"));
-    const result = await copyShiftDay("2025-08-28", "2025-08-29");
+    const result = await copyShiftDay(TOKEN, "2025-08-28", "2025-08-29");
     expect(result).toMatchObject({ success: false, error: "No shifts found on source date" });
     expect(mocks.invalidateAdminShifts).not.toHaveBeenCalled();
   });
@@ -113,7 +116,7 @@ describe("notifyAssignedMembers", () => {
       },
     ]);
 
-    const result = await notifyAssignedMembers();
+    const result = await notifyAssignedMembers(TOKEN);
 
     expect(result.success).toBe(true);
     if (result.success) {
@@ -133,10 +136,33 @@ describe("notifyAssignedMembers", () => {
     );
   });
 
+  it("notifies only the rendered event's assignees (decision 4)", async () => {
+    mocks.requireShiftScope.mockResolvedValue(EVENT_A);
+    mocks.mockSelectWhere.mockResolvedValueOnce([]);
+
+    await notifyAssignedMembers("event-a");
+
+    const where = new PgDialect().sqlToQuery(mocks.mockSelectWhere.mock.calls[0][0]);
+    expect(where.sql).toContain('"shifts"."event_id" = $1');
+    expect(where.params[0]).toBe("event-a");
+    expect(where.sql).not.toContain('"shifts"."year"');
+  });
+
+  it("notifies the annual path's untagged shifts only", async () => {
+    mocks.mockSelectWhere.mockResolvedValueOnce([]);
+
+    await notifyAssignedMembers(TOKEN);
+
+    const where = new PgDialect().sqlToQuery(mocks.mockSelectWhere.mock.calls[0][0]);
+    expect(where.sql).toContain('"shifts"."year" = $1');
+    expect(where.sql).toContain('"shifts"."event_id" is null');
+    expect(where.params[0]).toBe(2025);
+  });
+
   it("throws when no assignments found", async () => {
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
-    const result = await notifyAssignedMembers();
+    const result = await notifyAssignedMembers(TOKEN);
 
     expect(result.success).toBe(false);
     if (!result.success) {
@@ -149,7 +175,7 @@ describe("notifyAssignedMembers", () => {
     // signups are excluded at the DB level — the query returns no rows
     mocks.mockSelectWhere.mockResolvedValueOnce([]);
 
-    const result = await notifyAssignedMembers();
+    const result = await notifyAssignedMembers(TOKEN);
 
     expect(result.success).toBe(false);
     if (!result.success) {
@@ -173,7 +199,7 @@ describe("notifyAssignedMembers", () => {
       },
     ]);
 
-    const result = await notifyAssignedMembers();
+    const result = await notifyAssignedMembers(TOKEN);
 
     expect(result.success).toBe(true);
     expect(mocks.sendPush).toHaveBeenCalledWith(expect.objectContaining({ userIds: ["u-1"] }));
@@ -207,7 +233,7 @@ describe("notifyAssignedMembers", () => {
       },
     ]);
 
-    const result = await notifyAssignedMembers();
+    const result = await notifyAssignedMembers(TOKEN);
 
     expect(result.success).toBe(true);
     if (result.success) {
@@ -234,34 +260,9 @@ describe("notifyAssignedMembers", () => {
       },
     ]);
 
-    const result = await notifyAssignedMembers();
+    const result = await notifyAssignedMembers(TOKEN);
 
     expect(result.success).toBe(true);
-  });
-});
-
-describe("clearShiftsForDate – additional branches", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    resetMockDefaults();
-    mocks.mockDeleteWhere.mockResolvedValue([]);
-  });
-
-  it("counts only successful deletions", async () => {
-    // Return 3 shifts for the date
-    mocks.mockSelectWhere.mockResolvedValueOnce([{ id: "shift-1" }, { id: "shift-2" }, { id: "shift-3" }]);
-    mocks.lockShifts.mockResolvedValueOnce([
-      { id: "shift-1", shift_date: "2025-08-28", year: 2025 },
-      { id: "shift-2", shift_date: "2025-08-28", year: 2025 },
-      { id: "shift-3", shift_date: "2025-08-28", year: 2025 },
-    ]);
-
-    const result = await clearShiftsForDate("2025-08-28");
-
-    expect(result.success).toBe(true);
-    if (result.success) {
-      expect(result.data.deletedCount).toBe(3);
-    }
   });
 });
 
@@ -288,7 +289,7 @@ describe("notifyAssignedMembers – additional branches", () => {
       },
     ]);
 
-    const result = await notifyAssignedMembers();
+    const result = await notifyAssignedMembers(TOKEN);
 
     expect(result.success).toBe(true);
     if (result.success) {
@@ -324,7 +325,7 @@ describe("notifyAssignedMembers – additional branches", () => {
       },
     ]);
 
-    const result = await notifyAssignedMembers();
+    const result = await notifyAssignedMembers(TOKEN);
 
     expect(result.success).toBe(true);
     if (result.success) {
@@ -367,7 +368,7 @@ describe("notifyAssignedMembers – additional branches", () => {
       },
     ]);
 
-    const result = await notifyAssignedMembers();
+    const result = await notifyAssignedMembers(TOKEN);
 
     expect(result.success).toBe(true);
     if (result.success) {

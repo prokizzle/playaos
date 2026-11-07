@@ -1,20 +1,24 @@
 "use server";
 
-import { lockShiftForSignup, participatesInShiftEvent, removeShiftSignupAsAdmin } from "@playa-os/db";
+import type { Tx } from "@playa-os/db";
+import { lockShiftForSignup, lockShiftRows, participatesInShiftEvent, removeShiftSignupAsAdmin } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import { memberCampYears, profiles, shelterAssignments, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { profiles, shelterAssignments, shelters, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
 import { pushNoop, sendPush } from "@playa-os/portal-data/notifications/push";
-import { buildCampYearMap, getCampYearsForUsers } from "@playa-os/portal-data/queries/camp-years";
 import type { ShiftRole } from "@playa-os/portal-data/shifts/assignment-role";
 import { logShiftOverAssign } from "@playa-os/portal-data/shifts/over-assign";
+import { getShiftScopeTravel } from "@playa-os/portal-data/shifts/scope-travel";
 import { findUnavailableProfileIds, validateShiftAssignment } from "@playa-os/portal-data/shifts/utils";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { format, parseISO } from "date-fns";
 import { and, eq, inArray } from "drizzle-orm";
+
+import { scopeAttendance } from "./scope-attendance";
+import { shelterAssignmentScopeWhere, shelterScopeWhere } from "./shelter-scope-where";
+import { assertShiftRowInScope, requireShiftScope, type ShiftActionContext } from "./shift-scope";
 
 export type { ShiftRole } from "@playa-os/portal-data/shifts/assignment-role";
 
@@ -51,33 +55,49 @@ async function notifyMemberOfShiftAssignment(shiftId: string, userId: string, or
   }).catch(pushNoop);
 }
 
-export async function assignUserToShift(shiftId: string, userId: string, options?: { forceAssign?: boolean }) {
+/**
+ * Lock a signup's shift and check it is in the rendered scope, under the lock. Returns the
+ * signup's shift id. A signup on another event's shift is refused as missing.
+ */
+async function lockSignupShiftInScope(tx: Tx, { orgId, scope }: ShiftActionContext, signupId: string) {
+  const signup = await tx.query.shiftSignups.findFirst({
+    where: and(eq(shiftSignups.id, signupId), eq(shiftSignups.orgId, orgId)),
+    columns: { shiftId: true },
+  });
+  if (!signup) throw new NotFoundError("Shift signup");
+  const [locked] = await lockShiftRows(tx, orgId, [signup.shiftId]);
+  assertShiftRowInScope(locked, scope, "Shift signup");
+  return signup.shiftId;
+}
+
+export async function assignUserToShift(
+  scopeToken: string,
+  shiftId: string,
+  userId: string,
+  options?: { forceAssign?: boolean },
+) {
   return withErrorHandling(
     async () => {
-      const { orgId, profileId } = await requireAdminContext();
+      const { orgId, profileId, scope } = await requireShiftScope(scopeToken);
 
-      // Always verify the shift belongs to this org, regardless of forceAssign
+      // Always verify the shift belongs to this org and scope, regardless of forceAssign. The
+      // lock below re-checks the scope; this read only avoids answering for a foreign shift.
       const shift = await dbAdmin.query.shifts.findFirst({
         where: and(eq(shifts.id, shiftId), eq(shifts.orgId, orgId)),
-        columns: { shiftDate: true },
+        columns: { shiftDate: true, eventId: true, year: true },
       });
+      assertShiftRowInScope(shift && { event_id: shift.eventId, year: shift.year }, scope);
       if (!shift) throw new NotFoundError("Shift");
 
       if (!options?.forceAssign) {
-        const shiftYear = Number(shift.shiftDate.slice(0, 4));
-        const campYear = await dbAdmin.query.memberCampYears.findFirst({
-          where: and(
-            eq(memberCampYears.userId, userId),
-            eq(memberCampYears.year, shiftYear),
-            eq(memberCampYears.orgId, orgId),
-          ),
-          columns: { arrivalDate: true, departureDate: true },
-        });
+        // The scope's travel dates (ADR-132): the event participation for an event shift, the
+        // year's camp dates for an annual one — the same dates the member picker offers.
+        const travel = await getShiftScopeTravel(orgId, userId, scope);
 
-        if (campYear) {
+        if (travel.arrivalDate || travel.departureDate) {
           const validation = validateShiftAssignment(shift.shiftDate, {
-            arrival_date: campYear.arrivalDate,
-            departure_date: campYear.departureDate,
+            arrival_date: travel.arrivalDate,
+            departure_date: travel.departureDate,
           });
 
           if (!validation.valid) {
@@ -104,6 +124,8 @@ export async function assignUserToShift(shiftId: string, userId: string, options
             actorProfileIds: [profileId],
           });
           if (!locked) throw new NotFoundError("Shift");
+          // The scope check that counts: on the locked row, so a re-tagged shift cannot slip in.
+          assertShiftRowInScope(locked.shift, scope);
           if (locked.shift.event_id && !participatesInShiftEvent(locked.participations.get(userId)))
             throw new ValidationError(NOT_EVENT_PARTICIPANT);
           const target = await tx.query.profiles.findFirst({
@@ -149,10 +171,23 @@ export const assignMemberToShift = assignUserToShift;
  * Assigns all occupants of a shelter to a shift.
  * Validates group availability unless forceAssign is true.
  */
-export async function assignShelterToShift(shiftId: string, shelterId: string, options?: { forceAssign?: boolean }) {
+export async function assignShelterToShift(
+  scopeToken: string,
+  shiftId: string,
+  shelterId: string,
+  options?: { forceAssign?: boolean },
+) {
   return withErrorHandling(
     async () => {
-      const { orgId, profileId } = await requireAdminContext();
+      const { orgId, profileId, scope } = await requireShiftScope(scopeToken);
+
+      // The shelter and its placements must belong to the rendered scope: another event's (or
+      // another year's) shelter id must not staff this shift with its occupants.
+      const shelter = await dbAdmin.query.shelters.findFirst({
+        where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId), shelterScopeWhere(scope)),
+        columns: { id: true },
+      });
+      if (!shelter) throw new NotFoundError("Shelter");
 
       const assignments = await dbAdmin
         .select({
@@ -162,7 +197,13 @@ export async function assignShelterToShift(shiftId: string, shelterId: string, o
         })
         .from(shelterAssignments)
         .innerJoin(profiles, and(eq(profiles.id, shelterAssignments.userId), eq(profiles.orgId, orgId)))
-        .where(and(eq(shelterAssignments.shelterId, shelterId), eq(shelterAssignments.orgId, orgId)));
+        .where(
+          and(
+            eq(shelterAssignments.shelterId, shelter.id),
+            eq(shelterAssignments.orgId, orgId),
+            shelterAssignmentScopeWhere(scope),
+          ),
+        );
 
       const activeOccupants = assignments.filter((a) => a.profileStatus === "active");
 
@@ -172,14 +213,15 @@ export async function assignShelterToShift(shiftId: string, shelterId: string, o
 
       const shift = await dbAdmin.query.shifts.findFirst({
         where: and(eq(shifts.id, shiftId), eq(shifts.orgId, orgId)),
-        columns: { shiftDate: true },
+        columns: { shiftDate: true, eventId: true, year: true },
       });
-
+      assertShiftRowInScope(shift && { event_id: shift.eventId, year: shift.year }, scope);
       if (!shift) throw new NotFoundError("Shift");
 
-      const shiftYear = Number(shift.shiftDate.slice(0, 4));
       const occupantUserIds = activeOccupants.map((a) => a.userId);
-      const campYearMap = buildCampYearMap(await getCampYearsForUsers(occupantUserIds, shiftYear, orgId));
+      // Same active-participant dates the member picker offers; participation is re-checked
+      // under the shift lock below.
+      const campYearMap = await scopeAttendance(orgId, scope, occupantUserIds);
 
       // Validate all occupants if not force-assigning
       if (!options?.forceAssign) {
@@ -218,6 +260,7 @@ export async function assignShelterToShift(shiftId: string, shelterId: string, o
             actorProfileIds: [profileId],
           });
           if (!locked) throw new NotFoundError("Shift");
+          assertShiftRowInScope(locked.shift, scope);
           const nonParticipants = locked.shift.event_id
             ? occupantIds.filter((id) => !participatesInShiftEvent(locked.participations.get(id)))
             : [];
@@ -266,12 +309,15 @@ export async function assignShelterToShift(shiftId: string, shelterId: string, o
   );
 }
 
-export async function removeShiftSignup(signupId: string) {
+export async function removeShiftSignup(scopeToken: string, signupId: string) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
+      const context = await requireShiftScope(scopeToken);
 
-      await removeShiftSignupAsAdmin(signupId, orgId);
+      await dbAdmin.transaction(async (tx) => {
+        await lockSignupShiftInScope(tx, context, signupId);
+        if (!(await removeShiftSignupAsAdmin(signupId, context.orgId, tx))) throw new NotFoundError("Shift signup");
+      });
 
       invalidate.adminShifts();
     },
@@ -279,15 +325,28 @@ export async function removeShiftSignup(signupId: string) {
   );
 }
 
-export async function updateSignupRole(signupId: string, role: ShiftRole) {
+export async function updateSignupRole(scopeToken: string, signupId: string, role: ShiftRole) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
+      const context = await requireShiftScope(scopeToken);
 
-      await dbAdmin
-        .update(shiftSignups)
-        .set({ role })
-        .where(and(eq(shiftSignups.id, signupId), eq(shiftSignups.orgId, orgId)));
+      await dbAdmin.transaction(async (tx) => {
+        const shiftId = await lockSignupShiftInScope(tx, context, signupId);
+        // The signup was read before the shift lock; a concurrent removal or move leaves no row
+        // here, which must surface as missing rather than as a silent success.
+        const updated = await tx
+          .update(shiftSignups)
+          .set({ role })
+          .where(
+            and(
+              eq(shiftSignups.id, signupId),
+              eq(shiftSignups.orgId, context.orgId),
+              eq(shiftSignups.shiftId, shiftId),
+            ),
+          )
+          .returning({ id: shiftSignups.id });
+        if (updated.length === 0) throw new NotFoundError("Shift signup");
+      });
 
       invalidate.adminShifts();
     },

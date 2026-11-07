@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   removeSignup: vi.fn(),
   yearOnly: vi.fn(),
   window: vi.fn(),
+  /** Whether the mocked dbAdmin.transaction callback is running. */
+  tx: { open: false },
 }));
 vi.mock("./event-window", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./event-window")>()),
@@ -34,19 +36,25 @@ vi.mock("@playa-os/db", () => ({
 }));
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
-    transaction: async (fn: (tx: unknown) => unknown) =>
-      fn({
-        query: {
-          shiftTypes: { findFirst: mocks.type },
-          shifts: { findFirst: mocks.shift },
-          shiftSignups: { findFirst: mocks.signup },
-        },
-        insert: mocks.insert,
-        delete: mocks.remove,
-        update: () => ({ set: mocks.set }),
-        select: mocks.select,
-        execute: mocks.execute,
-      }),
+    transaction: async (fn: (tx: unknown) => unknown) => {
+      mocks.tx.open = true;
+      try {
+        return await fn({
+          query: {
+            shiftTypes: { findFirst: mocks.type },
+            shifts: { findFirst: mocks.shift },
+            shiftSignups: { findFirst: mocks.signup },
+          },
+          insert: mocks.insert,
+          delete: mocks.remove,
+          update: () => ({ set: mocks.set }),
+          select: mocks.select,
+          execute: mocks.execute,
+        });
+      } finally {
+        mocks.tx.open = false;
+      }
+    },
   },
 }));
 const { runShiftAdminOperation } = await import("./admin-operations");
@@ -409,6 +417,21 @@ describe("event scope (ADR-132)", () => {
       expect.objectContaining({ eventId: EVENT_A, year: 2030 }),
       expect.objectContaining({ eventId: EVENT_A, year: 2030 }),
     ]);
+  });
+  it("resolves another year's source scope before opening the transaction (Copilot #2298)", async () => {
+    let calledInsideTx: boolean | undefined;
+    mocks.yearOnly.mockImplementation(async () => {
+      calledInsideTx = mocks.tx.open;
+      return { status: "matched", event: { id: EVENT_B, slug: "burn-2029" } };
+    });
+    mocks.where.mockResolvedValueOnce(sourceDay).mockResolvedValueOnce([]);
+    await runShiftAdminOperation(
+      "org",
+      { action: "copy_day", sourceDate: "2029-08-25", targetDate: "2030-08-25" },
+      { year: 2030, eventId: EVENT_A },
+    );
+    expect(mocks.yearOnly).toHaveBeenCalledTimes(1);
+    expect(calledInsideTx).toBe(false);
   });
   it("refuses a source year with several events and writes nothing", async () => {
     mocks.yearOnly.mockResolvedValue({
