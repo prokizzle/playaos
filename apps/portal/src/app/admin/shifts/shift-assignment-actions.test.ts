@@ -92,10 +92,46 @@ describe("assignUserToShift", () => {
     );
     expect(mocks.invalidateAdminShifts).toHaveBeenCalled();
     expect(mocks.track).toHaveBeenCalled();
-    expect(mocks.lockShifts).toHaveBeenCalledWith(expect.anything(), "org-1", ["shift-1"]);
-    expect(mocks.lockShifts.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(mocks.lockForSignup).toHaveBeenCalledWith(expect.anything(), "org-1", "shift-1", ["user-1"], {
+      actorProfileIds: ["admin-user"],
+    });
+    expect(mocks.lockForSignup.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.mockInsertValues.mock.invocationCallOrder[0],
     );
+    expect(mocks.overAssign).toHaveBeenCalledWith(expect.anything(), {
+      orgId: "org-1",
+      shiftId: "shift-1",
+      maxSlots: null,
+      actorProfileId: "admin-user",
+    });
+  });
+
+  it("refuses a non-participant on an event-tagged shift, even when forced (playa-0i3qp.5)", async () => {
+    mocks.mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
+    mocks.lockForSignup.mockResolvedValueOnce({
+      shift: { id: "shift-1", event_id: "event-1", max_slots: 4 },
+      participations: new Map([["user-1", { profile_id: "user-1", status: "declined", attendance_response: null }]]),
+      eventTimeZone: "America/Denver",
+    });
+
+    const result = await assignUserToShift("shift-1", "user-1", { forceAssign: true });
+
+    expect(result).toMatchObject({ success: false, error: expect.stringContaining("not a confirmed participant") });
+    expect(mocks.mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("assigns a confirmed participant to an event-tagged shift", async () => {
+    mocks.mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
+    mocks.lockForSignup.mockResolvedValueOnce({
+      shift: { id: "shift-1", event_id: "event-1", max_slots: 4 },
+      participations: new Map([["user-1", { profile_id: "user-1", status: "confirmed", attendance_response: null }]]),
+      eventTimeZone: "America/Denver",
+    });
+
+    const result = await assignUserToShift("shift-1", "user-1", { forceAssign: true });
+
+    expect(result.success).toBe(true);
+    expect(mocks.mockInsertValues).toHaveBeenCalled();
   });
 
   it("refuses a foreign or missing target profile even for a forced assignment", async () => {
@@ -248,6 +284,29 @@ describe("assignShelterToShift", () => {
       expect(result.data).toEqual({ assignedCount: 2, skippedCount: 0 });
     }
     expect(mocks.invalidateAdminShifts).toHaveBeenCalled();
+  });
+
+  it("refuses the whole shelter when any occupant is not a participant of the shift's event (playa-0i3qp.5)", async () => {
+    mocks.mockSelectWhere.mockResolvedValueOnce([
+      { userId: "u-1", profileId: "p-1", profileStatus: "active" },
+      { userId: "u-2", profileId: "p-2", profileStatus: "active" },
+    ]);
+    mocks.mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
+    mocks.mockSelectWhere.mockResolvedValueOnce([]);
+    mocks.mockSelectWhere.mockResolvedValueOnce([]);
+    mocks.lockForSignup.mockResolvedValueOnce({
+      shift: { id: "shift-1", event_id: "event-1", max_slots: 4 },
+      participations: new Map([["u-1", { profile_id: "u-1", status: "confirmed", attendance_response: null }]]),
+      eventTimeZone: "America/Denver",
+    });
+
+    const result = await assignShelterToShift("shift-1", "shelter-1", { forceAssign: true });
+
+    expect(result).toMatchObject({ success: false, error: expect.stringContaining("1 of 2 shelter members") });
+    expect(mocks.lockForSignup).toHaveBeenCalledWith(expect.anything(), "org-1", "shift-1", ["u-1", "u-2"], {
+      actorProfileIds: ["admin-user"],
+    });
+    expect(mocks.mockInsertValues).not.toHaveBeenCalled();
   });
 
   it("throws ConflictError when no active members in shelter", async () => {

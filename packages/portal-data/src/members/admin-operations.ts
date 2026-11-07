@@ -14,6 +14,7 @@ import { cancelMeetingRsvp, MeetingRsvpNotParticipantError, setMeetingRsvp } fro
 import { ANNUAL_CAMP_DETAILS_FIELDS, ANNUAL_PARTICIPATION_FIELDS } from "../participation/field-map";
 import { readEventParticipationFields } from "../participation/read";
 import { type ParticipationScope, writeParticipation } from "../participation/write";
+import { releaseEventShiftSeats } from "../shifts/release-event-seats";
 import { cancelSummerCampRsvp, upsertSummerCampRsvp } from "../summer-camp/rsvp";
 import { createAdminMember } from "./admin-import";
 import {
@@ -270,12 +271,19 @@ export async function runAdminMemberOperation(
         const scope = "eventId" in resolved ? resolved : { year: await targetYear(tx, actor.orgId, resolved.year) };
         const ids = { orgId: actor.orgId, profileId: target.id, scope };
         // The edit log's "from" values come from the writer, read under its locks.
-        const result = await writeParticipation(tx, ids, yearPatch, { create: false, capturePreEdit: true });
+        const result = await writeParticipation(tx, ids, yearPatch, {
+          create: false,
+          capturePreEdit: true,
+          deferSeatRelease: true,
+        });
         // An admin edit never creates a participation (main-event-sync.ts); the fix path is
         // participation status management (playa-0i3qp.17).
         if (result.event.status === "skipped" && result.event.reason === "no_participation")
           throw new AdminMemberError("participation_not_found", "Member has no participation in this event");
         await audit(tx, actor.orgId, target.id, actor.profileId, result.preEdit ?? {}, yearPatch);
+        // Last: the edit log's foreign keys must be checked before the release locks shifts.
+        if (result.event.status === "written")
+          await releaseEventShiftSeats(tx, { orgId: actor.orgId, eventId: result.event.eventId, profileId: target.id });
       }
     }
     return { profileId: input.profileId, success: true as const };

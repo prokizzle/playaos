@@ -17,7 +17,14 @@ const m = vi.hoisted(() => ({
   update: vi.fn(),
   event: vi.fn(),
   publishWhere: vi.fn(),
+  lock: vi.fn(),
+  overAssign: vi.fn(),
 }));
+vi.mock("@playa-os/db", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@playa-os/db")>()),
+  lockShiftForSignup: m.lock,
+}));
+vi.mock("./over-assign", () => ({ logShiftOverAssign: m.overAssign }));
 vi.mock("@playa-os/db/client", () => {
   const db = {
     query: {
@@ -53,6 +60,11 @@ beforeEach(() => {
   m.org.mockResolvedValue(undefined);
   m.publishWhere.mockResolvedValue(undefined);
   m.update.mockReturnValue({ set: () => ({ where: m.publishWhere }) });
+  m.lock.mockImplementation(async (_tx: unknown, _orgId: string, shiftId: string) => ({
+    shift: { id: shiftId, event_id: null, shift_date: "2030-08-28", start_time: null, max_slots: 2, year: 2030 },
+    participations: new Map(),
+    eventTimeZone: null,
+  }));
 });
 it("rejects missing shift before writes", async () => {
   m.shift.mockResolvedValue(undefined);

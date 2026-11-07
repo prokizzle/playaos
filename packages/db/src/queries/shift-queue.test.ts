@@ -2,7 +2,7 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { Tx } from "../plan-limits";
-import { lockShiftRows, promoteShiftWaitlist } from "./shift-queue";
+import { lockShiftForSignup, lockShiftRows, promoteShiftWaitlist } from "./shift-queue";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -85,4 +85,22 @@ it("keeps an explicit stored capacity authoritative over null-policy overrides",
   const query = new PgDialect().sqlToQuery(execute.mock.calls[1][0]);
   expect(query.sql).not.toContain("limit all");
   expect(query.params).toContain(4);
+});
+
+it("finds a participation whatever the case of the requested profile uuid", async () => {
+  const upper = "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA";
+  const participation = { profile_id: upper.toLowerCase(), status: "confirmed", attendance_response: null };
+  const execute = vi
+    .fn()
+    .mockResolvedValueOnce([]) // org FOR KEY SHARE
+    .mockResolvedValueOnce([]) // profiles FOR KEY SHARE
+    .mockResolvedValueOnce([participation]) // participations FOR SHARE: Postgres answers in lowercase
+    .mockResolvedValueOnce([{ id: "shift", event_id: "event" }]); // shift FOR UPDATE
+  const where = vi.fn().mockResolvedValue([{ eventId: "event", timezone: null }]);
+  const select = vi.fn(() => ({ from: () => ({ leftJoin: () => ({ where }) }) }));
+  const tx = { execute, select } as unknown as Tx;
+
+  const locked = await lockShiftForSignup(tx, "org", "shift", [upper]);
+
+  expect(locked?.participations.get(upper)).toBe(participation);
 });

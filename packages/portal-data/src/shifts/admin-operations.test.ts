@@ -17,11 +17,17 @@ const mocks = vi.hoisted(() => ({
   updateShift: vi.fn(),
   removeSignup: vi.fn(),
   yearOnly: vi.fn(),
+  window: vi.fn(),
+}));
+vi.mock("./event-window", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./event-window")>()),
+  loadEventShiftWindow: mocks.window,
 }));
 vi.mock("@playa-os/db", () => ({
   lockShiftRows: mocks.lock,
   updateShift: mocks.updateShift,
   removeShiftSignupAsAdmin: mocks.removeSignup,
+  ShiftCapacityBelowSignupsError: class ShiftCapacityBelowSignupsError extends Error {},
   resolveYearOnlyEvent: mocks.yearOnly,
   getEventById: vi.fn(),
   eventMatchesYear: vi.fn(),

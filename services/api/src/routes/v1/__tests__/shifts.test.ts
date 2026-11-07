@@ -18,6 +18,11 @@ const getProfileByIdMock = vi.fn();
 // matrix lives in shifts-event-scope.test.ts.
 const { activeYearMock, resolveScopeMock } = vi.hoisted(() => ({ activeYearMock: vi.fn(), resolveScopeMock: vi.fn() }));
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: activeYearMock }));
+const { WRITE_TX } = vi.hoisted(() => ({ WRITE_TX: { tx: "shift-write" } }));
+// Shift writes run their window check and the write in one transaction; the tx is a sentinel here.
+vi.mock("@playa-os/db/client", () => ({
+  dbAdmin: { transaction: vi.fn((work: (tx: unknown) => Promise<unknown>) => work(WRITE_TX)) },
+}));
 vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
   ...(await original<typeof import("@playa-os/portal-data/org/event-scope")>()),
   resolveEventScope: resolveScopeMock,
@@ -219,7 +224,11 @@ describe("POST /shifts (create)", () => {
     expect(res.status).toBe(201);
     const body = await res.json();
     expect(body.id).toBe(SHIFT_ID);
-    expect(createShiftMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ shiftTypeId: SHIFT_TYPE_ID }));
+    expect(createShiftMock).toHaveBeenCalledWith(
+      ORG_ID,
+      expect.objectContaining({ shiftTypeId: SHIFT_TYPE_ID }),
+      WRITE_TX,
+    );
   });
 
   it("rejects a key without the shifts:write scope (403)", async () => {
@@ -254,7 +263,7 @@ describe("PATCH /shifts/:id (update)", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.maxSlots).toBe(10);
-    expect(updateShiftMock).toHaveBeenCalledWith(SHIFT_ID, ORG_ID, { maxSlots: 10 });
+    expect(updateShiftMock).toHaveBeenCalledWith(SHIFT_ID, ORG_ID, { maxSlots: 10 }, WRITE_TX);
   });
 
   it("returns 404 when the shift is not in this org", async () => {

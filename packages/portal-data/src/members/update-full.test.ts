@@ -10,6 +10,8 @@ const m = vi.hoisted(() => ({
 }));
 
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: m.logError }));
+const releaseSeats = vi.hoisted(() => vi.fn());
+vi.mock("../shifts/release-event-seats", () => ({ releaseEventShiftSeats: releaseSeats }));
 // Spy on the real sync so the later-edit test exercises its writes against the fake tx.
 vi.mock("./main-event-sync", async (original) => {
   const actual = await original<typeof import("./main-event-sync")>();

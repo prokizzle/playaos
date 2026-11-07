@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   inserts: [] as Record<string, unknown>[],
 }));
 vi.mock("../queries/camp-years", () => ({ upsertCampYear: mocks.upsert }));
+const releaseSeats = vi.hoisted(() => vi.fn());
+vi.mock("../shifts/release-event-seats", () => ({ releaseEventShiftSeats: releaseSeats }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: { transaction: mocks.transaction } }));
 
 import { updateMemberOnboarding } from "./onboarding-update";

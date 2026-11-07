@@ -9,6 +9,7 @@ import {
   type PreEditYearRow,
 } from "../participation/mirror";
 import { upsertCampYear } from "../queries/camp-years";
+import { releaseEventShiftSeats } from "../shifts/release-event-seats";
 
 export { lockMemberYear, type PreEditYearRow } from "../participation/mirror";
 
@@ -63,6 +64,13 @@ export async function lockAnnualYearRow(
  * written `annualPatch` to the annual row. `annualPatch` is the whole submitted annual patch, which
  * can hold fields the event never receives (transport, tickets). It wins in the final reconcile so
  * the event snapshot never overwrites a value the caller just saved. It defaults to `patch`.
+ *
+ * When the event participation is written (for example, attendance answered "not attending"), the
+ * member's seats on that event's future shifts are released in the same transaction, after the
+ * mirror's participation lock, like every other participation writer (playa-0i3qp.5). The release
+ * runs last, after the annual upsert, because every write that checks a foreign key must come before
+ * the shift locks. A caller that writes more rows afterwards passes `deferSeatRelease`, gets back
+ * the event id, and calls `releaseEventShiftSeats` itself after its last such write.
  */
 export async function syncMainEventParticipation(
   tx: Tx,
@@ -72,7 +80,15 @@ export async function syncMainEventParticipation(
   patch: MainEventYearPatch,
   before?: PreEditYearRow,
   annualPatch: AnnualYearPatch = patch,
-): Promise<void> {
-  const { snapshot } = await mirrorYearToMainEvent(tx, { orgId, profileId, year }, patch, { before, create: false });
+  options: { deferSeatRelease?: boolean } = {},
+): Promise<string | null> {
+  const { event, snapshot } = await mirrorYearToMainEvent(tx, { orgId, profileId, year }, patch, {
+    before,
+    create: false,
+  });
   if (snapshot) await upsertCampYear(profileId, year, orgId, { ...snapshot, ...annualPatch }, tx);
+  if (event.status !== "written") return null;
+  if (options.deferSeatRelease) return event.eventId;
+  await releaseEventShiftSeats(tx, { orgId, eventId: event.eventId, profileId });
+  return null;
 }

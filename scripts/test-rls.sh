@@ -58,6 +58,7 @@ export DATABASE_URL_RLS="postgresql://rls_client:CHANGE_ME_LOCAL_DEV@127.0.0.1:$
 # it, `describe.skipIf` would report success having run nothing — the failure mode that let the
 # predecessor of these tests never run at all.
 export REQUIRE_RLS_TESTS=1
+export REQUIRE_SHIFT_SIGNUP_LOCK_TESTS=1
 export REQUIRE_EVENT_FINANCIAL_BACKFILL_TESTS=1
 export REQUIRE_EVENT_DUES_PAYMENT_QUERY_TESTS=1
 export REQUIRE_EVENT_QUERY_TESTS=1
@@ -157,9 +158,13 @@ pnpm --filter @playa-os/db exec vitest run \
 
 # PLA-1185: the email retry executor's claim, ranking and window SQL, run through dbAdmin.
 # playa-0i3qp.4: registration capacity, cancel/decide and checklist races against real row locks.
+# playa-0i3qp.5: shift signup lock order (participation, then shift) and the leave seat release,
+# with real concurrent transactions, plus a self-profile save racing its referrer's seat release.
 pnpm --filter @playa-os/portal-data exec vitest run \
   src/email/retry-executor.integration.test.ts \
   src/members/event-registration.integration.test.ts \
-  --pool=forks
+  src/shifts/signup-locks.integration.test.ts \
+  src/members/self-profile-seat-locks.integration.test.ts \
+  --pool=forks --maxWorkers=1
 
 green "Runtime RLS suites passed."

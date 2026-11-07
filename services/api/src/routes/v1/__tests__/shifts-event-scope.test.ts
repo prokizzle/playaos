@@ -19,6 +19,7 @@ const {
   getProfileByIdMock,
   getShiftByIdMock,
   loadParticipationMock,
+  eventWindowMock,
 } = vi.hoisted(() => ({
   activeYearMock: vi.fn(),
   resolveScopeMock: vi.fn(),
@@ -31,9 +32,19 @@ const {
   getProfileByIdMock: vi.fn(),
   getShiftByIdMock: vi.fn(),
   loadParticipationMock: vi.fn(),
+  eventWindowMock: vi.fn(),
 }));
 
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: activeYearMock }));
+const { WRITE_TX, txEventMock } = vi.hoisted(() => {
+  const txEventMock = vi.fn();
+  return { txEventMock, WRITE_TX: { tx: "shift-write", query: { events: { findFirst: txEventMock } } } };
+});
+// Shift writes run their window check and the write in one transaction; the tx is a sentinel here,
+// apart from the event row the PATCH year guard reads on it.
+vi.mock("@playa-os/db/client", () => ({
+  dbAdmin: { transaction: vi.fn((work: (tx: unknown) => Promise<unknown>) => work(WRITE_TX)) },
+}));
 vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
   ...(await original<typeof import("@playa-os/portal-data/org/event-scope")>()),
   resolveEventScope: resolveScopeMock,
@@ -63,6 +74,10 @@ vi.mock("@playa-os/portal-data/shifts/signup", async (original) => ({
 vi.mock("@playa-os/portal-data/shifts/event-participation", async (original) => ({
   ...(await original<typeof import("@playa-os/portal-data/shifts/event-participation")>()),
   loadShiftEventParticipation: loadParticipationMock,
+}));
+vi.mock("@playa-os/portal-data/shifts/event-window", async (original) => ({
+  ...(await original<typeof import("@playa-os/portal-data/shifts/event-window")>()),
+  loadEventShiftWindow: eventWindowMock,
 }));
 vi.mock("@playa-os/auth", async () => ({
   verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
@@ -116,6 +131,8 @@ const resolveByEventId = () =>
   }));
 
 beforeEach(() => {
+  eventWindowMock.mockReset().mockResolvedValue(null);
+  txEventMock.mockReset().mockResolvedValue({ id: EVENT_ID, startDate: "2027-08-29" });
   vi.clearAllMocks();
   asAdmin();
   withScopes(["shifts:read", "shifts:write", "members:read"]);
@@ -250,22 +267,44 @@ describe("POST /shifts event scope", () => {
     const response = await create({ ...base, eventId: EVENT_ID });
     expect(response.status).toBe(201);
     expect(resolveScopeMock).toHaveBeenCalledWith({ orgId: ORG_ID, year: 2027, eventId: EVENT_ID });
-    expect(createShiftMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ year: 2027, eventId: EVENT_ID }));
+    expect(createShiftMock).toHaveBeenCalledWith(
+      ORG_ID,
+      expect.objectContaining({ year: 2027, eventId: EVENT_ID }),
+      WRITE_TX,
+    );
     expect(activeYearMock).not.toHaveBeenCalled();
     expect(await response.json()).toMatchObject({ eventId: EVENT_ID });
+  });
+
+  it("rejects a date outside the event's window, main dates plus phases (playa-0i3qp.5)", async () => {
+    resolveScopeMock.mockResolvedValue({ status: "event", event });
+    eventWindowMock.mockResolvedValue({ startDate: "2027-08-25", endDate: "2027-09-02" });
+    const response = await create({ ...base, shiftDate: "2027-09-03", eventId: EVENT_ID });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      code: "VALIDATION",
+      details: { fields: { shiftDate: "Outside the event dates" } },
+    });
+    expect(eventWindowMock).toHaveBeenCalledWith(expect.anything(), ORG_ID, EVENT_ID);
+    expect(createShiftMock).not.toHaveBeenCalled();
+    expect((await create({ ...base, shiftDate: "2027-08-25", eventId: EVENT_ID })).status).toBe(201);
   });
 
   it("tags the shift with the single event a year matches", async () => {
     resolveScopeMock.mockResolvedValue({ status: "event", event });
     expect((await create(base)).status).toBe(201);
-    expect(createShiftMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ eventId: EVENT_ID }));
+    expect(createShiftMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ eventId: EVENT_ID }), WRITE_TX);
   });
 
   it("creates an annual (untagged) shift for a year with no event", async () => {
     createShiftMock.mockResolvedValue(shiftRow({ year: 2026, shiftDate: "2026-08-30", eventId: null }));
     const response = await create({ ...base, year: 2026, shiftDate: "2026-08-30" });
     expect(response.status).toBe(201);
-    expect(createShiftMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ year: 2026, eventId: null }));
+    expect(createShiftMock).toHaveBeenCalledWith(
+      ORG_ID,
+      expect.objectContaining({ year: 2026, eventId: null }),
+      WRITE_TX,
+    );
     expect(await response.json()).toMatchObject({ eventId: null });
   });
 
@@ -325,7 +364,7 @@ describe("PATCH /shifts/{id} event guard", () => {
 
   it("keeps an unguarded update unscoped", async () => {
     expect((await patch({ maxSlots: 8 })).status).toBe(200);
-    expect(updateShiftMock).toHaveBeenCalledWith(SHIFT_ID, ORG_ID, { maxSlots: 8 });
+    expect(updateShiftMock).toHaveBeenCalledWith(SHIFT_ID, ORG_ID, { maxSlots: 8 }, WRITE_TX);
     expect(resolveScopeMock).not.toHaveBeenCalled();
   });
 
@@ -333,7 +372,7 @@ describe("PATCH /shifts/{id} event guard", () => {
     resolveScopeMock.mockResolvedValue({ status: "event", event });
     const response = await patch({ maxSlots: 8, eventId: EVENT_ID });
     expect(response.status).toBe(200);
-    expect(updateShiftMock).toHaveBeenCalledWith(SHIFT_ID, ORG_ID, { maxSlots: 8 }, undefined, {
+    expect(updateShiftMock).toHaveBeenCalledWith(SHIFT_ID, ORG_ID, { maxSlots: 8 }, WRITE_TX, {
       expectedEventId: EVENT_ID,
     });
     expect(activeYearMock).not.toHaveBeenCalled();
@@ -344,7 +383,7 @@ describe("PATCH /shifts/{id} event guard", () => {
     resolveScopeMock.mockResolvedValue({ status: "event", event: otherEvent });
     updateShiftMock.mockResolvedValue(undefined);
     expect((await patch({ notes: "x", eventId: OTHER_EVENT_ID })).status).toBe(404);
-    expect(updateShiftMock).toHaveBeenCalledWith(SHIFT_ID, ORG_ID, { notes: "x" }, undefined, {
+    expect(updateShiftMock).toHaveBeenCalledWith(SHIFT_ID, ORG_ID, { notes: "x" }, WRITE_TX, {
       expectedEventId: OTHER_EVENT_ID,
     });
   });
@@ -380,7 +419,7 @@ describe("PATCH /shifts/{id} keeps an event shift in its event year (Q2)", () =>
       code: "VALIDATION",
       details: { fields: { shiftDate: expect.any(String) } },
     });
-    expect(getShiftByIdMock).toHaveBeenCalledWith(SHIFT_ID, ORG_ID);
+    expect(getShiftByIdMock).toHaveBeenCalledWith(SHIFT_ID, ORG_ID, WRITE_TX);
     expect(updateShiftMock).not.toHaveBeenCalled();
   });
 
@@ -421,27 +460,49 @@ describe("PATCH /shifts/{id} keeps an event shift in its event year (Q2)", () =>
   it("accepts an in-year date change, with and without eventId, and never writes event_id", async () => {
     resolveByEventId();
     expect((await patch({ shiftDate: "2027-08-31" })).status).toBe(200);
-    expect(updateShiftMock).toHaveBeenLastCalledWith(SHIFT_ID, ORG_ID, { shiftDate: "2027-08-31" });
+    expect(updateShiftMock).toHaveBeenLastCalledWith(SHIFT_ID, ORG_ID, { shiftDate: "2027-08-31" }, WRITE_TX);
     expect((await patch({ shiftDate: "2027-08-31", year: 2027, eventId: EVENT_ID })).status).toBe(200);
     expect(updateShiftMock).toHaveBeenLastCalledWith(
       SHIFT_ID,
       ORG_ID,
       { shiftDate: "2027-08-31", year: 2027 },
-      undefined,
+      WRITE_TX,
       { expectedEventId: EVENT_ID },
     );
   });
 
+  it("rejects a date change outside the event window without writing (playa-0i3qp.5)", async () => {
+    resolveByEventId();
+    eventWindowMock.mockResolvedValue({ startDate: "2027-08-25", endDate: "2027-09-02" });
+    expect((await patch({ shiftDate: "2027-08-20" })).status).toBe(400);
+    expect(updateShiftMock).not.toHaveBeenCalled();
+  });
+
+  it("answers a capacity below the seated signups as 400 VALIDATION (playa-0i3qp.5)", async () => {
+    const { ShiftCapacityBelowSignupsError } = await import("@playa-os/db");
+    updateShiftMock.mockRejectedValueOnce(new ShiftCapacityBelowSignupsError(4, 3));
+    const response = await patch({ maxSlots: 3 });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: "VALIDATION" });
+  });
+
   it("takes the shift's year for an undated event, so date and year must still agree", async () => {
     resolveScopeMock.mockResolvedValue({ status: "event", event: { ...event, startDate: null } });
+    txEventMock.mockResolvedValue({ id: EVENT_ID, startDate: null });
     expect((await patch({ shiftDate: "2027-09-01" })).status).toBe(200);
     expect((await patch({ shiftDate: "2028-09-01" })).status).toBe(400);
+  });
+
+  it("reads a tagged shift's event on the write transaction, not a second connection", async () => {
+    expect((await patch({ shiftDate: "2027-08-31" })).status).toBe(200);
+    expect(txEventMock).toHaveBeenCalledTimes(1);
+    expect(resolveScopeMock).not.toHaveBeenCalled();
   });
 
   it("leaves an untagged shift's date and year free to change", async () => {
     getShiftByIdMock.mockResolvedValue(shiftRow({ eventId: null }));
     expect((await patch({ shiftDate: "2028-08-30", year: 2028 })).status).toBe(200);
-    expect(updateShiftMock).toHaveBeenCalledWith(SHIFT_ID, ORG_ID, { shiftDate: "2028-08-30", year: 2028 });
+    expect(updateShiftMock).toHaveBeenCalledWith(SHIFT_ID, ORG_ID, { shiftDate: "2028-08-30", year: 2028 }, WRITE_TX);
     expect(resolveScopeMock).not.toHaveBeenCalled();
   });
 
