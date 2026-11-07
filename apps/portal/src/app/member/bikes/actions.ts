@@ -1,21 +1,35 @@
 "use server";
 
-import { BikeNotFoundError, cancelBikeRental as cancelBikeRentalQuery } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import { bikeRentals, bikeTypes, documentSignatures, documents } from "@playa-os/db/schema";
+import { bikeRentals, bikeTypes } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
-import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
+import { bikeRentalScopeCondition } from "@playa-os/portal-data/members/bike-rental-scope";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, NotFoundError } from "@playa-os/portal-infra/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
-import { and, eq, isNotNull, notInArray } from "drizzle-orm";
+import { and, eq, notInArray } from "drizzle-orm";
 
-export async function reserveBike(bikeTypeId: string) {
+import { MEMBER_EVENT_OPTIONS } from "@/lib/request-event-context";
+import { resolveRenderedEventScope } from "@/lib/request-event-scope";
+
+import { loadBikeWaiverStatus } from "./waiver-scope";
+
+/**
+ * Reserve a bike in the scope the page rendered (ADR-132). The token is re-authorized, never the
+ * event cookie: an archived or unpublished event is refused for members.
+ */
+export async function reserveBike(scopeToken: string, bikeTypeId: string) {
   return withErrorHandling(
     async () => {
-      const { orgId, userId } = await requireOrgContext();
-      const year = await getActiveCampYear(orgId);
+      const { orgId, profileId, role } = await requireOrgContext();
+      const scope = await resolveRenderedEventScope(
+        { orgId, profileId, role },
+        scopeToken,
+        "mutate_own",
+        // Explicit write access: the guard must prove these never open an archived event (ADR-132).
+        { ...MEMBER_EVENT_OPTIONS, access: "write" },
+      );
 
       // Get bike type details for deposit amount
       const bikeType = await dbAdmin.query.bikeTypes.findFirst({
@@ -27,11 +41,11 @@ export async function reserveBike(bikeTypeId: string) {
         throw new NotFoundError("Bike type");
       }
 
-      // Check if user already has an active rental
+      // Check if the member already has an active rental in this scope
       const existingRental = await dbAdmin.query.bikeRentals.findFirst({
         where: and(
-          eq(bikeRentals.memberId, userId),
-          eq(bikeRentals.year, year),
+          eq(bikeRentals.memberId, profileId),
+          bikeRentalScopeCondition(orgId, scope),
           notInArray(bikeRentals.status, ["returned", "cancelled"]),
           eq(bikeRentals.orgId, orgId),
         ),
@@ -42,66 +56,23 @@ export async function reserveBike(bikeTypeId: string) {
         throw new ConflictError("You already have an active bike reservation");
       }
 
-      // Check if user has signed the bike waiver
-      const waiverDoc = await dbAdmin.query.documents.findFirst({
-        where: and(
-          eq(documents.documentType, "bike_waiver"),
-          eq(documents.isActive, true),
-          isNotNull(documents.publishedAt),
-          eq(documents.orgId, orgId),
-        ),
-        columns: { id: true },
-      });
-
-      let waiverSigned = false;
-      let waiverDocId: string | null = null;
-
-      if (waiverDoc) {
-        const signature = await dbAdmin.query.documentSignatures.findFirst({
-          where: and(
-            eq(documentSignatures.documentId, waiverDoc.id),
-            eq(documentSignatures.userId, userId),
-            eq(documentSignatures.orgId, orgId),
-          ),
-          columns: { id: true },
-        });
-
-        waiverSigned = !!signature;
-        waiverDocId = waiverDoc.id;
-      }
+      const waiver = await loadBikeWaiverStatus(orgId, profileId, scope);
 
       await dbAdmin.insert(bikeRentals).values({
-        memberId: userId,
+        memberId: profileId,
         typeId: bikeTypeId,
-        year,
-        status: waiverSigned ? "pending_payment" : "pending_waiver",
+        eventId: scope.kind === "event" ? scope.event.id : null,
+        year: scope.year,
+        status: waiver.signed ? "pending_payment" : "pending_waiver",
         depositAmount: bikeType.depositAmount,
-        waiverSignedAt: waiverSigned ? new Date().toISOString() : null,
-        waiverDocumentId: waiverSigned ? waiverDocId : null,
+        waiverSignedAt: waiver.signed ? new Date().toISOString() : null,
+        waiverDocumentId: waiver.signed ? waiver.documentId : null,
         orgId,
       });
 
       invalidate.memberBikes();
-      track(userId, EVENTS.BIKE_RESERVED, { bikeTypeId });
+      track(profileId, EVENTS.BIKE_RESERVED, { bikeTypeId });
     },
     { action: "reserveBike" },
-  );
-}
-
-export async function cancelBikeRental(rentalId: string) {
-  return withErrorHandling(
-    async () => {
-      const { orgId, userId } = await requireOrgContext();
-
-      try {
-        await cancelBikeRentalQuery({ orgId, memberId: userId, rentalId });
-      } catch (err) {
-        if (err instanceof BikeNotFoundError) throw new NotFoundError("Bike rental");
-        throw err;
-      }
-
-      invalidate.memberBikes();
-    },
-    { action: "cancelBikeRental" },
   );
 }

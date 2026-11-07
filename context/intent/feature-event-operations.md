@@ -72,6 +72,8 @@ The admin headcount, meals report, build-week and strike-crew roster, and logist
 
 The admin bike fleet page, the bike panel on a member's admin page and the admin packing list follow the selected event. For an event, the bike page lists that event's rentals, plus legacy rentals from the camp year mapped to it, and shows members who asked for a bike but hold no reservation. Bike inventory and bike types stay shared across events. Checking a bike out is refused on an archived event; returning a bike and settling its deposit is still allowed afterwards. The member bike panel reads and saves the answer for the selected event, and says so when the member is not taking part in it. The camp packing list stays shared across events; member packing status counts cover the event's whole year, so events in the same year show the same totals.
 
+The member bikes, packing and meetings pages follow the selected event, which must be a published event the member takes part in. Bikes shows the member's rental for that event, plus a legacy rental from the camp year mapped to it, and the event's own bike waiver; a new reservation is recorded for that event. Packing keeps the camp list shared across events; checklist status is for the event's year, so two events in the same year share it. Meetings lists the event's meetings, plus legacy meetings from the camp year mapped to it, never another event's; only the event's participants can respond. A year with several events asks the member to choose one first.
+
 ## Related
 
 - [Project intent](project-intent.md)

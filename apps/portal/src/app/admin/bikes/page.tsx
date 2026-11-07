@@ -2,6 +2,7 @@ import { dbAdmin } from "@playa-os/db/client";
 import { bikeInventory, bikeRentals, bikeTypes, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { listBikeInterestForEvent, listBikeInterestForYear } from "@playa-os/portal-data/dustjunkie/interest";
+import { bikeRentalScopeCondition } from "@playa-os/portal-data/members/bike-rental-scope";
 import { Card } from "@playaos/ui-kit";
 import { and, asc, eq, notInArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -14,7 +15,6 @@ import { eventScopeToken, getRequestEventScope, type RenderableEventScope } from
 import { checkoutBike, returnBike } from "./actions";
 import { BikeInterestCard } from "./bike-interest-card";
 import { BikeInventoryTable } from "./bike-inventory-table";
-import { bikeRentalScopeCondition } from "./bike-scope";
 import { RentalQueue } from "./rental-queue";
 import { ReturnBikeButton } from "./return-bike-button";
 
