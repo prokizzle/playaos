@@ -11,6 +11,7 @@ import { z } from "zod";
 
 import { delegatedScopeActor } from "@/lib/delegated-event-scope";
 import { resolveRenderedEventScope } from "@/lib/request-event-scope";
+import { assertMeetingWritable } from "@/lib/row-event-writable";
 
 const TARGET_GROUP_VALUES = ["all_members", "admins", "virgin_burners"] as const;
 type TargetGroup = (typeof TARGET_GROUP_VALUES)[number];
@@ -88,6 +89,9 @@ export async function deleteMeeting(meetingId: string) {
   return withErrorHandling(
     async () => {
       const { orgId } = await requireAdminContext();
+      // An archived event's meetings are read-only (ADR-132). Pre-check: deactivateMeeting runs no
+      // transaction, and it stays check-free because the REST API calls it too.
+      await assertMeetingWritable(orgId, meetingId);
 
       const result = await deactivateMeeting({ db: dbAdmin, orgId, meetingId });
       if (!result.ok) throw new NotFoundError("Meeting");

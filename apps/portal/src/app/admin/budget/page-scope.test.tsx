@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { budgetItems, vendors } from "@playa-os/db/schema";
+import { EventReadOnlyError } from "@playa-os/portal-infra/errors/errors";
 import { type SQL, sql } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -432,5 +433,73 @@ describe("admin budget finance delegates (role member + adminRoles finance)", ()
     expect(db.inserted).toHaveLength(0);
     expect(db.mutationWheres).toHaveLength(0);
     expect(db.vendorLookups).toHaveLength(0);
+  });
+});
+
+describe("admin budget actions on an archived event (ADR-132 read-only)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    db.itemRows = [itemA];
+    db.vendorRows = [{ id: "vendor-1", name: "Gen Co" }];
+    db.mutationRows = [{ id: "item-a" }];
+    db.selectWheres = [];
+    db.mutationWheres = [];
+    db.inserted = [];
+    db.vendorLookups = [];
+    for (const mock of [mocks.requireAdminContext, mocks.hasAdminRole, mocks.getScope, mocks.resolveRendered]) {
+      mock.mockReset();
+    }
+    mocks.findProfile.mockReset();
+    mocks.requireAdminContext.mockResolvedValue(actor);
+    mocks.hasAdminRole.mockResolvedValue(true);
+    mocks.findProfile.mockResolvedValue({ role: "admin", adminRoles: [], isDeveloper: false });
+    mocks.getScope.mockResolvedValue(scopeA);
+    mocks.getEventTotals.mockResolvedValue({ totalBudget: "500", totalSpent: "120.5", remaining: "379.5" });
+    mocks.getEventSummary.mockResolvedValue([]);
+  });
+
+  /** Render the page for event A, then archive A before the forms are submitted. */
+  async function renderThenArchive() {
+    const tree = await AdminBudgetPage();
+    const [update, del] = itemForms(tree).map((f) => f.props?.action as (fd: FormData) => Promise<void>);
+    const create = findAll(tree, (el) => el.type === BudgetItemForm)[0]?.props?.createAction as (
+      fd: FormData,
+    ) => Promise<void>;
+    mocks.resolveRendered.mockRejectedValue(new EventReadOnlyError());
+    return { create, update, del };
+  }
+
+  it("refuses create, update and delete with EventReadOnlyError and writes nothing", async () => {
+    const { create, update, del } = await renderThenArchive();
+
+    await expect(
+      create(formData({ scope: "event-a", category: "power", description: "Fuel", estimatedAmount: "40" })),
+    ).rejects.toBeInstanceOf(EventReadOnlyError);
+    await expect(update(formData({ scope: "event-a", itemId: "item-a", actualAmount: "5" }))).rejects.toBeInstanceOf(
+      EventReadOnlyError,
+    );
+    await expect(del(formData({ scope: "event-a", itemId: "item-a" }))).rejects.toBeInstanceOf(EventReadOnlyError);
+
+    expect(db.inserted).toHaveLength(0);
+    expect(db.mutationWheres).toHaveLength(0);
+    expect(db.vendorLookups).toHaveLength(0);
+    // The create path's catch-and-log must not swallow the refusal: it is thrown before the write.
+    expect(mocks.logError).not.toHaveBeenCalled();
+  });
+
+  it("re-authorizes the rendered scope for a write (no read access is requested)", async () => {
+    const { create, update, del } = await renderThenArchive();
+
+    await create(formData({ scope: "event-a", category: "power", description: "Fuel", estimatedAmount: "40" })).catch(
+      () => undefined,
+    );
+    await update(formData({ scope: "event-a", itemId: "item-a", actualAmount: "5" })).catch(() => undefined);
+    await del(formData({ scope: "event-a", itemId: "item-a" })).catch(() => undefined);
+
+    expect(mocks.resolveRendered).toHaveBeenCalledTimes(3);
+    // Default access is "write": every call passes exactly (actor, token, operation).
+    for (const call of mocks.resolveRendered.mock.calls) {
+      expect(call).toEqual([actor, "event-a", "manage"]);
+    }
   });
 });

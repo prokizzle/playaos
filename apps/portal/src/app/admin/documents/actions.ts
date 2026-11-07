@@ -12,6 +12,7 @@ import { and, eq, sql } from "drizzle-orm";
 
 import { delegatedScopeActor } from "@/lib/delegated-event-scope";
 import { resolveRenderedAdminEvent } from "@/lib/request-event-context";
+import { assertDocumentDeletable, assertDocumentWritable, assertSignatureWritable } from "@/lib/row-event-writable";
 
 interface CreateDocumentData {
   name: string;
@@ -59,6 +60,8 @@ export async function toggleDocumentActive(id: string, isActive: boolean) {
   return withErrorHandling(
     async () => {
       const { orgId } = await requireAdminContext();
+      // An archived event's documents are read-only (ADR-132). Pre-check: no transaction here.
+      await assertDocumentWritable(orgId, id);
 
       await dbAdmin
         .update(documents)
@@ -95,6 +98,9 @@ export async function deleteSignature(signatureId: string) {
   return withErrorHandling(
     async () => {
       const { orgId } = await requireAdminContext();
+      // Read-only when the signature (or, failing that, its document) is on an archived event (ADR-132).
+      // Pre-check.
+      await assertSignatureWritable(orgId, signatureId);
 
       await dbAdmin
         .delete(documentSignatures)
@@ -114,10 +120,13 @@ export async function deleteDocument(id: string) {
 
       const doc = await dbAdmin.query.documents.findFirst({
         where: and(eq(documents.id, id), eq(documents.orgId, orgId)),
-        columns: { filePath: true },
+        columns: { filePath: true, eventId: true },
       });
 
       if (!doc) throw new NotFoundError("Document");
+      // Refuse before the storage delete, so an archived event's file and signatures survive (ADR-132).
+      // A reusable document can hold an archived event's signatures, so those are checked too. Pre-check.
+      await assertDocumentDeletable(orgId, id, doc.eventId ?? null);
 
       if (doc.filePath) {
         try {
@@ -147,6 +156,7 @@ export async function updateDocument(id: string, data: { name: string; descripti
   return withErrorHandling(
     async () => {
       const { orgId } = await requireAdminContext();
+      await assertDocumentWritable(orgId, id);
 
       await dbAdmin
         .update(documents)

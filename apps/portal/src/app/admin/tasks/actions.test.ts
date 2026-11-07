@@ -20,6 +20,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * by resolveRenderedEventScope, never the event cookie. An event scope stamps that event and its
  * year; the annual scope stamps the year and no event. An event task's assignee must take part in
  * the event.
+ *
+ * The five id-keyed writes refuse a task whose event is archived (ADR-132). The row's event comes
+ * from assertTaskWritable (covered in lib/row-event-writable.test.ts); here it is stubbed so the
+ * order is what is proven: refused before the contract, the assignee check and any write.
  */
 
 interface Condition {
@@ -44,6 +48,7 @@ const h = vi.hoisted(() => {
     mockResolveScope: vi.fn(),
     mockActiveParticipants: vi.fn(),
     taskEventId: null as string | null,
+    mockAssertTaskWritable: vi.fn(),
     mockLoadGuardContext: vi.fn(),
     mockAssertContract: vi.fn(),
     mockInvalidate: vi.fn(),
@@ -76,11 +81,6 @@ vi.mock("drizzle-orm", () => ({
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
-    select: () => ({
-      from: () => ({
-        where: () => ({ limit: async () => [{ eventId: h.taskEventId }] }),
-      }),
-    }),
     insert: () => ({
       values: async (values: unknown) => {
         h.state.writes.push({ op: "insert", values });
@@ -103,6 +103,9 @@ vi.mock("@playa-os/db/client", () => ({
 
 vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: h.mockRequireAdminContext }));
 vi.mock("@/lib/request-event-scope", () => ({ resolveRenderedEventScope: h.mockResolveScope }));
+vi.mock("@/lib/row-event-writable", () => ({
+  assertTaskWritable: (...args: unknown[]) => h.mockAssertTaskWritable(...args),
+}));
 vi.mock("@/lib/active-event-participants", () => ({ listActiveEventParticipantIds: h.mockActiveParticipants }));
 vi.mock("@playa-os/portal-data/tasks/task-status-contract", () => ({
   loadTaskStatusGuardContext: h.mockLoadGuardContext,
@@ -120,6 +123,8 @@ vi.mock("@playa-os/portal-infra/errors/handler", () => ({
     }
   },
 }));
+
+import { EventReadOnlyError } from "@playa-os/portal-infra/errors/errors";
 
 import {
   createTask,
@@ -173,6 +178,9 @@ describe("admin tasks actions", () => {
     h.mockResolveScope.mockResolvedValue({ kind: "annual", year: 2026 });
     h.mockActiveParticipants.mockResolvedValue(new Set());
     h.taskEventId = null;
+    // The task's event is writable unless a test archives it; it resolves to the task's event.
+    h.mockAssertTaskWritable.mockReset();
+    h.mockAssertTaskWritable.mockImplementation(async () => h.taskEventId);
     h.mockLoadGuardContext.mockImplementation(async (...args: unknown[]) => {
       h.state.guardContextArgs.push(args);
       return { task: { id: "task-1", status: h.state.taskStatus } };
@@ -480,6 +488,50 @@ describe("admin tasks actions", () => {
 
       expect(result.success).toBe(false);
       expect(h.state.writes).toHaveLength(0);
+    });
+  });
+
+  describe("a task in an archived event (ADR-132 read-only)", () => {
+    const ARCHIVED = new EventReadOnlyError();
+    const cases: [string, () => Promise<{ success: boolean; error?: string }>][] = [
+      ["updateTaskStatus", () => updateTaskStatus(form({ taskId: "task-1", status: "completed" }))],
+      ["updateTaskAssignee", () => updateTaskAssignee(form({ taskId: "task-1", assigneeId: "member-2" }))],
+      ["updateTask", () => updateTask(form(FULL_TASK))],
+      ["deleteTask", () => deleteTask(form({ taskId: "task-1" }))],
+      ["toggleTaskComplete", () => toggleTaskComplete(form({ taskId: "task-1", completed: "true" }))],
+    ];
+
+    it.each(cases)("%s refuses before the contract, the assignee check or any write", async (_name, run) => {
+      h.mockAssertTaskWritable.mockRejectedValue(ARCHIVED);
+
+      const result = await run();
+
+      expect(result).toEqual({ success: false, error: EventReadOnlyError.MESSAGE });
+      expect(h.mockAssertTaskWritable).toHaveBeenCalledWith("org-1", "task-1");
+      expect(h.state.writes).toHaveLength(0);
+      expect(h.mockLoadGuardContext).not.toHaveBeenCalled();
+      expect(h.mockActiveParticipants).not.toHaveBeenCalled();
+      expect(h.mockInvalidate).not.toHaveBeenCalled();
+    });
+
+    it.each(cases)("%s still writes an annual task", async (_name, run) => {
+      h.taskEventId = null;
+
+      const result = await run();
+
+      expect(result.success).toBe(true);
+      expect(h.mockAssertTaskWritable).toHaveBeenCalledWith("org-1", "task-1");
+      expect(h.state.writes).toHaveLength(1);
+    });
+
+    it.each(cases)("%s still writes a published event's task", async (_name, run) => {
+      h.taskEventId = "event-a";
+      h.mockActiveParticipants.mockResolvedValue(new Set(["member-1", "member-2"]));
+
+      const result = await run();
+
+      expect(result.success).toBe(true);
+      expect(h.state.writes).toHaveLength(1);
     });
   });
 });

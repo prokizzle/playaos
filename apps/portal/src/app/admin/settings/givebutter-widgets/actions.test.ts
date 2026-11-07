@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 /**
  * Tier 2 coverage (PLA-211): givebutter-widget writes are contract-gated and run
  * on `dbAdmin` (RLS bypassed), so every predicate must carry the session org.
+ * deleteWidget and toggleWidget refuse an archived event's widget (ADR-132): the row lookup is
+ * stubbed here and covered in lib/row-event-writable.test.ts.
  */
 
 interface Condition {
@@ -89,6 +91,8 @@ const mockHasAdminRole = vi.hoisted(() => vi.fn());
 vi.mock("@playa-os/portal-auth/roles", () => ({ hasAdminRole: mockHasAdminRole }));
 const mockResolveRenderedAdminEvent = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/request-event-context", () => ({ resolveRenderedAdminEvent: mockResolveRenderedAdminEvent }));
+const mockAssertWidgetWritable = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/row-event-writable", () => ({ assertGivebutterWidgetWritable: mockAssertWidgetWritable }));
 vi.mock("@playa-os/portal-infra/cache", () => ({
   invalidate: { settingsGivebutterWidgets: h.mockSettingsGivebutterWidgets },
 }));
@@ -106,7 +110,7 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
 }));
 
 import { assertValidWidgetId } from "@playa-os/portal-data/contracts";
-import { ForbiddenError } from "@playa-os/portal-infra/errors/errors";
+import { EventReadOnlyError, ForbiddenError } from "@playa-os/portal-infra/errors/errors";
 
 import { deleteWidget, toggleWidget, upsertWidget } from "./actions";
 
@@ -137,6 +141,8 @@ beforeEach(() => {
   mockResolveRenderedAdminEvent.mockReset();
   mockResolveRenderedAdminEvent.mockResolvedValue(undefined);
   mockHasAdminRole.mockReset().mockResolvedValue(true);
+  mockAssertWidgetWritable.mockReset();
+  mockAssertWidgetWritable.mockResolvedValue(undefined);
 });
 
 describe("upsertWidget", () => {
@@ -268,5 +274,41 @@ describe("finance gate (playa-0i3qp.11.2.27)", () => {
     expect(h.state.insertValues).not.toHaveBeenCalled();
     expect(h.mockDelete).not.toHaveBeenCalled();
     expect(h.mockUpdate).not.toHaveBeenCalled();
+  });
+});
+
+describe("a widget in an archived event (ADR-132 read-only)", () => {
+  const cases: [string, () => ReturnType<typeof deleteWidget>][] = [
+    ["deleteWidget", () => deleteWidget("gw-1")],
+    ["toggleWidget", () => toggleWidget("gw-1", false)],
+  ];
+
+  it.each(cases)("%s refuses with EVENT_READ_ONLY and writes nothing", async (_name, run) => {
+    mockAssertWidgetWritable.mockRejectedValue(new EventReadOnlyError());
+
+    const result = await run();
+
+    expect(result).toMatchObject({ success: false, error: EventReadOnlyError.MESSAGE, code: "EVENT_READ_ONLY" });
+    expect(mockAssertWidgetWritable).toHaveBeenCalledWith("org-1", "gw-1");
+    expect(h.mockDelete).not.toHaveBeenCalled();
+    expect(h.mockUpdate).not.toHaveBeenCalled();
+    expect(h.mockSettingsGivebutterWidgets).not.toHaveBeenCalled();
+  });
+
+  it.each(cases)("%s still writes an annual or published event's widget", async (_name, run) => {
+    const result = await run();
+
+    expect(result.success).toBe(true);
+    expect(mockAssertWidgetWritable).toHaveBeenCalledWith("org-1", "gw-1");
+    expect(h.state.deleteWheres.length + h.state.updateWheres.length).toBe(1);
+  });
+
+  it("checks the finance gate before loading the widget's event", async () => {
+    mockHasAdminRole.mockResolvedValue(false);
+
+    const result = await deleteWidget("gw-1");
+
+    expect(result.success).toBe(false);
+    expect(mockAssertWidgetWritable).not.toHaveBeenCalled();
   });
 });

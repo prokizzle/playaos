@@ -32,6 +32,8 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 
+import { EventReadOnlyError, ForbiddenError } from "@playa-os/portal-infra/errors";
+
 import {
   apiEventScopeError,
   eventScopeToken,
@@ -330,6 +332,66 @@ describe("eventScopeToken / resolveRenderedEventScope", () => {
     await expect(resolveRenderedEventScope(actor, token, "mutate_own")).rejects.toThrow(/event scope/i);
     expect(db.resolveYearOnlyEvent).not.toHaveBeenCalled();
   });
+});
+
+describe("resolveRenderedEventScope access (archived events are read-only, ADR-132)", () => {
+  const admin = { ...actor, role: "admin" };
+
+  it.each([
+    ["by default", {}],
+    ["with access write", { access: "write" as const }],
+  ])("refuses an archived event the actor can use as EventReadOnlyError %s", async (_label, options) => {
+    allowEvents({ [EVENT_B]: event(EVENT_B, { status: "archived" }) });
+
+    const error = await resolveRenderedEventScope(admin, EVENT_B, "manage", options).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(EventReadOnlyError);
+    expect(error).toBeInstanceOf(ForbiddenError);
+    expect((error as EventReadOnlyError).code).toBe("EVENT_READ_ONLY");
+    // Refused before the year lookup: nothing about the archived event is resolved further.
+    expect(db.legacyYear).not.toHaveBeenCalled();
+  });
+
+  it("returns an archived event's scope with access read", async () => {
+    allowEvents({ [EVENT_B]: event(EVENT_B, { status: "archived" }) });
+
+    await expect(resolveRenderedEventScope(admin, EVENT_B, "manage", { access: "read" })).resolves.toMatchObject({
+      kind: "event",
+      year: 2027,
+      event: { id: EVENT_B, status: "archived" },
+    });
+  });
+
+  it.each(["published", "draft"])("still writes a %s event", async (status) => {
+    allowEvents({ [EVENT_B]: event(EVENT_B, { status }) });
+
+    await expect(resolveRenderedEventScope(admin, EVENT_B, "manage")).resolves.toMatchObject({
+      kind: "event",
+      event: { id: EVENT_B, status },
+    });
+  });
+
+  it("keeps an archived event the actor cannot use as not available, not read-only", async () => {
+    allowEvents({}, [EVENT_B]);
+
+    const error = await resolveRenderedEventScope(admin, EVENT_B, "manage").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ForbiddenError);
+    expect(error).not.toBeInstanceOf(EventReadOnlyError);
+    expect((error as Error).message).toBe("Event is not available");
+  });
+
+  it.each([{}, { access: "write" as const }, { access: "read" as const }])(
+    "leaves the annual path unaffected (%o)",
+    async (options) => {
+      db.activeYear.mockResolvedValue({ year: 2024, status: "active" });
+      db.resolveYearOnlyEvent.mockResolvedValue({ status: "missing" });
+
+      await expect(resolveRenderedEventScope(admin, "annual:2024", "manage", options)).resolves.toEqual({
+        kind: "annual",
+        year: 2024,
+      });
+    },
+  );
 });
 
 describe("apiEventScopeError", () => {

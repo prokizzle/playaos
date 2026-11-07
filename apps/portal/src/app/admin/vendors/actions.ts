@@ -256,7 +256,14 @@ export async function createPayment(formData: FormData) {
     async () => {
       const ctx = await requireFinanceAdminContext();
       const { orgId } = ctx;
-      const scope = await requireRenderedScope(ctx, formData);
+      // Read access: vendor payments are reconciliation, which an archived event still allows
+      // (ADR-132; allowlisted per action in event-scope-delegated-actor.test.ts).
+      const scope = await resolveRenderedEventScope(
+        financeScopeActor({ orgId: ctx.orgId, profileId: ctx.profileId, role: ctx.role }, true),
+        formData.get("scope"),
+        "manage",
+        { access: "read" },
+      );
       const vendorId = formData.get("vendorId") as string;
       await requireVendorInRoster(vendorId, orgId, scope);
 
@@ -281,7 +288,14 @@ export async function updatePayment(formData: FormData) {
     async () => {
       const ctx = await requireFinanceAdminContext();
       const { orgId } = ctx;
-      const scope = await requireRenderedScope(ctx, formData);
+      // Read access: vendor payments are reconciliation, which an archived event still allows
+      // (ADR-132; allowlisted per action in event-scope-delegated-actor.test.ts).
+      const scope = await resolveRenderedEventScope(
+        financeScopeActor({ orgId: ctx.orgId, profileId: ctx.profileId, role: ctx.role }, true),
+        formData.get("scope"),
+        "manage",
+        { access: "read" },
+      );
       const paymentId = formData.get("paymentId") as string;
 
       const updatedRows = await dbAdmin
@@ -309,7 +323,14 @@ export async function updatePaymentStatus(formData: FormData) {
     async () => {
       const ctx = await requireFinanceAdminContext();
       const { orgId } = ctx;
-      const scope = await requireRenderedScope(ctx, formData);
+      // Read access: vendor payments are reconciliation, which an archived event still allows
+      // (ADR-132; allowlisted per action in event-scope-delegated-actor.test.ts).
+      const scope = await resolveRenderedEventScope(
+        financeScopeActor({ orgId: ctx.orgId, profileId: ctx.profileId, role: ctx.role }, true),
+        formData.get("scope"),
+        "manage",
+        { access: "read" },
+      );
       const paymentId = formData.get("paymentId") as string;
       const status = parsePaymentStatus(formData.get("status"));
 
