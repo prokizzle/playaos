@@ -10,6 +10,11 @@ import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
+import { resolveRenderedEventScope } from "@/lib/request-event-scope";
+
+import { bikeRentalScopeCondition } from "./bike-scope";
+
 const BIKE_STATUS_VALUES = ["available", "rented", "maintenance", "retired"] as const;
 const bikeStatusSchema = z.enum(BIKE_STATUS_VALUES);
 
@@ -24,17 +29,29 @@ const updateBikeStatusSchema = z.object({
   notes: z.string().trim().optional().nullable(),
 });
 
-export async function checkoutBike(rentalId: string, bikeInventoryId: string) {
+/**
+ * Check a reserved rental out to a bike. `scopeToken` is the scope the page rendered (ADR-132): the
+ * rental must belong to it, so a token for event A cannot check out event B's rental by id. Default
+ * write access refuses an archived event.
+ */
+export async function checkoutBike(scopeToken: unknown, rentalId: string, bikeInventoryId: string) {
   return withErrorHandling(
     async () => {
-      const { orgId, profileId } = await requireAdminContext();
+      const { orgId, profileId, role } = await requireAdminContext();
+      // gate: requireAdminContext() above admitted the caller, delegates included: that is the gate result.
+      const scope = await resolveRenderedEventScope(
+        delegatedScopeActor({ orgId, profileId, role }, true),
+        scopeToken,
+        "manage",
+      );
+      const inScope = bikeRentalScopeCondition(orgId, scope);
 
       // Wrap coupled writes in a transaction with state guards so a partial
       // failure (or a concurrent checkout claiming the same bike) cannot
       // leave the bike + rental in inconsistent states.
       await dbAdmin.transaction(async (tx) => {
         const rental = await tx.query.bikeRentals.findFirst({
-          where: and(eq(bikeRentals.id, rentalId), eq(bikeRentals.orgId, orgId)),
+          where: and(eq(bikeRentals.id, rentalId), eq(bikeRentals.orgId, orgId), inScope),
           columns: { memberId: true, status: true },
         });
         if (!rental) throw new NotFoundError("Rental");
@@ -75,6 +92,7 @@ export async function checkoutBike(rentalId: string, bikeInventoryId: string) {
             and(
               eq(bikeRentals.id, rentalId),
               eq(bikeRentals.orgId, orgId),
+              inScope,
               // Concurrent member cancel can flip reserved → cancelled; require
               // reserved so we don't resurrect a cancel as checked_out.
               eq(bikeRentals.status, "reserved"),
@@ -93,14 +111,29 @@ export async function checkoutBike(rentalId: string, bikeInventoryId: string) {
   );
 }
 
-export async function returnBike(rentalId: string, depositStatus: "refunded" | "forfeited", damageNotes?: string) {
+/** Return a checked-out bike and settle its deposit, for a rental in the rendered scope (ADR-132). */
+export async function returnBike(
+  scopeToken: unknown,
+  rentalId: string,
+  depositStatus: "refunded" | "forfeited",
+  damageNotes?: string,
+) {
   return withErrorHandling(
     async () => {
-      const { orgId, profileId } = await requireAdminContext();
+      const { orgId, profileId, role } = await requireAdminContext();
+      // gate: requireAdminContext() above admitted the caller, delegates included: that is the gate result.
+      const scope = await resolveRenderedEventScope(
+        delegatedScopeActor({ orgId, profileId, role }, true),
+        scopeToken,
+        "manage",
+        // Reconciliation: returns and deposit refunds happen after the event ends; allowed on archived events (playa-0i3qp.11.2.32 decisions).
+        { access: "read" },
+      );
+      const inScope = bikeRentalScopeCondition(orgId, scope);
 
       await dbAdmin.transaction(async (tx) => {
         const rental = await tx.query.bikeRentals.findFirst({
-          where: and(eq(bikeRentals.id, rentalId), eq(bikeRentals.orgId, orgId)),
+          where: and(eq(bikeRentals.id, rentalId), eq(bikeRentals.orgId, orgId), inScope),
           columns: { bikeId: true, status: true },
         });
         if (!rental?.bikeId) throw new NotFoundError("Rental or bike");
@@ -139,7 +172,7 @@ export async function returnBike(rentalId: string, depositStatus: "refunded" | "
             damageNotes: damageNotes || null,
             updatedAt: new Date().toISOString(),
           })
-          .where(and(eq(bikeRentals.id, rentalId), eq(bikeRentals.orgId, orgId)));
+          .where(and(eq(bikeRentals.id, rentalId), eq(bikeRentals.orgId, orgId), inScope));
       });
 
       invalidate.adminBikes();

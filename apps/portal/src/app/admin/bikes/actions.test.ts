@@ -5,6 +5,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * bypassed) inside transactions with state guards. Every lookup, update and
  * `.set` payload is captured so the org scope and the stock guards are asserted,
  * not assumed — a partial run would leave inventory + rentals inconsistent.
+ *
+ * Event scope (ADR-132, playa-0i3qp.11.2.13): checkout and return re-authorize the
+ * rendered scope token and add the rental scope condition to the rental lookup AND
+ * the rental update, so an event-A token cannot touch event B's rental by id.
+ * Checkout uses default write access (archived refused); return is reconciliation
+ * and resolves with `{ access: "read" }`.
  */
 
 interface Condition {
@@ -12,7 +18,12 @@ interface Condition {
   left?: unknown;
   right?: unknown;
   conditions?: Condition[];
+  orgId?: string;
+  scope?: unknown;
 }
+
+const TOKEN = "event-a";
+const EVENT_SCOPE = { kind: "event", event: { id: "event-a", name: "Event A" }, year: 2026 };
 
 const h = vi.hoisted(() => {
   const state = {
@@ -54,6 +65,8 @@ const h = vi.hoisted(() => {
     mockUpdateSet: vi.fn(),
     mockUpdateWhere: vi.fn().mockResolvedValue(undefined),
     mockRequireAdminContext: vi.fn(),
+    mockRequireOrgContext: vi.fn(),
+    mockResolveScope: vi.fn(),
     mockTrack: vi.fn().mockResolvedValue(undefined),
     mockAdminBikes: vi.fn(),
   };
@@ -91,7 +104,15 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 
-vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: h.mockRequireAdminContext }));
+vi.mock("@playa-os/portal-auth/context", () => ({
+  requireAdminContext: h.mockRequireAdminContext,
+  requireOrgContext: h.mockRequireOrgContext,
+}));
+vi.mock("@/lib/request-event-scope", () => ({ resolveRenderedEventScope: h.mockResolveScope }));
+// The real condition's SQL is pinned in bike-scope.test.ts; here a marker proves where it lands.
+vi.mock("./bike-scope", () => ({
+  bikeRentalScopeCondition: (orgId: string, scope: unknown): Condition => ({ type: "scope", orgId, scope }),
+}));
 vi.mock("@playa-os/portal-infra/cache", () => ({ invalidate: { adminBikes: h.mockAdminBikes } }));
 vi.mock("@playa-os/portal-data/analytics", () => ({
   track: h.mockTrack,
@@ -103,7 +124,7 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logInfo: vi.fn(),
 }));
 
-import { ForbiddenError } from "@playa-os/portal-infra/errors/errors";
+import { EventReadOnlyError, ForbiddenError } from "@playa-os/portal-infra/errors/errors";
 
 import { addBikeToInventory, checkoutBike, returnBike, updateBikeStatus } from "./actions";
 
@@ -116,6 +137,14 @@ function hasEq(condition: unknown, left: string, right: unknown): boolean {
   return c.type === "eq" && c.left === left && c.right === right;
 }
 
+/** True when the condition tree carries the rental scope condition for `orgId` and the resolved scope. */
+function hasScope(condition: unknown, orgId: string, scope: unknown): boolean {
+  const c = condition as Condition | undefined;
+  if (!c || typeof c !== "object") return false;
+  if (c.type === "and") return (c.conditions ?? []).some((sub) => hasScope(sub, orgId, scope));
+  return c.type === "scope" && c.orgId === orgId && c.scope === scope;
+}
+
 function form(overrides: Record<string, string> = {}): FormData {
   const fd = new FormData();
   fd.set("bike_id", overrides.bike_id ?? "BK-1");
@@ -126,6 +155,10 @@ function form(overrides: Record<string, string> = {}): FormData {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  h.state.rentalFindFirst.mockReset();
+  h.mockRequireAdminContext.mockReset();
+  h.mockResolveScope.mockReset();
+  h.mockResolveScope.mockResolvedValue(EVENT_SCOPE);
   h.state.returningQueue.length = 0;
   h.state.updateWheres.length = 0;
   h.state.updateSets.length = 0;
@@ -140,7 +173,7 @@ describe("checkoutBike", () => {
     h.state.rentalFindFirst.mockResolvedValue({ memberId: "m-1", status: "reserved" });
     h.state.returningQueue.push([{ id: "inv-1" }], [{ id: "r-1" }]);
 
-    const result = await checkoutBike("r-1", "inv-1");
+    const result = await checkoutBike(TOKEN, "r-1", "inv-1");
 
     expect(result.success).toBe(true);
     // Pre-read is scoped by id + org.
@@ -161,7 +194,7 @@ describe("checkoutBike", () => {
   it("rejects a rental that is not reserved with CONFLICT", async () => {
     h.state.rentalFindFirst.mockResolvedValue({ memberId: "m-1", status: "checked_out" });
 
-    const result = await checkoutBike("r-1", "inv-1");
+    const result = await checkoutBike(TOKEN, "r-1", "inv-1");
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.code).toBe("CONFLICT");
@@ -170,7 +203,7 @@ describe("checkoutBike", () => {
   it("rejects a rental outside the org with NOT_FOUND", async () => {
     h.state.rentalFindFirst.mockResolvedValue(undefined);
 
-    const result = await checkoutBike("foreign", "inv-1");
+    const result = await checkoutBike(TOKEN, "foreign", "inv-1");
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.code).toBe("NOT_FOUND");
@@ -180,7 +213,7 @@ describe("checkoutBike", () => {
     h.state.rentalFindFirst.mockResolvedValue({ memberId: "m-1", status: "reserved" });
     h.state.returningQueue.push([]); // inventory update matched nothing
 
-    const result = await checkoutBike("r-1", "inv-1");
+    const result = await checkoutBike(TOKEN, "r-1", "inv-1");
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.code).toBe("CONFLICT");
@@ -190,7 +223,7 @@ describe("checkoutBike", () => {
     h.state.rentalFindFirst.mockResolvedValue({ memberId: "m-1", status: "reserved" });
     h.state.returningQueue.push([{ id: "inv-1" }], []); // rental update matched nothing (cancel raced)
 
-    const result = await checkoutBike("r-1", "inv-1");
+    const result = await checkoutBike(TOKEN, "r-1", "inv-1");
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.code).toBe("CONFLICT");
@@ -198,8 +231,72 @@ describe("checkoutBike", () => {
 
   it("is admin-gated", async () => {
     h.mockRequireAdminContext.mockRejectedValueOnce(new ForbiddenError());
-    const result = await checkoutBike("r-1", "inv-1");
+    const result = await checkoutBike(TOKEN, "r-1", "inv-1");
     expect(result.success).toBe(false);
+    expect(h.mockResolveScope).not.toHaveBeenCalled();
+    expect(h.mockTransaction).not.toHaveBeenCalled();
+  });
+
+  it("resolves the rendered token with default write access and scopes the lookup and the rental update", async () => {
+    h.state.rentalFindFirst.mockResolvedValue({ memberId: "m-1", status: "reserved" });
+    h.state.returningQueue.push([{ id: "inv-1" }], [{ id: "r-1" }]);
+
+    const result = await checkoutBike(TOKEN, "r-1", "inv-1");
+
+    expect(result.success).toBe(true);
+    // Exactly three arguments: no options object, so an archived event is refused.
+    expect(h.mockResolveScope.mock.calls[0]).toEqual([
+      { orgId: "org-1", profileId: "admin-1", role: "admin" },
+      TOKEN,
+      "manage",
+    ]);
+    expect(hasScope(h.state.rentalWheres[0], "org-1", EVENT_SCOPE)).toBe(true);
+    expect(hasScope(h.state.updateWheres[1], "org-1", EVENT_SCOPE)).toBe(true);
+    // Inventory is org-level stock: its guard carries no rental scope.
+    expect(hasScope(h.state.updateWheres[0], "org-1", EVENT_SCOPE)).toBe(false);
+  });
+
+  it("scopes a delegate who passed the admin gate as an organizer of their own org", async () => {
+    h.mockRequireAdminContext.mockResolvedValueOnce({ orgId: "org-1", profileId: "delegate-1", role: "member" });
+    h.state.rentalFindFirst.mockResolvedValue({ memberId: "m-1", status: "reserved" });
+    h.state.returningQueue.push([{ id: "inv-1" }], [{ id: "r-1" }]);
+
+    await checkoutBike(TOKEN, "r-1", "inv-1");
+
+    expect(h.mockResolveScope.mock.calls[0]?.[0]).toEqual({ orgId: "org-1", profileId: "delegate-1", role: "admin" });
+  });
+
+  it("returns NOT_FOUND with no write when the rental is outside the rendered scope", async () => {
+    h.state.rentalFindFirst.mockResolvedValue(undefined);
+
+    const result = await checkoutBike(TOKEN, "rental-of-event-b", "inv-1");
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.code).toBe("NOT_FOUND");
+    expect(hasScope(h.state.rentalWheres[0], "org-1", EVENT_SCOPE)).toBe(true);
+    expect(h.state.updateSets).toHaveLength(0);
+    expect(h.mockAdminBikes).not.toHaveBeenCalled();
+  });
+
+  it("refuses an archived event with EVENT_READ_ONLY before any read or write", async () => {
+    h.mockResolveScope.mockRejectedValue(new EventReadOnlyError());
+
+    const result = await checkoutBike(TOKEN, "r-1", "inv-1");
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.code).toBe("EVENT_READ_ONLY");
+    expect(h.mockResolveScope.mock.calls[0]).toHaveLength(3);
+    expect(h.mockTransaction).not.toHaveBeenCalled();
+    expect(h.state.updateSets).toHaveLength(0);
+  });
+
+  it("refuses a token that no longer resolves to an accessible scope", async () => {
+    h.mockResolveScope.mockRejectedValue(new ForbiddenError("Event is not available"));
+
+    const result = await checkoutBike("event-gone", "r-1", "inv-1");
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.code).toBe("FORBIDDEN");
     expect(h.mockTransaction).not.toHaveBeenCalled();
   });
 });
@@ -209,7 +306,7 @@ describe("returnBike", () => {
     h.state.rentalFindFirst.mockResolvedValue({ bikeId: "inv-1", status: "checked_out" });
     h.state.returningQueue.push([{ id: "inv-1" }], [{ id: "r-1" }]);
 
-    const result = await returnBike("r-1", "refunded", "scratched");
+    const result = await returnBike(TOKEN, "r-1", "refunded", "scratched");
 
     expect(result.success).toBe(true);
     expect(hasEq(h.state.rentalWheres[0], "bikeRentals.id", "r-1")).toBe(true);
@@ -225,7 +322,7 @@ describe("returnBike", () => {
   it("rejects a rental that is not checked out", async () => {
     h.state.rentalFindFirst.mockResolvedValue({ bikeId: "inv-1", status: "reserved" });
 
-    const result = await returnBike("r-1", "refunded");
+    const result = await returnBike(TOKEN, "r-1", "refunded");
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.code).toBe("CONFLICT");
@@ -235,10 +332,49 @@ describe("returnBike", () => {
     h.state.rentalFindFirst.mockResolvedValue({ bikeId: "inv-1", status: "checked_out" });
     h.state.returningQueue.push([]); // inventory update matched nothing
 
-    const result = await returnBike("r-1", "refunded");
+    const result = await returnBike(TOKEN, "r-1", "refunded");
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.code).toBe("CONFLICT");
+  });
+
+  it("resolves the token with read access (reconciliation) and scopes the lookup and the rental update", async () => {
+    h.state.rentalFindFirst.mockResolvedValue({ bikeId: "inv-1", status: "checked_out" });
+    h.state.returningQueue.push([{ id: "inv-1" }]);
+
+    const result = await returnBike(TOKEN, "r-1", "forfeited");
+
+    expect(result.success).toBe(true);
+    expect(h.mockResolveScope).toHaveBeenCalledWith(
+      { orgId: "org-1", profileId: "admin-1", role: "admin" },
+      TOKEN,
+      "manage",
+      { access: "read" },
+    );
+    expect(hasScope(h.state.rentalWheres[0], "org-1", EVENT_SCOPE)).toBe(true);
+    expect(hasScope(h.state.updateWheres[1], "org-1", EVENT_SCOPE)).toBe(true);
+    expect(hasScope(h.state.updateWheres[0], "org-1", EVENT_SCOPE)).toBe(false);
+  });
+
+  it("returns NOT_FOUND with no write when the rental is outside the rendered scope", async () => {
+    h.state.rentalFindFirst.mockResolvedValue(undefined);
+
+    const result = await returnBike(TOKEN, "rental-of-event-b", "refunded");
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.code).toBe("NOT_FOUND");
+    expect(h.state.updateSets).toHaveLength(0);
+    expect(h.mockAdminBikes).not.toHaveBeenCalled();
+  });
+
+  it("is admin-gated before resolving the scope", async () => {
+    h.mockRequireAdminContext.mockRejectedValueOnce(new ForbiddenError());
+
+    const result = await returnBike(TOKEN, "r-1", "refunded");
+
+    expect(result.success).toBe(false);
+    expect(h.mockResolveScope).not.toHaveBeenCalled();
+    expect(h.mockTransaction).not.toHaveBeenCalled();
   });
 });
 

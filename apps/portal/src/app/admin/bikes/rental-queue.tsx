@@ -2,9 +2,15 @@
 
 import { useMemo, useState } from "react";
 
+import type { Result } from "@playa-os/portal-infra/errors/result";
 import { Button } from "@playaos/ui-kit";
 
-import { checkoutBike } from "./actions";
+/** `checkoutBike` with the rendered scope token already bound by the page. */
+type CheckoutBikeAction = (rentalId: string, bikeInventoryId: string) => Promise<Result<void>>;
+
+interface RentalQueueActions {
+  checkoutBike: CheckoutBikeAction;
+}
 
 interface Rental {
   id: string;
@@ -24,11 +30,13 @@ interface InventoryItem {
 interface RentalQueueProps {
   rentals: Rental[];
   inventory: InventoryItem[];
+  actions: RentalQueueActions;
 }
 
-export function RentalQueue({ rentals, inventory }: RentalQueueProps) {
+export function RentalQueue({ rentals, inventory, actions }: RentalQueueProps) {
   const [selectedBikes, setSelectedBikes] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   // Pre-group available bikes by type-name once. Avoids the O(rentals×inventory)
   // filter that re-ran for every row on every render.
@@ -50,8 +58,13 @@ export function RentalQueue({ rentals, inventory }: RentalQueueProps) {
     if (!bikeId) return;
 
     setLoading(rentalId);
+    setError(null);
     try {
-      await checkoutBike(rentalId, bikeId);
+      // The scoped action can refuse (archived event, rental outside the rendered scope): show why.
+      const result = await actions.checkoutBike(rentalId, bikeId);
+      if (!result.success) setError(result.error ?? "Failed to check out bike");
+    } catch {
+      setError("Failed to check out bike");
     } finally {
       setLoading(null);
     }
@@ -59,6 +72,11 @@ export function RentalQueue({ rentals, inventory }: RentalQueueProps) {
 
   return (
     <div className="overflow-x-auto">
+      {error && (
+        <p role="alert" className="p-2 text-error text-sm">
+          {error}
+        </p>
+      )}
       <table className="table-sm table min-w-[720px]">
         <thead>
           <tr>

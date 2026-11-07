@@ -1,34 +1,85 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { bikeInventory, bikeRentals, bikeTypes, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
+import { listBikeInterestForEvent, listBikeInterestForYear } from "@playa-os/portal-data/dustjunkie/interest";
 import { Card } from "@playaos/ui-kit";
 import { and, asc, eq, notInArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { Bike, CheckCircle, Package, Users } from "lucide-react";
 
-import { returnBike } from "./actions";
+import { AdminScopeUnavailable } from "@/components/admin-scope-unavailable";
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
+import { eventScopeToken, getRequestEventScope, type RenderableEventScope } from "@/lib/request-event-scope";
+
+import { checkoutBike, returnBike } from "./actions";
+import { BikeInterestCard } from "./bike-interest-card";
 import { BikeInventoryTable } from "./bike-inventory-table";
+import { bikeRentalScopeCondition } from "./bike-scope";
 import { RentalQueue } from "./rental-queue";
 import { ReturnBikeButton } from "./return-bike-button";
 
-export default async function AdminBikesPage() {
-  // V2: admin entry-gate (was requireOrgContext).
-  const { orgId } = await requireAdminContext();
+/** Active rentals of the scope (ADR-132). The member JOIN is org-scoped so a foreign memberId never leaks. */
+function loadScopeRentals(orgId: string, scope: RenderableEventScope) {
+  const memberProfiles = alias(profiles, "member_profile");
+  return dbAdmin
+    .select({
+      id: bikeRentals.id,
+      memberId: bikeRentals.memberId,
+      bikeId: bikeRentals.bikeId,
+      typeId: bikeRentals.typeId,
+      status: bikeRentals.status,
+      depositAmount: bikeRentals.depositAmount,
+      checkedOutAt: bikeRentals.checkedOutAt,
+      createdAt: bikeRentals.createdAt,
+      memberName: memberProfiles.name,
+      memberEmail: memberProfiles.email,
+    })
+    .from(bikeRentals)
+    .leftJoin(memberProfiles, and(eq(bikeRentals.memberId, memberProfiles.id), eq(memberProfiles.orgId, orgId)))
+    .where(
+      and(
+        eq(bikeRentals.orgId, orgId),
+        bikeRentalScopeCondition(orgId, scope),
+        notInArray(bikeRentals.status, ["returned", "cancelled"]),
+      ),
+    )
+    .orderBy(asc(bikeRentals.createdAt));
+}
 
-  // V3: derive year from camp's active year, not server clock.
-  const activeYear = await getActiveYear(orgId);
-  if (!activeYear) {
+/** Bike-interest answers of the scope: the event's participation details, or the annual member year. */
+function loadScopeInterest(orgId: string, scope: RenderableEventScope) {
+  return scope.kind === "event"
+    ? listBikeInterestForEvent(orgId, scope.event.id, scope.year)
+    : listBikeInterestForYear(orgId, scope.year);
+}
+
+interface BikesHeaderProps {
+  scopeLabel?: string;
+}
+
+function BikesHeader({ scopeLabel }: BikesHeaderProps) {
+  return (
+    <div>
+      <h1 className="font-bold text-3xl">Bike Fleet Management{scopeLabel ? ` ${scopeLabel}` : ""}</h1>
+      <p className="text-base-content/60">Manage bike inventory, check-outs, and returns</p>
+    </div>
+  );
+}
+
+export default async function AdminBikesPage() {
+  const { orgId, profileId, role } = await requireAdminContext();
+  // gate: requireAdminContext() above admitted the caller, delegates included: that is the gate result.
+  const scope = await getRequestEventScope(delegatedScopeActor({ orgId, profileId, role }, true), "manage");
+  if (scope.kind !== "event" && scope.kind !== "annual") {
     return (
       <div className="space-y-6">
-        <h1 className="font-bold text-3xl">Bike Fleet Management</h1>
-        <Card>
-          <p className="text-base-content/60">No active camp year — set one in Bookkeeping to enable bike rentals.</p>
-        </Card>
+        <BikesHeader />
+        <AdminScopeUnavailable scope={scope} action="/admin/bikes" feature="bike rentals" />
       </div>
     );
   }
-  const year = activeYear.year;
+  const scopeLabel = scope.kind === "event" ? scope.event.name : String(scope.year);
+  const scopeToken = eventScopeToken(scope);
 
   // Fetch all bike inventory
   const inventory = await dbAdmin.query.bikeInventory.findMany({
@@ -51,32 +102,12 @@ export default async function AdminBikesPage() {
   });
   const bikeTypeMap = new Map(allBikeTypes.map((t) => [t.id, t.name]));
 
-  // Fetch all active rentals for this year (use select+join to avoid Drizzle relational type issues).
-  // V1: scope JOIN to orgId so a cross-tenant memberId would not leak member name/email.
-  const memberProfiles = alias(profiles, "member_profile");
-  const rentals = await dbAdmin
-    .select({
-      id: bikeRentals.id,
-      memberId: bikeRentals.memberId,
-      bikeId: bikeRentals.bikeId,
-      typeId: bikeRentals.typeId,
-      status: bikeRentals.status,
-      depositAmount: bikeRentals.depositAmount,
-      checkedOutAt: bikeRentals.checkedOutAt,
-      createdAt: bikeRentals.createdAt,
-      memberName: memberProfiles.name,
-      memberEmail: memberProfiles.email,
-    })
-    .from(bikeRentals)
-    .leftJoin(memberProfiles, and(eq(bikeRentals.memberId, memberProfiles.id), eq(memberProfiles.orgId, orgId)))
-    .where(
-      and(
-        eq(bikeRentals.orgId, orgId),
-        eq(bikeRentals.year, year),
-        notInArray(bikeRentals.status, ["returned", "cancelled"]),
-      ),
-    )
-    .orderBy(asc(bikeRentals.createdAt));
+  // Rentals and interest follow the scope; inventory and bike types are org-wide stock.
+  const [rentals, interest] = await Promise.all([loadScopeRentals(orgId, scope), loadScopeInterest(orgId, scope)]);
+  const rentingMembers = new Set(rentals.map((r) => r.memberId));
+  const interestedNotReserved = interest.filter(
+    (row) => row.wantsBikeRental === true && !rentingMembers.has(row.userId),
+  );
 
   // Calculate stats
   const totalBikes = inventory.length;
@@ -90,10 +121,7 @@ export default async function AdminBikesPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-bold text-3xl">Bike Fleet Management</h1>
-        <p className="text-base-content/60">Manage bike inventory, check-outs, and returns</p>
-      </div>
+      <BikesHeader scopeLabel={scopeLabel} />
 
       {/* Stats */}
       <div className="grid gap-4 md:grid-cols-4">
@@ -140,8 +168,10 @@ export default async function AdminBikesPage() {
 
       {/* Rental Queue - Pending Checkouts */}
       {rentals.filter((r) => r.status === "reserved").length > 0 && (
-        <Card title="Pending Check-outs">
+        <Card title={`Pending Check-outs (${scopeLabel})`}>
           <RentalQueue
+            key={scopeToken}
+            actions={{ checkoutBike: checkoutBike.bind(null, scopeToken) }}
             rentals={rentals
               .filter((r) => r.status === "reserved")
               .map((r) => ({
@@ -161,6 +191,8 @@ export default async function AdminBikesPage() {
         </Card>
       )}
 
+      <BikeInterestCard scopeLabel={scopeLabel} interested={interestedNotReserved} />
+
       {/* Bike Inventory Table */}
       <Card noPadding title="Bike Inventory">
         <BikeInventoryTable
@@ -177,7 +209,7 @@ export default async function AdminBikesPage() {
 
       {/* Currently Rented */}
       {rentals.filter((r) => r.status === "checked_out").length > 0 && (
-        <Card noPadding title="Currently Rented">
+        <Card noPadding title={`Currently Rented (${scopeLabel})`}>
           <div className="overflow-x-auto">
             <table className="table-sm table">
               <thead>
@@ -203,7 +235,10 @@ export default async function AdminBikesPage() {
                       <td>{rental.checkedOutAt ? new Date(rental.checkedOutAt).toLocaleDateString() : "—"}</td>
                       <td>${Number(rental.depositAmount ?? 0).toFixed(2)}</td>
                       <td>
-                        <ReturnBikeButton rentalId={rental.id} actions={{ returnBike }} />
+                        <ReturnBikeButton
+                          rentalId={rental.id}
+                          actions={{ returnBike: returnBike.bind(null, scopeToken) }}
+                        />
                       </td>
                     </tr>
                   ))}

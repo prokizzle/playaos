@@ -293,7 +293,6 @@ function staleVerdict(stale: readonly string[], strict: boolean): "ok" | "report
  * getCampYearsForUsers, isAttending). Cut each over to event participation, then drop it.
  */
 const CAMP_YEAR_HELPERS: readonly string[] = [
-  "apps/portal/src/app/admin/members/[id]/admin-member-bike-panel.tsx",
   "apps/portal/src/app/admin/members/actions.ts",
   "apps/portal/src/app/admin/shifts/scope-attendance.ts",
   "apps/portal/src/app/admin/tickets/actions.ts",
@@ -324,7 +323,6 @@ const CAMP_YEAR_HELPERS: readonly string[] = [
  * getRequestEventContext (portal) or resolveEventScope (portal-data org/event-scope), then drop it.
  */
 const ACTIVE_YEAR_READERS: readonly string[] = [
-  "apps/portal/src/app/admin/bikes/page.tsx",
   "apps/portal/src/app/admin/bookkeeping/actions.ts",
   "apps/portal/src/app/admin/bookkeeping/page.tsx",
   "apps/portal/src/app/admin/bookkeeping/setup/page.tsx",
@@ -342,11 +340,9 @@ const ACTIVE_YEAR_READERS: readonly string[] = [
   "apps/portal/src/app/admin/important-dates/page.tsx",
   "apps/portal/src/app/admin/kitchen/briefing/page.tsx",
   "apps/portal/src/app/admin/meetings/page.tsx",
-  "apps/portal/src/app/admin/members/[id]/admin-member-bike-panel.tsx",
   "apps/portal/src/app/admin/members/[id]/admin-member-shelter-panel.tsx",
   "apps/portal/src/app/admin/members/[id]/member-add-ons-panel.tsx",
   "apps/portal/src/app/admin/members/actions.ts",
-  "apps/portal/src/app/admin/packing-list/page.tsx",
   "apps/portal/src/app/admin/payments/actions.ts",
   "apps/portal/src/app/admin/payments/page.tsx",
   "apps/portal/src/app/admin/sap/actions.ts",

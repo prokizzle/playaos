@@ -135,7 +135,7 @@ export async function listBikeInterestForEvent(
   });
 }
 
-interface AnswerSources {
+export interface AnswerSources {
   wantsBikeRental: boolean | null;
   detailsUpdatedAt: string | null;
   yearWantsBikeRental: boolean | null;
@@ -143,7 +143,7 @@ interface AnswerSources {
 }
 
 /** The year row answers when details have none, or when it is strictly newer. Ties go to details. */
-function prefersYearAnswer(row: AnswerSources): boolean {
+export function prefersYearAnswer(row: AnswerSources): boolean {
   if (row.yearWantsBikeRental === null) return false;
   if (row.wantsBikeRental === null) return true;
   if (row.yearUpdatedAt === null || row.detailsUpdatedAt === null) return false;

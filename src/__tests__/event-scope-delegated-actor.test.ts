@@ -153,6 +153,12 @@ const READ_ACCESS_ALLOWED: readonly ReadAllowEntry[] = [
     action: "getUnsureDateMembers",
     reason: "read-only: lists members missing a travel date; never writes",
   },
+  {
+    file: "apps/portal/src/app/admin/bikes/actions.ts",
+    callee: RENDERED_SCOPE,
+    action: "returnBike",
+    reason: "reconciliation: bike returns and deposit refunds happen after the event ends",
+  },
 ];
 
 interface AstNode {

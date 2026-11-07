@@ -8,16 +8,22 @@ const {
   mockSelect,
   mockGetResolvedPackingList,
   mockCountPackingStatusBySlug,
+  mockGetRequestEventScope,
+  mockRequireEventFeatureInScope,
 } = vi.hoisted(() => ({
   mockRequireAdminContext: vi.fn(),
   mockRequireOrgContext: vi.fn(),
   mockSelect: vi.fn(),
   mockGetResolvedPackingList: vi.fn(),
   mockCountPackingStatusBySlug: vi.fn(),
+  mockGetRequestEventScope: vi.fn(),
+  mockRequireEventFeatureInScope: vi.fn(),
 }));
 
 // The capability guard has its own tests (lib/event-features.test.ts); keep it inert here.
-vi.mock("@/lib/event-features", () => ({ requireEventFeature: vi.fn() }));
+vi.mock("@/lib/event-features", () => ({ requireEventFeatureInScope: mockRequireEventFeatureInScope }));
+vi.mock("@/lib/request-event-scope", () => ({ getRequestEventScope: mockGetRequestEventScope }));
+vi.mock("@/components/admin-scope-unavailable", () => ({ AdminScopeUnavailable: () => null }));
 vi.mock("@playa-os/portal-auth/context", () => ({
   requireAdminContext: mockRequireAdminContext,
   requireOrgContext: mockRequireOrgContext,
@@ -25,10 +31,6 @@ vi.mock("@playa-os/portal-auth/context", () => ({
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: { select: mockSelect },
-}));
-
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
-  getActiveCampYear: vi.fn().mockResolvedValue(2026),
 }));
 
 vi.mock("@playa-os/portal-data/queries/packing", () => ({
@@ -58,8 +60,11 @@ function makeQuery(result: unknown[]) {
 describe("admin packing-list page", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockRequireAdminContext.mockResolvedValue({ orgId: "org-1" });
+    mockSelect.mockReset();
+    mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "p-1", role: "admin" });
     mockRequireOrgContext.mockResolvedValue({ orgId: "org-1" });
+    mockGetRequestEventScope.mockResolvedValue({ kind: "annual", year: 2026 });
+    mockRequireEventFeatureInScope.mockResolvedValue(undefined);
     mockSelect.mockImplementation(() => makeQuery([]));
     mockGetResolvedPackingList.mockResolvedValue([]);
     mockCountPackingStatusBySlug.mockResolvedValue(new Map());
@@ -71,9 +76,22 @@ describe("admin packing-list page", () => {
     expect(mockRequireOrgContext).not.toHaveBeenCalled();
   });
 
-  it("scopes the camp-category query via .where() (§V.V1)", async () => {
+  it("gates on the Packing feature for the resolved scope", async () => {
+    await AdminPackingListPage();
+    expect(mockRequireEventFeatureInScope).toHaveBeenCalledWith("Packing", "org-1", null);
+  });
+
+  it("stops before any read when the feature gate throws", async () => {
+    mockRequireEventFeatureInScope.mockRejectedValue(new Error("NEXT_NOT_FOUND"));
+    await expect(AdminPackingListPage()).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(mockSelect).not.toHaveBeenCalled();
+    expect(mockGetResolvedPackingList).not.toHaveBeenCalled();
+    expect(mockCountPackingStatusBySlug).not.toHaveBeenCalled();
+  });
+
+  it("scopes the camp-category query via .where() and binds the scope year (§V.V1)", async () => {
     const q1 = makeQuery([]);
-    mockSelect.mockReturnValueOnce(q1);
+    mockSelect.mockImplementation(() => q1);
     await AdminPackingListPage();
     expect(q1.where).toHaveBeenCalled();
     expect(mockGetResolvedPackingList).toHaveBeenCalledWith({ orgId: "org-1", year: 2026 });
