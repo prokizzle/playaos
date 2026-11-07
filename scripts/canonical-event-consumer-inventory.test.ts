@@ -5,7 +5,9 @@ import {
   buildInventory,
   checkInventory,
   classify,
+  explainScans,
   type FileScan,
+  HEADER,
   type InventoryRow,
   isCandidatePath,
   kindOf,
@@ -16,6 +18,10 @@ import {
   serializeInventory,
   surfaceOf,
 } from "./canonical-event-consumer-inventory";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const SYMBOLS = new Set(["shifts", "memberCampYears", "webhookLogs"]);
 
@@ -72,9 +78,9 @@ describe("discovery", () => {
       "affected-domain": [3],
       "event-context": [4],
     });
-    expect(rowFromScan(result as FileScan).matchLines).toBe(
-      "legacy-operating-context:1;year-contract:2;affected-domain:3;event-context:4",
-    );
+    expect(explainScans([result as FileScan], [])).toEqual([
+      "apps/portal/src/x.ts\tlegacy-operating-context,year-contract,affected-domain,event-context\tlegacy-operating-context:1;year-contract:2;affected-domain:3;event-context:4",
+    ]);
   });
 
   it("returns null when no signal matches", () => {
@@ -225,7 +231,6 @@ describe("buildInventory and TSV", () => {
       ["apps/portal/src/gone.tsx", "removed"],
       ["apps/portal/src/z.tsx", "owned:playa-0i3qp.11.2"],
     ]);
-    expect(rows[1]).toMatchObject({ signals: "-", matchLines: "-" });
   });
 
   it("round-trips through the TSV format and reads the legacy five-column manifest", () => {
@@ -237,10 +242,76 @@ describe("buildInventory and TSV", () => {
     expect(legacy[0]).toMatchObject({ path: "apps/portal/src/a.tsx", disposition: "", reason: "" });
   });
 
-  it("rejects a manifest whose header is missing a discovery column", () => {
-    expect(() => parseInventory("path\tsurface\tkind\tsignals\napps/portal/src/a.tsx\tapps/portal\tx\ty\n")).toThrow(
-      /missing column\(s\) match_lines/,
+  it("reads the old 8-column file with signals and match_lines, ignoring those columns", () => {
+    const [old] = parseInventory(
+      "path\tsurface\tkind\tsignals\tmatch_lines\tdisposition\towner\treason\n" +
+        "apps/portal/src/a.tsx\tapps/portal\tsource-candidate\tyear-contract\tyear-contract:1\tmigrated\t-\tok\n",
     );
+    expect(old).toEqual({
+      path: "apps/portal/src/a.tsx",
+      surface: "apps/portal",
+      kind: "source-candidate",
+      disposition: "migrated",
+      owner: "-",
+      reason: "ok",
+    });
+  });
+
+  it("rejects a manifest whose header is missing a discovery column", () => {
+    expect(() => parseInventory("path\tsurface\napps/portal/src/a.tsx\tapps/portal\n")).toThrow(
+      /missing column\(s\) kind/,
+    );
+  });
+
+  it("commits only stable columns, so line-number churn never reaches git (playa-0i3qp.11.24)", () => {
+    expect(HEADER).toEqual(["path", "surface", "kind", "disposition", "owner", "reason"]);
+    const [header, line] = serializeInventory([row("apps/portal/src/a.tsx")]).split("\n");
+    expect(header?.split("\t")).toEqual([...HEADER]);
+    expect(line?.split("\t")).toHaveLength(HEADER.length);
+  });
+});
+
+describe("merging the TSV (playa-0i3qp.11.24)", () => {
+  /** 3-way merge with git's own file merge; returns null on a conflict. */
+  function merge(base: string, ours: string, theirs: string): string | null {
+    const dir = mkdtempSync(join(tmpdir(), "inventory-merge-"));
+    try {
+      const [b, o, t] = ["base", "ours", "theirs"].map((name) => join(dir, name));
+      writeFileSync(b as string, base);
+      writeFileSync(o as string, ours);
+      writeFileSync(t as string, theirs);
+      try {
+        execFileSync("git", ["merge-file", o as string, b as string, t as string], { stdio: "ignore" });
+      } catch {
+        return null;
+      }
+      return readFileSync(o as string, "utf8");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  const area = (prefix: string) => Array.from({ length: 5 }, (_, i) => `${prefix}/file-${i}.ts`);
+  const baseScans = [...area("apps/portal/src/a"), ...area("packages/portal-data/src/b")].map((path) => scan(path));
+  const build = (scans: FileScan[]) => serializeInventory(buildInventory(scans, []));
+  const base = build(baseScans);
+  // Branch A adds a file in one area and shifts line numbers in files it edits.
+  const aScans = [
+    ...baseScans.map((s) => (s.path.includes("/a/") ? { ...s, signals: { "affected-domain": [40, 41] } } : s)),
+    scan("apps/portal/src/a/new.ts"),
+  ];
+  // Branch B adds a file in a different area.
+  const bScans = [...baseScans, scan("packages/portal-data/src/b/new.ts")];
+
+  it("merges two PRs that add rows in different areas, in either order", () => {
+    const expected = build([...aScans, scan("packages/portal-data/src/b/new.ts")]);
+    expect(merge(base, build(aScans), build(bScans))).toBe(expected);
+    expect(merge(base, build(bScans), build(aScans))).toBe(expected);
+  });
+
+  it("leaves a row unchanged when only its line numbers moved", () => {
+    const moved = baseScans.map((s) => ({ ...s, signals: { "affected-domain": [99] } }));
+    expect(build(moved)).toBe(base);
   });
 });
 

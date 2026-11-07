@@ -15,7 +15,7 @@ Four tab-separated source manifests accompany this mapping:
 |---|---|
 | [Schema](canonical-event-schema-inventory.tsv) | All 162 `pgTable` declarations in `packages/db/src/schema`, declaration locations, annual fields, constraint names and target identity class |
 | [Views](canonical-event-view-inventory.tsv) | All 69 `pgView` declarations and their event-projection treatment or justified exception |
-| [Consumers](canonical-event-consumer-inventory.tsv) | 2,450 lexical candidate source/test rows (regenerated at `cc46265d9`) with signals, matching line numbers and a disposition, owner and reason per row; includes imported camp websites/native consumers |
+| [Consumers](canonical-event-consumer-inventory.tsv) | 2,450 lexical candidate source/test rows (regenerated at `cc46265d9`) with a disposition, owner and reason per row; includes imported camp websites/native consumers. Signals and matching line numbers are computed at scan time and printed by `--explain`, not committed (playa-0i3qp.11.24) |
 | [SQL references](canonical-event-sql-reference-inventory.tsv) | 272 historical migration files matching identity/operational signals; reference only, never edit/replay old migrations to implement this change |
 
 These are conservative source candidates, not 2,450 proven defects or a promise to change every file. A table reference without `year` may still need scope from its parent. Conversely, `bm_events.event_id`, Google/provider event IDs and personal/public years are not canonical tenant event IDs. Generated OpenAPI/SDK output is regenerated from migrated contracts, not hand-edited based on this lexical manifest.
@@ -78,6 +78,8 @@ The 964 test rows use the same rules (owned 655, legacy-backend 267, migrated 26
 - A source-candidate row has no disposition or reason, or is unclassified.
 
 They only warn about a missing test row with weaker signals and about a stale row. Line-number drift therefore never fails the check.
+
+The committed TSV holds only stable columns (`path, surface, kind, disposition, owner, reason`), so a row changes only when a file is added, removed or reclassified. That keeps PRs in different areas from conflicting on it (playa-0i3qp.11.24). On a conflict, take either side, `git add -N` new files, regenerate, then run `--check`.
 
 ## Table and column mapping
 
