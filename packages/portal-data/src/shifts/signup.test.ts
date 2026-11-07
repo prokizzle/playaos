@@ -29,6 +29,8 @@ const cancelMocks = vi.hoisted(() => ({
 vi.mock("@playa-os/db", async () => ({
   ...(await import("../../../db/src/queries/shift-policy")),
   lockShiftRows: (await import("../../../db/src/queries/shift-queue")).lockShiftRows,
+  lockShiftForSignup: (await import("./signup-lock.test-utils")).fakeLockShiftForSignup,
+  participatesInShiftEvent: (await import("../../../db/src/queries/shift-queue")).participatesInShiftEvent,
   promoteShiftWaitlist: signupMocks.promote,
 }));
 
@@ -366,15 +368,17 @@ describe("signUpForShift event participation (ADR-132)", () => {
     const result = await signUp();
 
     expect(result).toEqual({ ok: true, value: { signupId: "signup-1", waitlisted: false } });
-    const where = new PgDialect().sqlToQuery(signupMocks.participation.mock.calls[0][0].where);
-    expect(where.params).toEqual(["org-1", EVENT, "user-1"]);
+    // Read through lockShiftForSignup, which locks the row FOR SHARE (playa-0i3qp.5).
+    expect(signupMocks.participation).toHaveBeenCalledWith({ orgId: "org-1", eventId: EVENT, profileId: "user-1" });
   });
 
   it("answers a draft event's shift as not found before checking participation (ADR-128)", async () => {
     signupMocks.eventStatus.mockResolvedValue({ status: "draft" });
+    // The participation row is locked before the shift, but a non-participant still reads as
+    // not found: visibility is decided before the locked status is used.
+    signupMocks.participation.mockResolvedValue(undefined);
 
     expect(await signUp()).toEqual({ ok: false, code: "shift_not_found", error: "Shift not found" });
-    expect(signupMocks.participation).not.toHaveBeenCalled();
     expect(mockInsert).not.toHaveBeenCalled();
   });
 

@@ -29,6 +29,8 @@ const {
 vi.mock("@playa-os/db", async () => ({
   ...(await import("../../../db/src/queries/shift-policy")),
   lockShiftRows: (await import("../../../db/src/queries/shift-queue")).lockShiftRows,
+  lockShiftForSignup: (await import("./signup-lock.test-utils")).fakeLockShiftForSignup,
+  participatesInShiftEvent: (await import("../../../db/src/queries/shift-queue")).participatesInShiftEvent,
   promoteShiftWaitlist: mockPromote,
 }));
 
@@ -225,6 +227,25 @@ describe("signUpMemberForShift — self-signup", () => {
     expect(mockInsertValues).not.toHaveBeenCalled();
   });
 
+  it("rejects an annual shift dated before today in the camp timezone under the shift lock", async () => {
+    // No event, so the camp timezone (Los Angeles) decides: 2026-06-30 is yesterday there.
+    mockShiftFindFirst.mockResolvedValue({ id: "shift-1", shiftDate: "2026-06-30", maxSlots: 5, isPublished: true });
+    mockExecute.mockResolvedValue([
+      {
+        id: "shift-1",
+        event_id: null,
+        max_slots: 5,
+        is_published: true,
+        shift_date: "2026-06-30",
+        start_time: null,
+        year: 2025,
+      },
+    ]);
+
+    await expect(signUpMemberForShift(SELF)).rejects.toThrow(/already started/);
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
   it("rejects when already signed up", async () => {
     mockSignupFindFirst.mockResolvedValue({ id: "signup-1" });
 
@@ -309,6 +330,35 @@ describe("signUpMemberForShift — canonical event signup", () => {
     await signUpMemberForShift({ ...SELF, eventId });
 
     expect(mockGetActiveYear).not.toHaveBeenCalled();
+    expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ eventId }));
+  });
+
+  it("allows an event shift that is today in the event timezone though past in the camp timezone", async () => {
+    // 08:00Z is 2026-07-01 in Los Angeles but still 2026-06-30 in Honolulu, the event's timezone.
+    vi.setSystemTime(new Date("2026-07-01T08:00:00Z"));
+    mockShiftFindFirst.mockResolvedValue({ id: "shift-1", shiftDate: "2026-06-30", maxSlots: 5, isPublished: true });
+    mockEventParticipationFindFirst.mockResolvedValue({
+      arrivalDate: "2026-06-28",
+      departureDate: "2026-07-03",
+      attendanceResponse: "attending",
+      status: "confirmed",
+    });
+    mockExecute.mockResolvedValue([
+      {
+        id: "shift-1",
+        event_id: eventId,
+        max_slots: 5,
+        is_published: true,
+        shift_date: "2026-06-30",
+        start_time: null,
+        year: 2025,
+      },
+    ]);
+
+    mockLockedEventFindFirst.mockResolvedValue({ status: "published", timezone: "Pacific/Honolulu" });
+
+    await signUpMemberForShift({ ...SELF, eventId });
+
     expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ eventId }));
   });
 

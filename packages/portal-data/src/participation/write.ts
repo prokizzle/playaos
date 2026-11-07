@@ -22,6 +22,7 @@ import { and, eq } from "drizzle-orm";
 
 import { MAX_EVENT_SCOPE_YEAR, MIN_EVENT_SCOPE_YEAR } from "../org/event-scope";
 import { upsertCampYear } from "../queries/camp-years";
+import { releaseEventShiftSeats } from "../shifts/release-event-seats";
 import {
   ANNUAL_CAMP_DETAILS_FIELDS,
   ANNUAL_PARTICIPATION_FIELDS,
@@ -69,6 +70,12 @@ export interface WriteParticipationOptions {
    * already replaced.
    */
   capturePreEdit?: boolean;
+  /**
+   * Skip the seat release here. The caller then calls `releaseEventShiftSeats` itself, after its
+   * last write that checks a foreign key (an edit log, a profile update): those take KEY SHARE on
+   * organizations and profiles, which must come before the shift locks the release takes.
+   */
+  deferSeatRelease?: boolean;
 }
 
 export interface WriteParticipationResult {
@@ -84,7 +91,14 @@ const ANNUAL_EVENT_FIELDS: readonly AnnualEventField[] = [
   ...ANNUAL_CAMP_DETAILS_FIELDS,
 ];
 
-/** Write a member's participation. Run it inside the caller's transaction. */
+/**
+ * Write a member's participation. Run it inside the caller's transaction.
+ *
+ * After any written event participation it calls `releaseEventShiftSeats` under the participation
+ * row lock taken here, so a write that leaves the member not attending (directly, or through a
+ * carried annual value) also gives up their future shifts on that event (playa-0i3qp.5). The seam
+ * does nothing while the member still participates.
+ */
 export async function writeParticipation(
   tx: Tx,
   target: ParticipationTarget,
@@ -93,8 +107,14 @@ export async function writeParticipation(
 ): Promise<WriteParticipationResult> {
   const present = pickPresent(patch, ANNUAL_EVENT_FIELDS) as ParticipationPatch;
   const { orgId, profileId, scope } = target;
-  if ("eventId" in scope) return writeEventScope(tx, { orgId, profileId, eventId: scope.eventId }, present, options);
-  return writeYearScope(tx, { orgId, profileId, year: scope.year }, present, options);
+  const result =
+    "eventId" in scope
+      ? await writeEventScope(tx, { orgId, profileId, eventId: scope.eventId }, present, options)
+      : await writeYearScope(tx, { orgId, profileId, year: scope.year }, present, options);
+  if (result.event.status === "written" && !options.deferSeatRelease) {
+    await releaseEventShiftSeats(tx, { orgId, eventId: result.event.eventId, profileId });
+  }
+  return result;
 }
 
 async function writeYearScope(

@@ -25,7 +25,10 @@ legible and reduces the resentment that builds when the same few people carry th
 - Camp portals can share schedule and signup presentation while retaining their own wording and supported signup rules.
 - Canceled and queued signups do not consume occupied capacity. Canceling a queued signup cannot promote another member into an already-full shift.
 - Admin removals and capacity increases backfill the existing queue oldest first; bulk deletion and signup mutations lock shift parents before signup rows.
-- Self-service controls require the API-owned Pacific date/start-time window.
+- Shifts and participation writers share one lock order — organizations → profiles → member year → events → participations → shifts → signups — so a signup cannot deadlock with leaving, an organizer decision or a profile edit, or seat someone who has left (playa-0i3qp.5).
+- Admins may over-assign past capacity, but never assign a member who is not a confirmed participant of the shift's event; capacity cannot be lowered below the seated signups; event shifts must fall inside the event's dates widened by its phases.
+- A member who stops participating (cancelled, declined or not attending) loses only that event's shifts that have not started, in the event timezone; each waitlist promotes the next member who still participates.
+- Self-service controls require the API-owned Pacific date/start-time window; event shifts use the event's timezone.
 - Signup, waitlist and cancellation confirmations come from saved data; a failed confirmation read retries without repeating the mutation.
 - Camp schedules follow the configured year and verified camp membership; unavailable configuration never opens an unscoped schedule.
 

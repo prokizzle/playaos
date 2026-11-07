@@ -827,6 +827,10 @@ describe("setBikeInterest", () => {
     const fakeTx = {
       // lockMemberYear's pg_advisory_xact_lock.
       execute: async () => [],
+      // releaseEventShiftSeats re-reads the participation: still active, so it releases nothing.
+      query: {
+        eventParticipations: { findFirst: async () => ({ status: "confirmed", attendanceResponse: "attending" }) },
+      },
       select: () => chain,
       // The shared mirror carries the pre-edit annual values onto the participation row.
       update: () => ({ set: () => ({ where: async () => undefined }) }),

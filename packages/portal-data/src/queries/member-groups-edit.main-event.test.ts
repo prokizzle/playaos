@@ -51,6 +51,7 @@ vi.mock("@playa-os/db/client", () => ({
 vi.mock("./member-groups", () => ({ assertLeadsGroupContaining: vi.fn().mockResolvedValue("group-1") }));
 vi.mock("./active-year", () => ({ getActiveYear: vi.fn().mockResolvedValue({ year: 2026 }) }));
 vi.mock("./camp-years", () => ({ upsertCampYear: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("../shifts/release-event-seats", () => ({ releaseEventShiftSeats: vi.fn() }));
 
 import { updateGroupMemberProfile } from "./member-groups-edit";
 

@@ -1,11 +1,11 @@
-import { lockShiftRows, promoteShiftWaitlist } from "@playa-os/db";
+import { lockShiftForSignup, promoteShiftWaitlist } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { memberCampYears, profiles, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
 import { and, asc, eq, gte, inArray, isNotNull, isNull } from "drizzle-orm";
 
 import { getActiveYear } from "../queries/active-year";
 import { ShiftAdminOperationError } from "./admin-operations";
-import { loadShiftEventParticipation, loadShiftEventWriteAccess, SHIFT_EVENT_READ_ONLY } from "./event-participation";
+import { loadShiftEventWriteAccess, participationFromLocked, SHIFT_EVENT_READ_ONLY } from "./event-participation";
 import { type ShiftScope, shiftScopeWhere } from "./scope";
 import { getShiftScopeTravel } from "./scope-travel";
 import { cancelShiftSignup, isNotParticipantError } from "./signup";
@@ -160,8 +160,10 @@ function signUpInTransaction(orgId: string, profileId: string, shiftId: string) 
     if (!profile) throw new ShiftAdminOperationError("not_found", "Profile not found");
     if (profile.status !== "active")
       throw new ShiftAdminOperationError("validation", "Only active members can sign up for shifts");
-    // Serialize capacity checks with all other API self-signups on the same shift.
-    const [row] = await lockShiftRows(tx, orgId, [shiftId]);
+    // Serialize capacity checks with all other API self-signups on the same shift. The member's
+    // participation row is locked first (global order), so leaving the event cannot race this.
+    const locked = await lockShiftForSignup(tx, orgId, shiftId, [profileId]);
+    const row = locked?.shift;
     if (!row?.is_published) throw new ShiftAdminOperationError("not_found", "Shift not found");
     // ADR-128: a draft event's shift is answered like a foreign one; an archived event is read-only.
     const access = row.event_id ? await loadShiftEventWriteAccess(tx, orgId, row.event_id) : "open";
@@ -169,11 +171,9 @@ function signUpInTransaction(orgId: string, profileId: string, shiftId: string) 
     if (access === "read_only") throw new ShiftEventReadOnlyError();
     // Event-tagged shifts (ADR-132): same participant rule and travel source as the GET
     // `isEligible` flag, so read and write agree. Annual shifts keep the camp-year row.
-    const eventParticipation = row.event_id
-      ? await loadShiftEventParticipation(tx, orgId, row.event_id, profileId)
-      : null;
+    const eventParticipation = row.event_id ? participationFromLocked(locked?.participations.get(profileId)) : null;
     if (eventParticipation && !eventParticipation.participates) throw new ShiftNotParticipantError();
-    await promoteShiftWaitlist(tx, orgId, row.id, { nullCapacity: 2 });
+    await promoteShiftWaitlist(tx, orgId, row.id, { nullCapacity: 2, timeZone: locked?.eventTimeZone ?? undefined });
     const queued = await tx.query.shiftSignups.findFirst({
       columns: { userId: true },
       where: and(

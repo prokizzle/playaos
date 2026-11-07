@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { notifyAdminsOfMemberChange } from "../notifications/logistics";
 import { upsertCampYear } from "../queries/camp-years";
+import { releaseEventShiftSeats } from "../shifts/release-event-seats";
 import {
   lockAnnualYearRow,
   lockMemberYear,
@@ -414,6 +415,19 @@ export async function updateMemberSelfProfile(orgId: string, profileId: string, 
       });
       if (!referrer) return { ok: false as const, code: "validation" as const, error: "Invalid referrer" };
     }
+    // The profile write comes before every mirror: its referrer foreign key takes KEY SHARE on
+    // another member's profile, which must not wait while this transaction holds shift locks.
+    if (payload.profile && Object.keys(payload.profile).length)
+      await tx
+        .update(profiles)
+        .set(payload.profile)
+        .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
+    // Seat releases run last, once every write that checks a foreign key is done (playa-0i3qp.5).
+    const releaseEventIds = new Set<string>();
+    const defer = { deferSeatRelease: true };
+    const track = (eventId: string | null) => {
+      if (eventId) releaseEventIds.add(eventId);
+    };
     if (payload.yearsAttended !== undefined) {
       const historyScope = and(
         eq(memberCampYears.orgId, orgId),
@@ -449,40 +463,55 @@ export async function updateMemberSelfProfile(orgId: string, profileId: string, 
             ),
           );
       for (const year of removed)
-        await syncMainEventParticipation(
-          tx,
-          orgId,
-          profileId,
-          year,
-          { attendanceResponse: "not_attending" },
-          beforeByYear.get(year),
+        track(
+          await syncMainEventParticipation(
+            tx,
+            orgId,
+            profileId,
+            year,
+            { attendanceResponse: "not_attending" },
+            beforeByYear.get(year),
+            undefined,
+            defer,
+          ),
         );
       // An unchanged attended year is not rewritten either: bumping its updatedAt would make the
       // annual answer look newer than a later event-side answer.
       for (const year of payload.yearsAttended.filter((year) => !wasAttending(year))) {
         await upsertCampYear(profileId, year, orgId, { attendanceResponse: "attending" }, tx);
-        await syncMainEventParticipation(
-          tx,
-          orgId,
-          profileId,
-          year,
-          { attendanceResponse: "attending" },
-          beforeByYear.get(year),
+        track(
+          await syncMainEventParticipation(
+            tx,
+            orgId,
+            profileId,
+            year,
+            { attendanceResponse: "attending" },
+            beforeByYear.get(year),
+            undefined,
+            defer,
+          ),
         );
       }
     }
-    if (payload.profile && Object.keys(payload.profile).length)
-      await tx
-        .update(profiles)
-        .set(payload.profile)
-        .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
     if (resolvedYear !== null && payload.campYear) {
       await upsertCampYear(profileId, resolvedYear, orgId, payload.campYear, tx);
       const eventPatch = mainEventYearPatch(payload.campYear);
       // A transport-only edit has nothing to mirror onto the main event.
       if (Object.keys(eventPatch).length > 0)
-        await syncMainEventParticipation(tx, orgId, profileId, resolvedYear, eventPatch, oldYear, payload.campYear);
+        track(
+          await syncMainEventParticipation(
+            tx,
+            orgId,
+            profileId,
+            resolvedYear,
+            eventPatch,
+            oldYear,
+            payload.campYear,
+            defer,
+          ),
+        );
     }
+    for (const eventId of [...releaseEventIds].sort()) await releaseEventShiftSeats(tx, { orgId, eventId, profileId });
     return { ok: true as const, value: { profileId, year: resolvedYear } };
   });
   if (result.ok && notification) notifyAdminsOfMemberChange(notification);

@@ -46,8 +46,56 @@ const {
   };
 });
 
-const queueMocks = vi.hoisted(() => ({ lock: vi.fn(), promote: vi.fn(), signup: vi.fn(), deleteWhere: vi.fn() }));
-vi.mock("./shift-queue", () => ({ lockShiftRows: queueMocks.lock, promoteShiftWaitlist: queueMocks.promote }));
+const queueMocks = vi.hoisted(() => ({
+  lock: vi.fn(),
+  promote: vi.fn(),
+  signup: vi.fn(),
+  deleteWhere: vi.fn(),
+  active: vi.fn(),
+}));
+vi.mock("./shift-queue", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./shift-queue")>();
+  return {
+    lockShiftRows: queueMocks.lock,
+    promoteShiftWaitlist: queueMocks.promote,
+    countActiveShiftSignups: queueMocks.active,
+    participatesInShiftEvent: real.participatesInShiftEvent,
+    ShiftCapacityBelowSignupsError: real.ShiftCapacityBelowSignupsError,
+    ShiftParticipationRequiredError: real.ShiftParticipationRequiredError,
+    // The participation-then-shift lock is exercised against Postgres (shift-signup-locks.integration);
+    // here it reads the shift row the assignment tests queue on mockSelectForUpdate.
+    lockShiftForSignup: async (_tx: unknown, _orgId: string, _shiftId: string, profileIds: string[]) => {
+      const [row] = (await mockSelectForUpdate()) as {
+        id: string;
+        maxSlots: number | null;
+        eventId?: string;
+        participation?: { status: string; attendance_response?: string | null };
+      }[];
+      if (!row) return undefined;
+      const participations = new Map(
+        row.participation
+          ? [
+              [
+                profileIds[0],
+                {
+                  profile_id: profileIds[0],
+                  attendance_response: null,
+                  arrival_date: null,
+                  departure_date: null,
+                  ...row.participation,
+                },
+              ],
+            ]
+          : [],
+      );
+      return {
+        shift: { id: row.id, max_slots: row.maxSlots, event_id: row.eventId ?? null },
+        participations,
+        eventTimeZone: null,
+      };
+    },
+  };
+});
 vi.mock("../client", () => ({
   dbAdmin: {
     select: mockSelect,
@@ -74,16 +122,9 @@ vi.mock("../client", () => ({
         }),
         insert: () => ({ values: mockInsertValues }),
       };
-      let selectCallCount = 0;
       tx.select = () => ({
         from: () => ({
-          where: () => {
-            selectCallCount += 1;
-            if (selectCallCount === 1) {
-              return { for: () => mockSelectForUpdate() };
-            }
-            return mockSelectExisting() as unknown;
-          },
+          where: () => mockSelectExisting() as unknown,
         }),
       });
       return fn(tx);
@@ -91,6 +132,7 @@ vi.mock("../client", () => ({
   },
 }));
 
+import { ShiftCapacityBelowSignupsError, ShiftParticipationRequiredError } from "./shift-queue";
 import {
   assignMemberToShift,
   createShift,
@@ -399,6 +441,7 @@ describe("updateShift", () => {
   beforeEach(() => {
     queueMocks.lock.mockReset().mockResolvedValue([{ id: "shift-1" }]);
     queueMocks.promote.mockReset().mockResolvedValue([]);
+    queueMocks.active.mockReset().mockResolvedValue(0);
     mockUpdateReturning.mockReset();
     mockUpdateSet.mockReset();
     mockShiftsFindFirst.mockReset();
@@ -420,6 +463,69 @@ describe("updateShift", () => {
     expect(queueMocks.promote.mock.invocationCallOrder[0]).toBeLessThan(
       mockShiftsFindFirst.mock.invocationCallOrder[0],
     );
+  });
+
+  it("refuses a capacity below the seated signups, under the lock and before writing (playa-0i3qp.5)", async () => {
+    queueMocks.lock.mockResolvedValue([{ id: "shift-1", event_id: null, max_slots: 6 }]);
+    queueMocks.active.mockResolvedValue(4);
+
+    const error = await updateShift("shift-1", "org-1", { maxSlots: 3 }).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ShiftCapacityBelowSignupsError);
+    expect(error).toMatchObject({ activeSignups: 4, requestedCapacity: 3 });
+    expect(queueMocks.lock.mock.invocationCallOrder[0]).toBeLessThan(queueMocks.active.mock.invocationCallOrder[0]);
+    expect(mockUpdateSet).not.toHaveBeenCalled();
+  });
+
+  it("allows a capacity equal to the seated signups and skips the count when capacity is unchanged", async () => {
+    queueMocks.lock.mockResolvedValue([{ id: "shift-1", event_id: null, max_slots: 6 }]);
+    queueMocks.active.mockResolvedValue(3);
+    mockUpdateReturning.mockResolvedValue([{ id: "shift-1" }]);
+    mockShiftsFindFirst.mockResolvedValue({ id: "shift-1" });
+
+    await expect(updateShift("shift-1", "org-1", { maxSlots: 3 })).resolves.toEqual({ id: "shift-1" });
+    await updateShift("shift-1", "org-1", { notes: "bring water" });
+    expect(queueMocks.active).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps an over-assigned shift editable when its capacity is resubmitted unchanged or raised", async () => {
+    queueMocks.lock.mockResolvedValue([{ id: "shift-1", event_id: null, max_slots: 3 }]);
+    queueMocks.active.mockResolvedValue(5);
+    mockUpdateReturning.mockResolvedValue([{ id: "shift-1" }]);
+    mockShiftsFindFirst.mockResolvedValue({ id: "shift-1" });
+
+    await expect(updateShift("shift-1", "org-1", { maxSlots: 3, notes: "x" })).resolves.toEqual({ id: "shift-1" });
+    await expect(updateShift("shift-1", "org-1", { maxSlots: 4 })).resolves.toEqual({ id: "shift-1" });
+    expect(queueMocks.active).not.toHaveBeenCalled();
+  });
+
+  it("checks a move from the null default (6) to a smaller number like any other decrease", async () => {
+    queueMocks.lock.mockResolvedValue([{ id: "shift-1", event_id: null, max_slots: null }]);
+    queueMocks.active.mockResolvedValue(5);
+
+    await expect(updateShift("shift-1", "org-1", { maxSlots: 4 })).rejects.toBeInstanceOf(
+      ShiftCapacityBelowSignupsError,
+    );
+  });
+
+  it("treats a move from null to a number above the default as an increase", async () => {
+    queueMocks.lock.mockResolvedValue([{ id: "shift-1", event_id: null, max_slots: null }]);
+    mockUpdateReturning.mockResolvedValue([{ id: "shift-1" }]);
+    mockShiftsFindFirst.mockResolvedValue({ id: "shift-1" });
+
+    await expect(updateShift("shift-1", "org-1", { maxSlots: 8 })).resolves.toEqual({ id: "shift-1" });
+    expect(queueMocks.active).not.toHaveBeenCalled();
+  });
+
+  it("checks an explicit null capacity against the seated signups at its default of 6", async () => {
+    queueMocks.lock.mockResolvedValue([{ id: "shift-1", event_id: null, max_slots: 10 }]);
+    queueMocks.active.mockResolvedValue(8);
+
+    const error = await updateShift("shift-1", "org-1", { maxSlots: null }).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ShiftCapacityBelowSignupsError);
+    expect(error).toMatchObject({ activeSignups: 8, requestedCapacity: 6 });
+    expect(mockUpdateSet).not.toHaveBeenCalled();
   });
 
   it("updates when the locked row belongs to the expected event", async () => {
@@ -559,6 +665,22 @@ describe("assignMemberToShift", () => {
     mockSelectForUpdate.mockResolvedValueOnce([{ id: "shift-1", maxSlots: 1 }]);
     mockSelectExisting.mockResolvedValueOnce([{ id: "s1", userId: "u1" }]);
     await expect(assignMemberToShift(baseInput)).rejects.toThrow("Shift is full");
+  });
+
+  it("refuses a non-participant on an event-tagged shift before inserting (playa-0i3qp.5)", async () => {
+    mockSelectForUpdate.mockResolvedValueOnce([
+      { id: "shift-1", maxSlots: 6, eventId: "event-1", participation: { status: "pending" } },
+    ]);
+    await expect(assignMemberToShift(baseInput)).rejects.toBeInstanceOf(ShiftParticipationRequiredError);
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("assigns a confirmed participant to an event-tagged shift", async () => {
+    mockSelectForUpdate.mockResolvedValueOnce([
+      { id: "shift-1", maxSlots: 6, eventId: "event-1", participation: { status: "confirmed" } },
+    ]);
+    mockSelectExisting.mockResolvedValueOnce([]);
+    await expect(assignMemberToShift(baseInput)).resolves.toEqual({ id: "signup-new" });
   });
 
   it("inserts a force_assigned signup when there's capacity", async () => {

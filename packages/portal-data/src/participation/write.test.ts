@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: {} }));
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
+const { releaseSeats } = vi.hoisted(() => ({ releaseSeats: vi.fn() }));
+vi.mock("../shifts/release-event-seats", () => ({ releaseEventShiftSeats: releaseSeats }));
 
 import {
   ANNUAL_CAMP_DETAILS_FIELDS,
@@ -163,6 +165,7 @@ beforeEach(() => {
   calls.writes = [];
   calls.executes = [];
   calls.rowLocks = [];
+  releaseSeats.mockReset();
   warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 });
 
@@ -211,6 +214,7 @@ describe("writeParticipation — event scope", () => {
       annualYear: null,
       event: { status: "written", eventId: EVENT_B, participationId: PARTICIPATION, created: false },
     });
+    expect(releaseSeats).toHaveBeenCalledExactlyOnceWith(tx, { orgId: ORG, eventId: EVENT_B, profileId: PROFILE });
   });
 
   it("also writes member_camp_years when the event is the year's only mapped main event", async () => {
@@ -236,6 +240,7 @@ describe("writeParticipation — event scope", () => {
     expect(annual?.values.shelterWizardDone).toBe(false);
     expect(annual?.conflictSet?.shelterWizardDone).toBe(false);
     expect(result.annualYear).toBe(2030);
+    expect(releaseSeats).toHaveBeenCalledExactlyOnceWith(tx, { orgId: ORG, eventId: EVENT_A, profileId: PROFILE });
   });
 
   it("writes an event time the annual `time` column would reject as null, not the raw text", async () => {
@@ -395,6 +400,7 @@ describe("writeParticipation — event scope", () => {
       annualYear: null,
       event: { status: "skipped", reason: "no_participation", eventId: EVENT_B },
     });
+    expect(releaseSeats).not.toHaveBeenCalled();
   });
 
   it("creates a participation with the create mode's status", async () => {

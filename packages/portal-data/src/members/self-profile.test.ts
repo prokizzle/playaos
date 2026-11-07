@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   readSelect: vi.fn(),
   sync: vi.fn(),
   lockYear: vi.fn(),
+  release: vi.fn(),
 }));
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
@@ -26,6 +27,7 @@ vi.mock("@playa-os/db/client", () => ({
 }));
 vi.mock("../queries/camp-years", () => ({ upsertCampYear: mocks.upsert }));
 vi.mock("../notifications/logistics", () => ({ notifyAdminsOfMemberChange: mocks.notify }));
+vi.mock("../shifts/release-event-seats", () => ({ releaseEventShiftSeats: mocks.release }));
 vi.mock("./main-event-sync", () => ({
   syncMainEventParticipation: mocks.sync,
   lockAnnualYearRow: mocks.memberYear,
@@ -140,11 +142,12 @@ describe("member self profile transaction", () => {
       member,
       new Date().getUTCFullYear(),
     ]);
-    expect(mocks.set.mock.calls[0][0]).toEqual({ attendanceResponse: "not_attending", updatedAt: expect.any(String) });
-    expect(new PgDialect().sqlToQuery(mocks.where.mock.calls[0][0]).params).toEqual([org, member, 2024]);
+    // The profile write comes first, before any mirror can lock shifts (playa-0i3qp.5).
+    expect(mocks.set.mock.calls[0][0]).toEqual({ bio: "Hello" });
+    expect(mocks.set.mock.calls[1][0]).toEqual({ attendanceResponse: "not_attending", updatedAt: expect.any(String) });
+    expect(new PgDialect().sqlToQuery(mocks.where.mock.calls[1][0]).params).toEqual([org, member, 2024]);
     expect(mocks.upsert).toHaveBeenNthCalledWith(1, member, 2025, org, { attendanceResponse: "attending" }, tx);
     expect(mocks.upsert).toHaveBeenNthCalledWith(2, member, 2026, org, { attendanceResponse: "attending" }, tx);
-    expect(mocks.set).toHaveBeenLastCalledWith({ bio: "Hello" });
     expect(mocks.camp).not.toHaveBeenCalled();
   });
   it("accepts an empty history without deleting rows or resetting their other fields", async () => {
@@ -181,7 +184,7 @@ describe("member self profile transaction", () => {
     await expect(
       updateMemberSelfProfile(org, member, { yearsAttended: [2025], profile: { bio: "Hello" } }),
     ).rejects.toThrow("history write failed");
-    expect(mocks.set).not.toHaveBeenCalledWith({ bio: "Hello" });
+    // The profile write ran first; the rejection rolls the whole transaction back.
     expect(mocks.notify).not.toHaveBeenCalled();
   });
   it.each([
@@ -199,7 +202,10 @@ describe("main-event mirror (playa-0i3qp.25)", () => {
   const syncCalls = () =>
     mocks.sync.mock.calls.map(([syncTx, syncOrg, syncMember, ...rest]) => {
       expect([syncTx, syncOrg, syncMember]).toEqual([tx, org, member]);
-      return rest;
+      // Every mirror defers its seat release to the end of the transaction.
+      expect(rest.at(-1)).toEqual({ deferSeatRelease: true });
+      const [year, patch, before, annualPatch] = rest;
+      return annualPatch === undefined ? [year, patch, before] : [year, patch, before, annualPatch];
     });
   const order = (mock: { mock: { invocationCallOrder: number[] } }, index = 0) =>
     mock.mock.invocationCallOrder[index] ?? Number.NaN;
@@ -209,9 +215,16 @@ describe("main-event mirror (playa-0i3qp.25)", () => {
     mocks.memberYear.mockResolvedValue(before);
     await updateMemberSelfProfile(org, member, { campYear: { arrivalDate: "2027-08-22" } });
     expect(mocks.sync).toHaveBeenCalledTimes(1);
-    expect(mocks.sync).toHaveBeenCalledWith(tx, org, member, 2027, { arrivalDate: "2027-08-22" }, before, {
-      arrivalDate: "2027-08-22",
-    });
+    expect(mocks.sync).toHaveBeenCalledWith(
+      tx,
+      org,
+      member,
+      2027,
+      { arrivalDate: "2027-08-22" },
+      before,
+      { arrivalDate: "2027-08-22" },
+      { deferSeatRelease: true },
+    );
     expect(order(mocks.sync)).toBeGreaterThan(order(mocks.upsert));
     // The pre-edit row is read FOR UPDATE on the same transaction, before the upsert.
     expect(mocks.memberYear).toHaveBeenCalledWith(tx, org, member, 2027);
@@ -221,9 +234,16 @@ describe("main-event mirror (playa-0i3qp.25)", () => {
   it("targets the requested year, not the active one", async () => {
     mocks.camp.mockResolvedValue({ year: 2026 });
     await updateMemberSelfProfile(org, member, { year: 2026, campYear: { wantsBikeRental: true } });
-    expect(mocks.sync).toHaveBeenCalledWith(tx, org, member, 2026, { wantsBikeRental: true }, expect.anything(), {
-      wantsBikeRental: true,
-    });
+    expect(mocks.sync).toHaveBeenCalledWith(
+      tx,
+      org,
+      member,
+      2026,
+      { wantsBikeRental: true },
+      expect.anything(),
+      { wantsBikeRental: true },
+      { deferSeatRelease: true },
+    );
   });
 
   it("passes only main-event fields, keeping explicit nulls", async () => {
@@ -257,6 +277,23 @@ describe("main-event mirror (playa-0i3qp.25)", () => {
         },
       ],
     ]);
+  });
+
+  it("releases seats once, after the profile write and every mirror", async () => {
+    mocks.history.mockResolvedValue([{ year: 2024, attendanceResponse: "attending" }]);
+    mocks.sync.mockResolvedValueOnce("event-b").mockResolvedValueOnce(null).mockResolvedValueOnce("event-a");
+    await updateMemberSelfProfile(org, member, {
+      yearsAttended: [2025],
+      profile: { referredByUserId: "33333333-3333-4333-8333-333333333333" },
+      campYear: { arrivalDate: "2027-08-22" },
+    });
+    expect(mocks.release.mock.calls).toEqual([
+      [tx, { orgId: org, eventId: "event-a", profileId: member }],
+      [tx, { orgId: org, eventId: "event-b", profileId: member }],
+    ]);
+    expect(order(mocks.release)).toBeGreaterThan(order(mocks.sync, mocks.sync.mock.calls.length - 1));
+    expect(order(mocks.release)).toBeGreaterThan(order(mocks.upsert, mocks.upsert.mock.calls.length - 1));
+    expect(order(mocks.set, 0)).toBeLessThan(order(mocks.sync, 0));
   });
 
   it("skips the main-event sync when no main-event field changed", async () => {

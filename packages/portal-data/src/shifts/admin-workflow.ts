@@ -1,4 +1,4 @@
-import type { Tx } from "@playa-os/db";
+import { lockShiftForSignup, type Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import {
   eventParticipations,
@@ -24,6 +24,7 @@ import { ShiftAssignmentNotificationEmail } from "../email/templates/shift-assig
 import { sendPush } from "../notifications/push";
 import { getActiveYear } from "../queries/active-year";
 import { ShiftAdminOperationError } from "./admin-operations";
+import { logShiftOverAssign } from "./over-assign";
 import { type ShiftScope, shiftScopeWhere } from "./scope";
 import { isNotParticipantError } from "./signup";
 import { validateShiftAssignment } from "./utils";
@@ -325,6 +326,12 @@ async function assignWithinTransaction(
   // The shift's own year, not its date's: notifyAssignments filters on `shifts.year`.
   const scope: ShiftScope = { year: shift.year, eventId: shift.eventId ?? undefined };
   const ids = await targetMemberIds(tx, orgId, scope, operation);
+  // Global lock order (playa-0i3qp.5): the members' participation rows FOR SHARE, then the shift.
+  // The eligibility read below then sees statuses no concurrent leave can change before the insert.
+  const locked = await lockShiftForSignup(tx, orgId, shift.id, ids, {
+    actorProfileIds: [actorProfileId],
+  });
+  if (!locked) throw new ShiftAdminOperationError("not_found", "Shift not found");
   const eligible = await eligibleMemberIds(tx, orgId, shift, ids, operation);
   if (!eligible.length) return { scope, ids: [] as string[], skippedCount: ids.length };
   const rows = await tx
@@ -343,6 +350,8 @@ async function assignWithinTransaction(
     .returning({ userId: shiftSignups.userId });
   if (operation.action === "assign_member" && !rows.length)
     throw new ShiftAdminOperationError("conflict", "Member is already assigned to this shift");
+  if (rows.length)
+    await logShiftOverAssign(tx, { orgId, shiftId: shift.id, maxSlots: locked.shift.max_slots, actorProfileId });
   return { scope, ids: rows.map((row) => row.userId), skippedCount: ids.length - rows.length };
 }
 

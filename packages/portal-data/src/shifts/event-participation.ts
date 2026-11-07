@@ -1,3 +1,4 @@
+import { type LockedShiftParticipation, participatesInShiftEvent } from "@playa-os/db";
 import type { DbSchema } from "@playa-os/db/client";
 import { eventParticipations, events } from "@playa-os/db/schema";
 import { and, eq } from "drizzle-orm";
@@ -43,6 +44,18 @@ export async function loadShiftEventParticipation(
 }
 
 /**
+ * The participation rule applied to a row read under `lockShiftForSignup` (playa-0i3qp.5), so
+ * every signup path decides on the locked, authoritative status. A missing row never participates.
+ */
+export function participationFromLocked(row: LockedShiftParticipation | undefined): ShiftEventParticipation {
+  return {
+    arrivalDate: row?.arrival_date ?? null,
+    departureDate: row?.departure_date ?? null,
+    participates: participatesInShiftEvent(row),
+  };
+}
+
+/**
  * How a member write may treat an event-tagged shift (ADR-128 lifecycle, same rule as
  * `restrictApplicationScopeForApplicant`): `hidden` for a draft or missing event, which is
  * answered like a foreign shift; `read_only` for an archived event; `open` when published.
@@ -55,13 +68,26 @@ export async function loadShiftEventWriteAccess(
   orgId: string,
   eventId: string,
 ): Promise<ShiftEventWriteAccess> {
+  return (await loadShiftEvent(db, orgId, eventId)).access;
+}
+
+/**
+ * Write access plus the event's timezone, so started-checks on an event shift use event-local
+ * time rather than the camp default (playa-0i3qp.5). `timeZone` is undefined when the event has none.
+ */
+export async function loadShiftEvent(
+  db: QueryDb,
+  orgId: string,
+  eventId: string,
+): Promise<{ access: ShiftEventWriteAccess; timeZone: string | undefined }> {
   const event = await db.query.events.findFirst({
-    columns: { status: true },
+    columns: { status: true, timezone: true },
     where: and(eq(events.orgId, orgId), eq(events.id, eventId)),
   });
-  if (event?.status === "published") return "open";
-  if (event?.status === "archived") return "read_only";
-  return "hidden";
+  const timeZone = event?.timezone ?? undefined;
+  if (event?.status === "published") return { access: "open", timeZone };
+  if (event?.status === "archived") return { access: "read_only", timeZone };
+  return { access: "hidden", timeZone };
 }
 
 /** Refusal message for a member write on an archived event's shift. */

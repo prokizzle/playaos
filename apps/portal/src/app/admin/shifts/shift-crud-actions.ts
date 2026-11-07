@@ -1,6 +1,10 @@
 "use server";
 
-import { deleteShift as deleteShiftRecord, updateShift as updateShiftRecord } from "@playa-os/db";
+import {
+  deleteShift as deleteShiftRecord,
+  ShiftCapacityBelowSignupsError,
+  updateShift as updateShiftRecord,
+} from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { shifts, shiftTypes } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
@@ -160,7 +164,10 @@ export async function updateShift(
         throw new ValidationError("No fields to update");
       }
 
-      await updateShiftRecord(shiftId, orgId, updateValues);
+      await updateShiftRecord(shiftId, orgId, updateValues).catch((error: unknown) => {
+        if (error instanceof ShiftCapacityBelowSignupsError) throw new ValidationError(error.message);
+        throw error;
+      });
 
       invalidate.adminShifts();
     },

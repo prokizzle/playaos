@@ -23,6 +23,10 @@ const m = vi.hoisted(() => ({
   cancelMeeting: vi.fn(),
   createMember: vi.fn(),
   write: vi.fn(),
+  release: vi.fn(),
+  auditOrder: [] as number[],
+  releaseOrder: 0,
+  callOrder: 0,
   readEvent: vi.fn(),
   resolveScope: vi.fn(),
 }));
@@ -59,6 +63,7 @@ vi.mock("@playa-os/db/plan-limits", () => ({
       insert: () => ({
         values: async (values: Record<string, unknown>) => {
           m.audits.push(values);
+          m.auditOrder.push(++m.callOrder);
         },
       }),
       // drizzle-orm/postgres-js returns rows as a plain array.
@@ -83,6 +88,7 @@ vi.mock("@playa-os/db/client", () => ({
 }));
 vi.mock("../participation/write", () => ({ writeParticipation: m.write }));
 vi.mock("../participation/read", () => ({ readEventParticipationFields: m.readEvent }));
+vi.mock("../shifts/release-event-seats", () => ({ releaseEventShiftSeats: m.release }));
 vi.mock("../summer-camp/rsvp", () => ({
   upsertSummerCampRsvp: m.upsertSummer,
   cancelSummerCampRsvp: m.cancelSummer,
@@ -244,7 +250,7 @@ describe("year-scoped edits", () => {
       expect.anything(),
       writeTarget({ year: 2030 }),
       { attendanceResponse: "attending" },
-      { create: false, capturePreEdit: true },
+      { create: false, capturePreEdit: true, deferSeatRelease: true },
     );
     expect(m.audits[0]?.changes).toEqual({ attendance_response: { from: "undecided", to: "attending" } });
   });
@@ -260,7 +266,7 @@ describe("year-scoped edits", () => {
       expect.anything(),
       writeTarget({ year: 2030 }),
       { wantsBikeRental: true, bikeTypePreference: "ebike" },
-      { create: false, capturePreEdit: true },
+      { create: false, capturePreEdit: true, deferSeatRelease: true },
     );
   });
 
@@ -329,7 +335,7 @@ describe("year-scoped edits", () => {
       expect.anything(),
       writeTarget({ year: 2030 }),
       { wantsBikeRental: false, bikeTypePreference: null },
-      { create: false, capturePreEdit: true },
+      { create: false, capturePreEdit: true, deferSeatRelease: true },
     );
   });
 
@@ -350,9 +356,25 @@ describe("year-scoped edits", () => {
         expect.anything(),
         writeTarget({ eventId: EVENT }),
         { attendanceResponse: "attending" },
-        { create: false, capturePreEdit: true },
+        { create: false, capturePreEdit: true, deferSeatRelease: true },
       );
       expect(m.audits[0]?.changes).toEqual({ attendance_response: { from: "undecided", to: "attending" } });
+    });
+
+    it("releases the member's seats after the edit log, so its foreign keys are checked first", async () => {
+      m.auditOrder.length = 0;
+      m.release.mockImplementation(async () => {
+        m.releaseOrder = ++m.callOrder;
+      });
+      await runOperation({
+        action: "attendance",
+        profileId: TARGET,
+        attendanceResponse: "not_attending",
+        eventId: EVENT,
+      });
+      expect(m.release).toHaveBeenCalledWith(expect.anything(), { orgId: ORG, eventId: EVENT, profileId: TARGET });
+      expect(m.auditOrder.length).toBeGreaterThan(0);
+      expect(m.releaseOrder).toBeGreaterThan(Math.max(...m.auditOrder));
     });
 
     it("does not check camp_years for an event", async () => {
@@ -367,7 +389,7 @@ describe("year-scoped edits", () => {
         expect.anything(),
         writeTarget({ eventId: EVENT }),
         { arrivalDate: "2030-08-25" },
-        { create: false, capturePreEdit: true },
+        { create: false, capturePreEdit: true, deferSeatRelease: true },
       );
     });
 
