@@ -1,74 +1,106 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 const {
   mockAssertLeads,
-  mockGetActiveYear,
   mockUpdate,
   mockProfileSet,
-  mockUpsertCampYear,
+  mockWriteParticipation,
   mockTransaction,
+  mockAuditInsert,
   mockTx,
-  mockFindCampYear,
-  mockSyncMainEvent,
+  mockNameRows,
+  mockStatusRows,
   callOrder,
 } = vi.hoisted(() => {
   const mockUpdate = vi.fn();
   const mockProfileSet = vi.fn();
-  const mockFindCampYear = vi.fn();
+  const mockNameRows: unknown[][] = [];
+  // The participation status read; an empty queue means a confirmed participation.
+  const mockStatusRows: unknown[][] = [];
+  const callOrder: string[] = [];
   const mockTx = {
     update: (table: { __table?: string }) => {
       mockUpdate(table.__table);
       return {
         set: (values: unknown) => {
           mockProfileSet(values);
-          return { where: () => Promise.resolve(undefined) };
+          return {
+            where: () => {
+              callOrder.push("profileUpdate");
+              return Promise.resolve(undefined);
+            },
+          };
         },
       };
+    },
+    // Two reads: the participation status check, and the target's name for the "isn't registered" message.
+    select: (columns: Record<string, unknown>) => {
+      const isStatusRead = "status" in columns;
+      const chain = {
+        from: () => chain,
+        where: () => chain,
+        limit: async () =>
+          isStatusRead ? (mockStatusRows.shift() ?? [{ status: "confirmed" }]) : (mockNameRows.shift() ?? []),
+      };
+      return chain;
     },
   };
 
   return {
     mockAssertLeads: vi.fn(),
-    mockGetActiveYear: vi.fn(),
     mockUpdate,
     mockProfileSet,
-    mockUpsertCampYear: vi.fn(),
+    mockWriteParticipation: vi.fn(),
     mockTransaction: vi.fn(),
+    mockAuditInsert: vi.fn(),
     mockTx,
-    mockFindCampYear,
-    mockSyncMainEvent: vi.fn(),
-    callOrder: [] as string[],
+    mockNameRows,
+    mockStatusRows,
+    callOrder,
   };
 });
 
 vi.mock("@playa-os/db/schema", () => ({
-  profiles: { __table: "profiles", id: "profiles.id", orgId: "profiles.org_id" },
-  profileEditLogs: { __table: "profile_edit_logs" },
-  memberCampYears: {
-    __table: "member_camp_years",
-    userId: "mcy.user_id",
-    orgId: "mcy.org_id",
-    year: "mcy.year",
+  profiles: {
+    __table: "profiles",
+    id: "profiles.id",
+    orgId: "profiles.org_id",
+    name: "profiles.name",
+    firstName: "profiles.first_name",
+    lastName: "profiles.last_name",
   },
+  profileEditLogs: { __table: "profile_edit_logs" },
+  eventParticipations: {
+    id: "event_participations.id",
+    orgId: "event_participations.org_id",
+    status: "event_participations.status",
+  },
+}));
+vi.mock("@playa-os/db/schema/event-participation", () => ({
+  MEMBER_VISIBLE_PARTICIPATION_STATUSES: ["pending", "confirmed", "waitlisted", "legacy_unknown"],
 }));
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
     update: mockTx.update,
     transaction: (callback: (tx: typeof mockTx) => Promise<unknown>) => mockTransaction(callback),
-    insert: () => ({ values: () => Promise.resolve(undefined) }),
+    insert: () => ({
+      values: (values: unknown) => {
+        mockAuditInsert(values);
+        return Promise.resolve(undefined);
+      },
+    }),
   },
 }));
 vi.mock("@playa-os/portal-infra/errors", () => ({
   ValidationError: class ValidationError extends Error {},
   ForbiddenError: class ForbiddenError extends Error {},
 }));
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
 vi.mock("./member-groups", () => ({ assertLeadsGroupContaining: mockAssertLeads }));
-vi.mock("./active-year", () => ({ getActiveYear: mockGetActiveYear }));
-vi.mock("./camp-years", () => ({ upsertCampYear: mockUpsertCampYear }));
-vi.mock("../members/main-event-sync", () => ({
-  syncMainEventParticipation: mockSyncMainEvent,
-  lockAnnualYearRow: mockFindCampYear,
-}));
+vi.mock("../participation/write", () => ({ writeParticipation: mockWriteParticipation }));
 
 import {
   LEADER_EDITABLE_CAMP_YEAR_FIELDS,
@@ -77,31 +109,21 @@ import {
   updateGroupMemberProfile,
 } from "./member-groups-edit";
 
-const BASE = { leaderProfileId: "leader-1", targetProfileId: "member-1", orgId: "org-1" };
-const BEFORE_ROW = {
-  attendanceResponse: "attending",
-  arrivalDate: "2026-08-20",
-  departureDate: "2026-09-01",
-  wantsBikeRental: true,
-  bikeTypePreference: "ebike",
-  updatedAt: "2026-06-01T00:00:00.000Z",
-};
+const ANNUAL = { year: 2026 };
+const EVENT = { eventId: "event-1" };
+const BASE = { leaderProfileId: "leader-1", targetProfileId: "member-1", orgId: "org-1", scope: ANNUAL };
+const WRITTEN = { status: "written", eventId: "event-1", participationId: "participation-1", created: false };
 
 beforeEach(() => {
   vi.clearAllMocks();
   mockAssertLeads.mockResolvedValue("group-1");
-  mockGetActiveYear.mockResolvedValue({ year: 2026 });
   callOrder.length = 0;
-  mockFindCampYear.mockReset();
-  mockFindCampYear.mockImplementation(async () => {
-    callOrder.push("readBefore");
-    return BEFORE_ROW;
-  });
-  mockUpsertCampYear.mockImplementation(async () => {
-    callOrder.push("upsert");
-  });
-  mockSyncMainEvent.mockImplementation(async () => {
-    callOrder.push("sync");
+  mockNameRows.length = 0;
+  mockStatusRows.length = 0;
+  mockWriteParticipation.mockReset();
+  mockWriteParticipation.mockImplementation(async () => {
+    callOrder.push("writeParticipation");
+    return { annualYear: 2026, event: WRITTEN };
   });
   mockTransaction.mockImplementation(async (callback: (tx: typeof mockTx) => Promise<unknown>) => {
     callOrder.push("txStart");
@@ -156,23 +178,18 @@ describe("updateGroupMemberProfile — field allowlist", () => {
     expect(result.groupId).toBe("group-1");
   });
 
-  it("routes arrival/departure to the camp-year row, year-scoped from camp data", async () => {
+  it("routes arrival/departure to writeParticipation with the caller's scope", async () => {
     const result = await updateGroupMemberProfile({
       ...BASE,
       fields: { arrivalDate: "2026-08-25", departureDate: "2026-09-02" },
     });
 
-    expect(mockUpsertCampYear).toHaveBeenCalledWith(
-      "member-1",
-      2026,
-      "org-1",
-      {
-        arrivalDate: "2026-08-25",
-        departureDate: "2026-09-02",
-      },
+    expect(mockWriteParticipation).toHaveBeenCalledExactlyOnceWith(
       mockTx,
+      { orgId: "org-1", profileId: "member-1", scope: ANNUAL },
+      { arrivalDate: "2026-08-25", departureDate: "2026-09-02" },
+      { create: false },
     );
-    expect(mockGetActiveYear).toHaveBeenCalledWith("org-1");
     expect(result.updatedCampYearFields).toEqual(["arrivalDate", "departureDate"]);
     // profile row untouched when only camp-year fields change
     expect(mockProfileSet).not.toHaveBeenCalled();
@@ -215,40 +232,7 @@ describe("updateGroupMemberProfile — field allowlist", () => {
     expect(result).toEqual({ groupId: "group-1", updatedProfileFields: [], updatedCampYearFields: [] });
   });
 
-  it("fails clearly when a camp-year field is set with no active year", async () => {
-    mockGetActiveYear.mockResolvedValue(null);
-
-    await expect(updateGroupMemberProfile({ ...BASE, fields: { arrivalDate: "2026-08-25" } })).rejects.toThrow(
-      /No active camp year/,
-    );
-  });
-
-  it("UPSERTS the camp year so a freshly ingested member's dates aren't silently dropped", async () => {
-    // Slice 2 ingest creates a profile + membership but NO camp-year row. A bare UPDATE would
-    // match zero rows and discard the edit while still reporting success.
-    const result = await updateGroupMemberProfile({ ...BASE, fields: { arrivalDate: "2026-08-25" } });
-
-    expect(mockUpsertCampYear).toHaveBeenCalledWith("member-1", 2026, "org-1", { arrivalDate: "2026-08-25" }, mockTx);
-    // never a bare UPDATE against member_camp_years
-    expect(mockUpdate).not.toHaveBeenCalledWith("member_camp_years");
-    expect(result.updatedCampYearFields).toEqual(["arrivalDate"]);
-  });
-
-  it("writes NOTHING when camp-year fields are present but no active year exists", async () => {
-    // Regression: the year used to be resolved lazily BETWEEN the two writes, so a request
-    // carrying both profile and camp-year fields persisted the profile half and then threw —
-    // a partial cross-table write on a path the caller is told was rejected.
-    mockGetActiveYear.mockResolvedValue(null);
-
-    await expect(
-      updateGroupMemberProfile({ ...BASE, fields: { phone: "5551234567", arrivalDate: "2026-08-25" } }),
-    ).rejects.toThrow(/No active camp year/);
-
-    expect(mockProfileSet).not.toHaveBeenCalled();
-    expect(mockUpsertCampYear).not.toHaveBeenCalled();
-  });
-
-  it("writes profile and camp-year fields through the same transaction", async () => {
+  it("writes profile and camp-year fields through the same transaction, profile first", async () => {
     await updateGroupMemberProfile({
       ...BASE,
       fields: { phone: "5551234567", arrivalDate: "2026-08-25" },
@@ -256,7 +240,9 @@ describe("updateGroupMemberProfile — field allowlist", () => {
 
     expect(mockTransaction).toHaveBeenCalledOnce();
     expect(mockProfileSet).toHaveBeenCalledWith(expect.objectContaining({ phone: "5551234567" }));
-    expect(mockUpsertCampYear).toHaveBeenCalledWith("member-1", 2026, "org-1", { arrivalDate: "2026-08-25" }, mockTx);
+    // The profile update's locks come before the participation write's, so the seat release
+    // inside writeParticipation is the last lock the transaction takes (no deferSeatRelease).
+    expect(callOrder).toEqual(["txStart", "profileUpdate", "writeParticipation", "txEnd"]);
   });
 
   it("keeps the allowlists disjoint and free of any forbidden field", () => {
@@ -268,81 +254,114 @@ describe("updateGroupMemberProfile — field allowlist", () => {
   });
 });
 
-describe("updateGroupMemberProfile — main-event sync (playa-0i3qp.25)", () => {
-  it("reads the pre-edit row, upserts, then syncs the main event inside the transaction", async () => {
-    await updateGroupMemberProfile({
-      ...BASE,
-      fields: { arrivalDate: "2026-08-25", departureDate: "2026-09-02" },
+describe("updateGroupMemberProfile — participation scope (ADR-132)", () => {
+  it("annual path: writes { year } and never calls the retired main-event sync", async () => {
+    mockWriteParticipation.mockResolvedValue({
+      annualYear: 2025,
+      event: { status: "skipped", reason: "no_main_event" },
     });
 
-    expect(callOrder).toEqual(["txStart", "readBefore", "upsert", "sync", "txEnd"]);
-    // The baseline row is locked, so it matches what the upsert overwrites under concurrent edits.
-    expect(mockFindCampYear).toHaveBeenCalledWith(mockTx, "org-1", "member-1", 2026);
-    expect(mockSyncMainEvent).toHaveBeenCalledWith(
+    await expect(
+      updateGroupMemberProfile({ ...BASE, scope: { year: 2025 }, fields: { departureDate: "2025-09-03" } }),
+    ).resolves.toMatchObject({ updatedCampYearFields: ["departureDate"] });
+
+    expect(mockWriteParticipation).toHaveBeenCalledExactlyOnceWith(
       mockTx,
-      "org-1",
-      "member-1",
-      2026,
-      { arrivalDate: "2026-08-25", departureDate: "2026-09-02" },
-      BEFORE_ROW,
-      { arrivalDate: "2026-08-25", departureDate: "2026-09-02" },
+      { orgId: "org-1", profileId: "member-1", scope: { year: 2025 } },
+      { departureDate: "2025-09-03" },
+      { create: false },
     );
+    // writeParticipation owns the annual locks and the main-event mirror now.
+    const src = readFileSync(resolve(import.meta.dirname, "member-groups-edit.ts"), "utf8");
+    expect(src).not.toMatch(/main-event-sync|syncMainEventParticipation|lockAnnualYearRow/);
+    expect(src).not.toMatch(/getActiveYear|upsertCampYear/);
   });
 
-  it("targets the explicitly requested year, not the active one", async () => {
-    await updateGroupMemberProfile({ ...BASE, year: 2025, fields: { departureDate: "2025-09-03" } });
+  it("event path: a leader's date edit goes through writeParticipation with the event scope", async () => {
+    await updateGroupMemberProfile({ ...BASE, scope: EVENT, fields: { arrivalDate: "2026-08-25" } });
 
-    expect(mockGetActiveYear).not.toHaveBeenCalled();
-    expect(mockSyncMainEvent).toHaveBeenCalledWith(
-      mockTx,
-      "org-1",
-      "member-1",
-      2025,
-      { departureDate: "2025-09-03" },
-      BEFORE_ROW,
-      { departureDate: "2025-09-03" },
-    );
+    const [tx, target, patch, options] = mockWriteParticipation.mock.calls[0] ?? [];
+    expect(tx).toBe(mockTx);
+    expect(target).toEqual({ orgId: "org-1", profileId: "member-1", scope: EVENT });
+    expect(patch).toEqual({ arrivalDate: "2026-08-25" });
+    // Release stays inline in writeParticipation: no defer flag, and never creating a participation.
+    expect(options).toEqual({ create: false });
+    expect(options).not.toHaveProperty("deferSeatRelease");
+    expect(callOrder).toContain("txEnd");
   });
 
   it("passes only the camp-year fields the leader changed, never profile fields", async () => {
     await updateGroupMemberProfile({
       ...BASE,
+      scope: EVENT,
       fields: { phone: "5551234567", tshirtSize: "L", arrivalDate: null, departureDate: undefined },
     });
 
-    const patch = mockSyncMainEvent.mock.calls[0]?.[4];
+    const patch = mockWriteParticipation.mock.calls[0]?.[2];
     expect(patch).toEqual({ arrivalDate: null });
-    expect(Object.keys(patch ?? {})).toEqual(["arrivalDate"]);
   });
 
-  it("passes undefined as the pre-edit row when the member has no camp-year row yet", async () => {
-    mockFindCampYear.mockResolvedValue(undefined);
+  it("event path: a target with no participation fails and rolls back the profile half", async () => {
+    mockWriteParticipation.mockResolvedValue({
+      annualYear: null,
+      event: { status: "skipped", reason: "no_participation", eventId: "event-1" },
+    });
+    mockNameRows.push([{ name: "Jo Camper", firstName: "Jo", lastName: "Camper" }]);
+
+    await expect(
+      updateGroupMemberProfile({ ...BASE, scope: EVENT, fields: { phone: "555", arrivalDate: "2026-08-25" } }),
+    ).rejects.toThrow("Jo Camper isn't registered for this event");
+
+    // Thrown inside the transaction callback, so the transaction never commits.
+    expect(callOrder).toEqual(["txStart", "profileUpdate"]);
+    expect(mockAuditInsert).not.toHaveBeenCalled();
+  });
+
+  it("event path: a crafted edit of a cancelled participation fails and rolls back", async () => {
+    // writeParticipation writes the row (it exists), but members and the dashboard treat a
+    // cancelled participation as no registration, so the leader may not change its dates.
+    mockStatusRows.push([{ status: "cancelled" }]);
+    mockNameRows.push([{ name: "Jo Camper", firstName: "Jo", lastName: "Camper" }]);
+
+    await expect(
+      updateGroupMemberProfile({ ...BASE, scope: EVENT, fields: { phone: "555", arrivalDate: "2026-08-25" } }),
+    ).rejects.toThrow("Jo Camper isn't registered for this event");
+
+    // The check runs after the write, inside the transaction, so the write, any seat release
+    // and the profile half all roll back together.
+    expect(callOrder).toEqual(["txStart", "profileUpdate", "writeParticipation"]);
+    expect(mockAuditInsert).not.toHaveBeenCalled();
+  });
+
+  it("event path: every member-visible status is editable", async () => {
+    for (const status of ["pending", "confirmed", "waitlisted", "legacy_unknown"]) {
+      mockStatusRows.push([{ status }]);
+      await expect(
+        updateGroupMemberProfile({ ...BASE, scope: EVENT, fields: { arrivalDate: "2026-08-25" } }),
+      ).resolves.toMatchObject({ updatedCampYearFields: ["arrivalDate"] });
+    }
+  });
+
+  it("annual path: never reads a participation status", async () => {
+    mockStatusRows.push([{ status: "cancelled" }]);
 
     await updateGroupMemberProfile({ ...BASE, fields: { arrivalDate: "2026-08-25" } });
 
-    expect(mockSyncMainEvent).toHaveBeenCalledWith(
-      mockTx,
-      "org-1",
-      "member-1",
-      2026,
-      { arrivalDate: "2026-08-25" },
-      undefined,
-      { arrivalDate: "2026-08-25" },
-    );
+    expect(mockStatusRows).toHaveLength(1);
   });
 
-  it("does not read or sync the camp year for a profile-only edit", async () => {
+  it("does not call writeParticipation for a profile-only edit, on either path", async () => {
+    await updateGroupMemberProfile({ ...BASE, scope: EVENT, fields: { phone: "5551234567" } });
     await updateGroupMemberProfile({ ...BASE, fields: { phone: "5551234567" } });
 
-    expect(mockFindCampYear).not.toHaveBeenCalled();
-    expect(mockSyncMainEvent).not.toHaveBeenCalled();
+    expect(mockWriteParticipation).not.toHaveBeenCalled();
   });
 
-  it("fails the whole edit when the sync throws, so the annual write rolls back with it", async () => {
-    mockSyncMainEvent.mockRejectedValue(new Error("sync failed"));
+  it("fails the whole edit when the participation write throws", async () => {
+    mockWriteParticipation.mockRejectedValue(new Error("write failed"));
 
     await expect(updateGroupMemberProfile({ ...BASE, fields: { arrivalDate: "2026-08-25" } })).rejects.toThrow(
-      "sync failed",
+      "write failed",
     );
     expect(callOrder).not.toContain("txEnd");
   });

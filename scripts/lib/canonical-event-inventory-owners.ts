@@ -160,6 +160,7 @@ export const OWNER_RULES: readonly OwnerRule[] = [
     "apps/portal/src/app/member/packing",
     "apps/portal/src/app/member/group",
     "apps/portal/src/app/member/meetings",
+    "packages/portal-data/src/queries/member-groups-",
   ]),
   ...group("playa-0i3qp.11.2.23", "member dashboard, profile and documents drop active-year and clock fallbacks", [
     "apps/portal/src/app/member/dashboard",

@@ -2,6 +2,7 @@
 
 import { dbAdmin } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
+import type { EventAccessActor } from "@playa-os/portal-auth";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { sendPush } from "@playa-os/portal-data/notifications/push";
 import { assertLeadsGroupContaining } from "@playa-os/portal-data/queries/member-groups";
@@ -21,6 +22,10 @@ import { orgOrigin } from "@playa-os/shared";
 import { and, eq } from "drizzle-orm";
 
 import { enqueueInviteEmail } from "@/lib/members/invite-email";
+import { MEMBER_EVENT_OPTIONS } from "@/lib/request-event-context";
+import { type RenderableEventScope, resolveRenderedEventScope } from "@/lib/request-event-scope";
+
+import { groupParticipationScope, groupShiftTimeZone } from "./group-scope";
 
 export interface AddGroupMemberResult {
   success: boolean;
@@ -37,6 +42,30 @@ export interface UpdateGroupMemberResult {
 function requiredField(formData: FormData, key: string): string | null {
   const value = formData.get(key);
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
+}
+
+type FormScope = { ok: true; scope: RenderableEventScope } | { ok: false; error: string };
+
+/**
+ * Re-authorize the scope the page rendered the form for (ADR-132), from its hidden `scope_token`
+ * field — never the event cookie, which another tab may have switched since render. A missing,
+ * forged, stale or archived token is a ForbiddenError; it becomes a failed Result so nothing is
+ * written. Any other error is infrastructure and propagates.
+ */
+async function resolveFormScope(actor: EventAccessActor, formData: FormData): Promise<FormScope> {
+  try {
+    const scope = await resolveRenderedEventScope(
+      actor,
+      formData.get("scope_token"),
+      "mutate_own",
+      // Explicit write access: the guard must prove these never open an archived event (ADR-132).
+      { ...MEMBER_EVENT_OPTIONS, access: "write" },
+    );
+    return { ok: true, scope };
+  } catch (err) {
+    if (err instanceof ForbiddenError) return { ok: false, error: err.message };
+    throw err;
+  }
 }
 
 /**
@@ -182,10 +211,16 @@ export async function inviteGroupMemberAction(formData: FormData): Promise<AddGr
  * dropping it. This action only shapes form input — it never decides what may be written.
  */
 export async function updateGroupMemberAction(formData: FormData): Promise<UpdateGroupMemberResult> {
-  const { orgId, profileId } = await requireOrgContext();
+  const { orgId, profileId, role } = await requireOrgContext();
 
   const targetProfileId = requiredField(formData, "target_profile_id");
   if (!targetProfileId) return { success: false, error: "Missing member." };
+
+  // The arrival/departure fields belong to the rendered event (or legacy year), so the edit is
+  // bound to that scope before anything is written.
+  const resolved = await resolveFormScope({ orgId, profileId, role }, formData);
+  if (!resolved.ok) return { success: false, error: resolved.error };
+  const { scope } = resolved;
 
   // Only ever forward known-editable inputs. The domain allowlist is the real gate; keeping the
   // form parse narrow means a crafted extra input can't even reach it.
@@ -221,7 +256,13 @@ export async function updateGroupMemberAction(formData: FormData): Promise<Updat
   }
 
   try {
-    await updateGroupMemberProfile({ leaderProfileId: profileId, targetProfileId, orgId, fields });
+    await updateGroupMemberProfile({
+      leaderProfileId: profileId,
+      targetProfileId,
+      orgId,
+      fields,
+      scope: groupParticipationScope(scope),
+    });
   } catch (err) {
     // ForbiddenError / ValidationError carry user-safe copy; anything else is collapsed.
     const message = err instanceof ForbiddenError || err instanceof ValidationError ? err.message : null;
@@ -247,6 +288,7 @@ export async function updateGroupMemberAction(formData: FormData): Promise<Updat
 
   invalidate.memberGroup();
   invalidate.memberProfile();
+  if (scope.kind === "event") invalidate.eventDashboard(scope.event.id);
   return { success: true };
 }
 
@@ -273,12 +315,17 @@ export interface SignUpGroupMemberResult {
  * so the roster can show who acted.
  */
 export async function signUpGroupMemberForShiftAction(formData: FormData): Promise<SignUpGroupMemberResult> {
-  const { orgId, profileId } = await requireOrgContext();
+  const { orgId, profileId, role } = await requireOrgContext();
 
   const targetProfileId = requiredField(formData, "target_profile_id");
   const shiftId = requiredField(formData, "shift_id");
   if (!targetProfileId) return { success: false, error: "Missing member." };
   if (!shiftId) return { success: false, error: "Missing shift." };
+
+  // The picker listed the rendered scope's shifts; the signup is bound to that same scope.
+  const resolved = await resolveFormScope({ orgId, profileId, role }, formData);
+  if (!resolved.ok) return { success: false, error: resolved.error };
+  const { scope } = resolved;
 
   try {
     await assertLeadsGroupContaining(profileId, targetProfileId, orgId);
@@ -292,7 +339,15 @@ export async function signUpGroupMemberForShiftAction(formData: FormData): Promi
   }
 
   try {
-    await signUpMemberForShift({ orgId, targetProfileId, actorProfileId: profileId, shiftId });
+    // Event path: every guard read and the signup are bound to the event, in its time zone. The
+    // annual path passes nothing extra, so the guard keeps its year-scoped behaviour.
+    await signUpMemberForShift({
+      orgId,
+      targetProfileId,
+      actorProfileId: profileId,
+      shiftId,
+      ...(scope.kind === "event" ? { eventId: scope.event.id, timeZone: groupShiftTimeZone(scope) } : {}),
+    });
   } catch (err) {
     // The eligibility failures are all user-safe and actionable — "this shift is full",
     // "outside the member's attendance dates". Surface them so the leader can pick a
@@ -322,6 +377,7 @@ export async function signUpGroupMemberForShiftAction(formData: FormData): Promi
 
   invalidate.memberGroup();
   invalidate.memberShifts();
+  if (scope.kind === "event") invalidate.eventDashboard(scope.event.id);
   return { success: true };
 }
 
