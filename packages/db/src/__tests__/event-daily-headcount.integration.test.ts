@@ -5,7 +5,7 @@ import postgres from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { dbRls } from "../client";
-import { getEventDailyHeadcount } from "../queries/event-reports";
+import { getEventDailyHeadcount, getEventKitchenAllergyAlerts } from "../queries/event-reports";
 import { buildRlsToken } from "../rls";
 import { eventDailyHeadcount } from "../schema/schema";
 import { randomUUID } from "node:crypto";
@@ -50,6 +50,13 @@ const ids = {
   otherKnown: randomUUID(),
   buildPhase: randomUUID(),
   strikePhase: randomUUID(),
+  fallbackEvent: randomUUID(),
+  profileOnly: randomUUID(),
+  eventWins: randomUUID(),
+  answeredNone: randomUUID(),
+  profileOnlyParticipation: randomUUID(),
+  eventWinsParticipation: randomUUID(),
+  answeredNoneParticipation: randomUUID(),
 };
 
 describe.skipIf(!client)("event daily headcount", () => {
@@ -170,5 +177,45 @@ describe.skipIf(!client)("event daily headcount", () => {
           ),
       ),
     ).resolves.toEqual([]);
+  });
+
+  it("falls back to the profile's dietary answer until the member answers for the event (playa-0i3qp.11.2.28)", async () => {
+    if (!client) throw new Error("DATABASE_URL must point at an isolated migration test database");
+    await client.begin(async (tx) => {
+      await tx`INSERT INTO public.events (id, org_id, slug, name, status, start_date, end_date, timezone) VALUES
+        (${ids.fallbackEvent}, ${ids.org}, 'fallback-event', 'Fallback event', 'published', '2036-10-01', '2036-10-02', 'UTC')`;
+      // Camp-backfilled participations carry NULL dietary_restrictions; the answer lives on the profile.
+      await tx`INSERT INTO public.profiles (id, org_id, supabase_user_id, referral_code, role, status, dietary_restrictions) VALUES
+        (${ids.profileOnly}, ${ids.org}, NULL, ${ids.profileOnly.slice(0, 12)}, 'member', 'active', ARRAY['vegan', 'nut_allergy']),
+        (${ids.eventWins}, ${ids.org}, NULL, ${ids.eventWins.slice(0, 12)}, 'member', 'active', ARRAY['vegan']),
+        (${ids.answeredNone}, ${ids.org}, NULL, ${ids.answeredNone.slice(0, 12)}, 'member', 'active', ARRAY['dairy_free'])`;
+      await tx`INSERT INTO public.event_participations
+        (id, org_id, event_id, profile_id, status, attendance_response, arrival_date, departure_date, dietary_restrictions)
+        VALUES
+        (${ids.profileOnlyParticipation}, ${ids.org}, ${ids.fallbackEvent}, ${ids.profileOnly}, 'confirmed', 'attending', '2036-10-01', '2036-10-02', NULL),
+        (${ids.eventWinsParticipation}, ${ids.org}, ${ids.fallbackEvent}, ${ids.eventWins}, 'confirmed', 'attending', '2036-10-01', '2036-10-02', ARRAY['gluten_free']),
+        (${ids.answeredNoneParticipation}, ${ids.org}, ${ids.fallbackEvent}, ${ids.answeredNone}, 'confirmed', 'attending', '2036-10-01', '2036-10-02', ARRAY[]::text[])`;
+    });
+
+    const [firstDay] = await getEventDailyHeadcount(ids.org, ids.fallbackEvent);
+    expect(firstDay).toMatchObject({
+      dateValue: "2036-10-01",
+      totalPresent: 3,
+      // profileOnly: NULL event answer, so the profile's vegan + nut_allergy count.
+      vegans: 1,
+      nutAllergies: 1,
+      // eventWins: the event answer replaces the profile's vegan.
+      glutenFree: 1,
+      // answeredNone: an empty event answer is still an answer, so the profile's dairy_free does not count.
+      dairyFree: 0,
+    });
+
+    await expect(getEventKitchenAllergyAlerts(ids.org, ids.fallbackEvent)).resolves.toEqual([
+      expect.objectContaining({
+        date: "2036-10-01",
+        dietaryRestrictions: ["gluten_free", "nut_allergy", "vegan"],
+        totalWithRestrictions: 2,
+      }),
+    ]);
   });
 });

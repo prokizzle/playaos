@@ -904,13 +904,13 @@ export const eventDailyHeadcount = pgView("event_daily_headcount", {
     )
     SELECT d.org_id, d.event_id, d.date_value,
       count(p.id) AS total_present,
-      count(p.id) FILTER (WHERE 'vegan' = ANY (p.dietary_restrictions)) AS vegans,
-      count(p.id) FILTER (WHERE 'vegetarian' = ANY (p.dietary_restrictions)) AS vegetarians,
-      count(p.id) FILTER (WHERE 'gluten_free' = ANY (p.dietary_restrictions)) AS gluten_free,
-      count(p.id) FILTER (WHERE 'dairy_free' = ANY (p.dietary_restrictions)) AS dairy_free,
-      count(p.id) FILTER (WHERE 'nut_allergy' = ANY (p.dietary_restrictions)) AS nut_allergies,
+      count(p.id) FILTER (WHERE 'vegan' = ANY (diet.restrictions)) AS vegans,
+      count(p.id) FILTER (WHERE 'vegetarian' = ANY (diet.restrictions)) AS vegetarians,
+      count(p.id) FILTER (WHERE 'gluten_free' = ANY (diet.restrictions)) AS gluten_free,
+      count(p.id) FILTER (WHERE 'dairy_free' = ANY (diet.restrictions)) AS dairy_free,
+      count(p.id) FILTER (WHERE 'nut_allergy' = ANY (diet.restrictions)) AS nut_allergies,
       count(p.id) FILTER (WHERE EXISTS (
-        SELECT 1 FROM unnest(COALESCE(p.dietary_restrictions, ARRAY[]::text[])) restriction
+        SELECT 1 FROM unnest(COALESCE(diet.restrictions, ARRAY[]::text[])) restriction
         WHERE restriction NOT IN ('none', 'vegan', 'vegetarian', 'gluten_free', 'dairy_free', 'nut_allergy')
       )) AS other_restrictions,
       COALESCE(t.unknown_attendees, 0) AS unknown_dates,
@@ -933,6 +933,8 @@ export const eventDailyHeadcount = pgView("event_daily_headcount", {
       AND p.status = 'confirmed' AND p.attendance_response = 'attending'
       AND p.arrival_date IS NOT NULL AND p.departure_date IS NOT NULL
       AND p.arrival_date <= d.date_value AND p.departure_date >= d.date_value
+    LEFT JOIN public.profiles pr ON pr.org_id = p.org_id AND pr.id = p.profile_id
+    LEFT JOIN LATERAL (SELECT COALESCE(p.dietary_restrictions, pr.dietary_restrictions) AS restrictions) diet ON true
     LEFT JOIN event_attendee_totals t ON t.org_id = d.org_id AND t.event_id = d.event_id
     GROUP BY d.org_id, d.event_id, d.date_value, t.known_attendees, t.unknown_attendees, d.window_start, d.window_days`,
   );
@@ -1051,7 +1053,7 @@ export const eventKitchenAllergyAlerts = pgView("event_kitchen_allergy_alerts", 
         AS total_with_restrictions
     FROM public.event_participations p
     JOIN public.profiles profile ON profile.org_id = p.org_id AND profile.id = p.profile_id
-    LEFT JOIN LATERAL unnest(p.dietary_restrictions) AS restriction(value) ON true
+    LEFT JOIN LATERAL unnest(COALESCE(p.dietary_restrictions, profile.dietary_restrictions)) AS restriction(value) ON true
     WHERE p.event_id IS NOT NULL AND p.status = 'confirmed' AND p.attendance_response = 'attending'
       AND p.arrival_date IS NOT NULL
       AND (profile.has_epipen = true OR (
