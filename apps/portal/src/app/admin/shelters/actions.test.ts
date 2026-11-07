@@ -41,7 +41,7 @@ const h = vi.hoisted(() => {
   return {
     state,
     record,
-    mockRequireAdminContext: vi.fn(),
+    mockRequireOperationsScope: vi.fn(),
     mockTrack: vi.fn().mockResolvedValue(undefined),
     mockIdentifyFromDb: vi.fn(),
     mockInvalidateShelters: vi.fn(),
@@ -71,6 +71,7 @@ vi.mock("@playa-os/db/schema", () => schema);
 vi.mock("drizzle-orm", () => ({
   and: (...conditions: Condition[]): Condition => ({ type: "and", conditions }),
   eq: (left: unknown, right: unknown): Condition => ({ type: "eq", left, right }),
+  isNull: (left: unknown): Condition => ({ type: "isNull", left }),
 }));
 
 vi.mock("@playa-os/db/client", () => ({
@@ -113,7 +114,8 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 
-vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: h.mockRequireAdminContext }));
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/operations-event-scope", () => ({ requireOperationsScope: h.mockRequireOperationsScope }));
 
 vi.mock("@playa-os/portal-data/analytics", () => ({
   EVENTS: { SHELTER_ASSIGNMENT_REMOVED: "shelter_assignment_removed", MEMBER_ASSIGNED_TO_SHELTER: "member_assigned" },
@@ -143,6 +145,16 @@ vi.mock("@playa-os/portal-infra/errors/handler", () => ({
 
 import { adminAssignToShelter, approveShelterAssignment, removeShelterAssignment } from "./actions";
 
+const TOKEN = "annual:2026";
+const EVENT_A = "0b7c6a8e-1f2d-4c3b-9a8e-7d6c5b4a3f21";
+const EVENT_B = "6f1e2d3c-4b5a-4968-8776-655443322110";
+const ANNUAL = { orgId: "org-1", profileId: "admin-1", scope: { kind: "annual", year: 2026 } };
+const EVENT_A_SCOPE = {
+  orgId: "org-1",
+  profileId: "admin-1",
+  scope: { kind: "event", year: 2026, event: { id: EVENT_A, status: "published" } },
+};
+
 /** Every bound value in a condition tree, so scoping can be asserted. */
 function boundValues(condition: unknown, out: unknown[] = []): unknown[] {
   const c = condition as Condition | undefined;
@@ -161,16 +173,16 @@ describe("shelter admin actions", () => {
     vi.clearAllMocks();
     h.state.wheres.length = 0;
     h.state.inserted.length = 0;
-    h.state.shelter = { maxOccupants: 4 };
+    h.state.shelter = { maxOccupants: 4, eventId: null, year: 2026 };
     h.state.existingAssignment = null;
     h.state.assignment = null;
     h.state.occupants = [];
-    h.mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", userId: "admin-1", role: "admin" });
+    h.mockRequireOperationsScope.mockResolvedValue(ANNUAL);
   });
 
   describe("adminAssignToShelter", () => {
     it("scopes every read and the insert to the caller's org", async () => {
-      const result = await adminAssignToShelter("shelter-1", "member-1");
+      const result = await adminAssignToShelter(TOKEN, "shelter-1", "member-1");
 
       expect(result.success).toBe(true);
       for (const op of ["shelters.findFirst", "shelterAssignments.findFirst", "shelterAssignments.findMany"]) {
@@ -182,7 +194,7 @@ describe("shelter admin actions", () => {
     it("rejects a shelter that does not belong to the org", async () => {
       h.state.shelter = null;
 
-      const result = await adminAssignToShelter("shelter-from-another-camp", "member-1");
+      const result = await adminAssignToShelter(TOKEN, "shelter-from-another-camp", "member-1");
 
       expect(result.success).toBe(false);
       if (!result.success) expect(result.error).toMatch(/shelter/i);
@@ -192,7 +204,7 @@ describe("shelter admin actions", () => {
     it("rejects a member already assigned to the shelter", async () => {
       h.state.existingAssignment = { id: "assignment-1" };
 
-      const result = await adminAssignToShelter("shelter-1", "member-1");
+      const result = await adminAssignToShelter(TOKEN, "shelter-1", "member-1");
 
       expect(result.success).toBe(false);
       if (!result.success) expect(result.error).toMatch(/already assigned/i);
@@ -200,10 +212,10 @@ describe("shelter admin actions", () => {
     });
 
     it("blocks the assignment when the shelter is at capacity", async () => {
-      h.state.shelter = { maxOccupants: 2 };
+      h.state.shelter = { maxOccupants: 2, eventId: null, year: 2026 };
       h.state.occupants = [{ id: "a" }, { id: "b" }];
 
-      const result = await adminAssignToShelter("shelter-1", "member-1");
+      const result = await adminAssignToShelter(TOKEN, "shelter-1", "member-1");
 
       expect(result.success).toBe(false);
       if (!result.success) expect(result.error).toContain("at capacity (2/2)");
@@ -211,32 +223,32 @@ describe("shelter admin actions", () => {
     });
 
     it("counts every assignment toward capacity, not only confirmed ones", async () => {
-      h.state.shelter = { maxOccupants: 1 };
+      h.state.shelter = { maxOccupants: 1, eventId: null, year: 2026 };
       // The occupancy query deliberately does not filter on status, so that admin-assign
       // enforces the same ceiling the member-facing join/invite routes already do.
       h.state.occupants = [{ id: "pending-assignment" }];
 
-      const result = await adminAssignToShelter("shelter-1", "member-1");
+      const result = await adminAssignToShelter(TOKEN, "shelter-1", "member-1");
 
       expect(result.success).toBe(false);
       if (!result.success) expect(result.error).toContain("at capacity (1/1)");
     });
 
     it("treats a shelter with no stated capacity as holding one", async () => {
-      h.state.shelter = { maxOccupants: null };
+      h.state.shelter = { maxOccupants: null, eventId: null, year: 2026 };
       h.state.occupants = [{ id: "a" }];
 
-      const result = await adminAssignToShelter("shelter-1", "member-1");
+      const result = await adminAssignToShelter(TOKEN, "shelter-1", "member-1");
 
       expect(result.success).toBe(false);
       if (!result.success) expect(result.error).toContain("at capacity (1/1)");
     });
 
     it("force skips the capacity check without even counting occupants", async () => {
-      h.state.shelter = { maxOccupants: 1 };
+      h.state.shelter = { maxOccupants: 1, eventId: null, year: 2026 };
       h.state.occupants = [{ id: "a" }, { id: "b" }];
 
-      const result = await adminAssignToShelter("shelter-1", "member-1", true);
+      const result = await adminAssignToShelter(TOKEN, "shelter-1", "member-1", true);
 
       expect(result.success).toBe(true);
       expect(h.state.inserted).toHaveLength(1);
@@ -249,9 +261,9 @@ describe("shelter admin actions", () => {
 
   describe("approveShelterAssignment", () => {
     it("scopes both the lookup and the update to the org", async () => {
-      h.state.assignment = { status: "pending" };
+      h.state.assignment = { status: "pending", shelterId: "shelter-1", eventId: null };
 
-      const result = await approveShelterAssignment("assignment-1");
+      const result = await approveShelterAssignment(TOKEN, "assignment-1");
 
       expect(result.success).toBe(true);
       expect(valuesFor("shelterAssignments.findFirst")).toContain("org-1");
@@ -263,7 +275,7 @@ describe("shelter admin actions", () => {
     it("rejects an assignment that does not belong to the org", async () => {
       h.state.assignment = null;
 
-      const result = await approveShelterAssignment("assignment-from-another-camp");
+      const result = await approveShelterAssignment(TOKEN, "assignment-from-another-camp");
 
       expect(result.success).toBe(false);
       expect(h.state.wheres.some((w) => w.op === "update")).toBe(false);
@@ -272,9 +284,9 @@ describe("shelter admin actions", () => {
 
   describe("removeShelterAssignment", () => {
     it("scopes the delete to the org", async () => {
-      h.state.assignment = { userId: "member-1" };
+      h.state.assignment = { userId: "member-1", shelterId: "shelter-1", eventId: null };
 
-      const result = await removeShelterAssignment("assignment-1");
+      const result = await removeShelterAssignment(TOKEN, "assignment-1");
 
       expect(result.success).toBe(true);
       // An unscoped delete removes another camp's assignment and is unrecoverable.
@@ -283,13 +295,59 @@ describe("shelter admin actions", () => {
     });
 
     it("still deletes when the assignment row has no user to attribute", async () => {
-      h.state.assignment = { userId: null };
+      h.state.assignment = { userId: null, shelterId: "shelter-1", eventId: null };
 
-      const result = await removeShelterAssignment("assignment-1");
+      const result = await removeShelterAssignment(TOKEN, "assignment-1");
 
       expect(result.success).toBe(true);
       expect(valuesFor("delete")).toContain("assignment-1");
       expect(h.mockTrack).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("event scope (ADR-132)", () => {
+    it("re-authorizes the rendered scope token before reading anything", async () => {
+      h.mockRequireOperationsScope.mockRejectedValue(new Error("Operations role required"));
+
+      const result = await adminAssignToShelter(TOKEN, "shelter-1", "member-1");
+
+      expect(result.success).toBe(false);
+      expect(h.mockRequireOperationsScope).toHaveBeenCalledWith(TOKEN);
+      expect(h.state.wheres).toHaveLength(0);
+    });
+
+    it("reports another year's annual shelter as missing", async () => {
+      h.state.shelter = { maxOccupants: 4, eventId: null, year: 2025 };
+
+      const result = await adminAssignToShelter(TOKEN, "shelter-1", "member-1");
+
+      expect(result.success).toBe(false);
+      if (!result.success) expect(result.error).toMatch(/shelter/i);
+      expect(h.state.inserted).toHaveLength(0);
+    });
+
+    it("keeps two same-year events apart: event A's token cannot reach event B's shelter", async () => {
+      h.mockRequireOperationsScope.mockResolvedValue(EVENT_A_SCOPE);
+      h.state.shelter = { maxOccupants: 4, eventId: EVENT_B, year: 2026 };
+
+      const assign = await adminAssignToShelter(EVENT_A, "shelter-b", "member-1");
+      h.state.assignment = { status: "pending", shelterId: "shelter-b", eventId: EVENT_B };
+      const approve = await approveShelterAssignment(EVENT_A, "assignment-b");
+
+      expect(assign.success).toBe(false);
+      expect(approve.success).toBe(false);
+      expect(h.state.inserted).toHaveLength(0);
+      expect(h.state.wheres.some((w) => w.op === "update")).toBe(false);
+    });
+
+    it("keeps the annual path off an event shelter", async () => {
+      h.state.shelter = { maxOccupants: 4, eventId: EVENT_A, year: 2026 };
+      h.state.assignment = { userId: "member-1", shelterId: "shelter-1", eventId: EVENT_A };
+
+      const result = await removeShelterAssignment(TOKEN, "assignment-1");
+
+      expect(result.success).toBe(false);
+      expect(h.state.wheres.some((w) => w.op === "delete")).toBe(false);
     });
   });
 });

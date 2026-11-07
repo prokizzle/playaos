@@ -84,6 +84,8 @@ The admin bike fleet page, the bike panel on a member's admin page and the admin
 - [Anti-pattern: participant RLS skips parent lifecycle](../knowledge/anti-patterns/participant-rls-skips-parent-lifecycle.md)
 - [ADR-128: canonical organization events](../../docs/decisions/128-canonical-organization-events-and-participation.md)
 - [Pattern: transaction-aware migration rehearsal](../knowledge/patterns/transaction-aware-migration-rehearsal.md)
+- [Pattern: scope-keyed form boundary](../knowledge/patterns/scope-keyed-form-boundary.md)
+- [Anti-pattern: scope-bound form survives a scope change](../knowledge/anti-patterns/scope-bound-form-survives-scope-change.md)
 
 Scheduled member reminders and the kitchen prep briefing run per published event rather than per camp year. Reminders go to events whose dates and phases have not ended in the event's timezone. Briefings go to events whose dates include that event's local day. Their delivery ledgers are keyed by event, so two festivals in the same week or on the same date never suppress each other or send twice on retry.
 

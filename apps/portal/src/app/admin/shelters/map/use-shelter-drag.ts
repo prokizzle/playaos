@@ -21,8 +21,11 @@ interface PanControls {
   endPan: () => void;
 }
 
-/** Drag-and-drop placement of shelters onto the camp grid, plus the server-action calls that persist it. */
-export function useShelterDrag(shelters: Shelter[], zoom: number, pan: PanControls) {
+/**
+ * Drag-and-drop placement of shelters onto the camp grid, plus the server-action calls that persist it.
+ * `scopeToken` is the scope the page rendered (ADR-132); null renders the map read-only (an archived event).
+ */
+export function useShelterDrag(shelters: Shelter[], zoom: number, pan: PanControls, scopeToken: string | null) {
   const router = useRouter();
   const { isPanning, startPan, updatePan, endPan } = pan;
 
@@ -124,7 +127,7 @@ export function useShelterDrag(shelters: Shelter[], zoom: number, pan: PanContro
 
   /** Start dragging from sidebar */
   function handleSidebarPointerDown(e: React.PointerEvent, shelter: Shelter) {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || !scopeToken) return;
     e.preventDefault();
     // Capture on the VIEWPORT (the element that owns onPointerMove/onPointerUp),
     // not on this sidebar element. This guarantees pointerup fires even when
@@ -144,7 +147,7 @@ export function useShelterDrag(shelters: Shelter[], zoom: number, pan: PanContro
 
   /** Start dragging a placed shelter on the grid */
   function handlePlacedPointerDown(e: React.PointerEvent, shelter: Shelter) {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || !scopeToken) return;
     e.preventDefault();
     e.stopPropagation(); // Prevent pan
     // Capture on viewport (same reason as sidebar) so pointerup outside the
@@ -197,12 +200,12 @@ export function useShelterDrag(shelters: Shelter[], zoom: number, pan: PanContro
     updateTooltip(0, 0, null);
     setDragState(null);
 
-    if (!currentPosFt || hasCollision) return;
+    if (!currentPosFt || hasCollision || !scopeToken) return;
 
     setActionError(null);
     setIsPending(true);
     try {
-      const result = await updateShelterPlacement(shelter.id, currentPosFt.x, currentPosFt.y);
+      const result = await updateShelterPlacement(scopeToken, shelter.id, currentPosFt.x, currentPosFt.y);
       if (result.success) {
         router.refresh();
       } else {
@@ -237,10 +240,11 @@ export function useShelterDrag(shelters: Shelter[], zoom: number, pan: PanContro
   }, [dragState]);
 
   async function handleClearPlacement(shelterId: string) {
+    if (!scopeToken) return;
     setActionError(null);
     setIsPending(true);
     try {
-      const result = await clearShelterPlacement(shelterId);
+      const result = await clearShelterPlacement(scopeToken, shelterId);
       if (result.success) {
         router.refresh();
       } else {

@@ -21,11 +21,13 @@ export interface SapTableAssignment {
 interface SapAssignmentsTableProps {
   assignments: SapTableAssignment[];
   year: number;
-  updateAction: (formData: FormData) => Promise<Result<void>>;
-  deleteAction: (formData: FormData) => Promise<Result<void>>;
+  /** Omit both for a read-only table (an archived event): no edit or remove controls. */
+  updateAction?: (formData: FormData) => Promise<Result<void>>;
+  deleteAction?: (formData: FormData) => Promise<Result<void>>;
 }
 
 export function SapAssignmentsTable({ assignments, year, updateAction, deleteAction }: SapAssignmentsTableProps) {
+  const readOnly = !updateAction || !deleteAction;
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isPending, setIsPending] = useState(false);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
@@ -45,6 +47,7 @@ export function SapAssignmentsTable({ assignments, year, updateAction, deleteAct
   }
 
   async function handleUpdate(formData: FormData) {
+    if (!updateAction) return;
     setIsPending(true);
     setError(null);
     try {
@@ -62,7 +65,7 @@ export function SapAssignmentsTable({ assignments, year, updateAction, deleteAct
   }
 
   async function handleDelete(assignmentId: string) {
-    if (pendingDeleteId) return;
+    if (pendingDeleteId || !deleteAction) return;
     setError(null);
     setPendingDeleteId(assignmentId);
     try {
@@ -129,28 +132,30 @@ export function SapAssignmentsTable({ assignments, year, updateAction, deleteAct
                       {assignment.notes || <span className="text-base-content/30">-</span>}
                     </td>
                     <td>
-                      <div className="flex gap-1">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => openEdit(assignment.id)}
-                          title="Edit"
-                          aria-label={`Edit SAP assignment for ${assignment.memberName}`}
-                        >
-                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-error"
-                          disabled={pendingDeleteId === assignment.id}
-                          onClick={() => handleDelete(assignment.id)}
-                          title="Remove"
-                          aria-label={`Remove SAP assignment for ${assignment.memberName}`}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        </Button>
-                      </div>
+                      {readOnly ? null : (
+                        <div className="flex gap-1">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => openEdit(assignment.id)}
+                            title="Edit"
+                            aria-label={`Edit SAP assignment for ${assignment.memberName}`}
+                          >
+                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="text-error"
+                            disabled={pendingDeleteId === assignment.id}
+                            onClick={() => handleDelete(assignment.id)}
+                            title="Remove"
+                            aria-label={`Remove SAP assignment for ${assignment.memberName}`}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </Button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))

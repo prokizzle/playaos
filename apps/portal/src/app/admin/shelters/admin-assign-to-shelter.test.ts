@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
-  mockRequireAdminContext,
+  mockRequireOperationsScope,
   mockSheltersFindFirst,
   mockAssignmentsFindFirst,
   mockAssignmentsFindMany,
@@ -10,7 +10,7 @@ const {
   mockEligible,
 } = vi.hoisted(() => ({
   mockEligible: vi.fn(),
-  mockRequireAdminContext: vi.fn(),
+  mockRequireOperationsScope: vi.fn(),
   mockSheltersFindFirst: vi.fn(),
   mockAssignmentsFindFirst: vi.fn(),
   mockAssignmentsFindMany: vi.fn(),
@@ -18,7 +18,8 @@ const {
   mockInvalidate: { adminShelters: vi.fn(), adminMemberDetail: vi.fn() },
 }));
 
-vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: mockRequireAdminContext }));
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/operations-event-scope", () => ({ requireOperationsScope: mockRequireOperationsScope }));
 
 vi.mock("@playa-os/db/schema", () => ({
   feeAssignments: {},
@@ -72,6 +73,11 @@ vi.mock("@playa-os/portal-data/contracts/shelters", () => ({
   isRvType: vi.fn(),
 }));
 
+vi.mock("@playa-os/portal-data/services/fee-calculator", () => ({
+  applyUserFeeAssignment: vi.fn(),
+  calculateMemberFees: vi.fn(),
+  updateMemberFees: vi.fn(),
+}));
 vi.mock("@playa-os/portal-infra/cache", () => ({ invalidate: mockInvalidate }));
 
 vi.mock("@playa-os/portal-infra/errors/errors", () => ({
@@ -97,18 +103,29 @@ vi.mock("@playa-os/portal-infra/errors/handler", () => ({
 
 import { adminAssignToShelter } from "./actions";
 
+const TOKEN = "annual:2026";
+const ANNUAL = { orgId: "org-1", profileId: "admin-1", scope: { kind: "annual", year: 2026 } };
+/** Scope the next call to event-1, as that event's page token would. */
+function useEventScope() {
+  mockRequireOperationsScope.mockResolvedValue({
+    orgId: "org-1",
+    profileId: "admin-1",
+    scope: { kind: "event", year: 2026, event: { id: "event-1", status: "published" } },
+  });
+}
+
 describe("adminAssignToShelter", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockRequireAdminContext.mockResolvedValue({ orgId: "org-1" });
+    mockRequireOperationsScope.mockResolvedValue(ANNUAL);
     mockAssignmentsFindFirst.mockResolvedValue(undefined);
   });
 
   it("assigns the member when the shelter has room", async () => {
-    mockSheltersFindFirst.mockResolvedValue({ maxOccupants: 2 });
+    mockSheltersFindFirst.mockResolvedValue({ maxOccupants: 2, eventId: null, year: 2026 });
     mockAssignmentsFindMany.mockResolvedValue([{ id: "existing-assignment" }]);
 
-    const result = await adminAssignToShelter("shelter-1", "user-1");
+    const result = await adminAssignToShelter(TOKEN, "shelter-1", "user-1");
 
     expect(result).toEqual({ success: true });
     expect(mockInsertValues).toHaveBeenCalledWith(
@@ -117,10 +134,10 @@ describe("adminAssignToShelter", () => {
   });
 
   it("rejects at capacity without force, and does not insert", async () => {
-    mockSheltersFindFirst.mockResolvedValue({ maxOccupants: 1 });
+    mockSheltersFindFirst.mockResolvedValue({ maxOccupants: 1, eventId: null, year: 2026 });
     mockAssignmentsFindMany.mockResolvedValue([{ id: "existing-assignment" }]);
 
-    const result = await adminAssignToShelter("shelter-1", "user-1");
+    const result = await adminAssignToShelter(TOKEN, "shelter-1", "user-1");
 
     expect(result).toEqual({
       success: false,
@@ -130,11 +147,11 @@ describe("adminAssignToShelter", () => {
   });
 
   it("bypasses the capacity check and inserts when force is true", async () => {
-    mockSheltersFindFirst.mockResolvedValue({ maxOccupants: 1 });
+    mockSheltersFindFirst.mockResolvedValue({ maxOccupants: 1, eventId: null, year: 2026 });
     // findMany would report at-capacity, but force skips calling it entirely.
     mockAssignmentsFindMany.mockResolvedValue([{ id: "existing-assignment" }]);
 
-    const result = await adminAssignToShelter("shelter-1", "user-1", true);
+    const result = await adminAssignToShelter(TOKEN, "shelter-1", "user-1", true);
 
     expect(result).toEqual({ success: true });
     expect(mockAssignmentsFindMany).not.toHaveBeenCalled();
@@ -146,17 +163,17 @@ describe("adminAssignToShelter", () => {
   it("rejects when the shelter does not exist in the caller's org", async () => {
     mockSheltersFindFirst.mockResolvedValue(undefined);
 
-    const result = await adminAssignToShelter("shelter-1", "user-1");
+    const result = await adminAssignToShelter(TOKEN, "shelter-1", "user-1");
 
     expect(result).toEqual({ success: false, error: "Shelter not found" });
     expect(mockInsertValues).not.toHaveBeenCalled();
   });
 
   it("rejects a duplicate assignment before checking capacity", async () => {
-    mockSheltersFindFirst.mockResolvedValue({ maxOccupants: 5 });
+    mockSheltersFindFirst.mockResolvedValue({ maxOccupants: 5, eventId: null, year: 2026 });
     mockAssignmentsFindFirst.mockResolvedValue({ id: "already-assigned" });
 
-    const result = await adminAssignToShelter("shelter-1", "user-1");
+    const result = await adminAssignToShelter(TOKEN, "shelter-1", "user-1");
 
     expect(result).toEqual({ success: false, error: "Member is already assigned to this shelter" });
     expect(mockAssignmentsFindMany).not.toHaveBeenCalled();
@@ -164,11 +181,12 @@ describe("adminAssignToShelter", () => {
   });
 
   it("assigns into an event shelter only for an eligible participant, carrying the event", async () => {
-    mockSheltersFindFirst.mockResolvedValue({ maxOccupants: 2, eventId: "event-1" });
+    useEventScope();
+    mockSheltersFindFirst.mockResolvedValue({ maxOccupants: 2, eventId: "event-1", year: 2026 });
     mockAssignmentsFindMany.mockResolvedValue([]);
     mockEligible.mockResolvedValue(true);
 
-    const result = await adminAssignToShelter("shelter-1", "user-1");
+    const result = await adminAssignToShelter(TOKEN, "shelter-1", "user-1");
 
     expect(result).toEqual({ success: true });
     expect(mockEligible).toHaveBeenCalledWith(expect.anything(), {
@@ -180,10 +198,11 @@ describe("adminAssignToShelter", () => {
   });
 
   it("refuses an ineligible member for an event shelter even with force", async () => {
-    mockSheltersFindFirst.mockResolvedValue({ maxOccupants: 1, eventId: "event-1" });
+    useEventScope();
+    mockSheltersFindFirst.mockResolvedValue({ maxOccupants: 1, eventId: "event-1", year: 2026 });
     mockEligible.mockResolvedValue(false);
 
-    const result = await adminAssignToShelter("shelter-1", "user-1", true);
+    const result = await adminAssignToShelter(TOKEN, "shelter-1", "user-1", true);
 
     expect(result).toEqual({
       success: false,
@@ -193,11 +212,21 @@ describe("adminAssignToShelter", () => {
   });
 
   it("does not check event eligibility for an annual shelter", async () => {
-    mockSheltersFindFirst.mockResolvedValue({ maxOccupants: 2, eventId: null });
+    mockSheltersFindFirst.mockResolvedValue({ maxOccupants: 2, eventId: null, year: 2026 });
     mockAssignmentsFindMany.mockResolvedValue([]);
 
-    await adminAssignToShelter("shelter-1", "user-1");
+    await adminAssignToShelter(TOKEN, "shelter-1", "user-1");
 
     expect(mockEligible).not.toHaveBeenCalled();
+  });
+
+  it("keeps the annual token off an event shelter", async () => {
+    mockSheltersFindFirst.mockResolvedValue({ maxOccupants: 2, eventId: "event-1", year: 2026 });
+
+    const result = await adminAssignToShelter(TOKEN, "shelter-1", "user-1", true);
+
+    expect(result).toEqual({ success: false, error: "Shelter not found" });
+    expect(mockEligible).not.toHaveBeenCalled();
+    expect(mockInsertValues).not.toHaveBeenCalled();
   });
 });

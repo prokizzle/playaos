@@ -27,7 +27,8 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PORTAL_ROOT = resolve(__dirname, "../..");
-const ADMIN_ROOT = resolve(PORTAL_ROOT, "src/app/admin");
+const SRC_ROOT = resolve(PORTAL_ROOT, "src");
+const ADMIN_ROOT = resolve(SRC_ROOT, "app/admin");
 
 // Only the real primitives — NOT local wrapper names like requireFinanceContext.
 // Those wrappers are same-file functions the BFS below already walks into via
@@ -38,25 +39,33 @@ const ADMIN_ROOT = resolve(PORTAL_ROOT, "src/app/admin");
 const GATE_RE = /\b(requireAdminContext|requireFullAdminContext|hasAdminRole)\s*\(/;
 
 /**
- * Shared scope gates (ADR-132 decision 6): helper name → its module, relative to the admin tree.
+ * Shared scope gates (ADR-132 decision 6): helper name → its module, relative to apps/portal/src.
  * Each must reach requireAdminContext and hasAdminRole itself (asserted below).
  */
 const RECOGNIZED_GATE_HELPERS: Record<string, string> = {
-  requireShiftScope: "shifts/shift-scope.ts",
-  requireShiftOperator: "shifts/shift-scope.ts",
-  requireShiftReadScope: "shifts/shift-scope.ts",
+  requireShiftScope: "app/admin/shifts/shift-scope.ts",
+  requireShiftOperator: "app/admin/shifts/shift-scope.ts",
+  requireShiftReadScope: "app/admin/shifts/shift-scope.ts",
+  requireOperationsScope: "lib/operations-event-scope.ts",
 };
 
 const IMPORT_RE = /^import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+"([^"]+)";/gm;
 
-/** The recognized gate helpers `file` imports from their own module (relative imports only). */
+/** Where an import specifier resolves under apps/portal/src: relative or `@/` (tsconfig alias). */
+function importTarget(spec: string, file: string): string | null {
+  if (spec.startsWith("@/")) return spec.slice(2);
+  if (!spec.startsWith(".")) return null;
+  return relative(SRC_ROOT, resolve(dirname(file), spec)).replaceAll("\\", "/");
+}
+
+/** The recognized gate helpers `file` imports from their own module (relative or `@/` imports). */
 function importedGateHelpers(source: string, file: string): string[] {
   const helpers: string[] = [];
   IMPORT_RE.lastIndex = 0;
   for (const match of source.matchAll(IMPORT_RE)) {
     const [, names, spec] = match;
-    if (!spec.startsWith(".")) continue;
-    const target = relative(ADMIN_ROOT, resolve(dirname(file), spec)).replaceAll("\\", "/");
+    const target = importTarget(spec, file);
+    if (target === null) continue;
     for (const raw of names.split(",")) {
       const name = raw.trim();
       // A renamed import (`a as b`) is not recognized: the guard reads call names.
@@ -331,29 +340,67 @@ export async function doThing() {
     expect(reachesGate(src, "doThing", helpers)).toBe(true);
   });
 
-  it("does not recognize a same-named helper from another module", () => {
-    const file = join(ADMIN_ROOT, "shifts/shift-crud-actions.ts");
+  it("recognizes a gate helper imported from its own module by the @/ alias", () => {
+    const file = join(ADMIN_ROOT, "shelters/actions.ts");
     const src = `
-import { requireShiftScope } from "./my-own-scope";
+import { requireOperationsScope } from "@/lib/operations-event-scope";
 export async function doThing() {
-  await requireShiftScope("token");
+  await requireOperationsScope("token");
 }
 `;
     const helpers = importedGateHelpers(src, file);
-    expect(helpers).toEqual([]);
-    expect(reachesGate(src, "doThing", helpers)).toBe(false);
+    expect(helpers).toEqual(["requireOperationsScope"]);
+    expect(reachesGate(src, "doThing", helpers)).toBe(true);
+  });
+
+  it("recognizes a gate helper imported from its own module by a relative path", () => {
+    const file = join(ADMIN_ROOT, "shelters/actions.ts");
+    const src = `
+import { requireOperationsScope } from "../../../lib/operations-event-scope";
+export async function doThing() {
+  await requireOperationsScope("token");
+}
+`;
+    expect(importedGateHelpers(src, file)).toEqual(["requireOperationsScope"]);
+  });
+
+  it("does not recognize a same-named helper from another module", () => {
+    const file = join(ADMIN_ROOT, "shelters/actions.ts");
+    for (const spec of ["./my-own-scope", "@/lib/my-own-scope", "@playa-os/portal-auth"]) {
+      const src = `
+import { requireOperationsScope } from "${spec}";
+export async function doThing() {
+  await requireOperationsScope("token");
+}
+`;
+      const helpers = importedGateHelpers(src, file);
+      expect(helpers, spec).toEqual([]);
+      expect(reachesGate(src, "doThing", helpers), spec).toBe(false);
+    }
+  });
+
+  it("does not recognize a renamed import", () => {
+    const src = `
+import { requireOperationsScope as gate } from "@/lib/operations-event-scope";
+export async function doThing() {
+  await gate("token");
+}
+`;
+    expect(importedGateHelpers(src, join(ADMIN_ROOT, "shelters/actions.ts"))).toEqual([]);
   });
 
   it("does not recognize a same-named local helper that was never imported", () => {
     const src = `
-async function requireShiftScope() {
+async function requireOperationsScope() {
   return { orgId: "hardcoded" };
 }
 export async function doThing() {
-  await requireShiftScope();
+  await requireOperationsScope();
 }
 `;
-    expect(reachesGate(src, "doThing", importedGateHelpers(src, join(ADMIN_ROOT, "shifts/x-actions.ts")))).toBe(false);
+    expect(reachesGate(src, "doThing", importedGateHelpers(src, join(ADMIN_ROOT, "shelters/x-actions.ts")))).toBe(
+      false,
+    );
   });
 
   it("allowlist entries must include a non-empty rationale", () => {
@@ -366,7 +413,7 @@ export async function doThing() {
 describe("recognized gate helpers are gated themselves", () => {
   for (const [helper, module] of Object.entries(RECOGNIZED_GATE_HELPERS)) {
     it(`${helper} (${module}) reaches requireAdminContext and hasAdminRole`, () => {
-      const source = readFileSync(join(ADMIN_ROOT, module), "utf8");
+      const source = readFileSync(join(SRC_ROOT, module), "utf8");
       // Only the primitives count here: a helper may not certify itself through the list.
       const requiresAdmin = /\brequireAdminContext\s*\(/;
       const requiresRole = /\bhasAdminRole\s*\(/;

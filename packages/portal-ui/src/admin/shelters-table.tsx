@@ -72,6 +72,7 @@ export function SheltersTable({ shelters, actions }: SheltersTableProps) {
   }
 
   async function handleSaveEdit(shelter: Shelter) {
+    if (!actions) return;
     setLoading(shelter.id);
     setActionError(null);
     setActionMessage(null);
@@ -100,6 +101,7 @@ export function SheltersTable({ shelters, actions }: SheltersTableProps) {
   }
 
   async function handleApprove(assignmentId: string) {
+    if (!actions) return;
     setLoading(assignmentId);
     setActionError(null);
     try {
@@ -111,6 +113,7 @@ export function SheltersTable({ shelters, actions }: SheltersTableProps) {
   }
 
   async function handleRemove(assignmentId: string) {
+    if (!actions) return;
     setLoading(assignmentId);
     setActionError(null);
     try {
@@ -122,6 +125,7 @@ export function SheltersTable({ shelters, actions }: SheltersTableProps) {
   }
 
   async function handleDeleteShelter(shelterId: string) {
+    if (!actions) return;
     setLoading(shelterId);
     setActionError(null);
     try {
@@ -240,7 +244,10 @@ export function SheltersTable({ shelters, actions }: SheltersTableProps) {
                           <div key={member.id} className="flex items-center gap-2">
                             <span className="text-sm">{member.name}</span>
                             {member.is_owner && <span className="badge badge-secondary text-xs">Owner</span>}
-                            {!member.is_owner && member.status === "pending" && (
+                            {!member.is_owner && member.status === "pending" && !actions && (
+                              <span className="badge badge-outline text-xs">Pending</span>
+                            )}
+                            {!member.is_owner && member.status === "pending" && actions && (
                               <>
                                 <span className="badge badge-outline text-xs">Pending</span>
                                 <Button
@@ -329,7 +336,7 @@ export function SheltersTable({ shelters, actions }: SheltersTableProps) {
                             Cancel
                           </Button>
                         </div>
-                      ) : (
+                      ) : actions ? (
                         <div className="flex gap-1">
                           <Button
                             type="button"
@@ -351,7 +358,7 @@ export function SheltersTable({ shelters, actions }: SheltersTableProps) {
                             <Trash2 className="h-4 w-4" aria-hidden="true" />
                           </Button>
                         </div>
-                      )}
+                      ) : null}
                     </td>
                   </tr>
                 ))}

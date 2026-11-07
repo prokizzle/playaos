@@ -1,96 +1,146 @@
-import { describe, expect, it, vi } from "vitest";
+import { PgDialect } from "drizzle-orm/pg-core";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockGetActiveYear, mockSelect, mockAction } = vi.hoisted(() => ({
-  mockGetActiveYear: vi.fn(),
-  mockSelect: vi.fn(),
-  mockAction: vi.fn(),
+const h = vi.hoisted(() => ({
+  select: vi.fn(),
+  where: vi.fn(),
+  requireOrgContext: vi.fn(),
+  hasAdminRole: vi.fn(),
+  getRequestEventScope: vi.fn(),
+  transfer: vi.fn(),
 }));
 
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: mockGetActiveYear }));
-
-vi.mock("@playa-os/db/schema", () => ({
-  shelterAssignments: { shelterId: {}, orgId: {}, userId: {}, status: {}, createdAt: {} },
-  shelters: { id: {}, name: {}, shelterType: {}, orgId: {}, year: {} },
+vi.mock("server-only", () => ({}));
+vi.mock("@playa-os/db/client", () => ({ dbAdmin: { select: h.select } }));
+vi.mock("@playa-os/portal-auth/context", () => ({ requireOrgContext: h.requireOrgContext }));
+vi.mock("@playa-os/portal-auth/roles", () => ({ hasAdminRole: h.hasAdminRole }));
+vi.mock("@/lib/request-event-scope", () => ({
+  getRequestEventScope: h.getRequestEventScope,
+  eventScopeToken: (scope: { kind: string; year: number; event?: { id: string } }) =>
+    scope.kind === "event" ? scope.event?.id : `annual:${scope.year}`,
 }));
-
-vi.mock("@playa-os/db/client", () => ({
-  dbAdmin: { select: mockSelect },
-}));
-
-vi.mock("../../shelters/actions", () => ({ transferShelterOwnership: mockAction }));
-
-vi.mock("./make-owner-button", () => ({
-  MakeOwnerButton: ({ shelterId, memberId }: { shelterId: string; memberId: string }) => (
-    <button type="button" data-shelter-id={shelterId} data-member-id={memberId}>
-      Make Owner
-    </button>
-  ),
-}));
+vi.mock("../../shelters/actions", () => ({ transferShelterOwnership: h.transfer }));
+vi.mock("./make-owner-button", () => ({ MakeOwnerButton: () => null }));
 
 import { AdminMemberShelterPanel } from "./admin-member-shelter-panel";
+import { MakeOwnerButton } from "./make-owner-button";
+
+const EVENT_A = "0b7c6a8e-1f2d-4c3b-9a8e-7d6c5b4a3f21";
+const eventScope = (status = "published") => ({ kind: "event", year: 2026, event: { id: EVENT_A, status } });
+const nonOwner = { shelterId: "shelter-1", shelterName: "Camp Tent", shelterType: "tent", isOwner: false };
 
 function queueSelect(rows: unknown[]) {
-  mockSelect.mockReturnValue({
+  h.select.mockReturnValue({
     from: () => ({
       innerJoin: () => ({
-        where: () => ({
-          orderBy: () => ({
-            limit: () => Promise.resolve(rows),
-          }),
-        }),
+        where: (condition: unknown) => {
+          h.where(condition);
+          return { orderBy: () => ({ limit: () => Promise.resolve(rows) }) };
+        },
       }),
     }),
   });
 }
 
-describe("AdminMemberShelterPanel", () => {
-  it("renders nothing when there is no active camp year", async () => {
-    mockGetActiveYear.mockResolvedValue(null);
+/** The MakeOwnerButton element in the panel's own (unexpanded) tree, if any. */
+function findMakeOwner(node: unknown): { props: Record<string, unknown> } | undefined {
+  if (!node || typeof node !== "object") return undefined;
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findMakeOwner(child);
+      if (found) return found;
+    }
+    return undefined;
+  }
+  const el = node as { type?: unknown; props?: { children?: unknown } };
+  if (el.type === MakeOwnerButton) return el as { props: Record<string, unknown> };
+  return findMakeOwner(el.props?.children);
+}
 
-    const tree = await AdminMemberShelterPanel({ memberId: "member-1", orgId: "org-1" });
+const render = () => AdminMemberShelterPanel({ memberId: "member-1", orgId: "org-1" });
 
-    expect(tree).toBeNull();
+beforeEach(() => {
+  vi.clearAllMocks();
+  h.requireOrgContext.mockResolvedValue({ orgId: "org-1", profileId: "admin-1", role: "admin" });
+  h.hasAdminRole.mockResolvedValue(true);
+  h.getRequestEventScope.mockResolvedValue(eventScope());
+  queueSelect([nonOwner]);
+});
+
+describe("AdminMemberShelterPanel (ADR-132, playa-0i3qp.11.2.12)", () => {
+  it("renders nothing when the request needs an event choice", async () => {
+    h.getRequestEventScope.mockResolvedValue({ kind: "event_required", year: 2026, candidates: [] });
+
+    expect(await render()).toBeNull();
+    expect(h.select).not.toHaveBeenCalled();
   });
 
-  it("renders nothing when the member has no confirmed shelter assignment", async () => {
-    mockGetActiveYear.mockResolvedValue({ year: 2026 });
+  it("reads the member's assignment in the selected event only", async () => {
+    await render();
+
+    const where = new PgDialect().sqlToQuery(h.where.mock.calls[0][0]);
+    expect(where.sql).toContain('"shelter_assignments"."event_id" = $');
+    expect(where.sql).toContain('"shelters"."event_id" = $');
+    expect(where.sql).not.toContain('"shelters"."year"');
+    expect(where.params.filter((p) => p === EVENT_A)).toHaveLength(2);
+  });
+
+  it("reads the annual scope's year, never the clock", async () => {
+    h.getRequestEventScope.mockResolvedValue({ kind: "annual", year: 2025 });
+
+    await render();
+
+    const where = new PgDialect().sqlToQuery(h.where.mock.calls[0][0]);
+    expect(where.sql).toContain('"shelters"."event_id" is null');
+    expect(where.params).toContain(2025);
+  });
+
+  it("renders nothing when the member has no confirmed assignment in scope", async () => {
     queueSelect([]);
 
-    const tree = await AdminMemberShelterPanel({ memberId: "member-1", orgId: "org-1" });
-
-    expect(tree).toBeNull();
+    expect(await render()).toBeNull();
   });
 
-  it("shows the Owner badge and no Make Owner button when the member is already the owner", async () => {
-    mockGetActiveYear.mockResolvedValue({ year: 2026 });
-    queueSelect([
-      { shelterId: "shelter-1", shelterName: "Camp RV", shelterType: "rv", isOwner: true, status: "confirmed" },
-    ]);
+  it("offers Make Owner to an operations caller, bound to the rendered scope's token", async () => {
+    const button = findMakeOwner(await render());
 
-    const tree = await AdminMemberShelterPanel({ memberId: "member-1", orgId: "org-1" });
-    const html = JSON.stringify(tree);
-
-    expect(html).toContain("Owner");
-    expect(html).toContain("Camp RV");
-    // No MakeOwnerButton element in the tree at all when already the owner.
-    expect(html).not.toContain("shelterId");
+    if (!button) throw new Error("Make Owner not rendered");
+    expect(button.props).toMatchObject({ shelterId: "shelter-1", memberId: "member-1", isOwner: false });
+    await (button.props.action as (...args: unknown[]) => unknown)("shelter-1", "member-1");
+    expect(h.transfer).toHaveBeenCalledWith(EVENT_A, "shelter-1", "member-1");
   });
 
-  it("shows a Make Owner button when the member is a confirmed non-owner", async () => {
-    mockGetActiveYear.mockResolvedValue({ year: 2026 });
-    queueSelect([
-      { shelterId: "shelter-1", shelterName: "Camp Tent", shelterType: "tent", isOwner: false, status: "confirmed" },
-    ]);
+  it("shows a finance delegate the panel without Make Owner, read as that caller", async () => {
+    h.hasAdminRole.mockResolvedValue(false);
+    h.requireOrgContext.mockResolvedValue({ orgId: "org-1", profileId: "finance-1", role: "member" });
 
-    const tree = await AdminMemberShelterPanel({ memberId: "member-1", orgId: "org-1" });
-    const html = JSON.stringify(tree);
+    const tree = await render();
 
-    // The mocked MakeOwnerButton element isn't actually rendered here (the
-    // server component's own tree is inspected directly, not via
-    // react-dom) — assert on the props it was wired with instead of its
-    // (unevaluated) child output.
-    expect(html).toContain("Camp Tent");
-    expect(html).toContain("shelter-1");
-    expect(html).toContain("member-1");
+    // The panel is a read: a delegate without operations still sees the member's shelter.
+    expect(tree).not.toBeNull();
+    expect(JSON.stringify(tree)).toContain("Camp Tent");
+    expect(findMakeOwner(tree)).toBeUndefined();
+    expect(h.hasAdminRole).toHaveBeenCalledWith("operations");
+    // Not elevated, and resolved for reading: "manage" would refuse a plain delegate.
+    expect(h.getRequestEventScope).toHaveBeenCalledWith(
+      { orgId: "org-1", profileId: "finance-1", role: "member" },
+      "read_description",
+    );
+  });
+
+  it("hides Make Owner on an archived event", async () => {
+    h.getRequestEventScope.mockResolvedValue(eventScope("archived"));
+
+    expect(findMakeOwner(await render())).toBeUndefined();
+  });
+
+  it("keeps the control mounted for the owner, so a transfer's fee warning survives the re-render", async () => {
+    queueSelect([{ ...nonOwner, isOwner: true }]);
+
+    const tree = await render();
+
+    expect(JSON.stringify(tree)).toContain("Owner");
+    // Same element, same key as before the transfer: React keeps its warning state.
+    expect(findMakeOwner(tree)?.props).toMatchObject({ shelterId: "shelter-1", isOwner: true });
   });
 });

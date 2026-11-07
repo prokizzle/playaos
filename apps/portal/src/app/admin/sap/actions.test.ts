@@ -1,438 +1,263 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-const {
-  mockRequireAdminContext,
-  mockGetActiveYear,
-  mockInvalidateAdminSap,
-  mockInsert,
-  mockUpdate,
-  mockDelete,
-  mockSelect,
-  mockValues,
-  mockSet,
-  mockWhere,
-  mockReturning,
-  mockSelectWhere,
-  mockTransaction,
-  mockForUpdate,
-  mockExecute,
-} = vi.hoisted(() => ({
-  mockRequireAdminContext: vi.fn(),
-  mockGetActiveYear: vi.fn(),
-  mockInvalidateAdminSap: vi.fn(),
-  mockInsert: vi.fn(),
-  mockUpdate: vi.fn(),
-  mockDelete: vi.fn(),
-  mockSelect: vi.fn(),
-  mockValues: vi.fn(),
-  mockSet: vi.fn(),
-  mockWhere: vi.fn(),
-  mockReturning: vi.fn(),
-  mockSelectWhere: vi.fn(),
-  mockTransaction: vi.fn(),
-  mockForUpdate: vi.fn(),
-  mockExecute: vi.fn(),
-}));
+import { PgDialect } from "drizzle-orm/pg-core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * Minimal Drizzle select-chain stub: resolves to `rows` when awaited, and also
- * supports `.for("update")` / `.limit()` (each returns a promise of `rows`).
+ * SAP admin actions (ADR-132, playa-0i3qp.11.2.12). Capacity, lock order and the participant
+ * check live in the shared SAP queries (`@playa-os/portal-data/queries/sap`, tested there); these
+ * tests pin what the actions add: the operations gate, the rendered scope passed to every shared
+ * writer, and the local, scoped day delete.
  */
-function selectChain(rows: unknown) {
-  const promise = Promise.resolve(rows) as Promise<unknown> & {
-    for: () => { limit: () => Promise<unknown> };
-    limit: () => Promise<unknown>;
+
+const h = vi.hoisted(() => ({
+  requireOperationsScope: vi.fn(),
+  invalidateAdminSap: vi.fn(),
+  insertSapDayAllocation: vi.fn(),
+  updateSapDayAllocation: vi.fn(),
+  updateSapAllocation: vi.fn(),
+  createSapAssignment: vi.fn(),
+  updateSapAssignment: vi.fn(),
+  deleteSapAssignment: vi.fn(),
+  /** Rows each successive tx select resolves to, in call order. */
+  txRows: [] as unknown[][],
+  txWheres: [] as unknown[],
+  txExecute: vi.fn(),
+  txDeleteReturning: vi.fn(),
+}));
+
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/operations-event-scope", () => ({ requireOperationsScope: h.requireOperationsScope }));
+vi.mock("@playa-os/portal-infra/cache", () => ({ invalidate: { adminSap: h.invalidateAdminSap } }));
+vi.mock("@playa-os/portal-data/queries/sap", () => ({
+  insertSapDayAllocation: h.insertSapDayAllocation,
+  updateSapDayAllocation: h.updateSapDayAllocation,
+  updateSapAllocation: h.updateSapAllocation,
+  createSapAssignment: h.createSapAssignment,
+  updateSapAssignment: h.updateSapAssignment,
+  deleteSapAssignment: h.deleteSapAssignment,
+}));
+
+function txSelectChain() {
+  const rows = h.txRows.shift() ?? [];
+  const chain: Record<string, unknown> = {};
+  chain.from = () => chain;
+  chain.where = (condition: unknown) => {
+    h.txWheres.push(condition);
+    return chain;
   };
-  promise.for = () => {
-    mockForUpdate();
-    return { limit: () => Promise.resolve(rows) };
-  };
-  promise.limit = () => Promise.resolve(rows);
-  return promise;
+  chain.for = () => chain;
+  chain.limit = () => Promise.resolve(rows);
+  // biome-ignore lint/suspicious/noThenProperty: thenable Drizzle chain mock
+  chain.then = (resolve: (value: unknown[]) => unknown) => Promise.resolve(rows).then(resolve);
+  return chain;
 }
 
-vi.mock("@playa-os/portal-auth/context", () => ({
-  requireAdminContext: mockRequireAdminContext,
-  requireOrgContext: mockRequireAdminContext,
-}));
-
-vi.mock("@playa-os/portal-infra/cache", () => ({
-  invalidate: { adminSap: mockInvalidateAdminSap },
-}));
-
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
-  getActiveYear: mockGetActiveYear,
-}));
-
-const mockDb = {
-  insert: mockInsert,
-  update: mockUpdate,
-  delete: mockDelete,
-  select: mockSelect,
-  execute: mockExecute,
-  transaction: mockTransaction,
-  query: {
-    sapDayAllocations: { findFirst: vi.fn() },
-    sapAllocations: { findFirst: vi.fn() },
-    profiles: { findFirst: vi.fn() },
+vi.mock("@playa-os/db/client", () => ({
+  dbAdmin: {
+    transaction: async (fn: (tx: unknown) => Promise<unknown>) =>
+      fn({
+        select: () => txSelectChain(),
+        execute: h.txExecute,
+        delete: () => ({
+          where: (condition: unknown) => {
+            h.txWheres.push(condition);
+            return { returning: h.txDeleteReturning };
+          },
+        }),
+      }),
   },
+}));
+
+import {
+  addDayAllocation,
+  createAssignment,
+  deleteAssignment,
+  deleteDayAllocation,
+  updateAllocation,
+  updateAssignment,
+  updateDayAllocation,
+} from "./actions";
+
+const EVENT_A = "0b7c6a8e-1f2d-4c3b-9a8e-7d6c5b4a3f21";
+const DAY_ID = "22222222-2222-4222-8222-222222222222";
+const ASSIGNMENT_ID = "33333333-3333-4333-8333-333333333333";
+const MEMBER_ID = "11111111-1111-4111-8111-111111111111";
+const ANNUAL = { orgId: "org-1", profileId: "admin-1", scope: { kind: "annual", year: 2026 } };
+const EVENT_A_SCOPE = {
+  orgId: "org-1",
+  profileId: "admin-1",
+  scope: { kind: "event", year: 2026, event: { id: EVENT_A, status: "published" } },
 };
 
-vi.mock("@playa-os/db/client", () => ({ dbAdmin: mockDb }));
-
-const {
-  addDayAllocation,
-  updateAllocation,
-  updateDayAllocation,
-  createAssignment,
-  updateAssignment,
-  deleteDayAllocation,
-  deleteAssignment,
-} = await import("./actions");
-
-function dayForm(overrides?: Record<string, string>) {
+function form(fields: Record<string, string>) {
   const fd = new FormData();
-  fd.set("accessDate", "2026-08-25");
-  fd.set("slotsAvailable", "20");
-  fd.set("notes", "Gate opens");
-  for (const [k, v] of Object.entries(overrides ?? {})) fd.set(k, v);
+  for (const [k, v] of Object.entries(fields)) fd.set(k, v);
   return fd;
 }
 
-function allocForm(overrides?: Record<string, string>) {
-  const fd = new FormData();
-  fd.set("totalAllocated", "100");
-  fd.set("notes", "Overall cap");
-  for (const [k, v] of Object.entries(overrides ?? {})) fd.set(k, v);
-  return fd;
-}
-
-function assignForm(overrides?: Record<string, string>) {
-  const fd = new FormData();
-  fd.set("userId", "11111111-1111-4111-8111-111111111111");
-  fd.set("sapNumber", "SAP-001");
-  fd.set("vehicleDescription", "Blue RV");
-  fd.set("licensePlate", "ABC123");
-  fd.set("arrivalDate", "2026-08-25");
-  fd.set("notes", "Early arrival");
-  for (const [k, v] of Object.entries(overrides ?? {})) fd.set(k, v);
-  return fd;
-}
-
-describe("SAP actions", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockSelectWhere.mockReset();
-    mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "admin-1" });
-    mockGetActiveYear.mockResolvedValue({ year: 2026, label: "2026" });
-
-    // Default: no existing day allocation (no conflict).
-    mockDb.query.sapDayAllocations.findFirst.mockResolvedValue(null);
-    mockDb.query.sapAllocations.findFirst.mockResolvedValue(null);
-    // Default: member exists.
-    mockDb.query.profiles.findFirst.mockResolvedValue({ id: "11111111-1111-4111-8111-111111111111" });
-
-    mockInsert.mockReturnValue({ values: mockValues });
-    mockValues.mockResolvedValue(undefined);
-    mockUpdate.mockReturnValue({
-      set: mockSet.mockReturnValue({ where: mockWhere }),
-    });
-    mockSet.mockReturnValue({ where: mockWhere });
-    mockWhere.mockReturnValue({ returning: mockReturning });
-    mockWhere.mockReturnValue({ returning: mockReturning });
-    mockReturning.mockResolvedValue([{ id: "ok" }]);
-    mockDelete.mockReturnValue({ where: mockWhere });
-    mockTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<void>) => {
-      // Stub transaction as pass-through: call the inner fn with mockDb as tx.
-      await fn(mockDb);
-    });
-
-    mockExecute.mockResolvedValue(undefined);
-    // Default count select resolves to zero; tests that read a day/assignment
-    // row override with mockReturnValueOnce.
-    mockSelectWhere.mockReturnValue(selectChain([{ assigned: 0 }]));
-    mockSelect.mockReturnValue({
-      from: vi.fn().mockReturnValue({ where: mockSelectWhere }),
-    });
+const dayForm = () => form({ accessDate: "2026-08-25", slotsAvailable: "20", notes: "Gate opens" });
+const assignForm = () =>
+  form({
+    userId: MEMBER_ID,
+    sapNumber: "SAP-001",
+    vehicleDescription: "Blue RV",
+    licensePlate: "ABC123",
+    arrivalDate: "2026-08-25",
+    notes: "Early arrival",
   });
 
-  // -- addDayAllocation --
+beforeEach(() => {
+  vi.clearAllMocks();
+  h.txRows.length = 0;
+  h.txWheres.length = 0;
+  h.requireOperationsScope.mockReset().mockResolvedValue(ANNUAL);
+  h.insertSapDayAllocation.mockReset().mockResolvedValue({ id: DAY_ID });
+  h.txDeleteReturning.mockReset().mockResolvedValue([{ id: DAY_ID }]);
+});
 
-  it("addDayAllocation: requires admin context", async () => {
-    await addDayAllocation(dayForm());
-    expect(mockRequireAdminContext).toHaveBeenCalledTimes(1);
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("SAP actions gate", () => {
+  it("re-authorizes the rendered token and writes nothing when the gate refuses", async () => {
+    h.requireOperationsScope.mockRejectedValue(new Error("Operations role required"));
+
+    const result = await createAssignment(EVENT_A, assignForm());
+
+    expect(result.success).toBe(false);
+    expect(h.requireOperationsScope).toHaveBeenCalledWith(EVENT_A);
+    expect(h.createSapAssignment).not.toHaveBeenCalled();
   });
+});
 
-  it("addDayAllocation: returns VALIDATION for missing accessDate", async () => {
-    const result = await addDayAllocation(dayForm({ accessDate: "" }));
-    expect(result).toMatchObject({ success: false, code: "VALIDATION" });
-    expect(mockInsert).not.toHaveBeenCalled();
-  });
+describe("SAP actions pass the rendered scope to the shared writers", () => {
+  it("allocates with event A's token as event A: the shared writer stamps its event_id", async () => {
+    h.requireOperationsScope.mockResolvedValue(EVENT_A_SCOPE);
 
-  it("addDayAllocation: returns VALIDATION for negative slots", async () => {
-    const result = await addDayAllocation(dayForm({ slotsAvailable: "-1" }));
-    expect(result).toMatchObject({ success: false, code: "VALIDATION" });
-  });
+    const result = await updateAllocation(EVENT_A, form({ totalAllocated: "100", notes: "cap" }));
 
-  it("addDayAllocation: inserts with org scope and invalidates cache", async () => {
-    const result = await addDayAllocation(dayForm());
-
-    expect(result).toEqual({ success: true, data: undefined });
-    expect(mockInsert).toHaveBeenCalledTimes(1);
-    expect(mockValues).toHaveBeenCalledWith({
+    expect(result.success).toBe(true);
+    expect(h.updateSapAllocation).toHaveBeenCalledWith("org-1", {
       year: 2026,
-      accessDate: "2026-08-25",
-      slotsAvailable: 20,
-      notes: "Gate opens",
-      orgId: "org-1",
-    });
-    expect(mockInvalidateAdminSap).toHaveBeenCalledTimes(1);
-  });
-
-  it("addDayAllocation: refuses a cap below assignments already on an uncapped date", async () => {
-    mockSelectWhere.mockReturnValueOnce(selectChain([{ assigned: 5 }]));
-
-    const result = await addDayAllocation(dayForm({ slotsAvailable: "2" }));
-
-    expect(result).toMatchObject({ success: false, code: "CONFLICT" });
-    expect(mockInsert).not.toHaveBeenCalled();
-  });
-
-  // -- updateAllocation --
-
-  it("updateAllocation: inserts when no existing row", async () => {
-    const result = await updateAllocation(allocForm());
-
-    expect(result).toEqual({ success: true, data: undefined });
-    expect(mockInsert).toHaveBeenCalledTimes(1);
-    expect(mockValues).toHaveBeenCalledWith({
-      year: 2026,
+      eventId: EVENT_A,
       totalAllocated: 100,
-      notes: "Overall cap",
-      orgId: "org-1",
+      notes: "cap",
     });
+    expect(h.invalidateAdminSap).toHaveBeenCalled();
   });
 
-  it("updateAllocation: updates when existing row in same org", async () => {
-    mockDb.query.sapAllocations.findFirst.mockResolvedValue({ orgId: "org-1" });
+  it("adds an event day and assignment in event A's scope", async () => {
+    h.requireOperationsScope.mockResolvedValue(EVENT_A_SCOPE);
 
-    const result = await updateAllocation(allocForm());
+    await addDayAllocation(EVENT_A, dayForm());
+    await createAssignment(EVENT_A, assignForm());
 
-    expect(result).toEqual({ success: true, data: undefined });
-    expect(mockUpdate).toHaveBeenCalledTimes(1);
+    expect(h.insertSapDayAllocation).toHaveBeenCalledWith(
+      "org-1",
+      expect.objectContaining({ eventId: EVENT_A, year: 2026, accessDate: "2026-08-25", slotsAvailable: 20 }),
+    );
+    expect(h.createSapAssignment).toHaveBeenCalledWith(
+      "org-1",
+      expect.objectContaining({ eventId: EVENT_A, year: 2026, userId: MEMBER_ID }),
+    );
   });
 
-  it("updateAllocation: returns VALIDATION for negative total", async () => {
-    const result = await updateAllocation(allocForm({ totalAllocated: "-5" }));
-    expect(result).toMatchObject({ success: false, code: "VALIDATION" });
+  it("adds through the insert-only writer and reports its conflict, never an upsert", async () => {
+    // The writer refuses an existing day under the day lock (a concurrent add included).
+    h.insertSapDayAllocation.mockRejectedValue(new Error("Day allocation for this date already exists"));
+
+    const result = await addDayAllocation("annual:2026", dayForm());
+
+    expect(result).toMatchObject({ success: false });
+    expect(h.insertSapDayAllocation).toHaveBeenCalledWith(
+      "org-1",
+      expect.objectContaining({ year: 2026, accessDate: "2026-08-25" }),
+    );
   });
 
-  // -- updateDayAllocation --
+  it("writes the annual scope's year, not the clock's, in next January", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2027-01-15T12:00:00Z"));
 
-  function dayUpdateForm(overrides?: Record<string, string>) {
-    const fd = new FormData();
-    fd.set("allocationId", "33333333-3333-4333-8333-333333333333");
-    fd.set("slotsAvailable", "20");
-    for (const [k, v] of Object.entries(overrides ?? {})) fd.set(k, v);
-    return fd;
-  }
+    await updateAllocation("annual:2026", form({ totalAllocated: "10" }));
 
-  it("updateDayAllocation: locks the row then rejects a reduction below the assigned count", async () => {
-    mockSelectWhere.mockReturnValueOnce(selectChain([{ id: "day-1", year: 2026, accessDate: "2026-08-25" }]));
-    mockSelectWhere.mockReturnValueOnce(selectChain([{ id: "day-1" }]));
-    mockSelectWhere.mockReturnValueOnce(selectChain([{ assigned: 5 }]));
-
-    const result = await updateDayAllocation(dayUpdateForm({ slotsAvailable: "2" }));
-
-    expect(result).toMatchObject({ success: false, code: "CONFLICT" });
-    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(h.updateSapAllocation).toHaveBeenCalledWith("org-1", expect.objectContaining({ year: 2026 }));
+    expect(h.updateSapAllocation.mock.calls[0][1]).not.toHaveProperty("eventId");
   });
 
-  it("updateDayAllocation: updates slots when the reduction is within the assigned count", async () => {
-    mockSelectWhere.mockReturnValueOnce(selectChain([{ id: "day-1", year: 2026, accessDate: "2026-08-25" }]));
-    mockSelectWhere.mockReturnValueOnce(selectChain([{ id: "day-1" }]));
-    mockSelectWhere.mockReturnValueOnce(selectChain([{ assigned: 5 }]));
+  it("scopes day and assignment updates and deletes to the rendered scope", async () => {
+    h.requireOperationsScope.mockResolvedValue(EVENT_A_SCOPE);
 
-    const result = await updateDayAllocation(dayUpdateForm({ slotsAvailable: "8" }));
+    await updateDayAllocation(EVENT_A, form({ allocationId: DAY_ID, slotsAvailable: "5" }));
+    await updateAssignment(EVENT_A, form({ assignmentId: ASSIGNMENT_ID, sapNumber: "SAP-2" }));
+    await deleteAssignment(EVENT_A, form({ assignmentId: ASSIGNMENT_ID }));
 
-    expect(result).toEqual({ success: true, data: undefined });
-    expect(mockUpdate).toHaveBeenCalledTimes(1);
-    expect(mockInvalidateAdminSap).toHaveBeenCalledTimes(1);
-  });
-
-  it("updateDayAllocation: reports NOT_FOUND when the row disappeared under the lock", async () => {
-    mockSelectWhere.mockReturnValueOnce(selectChain([{ id: "day-1", year: 2026, accessDate: "2026-08-25" }]));
-    mockSelectWhere.mockReturnValueOnce(selectChain([]));
-
-    const result = await updateDayAllocation(dayUpdateForm({ slotsAvailable: "8" }));
-
-    expect(result).toMatchObject({ success: false, code: "NOT_FOUND" });
-    expect(mockUpdate).not.toHaveBeenCalled();
-  });
-
-  // -- createAssignment --
-
-  it("createAssignment: requires admin context", async () => {
-    await createAssignment(assignForm());
-    expect(mockRequireAdminContext).toHaveBeenCalledTimes(1);
-  });
-
-  it("createAssignment: verifies member belongs to org", async () => {
-    mockDb.query.profiles.findFirst.mockResolvedValue(null);
-
-    const result = await createAssignment(assignForm());
-
-    expect(result).toMatchObject({ success: false, code: "NOT_FOUND", error: "Member not found" });
-    expect(mockInsert).not.toHaveBeenCalled();
-  });
-
-  it("createAssignment: locks the day-allocation row before inserting", async () => {
-    // No day row for this date → uncapped, only the lock select runs.
-    mockSelectWhere.mockReturnValueOnce(selectChain([]));
-
-    await createAssignment(assignForm());
-
-    expect(mockForUpdate).toHaveBeenCalledTimes(1);
-    expect(mockForUpdate.mock.invocationCallOrder[0]).toBeLessThan(mockValues.mock.invocationCallOrder[0]);
-  });
-
-  it("createAssignment: skips the lock when there is no arrival date", async () => {
-    await createAssignment(assignForm({ arrivalDate: "" }));
-    expect(mockSelectWhere).not.toHaveBeenCalled();
-    expect(mockForUpdate).not.toHaveBeenCalled();
-  });
-
-  it("createAssignment: refuses an over-capacity insert", async () => {
-    mockSelectWhere.mockReturnValueOnce(selectChain([{ id: "day-1", orgId: "org-1", slotsAvailable: 1 }]));
-    mockSelectWhere.mockReturnValueOnce(selectChain([{ assigned: 1 }]));
-
-    const result = await createAssignment(assignForm());
-
-    expect(result).toMatchObject({ success: false, code: "CONFLICT" });
-    expect(mockInsert).not.toHaveBeenCalled();
-  });
-
-  it("createAssignment: another org's allocation does not cap this org's date", async () => {
-    mockSelectWhere.mockReturnValueOnce(selectChain([]));
-
-    const result = await createAssignment(assignForm());
-
-    expect(result).toMatchObject({ success: true });
-    expect(mockInsert).toHaveBeenCalledTimes(1);
-  });
-
-  // -- updateAssignment --
-
-  function assignUpdateForm(overrides?: Record<string, string>) {
-    const fd = new FormData();
-    fd.set("assignmentId", "44444444-4444-4444-8444-444444444444");
-    fd.set("sapNumber", "SAP-002");
-    fd.set("arrivalDate", "2026-08-25");
-    for (const [k, v] of Object.entries(overrides ?? {})) fd.set(k, v);
-    return fd;
-  }
-
-  it("updateAssignment: locks the assignment and skips the capacity check when the date is unchanged", async () => {
-    mockSelectWhere.mockReturnValueOnce(selectChain([{ id: "assign-1", year: 2026, arrivalDate: "2026-08-25" }]));
-
-    const result = await updateAssignment(assignUpdateForm());
-
-    expect(result).toEqual({ success: true, data: undefined });
-    expect(mockForUpdate).toHaveBeenCalledTimes(1);
-    expect(mockUpdate).toHaveBeenCalledTimes(1);
-  });
-
-  it("updateAssignment: refuses moving an assignment onto a full day", async () => {
-    mockSelectWhere.mockReturnValueOnce(selectChain([{ id: "assign-1", year: 2026, arrivalDate: "2026-08-01" }]));
-    mockSelectWhere.mockReturnValueOnce(selectChain([{ id: "day-1", orgId: "org-1", slotsAvailable: 1 }]));
-    mockSelectWhere.mockReturnValueOnce(selectChain([{ assigned: 1 }]));
-
-    const result = await updateAssignment(assignUpdateForm({ arrivalDate: "2026-08-25" }));
-
-    expect(result).toMatchObject({ success: false, code: "CONFLICT" });
-    expect(mockUpdate).not.toHaveBeenCalled();
-  });
-
-  // -- deleteDayAllocation --
-
-  it("deleteDayAllocation: locks the row and refuses while assignments still reference it", async () => {
-    mockSelectWhere.mockReturnValueOnce(selectChain([{ id: "day-1", year: 2026, accessDate: "2026-08-25" }]));
-    mockSelectWhere.mockReturnValueOnce(selectChain([{ id: "day-1" }]));
-    mockSelectWhere.mockReturnValueOnce(selectChain([{ assigned: 2 }]));
-
-    const fd = new FormData();
-    fd.set("allocationId", "33333333-3333-4333-8333-333333333333");
-    const result = await deleteDayAllocation(fd);
-
-    expect(result).toMatchObject({ success: false, code: "CONFLICT" });
-    expect(mockExecute).toHaveBeenCalled();
-    expect(mockDelete).not.toHaveBeenCalled();
-  });
-
-  it("deleteDayAllocation: reports NOT_FOUND when the row disappeared under the lock", async () => {
-    mockSelectWhere.mockReturnValueOnce(selectChain([{ id: "day-1", year: 2026, accessDate: "2026-08-25" }]));
-    mockSelectWhere.mockReturnValueOnce(selectChain([]));
-
-    const fd = new FormData();
-    fd.set("allocationId", "33333333-3333-4333-8333-333333333333");
-    const result = await deleteDayAllocation(fd);
-
-    expect(result).toMatchObject({ success: false, code: "NOT_FOUND" });
-    expect(mockDelete).not.toHaveBeenCalled();
-  });
-
-  it("deleteDayAllocation: deletes when no assignments reference the day", async () => {
-    mockSelectWhere.mockReturnValueOnce(selectChain([{ id: "day-1", year: 2026, accessDate: "2026-08-25" }]));
-    mockSelectWhere.mockReturnValueOnce(selectChain([{ id: "day-1" }]));
-    mockSelectWhere.mockReturnValueOnce(selectChain([{ assigned: 0 }]));
-
-    const fd = new FormData();
-    fd.set("allocationId", "33333333-3333-4333-8333-333333333333");
-    const result = await deleteDayAllocation(fd);
-
-    expect(result).toEqual({ success: true, data: undefined });
-    expect(mockDelete).toHaveBeenCalledTimes(1);
-  });
-
-  it("createAssignment: inserts with org scope and derived year", async () => {
-    // No day row for this date → uncapped.
-    mockSelectWhere.mockReturnValueOnce(selectChain([]));
-
-    const result = await createAssignment(assignForm());
-
-    expect(result).toEqual({ success: true, data: undefined });
-    expect(mockValues).toHaveBeenCalledWith({
-      userId: "11111111-1111-4111-8111-111111111111",
+    expect(h.updateSapDayAllocation).toHaveBeenCalledWith(
+      "org-1",
+      DAY_ID,
+      expect.objectContaining({ eventId: EVENT_A, slotsAvailable: 5 }),
+    );
+    // The form posts every field, so an omitted one is cleared rather than kept.
+    expect(h.updateSapAssignment).toHaveBeenCalledWith("org-1", ASSIGNMENT_ID, {
       year: 2026,
-      sapNumber: "SAP-001",
-      vehicleDescription: "Blue RV",
-      licensePlate: "ABC123",
-      arrivalDate: "2026-08-25",
-      notes: "Early arrival",
-      orgId: "org-1",
+      eventId: EVENT_A,
+      sapNumber: "SAP-2",
+      vehicleDescription: null,
+      licensePlate: null,
+      arrivalDate: null,
+      notes: null,
     });
-    expect(mockInvalidateAdminSap).toHaveBeenCalledTimes(1);
+    expect(h.deleteSapAssignment).toHaveBeenCalledWith("org-1", ASSIGNMENT_ID, { year: 2026, eventId: EVENT_A });
   });
 
-  // -- deleteAssignment --
+  it("validates input before calling a writer", async () => {
+    const result = await createAssignment("annual:2026", form({ userId: "not-a-uuid" }));
 
-  it("deleteAssignment: returns NOT_FOUND for missing assignment", async () => {
-    mockReturning.mockResolvedValueOnce([]);
-    const fd = new FormData();
-    fd.set("assignmentId", "22222222-2222-4222-8222-222222222222");
+    expect(result.success).toBe(false);
+    expect(h.createSapAssignment).not.toHaveBeenCalled();
+  });
+});
 
-    const result = await deleteAssignment(fd);
+describe("deleteDayAllocation (local, scoped)", () => {
+  const sqlOf = (condition: unknown) => new PgDialect().sqlToQuery(condition as Parameters<PgDialect["sqlToQuery"]>[0]);
 
-    expect(result).toMatchObject({ success: false, code: "NOT_FOUND" });
+  it("locks event A's day key and refuses while assignments still reference the day", async () => {
+    h.requireOperationsScope.mockResolvedValue(EVENT_A_SCOPE);
+    h.txRows.push([{ id: DAY_ID, accessDate: "2026-08-25" }], [{ id: DAY_ID }], [{ assigned: 2 }]);
+
+    const result = await deleteDayAllocation(EVENT_A, form({ allocationId: DAY_ID }));
+
+    expect(result).toMatchObject({ success: false, error: expect.stringContaining("2 SAP assignments") });
+    const lock = sqlOf(h.txExecute.mock.calls[0][0]);
+    expect(lock.params).toContain(`sap_day:org-1:event:${EVENT_A}:2026-08-25`);
+    for (const where of h.txWheres) {
+      const q = sqlOf(where);
+      expect(q.sql).toContain('"event_id" = $');
+      expect(q.params).toContain(EVENT_A);
+    }
+    expect(h.txDeleteReturning).not.toHaveBeenCalled();
   });
 
-  it("deleteAssignment: deletes with org scope", async () => {
-    const fd = new FormData();
-    fd.set("assignmentId", "22222222-2222-4222-8222-222222222222");
+  it("deletes an annual day under the scope year's key", async () => {
+    h.txRows.push([{ id: DAY_ID, accessDate: "2026-08-25" }], [{ id: DAY_ID }], [{ assigned: 0 }]);
 
-    const result = await deleteAssignment(fd);
+    const result = await deleteDayAllocation("annual:2026", form({ allocationId: DAY_ID }));
 
-    expect(result).toEqual({ success: true, data: undefined });
-    expect(mockInvalidateAdminSap).toHaveBeenCalledTimes(1);
+    expect(result.success).toBe(true);
+    expect(sqlOf(h.txExecute.mock.calls[0][0]).params).toContain("sap_day:org-1:2026:2026-08-25");
+    const deleteWhere = sqlOf(h.txWheres.at(-1));
+    expect(deleteWhere.sql).toContain('"event_id" is null');
+    expect(deleteWhere.params).toContain(2026);
+    expect(h.invalidateAdminSap).toHaveBeenCalled();
+  });
+
+  it("reports another scope's day as not found, without locking", async () => {
+    h.requireOperationsScope.mockResolvedValue(EVENT_A_SCOPE);
+    h.txRows.push([]);
+
+    const result = await deleteDayAllocation(EVENT_A, form({ allocationId: DAY_ID }));
+
+    expect(result.success).toBe(false);
+    expect(h.txExecute).not.toHaveBeenCalled();
   });
 });

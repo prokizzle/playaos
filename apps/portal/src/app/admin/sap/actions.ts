@@ -2,22 +2,26 @@
 
 import type { Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import { profiles, sapAllocations, sapAssignments, sapDayAllocations } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
+import { sapAssignments, sapDayAllocations } from "@playa-os/db/schema";
+import {
+  createSapAssignment,
+  deleteSapAssignment,
+  insertSapDayAllocation,
+  updateSapAllocation,
+  updateSapAssignment,
+  updateSapDayAllocation,
+} from "@playa-os/portal-data/queries/sap";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
+
+import { requireOperationsScope } from "@/lib/operations-event-scope";
 
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date");
 const slotsSchema = z.coerce.number().int().min(0);
 const uuidSchema = z.string().uuid();
-function requireLegacyYear(year: number | null): number {
-  if (year === null) throw new ValidationError("Event-scoped SAP records require event-specific operations");
-  return year;
-}
 const optionalDateSchema = z
   .string()
   .optional()
@@ -65,130 +69,56 @@ function parseOrThrow<T extends z.ZodTypeAny>(schema: T, data: unknown): z.infer
   return r.data;
 }
 
-async function requireActiveYear(orgId: string): Promise<number> {
-  const active = await getActiveYear(orgId);
-  if (!active) throw new ConflictError("No active camp year — set one in Bookkeeping first");
-  return active.year;
+/**
+ * Every action takes the scope token its page rendered (ADR-132, playa-0i3qp.11.2.12) and
+ * re-authorizes it under the operations gate. Writes go through the shared SAP queries with that
+ * scope, so an event's rows carry its `event_id` and an annual write keeps the scope's year; a
+ * row of another event or year is reported missing.
+ */
+interface AdminSapScope {
+  year: number;
+  eventId?: string;
+}
+
+async function requireSapScope(scopeToken: unknown): Promise<{ orgId: string; scope: AdminSapScope }> {
+  const { orgId, scope } = await requireOperationsScope(scopeToken);
+  return {
+    orgId,
+    scope: scope.kind === "event" ? { year: scope.year, eventId: scope.event.id } : { year: scope.year },
+  };
+}
+
+function inScope(table: typeof sapAssignments | typeof sapDayAllocations, scope: AdminSapScope): SQL {
+  return scope.eventId
+    ? eq(table.eventId, scope.eventId)
+    : (and(isNull(table.eventId), eq(table.year, scope.year)) as SQL);
 }
 
 /**
- * Serialize every write keyed to a SAP access day on a transaction-scoped
- * advisory lock. Mirrors `lockSapDayKey` in
- * `@playa-os/portal-data/queries/sap`: a `SELECT ... FOR UPDATE` locks nothing
- * when the day row does not exist yet, so creating the first assignment and
- * adding the allocation must contend on a shared key instead (PLA-1233).
+ * The same day key as the shared SAP queries' `lockSapDayKey`: an event day locks on its event,
+ * an annual day on its year, so this delete serializes with their assignment and day writes.
  */
-async function lockSapDayKey(tx: Tx, orgId: string, year: number, accessDate: string): Promise<void> {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`sap_day:${orgId}:${year}:${accessDate}`}))`);
+async function lockSapDayKey(tx: Tx, orgId: string, scope: AdminSapScope, accessDate: string): Promise<void> {
+  const key = scope.eventId
+    ? `sap_day:${orgId}:event:${scope.eventId}:${accessDate}`
+    : `sap_day:${orgId}:${scope.year}:${accessDate}`;
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${key}))`);
 }
 
-/**
- * Lock this organization's day-allocation row, then refuse the write if
- * the day is already full.
- *
- * Mirrors `assertSapDayCapacity` in `@playa-os/portal-data/queries/sap`: the
- * slot-reduction check in `updateDayAllocation` counts assigned SAPs and then
- * rewrites `slotsAvailable`, so assignment writes must take the same row lock
- * or a concurrent insert can commit between the count and the update, leaving
- * `slotsAvailable` below the real assigned count (PLA-1233). The lock is keyed
- * by `(orgId, year, accessDate)` because allocations are scoped to an org.
- */
-async function assertSapDayCapacity(tx: Tx, orgId: string, year: number, accessDate: string): Promise<void> {
-  await lockSapDayKey(tx, orgId, year, accessDate);
-
-  const [day] = await tx
-    .select({
-      id: sapDayAllocations.id,
-      slotsAvailable: sapDayAllocations.slotsAvailable,
-    })
-    .from(sapDayAllocations)
-    .where(
-      and(
-        isNull(sapDayAllocations.eventId),
-        eq(sapDayAllocations.orgId, orgId),
-        eq(sapDayAllocations.year, year),
-        eq(sapDayAllocations.accessDate, accessDate),
-      ),
-    )
-    .for("update")
-    .limit(1);
-  if (!day) return;
-
-  const [{ assigned }] = await tx
-    .select({ assigned: sql<number>`count(*)::int` })
-    .from(sapAssignments)
-    .where(
-      and(
-        isNull(sapAssignments.eventId),
-        eq(sapAssignments.orgId, orgId),
-        eq(sapAssignments.year, year),
-        eq(sapAssignments.arrivalDate, accessDate),
-      ),
-    );
-  if ((assigned ?? 0) >= day.slotsAvailable) {
-    throw new ConflictError(`No SAP slots remaining for ${accessDate}`);
-  }
-}
-
-export async function addDayAllocation(formData: FormData) {
+export async function addDayAllocation(scopeToken: string, formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
-      // V3: server derives year from active-year — ignore any form-injected year.
-      const year = await requireActiveYear(orgId);
-
+      const { orgId, scope } = await requireSapScope(scopeToken);
       const data = parseOrThrow(addDaySchema, {
         accessDate: formData.get("accessDate"),
         slotsAvailable: formData.get("slotsAvailable"),
         notes: formData.get("notes"),
       });
 
-      // Serialize with assignment creation on this date (PLA-1233): both take
-      // the same advisory key before reading/writing, so the count below cannot
-      // go stale between the check and the insert.
-      await dbAdmin.transaction(async (tx) => {
-        await lockSapDayKey(tx, orgId, year, data.accessDate);
-
-        // Check for an allocation for this org and date.
-        const existing = await tx.query.sapDayAllocations.findFirst({
-          where: and(
-            isNull(sapDayAllocations.eventId),
-            eq(sapDayAllocations.orgId, orgId),
-            eq(sapDayAllocations.year, year),
-            eq(sapDayAllocations.accessDate, data.accessDate),
-          ),
-          columns: { id: true },
-        });
-        if (existing) {
-          throw new ConflictError("Day allocation for this date already exists");
-        }
-
-        // A previously-uncapped date can already carry assignments (free-date
-        // entry on the assign form). Refuse a cap below that count rather than
-        // storing `slotsAvailable` under the assigned count (PLA-1233).
-        const [{ assigned }] = await tx
-          .select({ assigned: sql<number>`count(*)::int` })
-          .from(sapAssignments)
-          .where(
-            and(
-              isNull(sapAssignments.eventId),
-              eq(sapAssignments.orgId, orgId),
-              eq(sapAssignments.year, year),
-              eq(sapAssignments.arrivalDate, data.accessDate),
-            ),
-          );
-        if (data.slotsAvailable < (assigned ?? 0)) {
-          throw new ConflictError(`Cannot set slots below ${assigned} already-assigned SAPs for this day`);
-        }
-
-        await tx.insert(sapDayAllocations).values({
-          year,
-          accessDate: data.accessDate,
-          slotsAvailable: data.slotsAvailable,
-          notes: data.notes || null,
-          orgId,
-        });
-      });
+      // "Add" never rewrites an existing day. The insert-only writer checks for one under the day's
+      // advisory lock, so two concurrent adds cannot both pass a pre-check and overwrite each other;
+      // it also refuses a cap below the day's assigned count (PLA-1233).
+      await insertSapDayAllocation(orgId, { ...scope, ...data });
 
       invalidate.adminSap();
     },
@@ -196,80 +126,20 @@ export async function addDayAllocation(formData: FormData) {
   );
 }
 
-export async function updateDayAllocation(formData: FormData) {
+export async function updateDayAllocation(scopeToken: string, formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
+      const { orgId, scope } = await requireSapScope(scopeToken);
       const data = parseOrThrow(updateDaySchema, {
         allocationId: formData.get("allocationId"),
         slotsAvailable: formData.get("slotsAvailable"),
         notes: formData.get("notes"),
       });
 
-      // Fetch + count assignments for this day in a tx so the slots-vs-assigned
-      // check + update is atomic (no race where a concurrent assignment slips in).
-      await dbAdmin.transaction(async (tx) => {
-        // Read the id's date to learn the advisory key, then acquire the key and
-        // re-read the row under it: the first read is unlocked, so the row can be
-        // deleted while we wait for the key.
-        const [located] = await tx
-          .select({ id: sapDayAllocations.id, year: sapDayAllocations.year, accessDate: sapDayAllocations.accessDate })
-          .from(sapDayAllocations)
-          .where(
-            and(
-              isNull(sapDayAllocations.eventId),
-              eq(sapDayAllocations.id, data.allocationId),
-              eq(sapDayAllocations.orgId, orgId),
-            ),
-          )
-          .limit(1);
-        if (!located) throw new NotFoundError("Day allocation");
-
-        // Advisory key first, then row lock — same order as assertSapDayCapacity.
-        await lockSapDayKey(tx, orgId, requireLegacyYear(located.year), located.accessDate);
-
-        const [allocation] = await tx
-          .select({ id: sapDayAllocations.id })
-          .from(sapDayAllocations)
-          .where(
-            and(
-              isNull(sapDayAllocations.eventId),
-              eq(sapDayAllocations.id, data.allocationId),
-              eq(sapDayAllocations.orgId, orgId),
-            ),
-          )
-          .for("update")
-          .limit(1);
-        if (!allocation) throw new NotFoundError("Day allocation");
-
-        const [{ assigned }] = await tx
-          .select({ assigned: sql<number>`count(*)::int` })
-          .from(sapAssignments)
-          .where(
-            and(
-              isNull(sapAssignments.eventId),
-              eq(sapAssignments.orgId, orgId),
-              eq(sapAssignments.year, requireLegacyYear(located.year)),
-              eq(sapAssignments.arrivalDate, located.accessDate),
-            ),
-          );
-
-        if (data.slotsAvailable < (assigned ?? 0)) {
-          throw new ConflictError(`Cannot reduce slots below ${assigned} already-assigned SAPs for this day`);
-        }
-
-        const updated = await tx
-          .update(sapDayAllocations)
-          .set({ slotsAvailable: data.slotsAvailable, notes: data.notes || null })
-          .where(
-            and(
-              isNull(sapDayAllocations.eventId),
-              eq(sapDayAllocations.id, data.allocationId),
-              eq(sapDayAllocations.orgId, orgId),
-            ),
-          )
-          .returning({ id: sapDayAllocations.id });
-        if (updated.length === 0) throw new NotFoundError("Day allocation");
+      await updateSapDayAllocation(orgId, data.allocationId, {
+        ...scope,
+        slotsAvailable: data.slotsAvailable,
+        notes: data.notes,
       });
 
       invalidate.adminSap();
@@ -278,24 +148,26 @@ export async function updateDayAllocation(formData: FormData) {
   );
 }
 
-export async function deleteDayAllocation(formData: FormData) {
+/**
+ * Kept here rather than delegated: the shared `deleteSapDayAllocation` does not refuse a day that
+ * assignments still reference (that guard moves into it with the shelter bead, playa-0i3qp.11.5).
+ */
+export async function deleteDayAllocation(scopeToken: string, formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
+      const { orgId, scope } = await requireSapScope(scopeToken);
       const allocationId = parseOrThrow(uuidSchema, formData.get("allocationId"));
 
-      // Block delete if assignments still reference this day (server-side
-      // enforcement; the UI disable is bypassable).
       await dbAdmin.transaction(async (tx) => {
         // Locate the date first (unlocked), then take the day key and re-read the
         // row under it + a row lock, so a concurrent delete cannot leave us
         // deleting by a stale id.
         const [located] = await tx
-          .select({ id: sapDayAllocations.id, year: sapDayAllocations.year, accessDate: sapDayAllocations.accessDate })
+          .select({ id: sapDayAllocations.id, accessDate: sapDayAllocations.accessDate })
           .from(sapDayAllocations)
           .where(
             and(
-              isNull(sapDayAllocations.eventId),
+              inScope(sapDayAllocations, scope),
               eq(sapDayAllocations.id, allocationId),
               eq(sapDayAllocations.orgId, orgId),
             ),
@@ -303,15 +175,15 @@ export async function deleteDayAllocation(formData: FormData) {
           .limit(1);
         if (!located) throw new NotFoundError("Day allocation");
 
-        // Advisory key first, then row lock — same order as assertSapDayCapacity.
-        await lockSapDayKey(tx, orgId, requireLegacyYear(located.year), located.accessDate);
+        // Advisory key first, then row lock — same order as the shared capacity check.
+        await lockSapDayKey(tx, orgId, scope, located.accessDate);
 
         const [allocation] = await tx
           .select({ id: sapDayAllocations.id })
           .from(sapDayAllocations)
           .where(
             and(
-              isNull(sapDayAllocations.eventId),
+              inScope(sapDayAllocations, scope),
               eq(sapDayAllocations.id, allocationId),
               eq(sapDayAllocations.orgId, orgId),
             ),
@@ -325,9 +197,8 @@ export async function deleteDayAllocation(formData: FormData) {
           .from(sapAssignments)
           .where(
             and(
-              isNull(sapAssignments.eventId),
+              inScope(sapAssignments, scope),
               eq(sapAssignments.orgId, orgId),
-              eq(sapAssignments.year, requireLegacyYear(located.year)),
               eq(sapAssignments.arrivalDate, located.accessDate),
             ),
           );
@@ -340,7 +211,7 @@ export async function deleteDayAllocation(formData: FormData) {
           .delete(sapDayAllocations)
           .where(
             and(
-              isNull(sapDayAllocations.eventId),
+              inScope(sapDayAllocations, scope),
               eq(sapDayAllocations.id, allocationId),
               eq(sapDayAllocations.orgId, orgId),
             ),
@@ -355,36 +226,16 @@ export async function deleteDayAllocation(formData: FormData) {
   );
 }
 
-export async function updateAllocation(formData: FormData) {
+export async function updateAllocation(scopeToken: string, formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
-      // V3: server derives year.
-      const year = await requireActiveYear(orgId);
-
+      const { orgId, scope } = await requireSapScope(scopeToken);
       const data = parseOrThrow(updateAllocationSchema, {
         totalAllocated: formData.get("totalAllocated"),
         notes: formData.get("notes"),
       });
 
-      const existing = await dbAdmin.query.sapAllocations.findFirst({
-        where: and(isNull(sapAllocations.eventId), eq(sapAllocations.orgId, orgId), eq(sapAllocations.year, year)),
-        columns: { orgId: true },
-      });
-
-      if (existing) {
-        await dbAdmin
-          .update(sapAllocations)
-          .set({ totalAllocated: data.totalAllocated, notes: data.notes || null })
-          .where(and(isNull(sapAllocations.eventId), eq(sapAllocations.year, year), eq(sapAllocations.orgId, orgId)));
-      } else {
-        await dbAdmin.insert(sapAllocations).values({
-          year,
-          totalAllocated: data.totalAllocated,
-          notes: data.notes || null,
-          orgId,
-        });
-      }
+      await updateSapAllocation(orgId, { ...scope, ...data });
 
       invalidate.adminSap();
     },
@@ -392,13 +243,10 @@ export async function updateAllocation(formData: FormData) {
   );
 }
 
-export async function createAssignment(formData: FormData) {
+export async function createAssignment(scopeToken: string, formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
-      // V3: server derives year.
-      const year = await requireActiveYear(orgId);
-
+      const { orgId, scope } = await requireSapScope(scopeToken);
       const data = parseOrThrow(createAssignmentSchema, {
         userId: formData.get("userId"),
         sapNumber: formData.get("sapNumber"),
@@ -408,33 +256,9 @@ export async function createAssignment(formData: FormData) {
         notes: formData.get("notes"),
       });
 
-      // Verify the userId actually belongs to this org. Without this check,
-      // any UUID would create an orphan / cross-org SAP assignment.
-      const member = await dbAdmin.query.profiles.findFirst({
-        where: and(eq(profiles.id, data.userId), eq(profiles.orgId, orgId)),
-        columns: { id: true },
-      });
-      if (!member) throw new NotFoundError("Member");
-
-      await dbAdmin.transaction(async (tx) => {
-        // Lock the day row and refuse an over-capacity insert, so a concurrent
-        // `updateDayAllocation` either counts this assignment or runs before it —
-        // never between its count and its slot update (PLA-1233).
-        if (data.arrivalDate) {
-          await assertSapDayCapacity(tx, orgId, year, data.arrivalDate);
-        }
-
-        await tx.insert(sapAssignments).values({
-          userId: data.userId,
-          year,
-          sapNumber: data.sapNumber || null,
-          vehicleDescription: data.vehicleDescription || null,
-          licensePlate: data.licensePlate || null,
-          arrivalDate: data.arrivalDate || null,
-          notes: data.notes || null,
-          orgId,
-        });
-      });
+      // The shared writer checks the member belongs to this org (and, for an event, takes part in
+      // it), then capacity-checks the arrival day under the day lock (PLA-1233).
+      await createSapAssignment(orgId, { ...scope, ...data });
 
       invalidate.adminSap();
     },
@@ -442,11 +266,11 @@ export async function createAssignment(formData: FormData) {
   );
 }
 
-export async function updateAssignment(formData: FormData) {
+export async function updateAssignment(scopeToken: string, formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
-      const data = parseOrThrow(updateAssignmentSchema, {
+      const { orgId, scope } = await requireSapScope(scopeToken);
+      const { assignmentId, ...fields } = parseOrThrow(updateAssignmentSchema, {
         assignmentId: formData.get("assignmentId"),
         sapNumber: formData.get("sapNumber"),
         vehicleDescription: formData.get("vehicleDescription"),
@@ -455,48 +279,14 @@ export async function updateAssignment(formData: FormData) {
         notes: formData.get("notes"),
       });
 
-      await dbAdmin.transaction(async (tx) => {
-        // Lock the assignment to read its year + current arrival date, then
-        // capacity-check a move onto a different day under the same lock the day
-        // writes take (PLA-1233).
-        const [current] = await tx
-          .select({ id: sapAssignments.id, year: sapAssignments.year, arrivalDate: sapAssignments.arrivalDate })
-          .from(sapAssignments)
-          .where(
-            and(
-              isNull(sapAssignments.eventId),
-              eq(sapAssignments.id, data.assignmentId),
-              eq(sapAssignments.orgId, orgId),
-            ),
-          )
-          .for("update")
-          .limit(1);
-        if (!current) throw new NotFoundError("Assignment");
-
-        const nextArrival = data.arrivalDate || null;
-        if (nextArrival && nextArrival !== current.arrivalDate) {
-          await assertSapDayCapacity(tx, orgId, requireLegacyYear(current.year), nextArrival);
-        }
-
-        const updated = await tx
-          .update(sapAssignments)
-          .set({
-            sapNumber: data.sapNumber || null,
-            vehicleDescription: data.vehicleDescription || null,
-            licensePlate: data.licensePlate || null,
-            arrivalDate: data.arrivalDate || null,
-            notes: data.notes || null,
-          })
-          .where(
-            and(
-              isNull(sapAssignments.eventId),
-              eq(sapAssignments.id, data.assignmentId),
-              eq(sapAssignments.orgId, orgId),
-            ),
-          )
-          .returning({ id: sapAssignments.id });
-
-        if (updated.length === 0) throw new NotFoundError("Assignment");
+      // The form posts every field, so each one is written (an empty field clears it).
+      await updateSapAssignment(orgId, assignmentId, {
+        ...scope,
+        sapNumber: fields.sapNumber ?? null,
+        vehicleDescription: fields.vehicleDescription ?? null,
+        licensePlate: fields.licensePlate ?? null,
+        arrivalDate: fields.arrivalDate ?? null,
+        notes: fields.notes ?? null,
       });
 
       invalidate.adminSap();
@@ -505,20 +295,13 @@ export async function updateAssignment(formData: FormData) {
   );
 }
 
-export async function deleteAssignment(formData: FormData) {
+export async function deleteAssignment(scopeToken: string, formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
+      const { orgId, scope } = await requireSapScope(scopeToken);
       const assignmentId = parseOrThrow(uuidSchema, formData.get("assignmentId"));
 
-      const deleted = await dbAdmin
-        .delete(sapAssignments)
-        .where(
-          and(isNull(sapAssignments.eventId), eq(sapAssignments.id, assignmentId), eq(sapAssignments.orgId, orgId)),
-        )
-        .returning({ id: sapAssignments.id });
-
-      if (deleted.length === 0) throw new NotFoundError("Assignment");
+      await deleteSapAssignment(orgId, assignmentId, scope);
 
       invalidate.adminSap();
     },
