@@ -47,6 +47,10 @@ export const invalidate = {
     revalidatePath(`/admin/events/${eventId}/requirements`);
     revalidatePath("/member", "layout");
   },
+  // One event's organizer workspace (overview, roster, coverage and every other page under it).
+  // Registration, preparation and shift writes for this event change its counts; other events'
+  // workspaces read other rows and stay cached.
+  eventDashboard: (eventId: string) => revalidatePath(`/admin/events/${eventId}`, "layout"),
 
   // Creating, editing, publishing or archiving an event changes the request event context, which
   // the admin layout resolves for every admin page (including the /admin/events workspace), and the
