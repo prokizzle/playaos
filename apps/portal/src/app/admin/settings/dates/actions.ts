@@ -5,30 +5,76 @@ import { importantDates } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { regenerateCalendarFeedToken } from "@playa-os/portal-data/calendar/feed-token";
 import { invalidate } from "@playa-os/portal-infra/cache";
-import { ValidationError } from "@playa-os/portal-infra/errors";
+import { NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { and, eq } from "drizzle-orm";
 
-export async function createImportantDate(formData: FormData) {
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
+import { type RenderableEventScope, resolveRenderedEventScope } from "@/lib/request-event-scope";
+
+import { dateScopeCondition } from "./dates-scope";
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+interface DateFields {
+  title: string;
+  description: string;
+  date: string;
+  endDate: string | null;
+  category: string;
+  isVisible: boolean;
+}
+
+function readDateFields(formData: FormData): DateFields {
+  return {
+    title: formData.get("title") as string,
+    description: formData.get("description") as string,
+    date: (formData.get("date") as string | null) ?? "",
+    endDate: (formData.get("end_date") as string) || null,
+    category: formData.get("category") as string,
+    isVisible: formData.has("is_visible_checked"),
+  };
+}
+
+/**
+ * Validate the submitted dates against the scope. An annual row (start and end) must fall in the annual year; an
+ * event's dates may predate it (dues or ticket deadlines), so any well-formed date is accepted.
+ */
+function assertDatesFitScope(scope: RenderableEventScope, { date, endDate }: DateFields): void {
+  if (!ISO_DATE_RE.test(date) || (endDate !== null && !ISO_DATE_RE.test(endDate))) {
+    throw new ValidationError("Dates must be in YYYY-MM-DD format");
+  }
+  if (endDate && endDate < date) {
+    throw new ValidationError("End date must be on or after the start date");
+  }
+  if (scope.kind === "annual") {
+    const outsideYear = (value: string) => Number(value.slice(0, 4)) !== scope.year;
+    if (outsideYear(date) || (endDate !== null && outsideYear(endDate))) {
+      throw new ValidationError(`The dates must fall in ${scope.year}`);
+    }
+  }
+}
+
+/**
+ * The token is the scope the form was rendered for (ADR-132), re-authorized here rather than
+ * re-read from the event cookie. The row's `year` is the scope's year, never the server clock or
+ * the submitted date.
+ */
+export async function createImportantDate(scopeToken: unknown, formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
+      const { orgId, profileId, role } = await requireAdminContext();
+      // gate: requireAdminContext() above admitted the caller, delegates included.
+      const scope = await resolveRenderedEventScope(
+        delegatedScopeActor({ orgId, profileId, role }, true),
+        scopeToken,
+        "manage",
+      );
 
-      const title = formData.get("title") as string;
-      const description = formData.get("description") as string;
-      const date = formData.get("date") as string;
-      const endDate = (formData.get("end_date") as string) || null;
-      const category = formData.get("category") as string;
-      const isVisible = formData.has("is_visible_checked");
+      const fields = readDateFields(formData);
+      assertDatesFitScope(scope, fields);
+
       const notifyDays = formData.get("notify_days") as string;
-      // Derive the camp year from the submitted date, not the server clock —
-      // the two diverge around a camp-year boundary (AGENTS.md anti-pattern).
-      const year = Number(date.slice(0, 4));
-
-      if (endDate && endDate < date) {
-        throw new ValidationError("End date must be on or after the start date");
-      }
-
       const notifyDaysBefore = notifyDays
         ? notifyDays
             .split(",")
@@ -37,14 +83,10 @@ export async function createImportantDate(formData: FormData) {
         : [];
 
       await dbAdmin.insert(importantDates).values({
-        title,
-        description,
-        date,
-        endDate,
-        category,
-        isVisible,
-        notifyDaysBefore: notifyDaysBefore,
-        year,
+        ...fields,
+        notifyDaysBefore,
+        eventId: scope.kind === "event" ? scope.event.id : null,
+        year: scope.year,
         orgId,
       });
 
@@ -54,36 +96,27 @@ export async function createImportantDate(formData: FormData) {
   );
 }
 
-export async function updateImportantDate(id: string, formData: FormData) {
+export async function updateImportantDate(scopeToken: unknown, id: string, formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
+      const { orgId, profileId, role } = await requireAdminContext();
+      // gate: requireAdminContext() above admitted the caller, delegates included.
+      const scope = await resolveRenderedEventScope(
+        delegatedScopeActor({ orgId, profileId, role }, true),
+        scopeToken,
+        "manage",
+      );
 
-      const title = formData.get("title") as string;
-      const description = formData.get("description") as string;
-      const date = formData.get("date") as string;
-      const endDate = (formData.get("end_date") as string) || null;
-      const category = formData.get("category") as string;
-      const isVisible = formData.has("is_visible_checked");
+      const fields = readDateFields(formData);
+      assertDatesFitScope(scope, fields);
 
-      if (endDate && endDate < date) {
-        throw new ValidationError("End date must be on or after the start date");
-      }
-
-      await dbAdmin
+      // Only a row of the rendered scope: an id from another event or year is a miss.
+      const updated = await dbAdmin
         .update(importantDates)
-        .set({
-          title,
-          description,
-          date,
-          endDate,
-          category,
-          isVisible,
-          // Keep `year` consistent with `date`: editing a date into another camp
-          // year must move the row with it (the create path derives it too).
-          year: Number(date.slice(0, 4)),
-        })
-        .where(and(eq(importantDates.id, id), eq(importantDates.orgId, orgId)));
+        .set({ ...fields, year: scope.year })
+        .where(and(eq(importantDates.id, id), eq(importantDates.orgId, orgId), dateScopeCondition(orgId, scope)))
+        .returning({ id: importantDates.id });
+      if (updated.length === 0) throw new NotFoundError("Important date");
 
       invalidate.settingsDates();
     },
@@ -91,12 +124,22 @@ export async function updateImportantDate(id: string, formData: FormData) {
   );
 }
 
-export async function deleteImportantDate(id: string) {
+export async function deleteImportantDate(scopeToken: unknown, id: string) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
+      const { orgId, profileId, role } = await requireAdminContext();
+      // gate: requireAdminContext() above admitted the caller, delegates included.
+      const scope = await resolveRenderedEventScope(
+        delegatedScopeActor({ orgId, profileId, role }, true),
+        scopeToken,
+        "manage",
+      );
 
-      await dbAdmin.delete(importantDates).where(and(eq(importantDates.id, id), eq(importantDates.orgId, orgId)));
+      const deleted = await dbAdmin
+        .delete(importantDates)
+        .where(and(eq(importantDates.id, id), eq(importantDates.orgId, orgId), dateScopeCondition(orgId, scope)))
+        .returning({ id: importantDates.id });
+      if (deleted.length === 0) throw new NotFoundError("Important date");
 
       invalidate.settingsDates();
     },

@@ -32,9 +32,11 @@ interface ActiveMember {
 interface TeamCardProps {
   team: Team;
   activeMembers: ActiveMember[];
+  /** The event scope the page rendered (ADR-132); every action re-authorizes it. */
+  scopeToken: string;
 }
 
-export function TeamCard({ team, activeMembers }: TeamCardProps) {
+export function TeamCard({ team, activeMembers, scopeToken }: TeamCardProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [isAddingMember, setIsAddingMember] = useState(false);
   const [memberSearch, setMemberSearch] = useState("");
@@ -54,7 +56,7 @@ export function TeamCard({ team, activeMembers }: TeamCardProps) {
 
   function handleUpdate(formData: FormData) {
     startTransition(async () => {
-      const result = await updateTeam(team.id, formData);
+      const result = await updateTeam(scopeToken, team.id, formData);
       if (result.success) setIsEditing(false);
     });
   }
@@ -62,13 +64,13 @@ export function TeamCard({ team, activeMembers }: TeamCardProps) {
   function handleDelete() {
     if (!confirm(`Delete team "${team.name}"? This will remove all member assignments.`)) return;
     startTransition(async () => {
-      await deleteTeam(team.id);
+      await deleteTeam(scopeToken, team.id);
     });
   }
 
   function handleAddMember(userId: string, role: string) {
     startTransition(async () => {
-      const result = await addTeamMember(team.id, userId, role);
+      const result = await addTeamMember(scopeToken, team.id, userId, role);
       if (result.success) {
         setMemberSearch("");
         setIsAddingMember(false);
@@ -78,14 +80,14 @@ export function TeamCard({ team, activeMembers }: TeamCardProps) {
 
   function handleRemoveMember(memberId: string) {
     startTransition(async () => {
-      await removeTeamMember(memberId);
+      await removeTeamMember(scopeToken, memberId);
     });
   }
 
   function handleToggleRole(memberId: string, currentRole: string) {
     const newRole = currentRole === "lead" ? "member" : "lead";
     startTransition(async () => {
-      await updateTeamMemberRole(memberId, newRole);
+      await updateTeamMemberRole(scopeToken, memberId, newRole);
     });
   }
 
