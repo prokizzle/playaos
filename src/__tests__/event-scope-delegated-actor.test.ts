@@ -75,6 +75,11 @@ const FULL_ADMIN_ONLY: readonly AllowEntry[] = [
     callee: "getRequestEventContext",
     reason: "finance delegates get read_description on purpose; only full admins manage",
   },
+  {
+    file: "apps/portal/src/app/admin/settings/teams/actions.ts",
+    callee: "resolveRenderedEventScope",
+    reason: "admin teams grant admin privilege; only full admins manage them, matching the page",
+  },
 ];
 
 /** Resolvers that take an `access` option, and the index of their options argument. */

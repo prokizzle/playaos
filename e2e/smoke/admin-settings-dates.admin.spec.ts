@@ -64,20 +64,20 @@ test.describe("Admin Settings — Important Dates @admin", () => {
     await expect(addButton).toHaveAttribute("type", "submit");
   });
 
-  test("Current Year Dates Card renders with table inside", async ({ page }) => {
+  test("Scoped Dates Card renders with table inside", async ({ page }) => {
     await page.goto("/admin/settings/dates");
 
-    // Scope to the Current Year Dates card so column headers don't collide
+    // Scope to the "Dates for <scope>" card so column headers don't collide
     // with the System-managed Dates table on orgs that have system dates.
     // The headless Card primitive sets `data-testid="card"` on its root, so
     // we filter all cards by the one containing the heading we want — no
     // coupling to internal class strings or DOM ancestry order.
-    const heading = page.getByRole("heading", { level: 2, name: /^current year dates$/i });
+    const heading = page.getByRole("heading", { level: 2, name: /^dates for /i });
     await expect(heading).toBeVisible();
-    const currentYearCard = page.getByTestId("card").filter({ has: heading });
+    const scopedDatesCard = page.getByTestId("card").filter({ has: heading });
 
-    await expect(currentYearCard.getByRole("table")).toBeVisible();
-    await expect(currentYearCard.getByRole("columnheader", { name: "Date", exact: true })).toBeVisible();
-    await expect(currentYearCard.getByRole("columnheader", { name: "Title", exact: true })).toBeVisible();
+    await expect(scopedDatesCard.getByRole("table")).toBeVisible();
+    await expect(scopedDatesCard.getByRole("columnheader", { name: "Date", exact: true })).toBeVisible();
+    await expect(scopedDatesCard.getByRole("columnheader", { name: "Title", exact: true })).toBeVisible();
   });
 });
