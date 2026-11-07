@@ -8,16 +8,17 @@ import { Plus } from "lucide-react";
 import { createTeam } from "./actions";
 
 interface TeamFormProps {
-  year: number;
+  /** The event scope the page rendered (ADR-132); the team is filed under it, never a form year. */
+  scopeToken: string;
 }
 
-export function TeamForm({ year }: TeamFormProps) {
+export function TeamForm({ scopeToken }: TeamFormProps) {
   const [isPending, startTransition] = useTransition();
   const formRef = useRef<HTMLFormElement>(null);
 
   function handleSubmit(formData: FormData) {
     startTransition(async () => {
-      const result = await createTeam(formData);
+      const result = await createTeam(scopeToken, formData);
       if (result.success) {
         formRef.current?.reset();
       }
@@ -65,7 +66,6 @@ export function TeamForm({ year }: TeamFormProps) {
             rows={2}
           />
         </fieldset>
-        <input type="hidden" name="year" value={year} />
         <div className="card-actions justify-end">
           <Button variant="primary" size="sm" className="gap-1" type="submit" loading={isPending}>
             {isPending ? <span className="loading loading-spinner loading-xs" /> : <Plus className="h-4 w-4" />}

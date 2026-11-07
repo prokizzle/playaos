@@ -13,14 +13,16 @@ interface DateRowProps {
     isVisible: boolean | null;
     notifyDaysBefore: number[] | null;
   };
+  /** The scope the page rendered (ADR-132); every write is re-authorized against it. */
+  scopeToken: string;
   actions: {
-    update: (id: string, formData: FormData) => Promise<{ success?: boolean; error?: string }>;
-    delete: (id: string) => Promise<{ success?: boolean; error?: string }>;
+    update: (scopeToken: string, id: string, formData: FormData) => Promise<{ success?: boolean; error?: string }>;
+    delete: (scopeToken: string, id: string) => Promise<{ success?: boolean; error?: string }>;
   };
   categoryColors: Record<string, string>;
 }
 
-export function DateRow({ date, actions, categoryColors }: DateRowProps) {
+export function DateRow({ date, scopeToken, actions, categoryColors }: DateRowProps) {
   // Append T00:00:00 to avoid UTC parsing shifting the date by a day in US timezones
   const formatSingleDate = (d: string) =>
     new Date(`${d}T00:00:00`).toLocaleDateString("en-US", {
@@ -36,7 +38,7 @@ export function DateRow({ date, actions, categoryColors }: DateRowProps) {
   return (
     <EditableRow
       actions={{
-        update: (formData) => actions.update(date.id, formData),
+        update: (formData) => actions.update(scopeToken, date.id, formData),
         // Wrap delete with a native confirm so a misclick doesn't drop the row.
         // The kit's EditableRow doesn't ship a confirmation primitive — that's
         // a future Dialog primitive's job.
@@ -44,7 +46,7 @@ export function DateRow({ date, actions, categoryColors }: DateRowProps) {
         // a no-op and preserves any prior `deleteError` for context.
         delete: async () => {
           if (!confirm(`Delete "${date.title}"?`)) return undefined;
-          return actions.delete(date.id);
+          return actions.delete(scopeToken, date.id);
         },
       }}
       display={({ startEdit, deleteState }) => (
