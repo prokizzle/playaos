@@ -2,7 +2,6 @@
 
 import { dbAdmin } from "@playa-os/db/client";
 import { feeAssignments, shelterAssignments, shelters } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { EVENTS, identifyFromDb, track } from "@playa-os/portal-data/analytics";
 import {
   assertValidAssignmentTransition,
@@ -27,16 +26,68 @@ import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 
-export async function approveShelterAssignment(assignmentId: string) {
+import { requireOperationsScope } from "@/lib/operations-event-scope";
+
+import {
+  type AdminShelterScope,
+  annualRvFeeNotMigrated,
+  annualRvFeeNotUpdated,
+  assertShelterInScope,
+  EVENT_RV_FEE_NOT_MIGRATED,
+  EVENT_RV_FEE_NOT_UPDATED,
+  feeScopeWhere,
+  feeWriterBillsScope,
+  toShelterScope,
+} from "./shelter-scope";
+
+/**
+ * Every action takes the scope token its page rendered (ADR-132, playa-0i3qp.11.2.12) and
+ * re-authorizes it under the operations gate. A shelter or assignment outside that scope is
+ * reported missing, so an action can never reach another event's or another year's row.
+ */
+async function requireShelterScope(scopeToken: unknown) {
+  const { orgId, scope } = await requireOperationsScope(scopeToken);
+  return { orgId, scope: toShelterScope(scope) };
+}
+
+async function loadShelterInScope(orgId: string, scope: AdminShelterScope, shelterId: string) {
+  const shelter = await dbAdmin.query.shelters.findFirst({
+    where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
+    columns: {
+      id: true,
+      eventId: true,
+      year: true,
+      maxOccupants: true,
+      ownerUserId: true,
+      shelterType: true,
+      rvAmperage: true,
+      rvDuesPayerUserId: true,
+    },
+  });
+  assertShelterInScope(shelter, scope);
+  return shelter;
+}
+
+async function loadAssignmentInScope(orgId: string, scope: AdminShelterScope, assignmentId: string) {
+  const assignment = await dbAdmin.query.shelterAssignments.findFirst({
+    where: and(eq(shelterAssignments.id, assignmentId), eq(shelterAssignments.orgId, orgId)),
+    columns: { status: true, userId: true, shelterId: true, eventId: true },
+  });
+  if (!assignment) throw new NotFoundError("Shelter assignment");
+  const shelter = await dbAdmin.query.shelters.findFirst({
+    where: and(eq(shelters.id, assignment.shelterId), eq(shelters.orgId, orgId)),
+    columns: { eventId: true, year: true },
+  });
+  assertShelterInScope(shelter, scope, "Shelter assignment");
+  if ((assignment.eventId ?? null) !== (shelter.eventId ?? null)) throw new NotFoundError("Shelter assignment");
+  return assignment;
+}
+
+export async function approveShelterAssignment(scopeToken: string, assignmentId: string) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
-
-      const assignment = await dbAdmin.query.shelterAssignments.findFirst({
-        where: and(eq(shelterAssignments.id, assignmentId), eq(shelterAssignments.orgId, orgId)),
-        columns: { status: true },
-      });
-      if (!assignment) throw new NotFoundError("Shelter assignment");
+      const { orgId, scope } = await requireShelterScope(scopeToken);
+      const assignment = await loadAssignmentInScope(orgId, scope, assignmentId);
 
       assertValidAssignmentTransition(assignment.status as ShelterAssignmentStatus, "confirmed");
 
@@ -51,21 +102,17 @@ export async function approveShelterAssignment(assignmentId: string) {
   );
 }
 
-export async function removeShelterAssignment(assignmentId: string) {
+export async function removeShelterAssignment(scopeToken: string, assignmentId: string) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
-
-      const assignment = await dbAdmin.query.shelterAssignments.findFirst({
-        where: and(eq(shelterAssignments.id, assignmentId), eq(shelterAssignments.orgId, orgId)),
-        columns: { userId: true },
-      });
+      const { orgId, scope } = await requireShelterScope(scopeToken);
+      const assignment = await loadAssignmentInScope(orgId, scope, assignmentId);
 
       await dbAdmin
         .delete(shelterAssignments)
         .where(and(eq(shelterAssignments.id, assignmentId), eq(shelterAssignments.orgId, orgId)));
 
-      if (assignment?.userId) {
+      if (assignment.userId) {
         try {
           identifyFromDb(assignment.userId);
         } catch {
@@ -85,16 +132,11 @@ export async function removeShelterAssignment(assignmentId: string) {
  * the capacity warning (see the ValidationError thrown below) and gotten explicit
  * confirmation before retrying with force: true — this function does not prompt.
  */
-export async function adminAssignToShelter(shelterId: string, userId: string, force = false) {
+export async function adminAssignToShelter(scopeToken: string, shelterId: string, userId: string, force = false) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
-
-      const shelter = await dbAdmin.query.shelters.findFirst({
-        where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
-        columns: { maxOccupants: true, eventId: true },
-      });
-      if (!shelter) throw new NotFoundError("Shelter");
+      const { orgId, scope } = await requireShelterScope(scopeToken);
+      const shelter = await loadShelterInScope(orgId, scope, shelterId);
 
       const existing = await dbAdmin.query.shelterAssignments.findFirst({
         where: and(
@@ -158,10 +200,10 @@ export async function adminAssignToShelter(shelterId: string, userId: string, fo
   );
 }
 
-export async function updateShelterPlacement(shelterId: string, mapX: number, mapY: number) {
+export async function updateShelterPlacement(scopeToken: string, shelterId: string, mapX: number, mapY: number) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
+      const { orgId, scope } = await requireShelterScope(scopeToken);
 
       // Validate bounds via the shared contract so client-side bypass
       // can't persist out-of-grid coordinates.
@@ -170,6 +212,7 @@ export async function updateShelterPlacement(shelterId: string, mapX: number, ma
       } catch (e) {
         throw new ValidationError(e instanceof Error ? e.message : "Invalid map coordinates");
       }
+      await loadShelterInScope(orgId, scope, shelterId);
 
       await dbAdmin
         .update(shelters)
@@ -182,10 +225,11 @@ export async function updateShelterPlacement(shelterId: string, mapX: number, ma
   );
 }
 
-export async function clearShelterPlacement(shelterId: string) {
+export async function clearShelterPlacement(scopeToken: string, shelterId: string) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
+      const { orgId, scope } = await requireShelterScope(scopeToken);
+      await loadShelterInScope(orgId, scope, shelterId);
 
       await dbAdmin
         .update(shelters)
@@ -199,6 +243,7 @@ export async function clearShelterPlacement(shelterId: string) {
 }
 
 export async function updateShelter(
+  scopeToken: string,
   shelterId: string,
   data: {
     name?: string | null;
@@ -215,14 +260,8 @@ export async function updateShelter(
 ) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
-
-      const shelter = await dbAdmin.query.shelters.findFirst({
-        where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
-        columns: { shelterType: true, rvAmperage: true },
-      });
-
-      if (!shelter) throw new NotFoundError("Shelter");
+      const { orgId, scope } = await requireShelterScope(scopeToken);
+      const shelter = await loadShelterInScope(orgId, scope, shelterId);
 
       try {
         assertValidShelterUpdate(shelter.shelterType as ShelterType, data);
@@ -283,7 +322,12 @@ export async function updateShelter(
         ownerShelter?.ownerUserId ?? null,
         ownerShelter?.rvDuesPayerUserId ?? null,
       );
-      if (isRvType(shelter.shelterType as ShelterType) && amperageChanged && feePayerUserId) {
+      const needsFeeSync = isRvType(shelter.shelterType as ShelterType) && amperageChanged && feePayerUserId;
+      if (needsFeeSync && !feeWriterBillsScope(scope)) {
+        // The fee writer bills the clock year's annual rows (playa-0i3qp.11.3.17); syncing an event
+        // shelter, or an annual shelter outside the clock year, would bill the wrong scope.
+        feeSyncMessage = scope.eventId ? EVENT_RV_FEE_NOT_UPDATED : annualRvFeeNotUpdated(scope.year);
+      } else if (needsFeeSync) {
         try {
           const fees = await calculateMemberFees(feePayerUserId, "rv", newAmperage, null, undefined, {
             orgId,
@@ -313,32 +357,32 @@ export async function updateShelter(
  * `is_owner` flag on the relevant `shelter_assignments` rows, which several
  * other queries read directly (e.g. sheets export, member shelter page).
  */
-export async function transferShelterOwnership(shelterId: string, newOwnerUserId: string) {
+export async function transferShelterOwnership(scopeToken: string, shelterId: string, newOwnerUserId: string) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
-
-      const shelter = await dbAdmin.query.shelters.findFirst({
-        where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
-        columns: {
-          id: true,
-          ownerUserId: true,
-          shelterType: true,
-          rvAmperage: true,
-          rvDuesPayerUserId: true,
-        },
-      });
-      if (!shelter) throw new NotFoundError("Shelter");
+      const { orgId, scope } = await requireShelterScope(scopeToken);
+      const shelter = await loadShelterInScope(orgId, scope, shelterId);
 
       if (shelter.ownerUserId === newOwnerUserId) {
         throw new ValidationError("This member is already the shelter owner");
       }
 
       const oldOwnerUserId = shelter.ownerUserId;
-      const migrateRvAddonFee =
+      const rvAddonFeeMoves =
         oldOwnerUserId != null &&
         isRvType(shelter.shelterType as ShelterType) &&
         shouldMigrateRvAddonFeeOnOwnershipTransfer(oldOwnerUserId, shelter.rvDuesPayerUserId);
+      // The fee writer bills the clock year's annual rows (playa-0i3qp.11.3.17). For an event
+      // shelter, or an annual shelter outside the clock year (a January transfer of last year's RV),
+      // neither the delete nor the insert runs: deleting the scope year's fee while billing the
+      // clock year's would move money across years. The admin adjusts it by hand instead.
+      const migrateRvAddonFee = rvAddonFeeMoves && feeWriterBillsScope(scope);
+      const feeSyncMessage =
+        rvAddonFeeMoves && !migrateRvAddonFee
+          ? scope.eventId
+            ? EVENT_RV_FEE_NOT_MIGRATED
+            : annualRvFeeNotMigrated(scope.year)
+          : undefined;
 
       const newOwnerAssignment = await dbAdmin.query.shelterAssignments.findFirst({
         where: and(
@@ -352,8 +396,6 @@ export async function transferShelterOwnership(shelterId: string, newOwnerUserId
       if (!newOwnerAssignment) {
         throw new ValidationError("New owner must be a confirmed member of this shelter");
       }
-
-      const year = new Date().getFullYear();
 
       // Computed outside the transaction (read-only), applied inside it so the new owner's
       // fee assignment and the old owner's fee removal commit or roll back together.
@@ -409,7 +451,7 @@ export async function transferShelterOwnership(shelterId: string, newOwnerUserId
               and(
                 eq(feeAssignments.userId, oldOwnerUserId),
                 eq(feeAssignments.feeType, "addon"),
-                eq(feeAssignments.year, year),
+                feeScopeWhere(scope),
                 eq(feeAssignments.orgId, orgId),
               ),
             );
@@ -419,28 +461,22 @@ export async function transferShelterOwnership(shelterId: string, newOwnerUserId
       invalidate.adminShelters();
       invalidate.adminMemberDetail(newOwnerUserId);
       if (oldOwnerUserId) invalidate.adminMemberDetail(oldOwnerUserId);
+      return { feeSyncMessage };
     },
     { action: "transferShelterOwnership" },
   );
 }
 
-export async function adminDeleteShelter(shelterId: string) {
+export async function adminDeleteShelter(scopeToken: string, shelterId: string) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
-
-      const shelter = await dbAdmin.query.shelters.findFirst({
-        where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
-        columns: { id: true, ownerUserId: true, shelterType: true },
-      });
-
-      if (!shelter) throw new NotFoundError("Shelter");
+      const { orgId, scope } = await requireShelterScope(scopeToken);
+      const shelter = await loadShelterInScope(orgId, scope, shelterId);
 
       // Wrap fee cleanup + shelter delete in a tx so a failure on shelter
       // delete rolls back the fee row delete — billing state never ends up
-      // partially cleaned. Year for the fee delete MUST match how
-      // `assignFeeTier` inserts (`new Date().getFullYear()`); fixing both
-      // call sites to use active year is a separate billing-surface migration.
+      // partially cleaned. The fee row is the shelter's scope's (its event, or
+      // the scope year's annual row), never the server clock's year (ADR-132).
       await dbAdmin.transaction(async (tx) => {
         if (isRvType(shelter.shelterType as ShelterType) && shelter.ownerUserId) {
           await tx
@@ -449,7 +485,7 @@ export async function adminDeleteShelter(shelterId: string) {
               and(
                 eq(feeAssignments.userId, shelter.ownerUserId),
                 eq(feeAssignments.feeType, "addon"),
-                eq(feeAssignments.year, new Date().getFullYear()),
+                feeScopeWhere(scope),
                 eq(feeAssignments.orgId, orgId),
               ),
             );

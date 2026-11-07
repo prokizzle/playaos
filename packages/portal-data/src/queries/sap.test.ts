@@ -178,6 +178,7 @@ import {
   createSapAssignment,
   deleteSapAssignment,
   getSapAllocation,
+  insertSapDayAllocation,
   requireActiveSapYear,
   updateSapAllocation,
   updateSapAssignment,
@@ -323,6 +324,31 @@ describe("upsertSapDayAllocation", () => {
     await expect(upsertSapDayAllocation("org-1", { accessDate: "2026-08-21", slotsAvailable: 10 })).rejects.toThrow(
       ConflictError,
     );
+  });
+});
+
+describe("insertSapDayAllocation", () => {
+  it("refuses a date another add already created, after taking the day lock, and writes nothing", async () => {
+    // The concurrent add committed first: under the lock this one sees its row.
+    mockTxSelectWhere.mockResolvedValueOnce([{ id: "day-1" }]);
+
+    await expect(insertSapDayAllocation("org-1", { accessDate: "2026-08-21", slotsAvailable: 10 })).rejects.toThrow(
+      ConflictError,
+    );
+
+    expect(mockTxExecute).toHaveBeenCalledTimes(1);
+    expect(mockTxExecute.mock.invocationCallOrder[0]).toBeLessThan(mockTxSelectWhere.mock.invocationCallOrder[0]);
+    expect(mockTxUpdateSet).not.toHaveBeenCalled();
+    expect(mockTxInsertReturning).not.toHaveBeenCalled();
+  });
+
+  it("inserts the day when none exists", async () => {
+    mockTxSelectWhere.mockResolvedValueOnce([]);
+    mockTxInsertReturning.mockResolvedValueOnce([{ id: "day-new" }]);
+
+    await expect(
+      insertSapDayAllocation("org-1", { accessDate: "2026-08-21", slotsAvailable: 10 }),
+    ).resolves.toMatchObject({ id: "day-new", accessDate: "2026-08-21", slotsAvailable: 10 });
   });
 });
 

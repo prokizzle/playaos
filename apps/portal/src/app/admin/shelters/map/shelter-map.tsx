@@ -20,9 +20,11 @@ import { useShelterDrag } from "./use-shelter-drag";
 
 interface ShelterMapProps {
   shelters: Shelter[];
+  /** The rendered scope's token; null shows the map read-only (an archived event). */
+  scopeToken: string | null;
 }
 
-export function ShelterMap({ shelters }: ShelterMapProps) {
+export function ShelterMap({ shelters, scopeToken }: ShelterMapProps) {
   const { zoom, transformStyle, isPanning, handleWheel, zoomTo, startPan, updatePan, endPan } = useMapInteraction();
   const {
     mapRef,
@@ -42,7 +44,7 @@ export function ShelterMap({ shelters }: ShelterMapProps) {
     handleGridPointerDown,
     handlePointerCancel,
     handleClearPlacement,
-  } = useShelterDrag(shelters, zoom, { isPanning, startPan, updatePan, endPan });
+  } = useShelterDrag(shelters, zoom, { isPanning, startPan, updatePan, endPan }, scopeToken);
 
   const gridWidth = CAMP_WIDTH_FT * zoom;
   const gridHeight = CAMP_HEIGHT_FT * zoom;

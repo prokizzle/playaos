@@ -290,6 +290,18 @@ export interface UpsertSapDayAllocationInput extends SapScope {
 }
 
 /**
+ * Add a day allocation for `accessDate`, refusing a date that already has one with
+ * `ConflictError`. The check runs under the same advisory lock as `upsertSapDayAllocation`, so it
+ * holds against a concurrent add (an "add" must never rewrite an existing day).
+ */
+export function insertSapDayAllocation(
+  orgId: string,
+  input: UpsertSapDayAllocationInput,
+): Promise<SapDayAllocationRow> {
+  return upsertSapDayAllocation(orgId, input, undefined, { insertOnly: true });
+}
+
+/**
  * Add or update the day allocation for `accessDate` in the org's active year.
  *
  * Mirrors `addDayAllocation` / `updateDayAllocation` (actions.ts): legacy
@@ -300,6 +312,7 @@ export async function upsertSapDayAllocation(
   orgId: string,
   input: UpsertSapDayAllocationInput,
   expectedId?: string,
+  options: { insertOnly?: boolean } = {},
 ): Promise<SapDayAllocationRow> {
   const scope = await resolveSapScope(orgId, { year: input.year, eventId: input.eventId });
   const { year } = scope;
@@ -323,6 +336,9 @@ export async function upsertSapDayAllocation(
       .for("update")
       .limit(1);
 
+    // Checked under the advisory lock, so two concurrent adds of one date cannot both pass: the
+    // second sees the first's row and is refused instead of overwriting it.
+    if (options.insertOnly && existing) throw new ConflictError("Day allocation for this date already exists");
     if (expectedId && existing?.id !== expectedId) throw new NotFoundError("Day allocation", expectedId);
     // An uncapped date can already carry assignments (the assign form allows a
     // free date with no allocation). Adding or lowering the cap below that count
