@@ -1,6 +1,6 @@
 "use server";
 
-import { lockShiftRows, removeShiftSignupAsAdmin } from "@playa-os/db";
+import { lockShiftForSignup, participatesInShiftEvent, removeShiftSignupAsAdmin } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { memberCampYears, profiles, shelterAssignments, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
@@ -8,14 +8,18 @@ import { EVENTS, track } from "@playa-os/portal-data/analytics";
 import { pushNoop, sendPush } from "@playa-os/portal-data/notifications/push";
 import { buildCampYearMap, getCampYearsForUsers } from "@playa-os/portal-data/queries/camp-years";
 import type { ShiftRole } from "@playa-os/portal-data/shifts/assignment-role";
+import { logShiftOverAssign } from "@playa-os/portal-data/shifts/over-assign";
 import { findUnavailableProfileIds, validateShiftAssignment } from "@playa-os/portal-data/shifts/utils";
 import { invalidate } from "@playa-os/portal-infra/cache";
-import { ConflictError, NotFoundError } from "@playa-os/portal-infra/errors/errors";
+import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { format, parseISO } from "date-fns";
 import { and, eq, inArray } from "drizzle-orm";
 
 export type { ShiftRole } from "@playa-os/portal-data/shifts/assignment-role";
+
+/** Refusal for an admin assignment of a non-participant to an event-tagged shift (playa-0i3qp.5). */
+const NOT_EVENT_PARTICIPANT = "Member is not a confirmed participant of this shift's event";
 
 /** Fire-and-forget: notify a member they were assigned to a shift (push only). Email is handled by third-party. */
 async function notifyMemberOfShiftAssignment(shiftId: string, userId: string, orgId: string) {
@@ -95,7 +99,13 @@ export async function assignUserToShift(shiftId: string, userId: string, options
 
       try {
         await dbAdmin.transaction(async (tx) => {
-          if (!(await lockShiftRows(tx, orgId, [shiftId])).length) throw new NotFoundError("Shift");
+          // Global lock order: participation FOR SHARE, then the shift (see lockShiftForSignup).
+          const locked = await lockShiftForSignup(tx, orgId, shiftId, [userId], {
+            actorProfileIds: [profileId],
+          });
+          if (!locked) throw new NotFoundError("Shift");
+          if (locked.shift.event_id && !participatesInShiftEvent(locked.participations.get(userId)))
+            throw new ValidationError(NOT_EVENT_PARTICIPANT);
           const target = await tx.query.profiles.findFirst({
             where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
             columns: { id: true },
@@ -108,6 +118,12 @@ export async function assignUserToShift(shiftId: string, userId: string, options
             status: "confirmed",
             forceAssigned: options?.forceAssign ?? false,
             orgId,
+          });
+          await logShiftOverAssign(tx, {
+            orgId,
+            shiftId,
+            maxSlots: locked.shift.max_slots,
+            actorProfileId: profileId,
           });
         });
       } catch (err: unknown) {
@@ -196,8 +212,20 @@ export async function assignShelterToShift(shiftId: string, shelterId: string, o
 
       if (newOccupants.length > 0) {
         const inserted = await dbAdmin.transaction(async (tx) => {
-          if (!(await lockShiftRows(tx, orgId, [shiftId])).length) throw new NotFoundError("Shift");
-          return tx
+          const occupantIds = newOccupants.map((a) => a.userId);
+          // Global lock order: participation FOR SHARE, then the shift (see lockShiftForSignup).
+          const locked = await lockShiftForSignup(tx, orgId, shiftId, occupantIds, {
+            actorProfileIds: [profileId],
+          });
+          if (!locked) throw new NotFoundError("Shift");
+          const nonParticipants = locked.shift.event_id
+            ? occupantIds.filter((id) => !participatesInShiftEvent(locked.participations.get(id)))
+            : [];
+          if (nonParticipants.length)
+            throw new ValidationError(
+              `${nonParticipants.length} of ${occupantIds.length} shelter members are not confirmed participants of this shift's event`,
+            );
+          const rows = await tx
             .insert(shiftSignups)
             .values(
               newOccupants.map((a) => ({
@@ -211,6 +239,14 @@ export async function assignShelterToShift(shiftId: string, shelterId: string, o
             )
             .onConflictDoNothing({ target: [shiftSignups.shiftId, shiftSignups.userId] })
             .returning({ userId: shiftSignups.userId });
+          if (rows.length)
+            await logShiftOverAssign(tx, {
+              orgId,
+              shiftId,
+              maxSlots: locked.shift.max_slots,
+              actorProfileId: profileId,
+            });
+          return rows;
         });
 
         assignedCount = inserted.length;

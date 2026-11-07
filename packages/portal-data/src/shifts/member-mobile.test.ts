@@ -22,6 +22,8 @@ const m = vi.hoisted(() => ({
 vi.mock("@playa-os/db", async () => ({
   ...(await import("../../../db/src/queries/shift-policy")),
   lockShiftRows: (await import("../../../db/src/queries/shift-queue")).lockShiftRows,
+  lockShiftForSignup: (await import("./signup-lock.test-utils")).fakeLockShiftForSignup,
+  participatesInShiftEvent: (await import("../../../db/src/queries/shift-queue")).participatesInShiftEvent,
   promoteShiftWaitlist: m.promote,
 }));
 
@@ -395,14 +397,15 @@ describe("event-tagged mobile signup (ADR-132)", () => {
   it("admits a confirmed participant inside their dates, scoped to org, event and member", async () => {
     m.travel.mockResolvedValue({ arrivalDate: "2030-09-01", departureDate: "2030-09-02" });
     await expect(signup()).resolves.toEqual({ success: true });
-    expect(new PgDialect().sqlToQuery(m.participation.mock.calls[0][0].where).params).toEqual(["org", EVENT, "self"]);
+    expect(m.participation).toHaveBeenCalledWith({ orgId: "org", eventId: EVENT, profileId: "self" });
     expect(m.travel).not.toHaveBeenCalled();
   });
 
   it("answers a draft event's shift as not found before checking participation (ADR-128)", async () => {
     m.eventStatus.mockResolvedValue({ status: "draft" });
+    // Locked first (playa-0i3qp.5), but visibility is decided before the status is used.
+    m.participation.mockResolvedValue(undefined);
     await expect(signup()).rejects.toThrow("Shift not found");
-    expect(m.participation).not.toHaveBeenCalled();
     expect(m.values).not.toHaveBeenCalled();
   });
 

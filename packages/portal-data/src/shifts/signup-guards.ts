@@ -1,12 +1,17 @@
 import { isEventFeatureEnabled } from "@playa-os/casl/features";
-import { hasShiftStarted, lockShiftRows, promoteShiftWaitlist, SHIFT_TIMEZONE } from "@playa-os/db";
+import { hasShiftStarted, lockShiftForSignup, promoteShiftWaitlist, SHIFT_TIMEZONE } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { events, memberCampYears, organizations, profiles, shiftSignups, shifts } from "@playa-os/db/schema";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
 import { and, count, eq, isNotNull, isNull } from "drizzle-orm";
 
 import { getActiveYear } from "../queries/active-year";
-import { loadShiftEventParticipation, loadShiftEventWriteAccess, SHIFT_EVENT_READ_ONLY } from "./event-participation";
+import {
+  loadShiftEventParticipation,
+  loadShiftEventWriteAccess,
+  participationFromLocked,
+  SHIFT_EVENT_READ_ONLY,
+} from "./event-participation";
 
 /**
  * The single shift-signup guard (PLA-979).
@@ -195,10 +200,6 @@ export async function signUpMemberForShift(input: SignUpForShiftInput): Promise<
       : null;
   if (taggedParticipation && !taggedParticipation.participates) throw new ForbiddenError(PARTICIPATION_REQUIRED);
 
-  const timezone = timeZone ?? SHIFT_TIMEZONE;
-  const today = new Date().toLocaleDateString("sv-SE", { timeZone: timezone });
-  if (shift.shiftDate < today) throw new ValidationError("This shift has already started");
-
   const existing = await dbAdmin.query.shiftSignups.findFirst({
     columns: { id: true },
     where: and(
@@ -216,8 +217,12 @@ export async function signUpMemberForShift(input: SignUpForShiftInput): Promise<
 
   const result = await dbAdmin.transaction(async (tx) => {
     // Serialize capacity checks for this shift so concurrent requests cannot both claim
-    // the last slot.
-    const [lockedShift] = await lockShiftRows(tx, orgId, [shiftId]);
+    // the last slot. The target's participation row is locked FOR SHARE first, the global
+    // order, so leaving the event neither deadlocks with nor slips past this insert.
+    const locked = await lockShiftForSignup(tx, orgId, shiftId, [targetProfileId], {
+      actorProfileIds: actorProfileId ? [actorProfileId] : [],
+    });
+    const lockedShift = locked?.shift;
     const outsideScope = eventId
       ? lockedShift?.event_id !== eventId
       : !activeYear || lockedShift?.year !== activeYear.year;
@@ -229,18 +234,25 @@ export async function signUpMemberForShift(input: SignUpForShiftInput): Promise<
       if (access === "hidden") return new NotFoundError("Shift");
       if (access === "read_only") return new ForbiddenError(SHIFT_EVENT_READ_ONLY);
     }
-    if (hasShiftStarted({ shiftDate: lockedShift.shift_date, startTime: lockedShift.start_time, timeZone: timezone }))
+    // An annual-path caller passes no timezone; a tagged shift still runs on its event's clock.
+    const lockedTimeZone = timeZone ?? locked?.eventTimeZone ?? SHIFT_TIMEZONE;
+    if (
+      hasShiftStarted({
+        shiftDate: lockedShift.shift_date,
+        startTime: lockedShift.start_time,
+        timeZone: lockedTimeZone,
+      })
+    )
       throw new ValidationError("This shift has already started");
-    // Authoritative participant check against the locked row: the shift may have been
-    // tagged to an event after the pre-check read. The event path already matched
-    // event_id === eventId above and checked participation for that event.
+    // Authoritative participant check against the locked participation row: the member may
+    // have left the event since the pre-check, and the annual path may reach a tagged shift.
     let lockedAttendance = attendance;
-    if (!eventId && lockedShift.event_id) {
-      const participation = await loadShiftEventParticipation(tx, orgId, lockedShift.event_id, targetProfileId);
+    if (lockedShift.event_id) {
+      const participation = participationFromLocked(locked?.participations.get(targetProfileId));
       if (!participation.participates) return new ForbiddenError(PARTICIPATION_REQUIRED);
       lockedAttendance = participation;
     }
-    await promoteShiftWaitlist(tx, orgId, shiftId, { nullCapacity: null, timeZone: timezone });
+    await promoteShiftWaitlist(tx, orgId, shiftId, { nullCapacity: null, timeZone: lockedTimeZone });
     if (
       !isEligibleForShiftDate(
         lockedShift.shift_date,

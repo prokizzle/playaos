@@ -3,7 +3,16 @@ import { and, eq, gte, inArray, isNull, lte, type SQL, sql } from "drizzle-orm";
 import { dbAdmin } from "../client";
 import type { Tx } from "../plan-limits";
 import { profiles, shiftSignups, shifts, shiftTypes } from "../schema/schema";
-import { lockShiftRows, promoteShiftWaitlist } from "./shift-queue";
+import { resolveSelfSignupCapacity } from "./shift-policy";
+import {
+  countActiveShiftSignups,
+  lockShiftForSignup,
+  lockShiftRows,
+  participatesInShiftEvent,
+  promoteShiftWaitlist,
+  ShiftCapacityBelowSignupsError,
+  ShiftParticipationRequiredError,
+} from "./shift-queue";
 
 type ShiftFilters = {
   /** Filter by shift date range (inclusive). ISO date strings (YYYY-MM-DD). */
@@ -251,7 +260,7 @@ export type UpdateShiftOptions = {
  * Create a shift for an org. Returns the inserted row (with type + empty
  * signup list, shaped like `getShiftById`) or undefined on failure.
  */
-export async function createShift(orgId: string, input: CreateShiftInput) {
+export async function createShift(orgId: string, input: CreateShiftInput, transaction?: Tx) {
   const values: typeof shifts.$inferInsert = {
     orgId,
     shiftTypeId: input.shiftTypeId,
@@ -267,10 +276,10 @@ export async function createShift(orgId: string, input: CreateShiftInput) {
   // so the DB default applies. `?? undefined` would silently swallow null.
   if (input.maxSlots !== undefined) values.maxSlots = input.maxSlots;
 
-  const [row] = await dbAdmin.insert(shifts).values(values).returning({ id: shifts.id });
+  const [row] = await (transaction ?? dbAdmin).insert(shifts).values(values).returning({ id: shifts.id });
 
   if (!row) return undefined;
-  return getShiftById(row.id, orgId);
+  return getShiftById(row.id, orgId, transaction);
 }
 
 /**
@@ -299,6 +308,17 @@ export async function updateShift(
     const [locked] = await lockShiftRows(tx, orgId, [id]);
     if (!locked) return undefined;
     if (options.expectedEventId !== undefined && locked.event_id !== options.expectedEventId) return undefined;
+    // Capacity may not drop below the members already seated (playa-0i3qp.5). Checked under the
+    // shift lock, which every signup path also takes, so the count cannot grow before the update.
+    // Only a decrease is checked: an admin-over-assigned shift stays editable at its capacity.
+    // Capacities are compared as promotion sees them, so null is the self-service default.
+    if (input.maxSlots !== undefined) {
+      const nextCapacity = resolveSelfSignupCapacity(input.maxSlots);
+      if (nextCapacity < resolveSelfSignupCapacity(locked.max_slots)) {
+        const active = await countActiveShiftSignups(tx, orgId, id);
+        if (active > nextCapacity) throw new ShiftCapacityBelowSignupsError(active, nextCapacity);
+      }
+    }
     const [row] = await tx
       .update(shifts)
       .set(values)
@@ -368,7 +388,9 @@ export async function deleteShift(id: string, orgId: string): Promise<boolean> {
  * but the row is flagged `forceAssigned = true` so it is distinguishable from
  * a self-signup. Capacity + duplicate checks run inside a `FOR UPDATE`
  * transaction. Throws if the shift is full, the member is already on it, or
- * the shift doesn't exist in this org.
+ * the shift doesn't exist in this org. On an event-tagged shift the member's
+ * participation row is locked first (global order, playa-0i3qp.5) and a
+ * non-participant is refused with `ShiftParticipationRequiredError`.
  */
 export async function assignMemberToShift(input: {
   orgId: string;
@@ -378,13 +400,13 @@ export async function assignMemberToShift(input: {
   role?: ShiftSignupRole;
 }): Promise<{ id: string }> {
   return dbAdmin.transaction(async (tx) => {
-    const [shift] = await tx
-      .select({ id: shifts.id, maxSlots: shifts.maxSlots })
-      .from(shifts)
-      .where(and(eq(shifts.id, input.shiftId), eq(shifts.orgId, input.orgId)))
-      .for("update");
-
-    if (!shift) throw new Error("Shift not found");
+    const locked = await lockShiftForSignup(tx, input.orgId, input.shiftId, [input.userId], {
+      actorProfileIds: input.assignedByUserId ? [input.assignedByUserId] : [],
+    });
+    if (!locked) throw new Error("Shift not found");
+    if (locked.shift.event_id && !participatesInShiftEvent(locked.participations.get(input.userId)))
+      throw new ShiftParticipationRequiredError();
+    const shift = { id: locked.shift.id, maxSlots: locked.shift.max_slots };
 
     const existing = await tx
       .select({ id: shiftSignups.id, userId: shiftSignups.userId })

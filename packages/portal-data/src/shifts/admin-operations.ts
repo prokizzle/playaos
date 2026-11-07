@@ -1,9 +1,11 @@
-import { lockShiftRows, removeShiftSignupAsAdmin, updateShift } from "@playa-os/db";
-import { dbAdmin } from "@playa-os/db/client";
+import { lockShiftRows, removeShiftSignupAsAdmin, ShiftCapacityBelowSignupsError, updateShift } from "@playa-os/db";
+import { type DbSchema, dbAdmin } from "@playa-os/db/client";
 import { shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
 import { and, eq, inArray, type SQL, sql } from "drizzle-orm";
+import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
 import { resolveEventScope } from "../org/event-scope";
+import { eventWindowMessage, firstDateOutsideEventWindow, loadEventShiftWindow } from "./event-window";
 import { type ShiftScope, shiftScopeWhere } from "./scope";
 
 export type ShiftAdminOperation =
@@ -63,6 +65,23 @@ function assertDatesInScope(dates: string[], scope: ShiftScope | undefined): voi
   if (outside === undefined) return;
   const target = scope.eventId ? `this event's year (${scope.year})` : `year ${scope.year}`;
   throw new ShiftAdminOperationError("validation", `Shift date ${outside} is outside ${target}`);
+}
+
+/**
+ * Reject a new shift date outside the event's operational window (main dates plus phases,
+ * ADR-128) before any write (playa-0i3qp.5). Annual scopes and undated events have no window.
+ */
+async function assertDatesInEventWindow(
+  tx: Pick<PostgresJsDatabase<DbSchema>, "select" | "execute">,
+  orgId: string,
+  dates: string[],
+  scope: ShiftScope | undefined,
+): Promise<void> {
+  if (!scope?.eventId) return;
+  const window = await loadEventShiftWindow(tx, orgId, scope.eventId);
+  const outside = firstDateOutsideEventWindow(dates, window);
+  if (outside !== undefined && window)
+    throw new ShiftAdminOperationError("validation", eventWindowMessage(outside, window));
 }
 
 /** Event tag for rows a scoped write inserts; an unscoped (legacy) write sets none. */
@@ -168,6 +187,7 @@ export async function runShiftAdminOperation(
         throw new ShiftAdminOperationError("validation", "End time must be after start time");
       const dates = operation.action === "create_shift" ? [operation.shiftDate] : operation.dates;
       assertDatesInScope(dates, scope);
+      await assertDatesInEventWindow(tx, orgId, dates, scope);
       const rows = await tx
         .insert(shifts)
         .values(
@@ -198,8 +218,12 @@ export async function runShiftAdminOperation(
       if (start && end && end <= start)
         throw new ShiftAdminOperationError("validation", "End time must be after start time");
       const { action: _action, id: _id, ...fields } = operation;
-      if (!(await updateShift(operation.id, orgId, fields, tx)))
-        throw new ShiftAdminOperationError("not_found", "Shift not found");
+      const updated = await updateShift(operation.id, orgId, fields, tx).catch((error: unknown) => {
+        if (error instanceof ShiftCapacityBelowSignupsError)
+          throw new ShiftAdminOperationError("validation", error.message);
+        throw error;
+      });
+      if (!updated) throw new ShiftAdminOperationError("not_found", "Shift not found");
       return { id: operation.id };
     }
     if (operation.action === "delete_shift" || operation.action === "clear_day") {
@@ -242,6 +266,7 @@ export async function runShiftAdminOperation(
     }
     if (operation.action === "copy_day") {
       assertDatesInScope([operation.targetDate], scope);
+      await assertDatesInEventWindow(tx, orgId, [operation.targetDate], scope);
       const sourceScope = await copySourceScope(orgId, operation.sourceDate, scope);
       // Serialize copies into the same target day so a retry or double-click cannot duplicate shifts.
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`${orgId}:shifts-copy:${operation.targetDate}`}))`);

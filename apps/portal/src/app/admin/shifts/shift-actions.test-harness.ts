@@ -25,6 +25,8 @@ export const mocks = {
   deleteShiftRecord: vi.fn().mockResolvedValue(true),
   removeSignup: vi.fn().mockResolvedValue(true),
   lockShifts: vi.fn(),
+  lockForSignup: vi.fn(),
+  overAssign: vi.fn(),
   targetProfile: vi.fn(),
   sendPush: vi.fn().mockResolvedValue(undefined),
 };
@@ -100,6 +102,11 @@ vi.mock("@playa-os/db", async (original) => ({
   deleteShift: (...args: unknown[]) => mocks.deleteShiftRecord(...args),
   removeShiftSignupAsAdmin: (...args: unknown[]) => mocks.removeSignup(...args),
   lockShiftRows: (...args: unknown[]) => mocks.lockShifts(...args),
+  lockShiftForSignup: (...args: unknown[]) => mocks.lockForSignup(...args),
+}));
+
+vi.mock("@playa-os/portal-data/shifts/over-assign", () => ({
+  logShiftOverAssign: (...args: unknown[]) => mocks.overAssign(...args),
 }));
 
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({
@@ -153,4 +160,10 @@ export function resetMockDefaults(): void {
   mocks.lockShifts
     .mockReset()
     .mockImplementation((_tx: unknown, _orgId: unknown, ids: string[]) => ids.map((id) => ({ id })));
+  mocks.lockForSignup.mockReset().mockImplementation(async (_tx: unknown, _orgId: unknown, shiftId: string) => ({
+    shift: { id: shiftId, event_id: null, max_slots: null },
+    participations: new Map(),
+    eventTimeZone: null,
+  }));
+  mocks.overAssign.mockReset().mockResolvedValue(undefined);
 }

@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const upsertCampYear = vi.hoisted(() => vi.fn());
 vi.mock("../queries/camp-years", () => ({ upsertCampYear }));
+const releaseSeats = vi.hoisted(() => vi.fn());
+vi.mock("../shifts/release-event-seats", () => ({ releaseEventShiftSeats: releaseSeats }));
 
 import { lockAnnualYearRow, type PreEditYearRow, syncMainEventParticipation } from "./main-event-sync";
 
@@ -77,6 +79,7 @@ const yearRow = (over: Partial<PreEditYearRow> = {}): PreEditYearRow => ({
 let warn: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
+  releaseSeats.mockReset();
   calls.selectResults = [];
   calls.selectWhere = [];
   calls.locks = [];
@@ -101,6 +104,8 @@ describe("syncMainEventParticipation (playa-0i3qp.24)", () => {
     expect(calls.updates[0]?.set).toMatchObject({ attendanceResponse: "not_attending", arrivalDate: "2030-08-24" });
     expect(render(calls.updates[0]?.where).params).toEqual([ORG, PARTICIPATION]);
     expect(calls.inserts).toEqual([]);
+    // The seam decides from the locked row; a written event always gets the call (playa-0i3qp.5).
+    expect(releaseSeats).toHaveBeenCalledWith(tx, { orgId: ORG, eventId: EVENT, profileId: PROFILE });
   });
 
   it("upserts bike interest into the main event's camp details", async () => {
@@ -378,6 +383,7 @@ describe("syncMainEventParticipation (playa-0i3qp.24)", () => {
     expect(calls.selectWhere).toHaveLength(1);
     expect(calls.updates).toEqual([]);
     expect(calls.inserts).toEqual([]);
+    expect(releaseSeats).not.toHaveBeenCalled();
   });
 
   it("skips when more than one event is mapped to the year", async () => {

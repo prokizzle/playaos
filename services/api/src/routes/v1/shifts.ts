@@ -10,11 +10,19 @@ import {
   listAdminShiftTypes,
   listShifts,
   resolveSelfSignupCapacity,
+  ShiftCapacityBelowSignupsError,
+  ShiftParticipationRequiredError,
   setShiftPublished,
+  type Tx,
   updateShift,
 } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { loadShiftEventParticipation } from "@playa-os/portal-data/shifts/event-participation";
+import {
+  eventWindowMessage,
+  firstDateOutsideEventWindow,
+  loadEventShiftWindow,
+} from "@playa-os/portal-data/shifts/event-window";
 import type { ShiftScope } from "@playa-os/portal-data/shifts/scope";
 import { cancelShiftSignup, isNotParticipantError, signUpForShift } from "@playa-os/portal-data/shifts/signup";
 
@@ -603,12 +611,27 @@ function serializeShift(row: NonNullable<Awaited<ReturnType<typeof getShiftById>
   };
 }
 
-/** On the event path a shift's date must fall in the event's year (Q2); the annual path keeps today's rule. */
-function assertShiftDateInScope(shiftDate: string, scope: ShiftScope): void {
-  if (!scope.eventId || Number(shiftDate.slice(0, 4)) === scope.year) return;
-  throw new ValidationError(`shiftDate ${shiftDate} is outside the event year ${scope.year}`, {
-    shiftDate: "Outside the event year",
-  });
+/**
+ * On the event path a shift's date must fall in the event's year (Q2) and inside its operational
+ * window, main dates plus phases (ADR-128, playa-0i3qp.5); the annual path keeps today's rule.
+ */
+async function assertShiftDateInScope(tx: Tx, orgId: string, shiftDate: string, scope: ShiftScope): Promise<void> {
+  if (!scope.eventId) return;
+  if (Number(shiftDate.slice(0, 4)) !== scope.year)
+    throw new ValidationError(`shiftDate ${shiftDate} is outside the event year ${scope.year}`, {
+      shiftDate: "Outside the event year",
+    });
+  await assertShiftDateInEventWindow(tx, orgId, shiftDate, scope.eventId);
+}
+
+/**
+ * A tagged shift's date must sit inside its event's window; an undated event has none. Runs in the
+ * shift write's transaction, which then holds the event row FOR SHARE until it commits.
+ */
+async function assertShiftDateInEventWindow(tx: Tx, orgId: string, shiftDate: string, eventId: string): Promise<void> {
+  const window = await loadEventShiftWindow(tx, orgId, eventId);
+  if (firstDateOutsideEventWindow([shiftDate], window) === undefined || !window) return;
+  throw new ValidationError(eventWindowMessage(shiftDate, window), { shiftDate: "Outside the event dates" });
 }
 
 /**
@@ -618,33 +641,47 @@ function assertShiftDateInScope(shiftDate: string, scope: ShiftScope): void {
  * shifts keep today's rule. Reads the shift org-scoped to learn its event; PATCH never writes event_id.
  */
 async function assertUpdateStaysInEventYear(
+  tx: Tx,
   orgId: string,
   id: string,
   input: { shiftDate?: string; year?: number },
   guardEvent?: { id: string; startDate: string | null },
 ): Promise<void> {
   if (input.shiftDate === undefined && input.year === undefined) return;
-  const current = await getShiftById(id, orgId);
+  const current = await getShiftById(id, orgId, tx);
   if (!current) throw new NotFoundError("Shift", id);
   if (!current.eventId) return;
   // A guard naming another event reads as not found, like the locked-row check in updateShift.
   if (guardEvent && guardEvent.id !== current.eventId) throw new NotFoundError("Shift", id);
-  const event = guardEvent ?? (await shiftEvent(orgId, current.eventId));
+  const event = guardEvent ?? (await shiftEvent(tx, orgId, current.eventId));
   const year = input.year ?? current.year;
   const eventYear = event.startDate ? Number(event.startDate.slice(0, 4)) : year;
   const shiftDate = input.shiftDate ?? current.shiftDate;
   const fields: Record<string, string> = {};
   if (year !== eventYear) fields.year = "Outside the event year";
   if (Number(shiftDate.slice(0, 4)) !== eventYear) fields.shiftDate = "Outside the event year";
-  if (Object.keys(fields).length === 0) return;
-  throw new ValidationError(`An event shift must stay in the event year ${eventYear}`, fields);
+  if (Object.keys(fields).length)
+    throw new ValidationError(`An event shift must stay in the event year ${eventYear}`, fields);
+  if (input.shiftDate !== undefined) await assertShiftDateInEventWindow(tx, orgId, shiftDate, current.eventId);
 }
 
-/** The event a tagged shift belongs to; the shift's org owns it, so a miss is an integrity error. */
-async function shiftEvent(orgId: string, eventId: string): Promise<{ id: string; startDate: string | null }> {
-  const scope = await resolveRequestEventScope(orgId, { eventId });
-  if (scope.kind !== "event") throw new Error(`Shift event ${eventId} did not resolve to an event`);
-  return scope.event;
+/** A capacity below the seated signups is the caller's error (400), not a server fault. */
+function capacityAsValidation(error: unknown): never {
+  if (error instanceof ShiftCapacityBelowSignupsError) throw new ValidationError(error.message);
+  throw error;
+}
+
+/**
+ * The event a tagged shift belongs to; the shift's org owns it, so a miss is an integrity error.
+ * Read on the caller's transaction: a second pooled connection here could exhaust the small pool.
+ */
+async function shiftEvent(tx: Tx, orgId: string, eventId: string): Promise<{ id: string; startDate: string | null }> {
+  const event = await tx.query.events.findFirst({
+    columns: { id: true, startDate: true },
+    where: (row, { and, eq }) => and(eq(row.orgId, orgId), eq(row.id, eventId)),
+  });
+  if (!event) throw new Error(`Shift event ${eventId} did not resolve to an event`);
+  return event;
 }
 
 shiftsRouter.openapi(
@@ -654,8 +691,11 @@ shiftsRouter.openapi(
     const body = c.req.valid("json");
     // `year` is required, so this never falls back to the configured year (and never the clock).
     const scope = toShiftScope(await resolveYearedEventScope(orgId, { year: body.year, eventId: body.eventId }));
-    assertShiftDateInScope(body.shiftDate, scope);
-    const shift = await createShift(orgId, { ...body, year: scope.year, eventId: scope.eventId ?? null });
+    // The window check and the insert share a transaction: events FOR SHARE, then the insert.
+    const shift = await dbAdmin.transaction(async (tx) => {
+      await assertShiftDateInScope(tx, orgId, body.shiftDate, scope);
+      return createShift(orgId, { ...body, year: scope.year, eventId: scope.eventId ?? null }, tx);
+    });
     if (!shift) throw new ConflictError("Failed to create shift");
     return c.json(serializeShift(shift), 201);
   },
@@ -669,8 +709,13 @@ shiftsRouter.openapi(
     const { id } = c.req.valid("param");
     const { eventId, ...input } = c.req.valid("json");
     if (eventId === undefined) {
-      await assertUpdateStaysInEventYear(orgId, id, input);
-      const shift = await updateShift(id, orgId, input);
+      // Window check (events FOR SHARE) before the shift lock taken by updateShift, in one transaction.
+      const shift = await dbAdmin
+        .transaction(async (tx) => {
+          await assertUpdateStaysInEventYear(tx, orgId, id, input);
+          return updateShift(id, orgId, input, tx);
+        })
+        .catch(capacityAsValidation);
       if (!shift) throw new NotFoundError("Shift", id);
       return c.json(serializeShift(shift), 200);
     }
@@ -678,8 +723,12 @@ shiftsRouter.openapi(
     // event is then compared, so a shift in another event reads as not found. event_id is never written.
     const scope = await resolveRequestEventScope(orgId, { eventId, year: input.year });
     const expectedEventId = scope.kind === "event" ? scope.event.id : eventId;
-    await assertUpdateStaysInEventYear(orgId, id, input, scope.kind === "event" ? scope.event : undefined);
-    const shift = await updateShift(id, orgId, input, undefined, { expectedEventId });
+    const shift = await dbAdmin
+      .transaction(async (tx) => {
+        await assertUpdateStaysInEventYear(tx, orgId, id, input, scope.kind === "event" ? scope.event : undefined);
+        return updateShift(id, orgId, input, tx, { expectedEventId });
+      })
+      .catch(capacityAsValidation);
     if (!shift) throw new NotFoundError("Shift", id);
     return c.json(serializeShift(shift), 200);
   },
@@ -780,7 +829,7 @@ shiftsRouter.openapi(assignRouteDef, async (c) => {
     });
     return c.json({ id: signupId, shiftId: id, memberId }, 201);
   } catch (err) {
-    if (isNotParticipantError(err)) throw new NotParticipantError();
+    if (isNotParticipantError(err) || err instanceof ShiftParticipationRequiredError) throw new NotParticipantError();
     const message = err instanceof Error ? err.message : "Failed to assign member";
     if (message === "Shift not found") throw new NotFoundError("Shift", id);
     throw new ConflictError(message);

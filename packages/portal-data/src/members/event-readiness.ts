@@ -11,6 +11,7 @@ import {
 import { ConflictError, ForbiddenError, NotFoundError } from "@playa-os/portal-infra/errors";
 import { and, eq } from "drizzle-orm";
 
+import { releaseEventShiftSeats } from "../shifts/release-event-seats";
 import {
   isEventCampLogisticsEnabled,
   isEventKitchenEnabled,
@@ -204,24 +205,37 @@ export async function updateMemberEventAttendanceWindow(input: {
     );
 }
 
+/**
+ * Record a member's attendance answer. The participation row is locked FOR NO KEY UPDATE, then the
+ * answer is written and `releaseEventShiftSeats` runs in the same transaction, so answering "not
+ * attending" also gives up the member's future shifts on the event (playa-0i3qp.5). Lock order:
+ * see `lockShiftForSignup`.
+ */
 export async function setMemberEventAttendance(input: {
   orgId: string;
   eventId: string;
   profileId: string;
   attendanceResponse: "attending" | "not_attending" | "undecided";
 }) {
-  const updated = await dbAdmin
-    .update(eventParticipations)
-    .set({ attendanceResponse: input.attendanceResponse, updatedAt: new Date().toISOString() })
-    .where(
-      and(
-        eq(eventParticipations.orgId, input.orgId),
-        eq(eventParticipations.eventId, input.eventId),
-        eq(eventParticipations.profileId, input.profileId),
-      ),
-    )
-    .returning({ id: eventParticipations.id });
-  if (updated.length === 0) throw new NotFoundError("Event participation");
+  const { orgId, eventId, profileId } = input;
+  await dbAdmin.transaction(async (tx) => {
+    const where = and(
+      eq(eventParticipations.orgId, orgId),
+      eq(eventParticipations.eventId, eventId),
+      eq(eventParticipations.profileId, profileId),
+    );
+    const [locked] = await tx
+      .select({ id: eventParticipations.id })
+      .from(eventParticipations)
+      .where(where)
+      .for("no key update");
+    if (!locked) throw new NotFoundError("Event participation");
+    await tx
+      .update(eventParticipations)
+      .set({ attendanceResponse: input.attendanceResponse, updatedAt: new Date().toISOString() })
+      .where(and(eq(eventParticipations.orgId, orgId), eq(eventParticipations.id, locked.id)));
+    await releaseEventShiftSeats(tx, { orgId, eventId, profileId });
+  });
 }
 
 export async function completeMemberEventRequirement(input: {

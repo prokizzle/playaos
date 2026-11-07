@@ -1,11 +1,22 @@
-import { hasShiftStarted, lockShiftRows, promoteShiftWaitlist, resolveSelfSignupCapacity } from "@playa-os/db";
+import {
+  hasShiftStarted,
+  lockShiftForSignup,
+  lockShiftRows,
+  promoteShiftWaitlist,
+  resolveSelfSignupCapacity,
+} from "@playa-os/db";
 import type { DbSchema } from "@playa-os/db/client";
 import { shiftSignups, shifts } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
-import { loadShiftEventParticipation, loadShiftEventWriteAccess, SHIFT_EVENT_READ_ONLY } from "./event-participation";
+import {
+  loadShiftEvent,
+  loadShiftEventWriteAccess,
+  participationFromLocked,
+  SHIFT_EVENT_READ_ONLY,
+} from "./event-participation";
 
 type Db = PostgresJsDatabase<DbSchema>;
 
@@ -70,7 +81,9 @@ export function isNotParticipantError(err: unknown): boolean {
  *
  * An event-tagged shift admits only the event's confirmed, attending participants; anyone
  * else is `not_participant` rather than an internal error. The participation FK only proves
- * a row exists, so the status rule is checked explicitly under the shift lock.
+ * a row exists, so the status rule is checked explicitly on the participation row, locked
+ * FOR SHARE before the shift (`lockShiftForSignup`) so leaving the event cannot race it.
+ * Started-checks on an event shift use the event's timezone.
  */
 export async function signUpForShift(input: {
   db: Db;
@@ -90,32 +103,36 @@ export async function signUpForShift(input: {
     if (!shift) return { ok: false, code: "shift_not_found", error: "Shift not found" };
     // ADR-128 visibility first: a draft event's shift is answered like a foreign one, so no later
     // check (published, started) can reveal its state; an archived event is read-only.
-    const preflightAccess = shift.eventId ? await loadShiftEventWriteAccess(db, orgId, shift.eventId) : "open";
-    if (preflightAccess === "hidden") return SHIFT_NOT_FOUND;
-    if (preflightAccess === "read_only") return EVENT_READ_ONLY;
+    const preflight = shift.eventId
+      ? await loadShiftEvent(db, orgId, shift.eventId)
+      : { access: "open" as const, timeZone: undefined };
+    if (preflight.access === "hidden") return SHIFT_NOT_FOUND;
+    if (preflight.access === "read_only") return EVENT_READ_ONLY;
     if (!shift.isPublished) return { ok: false, code: "not_published", error: "Shift is not published" };
 
-    if (hasShiftStarted(shift)) return { ok: false, code: "already_started", error: "Shift has already started" };
+    if (hasShiftStarted({ ...shift, timeZone: preflight.timeZone }))
+      return { ok: false, code: "already_started", error: "Shift has already started" };
 
     const signupId = crypto.randomUUID();
 
-    // Lock the shift row while checking capacity and inserting so concurrent signups serialize.
+    // Lock the participation row, then the shift row, while checking capacity and inserting so
+    // concurrent signups serialize and a concurrent leave cannot deadlock or race the insert.
     return await db.transaction<SignupResult>(async (tx) => {
-      const [lockedShift] = await lockShiftRows(tx, orgId, [shiftId]);
-      if (!lockedShift) return SHIFT_NOT_FOUND;
+      const locked = await lockShiftForSignup(tx, orgId, shiftId, [userId]);
+      if (!locked) return SHIFT_NOT_FOUND;
+      const lockedShift = locked.shift;
+      const timeZone = locked.eventTimeZone ?? undefined;
       // Re-checked against the locked row (the shift may have been retagged or the event
       // unpublished since the preflight), again before any state-revealing check.
       const access = lockedShift.event_id ? await loadShiftEventWriteAccess(tx, orgId, lockedShift.event_id) : "open";
       if (access === "hidden") return SHIFT_NOT_FOUND;
       if (access === "read_only") return EVENT_READ_ONLY;
       if (!lockedShift.is_published) return { ok: false, code: "not_published", error: "Shift is not published" };
-      if (hasShiftStarted({ shiftDate: lockedShift.shift_date, startTime: lockedShift.start_time }))
+      if (hasShiftStarted({ shiftDate: lockedShift.shift_date, startTime: lockedShift.start_time, timeZone }))
         return { ok: false, code: "already_started", error: "Shift has already started" };
-      if (lockedShift.event_id) {
-        const participation = await loadShiftEventParticipation(tx, orgId, lockedShift.event_id, userId);
-        if (!participation.participates) return NOT_PARTICIPANT;
-      }
-      await promoteShiftWaitlist(tx, orgId, shiftId);
+      if (lockedShift.event_id && !participationFromLocked(locked.participations.get(userId)).participates)
+        return NOT_PARTICIPANT;
+      await promoteShiftWaitlist(tx, orgId, shiftId, { timeZone });
 
       const activeCount = await tx
         .select({ count: sql<number>`count(*)::int` })
@@ -221,11 +238,9 @@ export async function cancelShiftSignup(input: {
       if (!shift) return { ok: false, code: "signup_not_found", error: "Signup not found" };
       if (eventId && shift.event_id !== eventId)
         return { ok: false, code: "signup_not_found", error: "Signup not found" };
-      if (shift.event_id) {
-        const access = await loadShiftEventWriteAccess(tx, orgId, shift.event_id);
-        if (access === "hidden") return { ok: false, code: "signup_not_found", error: "Signup not found" };
-        if (access === "read_only") return EVENT_READ_ONLY;
-      }
+      const event = shift.event_id ? await loadShiftEvent(tx, orgId, shift.event_id) : undefined;
+      if (event?.access === "hidden") return { ok: false, code: "signup_not_found", error: "Signup not found" };
+      if (event?.access === "read_only") return EVENT_READ_ONLY;
       // Ownership is answered only after visibility, so a draft event's signup is indistinguishable from none.
       if (signup.userId !== userId)
         return { ok: false, code: "not_your_signup", error: "Cannot cancel another member's signup" };
@@ -240,7 +255,8 @@ export async function cancelShiftSignup(input: {
         columns: { id: true, canceledAt: true, waitlistedAt: true },
       });
       if (!current) return { ok: false, code: "signup_not_found", error: "Signup not found" };
-      const timeZone = input.timeZone;
+      // An event shift runs on its event's clock even when the caller passes no timezone.
+      const timeZone = input.timeZone ?? event?.timeZone;
       const started = hasShiftStarted({ shiftDate: shift.shift_date, startTime: shift.start_time, timeZone });
       if (started && !input.allowPastCancellation)
         return { ok: false, code: "shift_already_started", error: "Cannot cancel after shift has started" };
