@@ -117,6 +117,13 @@ const READ_ACCESS_ALLOWED: readonly ReadAllowEntry[] = [
       "the planner's lookup entry: only shift-query-actions.ts calls it, and those exports never write (pinned in shift-scope.test.ts)",
   },
   {
+    file: "apps/portal/src/lib/finance-payments-scope.ts",
+    callee: RENDERED_SCOPE,
+    action: "requireFinanceReconciliationScope",
+    reason:
+      "reconciliation: only recordManualPayment and recordRefund call it, to record money after an event ends (pinned in finance-payments-scope.test.ts)",
+  },
+  {
     file: CALENDAR_ACTIONS,
     callee: RENDERED_SCOPE,
     action: "syncBirthdays",

@@ -7,13 +7,15 @@
  * reads the annual functions, and several events cannot be answered without an event id.
  */
 
-import type { Tx } from "@playa-os/db";
+import { resolveYearOnlyEvent, type Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { eventUserPaymentStatus } from "@playa-os/db/schema/views";
 import { ValidationError } from "@playa-os/portal-infra/errors";
+import { logInfo } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, sql } from "drizzle-orm";
 
 import { resolveEventScope } from "../org/event-scope";
+import { findMainEvents } from "../participation/mirror";
 import { getActiveYear } from "../queries/active-year";
 import type { PaymentReadScope } from "./read-scope";
 
@@ -131,4 +133,89 @@ export async function getActiveYearDuesBalance(orgId: string, userId: string) {
 export async function isDuesPaid(tx: Reader, orgId: string, userId: string, scope: PaymentReadScope) {
   const balance = await getMemberDuesBalance(orgId, userId, scope, tx);
   return balance?.paymentStatus === "paid";
+}
+
+/**
+ * What the lifecycle reads run on. Payment and refund writers pass their transaction, so the whole
+ * decision uses the one connection they already hold rather than a second one from the pool.
+ */
+type LifecycleReader = Pick<Tx, "select" | "query">;
+
+/** Why a payment or refund leaves the member's org-wide profile status alone. */
+export type ProfileLifecycleSkipReason = "no_active_year" | "ambiguous_current_event" | "not_current_ledger";
+
+/**
+ * Null when a payment or refund in `scope` may promote or demote the member's profile status;
+ * otherwise why it may not.
+ *
+ * `profiles.status` is org-wide, and it follows the org's current dues ledger, the active camp
+ * year's main event (see `currentLifecycleLedger`). Reconciliation on any other ledger (a side
+ * event, a past event, or an earlier year) records the payment but must not change the status, or
+ * refunding a 2025 payment would demote a member fully paid for 2026 (playa-0i3qp.11.3.16).
+ *
+ * Event status plays no part. Archiving makes an event read-only (ADR-132); it does not take it out
+ * of its year. An archived event that is still the active year's main or only event stays the
+ * current ledger, and refunds are reconciliation, so they keep the status consistent with it.
+ */
+export async function profileLifecycleSkipReason(
+  orgId: string,
+  scope: PaymentReadScope,
+  db: LifecycleReader = dbAdmin,
+): Promise<ProfileLifecycleSkipReason | null> {
+  const active = await getActiveYear(orgId, db);
+  if (!active) return "no_active_year";
+  const current = await currentLifecycleLedger(db, orgId, active.year);
+  if (current === "ambiguous") return "ambiguous_current_event";
+  if (current.eventId) return scope.eventId === current.eventId ? null : "not_current_ledger";
+  return !scope.eventId && scope.year === active.year ? null : "not_current_ledger";
+}
+
+/**
+ * The ledger the profile lifecycle follows for the active year. The main event is the one
+ * `legacy_camp_year_details` maps to the year, as for the annual mirror, so side events in the
+ * same year never count. With no mapping, the year's only event is current, and a year with no
+ * event uses its annual ledger. Several mappings, or several unmapped events, name no main event:
+ * nothing changes the status until one is designated.
+ */
+async function currentLifecycleLedger(
+  db: LifecycleReader,
+  orgId: string,
+  year: number,
+): Promise<{ eventId: string | null } | "ambiguous"> {
+  const mainEvents = await findMainEvents(db, orgId, year);
+  if (mainEvents.length > 1) return "ambiguous";
+  const [mainEvent] = mainEvents;
+  if (mainEvent) return { eventId: mainEvent };
+  const resolution = await resolveYearOnlyEvent(orgId, year, db);
+  if (resolution.status === "matched") return { eventId: resolution.event.id };
+  if (resolution.status === "missing") return { eventId: null };
+  return "ambiguous";
+}
+
+/**
+ * Whether the caller may apply the profile promote or demote it has already decided on. A skip is
+ * logged as `payment_lifecycle_skipped`, so a member whose status did not follow a reconciliation
+ * can be traced.
+ */
+export async function mayChangeProfileLifecycle(
+  db: LifecycleReader,
+  orgId: string,
+  scope: PaymentReadScope,
+  change: { action: string; memberId: string; to: "active" | "approved" },
+): Promise<boolean> {
+  const reason = await profileLifecycleSkipReason(orgId, scope, db);
+  if (reason === null) return true;
+  logInfo("payment_lifecycle_skipped", {
+    action: change.action,
+    extra: {
+      event: "payment_lifecycle_skipped",
+      reason,
+      orgId,
+      memberId: change.memberId,
+      to: change.to,
+      year: scope.year,
+      eventId: scope.eventId ?? null,
+    },
+  });
+  return false;
 }

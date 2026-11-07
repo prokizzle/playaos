@@ -40,4 +40,23 @@ describe("RecordPaymentDialog", () => {
     expect(mockLogError).toHaveBeenCalledWith(error, { action: "recordPaymentDialog.record" });
     expect(screen.queryByText(/Failed query/)).toBeNull();
   });
+
+  it("lets any member pay, but covers only the recipients", () => {
+    const payers = [
+      { id: "m1", name: "Jane", email: null, balance: 0 },
+      { id: "m2", name: "Kai", email: null, balance: 0 },
+      { id: "m3", name: "Lee", email: null, balance: 0 },
+    ];
+    // Kai is a camp member who is not taking part in the event.
+    const recipients = payers.filter((m) => m.id !== "m2");
+
+    render(<RecordPaymentDialog members={payers} recipients={recipients} actions={{ record: vi.fn() }} />);
+
+    const optionsOf = (label: string) =>
+      Array.from((screen.getByLabelText(label) as HTMLSelectElement).options)
+        .map((o) => o.value)
+        .filter(Boolean);
+    expect(optionsOf("Member")).toEqual(["m1", "m2", "m3"]);
+    expect(optionsOf("Pay on behalf of (optional)")).toEqual(["m1", "m3"]);
+  });
 });

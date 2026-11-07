@@ -1,3 +1,4 @@
+import type { Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { campYears } from "@playa-os/db/schema";
 import { and, eq } from "drizzle-orm";
@@ -11,8 +12,12 @@ import { and, eq } from "drizzle-orm";
  * (`@playa-os/portal-data/org/event-scope`) instead. New callers fail
  * `src/__tests__/legacy-camp-year-authority.test.ts`.
  */
-export async function getActiveYear(orgId: string) {
-  const row = await dbAdmin.query.campYears.findFirst({
+export async function getActiveYear(
+  orgId: string,
+  /** A caller already in a transaction passes it, so the read uses that connection. */
+  db: Pick<Tx, "query"> = dbAdmin,
+) {
+  const row = await db.query.campYears.findFirst({
     where: and(eq(campYears.orgId, orgId), eq(campYears.status, "active")),
   });
   return row ?? null;

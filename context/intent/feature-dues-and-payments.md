@@ -179,6 +179,16 @@ The finance writes resolve scope the same way (playa-0i3qp.11.3.4, ADR-132):
   checks the dues collection. `PATCH /dues/{id}` takes no scope.
 - Manual payments use the scope the route resolved rather than calling
   `resolveDuesScope` again; for a year with one event both give that event.
+- The portal admin payments page (`/admin/payments`) uses the request's event
+  scope (playa-0i3qp.11.3.16). Transactions, the dues summary and the refund
+  ledger show the event's lines or the year's annual lines; a year with several
+  events and no selection shows the event picker. Recording a manual payment
+  or a refund re-authorizes the scope the page rendered and stays open on an
+  archived event (reconciliation); the manual payment goes through the
+  portal-data `manual_payment` writer, so it refuses a recipient outside the
+  event. Fee tier assignment and discounts refuse an archived event; an event
+  discount carries the event and no year, and needs a code enabled for that
+  event and a member taking part in it.
 - The admin budget and vendors pages use the request's event scope
   (playa-0i3qp.11.2.14). Budget totals and the vendor payment summary for an
   event exclude other events. Quotes and payments saved from a form carry the
@@ -212,4 +222,5 @@ Application, payment configuration, webhook and database failures remain visible
 - **Updated**: 2026-11-04 (event-scoped dues and payment reads: GET /dues, payments summary/export/page, member overview — playa-0i3qp.11.3.15)
 - **Updated**: 2026-11-05 (scholarship stats, page, list and create resolve event scope through ADR-132 — playa-0i3qp.11.4.11)
 - **Updated**: 2026-11-06 (admin budget and vendors follow the rendered event scope; scoped vendor delete — playa-0i3qp.11.2.14)
+- **Updated**: 2026-11-06 (admin payments page and its actions follow the rendered event scope; reconciliation stays open on archived events — playa-0i3qp.11.3.16)
 - **Status**: Active (already implemented)

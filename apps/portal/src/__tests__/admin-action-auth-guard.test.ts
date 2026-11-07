@@ -47,6 +47,8 @@ const RECOGNIZED_GATE_HELPERS: Record<string, string> = {
   requireShiftOperator: "app/admin/shifts/shift-scope.ts",
   requireShiftReadScope: "app/admin/shifts/shift-scope.ts",
   requireOperationsScope: "lib/operations-event-scope.ts",
+  requireFinancePaymentsScope: "lib/finance-payments-scope.ts",
+  requireFinanceReconciliationScope: "lib/finance-payments-scope.ts",
 };
 
 const IMPORT_RE = /^import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+"([^"]+)";/gm;

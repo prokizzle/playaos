@@ -1,18 +1,21 @@
 import { redirect } from "next/navigation";
 
+import { listDuesSummary } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import { duesPayments, duesSummary, payments, profiles } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { hasAdminRole } from "@playa-os/portal-auth/roles";
+import { duesPayments, payments, profiles } from "@playa-os/db/schema";
 import { buildRefundablePaymentOptions } from "@playa-os/portal-data/billing/refund-ledger";
-import { getActiveYear, getPlanningYear } from "@playa-os/portal-data/queries/active-year";
-import { NoActiveYearBanner } from "@playa-os/portal-ui/admin/no-active-year-banner";
 import { RecordPaymentDialog, type RecordPaymentDialogActions } from "@playa-os/portal-ui/admin/record-payment-dialog";
 import { RecordRefundDialog, type RecordRefundDialogActions } from "@playa-os/portal-ui/admin/record-refund-dialog";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
+import { AdminScopeUnavailable } from "@/components/admin-scope-unavailable";
+import { listActiveEventParticipantIds } from "@/lib/active-event-participants";
+import { getFinancePaymentsPageScope, toPaymentScope } from "@/lib/finance-payments-scope";
+import { eventScopeToken } from "@/lib/request-event-scope";
+
 import { exportForMonarch, recordManualPayment, recordRefund } from "./actions";
+import { duesLinesInScope } from "./dues-lines-scope";
 import { MonarchExportButton } from "./monarch-export-button";
 import { PaymentsDashboardWrapper } from "./payments-dashboard-wrapper";
 
@@ -38,26 +41,24 @@ interface DuesSummaryRow {
 }
 
 export default async function AdminTransactionsPage() {
-  // V2: admin entry-gate first (gives us orgId without a separate
-  // requireOrgContext call). Finance role check is sub-role gate on top.
-  const { orgId } = await requireAdminContext();
-  const hasFinance = await hasAdminRole("finance");
-  if (!hasFinance) {
+  // Same gate as every action this page binds: admin context plus the "finance" sub-role (ADR-132).
+  const page = await getFinancePaymentsPageScope();
+  if (!page) {
     redirect("/admin");
   }
-
-  const activeYear = await getActiveYear(orgId);
-  if (!activeYear) {
-    const planningYear = await getPlanningYear(orgId);
+  const { orgId, scope } = page;
+  if (scope.kind !== "event" && scope.kind !== "annual") {
     return (
       <div className="space-y-6">
         <h1 className="font-bold text-2xl">Payments</h1>
-        <NoActiveYearBanner hasPlanningYear={!!planningYear} />
+        <AdminScopeUnavailable scope={scope} action="/admin/payments" feature="payments" />
       </div>
     );
   }
 
-  const year = activeYear.year;
+  const year = scope.year;
+  const paymentScope = toPaymentScope(scope);
+  const scopeToken = eventScopeToken(scope);
 
   // Get transaction records from dues_payments with explicit joins to avoid TypeScript recursion
   const memberProfiles = alias(profiles, "member_profiles");
@@ -86,7 +87,7 @@ export default async function AdminTransactionsPage() {
     .leftJoin(memberProfiles, and(eq(duesPayments.userId, memberProfiles.id), eq(memberProfiles.orgId, orgId)))
     .leftJoin(paidByProfiles, and(eq(duesPayments.paidByUserId, paidByProfiles.id), eq(paidByProfiles.orgId, orgId)))
     .leftJoin(payments, and(eq(duesPayments.paymentId, payments.id), eq(payments.orgId, orgId)))
-    .where(and(eq(duesPayments.year, year), eq(duesPayments.orgId, orgId)))
+    .where(and(duesLinesInScope(paymentScope), eq(duesPayments.orgId, orgId)))
     .orderBy(desc(duesPayments.createdAt));
 
   const transactions: TransactionRow[] = transactionsRaw.map((t) => ({
@@ -115,22 +116,18 @@ export default async function AdminTransactionsPage() {
         : null,
   }));
 
-  // Get summary by dues type using the dues_summary view
-  const summaryRaw = await dbAdmin
-    .select({
-      dues_type: duesSummary.duesType,
-      payment_count: duesSummary.paymentCount,
-      total_collected: duesSummary.totalCollected,
-    })
-    .from(duesSummary)
-    .where(and(eq(duesSummary.year, year), eq(duesSummary.orgId, orgId)));
+  // Summary by dues type: the event's dues summary view, or the year's annual one.
+  const summaryRaw = await listDuesSummary(
+    orgId,
+    paymentScope.eventId ? { eventId: paymentScope.eventId } : { year: paymentScope.year },
+  );
 
   const summary: DuesSummaryRow[] = summaryRaw.map((s) => ({
-    dues_type: s.dues_type,
+    dues_type: s.duesType,
     // Truthiness check turned legitimate 0s into null — payment_count and
     // total_collected are bigint/numeric columns where 0 is a valid value.
-    payment_count: s.payment_count != null ? Number(s.payment_count) : null,
-    total_collected: s.total_collected != null ? Number(s.total_collected) : null,
+    payment_count: s.paymentCount != null ? Number(s.paymentCount) : null,
+    total_collected: s.totalCollected != null ? Number(s.totalCollected) : null,
   }));
 
   // Calculate totals
@@ -161,6 +158,15 @@ export default async function AdminTransactionsPage() {
     .from(profiles)
     .where(and(inArray(profiles.status, ["approved", "active"]), eq(profiles.orgId, orgId)))
     .orderBy(asc(profiles.name));
+  // An event payment can only cover someone taking part in that event; any camp member may pay it.
+  const eventParticipants =
+    scope.kind === "event"
+      ? await listActiveEventParticipantIds(
+          orgId,
+          scope.event.id,
+          profileRows.map((p) => p.id),
+        )
+      : null;
 
   const membersForPayment = profileRows.map((p) => ({
     id: p.id,
@@ -169,6 +175,9 @@ export default async function AdminTransactionsPage() {
     status: p.status ?? "approved",
     balance: 0, // No longer tracking balance
   }));
+  const recipientsForPayment = eventParticipants
+    ? membersForPayment.filter((m) => eventParticipants.has(m.id))
+    : membersForPayment;
 
   const refundPayerProfiles = alias(profiles, "refund_payer_profiles");
   const refundLedgerRows = await dbAdmin
@@ -189,7 +198,7 @@ export default async function AdminTransactionsPage() {
       refundPayerProfiles,
       and(eq(payments.userId, refundPayerProfiles.id), eq(refundPayerProfiles.orgId, orgId)),
     )
-    .where(and(eq(duesPayments.year, year), eq(duesPayments.orgId, orgId)));
+    .where(and(duesLinesInScope(paymentScope), eq(duesPayments.orgId, orgId)));
 
   const refundablePayments = buildRefundablePaymentOptions(refundLedgerRows);
   const refundableMemberIds = new Set(refundablePayments.map((payment) => payment.memberId));
@@ -215,12 +224,12 @@ export default async function AdminTransactionsPage() {
 
   // Actions passed to RecordPaymentDialog
   const paymentActions: RecordPaymentDialogActions = {
-    record: recordManualPayment,
+    record: recordManualPayment.bind(null, scopeToken),
   };
 
   // Actions passed to RecordRefundDialog
   const refundActions: RecordRefundDialogActions = {
-    record: recordRefund,
+    record: recordRefund.bind(null, scopeToken),
   };
 
   // Breakdown by type
@@ -230,8 +239,10 @@ export default async function AdminTransactionsPage() {
     total: s.total_collected || 0,
   }));
 
+  // Keyed by scope: switching events remounts the payment and refund dialogs, so no draft
+  // from event A is recorded against event B.
   return (
-    <div className="space-y-6">
+    <div key={scopeToken} className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="font-bold text-2xl">Transactions</h1>
@@ -246,7 +257,7 @@ export default async function AdminTransactionsPage() {
               actions={refundActions}
             />
           )}
-          <RecordPaymentDialog members={membersForPayment} actions={paymentActions} />
+          <RecordPaymentDialog members={membersForPayment} recipients={recipientsForPayment} actions={paymentActions} />
         </div>
       </div>
 
