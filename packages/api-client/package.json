@@ -25,7 +25,7 @@
   "keywords": ["playaos", "burning-man", "camp-management", "api-client"],
   "license": "MIT",
   "peerDependencies": {
-    "zod": "^4.6.6"
+    "zod": "^4.6.7"
   },
   "peerDependenciesMeta": {
     "zod": {
@@ -36,6 +36,6 @@
     "tsdown": "^0.23.0",
     "typescript": "^7.0.2",
     "vitest": "^4.1.10",
-    "zod": "^4.6.6"
+    "zod": "^4.6.7"
   }
 }
