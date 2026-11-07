@@ -5,7 +5,8 @@ import { Button } from "@playaos/ui-kit";
 interface Props {
   firstName: string;
   daysToGate: number | null;
-  hasPaidDues: boolean;
+  /** Null when no scope is rendered: the dues prompt is hidden rather than guessed. */
+  hasPaidDues: boolean | null;
 }
 
 /**
@@ -25,7 +26,7 @@ export function HeroWelcome({ firstName, daysToGate, hasPaidDues }: Props) {
           <p className="text-base-content/60">Here&apos;s your camp status</p>
         )}
         <div className="mt-3 flex gap-2">
-          {!hasPaidDues && (
+          {hasPaidDues === false && (
             <Button asChild variant="primary" size="sm">
               <Link href="/member/pay-dues">Pay Dues</Link>
             </Button>

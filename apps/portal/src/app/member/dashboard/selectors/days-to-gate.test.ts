@@ -2,29 +2,31 @@ import { describe, expect, it } from "vitest";
 
 import { daysToGate } from "./days-to-gate";
 
+const LA = "America/Los_Angeles";
+
 describe("daysToGate", () => {
-  const now = new Date("2026-06-01T12:00:00Z");
+  const now = new Date("2026-06-01T19:00:00Z"); // 2026-06-01 12:00 in Los Angeles
 
-  it("returns null when startedAt is missing", () => {
-    expect(daysToGate(null, now)).toBeNull();
-    expect(daysToGate(undefined, now)).toBeNull();
+  it("returns null when the start date is missing or not a calendar date", () => {
+    expect(daysToGate(null, now, LA)).toBeNull();
+    expect(daysToGate(undefined, now, LA)).toBeNull();
+    expect(daysToGate("soon", now, LA)).toBeNull();
   });
 
-  it("returns null when startedAt is in the past or now", () => {
-    expect(daysToGate("2026-05-31T12:00:00Z", now)).toBeNull();
-    expect(daysToGate(now, now)).toBeNull();
+  it("returns whole calendar days until the start date", () => {
+    expect(daysToGate("2026-06-11", now, LA)).toBe(10);
   });
 
-  it("returns whole days until startedAt", () => {
-    expect(daysToGate("2026-06-11T12:00:00Z", now)).toBe(10);
+  it("returns null on the start day and after it", () => {
+    expect(daysToGate("2026-06-01", now, LA)).toBeNull();
+    expect(daysToGate("2026-05-31", now, LA)).toBeNull();
   });
 
-  it("rounds up partial days", () => {
-    // 10 days + 1 hour ahead → 11
-    expect(daysToGate("2026-06-11T13:00:00Z", now)).toBe(11);
-  });
+  it("counts the day in the event's time zone, not UTC", () => {
+    // 2026-08-24 06:30 UTC is still 2026-08-23 23:30 in Los Angeles: the gate is tomorrow.
+    const lateEvening = new Date("2026-08-24T06:30:00Z");
 
-  it("accepts Date inputs", () => {
-    expect(daysToGate(new Date("2026-06-08T12:00:00Z"), now)).toBe(7);
+    expect(daysToGate("2026-08-24", lateEvening, LA)).toBe(1);
+    expect(daysToGate("2026-08-24", lateEvening, "UTC")).toBeNull();
   });
 });
