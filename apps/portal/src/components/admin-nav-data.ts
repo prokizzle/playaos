@@ -72,6 +72,7 @@ export const adminNavSections: SidebarNavSection[] = [
         requiredRoles: ["finance", "scholarship"],
       },
       { href: "/admin/budget", label: "Budget", icon: BarChart3, requiredRoles: ["finance"] },
+      { href: "/admin/vendors", label: "Vendors", icon: Truck, requiredRoles: ["finance"] },
     ],
   },
   {
@@ -92,7 +93,6 @@ export const adminNavSections: SidebarNavSection[] = [
       { href: "/admin/sap", label: "Early Arrival", icon: Car, requiredRoles: ["operations"] },
       { href: "/admin/bikes", label: "Bike Fleet", icon: Bike, requiredRoles: ["operations"] },
       { href: "/admin/logistics", label: "Logistics", icon: Truck, requiredRoles: ["operations"] },
-      { href: "/admin/vendors", label: "Vendors", icon: Truck, requiredRoles: ["operations"] },
     ],
   },
   {

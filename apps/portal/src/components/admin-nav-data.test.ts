@@ -30,6 +30,13 @@ describe("adminNavSections", () => {
     expect(payments?.requiredRoles).toContain("finance");
   });
 
+  it("lists Vendors under Finance, gated on finance only (the vendor pages and actions require finance)", () => {
+    const finance = adminNavSections.find((s) => s.title === "Finance");
+    const vendors = finance?.items.find((i) => i.href === "/admin/vendors");
+    expect(vendors?.requiredRoles).toEqual(["finance"]);
+    expect(items.filter((i) => i.href === "/admin/vendors")).toHaveLength(1);
+  });
+
   it("marks parent items that share a prefix with a sibling child as exact", () => {
     // Any internal item whose href is a strict prefix of another item's href
     // must be exact, or prefix-matching would light up both parent and child.
