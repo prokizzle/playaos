@@ -7,8 +7,19 @@
  * (Beads `playa-0i3qp.11.5`).
  *
  * Run:
- *   pnpm tsx scripts/canonical-event-consumer-inventory.ts          # rewrite the TSV
- *   pnpm tsx scripts/canonical-event-consumer-inventory.ts --check  # verify only, exit 1 on errors
+ *   pnpm tsx scripts/canonical-event-consumer-inventory.ts                    # rewrite the TSV
+ *   pnpm tsx scripts/canonical-event-consumer-inventory.ts --check            # verify only, exit 1 on errors
+ *   pnpm tsx scripts/canonical-event-consumer-inventory.ts --explain [path…]  # print live signals + line numbers
+ *
+ * Merge-friendly format (Beads `playa-0i3qp.11.24`):
+ *   The committed TSV holds one row per file, sorted by path, with only stable columns:
+ *   path, surface, kind, disposition, owner, reason. A row changes only when a file is added,
+ *   removed or reclassified, so two PRs in different areas touch different lines and git merges
+ *   them. Signals and matching line numbers shift on almost any edit and `--check` never reads
+ *   them, so they are computed at scan time and never committed; `--explain` prints them.
+ *   An old 8-column file (with signals/match_lines) still parses.
+ *
+ *   On a TSV conflict: take either side, `git add -N` new files, regenerate, then `--check`.
  */
 
 import { OWNER_RULES, type OwnerRule } from "./lib/canonical-event-inventory-owners";
@@ -141,8 +152,6 @@ export interface InventoryRow {
   path: string;
   surface: string;
   kind: Kind;
-  signals: string;
-  matchLines: string;
   disposition: string;
   owner: string;
   reason: string;
@@ -316,10 +325,14 @@ export function dispositionKind(disposition: string): DispositionKind | undefine
 // TSV
 // ---------------------------------------------------------------------------
 
-export const HEADER = ["path", "surface", "kind", "signals", "match_lines", "disposition", "owner", "reason"] as const;
+/** Stable columns only: see "Merge-friendly format" in the header. Never add scan-time data here. */
+export const HEADER = ["path", "surface", "kind", "disposition", "owner", "reason"] as const;
 
-/** Discovery columns every inventory has; disposition/owner/reason are optional for a legacy manifest. */
-const REQUIRED_INVENTORY_COLUMNS = ["path", "surface", "kind", "signals", "match_lines"] as const;
+/**
+ * Discovery columns every inventory has; disposition/owner/reason are optional for a legacy
+ * manifest. Extra columns (the old signals/match_lines) are ignored.
+ */
+const REQUIRED_INVENTORY_COLUMNS = ["path", "surface", "kind"] as const;
 
 /** Map each header name to its column index, failing when a required column is missing. */
 export function columnIndex(header: string, required: readonly string[], source: string): Map<string, number> {
@@ -342,8 +355,6 @@ export function parseInventory(tsv: string): InventoryRow[] {
       path: cell("path"),
       surface: cell("surface"),
       kind: cell("kind") as Kind,
-      signals: cell("signals"),
-      matchLines: cell("match_lines"),
       disposition: cell("disposition"),
       owner: cell("owner"),
       reason: cell("reason"),
@@ -352,22 +363,23 @@ export function parseInventory(tsv: string): InventoryRow[] {
 }
 
 export function serializeInventory(rows: readonly InventoryRow[]): string {
-  const body = rows.map((row) =>
-    [row.path, row.surface, row.kind, row.signals, row.matchLines, row.disposition, row.owner, row.reason].join("\t"),
-  );
+  const body = rows.map((row) => [row.path, row.surface, row.kind, row.disposition, row.owner, row.reason].join("\t"));
   return `${[HEADER.join("\t"), ...body].join("\n")}\n`;
 }
 
 export function rowFromScan(scan: FileScan): InventoryRow {
-  const { signals: signalList, matchLines } = formatSignals(scan);
-  return {
-    path: scan.path,
-    surface: scan.surface,
-    kind: scan.kind,
-    signals: signalList,
-    matchLines,
-    ...classify(scan.path, scan),
-  };
+  return { path: scan.path, surface: scan.surface, kind: scan.kind, ...classify(scan.path, scan) };
+}
+
+/** `--explain`: the scan-time signals and matching line numbers the TSV no longer stores. */
+export function explainScans(scans: readonly FileScan[], paths: readonly string[]): string[] {
+  const wanted = new Set(paths);
+  return scans
+    .filter((scan) => wanted.size === 0 || wanted.has(scan.path))
+    .map((scan) => {
+      const { signals: signalList, matchLines } = formatSignals(scan);
+      return [scan.path, signalList, matchLines].join("\t");
+    });
 }
 
 /** Merge current discovery with baseline rows; baseline paths that no longer match become `removed`. */
@@ -375,7 +387,7 @@ export function buildInventory(scans: readonly FileScan[], baseline: readonly In
   const found = new Map(scans.map((scan) => [scan.path, rowFromScan(scan)]));
   const removed = baseline
     .filter((row) => !found.has(row.path))
-    .map((row) => ({ ...row, signals: "-", matchLines: "-", ...classify(row.path, null) }));
+    .map((row) => ({ ...row, ...classify(row.path, null) }));
   return [...found.values(), ...removed].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 
@@ -493,6 +505,12 @@ function main(argv: readonly string[]): number {
   const tsvPath = join(root, INVENTORY_PATH);
   const current = parseInventory(readFileSync(tsvPath, "utf8"));
   const scans = discover(root);
+
+  if (argv.includes("--explain")) {
+    const paths = argv.filter((arg) => !arg.startsWith("--"));
+    for (const line of explainScans(scans, paths)) report("log", line);
+    return 0;
+  }
 
   if (argv.includes("--check")) {
     const { errors, warnings } = checkInventory(current, scans);
