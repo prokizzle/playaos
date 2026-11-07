@@ -1,21 +1,15 @@
 import { dbAdmin } from "@playa-os/db/client";
-import {
-  memberCampYears,
-  memberGroupMembers,
-  memberGroups,
-  profiles,
-  shiftSignups,
-  shifts,
-  shiftTypes,
-} from "@playa-os/db/schema";
+import { memberGroupMembers, memberGroups, profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { getLeadGroup, listGroupMembers } from "@playa-os/portal-data/queries/member-groups";
-import { getGroupDashboard } from "@playa-os/portal-data/queries/member-groups-dashboard";
+import { getGroupDashboard, listOpenShifts } from "@playa-os/portal-data/queries/member-groups-dashboard";
 import { getMemberGroupMembership } from "@playa-os/portal-data/queries/member-groups-lifecycle";
-import { SHIFT_TIMEZONE } from "@playa-os/portal-data/shifts/signup-guards";
-import { Card } from "@playaos/ui-kit";
-import { and, count, eq, gte, inArray, isNull } from "drizzle-orm";
+import { Badge, Card } from "@playaos/ui-kit";
+import { and, eq, inArray } from "drizzle-orm";
+
+import { MemberScopeUnavailable } from "@/components/member-scope-unavailable";
+import { MEMBER_EVENT_OPTIONS } from "@/lib/request-event-context";
+import { eventScopeToken, getRequestEventScope } from "@/lib/request-event-scope";
 
 import {
   addGroupMemberAction,
@@ -27,10 +21,11 @@ import {
 } from "./actions";
 import { AddGroupMemberForm } from "./add-group-member-form";
 import { EditGroupMemberForm } from "./edit-group-member-form";
+import { groupParticipationScope, groupShiftTimeZone } from "./group-scope";
 import { InviteGroupMemberButton } from "./invite-group-member-button";
 import { LeaveGroupButton } from "./leave-group-button";
 import { RemoveGroupMemberButton } from "./remove-group-member-button";
-import { type OpenShiftOption, SignUpMemberForShiftForm } from "./sign-up-member-for-shift-form";
+import { SignUpMemberForShiftForm } from "./sign-up-member-for-shift-form";
 
 export const dynamic = "force-dynamic";
 
@@ -40,66 +35,19 @@ function statusLabel(status: string): string {
   return status;
 }
 
-/**
- * Published, not-yet-started shifts in the active year that still have room.
- *
- * This drives the leader's picker only — it is an affordance, not a guard. The server
- * re-checks capacity under a row lock, plus the target's attendance window, active
- * status and duplicates, so a stale list can never produce an over-capacity signup.
- */
-async function listOpenShifts(orgId: string, year: number): Promise<OpenShiftOption[]> {
-  // Camp-local date, not the server clock's. Uses the guard's exported constant so the
-  // picker and the server can never disagree about what "today" is.
-  const today = new Date().toLocaleDateString("sv-SE", { timeZone: SHIFT_TIMEZONE });
-
-  const rows = await dbAdmin
-    .select({
-      id: shifts.id,
-      shiftDate: shifts.shiftDate,
-      startTime: shifts.startTime,
-      maxSlots: shifts.maxSlots,
-      typeName: shiftTypes.name,
-    })
-    .from(shifts)
-    .leftJoin(shiftTypes, and(eq(shiftTypes.id, shifts.shiftTypeId), eq(shiftTypes.orgId, orgId)))
-    .where(
-      and(eq(shifts.orgId, orgId), eq(shifts.year, year), eq(shifts.isPublished, true), gte(shifts.shiftDate, today)),
-    )
-    .orderBy(shifts.shiftDate, shifts.startTime);
-  if (rows.length === 0) return [];
-
-  // Canceled and waitlisted signups do not occupy a slot — same rule the guard applies.
-  const taken = await dbAdmin
-    .select({ shiftId: shiftSignups.shiftId, taken: count(shiftSignups.id) })
-    .from(shiftSignups)
-    .where(
-      and(
-        eq(shiftSignups.orgId, orgId),
-        inArray(
-          shiftSignups.shiftId,
-          rows.map((r) => r.id),
-        ),
-        isNull(shiftSignups.canceledAt),
-        isNull(shiftSignups.waitlistedAt),
-      ),
-    )
-    .groupBy(shiftSignups.shiftId);
-  const takenByShift = new Map(taken.map((t) => [t.shiftId, Number(t.taken)]));
-
-  return rows
-    .map((r) => {
-      const slotsLeft = r.maxSlots == null ? null : r.maxSlots - (takenByShift.get(r.id) ?? 0);
-      return {
-        id: r.id,
-        label: `${r.shiftDate}${r.startTime ? ` ${r.startTime.slice(0, 5)}` : ""} — ${r.typeName ?? "Shift"}`,
-        slotsLeft,
-      };
-    })
-    .filter((s) => s.slotsLeft === null || s.slotsLeft > 0);
+function LeaderHeader({ name }: { name: string | null }) {
+  return (
+    <div>
+      <h1 className="font-bold text-2xl">{name}</h1>
+      <p className="text-base-content/60">
+        You lead this group — add the rest of your crew here instead of each person onboarding separately.
+      </p>
+    </div>
+  );
 }
 
 export default async function MemberGroupPage() {
-  const { orgId, profileId } = await requireOrgContext();
+  const { orgId, profileId, role } = await requireOrgContext();
 
   const group = await getLeadGroup(profileId, orgId);
   if (!group) {
@@ -174,6 +122,21 @@ export default async function MemberGroupPage() {
     );
   }
 
+  // Only a leader's view is event-scoped (ADR-132): the managed-member and no-group branches
+  // above show nothing that belongs to an event, so they never resolve a scope.
+  const scope = await getRequestEventScope({ orgId, profileId, role }, "read_member_event", MEMBER_EVENT_OPTIONS);
+  if (scope.kind !== "event" && scope.kind !== "annual") {
+    return (
+      <div className="space-y-6">
+        <LeaderHeader name={group.name} />
+        <MemberScopeUnavailable scope={scope} action="/member/group" />
+      </div>
+    );
+  }
+  const token = eventScopeToken(scope);
+  const participationScope = groupParticipationScope(scope);
+  const eventName = scope.kind === "event" ? scope.event.name : null;
+
   const memberships = await listGroupMembers(group.id, orgId);
   const memberProfileIds = memberships.map((m) => m.profileId);
   // Org-scope the profile read too — never trust the membership row's denormalized org_id alone.
@@ -207,23 +170,34 @@ export default async function MemberGroupPage() {
   const profileById = new Map(memberProfiles.map((p) => [p.id, p]));
   type MemberProfile = (typeof memberProfiles)[number];
 
-  // Year-scoped travel logistics live on member_camp_years, not profiles.
-  const activeYear = await getActiveYear(orgId);
-  const campYearRows =
-    activeYear && memberProfileIds.length
-      ? await dbAdmin.query.memberCampYears.findMany({
-          where: and(
-            eq(memberCampYears.orgId, orgId),
-            eq(memberCampYears.year, activeYear.year),
-            inArray(memberCampYears.userId, memberProfileIds),
-          ),
-          columns: { userId: true, arrivalDate: true, departureDate: true },
-        })
-      : [];
-  const campYearByUser = new Map(campYearRows.map((r) => [r.userId, r]));
+  // Travel dates and participation come from the scope: the event's participations, or the
+  // legacy year's camp-year rows (every active member participates on the annual path).
+  const [dashboard, openShifts] = await Promise.all([
+    getGroupDashboard(group.id, orgId, participationScope),
+    listOpenShifts(orgId, participationScope, groupShiftTimeZone(scope)),
+  ]);
+  const dashboardById = new Map(dashboard.members.map((row) => [row.profileId, row]));
 
-  const openShifts = activeYear ? await listOpenShifts(orgId, activeYear.year) : [];
-  const dashboard = await getGroupDashboard(group.id, orgId);
+  /**
+   * An active member with no member-visible participation in the selected event. They stay in
+   * the group (invite, edit, remove) but have no travel dates or shifts for this event.
+   */
+  const isUnregistered = (m: (typeof memberships)[number]): boolean =>
+    scope.kind === "event" && m.status === "active" && dashboardById.get(m.profileId)?.participating !== true;
+  /** Whether a row may carry travel dates and a shift picker: every member on the annual path. */
+  const takesPart = (m: (typeof memberships)[number]): boolean =>
+    scope.kind === "annual" || dashboardById.get(m.profileId)?.participating === true;
+  /**
+   * The event roster: pending memberships plus active participants. A removed member keeps a
+   * `declined` membership row for history; on the event path it is neither a participant nor
+   * an unregistered member, so it leaves the event view instead of inflating the count. The
+   * annual path keeps every membership, as before.
+   */
+  const inEventRoster = (m: (typeof memberships)[number]): boolean =>
+    m.status === "pending" || (m.status === "active" && !isUnregistered(m));
+  const registered = scope.kind === "event" ? memberships.filter(inEventRoster) : memberships;
+  const unregistered = memberships.filter(isUnregistered);
+  const pendingCount = registered.filter((m) => m.status === "pending").length;
 
   const displayName = (id: string): string => {
     const p = profileById.get(id);
@@ -254,14 +228,112 @@ export default async function MemberGroupPage() {
     return "No account";
   };
 
+  /** One roster row. A member not registered for the event gets no shift picker and no dates. */
+  const memberRow = (m: (typeof memberships)[number]) => {
+    const participating = takesPart(m);
+    const p = profileById.get(m.profileId);
+    const dates = dashboardById.get(m.profileId);
+    return (
+      <tr key={m.id}>
+        <td className="font-medium">
+          <span className="flex items-center gap-2">
+            {displayName(m.profileId)}
+            {/* A pending membership has no participation to show, so say so rather than
+                leaving its blank dates to read as a participant's. */}
+            {m.status === "pending" ? (
+              <Badge tone="ghost" size="sm">
+                Pending
+              </Badge>
+            ) : null}
+          </span>
+        </td>
+        <td className="text-sm">{p?.email ?? "—"}</td>
+        <td className="text-sm">{m.role}</td>
+        <td className="text-sm">
+          <div className="flex flex-col gap-1">
+            <span>{rosterStatus(m.status, p)}</span>
+            {/* Only offer an invite to someone who has not claimed an account
+                yet — re-inviting an active member would just be noise. */}
+            {p && !p.supabaseUserId && m.status === "active" ? (
+              <InviteGroupMemberButton
+                targetProfileId={p.id}
+                alreadyInvited={Boolean(p.invitedAt)}
+                canInvite={Boolean(p.email)}
+                action={inviteGroupMemberAction}
+              />
+            ) : null}
+          </div>
+        </td>
+        <td>
+          {p && (
+            <details>
+              <summary className="cursor-pointer text-primary text-sm">Edit info</summary>
+              <div className="mt-3 space-y-4">
+                {participating && m.status === "active" ? (
+                  <SignUpMemberForShiftForm
+                    key={`${token}:${p.id}:shift`}
+                    targetProfileId={p.id}
+                    memberLabel={displayName(m.profileId)}
+                    openShifts={openShifts}
+                    scopeToken={token}
+                    action={signUpGroupMemberForShiftAction}
+                  />
+                ) : null}
+                {m.status === "active" && m.role !== "leader" ? (
+                  <RemoveGroupMemberButton
+                    targetProfileId={p.id}
+                    memberLabel={displayName(m.profileId)}
+                    action={removeGroupMemberAction}
+                  />
+                ) : null}
+                <EditGroupMemberForm
+                  key={`${token}:${p.id}:edit`}
+                  action={updateGroupMemberAction}
+                  scopeToken={token}
+                  showDates={participating}
+                  member={{
+                    profileId: p.id,
+                    name: displayName(m.profileId),
+                    phone: p.phone ?? null,
+                    dietaryRestrictions: p.dietaryRestrictions ?? null,
+                    hasEpipen: p.hasEpipen ?? null,
+                    tshirtSize: p.tshirtSize ?? null,
+                    emergencyContactName: p.emergencyContactName ?? null,
+                    emergencyContactRelationship: p.emergencyContactRelationship ?? null,
+                    emergencyContactPhone: p.emergencyContactPhone ?? null,
+                    arrivalDate: participating ? (dates?.arrivalDate ?? null) : null,
+                    departureDate: participating ? (dates?.departureDate ?? null) : null,
+                  }}
+                />
+              </div>
+            </details>
+          )}
+        </td>
+      </tr>
+    );
+  };
+
+  const rosterTable = (rows: typeof memberships) => (
+    <div className="overflow-x-auto">
+      <table className="table">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Role</th>
+            <th>Status</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>{rows.map((m) => memberRow(m))}</tbody>
+      </table>
+    </div>
+  );
+
+  // Keyed by scope: switching events remounts every form, so no draft from one event survives into another.
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="font-bold text-2xl">{group.name}</h1>
-        <p className="text-base-content/60">
-          You lead this group — add the rest of your crew here instead of each person onboarding separately.
-        </p>
-      </div>
+    <div key={token} className="space-y-6">
+      <LeaderHeader name={group.name} />
 
       <Card title="At a glance">
         {dashboard.members.length === 0 ? (
@@ -269,8 +341,10 @@ export default async function MemberGroupPage() {
         ) : (
           <div className="grid gap-4 sm:grid-cols-3">
             <div>
-              <p className="font-bold text-2xl">{dashboard.members.length}</p>
-              <p className="text-base-content/60 text-sm">in your group</p>
+              <p className="font-bold text-2xl">{dashboard.participantCount}</p>
+              <p className="text-base-content/60 text-sm">
+                {eventName ? `registered for ${eventName}` : "in your group"}
+              </p>
             </div>
             <div>
               <p className="font-bold text-2xl">{dashboard.incompleteCount}</p>
@@ -299,93 +373,34 @@ export default async function MemberGroupPage() {
         <AddGroupMemberForm action={addGroupMemberAction} />
       </Card>
 
-      <Card title={`Group members (${memberships.length})`}>
-        {memberships.length === 0 ? (
-          <p className="text-base-content/60 text-sm">No one in the group yet — add your first member above.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Email</th>
-                  <th>Role</th>
-                  <th>Status</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {memberships.map((m) => {
-                  const p = profileById.get(m.profileId);
-                  const cy = campYearByUser.get(m.profileId);
-                  return (
-                    <tr key={m.id}>
-                      <td className="font-medium">{displayName(m.profileId)}</td>
-                      <td className="text-sm">{p?.email ?? "—"}</td>
-                      <td className="text-sm">{m.role}</td>
-                      <td className="text-sm">
-                        <div className="flex flex-col gap-1">
-                          <span>{rosterStatus(m.status, p)}</span>
-                          {/* Only offer an invite to someone who has not claimed an account
-                              yet — re-inviting an active member would just be noise. */}
-                          {p && !p.supabaseUserId && m.status === "active" ? (
-                            <InviteGroupMemberButton
-                              targetProfileId={p.id}
-                              alreadyInvited={Boolean(p.invitedAt)}
-                              canInvite={Boolean(p.email)}
-                              action={inviteGroupMemberAction}
-                            />
-                          ) : null}
-                        </div>
-                      </td>
-                      <td>
-                        {p && (
-                          <details>
-                            <summary className="cursor-pointer text-primary text-sm">Edit info</summary>
-                            <div className="mt-3 space-y-4">
-                              {m.status === "active" ? (
-                                <SignUpMemberForShiftForm
-                                  targetProfileId={p.id}
-                                  memberLabel={displayName(m.profileId)}
-                                  openShifts={openShifts}
-                                  action={signUpGroupMemberForShiftAction}
-                                />
-                              ) : null}
-                              {m.status === "active" && m.role !== "leader" ? (
-                                <RemoveGroupMemberButton
-                                  targetProfileId={p.id}
-                                  memberLabel={displayName(m.profileId)}
-                                  action={removeGroupMemberAction}
-                                />
-                              ) : null}
-                              <EditGroupMemberForm
-                                action={updateGroupMemberAction}
-                                member={{
-                                  profileId: p.id,
-                                  name: displayName(m.profileId),
-                                  phone: p.phone ?? null,
-                                  dietaryRestrictions: p.dietaryRestrictions ?? null,
-                                  hasEpipen: p.hasEpipen ?? null,
-                                  tshirtSize: p.tshirtSize ?? null,
-                                  emergencyContactName: p.emergencyContactName ?? null,
-                                  emergencyContactRelationship: p.emergencyContactRelationship ?? null,
-                                  emergencyContactPhone: p.emergencyContactPhone ?? null,
-                                  arrivalDate: cy?.arrivalDate ?? null,
-                                  departureDate: cy?.departureDate ?? null,
-                                }}
-                              />
-                            </div>
-                          </details>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
+      <div className="space-y-6">
+        <Card
+          title={
+            pendingCount > 0
+              ? `Group members (${registered.length}, ${pendingCount} pending)`
+              : `Group members (${registered.length})`
+          }
+        >
+          {registered.length === 0 ? (
+            <p className="text-base-content/60 text-sm">
+              {memberships.length > 0 && eventName
+                ? `No one in the group is registered for ${eventName} yet.`
+                : "No one in the group yet — add your first member above."}
+            </p>
+          ) : (
+            rosterTable(registered)
+          )}
+        </Card>
+
+        {eventName && unregistered.length > 0 ? (
+          <Card title={`Not registered for ${eventName} (${unregistered.length})`}>
+            <p className="mb-3 text-base-content/60 text-sm">
+              Still in your group, but not taking part in this event — so no travel dates or shifts here.
+            </p>
+            {rosterTable(unregistered)}
+          </Card>
+        ) : null}
+      </div>
     </div>
   );
 }

@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { eventScopeFixture } from "@/__tests__/event-scope-fixture";
+
 const {
   mockRequireOrgContext,
   mockAssertLeads,
@@ -12,6 +14,11 @@ const {
   mockLogError,
   mockUpdateGroupMemberProfile,
   mockInvalidateProfile,
+  mockInvalidateEventDashboard,
+  mockResolveScope,
+  mockRequireAdminContext,
+  mockSendPush,
+  memberOptions,
 } = vi.hoisted(() => ({
   mockRequireOrgContext: vi.fn(),
   mockAssertLeads: vi.fn(),
@@ -24,13 +31,23 @@ const {
   mockLogError: vi.fn(),
   mockUpdateGroupMemberProfile: vi.fn(),
   mockInvalidateProfile: vi.fn(),
+  mockInvalidateEventDashboard: vi.fn(),
+  mockResolveScope: vi.fn(),
+  mockRequireAdminContext: vi.fn(),
+  mockSendPush: vi.fn(),
+  memberOptions: { allowEvent: () => true },
 }));
 
 vi.mock("@playa-os/db/schema", () => ({ profiles: { id: "p.id", orgId: "p.org_id" } }));
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: { query: { profiles: { findFirst: mockProfileFindFirst } } },
 }));
-vi.mock("@playa-os/portal-auth/context", () => ({ requireOrgContext: mockRequireOrgContext }));
+vi.mock("@playa-os/portal-auth/context", () => ({
+  requireAdminContext: mockRequireAdminContext,
+  requireOrgContext: mockRequireOrgContext,
+}));
+vi.mock("@/lib/request-event-scope", () => ({ resolveRenderedEventScope: mockResolveScope }));
+vi.mock("@/lib/request-event-context", () => ({ MEMBER_EVENT_OPTIONS: memberOptions }));
 vi.mock("@playa-os/portal-data/queries/member-groups", () => ({
   assertLeadsGroupContaining: mockAssertLeads,
 }));
@@ -38,9 +55,15 @@ vi.mock("@playa-os/portal-data/queries/member-groups", () => ({
 vi.mock("@playa-os/portal-data/queries/member-groups-ingest", () => ({ addMemberToGroup: mockAddMemberToGroup }));
 vi.mock("@playa-os/portal-data/shifts/signup-guards", () => ({
   signUpMemberForShift: (...args: unknown[]) => mockSignUpMemberForShift(...args),
+  SHIFT_TIMEZONE: "America/Los_Angeles",
 }));
 vi.mock("@playa-os/portal-infra/cache", () => ({
-  invalidate: { memberGroup: mockInvalidate, memberProfile: mockInvalidateProfile, memberShifts: mockInvalidateShifts },
+  invalidate: {
+    memberGroup: mockInvalidate,
+    memberProfile: mockInvalidateProfile,
+    memberShifts: mockInvalidateShifts,
+    eventDashboard: mockInvalidateEventDashboard,
+  },
 }));
 vi.mock("@playa-os/portal-infra/errors", () => ({
   ConflictError: class ConflictError extends Error {},
@@ -61,6 +84,7 @@ vi.mock("@playa-os/portal-data/queries/member-groups-edit", () => ({
   ],
   LEADER_EDITABLE_CAMP_YEAR_FIELDS: ["arrivalDate", "departureDate"],
 }));
+vi.mock("@playa-os/portal-data/notifications/push", () => ({ sendPush: mockSendPush }));
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: mockLogError }));
 vi.mock("@playa-os/shared", () => ({ orgOrigin: (slug: string) => `https://${slug}.playaos.app` }));
 vi.mock("@/lib/members/invite-email", () => ({ enqueueInviteEmail: mockEnqueueInviteEmail }));
@@ -82,9 +106,16 @@ function form(fields: Record<string, string>): FormData {
 // for it explicitly. Opt-out behaviour is covered in its own describe block below.
 const VALID = { first_name: "Crew", last_name: "Member", email: "crew@example.com", send_invite: "true" };
 
+const ACTOR = { orgId: "org-1", profileId: "leader-1", role: "member" };
+const ANNUAL_2026 = { kind: "annual", year: 2026 } as const;
+const EVENT_A = eventScopeFixture({ id: "event-a", name: "Main Burn", timezone: "America/Denver" }, 2026);
+
 beforeEach(() => {
   vi.clearAllMocks();
-  mockRequireOrgContext.mockResolvedValue({ orgId: "org-1", orgSlug: "waffles", profileId: "leader-1" });
+  mockResolveScope.mockReset();
+  mockRequireOrgContext.mockResolvedValue({ ...ACTOR, orgSlug: "waffles" });
+  // The default rendered scope is the annual path, which adds nothing to the signup call.
+  mockResolveScope.mockResolvedValue(ANNUAL_2026);
   mockAddMemberToGroup.mockResolvedValue({
     ok: true,
     value: { profileId: "new-1", groupId: "group-1", created: true },
@@ -553,5 +584,173 @@ describe("signUpGroupMemberForShiftAction (PLA-972)", () => {
 
     expect(result.success).toBe(false);
     expect(mockSignUpMemberForShift).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * Both scope-bound actions re-authorize the rendered `scope_token` (ADR-132, playa-0i3qp.11.2.22)
+ * with `mutate_own` and explicit write access, never the event cookie. A forged, missing or
+ * archived token is a failed Result and writes nothing.
+ */
+describe("scope-bound group actions", () => {
+  beforeEach(() => {
+    mockAssertLeads.mockResolvedValue("g-1");
+    mockSignUpMemberForShift.mockResolvedValue(undefined);
+  });
+
+  async function forbidden(message: string) {
+    const { ForbiddenError } = await import("@playa-os/portal-infra/errors");
+    return new ForbiddenError(message);
+  }
+
+  it("re-authorizes the update's token with mutate_own and explicit write access", async () => {
+    await updateGroupMemberAction(form({ target_profile_id: "member-1", phone: "555", scope_token: "event-a" }));
+
+    expect(mockResolveScope).toHaveBeenCalledTimes(1);
+    expect(mockResolveScope).toHaveBeenCalledWith(ACTOR, "event-a", "mutate_own", {
+      ...memberOptions,
+      access: "write",
+    });
+  });
+
+  it("re-authorizes the sign-up's token with mutate_own and explicit write access", async () => {
+    await signUpGroupMemberForShiftAction(
+      form({ target_profile_id: "member-2", shift_id: "shift-1", scope_token: "annual:2026" }),
+    );
+
+    expect(mockResolveScope).toHaveBeenCalledWith(ACTOR, "annual:2026", "mutate_own", {
+      ...memberOptions,
+      access: "write",
+    });
+  });
+
+  it("passes a missing token through to the guard, which refuses it", async () => {
+    mockResolveScope.mockRejectedValue(await forbidden("Missing event scope"));
+
+    const result = await updateGroupMemberAction(form({ target_profile_id: "member-1", arrivalDate: "2026-08-25" }));
+
+    expect(mockResolveScope.mock.calls[0]?.[1]).toBeNull();
+    expect(result).toEqual({ success: false, error: "Missing event scope" });
+    expect(mockUpdateGroupMemberProfile).not.toHaveBeenCalled();
+  });
+
+  it("refuses a forged update token with Forbidden and writes nothing", async () => {
+    mockResolveScope.mockRejectedValue(await forbidden("Event is not available"));
+
+    const result = await updateGroupMemberAction(
+      form({ target_profile_id: "member-1", arrivalDate: "2026-08-25", scope_token: "event-forged" }),
+    );
+
+    expect(result).toEqual({ success: false, error: "Event is not available" });
+    expect(mockUpdateGroupMemberProfile).not.toHaveBeenCalled();
+    expect(mockInvalidate).not.toHaveBeenCalled();
+    expect(mockInvalidateProfile).not.toHaveBeenCalled();
+  });
+
+  it("refuses an archived event's sign-up token with Forbidden and signs no one up", async () => {
+    // For a member an archived event is not published, so the guard answers "not available".
+    mockResolveScope.mockRejectedValue(await forbidden("Event is not available"));
+
+    const result = await signUpGroupMemberForShiftAction(
+      form({ target_profile_id: "member-2", shift_id: "shift-1", scope_token: "event-archived" }),
+    );
+
+    expect(result).toEqual({ success: false, error: "Event is not available" });
+    expect(mockAssertLeads).not.toHaveBeenCalled();
+    expect(mockSignUpMemberForShift).not.toHaveBeenCalled();
+    expect(mockInvalidateShifts).not.toHaveBeenCalled();
+  });
+
+  it("propagates an infrastructure failure from the scope guard instead of calling it Forbidden", async () => {
+    mockResolveScope.mockRejectedValue(new Error("connection reset"));
+
+    await expect(
+      updateGroupMemberAction(form({ target_profile_id: "member-1", phone: "555", scope_token: "event-a" })),
+    ).rejects.toThrow(/connection reset/);
+    expect(mockUpdateGroupMemberProfile).not.toHaveBeenCalled();
+  });
+
+  it("passes the event scope into updateGroupMemberProfile for an event token", async () => {
+    mockResolveScope.mockResolvedValue(EVENT_A);
+
+    const result = await updateGroupMemberAction(
+      form({ target_profile_id: "member-1", arrivalDate: "2026-08-25", scope_token: "event-a" }),
+    );
+
+    expect(result).toEqual({ success: true });
+    expect(mockUpdateGroupMemberProfile).toHaveBeenCalledWith({
+      leaderProfileId: "leader-1",
+      targetProfileId: "member-1",
+      orgId: "org-1",
+      fields: expect.objectContaining({ arrivalDate: "2026-08-25" }),
+      scope: { eventId: "event-a" },
+    });
+    expect(mockInvalidateEventDashboard).toHaveBeenCalledWith("event-a");
+  });
+
+  it("passes the year scope into updateGroupMemberProfile for an annual token", async () => {
+    const result = await updateGroupMemberAction(
+      form({ target_profile_id: "member-1", departureDate: "2026-09-01", scope_token: "annual:2026" }),
+    );
+
+    expect(result).toEqual({ success: true });
+    expect(mockUpdateGroupMemberProfile.mock.calls[0]?.[0]?.scope).toEqual({ year: 2026 });
+    expect(mockInvalidateEventDashboard).not.toHaveBeenCalled();
+  });
+
+  it("surfaces the not-registered rejection for an event the member does not take part in", async () => {
+    const { ValidationError } = await import("@playa-os/portal-infra/errors");
+    mockResolveScope.mockResolvedValue(EVENT_A);
+    mockUpdateGroupMemberProfile.mockRejectedValue(new ValidationError("Sam isn't registered for this event"));
+
+    const result = await updateGroupMemberAction(
+      form({ target_profile_id: "member-1", arrivalDate: "2026-08-25", scope_token: "event-a" }),
+    );
+
+    expect(result).toEqual({ success: false, error: "Sam isn't registered for this event" });
+    // A rejected edit (including a crafted one against a cancelled participation, whose seat
+    // release rolled back with the transaction) fires no notification and no cache invalidation.
+    expect(mockSendPush).not.toHaveBeenCalled();
+    expect(mockInvalidate).not.toHaveBeenCalled();
+    expect(mockInvalidateProfile).not.toHaveBeenCalled();
+    expect(mockInvalidateEventDashboard).not.toHaveBeenCalled();
+  });
+
+  it("signs up within the event, in the event's time zone, for an event token", async () => {
+    mockResolveScope.mockResolvedValue(EVENT_A);
+
+    const result = await signUpGroupMemberForShiftAction(
+      form({ target_profile_id: "member-2", shift_id: "shift-1", scope_token: "event-a" }),
+    );
+
+    expect(result.success).toBe(true);
+    expect(mockSignUpMemberForShift).toHaveBeenCalledWith({
+      orgId: "org-1",
+      targetProfileId: "member-2",
+      actorProfileId: "leader-1",
+      shiftId: "shift-1",
+      eventId: "event-a",
+      timeZone: "America/Denver",
+    });
+    expect(mockInvalidateEventDashboard).toHaveBeenCalledWith("event-a");
+  });
+
+  it("passes no event or time zone to the sign-up for an annual token", async () => {
+    await signUpGroupMemberForShiftAction(
+      form({ target_profile_id: "member-2", shift_id: "shift-1", scope_token: "annual:2026" }),
+    );
+
+    const input = mockSignUpMemberForShift.mock.calls[0]?.[0];
+    expect(input).not.toHaveProperty("eventId");
+    expect(input).not.toHaveProperty("timeZone");
+    expect(mockInvalidateEventDashboard).not.toHaveBeenCalled();
+  });
+
+  it("does not resolve a scope for the unscoped actions", async () => {
+    mockAddMemberToGroup.mockResolvedValue({ ok: true, value: { profileId: "new-1", groupId: "g-1", created: false } });
+
+    await addGroupMemberAction(form(VALID));
+
+    expect(mockResolveScope).not.toHaveBeenCalled();
   });
 });

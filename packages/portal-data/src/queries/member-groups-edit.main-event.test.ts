@@ -1,16 +1,21 @@
+import { getTableName } from "drizzle-orm";
+import type { PgTable } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * Later-edit regression for playa-0i3qp.25: event reads no longer fall back to member_camp_years,
- * so a leader's annual edit must reach the main event's participation. Runs the REAL
- * syncMainEventParticipation against a fake transaction.
+ * A leader's date edit runs the REAL writeParticipation (playa-0i3qp.11.2.22) against a fake
+ * transaction, so the seat release is covered end to end: writeParticipation releases the
+ * member's event seats after any WRITTEN participation (releaseEventShiftSeats then no-ops while
+ * the member still attends, see release-event-seats.test.ts), and never when the member has no
+ * participation. The annual mirror itself is covered in participation/write.test.ts.
  */
-const { calls, tx } = vi.hoisted(() => {
+const { calls, tx, releaseSeats } = vi.hoisted(() => {
   const calls = {
     selectResults: [] as unknown[][],
-    updates: [] as Record<string, unknown>[],
-    inserts: [] as Record<string, unknown>[],
-    beforeRow: undefined as Record<string, unknown> | undefined,
+    /** Every write and the seat release, in the order they ran. */
+    order: [] as string[],
+    updates: [] as { table: string; values: Record<string, unknown> }[],
+    audits: [] as unknown[],
   };
   const tx = {
     // lockMemberYear's pg_advisory_xact_lock.
@@ -18,48 +23,66 @@ const { calls, tx } = vi.hoisted(() => {
     select: () => {
       const chain = {
         from: () => chain,
+        leftJoin: () => chain,
         where: () => chain,
         for: () => chain,
         limit: async () => calls.selectResults.shift() ?? [],
       };
       return chain;
     },
-    update: () => ({
-      set: (set: Record<string, unknown>) => ({
+    update: (table: PgTable) => ({
+      set: (values: Record<string, unknown>) => ({
         where: async () => {
-          calls.updates.push(set);
+          const name = getTableName(table);
+          calls.order.push(`update:${name}`);
+          calls.updates.push({ table: name, values });
         },
       }),
     }),
-    insert: () => ({
-      values: (values: Record<string, unknown>) => ({
+    insert: (table: PgTable) => ({
+      values: () => ({
         onConflictDoUpdate: async () => {
-          calls.inserts.push(values);
+          calls.order.push(`insert:${getTableName(table)}`);
         },
       }),
     }),
   };
-  return { calls, tx };
+  const releaseSeats = vi.fn(async () => {
+    calls.order.push("releaseSeats");
+    return { releasedSignupIds: [], promotedSignupIds: [] };
+  });
+  return { calls, tx, releaseSeats };
 });
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
-    transaction: (callback: (t: typeof tx) => Promise<unknown>) => callback(tx),
-    insert: () => ({ values: () => Promise.resolve(undefined) }),
+    transaction: async (callback: (t: typeof tx) => Promise<unknown>) => {
+      const result = await callback(tx);
+      calls.order.push("commit");
+      return result;
+    },
+    insert: () => ({
+      values: async (values: unknown) => {
+        calls.audits.push(values);
+      },
+    }),
   },
 }));
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
 vi.mock("./member-groups", () => ({ assertLeadsGroupContaining: vi.fn().mockResolvedValue("group-1") }));
-vi.mock("./active-year", () => ({ getActiveYear: vi.fn().mockResolvedValue({ year: 2026 }) }));
-vi.mock("./camp-years", () => ({ upsertCampYear: vi.fn().mockResolvedValue(undefined) }));
-vi.mock("../shifts/release-event-seats", () => ({ releaseEventShiftSeats: vi.fn() }));
+vi.mock("../shifts/release-event-seats", () => ({ releaseEventShiftSeats: releaseSeats }));
 
 import { updateGroupMemberProfile } from "./member-groups-edit";
 
-const BASE = { leaderProfileId: "leader-1", targetProfileId: "member-1", orgId: "org-1" };
-const MAIN_EVENT = [{ eventId: "event-1" }];
+const ORG = "11111111-1111-4111-8111-111111111111";
+const MEMBER = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const EVENT = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const PARTICIPATION = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+const BASE = { leaderProfileId: "leader-1", targetProfileId: MEMBER, orgId: ORG, scope: { eventId: EVENT } };
+
 const participation = (over: Record<string, unknown> = {}) => [
   {
-    id: "participation-1",
+    id: PARTICIPATION,
     attendanceResponse: "attending",
     arrivalDate: "2026-08-20",
     departureDate: "2026-09-01",
@@ -68,55 +91,82 @@ const participation = (over: Record<string, unknown> = {}) => [
   },
 ];
 
-// The pre-edit annual row is the first select (locked FOR UPDATE), ahead of the sync's reads.
-const preEdit = () => (calls.beforeRow ? [calls.beforeRow] : []);
-
 beforeEach(() => {
   calls.selectResults = [];
+  calls.order = [];
   calls.updates = [];
-  calls.inserts = [];
-  calls.beforeRow = {
-    attendanceResponse: "attending",
-    arrivalDate: "2026-08-20",
-    departureDate: "2026-09-01",
-    wantsBikeRental: null,
-    bikeTypePreference: null,
-    updatedAt: "2026-04-01T00:00:00.000Z",
-  };
+  calls.audits = [];
+  releaseSeats.mockClear();
 });
 
-describe("updateGroupMemberProfile — later edit reaches the main event", () => {
-  it("replaces the participation's older arrival date with the leader's newer one", async () => {
-    calls.selectResults = [preEdit(), MAIN_EVENT, participation()];
+describe("updateGroupMemberProfile — event path through the real writeParticipation", () => {
+  it("writes the crew member's dates and releases their seats under the participation lock", async () => {
+    // assertOrgEvent, the event's legacy-year mapping (none), the locked participation, then the
+    // status check under that lock.
+    calls.selectResults = [[{ id: EVENT }], [], participation(), [{ status: "confirmed" }]];
 
-    await updateGroupMemberProfile({ ...BASE, fields: { arrivalDate: "2026-08-25" } });
+    await updateGroupMemberProfile({ ...BASE, fields: { phone: "555", arrivalDate: "2026-08-25" } });
 
-    expect(calls.updates).toEqual([{ arrivalDate: "2026-08-25" }]);
-    expect(calls.inserts).toEqual([]);
+    expect(calls.updates).toEqual([
+      { table: "profiles", values: expect.objectContaining({ phone: "555" }) },
+      { table: "event_participations", values: { arrivalDate: "2026-08-25" } },
+    ]);
+    expect(releaseSeats).toHaveBeenCalledExactlyOnceWith(tx, { orgId: ORG, eventId: EVENT, profileId: MEMBER });
+    // Profile update first, release last inside the transaction: no deferSeatRelease is needed.
+    expect(calls.order).toEqual(["update:profiles", "update:event_participations", "releaseSeats", "commit"]);
+    expect(calls.audits).toHaveLength(1);
   });
 
-  it("writes both newer dates when the leader changes the pair", async () => {
-    calls.selectResults = [preEdit(), MAIN_EVENT, participation()];
+  it("never writes the annual row for an event with no legacy-year mapping", async () => {
+    calls.selectResults = [[{ id: EVENT }], [], participation(), [{ status: "confirmed" }]];
 
-    await updateGroupMemberProfile({ ...BASE, fields: { arrivalDate: "2026-08-24", departureDate: "2026-09-03" } });
+    await updateGroupMemberProfile({ ...BASE, fields: { departureDate: "2026-09-03" } });
 
-    expect(calls.updates).toEqual([{ arrivalDate: "2026-08-24", departureDate: "2026-09-03" }]);
+    expect(calls.order).not.toContain("insert:member_camp_years");
+    expect(calls.updates.map((u) => u.table)).toEqual(["event_participations"]);
   });
 
-  it("never creates a participation when the member has none for the main event", async () => {
-    calls.selectResults = [preEdit(), MAIN_EVENT, []];
+  it("rejects a target with no participation, releases nothing and never commits", async () => {
+    // No participation row, then the target's name for the message.
+    calls.selectResults = [[{ id: EVENT }], [], [], [{ name: "Jo Camper", firstName: "Jo", lastName: "Camper" }]];
 
-    await updateGroupMemberProfile({ ...BASE, fields: { arrivalDate: "2026-08-25" } });
+    await expect(
+      updateGroupMemberProfile({ ...BASE, fields: { phone: "555", arrivalDate: "2026-08-25" } }),
+    ).rejects.toThrow("Jo Camper isn't registered for this event");
 
+    expect(releaseSeats).not.toHaveBeenCalled();
+    // The profile update ran inside the transaction, which then threw: a real one rolls it back.
+    expect(calls.order).toEqual(["update:profiles"]);
+    expect(calls.audits).toEqual([]);
+  });
+
+  it("rejects a crafted edit of a cancelled participation and never commits", async () => {
+    // The row exists, so writeParticipation writes it and releases seats; the status check then
+    // throws inside the transaction, so a real one rolls back the write and the release.
+    calls.selectResults = [
+      [{ id: EVENT }],
+      [],
+      participation(),
+      [{ status: "cancelled" }],
+      [{ name: "Jo Camper", firstName: "Jo", lastName: "Camper" }],
+    ];
+
+    await expect(updateGroupMemberProfile({ ...BASE, fields: { arrivalDate: "2026-08-25" } })).rejects.toThrow(
+      "Jo Camper isn't registered for this event",
+    );
+
+    expect(calls.order).toEqual(["update:event_participations", "releaseSeats"]);
+    expect(calls.order).not.toContain("commit");
+    expect(calls.audits).toEqual([]);
+  });
+
+  it("rejects an arrival after the stored departure before any participation write", async () => {
+    calls.selectResults = [[{ id: EVENT }], [], participation()];
+
+    await expect(updateGroupMemberProfile({ ...BASE, fields: { arrivalDate: "2026-09-05" } })).rejects.toThrow(
+      /Arrival date must be on or before departure date/,
+    );
     expect(calls.updates).toEqual([]);
-    expect(calls.inserts).toEqual([]);
-  });
-
-  it("writes nothing when the year maps to more than one main event", async () => {
-    calls.selectResults = [preEdit(), [{ eventId: "event-1" }, { eventId: "event-2" }], participation()];
-
-    await updateGroupMemberProfile({ ...BASE, fields: { arrivalDate: "2026-08-25" } });
-
-    expect(calls.updates).toEqual([]);
+    expect(releaseSeats).not.toHaveBeenCalled();
   });
 });

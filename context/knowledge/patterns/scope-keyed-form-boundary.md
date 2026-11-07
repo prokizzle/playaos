@@ -51,7 +51,7 @@ expect(keyB).not.toBe(keyA);
 - `apps/portal/src/app/admin/shelters/map/page.tsx`
 - `apps/portal/src/app/admin/headcounts/page.tsx` (`MealsSection`)
 - `apps/portal/src/app/admin/budget/page.tsx`, `apps/portal/src/app/admin/bikes/page.tsx`, `apps/portal/src/app/admin/kitchen/page.tsx`
-- `apps/portal/src/app/member/bikes/page.tsx`, `apps/portal/src/app/member/packing/page.tsx`, `apps/portal/src/app/member/meetings/page.tsx`
+- `apps/portal/src/app/member/bikes/page.tsx`, `apps/portal/src/app/member/packing/page.tsx`, `apps/portal/src/app/member/meetings/page.tsx`, `apps/portal/src/app/member/group/page.tsx`
 
 ## Related
 - [Anti-pattern: Scope-bound form survives a scope change](../anti-patterns/scope-bound-form-survives-scope-change.md)
