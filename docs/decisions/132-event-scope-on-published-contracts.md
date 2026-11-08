@@ -113,6 +113,15 @@ The portal admin tickets and vehicle-passes pages resolve the request scope, bin
 
 `GET /tickets` and `GET /vehicle-passes` are member-facing (a non-admin is pinned to their own rows), so a non-admin caller resolves scope like the embed routes (ADR-128): a draft event is 404 as if foreign, an archived event stays readable, and a 409 `EVENT_REQUIRED` lists only published candidates. `GET /tickets/admin` and the admin PUTs stay unrestricted.
 
+### Archived events are read-only on published writes (playa-0i3qp.11.2.34)
+
+An archived event can still be read on every surface. A write to it is refused.
+
+- **Wire contract.** `/api/v1` answers 403 with code `EVENT_READ_ONLY`, body `{ error, code, details?: { eventId } }`. The embed surface (`/api/embed/v1`) spells the same refusal `event_read_only`, matching its existing route-built bodies; every other code, including `EVENT_REQUIRED`, keeps its spelling there. MCP tools will use `EVENT_READ_ONLY` when they adopt the rule (a follow-up PR). The status stays 403, so a client that branches only on status keeps working; `@playaos/api-client` 0.59.0 adds `isEventReadOnlyError`, which matches both spellings. The three v1 shift refusals that answered `FORBIDDEN` for an archived event now answer `EVENT_READ_ONLY` with the same message.
+- **Where the check lives.** `resolveEventScope` still decides scope only. A write adapter passes `{ access: "write" }` to its scope helper, which applies `assertEventScopeWritable` (`@playa-os/portal-data/org/event-scope-write`): an archived event is refused with its id, an ambiguous year drops archived candidates, and when every candidate is archived the request is refused rather than answered with an empty 409. The default stays `"read"`, so existing callers are unchanged until they opt in. This is a fast-fail without a lock; a writer that must not race an archive also calls `assertEventWritable` inside its transaction, which stays authoritative. An id-keyed v1 route uses `assertRowEventWritable` (`services/api/src/lib/event-writable.ts`).
+- **Reconciliation stays writable.** Dues, embed admin dues, `manual_payment` / `refund` / `link_refund`, bookkeeping and sheets sync resolve through `resolvePaymentScope` / `resolvePaymentWriteScope`, which never apply the write rule. New charges, reminders and finance configuration are not reconciliation and check the event themselves.
+
+
 ## Rationale
 
 Counting start dates as well as the legacy mapping is what makes ambiguity detectable for new events. A regional event created after the backfill has no provenance row; with the mapping alone, its year would still resolve to the old main event and its data would be invisible to year-only clients without any signal.

@@ -35,6 +35,7 @@ describe("assertEventWritable", () => {
     expect(error).toBeInstanceOf(EventReadOnlyError);
     expect(error).toBeInstanceOf(ForbiddenError);
     expect((error as EventReadOnlyError).code).toBe("EVENT_READ_ONLY");
+    expect((error as EventReadOnlyError).extra).toEqual({ eventId: EVENT });
     expect(fake.writes()).toHaveLength(0);
   });
 

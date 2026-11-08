@@ -650,6 +650,64 @@ describe("member scoping (PLA-1195)", () => {
   });
 });
 
+describe("archived-event shift writes answer 403 EVENT_READ_ONLY (ADR-128/132)", () => {
+  const READ_ONLY = "This event is archived and its shifts are read-only";
+  const CANCEL_SIGNUP_ID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+
+  it("refuses a self-signup on an archived event with EVENT_READ_ONLY, not FORBIDDEN", async () => {
+    // Arrange
+    getProfileByIdMock.mockResolvedValue({ id: SELF_PROFILE_ID, orgId: ORG_ID });
+    signUpForShiftMock.mockResolvedValue({ ok: false, code: "event_read_only", error: READ_ONLY });
+
+    // Act
+    const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}/assign`, {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+
+    // Assert
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: READ_ONLY, code: "EVENT_READ_ONLY" });
+  });
+
+  it("refuses a cancel on an archived event with EVENT_READ_ONLY", async () => {
+    // Arrange
+    asMember();
+    vi.mocked(cancelShiftSignup).mockResolvedValueOnce({ ok: false, code: "event_read_only", error: READ_ONLY });
+
+    // Act
+    const res = await shiftsRouter.request(`/shifts/signups/${CANCEL_SIGNUP_ID}`, {
+      method: "DELETE",
+      headers: AUTH_HEADER,
+    });
+
+    // Assert
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: READ_ONLY, code: "EVENT_READ_ONLY" });
+  });
+
+  it("keeps another member's signup as FORBIDDEN", async () => {
+    // Arrange
+    asMember();
+    vi.mocked(cancelShiftSignup).mockResolvedValueOnce({
+      ok: false,
+      code: "not_your_signup",
+      error: "Not your signup",
+    });
+
+    // Act
+    const res = await shiftsRouter.request(`/shifts/signups/${CANCEL_SIGNUP_ID}`, {
+      method: "DELETE",
+      headers: AUTH_HEADER,
+    });
+
+    // Assert
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "FORBIDDEN" });
+  });
+});
+
 describe("omitted memberId on POST /shifts/:id/assign (PLA-1195)", () => {
   it("signs up the acting member when memberId is omitted", async () => {
     getProfileByIdMock.mockResolvedValue({ id: SELF_PROFILE_ID, orgId: ORG_ID });

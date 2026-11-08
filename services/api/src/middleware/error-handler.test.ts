@@ -1,8 +1,8 @@
-import { ForbiddenError as DomainForbiddenError, EventReadOnlyError } from "@playa-os/portal-infra/errors";
+import { EventReadOnlyError as DomainEventReadOnlyError, ForbiddenError } from "@playa-os/portal-infra/errors";
 import { HTTPException } from "hono/http-exception";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TooManyRequestsError, ValidationError } from "../lib/errors";
+import { EventReadOnlyError, EventRequiredError, TooManyRequestsError, ValidationError } from "../lib/errors";
 import { captureException } from "../lib/sentry";
 import { errorHandler } from "./error-handler";
 
@@ -15,12 +15,17 @@ type ErrorHandlerContext = Parameters<typeof errorHandler>[1];
 interface CreateContextOptions {
   headers?: Record<string, string>;
   variables?: Record<string, unknown>;
+  path?: string;
 }
 
-function createContext({ headers = {}, variables = {} }: CreateContextOptions = {}): ErrorHandlerContext {
+function createContext({
+  headers = {},
+  variables = {},
+  path = "/api/v1/profiles",
+}: CreateContextOptions = {}): ErrorHandlerContext {
   return {
     req: {
-      path: "/api/v1/profiles",
+      path,
       method: "POST",
       header: (name: string) => headers[name.toLowerCase()],
     },
@@ -221,20 +226,28 @@ describe("errorHandler", () => {
     expect(line.retryAfterSeconds).toBe(42);
   });
 
-  describe("archived-event refusals (playa-0i3qp.11.2.33)", () => {
-    const ctx = () =>
+  describe("archived-event writes (ADR-128/132, playa-0i3qp.11.2.33/.34)", () => {
+    const EVENT_ID = "11111111-1111-4111-8111-111111111111";
+    const ctx = (path?: string) =>
       createContext({
+        path,
         variables: {
           requestId: "req_ro",
           apiKey: { keyId: "key_x", orgId: "org_y", scopes: [], plan: "free" },
         },
       });
 
-    it("maps EventReadOnlyError to 403 FORBIDDEN with a warn line and no Sentry event", async () => {
-      const response = await errorHandler(new EventReadOnlyError(), ctx());
+    it("maps the domain EventReadOnlyError to 403 EVENT_READ_ONLY with its event id, a warn line and no Sentry", async () => {
+      // Act
+      const response = await errorHandler(new DomainEventReadOnlyError(EVENT_ID), ctx());
 
+      // Assert
       expect(response.status).toBe(403);
-      expect(await response.json()).toEqual({ error: EventReadOnlyError.MESSAGE, code: "FORBIDDEN" });
+      expect(await response.json()).toEqual({
+        error: "This event is archived and read-only",
+        code: "EVENT_READ_ONLY",
+        details: { eventId: EVENT_ID },
+      });
       expect(captureException).not.toHaveBeenCalled();
       expect(consoleWarn).toHaveBeenCalledTimes(1);
       const line = JSON.parse(String(consoleWarn.mock.calls[0]?.[0])) as Record<string, unknown>;
@@ -247,17 +260,63 @@ describe("errorHandler", () => {
       });
     });
 
-    it("matches by code when instanceof fails, as with a second copy of portal-infra", async () => {
-      const lookalike = Object.assign(new Error(EventReadOnlyError.MESSAGE), { code: "EVENT_READ_ONLY" });
+    it("omits details when the domain error has no event id", async () => {
+      const response = await errorHandler(new DomainEventReadOnlyError(), ctx());
 
+      expect(await response.json()).toEqual({ error: "This event is archived and read-only", code: "EVENT_READ_ONLY" });
+    });
+
+    it("matches by code when instanceof fails, as with a second copy of portal-infra", async () => {
+      // Arrange
+      const lookalike = Object.assign(new Error(EventReadOnlyError.MESSAGE), {
+        code: "EVENT_READ_ONLY",
+        extra: { eventId: EVENT_ID },
+      });
+
+      // Act
       const response = await errorHandler(lookalike, ctx());
 
+      // Assert
       expect(response.status).toBe(403);
+      expect(await response.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: EVENT_ID } });
       expect(captureException).not.toHaveBeenCalled();
     });
 
+    it("logs a route-thrown API EventReadOnlyError once and keeps its message", async () => {
+      const response = await errorHandler(
+        new EventReadOnlyError("This event is archived and its shifts are read-only"),
+        ctx(),
+      );
+
+      expect(await response.json()).toEqual({
+        error: "This event is archived and its shifts are read-only",
+        code: "EVENT_READ_ONLY",
+      });
+      expect(consoleWarn).toHaveBeenCalledTimes(1);
+      expect(captureException).not.toHaveBeenCalled();
+    });
+
+    it("spells the code event_read_only on the embed surface", async () => {
+      const response = await errorHandler(
+        new EventReadOnlyError("This event is archived and its shifts are read-only"),
+        ctx("/api/embed/v1/shifts/signup"),
+      );
+
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({
+        error: "This event is archived and its shifts are read-only",
+        code: "event_read_only",
+      });
+    });
+
+    it("leaves every other embed code as sent", async () => {
+      const response = await errorHandler(new EventRequiredError(2027, []), ctx("/api/embed/v1/dues"));
+
+      expect(await response.json()).toMatchObject({ code: "EVENT_REQUIRED" });
+    });
+
     it("leaves every other domain ForbiddenError unmapped", async () => {
-      const response = await errorHandler(new DomainForbiddenError("nope"), ctx());
+      const response = await errorHandler(new ForbiddenError("nope"), ctx());
 
       expect(response.status).toBe(500);
       expect(captureException).toHaveBeenCalledTimes(1);

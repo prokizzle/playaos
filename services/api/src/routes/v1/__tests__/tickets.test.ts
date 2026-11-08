@@ -459,12 +459,12 @@ describe("event scope (ADR-132)", () => {
     expect(await res.json()).toMatchObject({ code: "PARTICIPATION_NOT_FOUND" });
   });
 
-  it("returns 403, not a 500, when the event is archived (playa-0i3qp.11.2.33)", async () => {
+  it("returns 403 EVENT_READ_ONLY, not a 500, when the event is archived (playa-0i3qp.11.2.33)", async () => {
     resolveEventScopeMock.mockResolvedValue({ status: "event", event: eventA });
     writeParticipationMock.mockRejectedValue(new EventReadOnlyError());
     const res = await put(`/members/${SELF_PROFILE_ID}/events/${EVENT_A}/tickets`);
     expect(res.status).toBe(403);
-    expect(await res.json()).toEqual({ error: EventReadOnlyError.MESSAGE, code: "FORBIDDEN" });
+    expect(await res.json()).toEqual({ error: EventReadOnlyError.MESSAGE, code: "EVENT_READ_ONLY" });
   });
 
   it("routes a legacy year PUT to the year's single event, and 409s an ambiguous one", async () => {

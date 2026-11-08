@@ -4,7 +4,7 @@
 // @playaos/sdk, whose only dependency is this package. The schemas live behind the
 // dedicated "@playaos/api-client/schemas" entrypoint; import them from there.
 export { createClient, PlayaOSClient } from "./client.js";
-export { ApiClientError } from "./error.js";
+export { ApiClientError, ApiErrorCode, type EventReadOnlyApiError, isEventReadOnlyError } from "./error.js";
 export type { ExchangeParams, ExchangeResult } from "./exchange.js";
 export { exchangeCode } from "./exchange.js";
 export {
