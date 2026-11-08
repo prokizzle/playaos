@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   share: vi.fn(),
   log: vi.fn(),
   eligibleIds: vi.fn(),
+  event: vi.fn(),
 }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: { transaction: mocks.transaction } }));
 vi.mock("../notifications/logistics", () => ({ notifyAdminsOfMemberChange: mocks.notify }));
@@ -26,7 +27,11 @@ const tx = {
   insert: mocks.insert,
   update: mocks.update,
   delete: mocks.remove,
-  query: { shelters: { findFirst: mocks.existing }, feeTiers: { findFirst: mocks.tier } },
+  query: {
+    shelters: { findFirst: mocks.existing },
+    feeTiers: { findFirst: mocks.tier },
+    events: { findFirst: mocks.event },
+  },
 };
 function query(rows: unknown[]) {
   const chain = {
@@ -49,6 +54,7 @@ beforeEach(() => {
   mocks.transaction.mockImplementation((callback) => callback(tx));
   mocks.existing.mockResolvedValue(undefined);
   mocks.tier.mockResolvedValue({ id: "tier" });
+  mocks.event.mockReset().mockResolvedValue({ name: "Burn 2026" });
   values = vi.fn().mockReturnValue({
     returning: vi.fn().mockResolvedValue([{ id: "shelter" }]),
     onConflictDoUpdate: vi.fn().mockResolvedValue(undefined),
@@ -217,4 +223,63 @@ it("recalculates the explicit payer's addon when amperage changes", async () => 
   expect(values).toHaveBeenCalledWith(
     expect.objectContaining({ orgId: "org-a", userId: "payer", year: 2024, feeType: "addon" }),
   );
+});
+function rvShelter(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "shelter",
+    ownerUserId: "self",
+    rvDuesPayerUserId: null,
+    shelterType: "rv",
+    rvAmperage: 30,
+    year: 2024,
+    eventId: null,
+    ...overrides,
+  };
+}
+it("looks up the annual RV tier with event_id IS NULL, so an event tier carrying the year never matches", async () => {
+  // Arrange
+  mocks.select.mockReturnValueOnce(query([{ id: "self" }])).mockReturnValueOnce(query([rvShelter()]));
+
+  // Act
+  await updateOwnedShelter(actor, "shelter", { rvAmperage: 50 });
+
+  // Assert
+  const where = new PgDialect().sqlToQuery(mocks.tier.mock.calls[0][0].where);
+  expect(where.sql).toContain('"fee_tiers"."event_id" is null');
+  expect(where.params).toEqual(expect.arrayContaining(["org-a", 2024, "rv_50amp"]));
+});
+it("aborts an annual amperage change when the year has no RV tier, naming the tier and year", async () => {
+  // Arrange
+  mocks.tier.mockResolvedValue(undefined);
+  mocks.select.mockReturnValueOnce(query([{ id: "self" }])).mockReturnValueOnce(query([rvShelter()]));
+
+  // Act
+  const result = updateOwnedShelter(actor, "shelter", { rvAmperage: 50 });
+
+  // Assert
+  await expect(result).rejects.toMatchObject({
+    code: "validation",
+    message: expect.stringMatching(/"rv_50amp".*RV 50 amp add-on.*the 2024 camp year/),
+  });
+  expect(mocks.insert).not.toHaveBeenCalled();
+  expect(mocks.event).not.toHaveBeenCalled();
+});
+it("aborts an event amperage change when the event has no RV tier, naming the tier and event", async () => {
+  // Arrange
+  mocks.tier.mockResolvedValue(undefined);
+  mocks.select
+    .mockReturnValueOnce(query([{ id: "self" }]))
+    .mockReturnValueOnce(query([rvShelter({ year: null, eventId: "event-a" })]));
+
+  // Act
+  const result = updateOwnedShelter(actor, "shelter", { rvAmperage: 50 }, "event-a");
+
+  // Assert
+  await expect(result).rejects.toMatchObject({
+    code: "validation",
+    message: expect.stringMatching(/"rv_50amp".*Burn 2026/),
+  });
+  const eventWhere = new PgDialect().sqlToQuery(mocks.event.mock.calls[0][0].where);
+  expect(eventWhere.params).toEqual(expect.arrayContaining(["event-a", "org-a"]));
+  expect(mocks.insert).not.toHaveBeenCalled();
 });

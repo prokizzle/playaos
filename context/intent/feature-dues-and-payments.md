@@ -198,6 +198,23 @@ The finance writes resolve scope the same way (playa-0i3qp.11.3.4, ADR-132):
   belong to the rendered scope, because deleting the shared row cascades into
   every event.
 
+Fee writes and tier lookups name their scope (playa-0i3qp.11.3.17, ADR-132):
+
+- `applyUserFeeAssignment`, `updateUserFees`/`updateMemberFees` and
+  `calculateMemberFees` take a `FeeScope { year; eventId? }` and require
+  `orgId`; there is no default-org fallback and no server-clock year. An event
+  scope matches the tier by `event_id`, writes the row with `event_id` set and
+  `year` NULL, and refuses a discount code (event discounts are applied
+  separately). An annual scope matches a tier with `event_id IS NULL` for the
+  scope year and writes that year.
+- A missing tier is an error (`FeeTierNotFoundError`, checked with
+  `isFeeTierNotFoundError`), and the message names the tier and the event or
+  year to add it to.
+- The only unscoped caller is `api/member/shelter`, through
+  `legacyUnscopedClockYearScope`, until playa-0i3qp.11.2.33 / .11.34.
+  `src/__tests__/legacy-fee-scope-callers.test.ts` fails when any other file
+  calls a fee function without a scope.
+
 Event dues selection belongs to the `(org, event, profile)` participation, not
 the organization-wide `profiles.selected_dues_tier` field. Event checkout,
 widgets, payment lines, and status use the explicitly authorized event. A
@@ -220,6 +237,7 @@ Application, payment configuration, webhook and database failures remain visible
 - **Updated**: 2026-09-28 (dues attribution protected by RESTRICT FK; merge reassigns it — PLA-1153)
 - **Updated**: 2026-10-07 (Waffles cutover: base_dues naming, scholarship code links, refund import, Givebutter catalog/drift jobs)
 - **Updated**: 2026-11-04 (event-scoped dues and payment reads: GET /dues, payments summary/export/page, member overview — playa-0i3qp.11.3.15)
+- **Updated**: 2026-11-07 (fee writer and calculator take an explicit event or annual scope; missing tier is an error — playa-0i3qp.11.3.17)
 - **Updated**: 2026-11-05 (scholarship stats, page, list and create resolve event scope through ADR-132 — playa-0i3qp.11.4.11)
 - **Updated**: 2026-11-06 (admin budget and vendors follow the rendered event scope; scoped vendor delete — playa-0i3qp.11.2.14)
 - **Updated**: 2026-11-06 (admin payments page and its actions follow the rendered event scope; reconciliation stays open on archived events — playa-0i3qp.11.3.16)

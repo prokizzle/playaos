@@ -1,10 +1,21 @@
 import type { Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { discountsApplied, feeAssignments } from "@playa-os/db/schema";
-import { getDefaultOrgId } from "@playa-os/portal-auth/context";
-import { isNull, sql } from "drizzle-orm";
+import { ValidationError } from "@playa-os/portal-infra/errors/errors";
+import { eq, isNotNull, isNull, sql } from "drizzle-orm";
 
-/** Tx-scoped fee assignment write — for callers that need it atomic with other writes in their own transaction. */
+import { type FeeScope, legacyUnscopedClockYearScope } from "./fee-scope";
+
+/** Event discounts live in `discount_code_events` and are applied by the payments admin flow. */
+export const EVENT_DISCOUNT_REFUSED = "Event discounts are applied separately";
+
+/**
+ * Tx-scoped fee assignment write — for callers that need it atomic with other writes in their own
+ * transaction. An event scope writes the event row (`year` NULL) on the event conflict target; an
+ * annual scope writes the scope year's row (ADR-132). Pass `scope`: a call without it takes the
+ * legacy clock-year path (`legacyUnscopedClockYearScope`), kept only for api/member/shelter and
+ * enforced by `legacy-fee-scope-callers.test.ts`.
+ */
 export async function applyUserFeeAssignment(
   tx: Tx,
   userId: string,
@@ -12,8 +23,16 @@ export async function applyUserFeeAssignment(
   discountCodeId: string | null,
   feeType: "base" | "addon",
   orgId: string,
+  requestedScope?: FeeScope,
 ) {
-  const year = new Date().getFullYear();
+  const scope = requestedScope ?? legacyUnscopedClockYearScope();
+  if (scope.eventId) {
+    if (discountCodeId) throw new ValidationError(EVENT_DISCOUNT_REFUSED);
+    await applyEventFeeAssignment(tx, { userId, feeTierId, feeType, orgId, eventId: scope.eventId });
+    return;
+  }
+  if (scope.year === null) throw new ValidationError("Annual fee scope requires a year");
+  const year = scope.year;
 
   await tx
     .insert(feeAssignments)
@@ -32,6 +51,7 @@ export async function applyUserFeeAssignment(
         feeTierId,
         assignedAt: new Date().toISOString(),
       },
+      setWhere: eq(feeAssignments.orgId, orgId),
     });
 
   if (!discountCodeId) {
@@ -54,18 +74,50 @@ export async function applyUserFeeAssignment(
     .returning({ id: discountsApplied.id });
 
   if (inserted.length > 0) {
-    await tx.execute(sql`UPDATE discount_codes SET current_uses = current_uses + 1 WHERE id = ${discountCodeId}`);
+    await tx.execute(
+      sql`UPDATE discount_codes SET current_uses = current_uses + 1 WHERE id = ${discountCodeId} AND org_id = ${orgId}`,
+    );
   }
 }
 
+/** The event row: `event_id` set, `year` NULL, on `(org_id, event_id, user_id, fee_type) WHERE event_id IS NOT NULL`. */
+async function applyEventFeeAssignment(
+  tx: Tx,
+  input: { userId: string; feeTierId: string; feeType: "base" | "addon"; orgId: string; eventId: string },
+) {
+  await tx
+    .insert(feeAssignments)
+    .values({
+      orgId: input.orgId,
+      userId: input.userId,
+      eventId: input.eventId,
+      year: null,
+      feeTierId: input.feeTierId,
+      feeType: input.feeType,
+      assignedAt: new Date().toISOString(),
+    })
+    .onConflictDoUpdate({
+      target: [feeAssignments.orgId, feeAssignments.eventId, feeAssignments.userId, feeAssignments.feeType],
+      targetWhere: isNotNull(feeAssignments.eventId),
+      set: { feeTierId: input.feeTierId, assignedAt: new Date().toISOString() },
+      setWhere: eq(feeAssignments.orgId, input.orgId),
+    });
+}
+
+/**
+ * `applyUserFeeAssignment` in its own transaction. Pass `options.scope`; a call without it takes the
+ * legacy clock-year path (`legacyUnscopedClockYearScope`), kept only for api/member/shelter.
+ */
 export async function updateUserFees(
   userId: string,
   feeTierId: string,
   discountCodeId: string | null,
-  feeType: "base" | "addon" = "base",
-  options?: { orgId?: string },
+  feeType: "base" | "addon",
+  options: { orgId: string; scope?: FeeScope },
 ) {
-  const orgId = options?.orgId ?? (await getDefaultOrgId());
+  const scope = options.scope ?? legacyUnscopedClockYearScope();
 
-  await dbAdmin.transaction((tx) => applyUserFeeAssignment(tx, userId, feeTierId, discountCodeId, feeType, orgId));
+  await dbAdmin.transaction((tx) =>
+    applyUserFeeAssignment(tx, userId, feeTierId, discountCodeId, feeType, options.orgId, scope),
+  );
 }

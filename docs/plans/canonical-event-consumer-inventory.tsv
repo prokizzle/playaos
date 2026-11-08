@@ -2269,7 +2269,9 @@ packages/portal-data/src/services/eligibility.ts	packages/portal-data	source-can
 packages/portal-data/src/services/fee-assignment-updater.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/services/fee-assignment-updater.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/services/fee-calculator-utils.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/services/fee-calculator.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/services/fee-calculator.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/services/fee-scope.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/services/scholarship-sync.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/services/scholarship-sync.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/settings/admin.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
@@ -2664,6 +2666,7 @@ services/api/src/routes/v1/vendors.ts	services/api	source-candidate	migrated	-	u
 src/__tests__/event-scope-delegated-actor.test.ts	src	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 src/__tests__/generated-developer-docs.test.ts	src	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	root marketing/public site; operational assumptions reviewed at inventory close
 src/__tests__/legacy-camp-year-authority.test.ts	src	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	root marketing/public site; operational assumptions reviewed at inventory close
+src/__tests__/legacy-fee-scope-callers.test.ts	src	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	root marketing/public site; operational assumptions reviewed at inventory close
 src/app/(app)/(public)/legal-pages.test.tsx	src	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	root marketing/public site; operational assumptions reviewed at inventory close
 src/app/(app)/(public)/privacy/page.tsx	src	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	root marketing/public site; operational assumptions reviewed at inventory close
 src/app/(marketing)/about/page.tsx	src	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	root marketing/public site; operational assumptions reviewed at inventory close

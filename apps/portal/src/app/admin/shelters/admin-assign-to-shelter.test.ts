@@ -76,8 +76,10 @@ vi.mock("@playa-os/portal-data/contracts/shelters", () => ({
 vi.mock("@playa-os/portal-data/services/fee-calculator", () => ({
   applyUserFeeAssignment: vi.fn(),
   calculateMemberFees: vi.fn(),
-  updateMemberFees: vi.fn(),
 }));
+
+vi.mock("@playa-os/portal-data/shelters/admin-operations", () => ({ applyAdminShelterOperation: vi.fn() }));
+vi.mock("@playa-os/portal-data/shelters/owner", () => ({ OwnerShelterError: class extends Error {} }));
 vi.mock("@playa-os/portal-infra/cache", () => ({ invalidate: mockInvalidate }));
 
 vi.mock("@playa-os/portal-infra/errors/errors", () => ({
