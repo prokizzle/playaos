@@ -1,7 +1,7 @@
 import type { ErrorHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 
-import { ApiError, ForbiddenError, TooManyRequestsError, ValidationError } from "../lib/errors";
+import { ApiError, EventReadOnlyError, TooManyRequestsError, ValidationError } from "../lib/errors";
 import { logger } from "../lib/logger";
 import { captureException } from "../lib/sentry";
 import { getRequestId, readApiKeyContext } from "./error-handler-context";
@@ -36,10 +36,20 @@ function normalizeError(err: Error): Error {
   if (err instanceof HTTPException && REQUEST_BODY_REJECTIONS.has(err.status)) {
     return new ValidationError(err.message || "Invalid request body");
   }
-  // A domain write refused on an archived event (ADR-132) is the client's 403, not a 500 sent to
-  // Sentry. Its own EVENT_READ_ONLY wire code is deferred to playa-0i3qp.11.2.34.
-  if (isEventReadOnlyError(err)) return new ForbiddenError(err.message);
+  // A domain write refused for an archived event (ADR-128/132) is the API's 403 EVENT_READ_ONLY with
+  // the domain message and event id, not a 500 sent to Sentry. A route-thrown API error passes as is.
+  if (!(err instanceof ApiError) && isEventReadOnlyError(err)) {
+    const eventId = (err as { extra?: { eventId?: unknown } }).extra?.eventId;
+    return new EventReadOnlyError(err.message, typeof eventId === "string" ? eventId : undefined);
+  }
   return err;
+}
+
+/** Embed bodies spell this code in lower_snake (`event_read_only`); every other code is unchanged. */
+const EMBED_PATH_PREFIX = "/api/embed/";
+
+function wireCode(err: ApiError, path: string): string {
+  return err.code === "EVENT_READ_ONLY" && path.startsWith(EMBED_PATH_PREFIX) ? "event_read_only" : err.code;
 }
 
 export const errorHandler: ErrorHandler = (thrown, c) => {
@@ -110,7 +120,7 @@ export const errorHandler: ErrorHandler = (thrown, c) => {
     return c.json(
       {
         error: err.message,
-        code: err.code,
+        code: wireCode(err, c.req.path),
         ...(err.extra ? { details: err.extra } : {}),
       },
       err.statusCode as 400 | 401 | 403 | 404 | 409 | 429 | 500,

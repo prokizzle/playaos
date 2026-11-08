@@ -9,15 +9,22 @@ vi.mock("@playa-os/portal-data/org/event-scope", () => portalData);
 const activeYear = vi.hoisted(() => ({ getActiveYear: vi.fn() }));
 vi.mock("@playa-os/portal-data/queries/active-year", () => activeYear);
 
+import { EventReadOnlyError as DomainEventReadOnlyError } from "@playa-os/portal-infra/errors/errors";
+
 import { EventRequiredError, NotFoundError, ValidationError } from "./errors";
 import {
+  EventReadOnlyErrorSchema,
   EventRequiredErrorSchema,
   eventScopeBody,
   eventScopeQuery,
   resolveEmbedYearedEventScope,
+  resolveOptionalEventIdentity,
+  resolveOptionalEventScope,
+  resolvePaymentScope,
   resolvePaymentWriteScope,
   resolveRequestEventScope,
   resolveRequiredYearedEventScope,
+  resolveYearedEventScope,
 } from "./event-scope";
 
 const EVENT_ID = "11111111-1111-4111-8111-111111111111";
@@ -256,5 +263,117 @@ describe("resolveEmbedYearedEventScope", () => {
     await expect(resolveEmbedYearedEventScope("org-1", {})).resolves.toEqual({ kind: "annual", year: 2027 });
     activeYear.getActiveYear.mockResolvedValue(null);
     await expect(resolveEmbedYearedEventScope("org-1", {})).rejects.toBeInstanceOf(ValidationError);
+  });
+});
+
+describe("write access (ADR-128/132: archived events are read-only)", () => {
+  const archived = { ...main, status: "archived" };
+  const other = { ...main, id: "33333333-3333-4333-8333-333333333333", status: "published" };
+
+  beforeEach(() => {
+    portalData.resolveEventScope.mockReset().mockResolvedValue({ status: "event", event: archived });
+    activeYear.getActiveYear.mockReset().mockResolvedValue({ year: 2027 });
+  });
+
+  it.each([
+    ["resolveRequestEventScope", () => resolveRequestEventScope("org-1", { eventId: EVENT_ID }, { access: "write" })],
+    ["resolveYearedEventScope", () => resolveYearedEventScope("org-1", { eventId: EVENT_ID }, { access: "write" })],
+    ["resolveOptionalEventScope", () => resolveOptionalEventScope("org-1", { eventId: EVENT_ID }, { access: "write" })],
+    [
+      "resolveOptionalEventIdentity",
+      () => resolveOptionalEventIdentity("org-1", { eventId: EVENT_ID }, { access: "write" }),
+    ],
+    [
+      "resolveRequiredYearedEventScope",
+      () => resolveRequiredYearedEventScope("org-1", { eventId: EVENT_ID }, { access: "write" }),
+    ],
+    [
+      "resolveEmbedYearedEventScope",
+      () => resolveEmbedYearedEventScope("org-1", { eventId: EVENT_ID }, { access: "write" }),
+    ],
+  ])("%s refuses an archived event as EVENT_READ_ONLY with its id", async (_name, call) => {
+    // Act
+    const error = await call().catch((err: unknown) => err);
+
+    // Assert
+    expect(error).toBeInstanceOf(DomainEventReadOnlyError);
+    expect(error).toMatchObject({ code: "EVENT_READ_ONLY", extra: { eventId: EVENT_ID } });
+  });
+
+  it("reads an archived event by default", async () => {
+    await expect(resolveRequestEventScope("org-1", { eventId: EVENT_ID })).resolves.toMatchObject({ kind: "event" });
+    await expect(resolveEmbedYearedEventScope("org-1", { eventId: EVENT_ID })).resolves.toMatchObject({
+      kind: "event",
+    });
+  });
+
+  it("keeps reconciliation scopes readable for an archived event", async () => {
+    await expect(resolvePaymentScope("org-1", { eventId: EVENT_ID })).resolves.toEqual({
+      year: 2027,
+      eventId: EVENT_ID,
+    });
+    await expect(resolvePaymentWriteScope("org-1", { eventId: EVENT_ID })).resolves.toEqual({
+      year: 2027,
+      eventId: EVENT_ID,
+    });
+  });
+
+  it("lists only writable candidates in the 409", async () => {
+    // Arrange
+    portalData.resolveEventScope.mockResolvedValue({
+      status: "event_required",
+      year: 2027,
+      candidates: [archived, other],
+    });
+
+    // Act
+    const error = await resolveRequestEventScope("org-1", { year: 2027 }, { access: "write" }).catch(
+      (err: unknown) => err,
+    );
+
+    // Assert
+    expect(error).toBeInstanceOf(EventRequiredError);
+    const { candidates } = (error as EventRequiredError).extra as { candidates: { id: string }[] };
+    expect(candidates.map((c) => c.id)).toEqual([other.id]);
+    expect((error as EventRequiredError).message).toBe("Year 2027 needs an eventId; specify one of the listed events");
+  });
+
+  it("is EVENT_READ_ONLY when every candidate is archived", async () => {
+    // Arrange
+    portalData.resolveEventScope.mockResolvedValue({
+      status: "event_required",
+      year: 2027,
+      candidates: [archived, { ...other, status: "archived" }],
+    });
+
+    // Act + Assert
+    await expect(resolveRequestEventScope("org-1", { year: 2027 }, { access: "write" })).rejects.toBeInstanceOf(
+      DomainEventReadOnlyError,
+    );
+  });
+
+  it("keeps a hidden draft 404 on embed writes, never read-only", async () => {
+    portalData.resolveEventScope.mockResolvedValue({ status: "event", event: { ...main, status: "draft" } });
+
+    await expect(
+      resolveEmbedYearedEventScope("org-1", { eventId: EVENT_ID }, { access: "write" }),
+    ).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it("writes a published event", async () => {
+    portalData.resolveEventScope.mockResolvedValue({ status: "event", event: main });
+
+    await expect(resolveRequestEventScope("org-1", { eventId: EVENT_ID }, { access: "write" })).resolves.toMatchObject({
+      kind: "event",
+    });
+  });
+
+  it("documents the 403 body with an optional event id", () => {
+    expect(EventReadOnlyErrorSchema.safeParse({ error: "x", code: "EVENT_READ_ONLY" }).success).toBe(true);
+    expect(
+      EventReadOnlyErrorSchema.safeParse({ error: "x", code: "EVENT_READ_ONLY", details: { eventId: EVENT_ID } })
+        .success,
+    ).toBe(true);
+    expect(EventReadOnlyErrorSchema.safeParse({ error: "x", code: "FORBIDDEN" }).success).toBe(false);
   });
 });

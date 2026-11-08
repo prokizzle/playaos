@@ -12,6 +12,7 @@
 
 import { z } from "@hono/zod-openapi";
 import { MAX_EVENT_SCOPE_YEAR, MIN_EVENT_SCOPE_YEAR, resolveEventScope } from "@playa-os/portal-data/org/event-scope";
+import { assertEventScopeWritable, type EventScopeAccess } from "@playa-os/portal-data/org/event-scope-write";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 
 import { EventRequiredError, NotFoundError, ValidationError } from "./errors";
@@ -70,6 +71,26 @@ export const EventRequiredErrorSchema = z
   })
   .openapi("EventRequiredError");
 
+/** 403 body when a write targets an archived event (ADR-128/132). */
+export const EventReadOnlyErrorSchema = z
+  .object({
+    error: z.string(),
+    code: z.literal("EVENT_READ_ONLY"),
+    details: z.object({ eventId: z.string().uuid() }).optional(),
+  })
+  .openapi("EventReadOnlyError");
+
+/**
+ * 403 entry for an event-scoped write that already answers 403 for its own refusals: the body is
+ * either that route's error or EVENT_READ_ONLY.
+ */
+export function eventReadOnlyOrForbidden403<T extends z.ZodTypeAny>(forbiddenSchema: T, forbiddenDescription: string) {
+  return {
+    content: { "application/json": { schema: z.union([EventReadOnlyErrorSchema, forbiddenSchema]) } },
+    description: `${forbiddenDescription}; or the event is archived and read-only (EVENT_READ_ONLY)`,
+  };
+}
+
 /** Response entry for routes that accept an event scope. */
 export const eventRequired409 = {
   content: { "application/json": { schema: EventRequiredErrorSchema } },
@@ -92,6 +113,19 @@ export type RequestEventScope =
   | { kind: "annual"; year: number };
 
 /**
+ * How a resolved scope will be used. `access: "write"` refuses an archived event with 403
+ * EVENT_READ_ONLY and drops archived candidates from an EVENT_REQUIRED list (all archived is
+ * EVENT_READ_ONLY). The default is `"read"`, so an existing caller keeps its behavior. The check is
+ * a fast-fail; a write that must not race an archive also asserts inside its transaction.
+ */
+/** The 409 message once archived candidates were dropped: the year may no longer match "more than one". */
+const FILTERED_EVENT_REQUIRED = (year: number) => `Year ${year} needs an eventId; specify one of the listed events`;
+
+export interface EventScopeOptions {
+  access?: EventScopeAccess;
+}
+
+/**
  * Resolve a request's event scope or throw: unknown or foreign event -> 404, year that disagrees
  * with eventId -> 400, neither sent -> 400, ambiguous year -> 409 EVENT_REQUIRED. A year with no
  * event resolves to the annual path, which is today's behavior for that year.
@@ -99,12 +133,24 @@ export type RequestEventScope =
 export async function resolveRequestEventScope(
   orgId: string,
   params: { year?: number; eventId?: string },
+  options: EventScopeOptions = {},
 ): Promise<RequestEventScope> {
-  return scopeFromResolution(await resolveEventScope({ orgId, year: params.year, eventId: params.eventId }));
+  const resolution = await resolveEventScope({ orgId, year: params.year, eventId: params.eventId });
+  if (options.access !== "write") return scopeFromResolution(resolution);
+  const writable = assertEventScopeWritable(resolution);
+  // When archived candidates were dropped, "matches more than one event" may no longer be true.
+  const message =
+    writable !== resolution && writable.status === "event_required"
+      ? FILTERED_EVENT_REQUIRED(writable.year)
+      : undefined;
+  return scopeFromResolution(writable, message);
 }
 
 /** Map one `resolveEventScope` outcome to a request scope, or throw its API error. */
-function scopeFromResolution(resolution: Awaited<ReturnType<typeof resolveEventScope>>): RequestEventScope {
+function scopeFromResolution(
+  resolution: Awaited<ReturnType<typeof resolveEventScope>>,
+  eventRequiredMessage?: string,
+): RequestEventScope {
   switch (resolution.status) {
     case "event": {
       const { id, name, slug, startDate } = resolution.event;
@@ -128,6 +174,7 @@ function scopeFromResolution(resolution: Awaited<ReturnType<typeof resolveEventS
       throw new EventRequiredError(
         resolution.year,
         resolution.candidates.map(({ id, name, slug, startDate, endDate }) => ({ id, name, slug, startDate, endDate })),
+        eventRequiredMessage,
       );
     default: {
       const unexpected: never = resolution;
@@ -176,9 +223,10 @@ export type YearedEventScope =
 export async function resolveYearedEventScope(
   orgId: string,
   params: { year?: number; eventId?: string },
+  options: EventScopeOptions = {},
 ): Promise<YearedEventScope> {
   const year = params.year ?? (params.eventId ? undefined : await requireConfiguredCampYear(orgId));
-  return withScopeYear(await resolveRequestEventScope(orgId, { year, eventId: params.eventId }), year);
+  return withScopeYear(await resolveRequestEventScope(orgId, { year, eventId: params.eventId }, options), year);
 }
 
 /** Label a resolved scope with its year: the requested one, else the event's start year (400 when undated). */
@@ -205,11 +253,13 @@ const EMBED_READABLE_EVENT_STATUSES: ReadonlySet<string> = new Set(["published",
  * year that disagrees with `eventId` is also 404, since a 400 would confirm a hidden event.
  *
  * One lookup: the visibility check and the returned scope or error come from the same resolution,
- * so an event created or unpublished concurrently cannot slip past the filter.
+ * so an event created or unpublished concurrently cannot slip past the filter. With
+ * `access: "write"` an archived event is 403, reported on embed as `event_read_only`.
  */
 export async function resolveEmbedYearedEventScope(
   orgId: string,
   params: { year?: number; eventId?: string },
+  options: EventScopeOptions = {},
 ): Promise<YearedEventScope> {
   const year = params.year ?? (params.eventId ? undefined : await requireConfiguredCampYear(orgId));
   const resolution = await resolveEventScope({ orgId, year, eventId: params.eventId });
@@ -220,16 +270,19 @@ export async function resolveEmbedYearedEventScope(
     const published = resolution.candidates.filter((candidate) => candidate.status === "published");
     if (published.length === 0) throw notFound();
     const message =
-      published.length === resolution.candidates.length
-        ? undefined
-        : `Year ${resolution.year} needs an eventId; specify one of the listed events`;
+      published.length === resolution.candidates.length ? undefined : FILTERED_EVENT_REQUIRED(resolution.year);
     throw new EventRequiredError(
       resolution.year,
       published.map(({ id, name, slug, startDate, endDate }) => ({ id, name, slug, startDate, endDate })),
       message,
     );
   }
-  return withScopeYear(scopeFromResolution(resolution), year);
+  // Visibility first: a hidden draft stays 404 and is never reported as read-only. Candidates above
+  // are published only, so write access changes only an archived event match.
+  return withScopeYear(
+    scopeFromResolution(options.access === "write" ? assertEventScopeWritable(resolution) : resolution),
+    year,
+  );
 }
 
 /**
@@ -240,9 +293,10 @@ export async function resolveEmbedYearedEventScope(
 export async function resolveOptionalEventScope(
   orgId: string,
   params: { year?: number; eventId?: string },
+  options: EventScopeOptions = {},
 ): Promise<{ eventId?: string; year?: number }> {
   if (params.year === undefined && !params.eventId) return {};
-  const scope = await resolveYearedEventScope(orgId, params);
+  const scope = await resolveYearedEventScope(orgId, params, options);
   return scope.kind === "event" ? { eventId: scope.event.id, year: scope.year } : { year: scope.year };
 }
 
@@ -254,9 +308,10 @@ export async function resolveOptionalEventScope(
 export async function resolveOptionalEventIdentity(
   orgId: string,
   params: { year?: number; eventId?: string },
+  options: EventScopeOptions = {},
 ): Promise<{ eventId?: string; year?: number }> {
   if (params.year === undefined && !params.eventId) return {};
-  const scope = await resolveRequestEventScope(orgId, params);
+  const scope = await resolveRequestEventScope(orgId, params, options);
   return scope.kind === "event" ? { eventId: scope.event.id } : { year: scope.year };
 }
 
@@ -267,9 +322,10 @@ export async function resolveOptionalEventIdentity(
 export async function resolveRequiredYearedEventScope(
   orgId: string,
   params: { year?: number; eventId?: string },
+  options: EventScopeOptions = {},
 ): Promise<YearedEventScope> {
   if (params.year === undefined && params.eventId === undefined) throw scopeRequiredError();
-  return resolveYearedEventScope(orgId, params);
+  return resolveYearedEventScope(orgId, params, options);
 }
 
 /**
@@ -309,6 +365,10 @@ export async function resolveOptionalListScope(
 /**
  * `resolveYearedEventScope` as the `{ year, eventId? }` finance scope `@playa-os/portal-data` takes.
  * Call it after authorization, so an unauthorized caller learns nothing about events.
+ *
+ * Always read access, also behind `resolvePaymentWriteScope`: dues and payment reconciliation stays
+ * allowed on an archived event. A finance write that is not reconciliation (a new charge, a reminder,
+ * a config change) checks the event itself.
  */
 export async function resolvePaymentScope(
   orgId: string,

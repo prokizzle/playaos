@@ -2048,6 +2048,29 @@
           }
         }
       },
+      "EventReadOnlyError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "enum": ["EVENT_READ_ONLY"]
+          },
+          "details": {
+            "type": "object",
+            "properties": {
+              "eventId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": ["eventId"]
+          }
+        },
+        "required": ["error", "code"]
+      },
       "AssignShift": {
         "type": "object",
         "properties": {
@@ -18051,11 +18074,18 @@
             }
           },
           "403": {
-            "description": "Insufficient scope, or NOT_PARTICIPANT: the shift belongs to an event the member does not participate in",
+            "description": "Insufficient scope, or NOT_PARTICIPANT: the shift belongs to an event the member does not participate in; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ShiftError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ShiftError"
+                    }
+                  ]
                 }
               }
             }
@@ -18244,11 +18274,18 @@
             }
           },
           "403": {
-            "description": "Insufficient scope",
+            "description": "Insufficient scope, or the signup is not the member's; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ShiftError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ShiftError"
+                    }
+                  ]
                 }
               }
             }
@@ -48382,20 +48419,27 @@
             }
           },
           "403": {
-            "description": "Request rejected",
+            "description": "Request rejected; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }
@@ -48559,20 +48603,27 @@
             }
           },
           "403": {
-            "description": "Request rejected",
+            "description": "Request rejected; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }

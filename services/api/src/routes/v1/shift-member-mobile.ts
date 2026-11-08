@@ -8,8 +8,15 @@ import {
 } from "@playa-os/portal-data/shifts/member-mobile";
 import type { ShiftScope } from "@playa-os/portal-data/shifts/scope";
 
-import { ConflictError, ForbiddenError, NotFoundError, NotParticipantError, ValidationError } from "../../lib/errors";
 import {
+  ConflictError,
+  EventReadOnlyError,
+  NotFoundError,
+  NotParticipantError,
+  ValidationError,
+} from "../../lib/errors";
+import {
+  eventReadOnlyOrForbidden403,
   eventRequired409,
   eventScopeQuery,
   rejectInvalidScopeParams,
@@ -22,7 +29,14 @@ import { rateLimit429 } from "./shared/rate-limit-response";
 
 const error = z.object({ error: z.string(), code: z.string() });
 const rejected = { description: "Request rejected", content: { "application/json": { schema: error } } };
-const errors = { 400: rejected, 401: rejected, 403: rejected, 404: rejected, 409: rejected, 429: rateLimit429(error) };
+const errors = {
+  400: rejected,
+  401: rejected,
+  403: eventReadOnlyOrForbidden403(error, "Request rejected"),
+  404: rejected,
+  409: rejected,
+  429: rateLimit429(error),
+};
 const mobile = z
   .object({
     year: z.number().int(),
@@ -97,7 +111,7 @@ const post = createRoute({
 });
 function reject(error: unknown): never {
   if (error instanceof ShiftNotParticipantError) throw new NotParticipantError(error.message);
-  if (error instanceof ShiftEventReadOnlyError) throw new ForbiddenError(error.message);
+  if (error instanceof ShiftEventReadOnlyError) throw new EventReadOnlyError(error.message);
   if (error instanceof ShiftAdminOperationError) {
     if (error.code === "not_found") throw new NotFoundError(error.message);
     if (error.code === "conflict") throw new ConflictError(error.message);

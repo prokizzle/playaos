@@ -94,7 +94,7 @@ export async function updateOrgEvent(
     dbAdmin.transaction(async (tx) => {
       const { row, sourceFound } = await lockEventAndSource(tx, ctx.orgId, eventId, requestedSource(patch));
       const status = toEventStatus(row);
-      if (status === "archived") throw new EventReadOnlyError();
+      if (status === "archived") throw new EventReadOnlyError(eventId);
 
       const current = toConfigurationInput(row);
       const next = withCanonicalSource(parseConfiguration({ ...current, ...definedEntries(patch), status }));

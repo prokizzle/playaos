@@ -30,6 +30,7 @@ import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../.
 import {
   ApiError,
   ConflictError,
+  EventReadOnlyError,
   ForbiddenError,
   NotFoundError,
   NotParticipantError,
@@ -37,6 +38,7 @@ import {
 } from "../../lib/errors";
 import {
   EventRequiredErrorSchema,
+  eventReadOnlyOrForbidden403,
   eventRequired409,
   eventScopeBody,
   eventScopeQuery,
@@ -445,11 +447,10 @@ const assignRouteDef = createRoute({
       description: "Self-signup rejected (shift started / unpublished), or an admin omitted memberId",
     },
     ...errorResponses,
-    403: {
-      content: { "application/json": { schema: ErrorSchema } },
-      description:
-        "Insufficient scope, or NOT_PARTICIPANT: the shift belongs to an event the member does not participate in",
-    },
+    403: eventReadOnlyOrForbidden403(
+      ErrorSchema,
+      "Insufficient scope, or NOT_PARTICIPANT: the shift belongs to an event the member does not participate in",
+    ),
   },
 });
 
@@ -473,6 +474,7 @@ const cancelSignupRouteDef = createRoute({
     },
     400: { content: { "application/json": { schema: ErrorSchema } }, description: "Shift already started" },
     ...errorResponses,
+    403: eventReadOnlyOrForbidden403(ErrorSchema, "Insufficient scope, or the signup is not the member's"),
   },
 });
 
@@ -796,7 +798,7 @@ shiftsRouter.openapi(assignRouteDef, async (c) => {
     });
     if (!result.ok) {
       if (result.code === "not_participant") throw new NotParticipantError();
-      if (result.code === "event_read_only") throw new ForbiddenError(result.error);
+      if (result.code === "event_read_only") throw new EventReadOnlyError(result.error);
       const status =
         result.code === "already_started" || result.code === "not_published"
           ? 400
@@ -874,7 +876,8 @@ shiftsRouter.openapi(cancelSignupRouteDef, async (c) => {
   });
   if (!result.ok) {
     if (result.code === "shift_already_started") throw new ValidationError(result.error);
-    if (result.code === "not_your_signup" || result.code === "event_read_only") throw new ForbiddenError(result.error);
+    if (result.code === "event_read_only") throw new EventReadOnlyError(result.error);
+    if (result.code === "not_your_signup") throw new ForbiddenError(result.error);
     if (result.code === "signup_not_found") throw new NotFoundError("Signup");
     throw new ApiError(result.error, "UNKNOWN", 500);
   }
