@@ -59,6 +59,8 @@ const tx = {
 } as unknown as Tx;
 
 const mainEvent = [{ eventId: EVENT }];
+/** The main event's status, read FOR SHARE by the mirror's archived check (playa-0i3qp.11.2.33). */
+const publishedEvent = [{ status: "published" }];
 const OLD = "2030-01-01T00:00:00.000Z";
 const MID = "2030-06-01T00:00:00.000Z";
 const NEW = "2030-09-01T00:00:00.000Z";
@@ -95,7 +97,7 @@ afterEach(() => {
 
 describe("syncMainEventParticipation (playa-0i3qp.24)", () => {
   it("writes attendance and arrival to the main event's participation", async () => {
-    calls.selectResults = [mainEvent, participation];
+    calls.selectResults = [mainEvent, publishedEvent, participation];
     await syncMainEventParticipation(tx, ORG, PROFILE, 2030, {
       attendanceResponse: "not_attending",
       arrivalDate: "2030-08-24",
@@ -109,7 +111,7 @@ describe("syncMainEventParticipation (playa-0i3qp.24)", () => {
   });
 
   it("upserts bike interest into the main event's camp details", async () => {
-    calls.selectResults = [mainEvent, participation];
+    calls.selectResults = [mainEvent, publishedEvent, participation];
     await syncMainEventParticipation(tx, ORG, PROFILE, 2030, { wantsBikeRental: true, bikeTypePreference: "ebike" });
     expect(calls.inserts).toHaveLength(1);
     expect(calls.inserts[0]?.values).toEqual({
@@ -124,24 +126,25 @@ describe("syncMainEventParticipation (playa-0i3qp.24)", () => {
   });
 
   it("writes only the fields present in the patch, keeping explicit nulls", async () => {
-    calls.selectResults = [mainEvent, participation];
+    calls.selectResults = [mainEvent, publishedEvent, participation];
     await syncMainEventParticipation(tx, ORG, PROFILE, 2030, { attendanceResponse: null });
     expect(Object.keys(calls.updates[0]?.set ?? {}).sort()).toEqual(["attendanceResponse"]);
     expect(calls.updates[0]?.set.attendanceResponse).toBeNull();
   });
 
   it("scopes the main-event and participation lookups to the org", async () => {
-    calls.selectResults = [mainEvent, participation];
+    calls.selectResults = [mainEvent, publishedEvent, participation];
     await syncMainEventParticipation(tx, ORG, PROFILE, 2030, { wantsBikeRental: false });
     const main = render(calls.selectWhere[0]);
     expect(main.sql).toContain('"legacy_camp_year_details"."org_id" = $1');
     expect(main.sql).toContain('"legacy_camp_year_details"."source_year" = $2');
     expect(main.params).toEqual([ORG, 2030]);
-    expect(render(calls.selectWhere[1]).params).toEqual([ORG, EVENT, PROFILE]);
+    expect(render(calls.selectWhere[1]).params).toEqual([ORG, EVENT]);
+    expect(render(calls.selectWhere[2]).params).toEqual([ORG, EVENT, PROFILE]);
   });
 
   it("writes arrival and departure together when the pair stays valid", async () => {
-    calls.selectResults = [mainEvent, withDates("2030-08-20", "2030-09-01")];
+    calls.selectResults = [mainEvent, publishedEvent, withDates("2030-08-20", "2030-09-01")];
     await syncMainEventParticipation(tx, ORG, PROFILE, 2030, {
       arrivalDate: "2030-08-24",
       departureDate: "2030-09-02",
@@ -151,7 +154,7 @@ describe("syncMainEventParticipation (playa-0i3qp.24)", () => {
   });
 
   it("skips an arrival later than the event's existing departure but keeps the other fields", async () => {
-    calls.selectResults = [mainEvent, withDates(null, "2030-08-25")];
+    calls.selectResults = [mainEvent, publishedEvent, withDates(null, "2030-08-25")];
     await syncMainEventParticipation(tx, ORG, PROFILE, 2030, {
       attendanceResponse: "attending",
       arrivalDate: "2030-08-28",
@@ -170,13 +173,13 @@ describe("syncMainEventParticipation (playa-0i3qp.24)", () => {
   });
 
   it("checks a departure-only patch against the event's existing arrival", async () => {
-    calls.selectResults = [mainEvent, withDates("2030-08-26", null)];
+    calls.selectResults = [mainEvent, publishedEvent, withDates("2030-08-26", null)];
     await syncMainEventParticipation(tx, ORG, PROFILE, 2030, { departureDate: "2030-08-24" });
     expect(calls.updates).toEqual([]);
     expect(warn).toHaveBeenCalledTimes(1);
 
     warn.mockClear();
-    calls.selectResults = [mainEvent, withDates("2030-08-26", null)];
+    calls.selectResults = [mainEvent, publishedEvent, withDates("2030-08-26", null)];
     await syncMainEventParticipation(tx, ORG, PROFILE, 2030, { departureDate: "2030-09-01" });
     expect(calls.updates[0]?.set).toMatchObject({ departureDate: "2030-09-01" });
     expect(calls.updates[0]?.set).not.toHaveProperty("arrivalDate");
@@ -184,7 +187,7 @@ describe("syncMainEventParticipation (playa-0i3qp.24)", () => {
   });
 
   it("allows clearing a date even when the other side is set", async () => {
-    calls.selectResults = [mainEvent, withDates("2030-08-26", "2030-09-01")];
+    calls.selectResults = [mainEvent, publishedEvent, withDates("2030-08-26", "2030-09-01")];
     await syncMainEventParticipation(tx, ORG, PROFILE, 2030, { arrivalDate: null });
     expect(calls.updates[0]?.set).toMatchObject({ arrivalDate: null });
     expect(warn).not.toHaveBeenCalled();
@@ -192,7 +195,7 @@ describe("syncMainEventParticipation (playa-0i3qp.24)", () => {
 
   describe("pre-edit annual values (Copilot timestamp-tie finding)", () => {
     it("a preference-only edit keeps the newer annual wantsBikeRental instead of the stale event answer", async () => {
-      calls.selectResults = [mainEvent, participation, [{ wantsBikeRental: false, updatedAt: OLD }]];
+      calls.selectResults = [mainEvent, publishedEvent, participation, [{ wantsBikeRental: false, updatedAt: OLD }]];
       await syncMainEventParticipation(
         tx,
         ORG,
@@ -206,7 +209,7 @@ describe("syncMainEventParticipation (playa-0i3qp.24)", () => {
     });
 
     it("an attendance-only edit carries a pending annual arrival correction", async () => {
-      calls.selectResults = [mainEvent, epRow({ arrivalDate: "2030-08-20" })];
+      calls.selectResults = [mainEvent, publishedEvent, epRow({ arrivalDate: "2030-08-20" })];
       await syncMainEventParticipation(
         tx,
         ORG,
@@ -221,6 +224,7 @@ describe("syncMainEventParticipation (playa-0i3qp.24)", () => {
     it("copies only the patched field when the event side is newer", async () => {
       calls.selectResults = [
         mainEvent,
+        publishedEvent,
         epRow({ arrivalDate: "2030-08-20", updatedAt: NEW }),
         [{ wantsBikeRental: false, updatedAt: NEW }],
       ];
@@ -238,7 +242,7 @@ describe("syncMainEventParticipation (playa-0i3qp.24)", () => {
     });
 
     it("applies the date-pair guard to a merged pair that includes a carried annual date", async () => {
-      calls.selectResults = [mainEvent, withDates(null, "2030-08-25")];
+      calls.selectResults = [mainEvent, publishedEvent, withDates(null, "2030-08-25")];
       await syncMainEventParticipation(
         tx,
         ORG,
@@ -253,7 +257,7 @@ describe("syncMainEventParticipation (playa-0i3qp.24)", () => {
     });
 
     it("writes an explicit arrival and drops a conflicting carried departure (Seer finding)", async () => {
-      calls.selectResults = [mainEvent, participation];
+      calls.selectResults = [mainEvent, publishedEvent, participation];
       await syncMainEventParticipation(
         tx,
         ORG,
@@ -268,7 +272,7 @@ describe("syncMainEventParticipation (playa-0i3qp.24)", () => {
     });
 
     it("writes an explicit departure and drops a conflicting carried arrival", async () => {
-      calls.selectResults = [mainEvent, participation];
+      calls.selectResults = [mainEvent, publishedEvent, participation];
       await syncMainEventParticipation(
         tx,
         ORG,
@@ -283,7 +287,7 @@ describe("syncMainEventParticipation (playa-0i3qp.24)", () => {
     });
 
     it("still drops an explicit date that conflicts with the row, without carrying a date in its place", async () => {
-      calls.selectResults = [mainEvent, withDates(null, "2030-08-25")];
+      calls.selectResults = [mainEvent, publishedEvent, withDates(null, "2030-08-25")];
       await syncMainEventParticipation(
         tx,
         ORG,
@@ -298,7 +302,7 @@ describe("syncMainEventParticipation (playa-0i3qp.24)", () => {
     });
 
     it("writes a carried date that stays valid alongside the explicit one", async () => {
-      calls.selectResults = [mainEvent, participation];
+      calls.selectResults = [mainEvent, publishedEvent, participation];
       await syncMainEventParticipation(
         tx,
         ORG,
@@ -313,7 +317,7 @@ describe("syncMainEventParticipation (playa-0i3qp.24)", () => {
   });
 
   it("treats a present-but-undefined field as not in the patch, never as a clear", async () => {
-    calls.selectResults = [mainEvent, epRow({ arrivalDate: "2030-08-20" })];
+    calls.selectResults = [mainEvent, publishedEvent, epRow({ arrivalDate: "2030-08-20" })];
     await syncMainEventParticipation(tx, ORG, PROFILE, 2030, {
       attendanceResponse: "attending",
       arrivalDate: undefined,
@@ -328,20 +332,21 @@ describe("syncMainEventParticipation (playa-0i3qp.24)", () => {
   });
 
   it("locks the participation and details rows it reads before deciding what to write", async () => {
-    calls.selectResults = [mainEvent, participation, []];
+    calls.selectResults = [mainEvent, publishedEvent, participation, []];
     await syncMainEventParticipation(tx, ORG, PROFILE, 2030, {
       attendanceResponse: "attending",
       wantsBikeRental: true,
     });
-    // Main-event lookup is not locked; participation and details reads (and their re-reads for the
-    // annual snapshot) are FOR UPDATE.
-    expect(calls.selectWhere).toHaveLength(5);
-    expect(calls.locks).toEqual(["update", "update", "update", "update"]);
+    // Main-event lookup is not locked; the main event is FOR SHARE (archived check); participation
+    // and details reads (and their re-reads for the annual snapshot) are FOR UPDATE.
+    expect(calls.selectWhere).toHaveLength(6);
+    expect(calls.locks).toEqual(["share", "update", "update", "update", "update"]);
   });
 
   it("reconciles the annual row with the event's values under the patch (Copilot #4477827643)", async () => {
     calls.selectResults = [
       mainEvent,
+      publishedEvent,
       epRow({ updatedAt: NEW }),
       [{ transportMode: "bus", updatedAt: NEW }],
       epRow({ attendanceResponse: "attending", updatedAt: NEW }),
@@ -368,7 +373,7 @@ describe("syncMainEventParticipation (playa-0i3qp.24)", () => {
   });
 
   it("leaves updated_at to the database triggers", async () => {
-    calls.selectResults = [mainEvent, participation];
+    calls.selectResults = [mainEvent, publishedEvent, participation];
     await syncMainEventParticipation(tx, ORG, PROFILE, 2030, {
       attendanceResponse: "attending",
       wantsBikeRental: true,
@@ -395,7 +400,7 @@ describe("syncMainEventParticipation (playa-0i3qp.24)", () => {
   });
 
   it("never creates a participation when the member has none in the main event", async () => {
-    calls.selectResults = [mainEvent, []];
+    calls.selectResults = [mainEvent, publishedEvent, []];
     await syncMainEventParticipation(tx, ORG, PROFILE, 2030, {
       wantsBikeRental: true,
       attendanceResponse: "attending",

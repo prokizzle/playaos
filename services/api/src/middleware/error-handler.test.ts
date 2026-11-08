@@ -1,3 +1,4 @@
+import { ForbiddenError as DomainForbiddenError, EventReadOnlyError } from "@playa-os/portal-infra/errors";
 import { HTTPException } from "hono/http-exception";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -218,5 +219,49 @@ describe("errorHandler", () => {
     expect(line.orgId).toBe("org_y");
     expect(line.keyId).toBe("key_x");
     expect(line.retryAfterSeconds).toBe(42);
+  });
+
+  describe("archived-event refusals (playa-0i3qp.11.2.33)", () => {
+    const ctx = () =>
+      createContext({
+        variables: {
+          requestId: "req_ro",
+          apiKey: { keyId: "key_x", orgId: "org_y", scopes: [], plan: "free" },
+        },
+      });
+
+    it("maps EventReadOnlyError to 403 FORBIDDEN with a warn line and no Sentry event", async () => {
+      const response = await errorHandler(new EventReadOnlyError(), ctx());
+
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({ error: EventReadOnlyError.MESSAGE, code: "FORBIDDEN" });
+      expect(captureException).not.toHaveBeenCalled();
+      expect(consoleWarn).toHaveBeenCalledTimes(1);
+      const line = JSON.parse(String(consoleWarn.mock.calls[0]?.[0])) as Record<string, unknown>;
+      expect(line).toMatchObject({
+        level: "warn",
+        event: "event_read_only",
+        requestId: "req_ro",
+        orgId: "org_y",
+        keyId: "key_x",
+      });
+    });
+
+    it("matches by code when instanceof fails, as with a second copy of portal-infra", async () => {
+      const lookalike = Object.assign(new Error(EventReadOnlyError.MESSAGE), { code: "EVENT_READ_ONLY" });
+
+      const response = await errorHandler(lookalike, ctx());
+
+      expect(response.status).toBe(403);
+      expect(captureException).not.toHaveBeenCalled();
+    });
+
+    it("leaves every other domain ForbiddenError unmapped", async () => {
+      const response = await errorHandler(new DomainForbiddenError("nope"), ctx());
+
+      expect(response.status).toBe(500);
+      expect(captureException).toHaveBeenCalledTimes(1);
+      expect(consoleWarn).not.toHaveBeenCalled();
+    });
   });
 });

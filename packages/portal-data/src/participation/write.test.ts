@@ -1,6 +1,6 @@
 import type { Tx } from "@playa-os/db";
 import { campParticipationDetails, eventParticipations, memberCampYears } from "@playa-os/db/schema";
-import { NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
+import { EventReadOnlyError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
 import { getTableColumns, getTableName, type SQL } from "drizzle-orm";
 import { PgDialect, type PgTable } from "drizzle-orm/pg-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -90,6 +90,12 @@ interface Write {
 
 const calls = {
   selectResults: [] as unknown[][],
+  /**
+   * When set, the event's status rows for `assertEventWritable` (the only `events` read that locks
+   * FOR SHARE after its limit), so a test's queue does not depend on where in the lock order the
+   * event check runs. Null leaves every read on `selectResults`.
+   */
+  eventStatus: null as unknown[][] | null,
   selects: [] as { table: string; where: unknown }[],
   insertReturning: [] as unknown[][],
   writes: [] as Write[],
@@ -113,14 +119,27 @@ const tx = {
       },
       leftJoin: () => chain,
       where: (where: unknown) => {
-        calls.selects.push({ table, where });
+        // The org KEY SHARE (`lockOrgKeyShare`) is a lock, not a read: it is pinned in `rowLocks`.
+        if (table !== "organizations") calls.selects.push({ table, where });
         return chain;
       },
       for: (strength: string) => {
         calls.rowLocks.push({ lock: `${table}:${strength}`, afterExecutes: calls.executes.length });
         return chain;
       },
-      limit: async () => calls.selectResults.shift() ?? [],
+      // `assertEventWritable` locks after the limit (`.limit(1).for("share")`); other reads lock first.
+      limit: () => ({
+        // biome-ignore lint/suspicious/noThenProperty: thenable Drizzle chain mock
+        then: (resolve: (rows: unknown[]) => unknown, reject?: (error: unknown) => unknown) =>
+          Promise.resolve(calls.selectResults.shift() ?? []).then(resolve, reject),
+        for: (strength: string) => {
+          calls.rowLocks.push({ lock: `${table}:${strength}`, afterExecutes: calls.executes.length });
+          if (table === "organizations" && strength === "key share") return Promise.resolve([{ id: ORG }]);
+          const queue =
+            table === "events" && strength === "share" && calls.eventStatus ? calls.eventStatus : calls.selectResults;
+          return Promise.resolve(queue.shift() ?? []);
+        },
+      }),
     };
     return chain;
   },
@@ -160,6 +179,7 @@ let warn: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
   calls.selectResults = [];
+  calls.eventStatus = null;
   calls.selects = [];
   calls.insertReturning = [];
   calls.writes = [];
@@ -176,8 +196,12 @@ afterEach(() => {
 describe("writeParticipation — event scope", () => {
   const scope = { eventId: EVENT_B };
 
+  beforeEach(() => {
+    calls.eventStatus = [[{ status: "published" }]];
+  });
+
   it("returns 404 for an event outside the organization, before any write", async () => {
-    calls.selectResults = [[]];
+    calls.eventStatus = [[]];
     await expect(
       writeParticipation(
         tx,
@@ -190,8 +214,29 @@ describe("writeParticipation — event scope", () => {
     expect(calls.writes).toEqual([]);
   });
 
+  it("refuses an archived event with EventReadOnlyError, holding it FOR SHARE, before any write", async () => {
+    calls.eventStatus = [[{ status: "archived" }]];
+    await expect(
+      writeParticipation(
+        tx,
+        { orgId: ORG, profileId: PROFILE, scope },
+        { ticketStatus: "have_ticket" },
+        { create: "pending" },
+      ),
+    ).rejects.toBeInstanceOf(EventReadOnlyError);
+    // The member's rows come first and the event last, the order registration takes them in
+    // (playa-0i3qp.11.2.33), so the two cannot deadlock on one member.
+    expect(calls.rowLocks.map((lock) => lock.lock)).toEqual([
+      "organizations:key share",
+      "profiles:update",
+      "events:share",
+    ]);
+    expect(calls.writes).toEqual([]);
+    expect(releaseSeats).not.toHaveBeenCalled();
+  });
+
   it("writes participation and renamed camp details for an unmapped event, never the annual row", async () => {
-    calls.selectResults = [[{ id: EVENT_B }], [], participationRow()];
+    calls.selectResults = [[], participationRow()];
     const result = await writeParticipation(
       tx,
       { orgId: ORG, profileId: PROFILE, scope },
@@ -219,7 +264,6 @@ describe("writeParticipation — event scope", () => {
 
   it("also writes member_camp_years when the event is the year's only mapped main event", async () => {
     calls.selectResults = [
-      [{ id: EVENT_A }],
       [{ sourceYear: 2030 }],
       [{ eventId: EVENT_A }],
       [],
@@ -250,7 +294,6 @@ describe("writeParticipation — event scope", () => {
       burnerAirArrivalTime: "14:30",
     };
     calls.selectResults = [
-      [{ id: EVENT_A }],
       [{ sourceYear: 2030 }],
       [{ eventId: EVENT_A }],
       [],
@@ -269,27 +312,29 @@ describe("writeParticipation — event scope", () => {
   });
 
   it("locks the annual row before the participation, scoped by org, member and year", async () => {
-    calls.selectResults = [[{ id: EVENT_A }], [{ sourceYear: 2030 }], [{ eventId: EVENT_A }], [], participationRow()];
+    calls.selectResults = [[{ sourceYear: 2030 }], [{ eventId: EVENT_A }], [], participationRow()];
     await writeParticipation(
       tx,
       { orgId: ORG, profileId: PROFILE, scope: { eventId: EVENT_A } },
       {},
       { create: false },
     );
+    // The event check comes after the member's rows and before the participation, the order
+    // registration takes them in (playa-0i3qp.11.2.33).
     expect(calls.selects.map((select) => select.table)).toEqual([
-      "events",
       "legacy_camp_year_details",
       "legacy_camp_year_details",
       "profiles",
       "member_camp_years",
+      "events",
       "event_participations",
     ]);
-    expect(render(calls.selects[4]?.where).params).toEqual([ORG, PROFILE, 2030]);
+    expect(render(calls.selects[3]?.where).params).toEqual([ORG, PROFILE, 2030]);
     expect(calls.writes).toEqual([]);
     // The member-year advisory lock comes before the annual and participation reads (deadlock-free
     // even when the annual row does not exist yet).
     expect(calls.executes).toHaveLength(1);
-    expect(calls.executes[0]?.afterSelects).toBe(4);
+    expect(calls.executes[0]?.afterSelects).toBe(3);
     const lock = render(calls.executes[0]?.query);
     expect(lock.sql).toContain("pg_advisory_xact_lock(hashtextextended(");
     expect(lock.params).toEqual([`participation:${ORG}:${PROFILE}:2030`]);
@@ -299,7 +344,6 @@ describe("writeParticipation — event scope", () => {
     const before = { arrivalDate: "2030-08-20", updatedAt: "2030-06-01T00:00:00Z" };
     const event = { arrivalDate: "2030-08-22", updatedAt: "2030-07-01T00:00:00Z" };
     calls.selectResults = [
-      [{ id: EVENT_A }],
       [{ sourceYear: 2030 }],
       [{ eventId: EVENT_A }],
       [before],
@@ -329,7 +373,6 @@ describe("writeParticipation — event scope", () => {
   it("carries the winning annual values into a created main-event participation", async () => {
     const before = { attendanceResponse: "attending", ticketStatus: "have_ticket", updatedAt: "2030-06-01T00:00:00Z" };
     calls.selectResults = [
-      [{ id: EVENT_A }],
       [{ sourceYear: 2030 }],
       [{ eventId: EVENT_A }],
       [before],
@@ -357,7 +400,7 @@ describe("writeParticipation — event scope", () => {
   });
 
   it("does not create a member_camp_years row for a bare created participation", async () => {
-    calls.selectResults = [[{ id: EVENT_A }], [{ sourceYear: 2030 }], [{ eventId: EVENT_A }], [], [], []];
+    calls.selectResults = [[{ sourceYear: 2030 }], [{ eventId: EVENT_A }], [], [], []];
     calls.insertReturning = [participationRow()];
     const result = await writeParticipation(
       tx,
@@ -371,12 +414,7 @@ describe("writeParticipation — event scope", () => {
   });
 
   it("does not write member_camp_years when the event's year maps to several events", async () => {
-    calls.selectResults = [
-      [{ id: EVENT_A }],
-      [{ sourceYear: 2030 }],
-      [{ eventId: EVENT_A }, { eventId: EVENT_B }],
-      participationRow(),
-    ];
+    calls.selectResults = [[{ sourceYear: 2030 }], [{ eventId: EVENT_A }, { eventId: EVENT_B }], participationRow()];
     const result = await writeParticipation(
       tx,
       { orgId: ORG, profileId: PROFILE, scope: { eventId: EVENT_A } },
@@ -388,7 +426,7 @@ describe("writeParticipation — event scope", () => {
   });
 
   it("never creates a participation with create=false", async () => {
-    calls.selectResults = [[{ id: EVENT_B }], [], []];
+    calls.selectResults = [[], []];
     const result = await writeParticipation(
       tx,
       { orgId: ORG, profileId: PROFILE, scope },
@@ -404,7 +442,7 @@ describe("writeParticipation — event scope", () => {
   });
 
   it("creates a participation with the create mode's status", async () => {
-    calls.selectResults = [[{ id: EVENT_B }], [], []];
+    calls.selectResults = [[], []];
     calls.insertReturning = [participationRow()];
     const result = await writeParticipation(
       tx,
@@ -420,12 +458,7 @@ describe("writeParticipation — event scope", () => {
   });
 
   it("returns the pre-edit values read after the participation lock when asked (capturePreEdit)", async () => {
-    calls.selectResults = [
-      [{ id: EVENT_B }],
-      [],
-      participationRow(),
-      [{ attendanceResponse: "undecided", ticketNotes: "old" }],
-    ];
+    calls.selectResults = [[], participationRow(), [{ attendanceResponse: "undecided", ticketNotes: "old" }]];
     const result = await writeParticipation(
       tx,
       { orgId: ORG, profileId: PROFILE, scope },
@@ -440,7 +473,7 @@ describe("writeParticipation — event scope", () => {
   });
 
   it("rejects an arrival after the departure already on the participation", async () => {
-    calls.selectResults = [[{ id: EVENT_B }], [], participationRow({ departureDate: "2030-08-25" })];
+    calls.selectResults = [[], participationRow({ departureDate: "2030-08-25" })];
     await expect(
       writeParticipation(
         tx,
@@ -460,6 +493,7 @@ describe("writeParticipation — year scope", () => {
     calls.selectResults = [
       [{ isBuildWeek: false, ticketNotes: null, updatedAt: "2030-06-01T00:00:00.000Z" }],
       [{ eventId: EVENT_A }],
+      [{ status: "published" }],
       participationRow(),
       [{ isBuildCrew: true, ticketNotes: null, updatedAt: "2030-07-01T00:00:00.000Z" }],
       participationRow(),
@@ -478,6 +512,7 @@ describe("writeParticipation — year scope", () => {
     calls.selectResults = [
       [],
       [{ eventId: EVENT_A }],
+      [{ status: "published" }],
       participationRow({ departureDate: "2030-08-25" }),
       [],
       participationRow({ departureDate: "2030-08-25" }),
@@ -496,7 +531,7 @@ describe("writeParticipation — year scope", () => {
   });
 
   it("writes member_camp_years and mirrors to the single mapped main event", async () => {
-    calls.selectResults = [[], [{ eventId: EVENT_A }], participationRow(), []];
+    calls.selectResults = [[], [{ eventId: EVENT_A }], [{ status: "published" }], participationRow(), []];
     const result = await writeParticipation(
       tx,
       { orgId: ORG, profileId: PROFILE, scope },
@@ -572,6 +607,30 @@ describe("writeParticipation — year scope", () => {
     });
   });
 
+  it("writes only the annual row and logs when the main event is archived", async () => {
+    calls.selectResults = [[], [{ eventId: EVENT_A }], [{ status: "archived" }]];
+    const result = await writeParticipation(
+      tx,
+      { orgId: ORG, profileId: PROFILE, scope },
+      { attendanceResponse: "attending" },
+      { create: "approved" },
+    );
+    expect(calls.writes.map((write) => write.table)).toEqual(["member_camp_years"]);
+    expect(calls.rowLocks.map((lock) => lock.lock)).toContain("events:share");
+    expect(result).toEqual({
+      annualYear: 2030,
+      event: { status: "skipped", reason: "archived_main_event", eventId: EVENT_A },
+    });
+    expect(JSON.parse(String(warn.mock.calls[0]?.[0]))).toEqual({
+      event: "participation_mirror_skipped",
+      reason: "archived_main_event",
+      orgId: ORG,
+      profileId: PROFILE,
+      year: 2030,
+      eventId: EVENT_A,
+    });
+  });
+
   it("writes only the annual row and logs when the year has no main event", async () => {
     calls.selectResults = [[], []];
     const result = await writeParticipation(
@@ -587,7 +646,7 @@ describe("writeParticipation — year scope", () => {
 
   it("creates the main-event participation with create mode, carrying the annual values", async () => {
     const before = { attendanceResponse: "attending", ticketStatus: "have_ticket", updatedAt: "2030-06-01T00:00:00Z" };
-    calls.selectResults = [[before], [{ eventId: EVENT_A }], [], []];
+    calls.selectResults = [[before], [{ eventId: EVENT_A }], [{ status: "published" }], [], []];
     calls.insertReturning = [participationRow()];
     const result = await writeParticipation(
       tx,
@@ -603,7 +662,7 @@ describe("writeParticipation — year scope", () => {
   });
 
   it("never creates the main-event participation with create=false", async () => {
-    calls.selectResults = [[], [{ eventId: EVENT_A }], []];
+    calls.selectResults = [[], [{ eventId: EVENT_A }], [{ status: "published" }], []];
     const result = await writeParticipation(
       tx,
       { orgId: ORG, profileId: PROFILE, scope },
@@ -616,7 +675,7 @@ describe("writeParticipation — year scope", () => {
 
   it("does not carry a negative annual container count into the details check", async () => {
     const before = { containerItemCount: -1, containerService: "full", updatedAt: "2030-06-01T00:00:00Z" };
-    calls.selectResults = [[before], [{ eventId: EVENT_A }], participationRow(), []];
+    calls.selectResults = [[before], [{ eventId: EVENT_A }], [{ status: "published" }], participationRow(), []];
     await writeParticipation(tx, { orgId: ORG, profileId: PROFILE, scope }, { ticketNotes: "x" }, { create: false });
     const values = writesTo("camp_participation_details")[0]?.values;
     expect(values).toMatchObject({ containerService: "full", ticketNotes: "x" });
@@ -626,7 +685,7 @@ describe("writeParticipation — year scope", () => {
   it("never carries the annual default shelterWizardDone=false over a finished wizard", async () => {
     const before = { shelterWizardDone: false, updatedAt: "2030-06-01T00:00:00Z" };
     const details = { shelterWizardDone: true, updatedAt: "2030-01-01T00:00:00Z" };
-    calls.selectResults = [[before], [{ eventId: EVENT_A }], participationRow(), [details]];
+    calls.selectResults = [[before], [{ eventId: EVENT_A }], [{ status: "published" }], participationRow(), [details]];
     await writeParticipation(tx, { orgId: ORG, profileId: PROFILE, scope }, { ticketNotes: "x" }, { create: false });
     const values = writesTo("camp_participation_details")[0]?.values;
     expect(values).toMatchObject({ ticketNotes: "x" });
@@ -650,7 +709,9 @@ describe("writeParticipation lock order (playa-0i3qp.39, playa-0i3qp.40)", () =>
       { ticketNotes: "x" },
       { create: false },
     );
-    expect(calls.rowLocks.slice(0, 2)).toEqual([
+    // The org KEY SHARE first: the annual insert takes it through its foreign key (playa-0i3qp.11.2.33).
+    expect(calls.rowLocks.slice(0, 3)).toEqual([
+      { lock: "organizations:key share", afterExecutes: 0 },
       { lock: "profiles:update", afterExecutes: 0 },
       { lock: "member_camp_years:update", afterExecutes: 1 },
     ]);
@@ -658,23 +719,32 @@ describe("writeParticipation lock order (playa-0i3qp.39, playa-0i3qp.40)", () =>
   });
 
   it("event scope: profile row FOR UPDATE before the member-year lock and the participation", async () => {
-    calls.selectResults = [[{ id: EVENT_A }], [{ sourceYear: 2030 }], [{ eventId: EVENT_A }], [], participationRow()];
+    calls.eventStatus = [[{ status: "published" }]];
+    calls.selectResults = [[{ sourceYear: 2030 }], [{ eventId: EVENT_A }], [], participationRow()];
     await writeParticipation(
       tx,
       { orgId: ORG, profileId: PROFILE, scope: { eventId: EVENT_A } },
       {},
       { create: false },
     );
-    expect(calls.rowLocks.map((lock) => lock.lock).slice(0, 2)).toEqual([
+    // Registration's order (playa-0i3qp.11.2.33): org KEY SHARE, profile, member year, annual row,
+    // then the event FOR SHARE (ADR-132), then the participation. Event first would deadlock against
+    // a registration that holds the profile and waits for the event; the org last, against an
+    // organizer decision that holds the org and waits for the event.
+    expect(calls.rowLocks.map((lock) => lock.lock).slice(0, 5)).toEqual([
+      "organizations:key share",
       "profiles:update",
       "member_camp_years:update",
+      "events:share",
+      "event_participations:update",
     ]);
-    expect(calls.rowLocks[0]?.afterExecutes).toBe(0);
-    expect(calls.rowLocks.slice(1).every((lock) => lock.afterExecutes === 1)).toBe(true);
+    expect(calls.rowLocks.slice(0, 2).every((lock) => lock.afterExecutes === 0)).toBe(true);
+    expect(calls.rowLocks.slice(2).every((lock) => lock.afterExecutes === 1)).toBe(true);
   });
 
   it("event scope with no main event: profile row is still locked before the participation", async () => {
-    calls.selectResults = [[{ id: EVENT_B }], [], participationRow()];
+    calls.eventStatus = [[{ status: "published" }]];
+    calls.selectResults = [[], participationRow()];
     await writeParticipation(
       tx,
       { orgId: ORG, profileId: PROFILE, scope: { eventId: EVENT_B } },
@@ -682,6 +752,10 @@ describe("writeParticipation lock order (playa-0i3qp.39, playa-0i3qp.40)", () =>
       { create: false },
     );
     expect(calls.executes).toEqual([]);
-    expect(calls.rowLocks[0]?.lock).toBe("profiles:update");
+    expect(calls.rowLocks.slice(0, 3).map((lock) => lock.lock)).toEqual([
+      "organizations:key share",
+      "profiles:update",
+      "events:share",
+    ]);
   });
 });

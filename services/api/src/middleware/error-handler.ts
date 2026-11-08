@@ -1,7 +1,7 @@
 import type { ErrorHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 
-import { ApiError, TooManyRequestsError, ValidationError } from "../lib/errors";
+import { ApiError, ForbiddenError, TooManyRequestsError, ValidationError } from "../lib/errors";
 import { logger } from "../lib/logger";
 import { captureException } from "../lib/sentry";
 import { getRequestId, readApiKeyContext } from "./error-handler-context";
@@ -12,6 +12,7 @@ import {
   getStatusCode,
   isProductionRuntime,
 } from "./error-log-lines";
+import { buildEventReadOnlyLog, isEventReadOnlyError } from "./event-read-only";
 // Pull in Hono ContextVariableMap augmentation so c.get("apiKey") /
 // c.get("requestId") are typed (side-effect import only).
 import "../types/hono-env";
@@ -35,6 +36,9 @@ function normalizeError(err: Error): Error {
   if (err instanceof HTTPException && REQUEST_BODY_REJECTIONS.has(err.status)) {
     return new ValidationError(err.message || "Invalid request body");
   }
+  // A domain write refused on an archived event (ADR-132) is the client's 403, not a 500 sent to
+  // Sentry. Its own EVENT_READ_ONLY wire code is deferred to playa-0i3qp.11.2.34.
+  if (isEventReadOnlyError(err)) return new ForbiddenError(err.message);
   return err;
 }
 
@@ -42,6 +46,18 @@ export const errorHandler: ErrorHandler = (thrown, c) => {
   const err = normalizeError(thrown);
   const requestId = getRequestId(c);
   const apiKey = readApiKeyContext(c);
+
+  if (isEventReadOnlyError(thrown)) {
+    logger.warn(
+      buildEventReadOnlyLog({
+        requestId,
+        method: c.req.method,
+        path: c.req.path,
+        orgId: apiKey?.orgId,
+        keyId: apiKey?.keyId,
+      }),
+    );
+  }
 
   if (isProductionRuntime(process.env)) {
     logger.error({

@@ -11,9 +11,11 @@ const mocks = vi.hoisted(() => ({
   upsert: vi.fn(),
   conflictOptions: vi.fn(),
   email: vi.fn(),
+  lockOrg: vi.fn(),
 }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: { transaction: mocks.transaction } }));
 vi.mock("../queries/camp-years", () => ({ upsertCampYear: mocks.upsert }));
+vi.mock("../participation/org-lock", () => ({ lockOrgKeyShare: mocks.lockOrg }));
 vi.mock("../email/client", () => ({ sendEmail: mocks.email }));
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
 const { eligible, eligibleIds } = vi.hoisted(() => ({ eligible: vi.fn(), eligibleIds: vi.fn() }));
@@ -104,6 +106,9 @@ describe("pre-shelter payer requests", () => {
     });
     expect(insertValues).toEqual([{ orgId: actor.orgId, requesterId: actor.userId, payerId: "payer", year: 2027 }]);
     expect(mocks.upsert).toHaveBeenCalledWith(actor.userId, 2027, actor.orgId, { shelterWizardDone: true }, tx);
+    // The org first, in the same transaction, before the profiles FOR UPDATE (lock lattice).
+    expect(mocks.lockOrg).toHaveBeenCalledWith(tx, actor.orgId);
+    expect(mocks.lockOrg.mock.invocationCallOrder[0]).toBeLessThan(mocks.select.mock.invocationCallOrder[0]);
     expect(mocks.email).toHaveBeenCalledWith(expect.objectContaining({ orgId: actor.orgId, memberId: "payer" }));
   });
   it("rejects self requests", async () => {

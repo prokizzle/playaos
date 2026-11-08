@@ -8,11 +8,7 @@ import {
   resolveEventContextAccess,
   resolveEventContextSelection,
 } from "@playa-os/portal-auth";
-import {
-  EventReadOnlyError as CentralEventReadOnlyError,
-  ForbiddenError,
-  NotFoundError,
-} from "@playa-os/portal-infra/errors";
+import { EventReadOnlyError, ForbiddenError, NotFoundError } from "@playa-os/portal-infra/errors";
 import { isAdminRole } from "@playa-os/shared";
 
 type ResolvedEvent = NonNullable<Awaited<ReturnType<typeof resolveEventContextSelection>>>;
@@ -70,20 +66,13 @@ export async function getRequestEventContext(
   return selection.status === "selected" ? selection.event : undefined;
 }
 
-export const EVENT_READ_ONLY_REASON = "event_read_only";
-export const EVENT_READ_ONLY_MESSAGE = "This event is archived and is read-only";
-
 /**
- * A member write to an archived event. A ForbiddenError, so existing 403 handling still applies.
- * Admin rendered-scope writes throw the portal-infra EventReadOnlyError (code EVENT_READ_ONLY)
- * instead, imported here as CentralEventReadOnlyError; this one keeps code FORBIDDEN for members.
+ * Member and admin writes to an archived event throw the one portal-infra EventReadOnlyError
+ * (code EVENT_READ_ONLY, playa-0i3qp.11.2.33). It is a ForbiddenError, so existing 403 handling
+ * still applies. Re-exported for the member-side callers that import it from here.
  */
-export class EventReadOnlyError extends ForbiddenError {
-  constructor() {
-    super(EVENT_READ_ONLY_MESSAGE);
-    this.extra = { reason: EVENT_READ_ONLY_REASON };
-  }
-}
+export { EventReadOnlyError };
+export const EVENT_READ_ONLY_MESSAGE = EventReadOnlyError.MESSAGE;
 
 const WRITE_OPERATIONS: ReadonlySet<EventAccessOperation> = new Set(["mutate_own", "mutate_confirmed_own"]);
 
@@ -111,7 +100,10 @@ export async function resolveRenderedEvent(
   const isWrite = WRITE_OPERATIONS.has(operation);
   if (access.status === "allowed") {
     if (access.event.status === "published") return access.event;
-    if (access.event.status === "archived" && !isWrite) return access.event;
+    if (access.event.status === "archived") {
+      if (!isWrite) return access.event;
+      throw new EventReadOnlyError();
+    }
     throw new ForbiddenError("Event is not editable");
   }
   if (access.status === "missing" || (access.eventStatus === "draft" && !isAdminRole(actor.role))) {
@@ -147,6 +139,6 @@ export async function resolveRenderedAdminEvent(
   if (!renderedEventId) return undefined;
   const event = await resolveEventContextSelection(actor, { eventId: renderedEventId, source: "url" }, operation);
   if (!event) throw new ForbiddenError("Event is not available");
-  if ((options.access ?? "write") === "write" && event.status === "archived") throw new CentralEventReadOnlyError();
+  if ((options.access ?? "write") === "write" && event.status === "archived") throw new EventReadOnlyError();
   return event;
 }

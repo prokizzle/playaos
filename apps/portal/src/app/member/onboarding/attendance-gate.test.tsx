@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { EventReadOnlyError } from "@playa-os/portal-infra/errors/errors";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -80,5 +81,29 @@ describe("AttendanceGate", () => {
     });
     expect(mockRefresh).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Yes, I'm attending!" })).not.toBeDisabled();
+  });
+
+  it("shows the read-only copy when the event is archived", async () => {
+    const setAttendanceResponse = vi.fn().mockResolvedValue({
+      success: false,
+      code: "EVENT_READ_ONLY",
+      error: EventReadOnlyError.MESSAGE,
+    });
+
+    render(
+      <AttendanceGate
+        memberName="Jane"
+        eventName="Love Burn"
+        actions={{ setAttendanceResponse }}
+        logoSrc="/test-logo.png"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Yes, I'm attending!" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("This event is archived and read-only")).toBeInTheDocument();
+    });
+    expect(mockRefresh).not.toHaveBeenCalled();
   });
 });

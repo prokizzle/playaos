@@ -12,7 +12,11 @@ const mocks = vi.hoisted(() => ({
   sync: vi.fn(),
 }));
 vi.mock("../queries/camp-years", () => ({ upsertCampYear: mocks.upsert }));
-vi.mock("./main-event-sync", () => ({ syncMainEventParticipation: mocks.sync, lockAnnualYearRow: mocks.before }));
+vi.mock("./main-event-sync", () => ({
+  syncMainEventParticipation: mocks.sync,
+  lockAnnualYearRow: mocks.before,
+  lockOrgKeyShare: vi.fn().mockResolvedValue(undefined),
+}));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: { transaction: mocks.transaction } }));
 
 import { updateMemberOnboarding } from "./onboarding-update";

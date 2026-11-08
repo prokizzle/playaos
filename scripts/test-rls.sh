@@ -59,6 +59,7 @@ export DATABASE_URL_RLS="postgresql://rls_client:CHANGE_ME_LOCAL_DEV@127.0.0.1:$
 # predecessor of these tests never run at all.
 export REQUIRE_RLS_TESTS=1
 export REQUIRE_SHIFT_SIGNUP_LOCK_TESTS=1
+export REQUIRE_EVENT_ARCHIVE_WRITE_TESTS=1
 export REQUIRE_EVENT_FINANCIAL_BACKFILL_TESTS=1
 export REQUIRE_EVENT_DUES_PAYMENT_QUERY_TESTS=1
 export REQUIRE_EVENT_QUERY_TESTS=1
@@ -165,6 +166,8 @@ pnpm --filter @playa-os/db exec vitest run \
 # with real concurrent transactions, plus a self-profile save racing its referrer's seat release.
 # playa-0i3qp.6: the event readiness dashboard's counts and drilldowns against seeded rows.
 # playa-0i3qp.11.3.16: an event fee assignment is the row event_user_payment_status counts.
+# playa-0i3qp.11.2.33: an event-scope participation write and an archive serialize on the event row;
+# writers take the org KEY SHARE first and lock several events in id order.
 pnpm --filter @playa-os/portal-data exec vitest run \
   src/email/retry-executor.integration.test.ts \
   src/members/event-registration.integration.test.ts \
@@ -173,6 +176,8 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/org/event-dashboard.integration.test.ts \
   src/queries/event-daily-presence.integration.test.ts \
   src/payments/assign-fee-event.integration.test.ts \
+  src/participation/archived-event-write.integration.test.ts \
+  src/participation/org-and-event-lock-order.integration.test.ts \
   --pool=forks --maxWorkers=1
 
 green "Runtime RLS suites passed."

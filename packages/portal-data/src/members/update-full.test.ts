@@ -17,6 +17,7 @@ vi.mock("./main-event-sync", async (original) => {
   const actual = await original<typeof import("./main-event-sync")>();
   return {
     lockAnnualYearRow: actual.lockAnnualYearRow,
+    lockOrgKeyShare: vi.fn().mockResolvedValue(undefined),
     syncMainEventParticipation: vi.fn(async (...args: Parameters<typeof actual.syncMainEventParticipation>) => {
       m.syncCalledInTx.push(m.inTx);
       return actual.syncMainEventParticipation(...args);
@@ -163,6 +164,7 @@ describe("updateMemberFull camp-year writes (playa-0i3qp.25)", () => {
       [{ id: PROFILE }],
       [beforeRow],
       [{ eventId: EVENT }],
+      [{ status: "published" }],
       [
         {
           id: PARTICIPATION,
@@ -200,6 +202,7 @@ describe("updateMemberFull camp-year writes (playa-0i3qp.25)", () => {
       [{ id: PROFILE }],
       [beforeRow],
       [{ eventId: EVENT }],
+      [{ status: "published" }],
       [{ id: PARTICIPATION, attendanceResponse: "attending", arrivalDate: null, departureDate: null, updatedAt: NEW }],
       [{ transportMode: "car", updatedAt: NEW }],
     ];

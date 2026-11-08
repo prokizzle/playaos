@@ -99,7 +99,8 @@ describe("createEventRequirement", () => {
   it("is blocked on an archived event", async () => {
     fake.queue("select", "events", [{ status: "archived" }]);
     await expect(createEventRequirement(CTX, EVENT, { title: "Late item" })).rejects.toMatchObject({
-      code: "CONFLICT",
+      code: "EVENT_READ_ONLY",
+      message: "This event is archived and read-only",
     });
     expect(fake.writes()).toHaveLength(0);
   });
@@ -159,7 +160,9 @@ describe("updateEventRequirement", () => {
 
   it("is blocked on an archived event", async () => {
     arrange("archived");
-    await expect(updateEventRequirement(CTX, EVENT, REQ, { title: "New" })).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(updateEventRequirement(CTX, EVENT, REQ, { title: "New" })).rejects.toMatchObject({
+      code: "EVENT_READ_ONLY",
+    });
     expect(fake.writes()).toHaveLength(0);
   });
 

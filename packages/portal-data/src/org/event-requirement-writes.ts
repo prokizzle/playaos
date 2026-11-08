@@ -17,7 +17,7 @@ import {
   events,
   profiles,
 } from "@playa-os/db/schema";
-import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
+import { NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { logInfo } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -29,6 +29,7 @@ import {
   loadEventComparisonYear,
   resolveMemberEventRequirements,
 } from "../members/event-requirement-status";
+import { assertEventWritable } from "./event-writable";
 
 export type EventRequirementRow = typeof eventRequirements.$inferSelect;
 
@@ -85,16 +86,12 @@ function assertId(resource: string, id: string): void {
   if (!idSchema.safeParse(id).success) throw new NotFoundError(resource, id);
 }
 
-/** Lock the event FOR SHARE so it cannot be archived mid-write; archived events are read-only. */
+/**
+ * Lock the event FOR SHARE so it cannot be archived mid-write. An archived event is
+ * EventReadOnlyError, as everywhere else (ADR-132, playa-0i3qp.11.2.33).
+ */
 async function lockWritableEvent(tx: Tx, orgId: string, eventId: string): Promise<void> {
-  const [event] = await tx
-    .select({ status: events.status })
-    .from(events)
-    .where(and(eq(events.orgId, orgId), eq(events.id, eventId)))
-    .limit(1)
-    .for("share");
-  if (!event) throw new NotFoundError("Event", eventId);
-  if (event.status === "archived") throw new ConflictError("Archived events are read-only.");
+  await assertEventWritable(tx, orgId, eventId);
 }
 
 /** Add a self-attested checklist item at the end of the event's list. */
