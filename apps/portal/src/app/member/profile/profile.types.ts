@@ -39,10 +39,13 @@ export interface CampYearFields {
   years_attended?: number[] | null;
   camp_logistics_enabled?: boolean;
   event_name?: string;
-  event_year?: number | null;
 }
 
-/** Profile merged with camp year data (arrival_date, transport_mode, etc. come from member_camp_years). */
+/**
+ * Profile merged with the rendered scope's participation (ADR-132): arrival_date, transport_mode, etc.
+ * come from the event's participation on an event scope, or the camp year's row on the annual path.
+ * The scope's year lives on the scope, not here.
+ */
 export type Profile = ProfileRow &
   CampYearFields & {
     is_attending_this_year: boolean;
