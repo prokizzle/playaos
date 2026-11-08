@@ -56,31 +56,3 @@ export function assertShelterInScope<T extends { eventId: string | null; year: n
 ): asserts row is T {
   if (!row || !shelterRowInScope(row, scope)) throw new NotFoundError(label);
 }
-
-/**
- * Whether the fee writer can bill this scope today. `calculateMemberFees` and
- * `applyUserFeeAssignment` still bill the server clock's year (playa-0i3qp.11.3.17), so they are
- * only safe for an annual scope whose year is the clock's year. An event scope, or an annual scope
- * read in another year (a January transfer of last year's RV), is left to the admin.
- */
-export function feeWriterBillsScope(scope: AdminShelterScope, now: Date = new Date()): boolean {
-  return !scope.eventId && now.getFullYear() === scope.year;
-}
-
-/** Shown when an annual shelter's fee cannot be moved: the writer would bill the clock's year. */
-export function annualRvFeeNotMigrated(year: number) {
-  return `RV add-on fee was not moved to the new owner for ${year} — adjust it manually.`;
-}
-
-/** Shown when an annual shelter's amperage changes outside its year: the writer would bill the clock's year. */
-export function annualRvFeeNotUpdated(year: number) {
-  return `Shelter saved, but the ${year} RV add-on fee was not updated — adjust it manually.`;
-}
-
-/** Shown to the admin when an event shelter's owner changes: the fee writer cannot move it yet. */
-export const EVENT_RV_FEE_NOT_MIGRATED =
-  "RV add-on fee was not moved to the new owner for this event yet — adjust it manually.";
-
-/** Shown when an event RV shelter's amperage changes: the fee writer cannot re-tier it yet. */
-export const EVENT_RV_FEE_NOT_UPDATED =
-  "Shelter saved, but the RV add-on fee was not updated for this event yet — adjust it manually.";

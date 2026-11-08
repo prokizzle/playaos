@@ -1,5 +1,13 @@
 import { dbAdmin } from "@playa-os/db/client";
-import { feeAssignments, feeTiers, memberCampYears, profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
+import {
+  events,
+  feeAssignments,
+  feeTiers,
+  memberCampYears,
+  profiles,
+  shelterAssignments,
+  shelters,
+} from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, inArray, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
 
@@ -15,6 +23,7 @@ import {
 import { updateMemberCampParticipationDetails } from "../members/event-readiness";
 import { notifyAdminsOfMemberChange } from "../notifications/logistics";
 import { selectFeeTierName } from "../services/fee-calculator-utils";
+import { feeTierNotFoundMessage } from "../services/fee-scope";
 import { eligibleEventShelterProfileIds } from "./event-eligibility";
 import { createShelterShareListing } from "./share-listing";
 
@@ -133,6 +142,17 @@ async function ownShelter(tx: Tx, actor: Actor, id: string, eventId?: string) {
   return shelter;
 }
 
+/** A missing RV tier aborts the write; the message names the tier and the event or year to add it to. */
+async function missingAddonTier(tx: Tx, orgId: string, tierName: string, scope: ShelterFeeScope): Promise<never> {
+  const event = scope.eventId
+    ? await tx.query.events.findFirst({
+        where: and(eq(events.id, scope.eventId), eq(events.orgId, orgId)),
+        columns: { name: true },
+      })
+    : undefined;
+  throw new OwnerShelterError("validation", feeTierNotFoundMessage({ tierName, scope, eventName: event?.name }));
+}
+
 /**
  * Keep fee assignment atomic with the shelter and key it to the shelter's year, or for an event
  * shelter to that event's fee tier and assignment.
@@ -145,17 +165,18 @@ export async function assignShelterAddon(
   scope: number | ShelterFeeScope,
 ) {
   const { year, eventId } = feeScope(scope);
+  const tierName = selectFeeTierName(type, amperage);
   if (eventId) {
     const tier = await tx.query.feeTiers.findFirst({
       where: and(
         eq(feeTiers.orgId, actor.orgId),
         eq(feeTiers.eventId, eventId),
         eq(feeTiers.isActive, true),
-        eq(feeTiers.name, selectFeeTierName(type, amperage)),
+        eq(feeTiers.name, tierName),
       ),
       columns: { id: true },
     });
-    if (!tier) throw new OwnerShelterError("validation", "RV fee tier not configured for this event");
+    if (!tier) return missingAddonTier(tx, actor.orgId, tierName, { year, eventId });
     await tx
       .insert(feeAssignments)
       .values({ orgId: actor.orgId, userId: actor.userId, eventId, year: null, feeTierId: tier.id, feeType: "addon" })
@@ -171,13 +192,15 @@ export async function assignShelterAddon(
   const tier = await tx.query.feeTiers.findFirst({
     where: and(
       eq(feeTiers.orgId, actor.orgId),
+      // An event tier can carry a backfilled year; the annual path must never bill it.
+      isNull(feeTiers.eventId),
       eq(feeTiers.year, year),
       eq(feeTiers.isActive, true),
-      eq(feeTiers.name, selectFeeTierName(type, amperage)),
+      eq(feeTiers.name, tierName),
     ),
     columns: { id: true },
   });
-  if (!tier) throw new OwnerShelterError("validation", `RV fee tier not configured for ${year}`);
+  if (!tier) return missingAddonTier(tx, actor.orgId, tierName, { year, eventId: null });
   await tx
     .insert(feeAssignments)
     .values({ orgId: actor.orgId, userId: actor.userId, year, feeTierId: tier.id, feeType: "addon" })

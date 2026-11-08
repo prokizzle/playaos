@@ -1,3 +1,4 @@
+import { PgDialect } from "drizzle-orm/pg-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
@@ -8,7 +9,6 @@ const {
   mockDiscountReturning,
   mockTxExecute,
   mockTransaction,
-  mockGetDefaultOrgId,
 } = vi.hoisted(() => ({
   mockFeeInsertValues: vi.fn(),
   mockFeeOnConflictDoUpdate: vi.fn(),
@@ -17,7 +17,6 @@ const {
   mockDiscountReturning: vi.fn(),
   mockTxExecute: vi.fn(),
   mockTransaction: vi.fn(),
-  mockGetDefaultOrgId: vi.fn(),
 }));
 
 const schemaMock = vi.hoisted(() => ({
@@ -44,16 +43,18 @@ vi.mock("@playa-os/db/client", () => ({
     transaction: mockTransaction,
   },
 }));
-vi.mock("@playa-os/portal-auth/context", () => ({
-  getDefaultOrgId: mockGetDefaultOrgId,
+vi.mock("@playa-os/portal-infra/errors/errors", () => ({
+  ValidationError: class ValidationError extends Error {},
 }));
 
-import { applyUserFeeAssignment, updateUserFees } from "./fee-assignment-updater";
+import { applyUserFeeAssignment, EVENT_DISCOUNT_REFUSED, updateUserFees } from "./fee-assignment-updater";
 
 const ORG_ID = "org-1";
 const USER_ID = "user-1";
 const FEE_TIER_ID = "tier-rv-50";
 const DISCOUNT_ID = "discount-1";
+const EVENT_A = "evt-a";
+const ANNUAL_2031 = { year: 2031 };
 
 function createTx() {
   return {
@@ -89,37 +90,33 @@ function createTx() {
 }
 
 beforeEach(() => {
-  vi.useFakeTimers();
-  vi.setSystemTime(new Date("2026-08-17T00:00:00.000Z"));
   vi.clearAllMocks();
-  mockDiscountReturning.mockResolvedValue([]);
-  mockTxExecute.mockResolvedValue(undefined);
-  mockGetDefaultOrgId.mockResolvedValue("default-org");
-  mockTransaction.mockImplementation(async (fn: (tx: ReturnType<typeof createTx>) => Promise<unknown>) =>
-    fn(createTx()),
-  );
+  mockDiscountReturning.mockReset().mockResolvedValue([]);
+  mockTxExecute.mockReset().mockResolvedValue(undefined);
+  mockTransaction
+    .mockReset()
+    .mockImplementation(async (fn: (tx: ReturnType<typeof createTx>) => Promise<unknown>) => fn(createTx()));
 });
 
 afterEach(() => {
+  vi.clearAllTimers();
   vi.useRealTimers();
 });
 
 describe("applyUserFeeAssignment", () => {
-  it("upserts the fee assignment scoped to org, user, and fee type", async () => {
+  it("writes the annual scope year, never the clock, on the annual conflict target", async () => {
+    // Arrange
     const tx = createTx();
 
-    await applyUserFeeAssignment(tx as never, USER_ID, FEE_TIER_ID, null, "addon", ORG_ID);
+    // Act
+    await applyUserFeeAssignment(tx as never, USER_ID, FEE_TIER_ID, null, "addon", ORG_ID, ANNUAL_2031);
 
+    // Assert
     expect(mockFeeInsertValues).toHaveBeenCalledWith(
-      expect.objectContaining({
-        orgId: ORG_ID,
-        userId: USER_ID,
-        feeTierId: FEE_TIER_ID,
-        feeType: "addon",
-        year: 2026,
-      }),
+      expect.objectContaining({ orgId: ORG_ID, userId: USER_ID, feeTierId: FEE_TIER_ID, feeType: "addon", year: 2031 }),
     );
-    expect(mockFeeOnConflictDoUpdate).toHaveBeenCalledWith(
+    const conflict = mockFeeOnConflictDoUpdate.mock.calls[0][0];
+    expect(conflict).toEqual(
       expect.objectContaining({
         target: [
           schemaMock.feeAssignments.orgId,
@@ -127,27 +124,78 @@ describe("applyUserFeeAssignment", () => {
           schemaMock.feeAssignments.year,
           schemaMock.feeAssignments.feeType,
         ],
-        targetWhere: expect.anything(),
         set: expect.objectContaining({ feeTierId: FEE_TIER_ID }),
       }),
     );
+    expect(new PgDialect().sqlToQuery(conflict.targetWhere).sql).toContain("is null");
+    expect(new PgDialect().sqlToQuery(conflict.setWhere).params).toContain(ORG_ID);
     expect(mockDiscountInsertValues).not.toHaveBeenCalled();
     expect(mockTxExecute).not.toHaveBeenCalled();
   });
 
-  it("records a new discount application and increments usage", async () => {
+  it("writes an event row with year NULL on the event conflict target", async () => {
+    // Arrange
+    const tx = createTx();
+
+    // Act
+    await applyUserFeeAssignment(tx as never, USER_ID, FEE_TIER_ID, null, "addon", ORG_ID, {
+      year: 2031,
+      eventId: EVENT_A,
+    });
+
+    // Assert
+    expect(mockFeeInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({ orgId: ORG_ID, userId: USER_ID, eventId: EVENT_A, year: null, feeType: "addon" }),
+    );
+    const conflict = mockFeeOnConflictDoUpdate.mock.calls[0][0];
+    expect(conflict.target).toEqual([
+      schemaMock.feeAssignments.orgId,
+      schemaMock.feeAssignments.eventId,
+      schemaMock.feeAssignments.userId,
+      schemaMock.feeAssignments.feeType,
+    ]);
+    expect(new PgDialect().sqlToQuery(conflict.targetWhere).sql).toContain("is not null");
+    expect(new PgDialect().sqlToQuery(conflict.setWhere).params).toContain(ORG_ID);
+  });
+
+  it("refuses a discount on an event scope before writing", async () => {
+    // Arrange
+    const tx = createTx();
+
+    // Act
+    const write = applyUserFeeAssignment(tx as never, USER_ID, FEE_TIER_ID, DISCOUNT_ID, "base", ORG_ID, {
+      year: null,
+      eventId: EVENT_A,
+    });
+
+    // Assert
+    await expect(write).rejects.toThrow(EVENT_DISCOUNT_REFUSED);
+    expect(mockFeeInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("refuses an annual scope without a year", async () => {
+    // Arrange
+    const tx = createTx();
+
+    // Act
+    const write = applyUserFeeAssignment(tx as never, USER_ID, FEE_TIER_ID, null, "base", ORG_ID, { year: null });
+
+    // Assert
+    await expect(write).rejects.toThrow("Annual fee scope requires a year");
+    expect(mockFeeInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("records a new discount application for the scope year and increments usage in the org", async () => {
+    // Arrange
     const tx = createTx();
     mockDiscountReturning.mockResolvedValueOnce([{ id: "applied-1" }]);
 
-    await applyUserFeeAssignment(tx as never, USER_ID, FEE_TIER_ID, DISCOUNT_ID, "base", ORG_ID);
+    // Act
+    await applyUserFeeAssignment(tx as never, USER_ID, FEE_TIER_ID, DISCOUNT_ID, "base", ORG_ID, ANNUAL_2031);
 
+    // Assert
     expect(mockDiscountInsertValues).toHaveBeenCalledWith(
-      expect.objectContaining({
-        orgId: ORG_ID,
-        userId: USER_ID,
-        discountCodeId: DISCOUNT_ID,
-        year: 2026,
-      }),
+      expect.objectContaining({ orgId: ORG_ID, userId: USER_ID, discountCodeId: DISCOUNT_ID, year: 2031 }),
     );
     expect(mockDiscountOnConflictDoNothing).toHaveBeenCalledWith({
       target: [
@@ -159,37 +207,54 @@ describe("applyUserFeeAssignment", () => {
       where: expect.anything(),
     });
     expect(mockTxExecute).toHaveBeenCalledOnce();
+    const usage = new PgDialect().sqlToQuery(mockTxExecute.mock.calls[0][0]);
+    expect(usage.sql).toContain("org_id =");
+    expect(usage.params).toEqual([DISCOUNT_ID, ORG_ID]);
   });
 
   it("skips discount usage increment when the discount was already applied", async () => {
+    // Arrange
     const tx = createTx();
     mockDiscountReturning.mockResolvedValueOnce([]);
 
-    await applyUserFeeAssignment(tx as never, USER_ID, FEE_TIER_ID, DISCOUNT_ID, "base", ORG_ID);
+    // Act
+    await applyUserFeeAssignment(tx as never, USER_ID, FEE_TIER_ID, DISCOUNT_ID, "base", ORG_ID, ANNUAL_2031);
 
+    // Assert
     expect(mockDiscountInsertValues).toHaveBeenCalledOnce();
     expect(mockTxExecute).not.toHaveBeenCalled();
   });
 });
 
 describe("updateUserFees", () => {
-  it("runs applyUserFeeAssignment inside a transaction with the provided orgId", async () => {
+  it("runs the scoped write inside a transaction with the provided orgId", async () => {
+    // Arrange
     const tx = createTx();
     mockTransaction.mockImplementationOnce(async (fn: (innerTx: typeof tx) => Promise<unknown>) => fn(tx));
 
-    await updateUserFees(USER_ID, FEE_TIER_ID, null, "addon", { orgId: ORG_ID });
+    // Act
+    await updateUserFees(USER_ID, FEE_TIER_ID, null, "addon", {
+      orgId: ORG_ID,
+      scope: { year: 2031, eventId: EVENT_A },
+    });
 
+    // Assert
     expect(mockTransaction).toHaveBeenCalledOnce();
-    expect(mockFeeInsertValues).toHaveBeenCalledWith(expect.objectContaining({ orgId: ORG_ID, feeType: "addon" }));
-    expect(mockGetDefaultOrgId).not.toHaveBeenCalled();
+    expect(mockFeeInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({ orgId: ORG_ID, feeType: "addon", eventId: EVENT_A, year: null }),
+    );
   });
 
-  it("falls back to getDefaultOrgId when orgId is omitted", async () => {
-    await updateUserFees(USER_ID, FEE_TIER_ID, null);
+  it("legacy unscoped call (api/member/shelter only) still bills the clock year's annual row", async () => {
+    // Arrange
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2031-03-01T12:00:00Z"));
 
-    expect(mockGetDefaultOrgId).toHaveBeenCalledOnce();
-    expect(mockFeeInsertValues).toHaveBeenCalledWith(
-      expect.objectContaining({ orgId: "default-org", feeType: "base" }),
-    );
+    // Act
+    await updateUserFees(USER_ID, FEE_TIER_ID, null, "addon", { orgId: ORG_ID });
+
+    // Assert
+    expect(mockFeeInsertValues).toHaveBeenCalledWith(expect.objectContaining({ orgId: ORG_ID, year: 2031 }));
+    expect(mockFeeInsertValues.mock.calls[0][0]).not.toHaveProperty("eventId");
   });
 });

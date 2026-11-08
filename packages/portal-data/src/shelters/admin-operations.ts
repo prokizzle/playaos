@@ -1,5 +1,5 @@
 import { dbAdmin } from "@playa-os/db/client";
-import { feeAssignments, profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
+import { feeAssignments, shelterAssignments, shelters } from "@playa-os/db/schema";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import {
@@ -21,6 +21,7 @@ import {
   type OwnerShelterPatch,
   updateOwnedShelter,
 } from "./owner";
+import { lockShelterFeeProfile } from "./profile-lock";
 
 export type AdminShelterOperation =
   | { action: "approve"; assignmentId: string }
@@ -104,13 +105,9 @@ export async function applyAdminShelterOperation(
   return dbAdmin.transaction(async (tx) => {
     const userId = "userId" in input ? input.userId : "newOwnerUserId" in input ? input.newOwnerUserId : null;
     if (userId) {
-      const [member] = await tx
-        .select({ id: profiles.id })
-        .from(profiles)
-        .where(and(eq(profiles.orgId, orgId), eq(profiles.id, userId)))
-        .for("update")
-        .limit(1);
-      if (!member) throw new OwnerShelterError("not_found", "Member not found");
+      // NO KEY UPDATE, so a concurrent fee INSERT that references this member is not deadlocked.
+      if (!(await lockShelterFeeProfile(tx, orgId, userId)))
+        throw new OwnerShelterError("not_found", "Member not found");
     }
     const assignmentId = "assignmentId" in input ? input.assignmentId : null;
     const initial = assignmentId
@@ -257,20 +254,22 @@ export async function applyAdminShelterOperation(
           isOwner: true,
           status: "confirmed",
         });
+      // An RV with no amperage has no add-on tier to move to the new owner, so the old owner's fee and
+      // the payer stay as they are rather than being deleted with no replacement.
       const migrate =
         shelter.ownerUserId &&
+        shelter.rvAmperage != null &&
         shouldMigrateRvAddonFeeOnOwnershipTransfer(shelter.ownerUserId, shelter.rvDuesPayerUserId);
       if (migrate && shelter.ownerUserId !== input.newOwnerUserId && isRvType(shelter.shelterType as ShelterType)) {
         const scope = { year: shelter.year, eventId: shelter.eventId };
         await tx.delete(feeAssignments).where(addonFeeWhere(orgId, shelter.ownerUserId as string, scope));
-        if (shelter.rvAmperage)
-          await assignShelterAddon(
-            tx,
-            { orgId, userId: input.newOwnerUserId },
-            shelter.shelterType as ShelterType,
-            shelter.rvAmperage,
-            scope,
-          );
+        await assignShelterAddon(
+          tx,
+          { orgId, userId: input.newOwnerUserId },
+          shelter.shelterType as ShelterType,
+          shelter.rvAmperage as number,
+          scope,
+        );
       }
       await tx
         .update(shelters)
