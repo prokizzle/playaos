@@ -27,8 +27,6 @@ const teamOptions = [
   { id: "general", label: "General", description: "MOOP sweeps, ice runs, odd jobs" },
 ];
 
-const campName = process.env.NEXT_PUBLIC_CAMP_NAME || "Camp";
-
 function ProfileSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <details open className="group card overflow-hidden bg-base-100 shadow">
@@ -51,10 +49,13 @@ interface Referrer {
 
 interface ProfileFormProps {
   member: Profile;
-  selectedEventId?: string | null;
+  /** The rendered scope's token (ADR-132); the member save re-authorizes it. Admin saves through `onSave` instead. */
+  scopeToken?: string;
   initialReferrer: Referrer | null;
   gravatarUrl?: string | null;
+  /** The rendered scope's year; feeds the build-week and strike presets. Absent in admin. */
   year?: number;
+  /** Set only on an event scope: attendance is per event, so the annual path and admin never show it. */
   eventName?: string;
   campLogisticsEnabled?: boolean;
   /** Comma-joined admin_teams label for the active year (PLA-1127) — read-only, assigned by an admin via /admin/settings/teams. */
@@ -64,7 +65,7 @@ interface ProfileFormProps {
 
 export function ProfileForm({
   member,
-  selectedEventId = null,
+  scopeToken,
   initialReferrer,
   gravatarUrl = null,
   year,
@@ -73,7 +74,6 @@ export function ProfileForm({
   adminTeamLabel = null,
   onSave,
 }: ProfileFormProps) {
-  const currentYear = year ?? new Date().getFullYear();
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -88,12 +88,12 @@ export function ProfileForm({
       setError(null);
       setSuccess(false);
 
-      const submissionValue = selectedEventId ? value : { ...value, attendance_response: undefined };
+      const submissionValue = eventName ? value : { ...value, attendance_response: undefined };
       const result = onSave
         ? await onSave(submissionValue)
-        : selectedEventId
-          ? await updateProfile(submissionValue, selectedEventId)
-          : await updateProfile(submissionValue);
+        : scopeToken
+          ? await updateProfile(submissionValue, scopeToken)
+          : { success: false as const, error: "This page is out of date. Reload and try again." };
 
       if (!result.success) {
         setError(result.error);
@@ -154,7 +154,9 @@ export function ProfileForm({
             adminTitle={adminTeamLabel}
             role={member.role}
             customFields={member.customFields as Record<string, unknown> | null}
-            isAttendingThisYear={watchedValues.attendance_response === "attending"}
+            // Attendance belongs to an event; the annual scope shows no attending badge.
+            isAttendingThisYear={eventName ? watchedValues.attendance_response === "attending" : null}
+            attendingLabel={eventName ? `Attending ${eventName}` : undefined}
             yearJoined={member.yearJoined}
             yearsAttended={(member.years_attended as number[] | null) ?? null}
             arrivalDate={watchedValues.arrival_date ?? null}
@@ -179,16 +181,12 @@ export function ProfileForm({
       >
         <BasicInfoSection form={form} member={member} initialReferrer={initialReferrer} />
 
-        {selectedEventId && (
+        {eventName && (
           <ProfileSection title="Attendance">
             <form.Field name="attendance_response">
               {({ state, handleChange }) => (
                 <fieldset className="fieldset space-y-3">
-                  <legend className="fieldset-legend">
-                    {eventName
-                      ? `Will you be joining ${eventName}?`
-                      : `Will you be joining ${campName} ${currentYear}?`}
-                  </legend>
+                  <legend className="fieldset-legend">{`Will you be joining ${eventName}?`}</legend>
                   <p className="text-base-content/60 text-sm">
                     You can change this later from your profile. Any answer here still gives you full access to the
                     portal.
@@ -208,7 +206,7 @@ export function ProfileForm({
                       className="justify-start text-left text-sm"
                       onClick={() => handleChange("not_attending")}
                     >
-                      <span className="font-medium">{eventName ? "Not this event" : "Not this year"}</span>
+                      <span className="font-medium">Not this event</span>
                     </Button>
                     <Button
                       type="button"
@@ -227,7 +225,7 @@ export function ProfileForm({
           </ProfileSection>
         )}
 
-        {campLogisticsEnabled && <ArrivalDepartureSection form={form} />}
+        {campLogisticsEnabled && <ArrivalDepartureSection form={form} year={year} />}
 
         {campLogisticsEnabled && (
           <ProfileSection title="Container Shipping">

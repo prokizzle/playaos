@@ -66,6 +66,7 @@ details is the only approach that scales.
 - [x] Admins edit, read and export a member's participation for one event; an edit never creates a participation, and two events in the same year never mix (ADR-132, playa-0i3qp.11.3.7)
 - [x] Deleting a camp profile cannot break at runtime because a new profile FK was added. A schema-driven test fails when a restricting FK to `profiles` is not handled by `deleteCampProfile`.
 - [ ] Members can verify a phone number by SMS OTP — domain + provider landed (PLA-1272); `/api/v1` endpoints + member UI still to come
+- [x] A member's arrival, departure and attendance answer on their profile belong to the selected event. Attendance shows and saves only when an event is selected; a "not attending" answer releases future shifts in the same save as the profile update, so both happen or neither does. Arrival after departure is refused on every path (ADR-132, playa-0i3qp.11.2.23)
 
 ## Cutover acceptance
 
@@ -164,5 +165,6 @@ and [BRC identity decision](../decisions/047-brc-api-identity.md).
 - **Updated**: 2026-11-02 (event attendance and readiness are independent per event; profile saves bind to the rendered event)
 - **Updated**: 2026-10-07 (Waffles cutover: invitation delivery-claim release, active-year default for member operations, profile-delete FK guard)
 - **Updated**: 2026-10-09 (WAF-380 nondestructive attendance history)
+- **Updated**: 2026-11-07 (member profile saves attendance and travel to the selected event)
 - **Updated**: 2026-11-05 (application lists and capacity are event-scoped; the approval cap counts per event; admin member edits, detail and export are event-scoped through the shared participation writer)
 - **Status**: Active (already implemented)

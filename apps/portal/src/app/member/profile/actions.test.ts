@@ -1,136 +1,101 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+/**
+ * Member profile Server Actions. `updateProfile` writes the scope the page rendered, through the
+ * shared participation writer, never the cookie, the clock or the legacy annual helpers (ADR-132).
+ */
+import { EventReadOnlyError, ForbiddenError, ValidationError } from "@playa-os/portal-infra/errors";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// Mock next/cache
-vi.mock("next/cache", () => ({
-  revalidatePath: vi.fn(),
+import { eventScopeFixture } from "@/__tests__/event-scope-fixture";
+
+const m = vi.hoisted(() => ({
+  requireOrgContext: vi.fn(),
+  requireAdminContext: vi.fn(),
+  resolveRendered: vi.fn(),
+  allowEvent: vi.fn(),
+  writeOwn: vi.fn(),
+  preEdit: {} as Record<string, unknown> | undefined,
+  loadCapability: vi.fn(),
+  logisticsEnabled: vi.fn(),
+  notify: vi.fn(),
+  invalidateProfile: vi.fn(),
+  identify: vi.fn(),
+  track: vi.fn(),
+  logError: vi.fn(),
+  findFirst: vi.fn(),
+  findMany: vi.fn(),
+  updateWhere: vi.fn(),
+  upsertCampYear: vi.fn(),
+  setMemberEventAttendance: vi.fn(),
+  updateMemberCampParticipationDetails: vi.fn(),
+  updateMemberEventAttendanceWindow: vi.fn(),
+  uploadFile: vi.fn(),
+  deleteFile: vi.fn(),
+  getPublicUrl: vi.fn(),
+  setProfilePhoto: vi.fn(),
 }));
 
-// Mock logistics notifications
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@playa-os/portal-auth/context", () => ({
+  requireOrgContext: (...args: unknown[]) => m.requireOrgContext(...args),
+  requireAdminContext: (...args: unknown[]) => m.requireAdminContext(...args),
+}));
 vi.mock("@playa-os/portal-data/notifications/logistics", () => ({
-  notifyAdminsOfMemberChange: vi.fn(),
+  notifyAdminsOfMemberChange: (...args: unknown[]) => m.notify(...args),
 }));
-
-// Mock analytics
 vi.mock("@playa-os/portal-data/analytics", () => ({
   EVENTS: {
     PROFILE_UPDATED: "Profile Updated",
     PROFILE_PHOTO_UPLOADED: "Profile Photo Uploaded",
     COMMUNICATION_PREFERENCES_UPDATED: "Communication Preferences Updated",
   },
-  identifyFromDb: vi.fn(),
-  track: vi.fn(),
+  identifyFromDb: (...args: unknown[]) => m.identify(...args),
+  track: (...args: unknown[]) => m.track(...args),
 }));
-
-// Mock error logger
-vi.mock("@playa-os/portal-infra/errors/logger", () => ({
-  logError: vi.fn(),
-}));
-
-// Mock cache invalidation
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: (...args: unknown[]) => m.logError(...args) }));
 vi.mock("@playa-os/portal-infra/cache", () => ({
-  invalidate: {
-    memberProfile: vi.fn(),
-  },
+  invalidate: { memberProfile: (...args: unknown[]) => m.invalidateProfile(...args) },
 }));
-
-// Mock portal auth
-const mockRequireOrgContext = vi.fn();
-vi.mock("@playa-os/portal-auth/context", () => ({
-  requireOrgContext: (...args: unknown[]) => mockRequireOrgContext(...args),
+vi.mock("@/lib/request-event-context", () => ({ MEMBER_EVENT_OPTIONS: { allowEvent: m.allowEvent } }));
+vi.mock("@/lib/request-event-scope", () => ({
+  resolveRenderedEventScope: (...args: unknown[]) => m.resolveRendered(...args),
 }));
-
-// Mock upsertCampYear / getCampYear / getYearsAttended
-const mockUpsertCampYear = vi.fn();
-const mockGetCampYear = vi.fn();
-const mockGetYearsAttended = vi.fn();
+vi.mock("@/lib/write-own-profile", () => ({
+  writeOwnProfileForScope: (...args: unknown[]) => m.writeOwn(...args),
+}));
+vi.mock("@playa-os/portal-data/members/event-requirement-status", () => ({
+  loadEventCapabilityContext: (...args: unknown[]) => m.loadCapability(...args),
+  isEventCampLogisticsEnabled: (...args: unknown[]) => m.logisticsEnabled(...args),
+}));
+// The legacy annual and per-event writers must stay unused by the profile save.
 vi.mock("@playa-os/portal-data/queries/camp-years", () => ({
-  upsertCampYear: (...args: unknown[]) => mockUpsertCampYear(...args),
-  getCampYear: (...args: unknown[]) => mockGetCampYear(...args),
-  getYearsAttended: (...args: unknown[]) => mockGetYearsAttended(...args),
-}));
-
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
-  getActiveCampYear: vi.fn().mockResolvedValue(2026),
-}));
-
-const mockGetRequestEventContext = vi.fn();
-const mockGetMemberEventReadiness = vi.fn();
-const mockSetMemberEventAttendance = vi.fn();
-const mockUpdateMemberCampParticipationDetails = vi.fn();
-const mockUpdateMemberEventAttendanceWindow = vi.fn();
-vi.mock("@/lib/request-event-context", () => ({
-  getRequestEventContext: (...args: unknown[]) => mockGetRequestEventContext(...args),
-  resolveRenderedEvent: (_actor: unknown, renderedEventId: string | null | undefined) =>
-    Promise.resolve(renderedEventId ? { id: renderedEventId, status: "published" } : undefined),
+  upsertCampYear: (...args: unknown[]) => m.upsertCampYear(...args),
 }));
 vi.mock("@playa-os/portal-data/members/event-readiness", () => ({
-  getMemberEventReadiness: (...args: unknown[]) => mockGetMemberEventReadiness(...args),
-  setMemberEventAttendance: (...args: unknown[]) => mockSetMemberEventAttendance(...args),
-  updateMemberCampParticipationDetails: (...args: unknown[]) => mockUpdateMemberCampParticipationDetails(...args),
-  updateMemberEventAttendanceWindow: (...args: unknown[]) => mockUpdateMemberEventAttendanceWindow(...args),
+  setMemberEventAttendance: (...args: unknown[]) => m.setMemberEventAttendance(...args),
+  updateMemberCampParticipationDetails: (...args: unknown[]) => m.updateMemberCampParticipationDetails(...args),
+  updateMemberEventAttendanceWindow: (...args: unknown[]) => m.updateMemberEventAttendanceWindow(...args),
 }));
-
-// Mock Supabase storage
-const mockUploadFile = vi.fn();
-const mockGetPublicUrl = vi.fn();
-const mockDeleteFile = vi.fn();
-const mockSetProfilePhoto = vi.fn();
 vi.mock("@playa-os/portal-data/members/profile-photo", () => ({
-  setProfilePhoto: (...args: unknown[]) => mockSetProfilePhoto(...args),
+  setProfilePhoto: (...args: unknown[]) => m.setProfilePhoto(...args),
 }));
 vi.mock("@playa-os/portal-infra/storage/client", () => ({
-  deleteFile: (...args: unknown[]) => mockDeleteFile(...args),
-  uploadFile: (...args: unknown[]) => mockUploadFile(...args),
-  getPublicUrl: (...args: unknown[]) => mockGetPublicUrl(...args),
+  deleteFile: (...args: unknown[]) => m.deleteFile(...args),
+  uploadFile: (...args: unknown[]) => m.uploadFile(...args),
+  getPublicUrl: (...args: unknown[]) => m.getPublicUrl(...args),
 }));
-
-/** Create a File-like object with arrayBuffer() support for jsdom environments. */
-function makeFile(content: string | Uint8Array, name: string, type: string): File {
-  const _contentStr = typeof content === "string" ? content : "";
-  const _size = typeof content === "string" ? content.length : (content as Uint8Array).length;
-  const encoder = new TextEncoder();
-  const bytes = typeof content === "string" ? encoder.encode(content) : (content as Uint8Array);
-  const file = new File([content], name, { type });
-  // jsdom File may not have arrayBuffer; polyfill with a resolved promise
-  if (typeof file.arrayBuffer !== "function") {
-    // biome-ignore lint/suspicious/noExplicitAny: polyfill for jsdom
-    (file as any).arrayBuffer = () => Promise.resolve(bytes.buffer);
-  }
-  return file;
-}
-
-function makeLargeFile(sizeBytes: number, name: string, type: string): File {
-  const content = new Uint8Array(sizeBytes);
-  const file = new File([content], name, { type });
-  if (typeof file.arrayBuffer !== "function") {
-    // biome-ignore lint/suspicious/noExplicitAny: polyfill for jsdom
-    (file as any).arrayBuffer = () => Promise.resolve(content.buffer);
-  }
-  return file;
-}
-
-// Drizzle mock helpers
-const mockFindFirst = vi.fn();
-const mockFindMany = vi.fn();
-const mockUpdateWhere = vi.fn();
-
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
     query: {
       profiles: {
-        findFirst: (...args: unknown[]) => mockFindFirst(...args),
-        findMany: (...args: unknown[]) => mockFindMany(...args),
+        findFirst: (...args: unknown[]) => m.findFirst(...args),
+        findMany: (...args: unknown[]) => m.findMany(...args),
       },
     },
-    update: () => ({
-      set: () => ({
-        where: (...args: unknown[]) => mockUpdateWhere(...args),
-      }),
-    }),
+    update: () => ({ set: () => ({ where: (...args: unknown[]) => m.updateWhere(...args) }) }),
   },
 }));
 
-import {
+const {
   getMember,
   getProfile,
   getReferrerById,
@@ -139,917 +104,694 @@ import {
   updateCommunicationPreferences,
   updateProfile,
   uploadPhoto,
-} from "./actions";
-import { profileToFormData } from "./profile-transforms";
+} = await import("./actions");
+const { profileToFormData } = await import("./profile-transforms");
+const { makeProfile } = await import("./profile-test-factory");
 
-const DEFAULT_ORG_CONTEXT = {
+const ORG_CONTEXT = {
   orgId: "org-1",
   profileId: "user-123",
   userId: "user-123",
-  clerkUserId: "clerk-user-123",
-  clerkOrgId: "clerk-org-1",
+  supabaseUserId: "sb-1",
   role: "member",
   email: "user@test.com",
 };
+const EVENT_A = eventScopeFixture({ id: "event-a", name: "Work Weekend" }, 2026);
+const MAIN_EVENT = eventScopeFixture({ id: "event-main", name: "Main Burn" }, 2026);
+const ANNUAL = { kind: "annual", year: 2026 } as const;
+const BASE = { first_name: "Test", last_name: "User" };
 
-describe("updateProfile", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockGetRequestEventContext.mockResolvedValue(undefined);
-    mockGetMemberEventReadiness.mockResolvedValue(null);
-    mockUpdateMemberCampParticipationDetails.mockResolvedValue(undefined);
-    mockUpdateMemberEventAttendanceWindow.mockResolvedValue(undefined);
-    mockRequireOrgContext.mockResolvedValue(DEFAULT_ORG_CONTEXT);
-    mockFindFirst.mockResolvedValue(null); // old profile fetch
-    mockGetCampYear.mockResolvedValue(null);
-    mockGetYearsAttended.mockResolvedValue([]);
-    mockUpsertCampYear.mockResolvedValue(undefined);
-    mockUpdateWhere.mockResolvedValue(undefined);
+type Patch = Record<string, unknown>;
+
+/** The participation patch handed to the shared writer by the last save. */
+function writtenPatch(): Patch {
+  const call = m.writeOwn.mock.calls.at(-1);
+  if (!call) throw new Error("writeOwnProfileForScope was not called");
+  return call[3] as Patch;
+}
+
+function resolveTo(scope: unknown) {
+  m.resolveRendered.mockResolvedValue(scope);
+}
+
+beforeEach(() => {
+  for (const fn of Object.values(m)) {
+    if (typeof fn === "function" && "mockReset" in fn) fn.mockReset();
+  }
+  m.preEdit = {};
+  m.requireOrgContext.mockResolvedValue(ORG_CONTEXT);
+  m.requireAdminContext.mockResolvedValue({ ...ORG_CONTEXT, role: "admin" });
+  m.allowEvent.mockReturnValue(true);
+  resolveTo(EVENT_A);
+  m.writeOwn.mockImplementation(async (_actor: unknown, _scope: unknown, _update: unknown, patch: Patch) => ({
+    preEdit: m.preEdit,
+    writtenKeys: Object.keys(patch).filter((key) => patch[key] !== undefined),
+  }));
+  m.loadCapability.mockResolvedValue({ org: {}, event: {} });
+  m.logisticsEnabled.mockReturnValue(true);
+  m.updateWhere.mockResolvedValue(undefined);
+  m.findFirst.mockResolvedValue(null);
+  m.findMany.mockResolvedValue([]);
+  m.deleteFile.mockResolvedValue(undefined);
+  m.uploadFile.mockResolvedValue({ path: "user-123.jpg" });
+  m.getPublicUrl.mockReturnValue("https://cdn.example.com/user-123.jpg");
+  m.setProfilePhoto.mockResolvedValue({
+    ok: true,
+    value: { avatarUrl: "https://cdn.example.com/user-123.jpg", originalUrl: null },
   });
+});
 
-  it("returns error when user is not authenticated", async () => {
-    mockRequireOrgContext.mockRejectedValueOnce(new Error("Not authenticated"));
+afterEach(() => {
+  vi.clearAllTimers();
+  vi.useRealTimers();
+});
 
-    const result = await updateProfile({ first_name: "Test", last_name: "User" });
+describe("updateProfile: scope", () => {
+  it("re-authorizes the rendered token for the member's own write, never the cookie", async () => {
+    // Act
+    const result = await updateProfile(BASE, "event-a");
 
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("Something went wrong. Please try again.");
-  });
-
-  it("returns error when first_name is empty", async () => {
-    const result = await updateProfile({ first_name: "", last_name: "User" });
-
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("First name is required");
-  });
-
-  it("updates profile successfully with minimal data", async () => {
-    const result = await updateProfile({ first_name: "Test", last_name: "User" });
-
+    // Assert
     expect(result.success).toBe(true);
-    expect(mockUpdateWhere).toHaveBeenCalled();
-    expect(mockUpsertCampYear).toHaveBeenCalled();
-  });
-
-  it("maps transport_mode unsure to null in upsertCampYear", async () => {
-    await updateProfile({
-      first_name: "Test",
-      last_name: "User",
-      transport_mode: "unsure",
-    });
-
-    expect(mockUpsertCampYear).toHaveBeenCalledWith(
-      "user-123",
-      new Date().getFullYear(),
-      "org-1",
-      expect.objectContaining({
-        transportMode: null,
-      }),
+    expect(m.resolveRendered).toHaveBeenCalledWith(
+      { orgId: "org-1", profileId: "user-123", role: "member" },
+      "event-a",
+      "mutate_own",
+      { allowEvent: m.allowEvent, access: "write" },
     );
   });
 
-  it("passes burner_air transport_mode through to upsertCampYear", async () => {
-    await updateProfile({
-      first_name: "Test",
-      last_name: "User",
-      transport_mode: "burner_air",
-    });
+  it("writes event A's participation, not the annual row, on a non-main event", async () => {
+    // Act
+    await updateProfile(
+      { ...BASE, arrival_date: "2026-08-24", departure_date: "2026-09-01", attendance_response: "attending" },
+      "event-a",
+    );
 
-    expect(mockUpsertCampYear).toHaveBeenCalledWith(
-      "user-123",
-      new Date().getFullYear(),
-      "org-1",
+    // Assert
+    expect(m.writeOwn).toHaveBeenCalledWith(
+      { orgId: "org-1", profileId: "user-123" },
+      EVENT_A,
+      expect.objectContaining({ firstName: "Test", lastName: "User" }),
       expect.objectContaining({
-        transportMode: "burner_air",
+        arrivalDate: "2026-08-24",
+        departureDate: "2026-09-01",
+        attendanceResponse: "attending",
       }),
     );
+    expect(m.upsertCampYear).not.toHaveBeenCalled();
+    expect(m.updateMemberEventAttendanceWindow).not.toHaveBeenCalled();
+    expect(m.updateMemberCampParticipationDetails).not.toHaveBeenCalled();
+    expect(m.setMemberEventAttendance).not.toHaveBeenCalled();
   });
 
-  it("passes private_plane transport_mode through to upsertCampYear", async () => {
-    await updateProfile({
-      first_name: "Test",
-      last_name: "User",
-      transport_mode: "private_plane",
-    });
+  it("sends a main-event save to the event scope, where the shared writer mirrors the annual row", async () => {
+    // Arrange
+    resolveTo(MAIN_EVENT);
 
-    expect(mockUpsertCampYear).toHaveBeenCalledWith(
-      "user-123",
-      new Date().getFullYear(),
-      "org-1",
-      expect.objectContaining({
-        transportMode: "private_plane",
-      }),
+    // Act
+    await updateProfile({ ...BASE, arrival_date: "2026-08-24", attendance_response: "not_attending" }, "event-main");
+
+    // Assert
+    expect(m.writeOwn.mock.calls[0]?.[1]).toBe(MAIN_EVENT);
+    expect(writtenPatch()).toMatchObject({ arrivalDate: "2026-08-24", attendanceResponse: "not_attending" });
+    expect(m.upsertCampYear).not.toHaveBeenCalled();
+  });
+
+  it("keeps a value the page showed from the annual row on the main event (it is sent back, not blanked)", async () => {
+    // Arrange: loadProfileForScope carried this value from the annual row; the event has none.
+    resolveTo(MAIN_EVENT);
+    const profile = makeProfile({ burner_air_arrival_date: "2026-08-22", burner_air_arrival_time: "09:30:00" });
+
+    // Act
+    await updateProfile(profileToFormData(profile), "event-main");
+
+    // Assert
+    expect(writtenPatch()).toMatchObject({
+      burnerAirArrivalDate: "2026-08-22",
+      burnerAirArrivalTime: "09:30:00",
+    });
+  });
+
+  it("writes the rendered annual year under a later clock, and drops attendance", async () => {
+    // Arrange
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2031-03-01T12:00:00Z"));
+    resolveTo(ANNUAL);
+
+    // Act
+    await updateProfile(
+      { ...BASE, arrival_date: "2026-08-24", attendance_response: "attending", wants_bike_rental: true },
+      "annual:2026",
     );
+
+    // Assert
+    expect(m.writeOwn.mock.calls[0]?.[1]).toEqual({ kind: "annual", year: 2026 });
+    expect(writtenPatch()).not.toHaveProperty("attendanceResponse");
+    expect(writtenPatch()).toMatchObject({ arrivalDate: "2026-08-24", wantsBikeRental: true });
+    expect(m.loadCapability).not.toHaveBeenCalled();
   });
 
-  it("updates profile with all fields", async () => {
-    const result = await updateProfile({
-      first_name: "Test",
-      last_name: "User",
-      phone: "555-1234",
-      emergency_contact_name: "Mom",
-      emergency_contact_relationship: "Mother",
-      emergency_contact_phone: "555-5678",
-      birthday: "1990-01-15",
-      arrival_date: "2026-08-30",
-      arrival_time: "morning",
-      departure_date: "2026-09-02",
-      departure_time: "afternoon",
-      is_build_week: true,
-      build_arrival_date: "2026-08-23",
-      is_strike: false,
-      transport_mode: "burner_bus",
-      burner_bus_arrival_date: "2026-08-30",
-      burner_bus_arrival_time: "14:00",
-      container_service: "Bequipped LA",
-      container_item_count: 3,
-      container_shipping_notes: "Bike, 2 coolers",
-      dietary_restrictions: ["vegan", "gluten_free"],
-      other_allergies: "shellfish, sesame",
-      has_epipen: true,
-      wants_bike_rental: true,
-      bike_type_preference: "ebike",
-      tshirt_size: "L",
-      cook_or_clean_preference: "cook",
-    });
+  it("refuses a forged or foreign token without writing", async () => {
+    // Arrange
+    m.resolveRendered.mockRejectedValue(new ForbiddenError("Event is not available"));
 
+    // Act
+    const result = await updateProfile(BASE, "event-x");
+
+    // Assert
+    expect(result).toMatchObject({ success: false, error: "Event is not available" });
+    expect(m.writeOwn).not.toHaveBeenCalled();
+    expect(m.invalidateProfile).not.toHaveBeenCalled();
+  });
+
+  it("refuses an archived event's token without writing", async () => {
+    // Arrange
+    m.resolveRendered.mockRejectedValue(new EventReadOnlyError());
+
+    // Act
+    const result = await updateProfile(BASE, "event-archived");
+
+    // Assert
+    expect(result.success).toBe(false);
+    expect(m.writeOwn).not.toHaveBeenCalled();
+  });
+
+  it("surfaces a rolled-back save (no visible participation) without notifying or invalidating", async () => {
+    // Arrange
+    m.preEdit = { arrivalDate: "2026-08-20" };
+    m.writeOwn.mockRejectedValue(new ValidationError("You aren't registered for this event"));
+
+    // Act
+    const result = await updateProfile({ ...BASE, arrival_date: "2026-08-24" }, "event-a");
+
+    // Assert
+    expect(result).toMatchObject({ success: false, error: "You aren't registered for this event" });
+    expect(m.notify).not.toHaveBeenCalled();
+    expect(m.invalidateProfile).not.toHaveBeenCalled();
+  });
+});
+
+describe("updateProfile: validation", () => {
+  it("rejects an empty first name before resolving the scope", async () => {
+    // Act
+    const result = await updateProfile({ first_name: "", last_name: "User" }, "event-a");
+
+    // Assert
+    expect(result).toMatchObject({ success: false, error: "First name is required" });
+    expect(m.resolveRendered).not.toHaveBeenCalled();
+  });
+
+  it("rejects an empty last name", async () => {
+    // Act
+    const result = await updateProfile({ first_name: "Test", last_name: "" }, "event-a");
+
+    // Assert
+    expect(result.success).toBe(false);
+    expect(m.writeOwn).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["event", "event-a", EVENT_A],
+    ["annual", "annual:2026", ANNUAL],
+  ])("rejects arrival after departure on the %s path", async (_path, token, scope) => {
+    // Arrange
+    resolveTo(scope);
+
+    // Act
+    const result = await updateProfile({ ...BASE, arrival_date: "2026-09-02", departure_date: "2026-09-01" }, token);
+
+    // Assert
+    expect(result).toMatchObject({ success: false, error: "Arrival date must be on or before departure date" });
+    expect(m.writeOwn).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a single-digit month", { arrival_date: "2026-9-30" }],
+    [
+      "an inverted pair hidden by a non-canonical departure",
+      { arrival_date: "2026-10-01", departure_date: "2026-9-30" },
+    ],
+    ["an impossible day", { departure_date: "2026-02-31" }],
+    ["a non-canonical travel date", { burner_air_arrival_date: "2026-8-22" }],
+  ])("rejects %s before resolving the scope", async (_case, dates) => {
+    // Act
+    const result = await updateProfile({ ...BASE, ...dates }, "event-a");
+
+    // Assert
+    expect(result).toMatchObject({ success: false, error: "Use a date in YYYY-MM-DD form" });
+    expect(m.resolveRendered).not.toHaveBeenCalled();
+    expect(m.writeOwn).not.toHaveBeenCalled();
+  });
+
+  it("still saves a cleared date field", async () => {
+    // Arrange
+    resolveTo(EVENT_A);
+
+    // Act
+    const result = await updateProfile({ ...BASE, arrival_date: "", departure_date: "2026-09-01" }, "event-a");
+
+    // Assert
     expect(result.success).toBe(true);
-
-    // Year-scoped fields go to upsertCampYear (member_camp_years)
-    expect(mockUpsertCampYear).toHaveBeenCalledWith(
-      "user-123",
-      new Date().getFullYear(),
-      "org-1",
-      expect.objectContaining({
-        arrivalDate: "2026-08-30",
-        arrivalTime: "morning",
-        departureDate: "2026-09-02",
-        departureTime: "afternoon",
-        isBuildWeek: true,
-        buildArrivalDate: "2026-08-23",
-        isStrike: false,
-        transportMode: "burner_bus",
-        burnerBusArrivalDate: "2026-08-30",
-        burnerBusArrivalTime: "14:00",
-        containerService: "Bequipped LA",
-        containerItemCount: 3,
-        containerShippingNotes: "Bike, 2 coolers",
-        wantsBikeRental: true,
-        bikeTypePreference: "ebike",
-        cookOrCleanPreference: "cook",
-      }),
-    );
+    expect(writtenPatch()).toMatchObject({ arrivalDate: null, departureDate: "2026-09-01" });
   });
 
-  it("returns error when database update fails", async () => {
-    mockUpdateWhere.mockRejectedValueOnce(new Error("Database error"));
+  it("returns the generic error when the member is not authenticated", async () => {
+    // Arrange
+    m.requireOrgContext.mockRejectedValue(new Error("Not authenticated"));
 
-    const result = await updateProfile({ first_name: "Test", last_name: "User" });
+    // Act
+    const result = await updateProfile(BASE, "event-a");
 
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("Something went wrong. Please try again.");
+    // Assert
+    expect(result).toMatchObject({ success: false, error: "Something went wrong. Please try again." });
+    expect(m.writeOwn).not.toHaveBeenCalled();
   });
+});
 
-  it("handles optional fields as null when empty", async () => {
-    await updateProfile({
-      first_name: "Test",
-      last_name: "User",
-      phone: "",
-      emergency_contact_name: "",
-      emergency_contact_relationship: "",
-      emergency_contact_phone: "",
-    });
+describe("updateProfile: participation patch", () => {
+  it("leaves every camp-details key out on an event with camp logistics off", async () => {
+    // Arrange
+    m.logisticsEnabled.mockReturnValue(false);
 
-    // The update is called via Drizzle; verify mockUpdateWhere was called
-    expect(mockUpdateWhere).toHaveBeenCalled();
-    expect(mockUpsertCampYear).toHaveBeenCalledWith("user-123", new Date().getFullYear(), "org-1", expect.any(Object));
-  });
-
-  it("returns error when last_name is empty", async () => {
-    const result = await updateProfile({ first_name: "Test", last_name: "" });
-
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("Last name is required");
-  });
-
-  it("maps departure_transport_mode unsure to null in upsertCampYear", async () => {
-    await updateProfile({
-      first_name: "Test",
-      last_name: "User",
-      departure_transport_mode: "unsure",
-    });
-
-    expect(mockUpsertCampYear).toHaveBeenCalledWith(
-      "user-123",
-      new Date().getFullYear(),
-      "org-1",
-      expect.objectContaining({
-        departureTransportMode: null,
-      }),
-    );
-  });
-
-  it("passes departure_transport_mode value through when not unsure", async () => {
-    await updateProfile({
-      first_name: "Test",
-      last_name: "User",
-      departure_transport_mode: "burner_bus",
-    });
-
-    expect(mockUpsertCampYear).toHaveBeenCalledWith(
-      "user-123",
-      new Date().getFullYear(),
-      "org-1",
-      expect.objectContaining({
-        departureTransportMode: "burner_bus",
-      }),
-    );
-  });
-
-  it("does not adopt another tab's selected event when the form rendered without one", async () => {
-    mockGetRequestEventContext.mockResolvedValue({ id: "event-2", status: "published" });
-
-    const result = await updateProfile({ first_name: "Test", last_name: "User", attendance_response: "attending" });
-
-    expect(result.success).toBe(false);
-    expect(mockSetMemberEventAttendance).not.toHaveBeenCalled();
-    expect(mockUpdateMemberEventAttendanceWindow).not.toHaveBeenCalled();
-  });
-
-  it("updates attendance for the rendered event", async () => {
+    // Act
     await updateProfile(
       {
-        first_name: "Test",
-        last_name: "User",
+        ...BASE,
+        arrival_date: "2026-08-24",
+        departure_date: "2026-09-01",
         attendance_response: "attending",
+        transport_mode: "rv",
+        wants_bike_rental: true,
+        bike_type_preference: "ebike",
       },
-      "event-1",
+      "event-a",
     );
 
-    expect(mockSetMemberEventAttendance).toHaveBeenCalledWith({
-      orgId: "org-1",
-      eventId: "event-1",
-      profileId: "user-123",
+    // Assert
+    expect(m.loadCapability).toHaveBeenCalledWith("org-1", "event-a");
+    expect(writtenPatch()).toEqual({
+      arrivalDate: "2026-08-24",
+      departureDate: "2026-09-01",
       attendanceResponse: "attending",
     });
   });
 
-  it("notifies admins when logistics fields change", async () => {
-    const { notifyAdminsOfMemberChange } = await import("@playa-os/portal-data/notifications/logistics");
+  it("sends bike interest to the rendered event", async () => {
+    // Act
+    await updateProfile({ ...BASE, wants_bike_rental: true, bike_type_preference: "pedal" }, "event-a");
 
-    mockFindFirst.mockResolvedValueOnce({
-      id: "user-123",
-      firstName: "Test",
-      lastName: "User",
-      orgId: "org-1",
-    });
-    mockGetCampYear.mockResolvedValueOnce({
-      arrivalDate: "2026-08-28",
-      arrivalTime: "morning",
-    });
+    // Assert
+    expect(m.writeOwn.mock.calls[0]?.[1]).toBe(EVENT_A);
+    expect(writtenPatch()).toMatchObject({ wantsBikeRental: true, bikeTypePreference: "pedal" });
+  });
 
-    const result = await updateProfile({
-      first_name: "Test",
-      last_name: "User",
-      arrival_date: "2026-08-30",
-      arrival_time: "afternoon",
-    });
-
-    expect(result.success).toBe(true);
-    expect(notifyAdminsOfMemberChange).toHaveBeenCalledWith(
-      expect.objectContaining({
-        memberName: "Test User",
-        memberId: "user-123",
-        changeType: "Travel Details",
-        changeDetails: expect.arrayContaining([
-          expect.stringContaining("Arrival date"),
-          expect.stringContaining("Arrival time"),
-        ]),
-      }),
+  it("keeps Burner Air and Private Plane values, and sends null for cleared fields", async () => {
+    // Act
+    await updateProfile(
+      {
+        ...BASE,
+        transport_mode: "burner_air",
+        burner_air_arrival_date: "2026-08-22",
+        burner_air_arrival_time: "09:30",
+        private_plane_departure_date: "2026-09-02",
+        departure_transport_mode: "unsure",
+        bike_type_preference: undefined,
+        container_service: "",
+        container_item_count: 0,
+        is_strike: false,
+      },
+      "event-a",
     );
-  });
 
-  it("does not notify admins when no logistics fields change", async () => {
-    const { notifyAdminsOfMemberChange } = await import("@playa-os/portal-data/notifications/logistics");
-
-    mockFindFirst.mockResolvedValueOnce({
-      id: "user-123",
-      firstName: "Test",
-      lastName: "User",
-      orgId: "org-1",
-    });
-    mockGetCampYear.mockResolvedValueOnce({
-      arrivalDate: "2026-08-30",
-      arrivalTime: "morning",
-    });
-
-    const result = await updateProfile({
-      first_name: "Test",
-      last_name: "User",
-      arrival_date: "2026-08-30",
-      arrival_time: "morning",
-    });
-
-    expect(result.success).toBe(true);
-    expect(notifyAdminsOfMemberChange).not.toHaveBeenCalled();
-  });
-
-  it("does not notify admins when oldProfile is null (new user)", async () => {
-    const { notifyAdminsOfMemberChange } = await import("@playa-os/portal-data/notifications/logistics");
-
-    mockFindFirst.mockResolvedValueOnce(null);
-
-    const result = await updateProfile({
-      first_name: "Test",
-      last_name: "User",
-      arrival_date: "2026-08-30",
-    });
-
-    expect(result.success).toBe(true);
-    expect(notifyAdminsOfMemberChange).not.toHaveBeenCalled();
-  });
-
-  it("normalizes false old values to null for logistics comparison", async () => {
-    const { notifyAdminsOfMemberChange } = await import("@playa-os/portal-data/notifications/logistics");
-
-    mockFindFirst.mockResolvedValueOnce({
-      id: "user-123",
-      firstName: "Test",
-      lastName: "User",
-      orgId: "org-1",
-    });
-    mockGetCampYear.mockResolvedValueOnce({
-      isBuildWeek: false,
+    // Assert
+    expect(writtenPatch()).toMatchObject({
+      transportMode: "burner_air",
+      burnerAirArrivalDate: "2026-08-22",
+      burnerAirArrivalTime: "09:30",
+      privatePlaneDepartureDate: "2026-09-02",
+      departureTransportMode: null,
+      bikeTypePreference: null,
+      containerService: null,
+      containerItemCount: 0,
       isStrike: false,
+      burnerBusArrivalDate: null,
     });
-
-    // Setting is_build_week and is_strike to false should not trigger notification
-    // since false normalizes to null on both sides
-    const result = await updateProfile({
-      first_name: "Test",
-      last_name: "User",
-      is_build_week: false,
-      is_strike: false,
-    });
-
-    expect(result.success).toBe(true);
-    expect(notifyAdminsOfMemberChange).not.toHaveBeenCalled();
   });
 
-  it("normalizes empty string old values to null for logistics comparison", async () => {
-    const { notifyAdminsOfMemberChange } = await import("@playa-os/portal-data/notifications/logistics");
+  it("never sends attendance the form did not show", async () => {
+    // Act
+    await updateProfile(BASE, "event-a");
 
-    mockFindFirst.mockResolvedValueOnce({
-      id: "user-123",
-      firstName: "Test",
-      lastName: "User",
-      orgId: "org-1",
-    });
-    mockGetCampYear.mockResolvedValueOnce({
-      arrivalDate: "",
-      arrivalTime: "",
-    });
-
-    // Empty strings on old side + undefined on new side both normalize to null
-    const result = await updateProfile({
-      first_name: "Test",
-      last_name: "User",
-    });
-
-    expect(result.success).toBe(true);
-    expect(notifyAdminsOfMemberChange).not.toHaveBeenCalled();
+    // Assert
+    expect(writtenPatch()).not.toHaveProperty("attendanceResponse");
   });
 
-  it("detects change from null to a value and includes 'not set' label", async () => {
-    const { notifyAdminsOfMemberChange } = await import("@playa-os/portal-data/notifications/logistics");
+  it("never sends keys the form does not own (tickets, vehicle pass, shelter wizard)", async () => {
+    // Act
+    await updateProfile(BASE, "event-a");
 
-    mockFindFirst.mockResolvedValueOnce({
-      id: "user-123",
-      firstName: "Test",
-      lastName: "User",
-      orgId: "org-1",
-    });
-    mockGetCampYear.mockResolvedValueOnce({
-      arrivalDate: null,
-      transportMode: null,
-    });
+    // Assert
+    for (const key of ["ticketStatus", "vehiclePassStatus", "hasWillCallTicket", "shelterWizardDone"]) {
+      expect(writtenPatch()).not.toHaveProperty(key);
+    }
+  });
 
-    const result = await updateProfile({
-      first_name: "Test",
-      last_name: "User",
-      arrival_date: "2026-08-30",
-      transport_mode: "rv",
-    });
-
-    expect(result.success).toBe(true);
-    expect(notifyAdminsOfMemberChange).toHaveBeenCalledWith(
-      expect.objectContaining({
-        changeDetails: expect.arrayContaining([expect.stringContaining("not set")]),
-      }),
+  it("maps profile-only fields, with empty strings as null", async () => {
+    // Act
+    await updateProfile(
+      {
+        ...BASE,
+        phone: "",
+        social_media: { instagram: "@test", twitter: "", tiktok: "", facebook: "" },
+        dietary_restrictions: ["vegan"],
+      },
+      "event-a",
     );
-  });
 
-  it("detects change from a value to null and includes 'not set' label", async () => {
-    const { notifyAdminsOfMemberChange } = await import("@playa-os/portal-data/notifications/logistics");
-
-    mockFindFirst.mockResolvedValueOnce({
-      id: "user-123",
-      firstName: "Test",
-      lastName: "User",
-      orgId: "org-1",
+    // Assert
+    expect(m.writeOwn.mock.calls[0]?.[2]).toMatchObject({
+      phone: null,
+      socialMedia: { instagram: "@test", twitter: "", tiktok: "", facebook: "" },
+      dietaryRestrictions: ["vegan"],
+      directoryNameDisplay: "name",
     });
-    mockGetCampYear.mockResolvedValueOnce({
-      arrivalDate: "2026-08-30",
-    });
-
-    // Not providing arrival_date means it will be undefined -> null
-    const result = await updateProfile({
-      first_name: "Test",
-      last_name: "User",
-    });
-
-    expect(result.success).toBe(true);
-    expect(notifyAdminsOfMemberChange).toHaveBeenCalledWith(
-      expect.objectContaining({
-        changeDetails: expect.arrayContaining([expect.stringContaining("not set")]),
-      }),
-    );
-  });
-
-  it("detects change when old value is true and new value is false (build week)", async () => {
-    const { notifyAdminsOfMemberChange } = await import("@playa-os/portal-data/notifications/logistics");
-
-    mockFindFirst.mockResolvedValueOnce({
-      id: "user-123",
-      firstName: "Test",
-      lastName: "User",
-      orgId: "org-1",
-    });
-    mockGetCampYear.mockResolvedValueOnce({
-      isBuildWeek: true,
-    });
-
-    const result = await updateProfile({
-      first_name: "Test",
-      last_name: "User",
-      is_build_week: false,
-    });
-
-    expect(result.success).toBe(true);
-    // true -> false: old normalizes to "true", new normalizes to null -> "not set"
-    expect(notifyAdminsOfMemberChange).toHaveBeenCalledWith(
-      expect.objectContaining({
-        changeDetails: expect.arrayContaining([expect.stringContaining("Build week")]),
-      }),
-    );
-  });
-
-  it("passes social_media through to profile update", async () => {
-    const result = await updateProfile({
-      first_name: "Test",
-      last_name: "User",
-      social_media: { instagram: "@test", twitter: "@test" },
-      show_socials_in_directory: true,
-      directory_name_display: "both",
-      playa_name: "Sparkle",
-      bio: "Hello world",
-      home_city: "San Francisco",
-    });
-
-    expect(result.success).toBe(true);
-    expect(mockUpdateWhere).toHaveBeenCalled();
-  });
-
-  it("passes years_attended field (unused in update but validated)", async () => {
-    const result = await updateProfile({
-      first_name: "Test",
-      last_name: "User",
-      years_attended: [2023, 2024],
-    });
-
-    expect(result.success).toBe(true);
-  });
-
-  it("passes all burner air and private plane fields to upsertCampYear", async () => {
-    await updateProfile({
-      first_name: "Test",
-      last_name: "User",
-      burner_air_arrival_date: "2026-08-28",
-      burner_air_arrival_time: "10:00",
-      burner_air_departure_date: "2026-09-02",
-      burner_air_departure_time: "14:00",
-      private_plane_arrival_date: "2026-08-28",
-      private_plane_arrival_time: "10:00",
-      private_plane_departure_date: "2026-09-02",
-      private_plane_departure_time: "14:00",
-      burner_bus_departure_date: "2026-09-02",
-      burner_bus_departure_time: "12:00",
-    });
-
-    expect(mockUpsertCampYear).toHaveBeenCalledWith(
-      "user-123",
-      new Date().getFullYear(),
-      "org-1",
-      expect.objectContaining({
-        burnerAirArrivalDate: "2026-08-28",
-        burnerAirArrivalTime: "10:00",
-        burnerAirDepartureDate: "2026-09-02",
-        burnerAirDepartureTime: "14:00",
-        privatePlaneArrivalDate: "2026-08-28",
-        privatePlaneArrivalTime: "10:00",
-        privatePlaneDepartureDate: "2026-09-02",
-        privatePlaneDepartureTime: "14:00",
-        burnerBusDepartureDate: "2026-09-02",
-        burnerBusDepartureTime: "12:00",
-      }),
-    );
   });
 });
 
-describe("getMember", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockGetRequestEventContext.mockResolvedValue(undefined);
-    mockGetMemberEventReadiness.mockResolvedValue(null);
-    mockRequireOrgContext.mockResolvedValue(DEFAULT_ORG_CONTEXT);
-    mockGetCampYear.mockResolvedValue(null);
-    mockGetYearsAttended.mockResolvedValue([]);
+describe("updateProfile: notifications and side effects", () => {
+  it("notifies admins of written travel changes against the replaced values, after the write", async () => {
+    // Arrange
+    m.preEdit = { arrivalDate: "2026-08-20", transportMode: "rv" };
+
+    // Act
+    await updateProfile({ ...BASE, arrival_date: "2026-08-24", transport_mode: "rv" }, "event-a");
+
+    // Assert
+    expect(m.notify).toHaveBeenCalledWith({
+      memberName: "Test User",
+      memberId: "user-123",
+      changeType: "Travel Details",
+      changeDetails: ["Arrival date: 2026-08-20 → 2026-08-24"],
+      orgId: "org-1",
+    });
+    expect(m.writeOwn.mock.invocationCallOrder[0]).toBeLessThan(m.notify.mock.invocationCallOrder[0] ?? 0);
   });
 
-  it("throws when user is not authenticated", async () => {
-    mockRequireOrgContext.mockRejectedValueOnce(new Error("Not authenticated"));
+  it("ignores keys the save did not write (camp details with logistics off)", async () => {
+    // Arrange
+    m.logisticsEnabled.mockReturnValue(false);
+    m.preEdit = { arrivalDate: "2026-08-24", transportMode: "rv", isBuildWeek: true };
 
-    await expect(getMember()).rejects.toThrow("Not authenticated");
+    // Act
+    await updateProfile({ ...BASE, arrival_date: "2026-08-24", transport_mode: "burner_bus" }, "event-a");
+
+    // Assert
+    expect(m.notify).not.toHaveBeenCalled();
   });
 
-  it("returns null when profile is not found", async () => {
-    mockFindFirst.mockResolvedValueOnce(null);
+  it("reports a cleared value and treats false as unset", async () => {
+    // Arrange
+    m.preEdit = { departureDate: "2026-09-01", isBuildWeek: false, isStrike: true };
 
+    // Act
+    await updateProfile({ ...BASE, is_build_week: false, is_strike: false }, "event-a");
+
+    // Assert
+    expect(m.notify).toHaveBeenCalledWith(
+      expect.objectContaining({
+        changeDetails: ["Departure date: 2026-09-01 → not set", "Strike: true → not set"],
+      }),
+    );
+  });
+
+  it("does not notify when nothing travel-related changed", async () => {
+    // Arrange
+    m.preEdit = { arrivalDate: "2026-08-24" };
+
+    // Act
+    await updateProfile({ ...BASE, arrival_date: "2026-08-24" }, "event-a");
+
+    // Assert
+    expect(m.notify).not.toHaveBeenCalled();
+  });
+
+  it("invalidates, identifies and tracks after a successful save", async () => {
+    // Act
+    await updateProfile(BASE, "event-a");
+
+    // Assert
+    expect(m.invalidateProfile).toHaveBeenCalledTimes(1);
+    expect(m.identify).toHaveBeenCalledWith("user-123");
+    expect(m.track).toHaveBeenCalledWith("user-123", "Profile Updated");
+  });
+});
+
+describe("getProfile / getMember", () => {
+  it("take no arguments, so the browser cannot pass a scope", () => {
+    // Assert
+    expect(getProfile.length).toBe(0);
+    expect(getMember).toBe(getProfile);
+  });
+
+  it("return the member's profile row only", async () => {
+    // Arrange
+    const row = { id: "user-123", orgId: "org-1", name: "Jane Doe", emailMarketingOptIn: true };
+    m.findFirst.mockResolvedValue(row);
+
+    // Act
     const result = await getMember();
 
+    // Assert
+    expect(result).toEqual(row);
+    expect(m.resolveRendered).not.toHaveBeenCalled();
+  });
+
+  it("return null when the profile is not found", async () => {
+    // Act
+    const result = await getProfile();
+
+    // Assert
     expect(result).toBeNull();
   });
 
-  it("returns member when authenticated", async () => {
-    mockFindFirst.mockResolvedValueOnce({ id: "member-1", name: "Test User" });
+  it("throw when the member is not authenticated", async () => {
+    // Arrange
+    m.requireOrgContext.mockRejectedValue(new Error("Not authenticated"));
 
-    const result = await getMember();
-
-    expect(result).toEqual(
-      expect.objectContaining({ id: "member-1", name: "Test User", is_attending_this_year: false, years_attended: [] }),
-    );
+    // Act + Assert
+    await expect(getProfile()).rejects.toThrow("Not authenticated");
   });
 });
 
+/** Create a File-like object with arrayBuffer() support for jsdom environments. */
+function makeFile(content: string | Uint8Array, name: string, type: string): File {
+  const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content;
+  const file = new File([content], name, { type });
+  if (typeof file.arrayBuffer !== "function") {
+    Object.defineProperty(file, "arrayBuffer", { value: () => Promise.resolve(bytes.buffer) });
+  }
+  return file;
+}
+
+function makeLargeFile(sizeBytes: number, name: string, type: string): File {
+  return makeFile(new Uint8Array(sizeBytes), name, type);
+}
+
+function photoForm(file: File): FormData {
+  const formData = new FormData();
+  formData.append("photo", file);
+  return formData;
+}
+
 describe("uploadPhoto", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockRequireOrgContext.mockResolvedValue(DEFAULT_ORG_CONTEXT);
-    mockUpdateWhere.mockResolvedValue(undefined);
-    mockDeleteFile.mockReset().mockResolvedValue(undefined);
-    mockSetProfilePhoto.mockReset().mockResolvedValue({
-      ok: true,
-      value: { avatarUrl: "https://cdn.example.com/user-123.jpg", originalUrl: null },
-    });
-    mockUploadFile.mockResolvedValue({ path: "user-123.jpg" });
-    mockGetPublicUrl.mockReturnValue("https://cdn.example.com/user-123.jpg");
-  });
-
   it("returns error when user is not authenticated", async () => {
-    mockRequireOrgContext.mockRejectedValueOnce(new Error("Not authenticated"));
+    // Arrange
+    m.requireOrgContext.mockRejectedValue(new Error("Not authenticated"));
 
-    const formData = new FormData();
-    const result = await uploadPhoto(formData);
+    // Act
+    const result = await uploadPhoto(new FormData());
 
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("Something went wrong. Please try again.");
+    // Assert
+    expect(result).toMatchObject({ success: false, error: "Something went wrong. Please try again." });
   });
 
   it("returns error when no file is provided", async () => {
-    const formData = new FormData();
-    const result = await uploadPhoto(formData);
+    // Act
+    const result = await uploadPhoto(new FormData());
 
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("No file selected");
+    // Assert
+    expect(result).toMatchObject({ success: false, error: "No file selected" });
   });
 
   it("returns error when file is not an image", async () => {
-    const formData = new FormData();
-    const textFile = makeFile("hello", "test.txt", "text/plain");
-    formData.append("photo", textFile);
+    // Act
+    const result = await uploadPhoto(photoForm(makeFile("hello", "test.txt", "text/plain")));
 
-    const result = await uploadPhoto(formData);
-
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("File must be a JPEG, PNG, or WebP image");
+    // Assert
+    expect(result).toMatchObject({ success: false, error: "File must be a JPEG, PNG, or WebP image" });
   });
 
   it("returns error when file is too large", async () => {
-    const formData = new FormData();
-    const largeFile = makeLargeFile(6 * 1024 * 1024, "large.jpg", "image/jpeg");
-    formData.append("photo", largeFile);
+    // Act
+    const result = await uploadPhoto(photoForm(makeLargeFile(6 * 1024 * 1024, "large.jpg", "image/jpeg")));
 
-    const result = await uploadPhoto(formData);
-
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("File must be less than 5MB");
+    // Assert
+    expect(result).toMatchObject({ success: false, error: "File must be less than 5MB" });
   });
 
   it("returns error when storage upload fails", async () => {
-    mockUploadFile.mockRejectedValueOnce(new Error("Storage upload failed: bucket not found"));
+    // Arrange
+    m.uploadFile.mockRejectedValue(new Error("Storage upload failed: bucket not found"));
 
-    const formData = new FormData();
-    const imageFile = makeFile("image", "photo.jpg", "image/jpeg");
-    formData.append("photo", imageFile);
+    // Act
+    const result = await uploadPhoto(photoForm(makeFile("image", "photo.jpg", "image/jpeg")));
 
-    const result = await uploadPhoto(formData);
-
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("Something went wrong. Please try again.");
+    // Assert
+    expect(result).toMatchObject({ success: false, error: "Something went wrong. Please try again." });
   });
 
   it("uploads photo successfully", async () => {
-    mockGetPublicUrl.mockReturnValue("https://cdn.example.com/user-123.jpg");
+    // Act
+    const result = await uploadPhoto(photoForm(makeFile("image", "photo.jpg", "image/jpeg")));
 
-    const formData = new FormData();
-    const imageFile = makeFile("image", "photo.jpg", "image/jpeg");
-    formData.append("photo", imageFile);
-
-    const result = await uploadPhoto(formData);
-
+    // Assert
     expect(result.success).toBe(true);
     if (result.success) expect(result.data.url).toBe("https://cdn.example.com/user-123.jpg");
-    expect(mockUploadFile).toHaveBeenCalledWith(
+    expect(m.uploadFile).toHaveBeenCalledWith(
       "photos",
       expect.stringMatching(/^user-123\/[^/]+\.jpg$/),
       expect.any(File),
       "image/jpeg",
     );
-    expect(mockSetProfilePhoto).toHaveBeenCalledWith({
+    expect(m.setProfilePhoto).toHaveBeenCalledWith({
       db: expect.anything(),
       orgId: "org-1",
       profileId: "user-123",
-      key: mockUploadFile.mock.calls[0][1],
+      key: m.uploadFile.mock.calls[0]?.[1],
     });
-    expect(mockUpdateWhere).not.toHaveBeenCalled();
-    expect(mockDeleteFile).not.toHaveBeenCalled();
+    expect(m.updateWhere).not.toHaveBeenCalled();
+    expect(m.deleteFile).not.toHaveBeenCalled();
   });
 
   it("uses a fresh key on every upload and delegates cleanup of shared photo references", async () => {
-    const form = new FormData();
-    form.append("photo", makeFile("image", "photo.jpg", "image/jpeg"));
+    // Arrange
+    const form = photoForm(makeFile("image", "photo.jpg", "image/jpeg"));
+
+    // Act
     await uploadPhoto(form);
     await uploadPhoto(form);
-    const keys = mockUploadFile.mock.calls.map((call) => call[1]);
+
+    // Assert
+    const keys = m.uploadFile.mock.calls.map((call) => call[1]);
     expect(keys[0]).not.toBe(keys[1]);
-    expect(mockSetProfilePhoto).toHaveBeenCalledTimes(2);
-    expect(mockFindFirst).not.toHaveBeenCalled();
-    expect(mockDeleteFile).not.toHaveBeenCalled();
+    expect(m.setProfilePhoto).toHaveBeenCalledTimes(2);
+    expect(m.findFirst).not.toHaveBeenCalled();
+    expect(m.deleteFile).not.toHaveBeenCalled();
   });
 
   it("removes only its new unreferenced upload when the locked update fails", async () => {
-    mockSetProfilePhoto.mockResolvedValueOnce({ ok: false, code: "internal", error: "Update failed" });
-    const form = new FormData();
-    form.append("photo", makeFile("image", "photo.jpg", "image/jpeg"));
-    const result = await uploadPhoto(form);
+    // Arrange
+    m.setProfilePhoto.mockResolvedValue({ ok: false, code: "internal", error: "Update failed" });
+
+    // Act
+    const result = await uploadPhoto(photoForm(makeFile("image", "photo.jpg", "image/jpeg")));
+
+    // Assert
     expect(result.success).toBe(false);
-    expect(mockDeleteFile).toHaveBeenCalledExactlyOnceWith("photos", mockUploadFile.mock.calls[0][1]);
+    expect(m.deleteFile).toHaveBeenCalledExactlyOnceWith("photos", m.uploadFile.mock.calls[0]?.[1]);
   });
 
   it("derives extension from MIME type, not filename", async () => {
-    mockSetProfilePhoto.mockResolvedValue({
+    // Arrange
+    m.setProfilePhoto.mockResolvedValue({
       ok: true,
       value: { avatarUrl: "https://cdn.example.com/user-123.png", originalUrl: null },
     });
 
-    const formData = new FormData();
-    const imageFile = makeFile("image", "IMG_20240301.dat", "image/png");
-    formData.append("photo", imageFile);
+    // Act
+    const result = await uploadPhoto(photoForm(makeFile("image", "IMG_20240301.dat", "image/png")));
 
-    const result = await uploadPhoto(formData);
-
-    expect(mockUploadFile).toHaveBeenCalledWith(
+    // Assert
+    expect(m.uploadFile).toHaveBeenCalledWith(
       "photos",
       expect.stringMatching(/^user-123\/[^/]+\.png$/),
       expect.any(File),
       "image/png",
     );
-    expect(result.success).toBe(true);
-    if (result.success) expect(result.data.url).toBe("https://cdn.example.com/user-123.png");
+    expect(result).toMatchObject({ success: true, data: { url: "https://cdn.example.com/user-123.png" } });
   });
 
   it("rejects unsupported image types like GIF", async () => {
-    const formData = new FormData();
-    const imageFile = makeFile("image", "animation.gif", "image/gif");
-    formData.append("photo", imageFile);
+    // Act
+    const result = await uploadPhoto(photoForm(makeFile("image", "animation.gif", "image/gif")));
 
-    const result = await uploadPhoto(formData);
-
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("File must be a JPEG, PNG, or WebP image");
+    // Assert
+    expect(result).toMatchObject({ success: false, error: "File must be a JPEG, PNG, or WebP image" });
   });
 
   it("returns error when profile update fails after upload", async () => {
-    mockSetProfilePhoto.mockResolvedValueOnce({ ok: false, code: "internal", error: "Profile update failed" });
+    // Arrange
+    m.setProfilePhoto.mockResolvedValue({ ok: false, code: "internal", error: "Profile update failed" });
 
-    const formData = new FormData();
-    const imageFile = makeFile("image", "photo.jpg", "image/jpeg");
-    formData.append("photo", imageFile);
+    // Act
+    const result = await uploadPhoto(photoForm(makeFile("image", "photo.jpg", "image/jpeg")));
 
-    const result = await uploadPhoto(formData);
-
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("Something went wrong. Please try again.");
+    // Assert
+    expect(result).toMatchObject({ success: false, error: "Something went wrong. Please try again." });
   });
 
   it("uploads webp photo successfully with correct extension", async () => {
-    mockSetProfilePhoto.mockResolvedValue({
+    // Arrange
+    m.setProfilePhoto.mockResolvedValue({
       ok: true,
       value: { avatarUrl: "https://cdn.example.com/user-123.webp", originalUrl: null },
     });
 
-    const formData = new FormData();
-    const imageFile = makeFile("image", "photo.webp", "image/webp");
-    formData.append("photo", imageFile);
+    // Act
+    const result = await uploadPhoto(photoForm(makeFile("image", "photo.webp", "image/webp")));
 
-    const result = await uploadPhoto(formData);
-
-    expect(result.success).toBe(true);
-    expect(mockUploadFile).toHaveBeenCalledWith(
+    // Assert
+    expect(m.uploadFile).toHaveBeenCalledWith(
       "photos",
       expect.stringMatching(/^user-123\/[^/]+\.webp$/),
       expect.any(File),
       "image/webp",
     );
-    if (result.success) expect(result.data.url).toBe("https://cdn.example.com/user-123.webp");
+    expect(result).toMatchObject({ success: true, data: { url: "https://cdn.example.com/user-123.webp" } });
   });
 
   it("returns error when file has zero size", async () => {
-    const formData = new FormData();
+    // Arrange
     const emptyFile = makeFile("", "empty.jpg", "image/jpeg");
-    // Override size to 0
     Object.defineProperty(emptyFile, "size", { value: 0 });
-    formData.append("photo", emptyFile);
 
-    const result = await uploadPhoto(formData);
+    // Act
+    const result = await uploadPhoto(photoForm(emptyFile));
 
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("No file selected");
-  });
-});
-
-describe("getProfile", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockRequireOrgContext.mockResolvedValue(DEFAULT_ORG_CONTEXT);
-    mockGetRequestEventContext.mockResolvedValue(undefined);
-    mockGetCampYear.mockResolvedValue(null);
-    mockGetYearsAttended.mockResolvedValue([]);
-  });
-
-  it("throws when not authenticated", async () => {
-    mockRequireOrgContext.mockRejectedValueOnce(new Error("Not authenticated"));
-
-    await expect(getProfile()).rejects.toThrow("Not authenticated");
-  });
-
-  it("returns null when profile is not found", async () => {
-    mockFindFirst.mockResolvedValueOnce(null);
-
-    const result = await getProfile();
-
-    expect(result).toBeNull();
-  });
-
-  it("returns profile when authenticated", async () => {
-    mockFindFirst.mockResolvedValueOnce({ id: "user-123", name: "Jane Doe" });
-
-    const result = await getProfile();
-
-    expect(result).toEqual(
-      expect.objectContaining({ id: "user-123", name: "Jane Doe", is_attending_this_year: false, years_attended: [] }),
-    );
-  });
-
-  it("returns is_attending_this_year true when attendanceResponse is attending", async () => {
-    mockFindFirst.mockResolvedValueOnce({ id: "user-123", name: "Jane Doe" });
-    mockGetRequestEventContext.mockResolvedValue({ id: "event-1" });
-    mockGetMemberEventReadiness.mockResolvedValueOnce({
-      participation: { attendanceResponse: "attending", arrivalDate: "2026-08-24" },
-      campDetails: { wantsBikeRental: true, bikeTypePreference: "ebike" },
-      campLogisticsEnabled: true,
-    });
-
-    const result = await getProfile();
-
-    expect(result).toEqual(
-      expect.objectContaining({
-        is_attending_this_year: true,
-        attendance_response: "attending",
-      }),
-    );
-  });
-
-  it("returns is_attending_this_year false when attendanceResponse is not_attending", async () => {
-    mockFindFirst.mockResolvedValueOnce({ id: "user-123", name: "Jane Doe" });
-    mockGetRequestEventContext.mockResolvedValue({ id: "event-1" });
-    mockGetMemberEventReadiness.mockResolvedValueOnce({ participation: { attendanceResponse: "not_attending" } });
-
-    const result = await getProfile();
-
-    expect(result).toEqual(
-      expect.objectContaining({
-        is_attending_this_year: false,
-        attendance_response: "not_attending",
-      }),
-    );
-  });
-
-  it("returns is_attending_this_year false when attendanceResponse is undecided", async () => {
-    mockFindFirst.mockResolvedValueOnce({ id: "user-123", name: "Jane Doe" });
-    mockGetRequestEventContext.mockResolvedValue({ id: "event-1" });
-    mockGetMemberEventReadiness.mockResolvedValueOnce({ participation: { attendanceResponse: "undecided" } });
-
-    const result = await getProfile();
-
-    expect(result).toEqual(
-      expect.objectContaining({
-        is_attending_this_year: false,
-        attendance_response: "undecided",
-      }),
-    );
-  });
-
-  it("merges campYear data and yearsAttended into profile", async () => {
-    mockFindFirst.mockResolvedValueOnce({ id: "user-123", name: "Jane Doe" });
-    mockGetCampYear.mockResolvedValueOnce({ arrivalDate: "2026-08-30", attendanceResponse: null });
-    mockGetYearsAttended.mockResolvedValueOnce([2023, 2024, 2025]);
-
-    const result = await getProfile();
-
-    expect(result).toEqual(
-      expect.objectContaining({
-        arrival_date: "2026-08-30",
-        attendance_response: null,
-        is_attending_this_year: false,
-        years_attended: [2023, 2024, 2025],
-      }),
-    );
-    expect(result).not.toHaveProperty("arrivalDate");
-  });
-
-  it("maps camelCase camp-year keys into profileToFormData snake_case fields", async () => {
-    mockFindFirst.mockResolvedValueOnce({
-      id: "user-123",
-      firstName: "Jane",
-      lastName: "Doe",
-      name: "Jane Doe",
-    });
-    mockGetCampYear.mockResolvedValueOnce({
-      wantsBikeRental: true,
-      arrivalDate: "2026-08-24",
-      bikeTypePreference: "ebike",
-      attendanceResponse: "attending",
-    });
-    mockGetRequestEventContext.mockResolvedValue({ id: "event-1" });
-    mockGetMemberEventReadiness.mockResolvedValueOnce({
-      participation: { attendanceResponse: "attending", arrivalDate: "2026-08-24" },
-      campLogisticsEnabled: true,
-      campDetails: { wantsBikeRental: true, bikeTypePreference: "ebike" },
-    });
-
-    const profile = await getProfile();
-    expect(profile).not.toBeNull();
-    const formData = profileToFormData(profile!);
-
-    expect(formData.wants_bike_rental).toBe(true);
-    expect(formData.arrival_date).toBe("2026-08-24");
-    expect(formData.bike_type_preference).toBe("ebike");
-    expect(formData.attendance_response).toBe("attending");
+    // Assert
+    expect(result).toMatchObject({ success: false, error: "No file selected" });
   });
 });
 
 describe("searchMembers", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockRequireOrgContext.mockResolvedValue(DEFAULT_ORG_CONTEXT);
-  });
-
   it("returns empty array when query is shorter than 2 characters", async () => {
-    const result = await searchMembers("a");
-    expect(result).toEqual([]);
-    const resultEmpty = await searchMembers("");
-    expect(resultEmpty).toEqual([]);
+    // Act + Assert
+    expect(await searchMembers("a")).toEqual([]);
+    expect(await searchMembers("")).toEqual([]);
   });
 
   it("returns formatted results with full name as displayName", async () => {
-    mockFindMany.mockResolvedValueOnce([
+    // Arrange
+    m.findMany.mockResolvedValue([
       { id: "p1", name: "Alice Bob" },
       { id: "p2", name: "Albert Smith" },
     ]);
 
+    // Act
     const result = await searchMembers("al");
 
+    // Assert
     expect(result).toEqual([
       { id: "p1", displayName: "Alice Bob", fullName: "Alice Bob" },
       { id: "p2", displayName: "Albert Smith", fullName: "Albert Smith" },
@@ -1057,237 +799,152 @@ describe("searchMembers", () => {
   });
 
   it("returns empty array when no profiles match", async () => {
-    mockFindMany.mockResolvedValueOnce([{ id: "p1", name: "Unrelated Person" }]);
+    // Arrange
+    m.findMany.mockResolvedValue([{ id: "p1", name: "Unrelated Person" }]);
 
-    const result = await searchMembers("xy");
-
-    expect(result).toEqual([]);
+    // Act + Assert
+    expect(await searchMembers("xy")).toEqual([]);
   });
 
   it("filters results by query string (case-insensitive)", async () => {
-    mockFindMany.mockResolvedValueOnce([
+    // Arrange
+    m.findMany.mockResolvedValue([
       { id: "p1", name: "Alice Bob" },
       { id: "p2", name: "Charlie Dave" },
     ]);
 
-    const result = await searchMembers("alice");
-
-    expect(result).toEqual([{ id: "p1", displayName: "Alice Bob", fullName: "Alice Bob" }]);
+    // Act + Assert
+    expect(await searchMembers("alice")).toEqual([{ id: "p1", displayName: "Alice Bob", fullName: "Alice Bob" }]);
   });
 
-  it("handles profiles with null name gracefully", async () => {
-    mockFindMany.mockResolvedValueOnce([
+  it("handles profiles with null or empty names", async () => {
+    // Arrange
+    m.findMany.mockResolvedValue([
       { id: "p1", name: null },
-      { id: "p2", name: "Alice Bob" },
+      { id: "p2", name: "" },
+      { id: "p3", name: "Alice Bob" },
     ]);
 
-    const result = await searchMembers("al");
-
-    // null name coerced to "" by ?? "", so does not match "al"
-    expect(result).toEqual([{ id: "p2", displayName: "Alice Bob", fullName: "Alice Bob" }]);
-  });
-
-  it("returns 'Unknown' as displayName when profile name is null", async () => {
-    mockFindMany.mockResolvedValueOnce([{ id: "p1", name: null }]);
-
-    // Query that matches empty string "" — need name ?? "" to include ""
-    // Since null name becomes "", and "" does not include "ab", this won't match.
-    // Let's test with a profile whose name is empty string
-    mockFindMany.mockResolvedValueOnce([{ id: "p1", name: "" }]);
-
-    // Empty string includes "" so we need a 2-char query — empty string won't include "ab"
-    const result = await searchMembers("ab");
-    expect(result).toEqual([]);
+    // Act + Assert
+    expect(await searchMembers("al")).toEqual([{ id: "p3", displayName: "Alice Bob", fullName: "Alice Bob" }]);
   });
 });
 
 describe("getReferrerById", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockRequireOrgContext.mockResolvedValue(DEFAULT_ORG_CONTEXT);
-  });
-
   it("returns null when userId is empty", async () => {
+    // Act + Assert
     expect(await getReferrerById("")).toBeNull();
   });
 
   it("returns null when profile not found", async () => {
-    mockFindFirst.mockResolvedValueOnce(null);
-
-    const result = await getReferrerById("unknown-id");
-
-    expect(result).toBeNull();
+    // Act + Assert
+    expect(await getReferrerById("unknown-id")).toBeNull();
   });
 
-  it("returns referrer with full name as displayName", async () => {
-    mockFindFirst.mockResolvedValueOnce({ id: "ref-1", name: "Referrer Name" });
+  it.each([
+    ["full name", "Referrer Name", "Referrer Name"],
+    ["single-word name", "Madonna", "Madonna"],
+    ["null name", null, "Unknown"],
+    ["empty name", "", "Unknown"],
+  ])("returns the referrer with a %s", async (_case, name, displayName) => {
+    // Arrange
+    m.findFirst.mockResolvedValue({ id: "ref-1", name });
 
+    // Act
     const result = await getReferrerById("ref-1");
 
-    expect(result).toEqual({
-      id: "ref-1",
-      displayName: "Referrer Name",
-      fullName: "Referrer Name",
-    });
-  });
-
-  it("returns referrer with single word name as displayName", async () => {
-    mockFindFirst.mockResolvedValueOnce({ id: "ref-2", name: "Madonna" });
-
-    const result = await getReferrerById("ref-2");
-
-    expect(result).toEqual({
-      id: "ref-2",
-      displayName: "Madonna",
-      fullName: "Madonna",
-    });
-  });
-
-  it("returns 'Unknown' as displayName when referrer name is null", async () => {
-    mockFindFirst.mockResolvedValueOnce({ id: "ref-3", name: null });
-
-    const result = await getReferrerById("ref-3");
-
-    expect(result).toEqual({
-      id: "ref-3",
-      displayName: "Unknown",
-      fullName: null,
-    });
-  });
-
-  it("returns 'Unknown' as displayName when referrer name is empty string", async () => {
-    mockFindFirst.mockResolvedValueOnce({ id: "ref-4", name: "" });
-
-    const result = await getReferrerById("ref-4");
-
-    expect(result).toEqual({
-      id: "ref-4",
-      displayName: "Unknown",
-      fullName: "",
-    });
+    // Assert
+    expect(result).toEqual({ id: "ref-1", displayName, fullName: name });
   });
 });
 
 describe("updateCommunicationPreferences", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockRequireOrgContext.mockResolvedValue(DEFAULT_ORG_CONTEXT);
-    mockUpdateWhere.mockResolvedValue(undefined);
-  });
-
   it("returns error when not authenticated", async () => {
-    mockRequireOrgContext.mockRejectedValueOnce(new Error("Not authenticated"));
+    // Arrange
+    m.requireOrgContext.mockRejectedValue(new Error("Not authenticated"));
 
+    // Act
     const result = await updateCommunicationPreferences(true);
 
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("Something went wrong. Please try again.");
+    // Assert
+    expect(result).toMatchObject({ success: false, error: "Something went wrong. Please try again." });
   });
 
-  it("sets marketingOptInAt timestamp when opting in", async () => {
-    const result = await updateCommunicationPreferences(true);
+  it.each([true, false])("updates the opt-in to %s", async (optIn) => {
+    // Act
+    const result = await updateCommunicationPreferences(optIn);
 
+    // Assert
     expect(result.success).toBe(true);
-    expect(mockUpdateWhere).toHaveBeenCalled();
-  });
-
-  it("sets marketingOptOutAt timestamp when opting out", async () => {
-    const result = await updateCommunicationPreferences(false);
-
-    expect(result.success).toBe(true);
-    expect(mockUpdateWhere).toHaveBeenCalled();
+    expect(m.updateWhere).toHaveBeenCalled();
+    expect(m.track).toHaveBeenCalledWith("user-123", "Communication Preferences Updated", {
+      emailMarketingOptIn: optIn,
+    });
   });
 
   it("returns error when DB update fails", async () => {
-    mockUpdateWhere.mockRejectedValueOnce(new Error("Database error"));
+    // Arrange
+    m.updateWhere.mockRejectedValue(new Error("Database error"));
 
+    // Act
     const result = await updateCommunicationPreferences(true);
 
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("Something went wrong. Please try again.");
-  });
-
-  it("returns success on successful update", async () => {
-    const result = await updateCommunicationPreferences(false);
-
-    expect(result.success).toBe(true);
-    expect(mockUpdateWhere).toHaveBeenCalled();
+    // Assert
+    expect(result).toMatchObject({ success: false, error: "Something went wrong. Please try again." });
   });
 });
 
 describe("updateAdminNotificationPreferences", () => {
   const validPrefs = { applications: true, payments: false, shifts: true };
 
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockRequireOrgContext.mockResolvedValue(DEFAULT_ORG_CONTEXT);
-    mockUpdateWhere.mockResolvedValue(undefined);
-  });
-
   it("returns error when not authenticated", async () => {
-    mockRequireOrgContext.mockRejectedValueOnce(new Error("Not authenticated"));
+    // Arrange
+    m.requireOrgContext.mockRejectedValue(new Error("Not authenticated"));
 
+    // Act
     const result = await updateAdminNotificationPreferences(validPrefs);
 
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("Something went wrong. Please try again.");
+    // Assert
+    expect(result).toMatchObject({ success: false, error: "Something went wrong. Please try again." });
   });
 
-  it("returns error when user is not admin", async () => {
-    mockFindFirst.mockResolvedValueOnce({ role: "member" });
+  it.each([
+    ["a member", { role: "member" }],
+    ["a missing profile", null],
+    ["a null role", { role: null }],
+  ])("refuses %s", async (_case, profile) => {
+    // Arrange
+    m.findFirst.mockResolvedValue(profile);
 
+    // Act
     const result = await updateAdminNotificationPreferences(validPrefs);
 
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("Not authorized");
-    expect(mockUpdateWhere).not.toHaveBeenCalled();
+    // Assert
+    expect(result).toMatchObject({ success: false, error: "Not authorized" });
+    expect(m.updateWhere).not.toHaveBeenCalled();
   });
 
-  it("returns error when profile not found", async () => {
-    mockFindFirst.mockResolvedValueOnce(null);
+  it.each(["admin", "super_admin"])("lets %s update prefs", async (role) => {
+    // Arrange
+    m.findFirst.mockResolvedValue({ role });
 
+    // Act
     const result = await updateAdminNotificationPreferences(validPrefs);
 
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("Not authorized");
-    expect(mockUpdateWhere).not.toHaveBeenCalled();
-  });
-
-  it("returns success when admin updates prefs", async () => {
-    mockFindFirst.mockResolvedValueOnce({ role: "admin" });
-
-    const result = await updateAdminNotificationPreferences(validPrefs);
-
+    // Assert
     expect(result.success).toBe(true);
-    expect(mockUpdateWhere).toHaveBeenCalled();
-  });
-
-  it("returns success when super_admin updates prefs", async () => {
-    mockFindFirst.mockResolvedValueOnce({ role: "super_admin" });
-
-    const result = await updateAdminNotificationPreferences(validPrefs);
-
-    expect(result.success).toBe(true);
-    expect(mockUpdateWhere).toHaveBeenCalled();
+    expect(m.updateWhere).toHaveBeenCalled();
   });
 
   it("returns error when DB update fails", async () => {
-    mockFindFirst.mockResolvedValueOnce({ role: "admin" });
-    mockUpdateWhere.mockRejectedValueOnce(new Error("Update failed"));
+    // Arrange
+    m.findFirst.mockResolvedValue({ role: "admin" });
+    m.updateWhere.mockRejectedValue(new Error("Update failed"));
 
+    // Act
     const result = await updateAdminNotificationPreferences(validPrefs);
 
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("Something went wrong. Please try again.");
-  });
-
-  it("returns error when profile has null role", async () => {
-    mockFindFirst.mockResolvedValueOnce({ role: null });
-
-    const result = await updateAdminNotificationPreferences(validPrefs);
-
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("Not authorized");
-    expect(mockUpdateWhere).not.toHaveBeenCalled();
+    // Assert
+    expect(result).toMatchObject({ success: false, error: "Something went wrong. Please try again." });
   });
 });

@@ -1,12 +1,9 @@
-import type { ParticipationScope } from "@playa-os/portal-data/participation/write";
 import { SHIFT_TIMEZONE } from "@playa-os/portal-data/shifts/signup-guards";
 
 import type { RenderableEventScope } from "@/lib/request-event-scope";
 
-/** The portal-data scope for a rendered member scope (ADR-132): the event, or the legacy year. */
-export function groupParticipationScope(scope: RenderableEventScope): ParticipationScope {
-  return scope.kind === "event" ? { eventId: scope.event.id } : { year: scope.year };
-}
+/** The portal-data scope for a rendered member scope (ADR-132); shared with the profile writer. */
+export { participationScopeOf as groupParticipationScope } from "@/lib/participation-scope";
 
 /**
  * The time zone that decides "today" for the scope's shifts: the event's own, else the camp

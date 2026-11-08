@@ -101,6 +101,7 @@ down, the list has to say "unavailable". An empty list would look like nobody bo
 - [x] Administrators can read camp packing categories (including empty categories) and member usage counts through the versioned API (PLA-1360)
 - [x] A member can read their camp-composed packing list and packing bins through the hosted MCP after picking a camp; a wrong camp is refused (PLA-1209)
 - [x] The push queue drain sends Expo notifications for an org's registered device tokens, and members can register tokens without waiting on mobile cutover (PLA-1182)
+- [x] A member's bike interest and camp travel details on their profile are saved to the selected event, and left alone when that event has camp logistics turned off; without an event they go to the camp-year row. Build-week and strike date presets come from the year shown, never today's date; the admin editor has no year yet, so it shows plain date pickers (ADR-132, playa-0i3qp.11.2.23)
 
 ## Account lifecycle
 
@@ -144,5 +145,5 @@ Live source reconciliation and application-path storage checks remain cutover ga
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
-- **Updated**: 2026-11-05 (tickets and vehicle passes are event-scoped in the admin portal and `/api/v1`); 2026-11-05 (playa-0i3qp.11.3.9 vehicle passes and shelters per event on the API); 2026-09-28 (PLA-1152 shelter contract preconditions surface as validation); 2026-09-16 (PLA-1182 Expo push worker); 2026-09-16 (PLA-1209 camp-scoped MCP packing + bins); 2026-09-16 (PLA-1205 vendor bike-rental consent-audit trail + short-window dedupe); 2026-09-15 (PLA-1232 in-house fleet rental cancel); 2026-09-14 (PLA-1204 camp packing-layer API + portal-data writes); 2026-09-13 (bike rentals: in-house fleet plus a per-camp switched-on vendor request flow); 2026-08-18 (portal packing uses the composed list; member notes on status)
+- **Updated**: 2026-11-07 (member profile bike interest and travel details per event); 2026-11-05 (tickets and vehicle passes are event-scoped in the admin portal and `/api/v1`); 2026-11-05 (playa-0i3qp.11.3.9 vehicle passes and shelters per event on the API); 2026-09-28 (PLA-1152 shelter contract preconditions surface as validation); 2026-09-16 (PLA-1182 Expo push worker); 2026-09-16 (PLA-1209 camp-scoped MCP packing + bins); 2026-09-16 (PLA-1205 vendor bike-rental consent-audit trail + short-window dedupe); 2026-09-15 (PLA-1232 in-house fleet rental cancel); 2026-09-14 (PLA-1204 camp packing-layer API + portal-data writes); 2026-09-13 (bike rentals: in-house fleet plus a per-camp switched-on vendor request flow); 2026-08-18 (portal packing uses the composed list; member notes on status)
 - **Status**: Active (already implemented)

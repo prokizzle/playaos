@@ -329,7 +329,7 @@ function isPgTime(value: unknown) {
   return value === null || (typeof value === "string" && PG_TIME.test(value));
 }
 
-type DetailsRow = Record<string, unknown> & { updatedAt: string };
+export type DetailsRow = Record<string, unknown> & { updatedAt: string };
 
 const detailsColumns = {
   updatedAt: campParticipationDetails.updatedAt,
@@ -373,7 +373,14 @@ function yearValueWins(
   );
 }
 
-function legacyParticipationFill(before: PreEditYearRow | undefined, row: ParticipationRow): ParticipationFields {
+/**
+ * The pre-edit annual participation values the mirror carries onto the main event (exported so the
+ * member profile read shows exactly what a save would keep, playa-0i3qp.11.2.23).
+ */
+export function legacyParticipationFill(
+  before: PreEditYearRow | undefined,
+  row: Pick<ParticipationRow, "attendanceResponse" | "arrivalDate" | "departureDate" | "updatedAt">,
+): ParticipationFields {
   if (!before) return {};
   const fill: ParticipationFields = {};
   const attendance = before.attendanceResponse;
@@ -393,7 +400,8 @@ function legacyParticipationFill(before: PreEditYearRow | undefined, row: Partic
   return fill;
 }
 
-function legacyDetailsFill(before: PreEditYearRow | undefined, row: DetailsRow | undefined): DetailsValues {
+/** The pre-edit annual details values the mirror carries, keyed by `camp_participation_details` property. */
+export function legacyDetailsFill(before: PreEditYearRow | undefined, row: DetailsRow | undefined): DetailsValues {
   if (!before) return {};
   const fill: DetailsValues = legacyBikeFill(before, row);
   for (const field of ANNUAL_CAMP_DETAILS_FIELDS) {

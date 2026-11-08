@@ -177,6 +177,55 @@ describe("profileToFormData", () => {
     expect(formData.dietary_restrictions).toEqual(["vegan", "gluten_free"]);
     expect(formData.team_interests).toEqual(["kitchen", "power"]);
   });
+
+  it("maps null Burner Air and Private Plane fields to empty strings, so the inputs stay controlled", () => {
+    // Arrange: the factory stores all eight as null
+    const profile = makeProfile();
+
+    // Act
+    const formData = profileToFormData(profile);
+
+    // Assert
+    expect(formData).toMatchObject({
+      burner_air_arrival_date: "",
+      burner_air_arrival_time: "",
+      burner_air_departure_date: "",
+      burner_air_departure_time: "",
+      private_plane_arrival_date: "",
+      private_plane_arrival_time: "",
+      private_plane_departure_date: "",
+      private_plane_departure_time: "",
+    });
+  });
+
+  it("carries stored Burner Air and Private Plane values into the form, so a save does not null them", () => {
+    // Arrange
+    const profile = makeProfile({
+      burner_air_arrival_date: "2026-08-29",
+      burner_air_arrival_time: "10:00",
+      burner_air_departure_date: "2026-09-04",
+      burner_air_departure_time: "15:00",
+      private_plane_arrival_date: "2026-08-28",
+      private_plane_arrival_time: "11:00",
+      private_plane_departure_date: "2026-09-05",
+      private_plane_departure_time: "16:00",
+    });
+
+    // Act
+    const formData = profileToFormData(profile);
+
+    // Assert
+    expect(formData).toMatchObject({
+      burner_air_arrival_date: "2026-08-29",
+      burner_air_arrival_time: "10:00",
+      burner_air_departure_date: "2026-09-04",
+      burner_air_departure_time: "15:00",
+      private_plane_arrival_date: "2026-08-28",
+      private_plane_arrival_time: "11:00",
+      private_plane_departure_date: "2026-09-05",
+      private_plane_departure_time: "16:00",
+    });
+  });
 });
 
 describe("toggleDietaryRestriction", () => {

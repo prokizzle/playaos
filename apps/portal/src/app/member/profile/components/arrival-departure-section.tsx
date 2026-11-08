@@ -1,17 +1,12 @@
 "use client";
 
+import { useMemo } from "react";
+
 import { useStore } from "@tanstack/react-store";
 import { ChevronDown } from "lucide-react";
 
 import type { ProfileFormData } from "../actions";
 import type { ProfileFormInstance } from "../profile.types";
-
-const currentYear = new Date().getFullYear();
-
-const BUILD_WEEK_START = `${currentYear}-08-22`;
-const BUILD_WEEK_END = `${currentYear}-08-29`;
-const STRIKE_START = `${currentYear}-09-07`;
-const STRIKE_END = `${currentYear}-09-13`;
 
 function generateDateOptions(startIso: string, endIso: string): { value: string; label: string }[] {
   const options: { value: string; label: string }[] = [];
@@ -30,8 +25,13 @@ function generateDateOptions(startIso: string, endIso: string): { value: string;
   return options;
 }
 
-const buildWeekDateOptions = generateDateOptions(BUILD_WEEK_START, BUILD_WEEK_END);
-const strikeDateOptions = generateDateOptions(STRIKE_START, STRIKE_END);
+/** Build-week and strike preset days for the rendered scope's year (ADR-132: the scope's year, never the clock). */
+function presetDateOptions(year: number) {
+  return {
+    buildWeek: generateDateOptions(`${year}-08-22`, `${year}-08-29`),
+    strike: generateDateOptions(`${year}-09-07`, `${year}-09-13`),
+  };
+}
 
 const transportModeOptions = [
   { value: "personal_vehicle", label: "Driving (personal vehicle)" },
@@ -45,9 +45,15 @@ const transportModeOptions = [
 
 interface ArrivalDepartureSectionProps {
   form: ProfileFormInstance;
+  /**
+   * The rendered scope's year. Without one (the admin editor) there are no presets, so build arrival
+   * and strike departure take any date instead.
+   */
+  year?: number;
 }
 
-export function ArrivalDepartureSection({ form }: ArrivalDepartureSectionProps) {
+export function ArrivalDepartureSection({ form, year }: ArrivalDepartureSectionProps) {
+  const presets = useMemo(() => (year === undefined ? null : presetDateOptions(year)), [year]);
   const isBuildWeek = useStore(form.store, (s) => s.values.is_build_week);
   const isStrike = useStore(form.store, (s) => s.values.is_strike);
   const transportMode = useStore(form.store, (s) => s.values.transport_mode);
@@ -175,19 +181,29 @@ export function ArrivalDepartureSection({ form }: ArrivalDepartureSectionProps) 
               <label className="fieldset-legend" htmlFor="build_arrival_date">
                 When can you arrive for Build Week?
               </label>
-              <select
-                id="build_arrival_date"
-                className="select select-bordered w-full"
-                value={watchedValues.build_arrival_date || ""}
-                onChange={(e) => form.setFieldValue("build_arrival_date", e.target.value)}
-              >
-                <option value="">I&apos;m not sure yet</option>
-                {buildWeekDateOptions.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+              {presets ? (
+                <select
+                  id="build_arrival_date"
+                  className="select select-bordered w-full"
+                  value={watchedValues.build_arrival_date || ""}
+                  onChange={(e) => form.setFieldValue("build_arrival_date", e.target.value)}
+                >
+                  <option value="">I&apos;m not sure yet</option>
+                  {presets.buildWeek.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  id="build_arrival_date"
+                  type="date"
+                  className="input input-bordered w-full"
+                  value={watchedValues.build_arrival_date || ""}
+                  onChange={(e) => form.setFieldValue("build_arrival_date", e.target.value)}
+                />
+              )}
             </fieldset>
           )}
 
@@ -209,19 +225,29 @@ export function ArrivalDepartureSection({ form }: ArrivalDepartureSectionProps) 
               <label className="fieldset-legend" htmlFor="departure_date_strike">
                 I&apos;ll be helping with strike until
               </label>
-              <select
-                id="departure_date_strike"
-                className="select select-bordered w-full"
-                value={watchedValues.departure_date || ""}
-                onChange={(e) => form.setFieldValue("departure_date", e.target.value)}
-              >
-                <option value="">I&apos;m not sure yet</option>
-                {strikeDateOptions.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+              {presets ? (
+                <select
+                  id="departure_date_strike"
+                  className="select select-bordered w-full"
+                  value={watchedValues.departure_date || ""}
+                  onChange={(e) => form.setFieldValue("departure_date", e.target.value)}
+                >
+                  <option value="">I&apos;m not sure yet</option>
+                  {presets.strike.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  id="departure_date_strike"
+                  type="date"
+                  className="input input-bordered w-full"
+                  value={watchedValues.departure_date || ""}
+                  onChange={(e) => form.setFieldValue("departure_date", e.target.value)}
+                />
+              )}
               <p className="mt-1 text-base-content/60 text-sm">This updates your departure date above</p>
             </fieldset>
           )}

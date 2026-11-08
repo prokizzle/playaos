@@ -1,6 +1,7 @@
+// @vitest-environment jsdom
 import { useForm } from "@tanstack/react-form";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ProfileFormData } from "../actions";
 import { ArrivalDepartureSection } from "./arrival-departure-section";
@@ -49,15 +50,25 @@ function defaultValues(): ProfileFormData {
   };
 }
 
-function Wrapper({ overrides }: { overrides?: Partial<ProfileFormData> }) {
+/** Renders the section for the 2026 scope unless `withoutYear` (the admin editor, which has no scope). */
+function Wrapper({ overrides, withoutYear = false }: { overrides?: Partial<ProfileFormData>; withoutYear?: boolean }) {
   const form = useForm({
     defaultValues: { ...defaultValues(), ...overrides },
     onSubmit: async () => {
       /* no-op */
     },
   });
-  return <ArrivalDepartureSection form={form} />;
+  return <ArrivalDepartureSection form={form} year={withoutYear ? undefined : 2026} />;
 }
+
+function optionValues(select: HTMLSelectElement): string[] {
+  return Array.from(select.querySelectorAll("option")).map((o) => o.value);
+}
+
+afterEach(() => {
+  vi.clearAllTimers();
+  vi.useRealTimers();
+});
 
 describe("ArrivalDepartureSection", () => {
   it("renders arrival and departure date fields", () => {
@@ -159,6 +170,67 @@ describe("ArrivalDepartureSection", () => {
     fireEvent.change(select, { target: { value: options[1].value } });
     await waitFor(() => {
       expect(select.value).toBe(options[1].value);
+    });
+  });
+
+  it("builds the build-week and strike presets from the scope's year, not the clock", () => {
+    // Arrange
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2031-06-01T12:00:00Z"));
+
+    // Act
+    render(<Wrapper overrides={{ is_build_week: true, is_strike: true }} />);
+
+    // Assert
+    const build = screen.getByLabelText("When can you arrive for Build Week?") as HTMLSelectElement;
+    const strike = screen.getByLabelText(/helping with strike until/i) as HTMLSelectElement;
+    expect(optionValues(build)).toEqual([
+      "",
+      "2026-08-22",
+      "2026-08-23",
+      "2026-08-24",
+      "2026-08-25",
+      "2026-08-26",
+      "2026-08-27",
+      "2026-08-28",
+      "2026-08-29",
+    ]);
+    expect(optionValues(strike)[1]).toBe("2026-09-07");
+    expect(optionValues(strike).at(-1)).toBe("2026-09-13");
+    expect([...optionValues(build), ...optionValues(strike)].some((v) => v.startsWith("2031"))).toBe(false);
+  });
+
+  it("renders plain date inputs for build arrival and strike when there is no year (admin)", async () => {
+    // Arrange
+    render(
+      <Wrapper
+        withoutYear
+        overrides={{
+          is_build_week: true,
+          is_strike: true,
+          build_arrival_date: "2026-08-24",
+          departure_date: "2026-09-10",
+        }}
+      />,
+    );
+    const build = screen.getByLabelText("When can you arrive for Build Week?") as HTMLInputElement;
+    const strike = screen.getByLabelText(/helping with strike until/i) as HTMLInputElement;
+
+    // Assert: stored values show as they are, not as "not sure"
+    expect(build.tagName).toBe("INPUT");
+    expect(build.type).toBe("date");
+    expect(build.value).toBe("2026-08-24");
+    expect(strike.tagName).toBe("INPUT");
+    expect(strike.value).toBe("2026-09-10");
+
+    // Act
+    fireEvent.change(build, { target: { value: "2026-08-20" } });
+    fireEvent.change(strike, { target: { value: "2026-09-12" } });
+
+    // Assert: the strike input still drives the departure date
+    await waitFor(() => {
+      expect(build.value).toBe("2026-08-20");
+      expect((screen.getByLabelText("Departure Date") as HTMLInputElement).value).toBe("2026-09-12");
     });
   });
 
