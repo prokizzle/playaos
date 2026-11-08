@@ -8,6 +8,7 @@ export type ErrorCode =
   | "VALIDATION"
   | "CONFLICT"
   | "EVENT_REQUIRED"
+  | "EVENT_READ_ONLY"
   | "PLAN_LIMIT"
   | "PAYMENT_UNAVAILABLE"
   | "RATE_LIMIT"
@@ -89,6 +90,19 @@ export class EventRequiredError extends ApiError {
     message = `Year ${year} matches more than one event; specify eventId`,
   ) {
     super(message, "EVENT_REQUIRED", 409, { year, candidates });
+  }
+}
+
+/**
+ * A write to an archived event (ADR-128/132: archived events are read-only). 403 like FORBIDDEN, with
+ * its own code so a client can tell "read-only" apart from "not allowed". The embed surface reports
+ * the code as lowercase `event_read_only` (see `errorHandler`).
+ */
+export class EventReadOnlyError extends ApiError {
+  static readonly MESSAGE = "This event is archived and read-only";
+
+  constructor(message: string = EventReadOnlyError.MESSAGE, eventId?: string) {
+    super(message, "EVENT_READ_ONLY", 403, eventId ? { eventId } : undefined);
   }
 }
 

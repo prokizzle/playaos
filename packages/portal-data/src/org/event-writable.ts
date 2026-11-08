@@ -41,5 +41,5 @@ export async function assertEventWritable(
     .limit(1)
     .for("share");
   if (!event) throw new NotFoundError("Event", eventId);
-  if (event.status === "archived") throw new EventReadOnlyError();
+  if (event.status === "archived") throw new EventReadOnlyError(eventId);
 }

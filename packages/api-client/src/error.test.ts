@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 
-import { ApiClientError, parseError } from "./error.js";
+import { ApiClientError, ApiErrorCode, type EventReadOnlyApiError, isEventReadOnlyError, parseError } from "./error.js";
 
 describe("ApiClientError", () => {
   it("sets name, status, code, and message", () => {
@@ -87,5 +87,59 @@ describe("parseError", () => {
     });
     const err = await parseError(res);
     expect(err.retryAfter).toBeUndefined();
+  });
+});
+
+describe("isEventReadOnlyError", () => {
+  it("narrows to the read-only subtype and leaves other ApiClientErrors usable (type-level)", () => {
+    // Arrange
+    const err: ApiClientError = new ApiClientError(403, "FORBIDDEN", "Permission denied");
+
+    // Act + Assert: tsc checks these; an `err is ApiClientError` predicate would make the else branch `never`.
+    if (isEventReadOnlyError(err)) {
+      expectTypeOf(err).toEqualTypeOf<EventReadOnlyApiError>();
+      expectTypeOf(err.status).toEqualTypeOf<403>();
+      expectTypeOf(err.code).toEqualTypeOf<"EVENT_READ_ONLY" | "event_read_only">();
+    } else {
+      expectTypeOf(err).toEqualTypeOf<ApiClientError>();
+      expectTypeOf(err.code).toEqualTypeOf<string>();
+      expectTypeOf(err.status).toEqualTypeOf<number>();
+      expect(err.code).toBe("FORBIDDEN");
+    }
+  });
+
+  it("matches a 403 EVENT_READ_ONLY", () => {
+    expect(isEventReadOnlyError(new ApiClientError(403, ApiErrorCode.EVENT_READ_ONLY, "archived"))).toBe(true);
+  });
+
+  it("matches the embed spelling event_read_only", () => {
+    expect(isEventReadOnlyError(new ApiClientError(403, "event_read_only", "archived"))).toBe(true);
+  });
+
+  it("does not match a plain 403 FORBIDDEN", () => {
+    expect(isEventReadOnlyError(new ApiClientError(403, "FORBIDDEN", "Permission denied"))).toBe(false);
+  });
+
+  it("does not match the code on another status", () => {
+    expect(isEventReadOnlyError(new ApiClientError(409, ApiErrorCode.EVENT_READ_ONLY, "odd"))).toBe(false);
+  });
+
+  it("does not match a non-ApiClientError", () => {
+    expect(isEventReadOnlyError(Object.assign(new Error("x"), { status: 403, code: "EVENT_READ_ONLY" }))).toBe(false);
+  });
+
+  it("matches what parseError builds from a read-only response", async () => {
+    // Arrange
+    const res = new Response(
+      JSON.stringify({ error: "This event is archived and read-only", code: "EVENT_READ_ONLY" }),
+      { status: 403 },
+    );
+
+    // Act
+    const err = await parseError(res);
+
+    // Assert
+    expect(isEventReadOnlyError(err)).toBe(true);
+    expect(err.message).toBe("This event is archived and read-only");
   });
 });

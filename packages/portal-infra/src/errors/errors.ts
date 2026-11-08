@@ -48,9 +48,11 @@ export class ForbiddenError extends ActionError {
 export class EventReadOnlyError extends ForbiddenError {
   static readonly MESSAGE = "This event is archived and read-only";
 
-  constructor() {
+  /** `eventId`, when known, is carried as `extra.eventId` so an API adapter can report it. */
+  constructor(eventId?: string) {
     super(EventReadOnlyError.MESSAGE);
     this.code = "EVENT_READ_ONLY";
+    if (eventId) this.extra = { eventId };
   }
 }
 

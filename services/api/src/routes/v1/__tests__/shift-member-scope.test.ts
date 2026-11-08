@@ -30,7 +30,9 @@ vi.mock("@playa-os/portal-data/shifts/member-mobile", async (original) => ({
   getMobileShifts: m.mobile,
   runMemberShiftAction: m.action,
 }));
-const { ShiftNotParticipantError } = await import("@playa-os/portal-data/shifts/member-mobile");
+const { ShiftEventReadOnlyError, ShiftNotParticipantError } = await import(
+  "@playa-os/portal-data/shifts/member-mobile"
+);
 const { shiftMemberViewRouter } = await import("../shift-member-view");
 const { shiftMemberMobileRouter } = await import("../shift-member-mobile");
 const { errorHandler } = await import("../../../middleware/error-handler");
@@ -252,6 +254,21 @@ describe("POST /members/shifts/actions", () => {
     const response = await signup();
     expect(response.status).toBe(403);
     expect(await response.json()).toMatchObject({ code: "NOT_PARTICIPANT" });
+  });
+
+  it("returns 403 EVENT_READ_ONLY, not FORBIDDEN, for a shift on an archived event", async () => {
+    // Arrange
+    m.action.mockRejectedValue(new ShiftEventReadOnlyError());
+
+    // Act
+    const response = await signup();
+
+    // Assert: the message old mobile builds show verbatim is unchanged.
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({
+      error: "This event is archived and its shifts are read-only",
+      code: "EVENT_READ_ONLY",
+    });
   });
 
   it("keeps the signup unscoped", async () => {

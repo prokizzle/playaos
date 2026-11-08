@@ -1691,6 +1691,7 @@ packages/api-client/src/applications-schema.ts	packages/api-client	source-candid
 packages/api-client/src/client.test.ts	packages/api-client	tests	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	typed client releases event-aware contracts
 packages/api-client/src/client.ts	packages/api-client	source-candidate	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	typed client releases event-aware contracts
 packages/api-client/src/cutover.test.ts	packages/api-client	tests	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	typed client releases event-aware contracts
+packages/api-client/src/error.ts	packages/api-client	source-candidate	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	typed client releases event-aware contracts
 packages/api-client/src/event-camp-ops.test.ts	packages/api-client	tests	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	typed client releases event-aware contracts
 packages/api-client/src/event-logistics-reads.test.ts	packages/api-client	tests	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	typed client releases event-aware contracts
 packages/api-client/src/event-payment-reads.test.ts	packages/api-client	tests	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	typed client releases event-aware contracts
@@ -2185,8 +2186,11 @@ packages/portal-data/src/org/event-features.ts	packages/portal-data	source-candi
 packages/portal-data/src/org/event-requirement-writes.test.ts	packages/portal-data	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 packages/portal-data/src/org/event-requirement-writes.ts	packages/portal-data	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 packages/portal-data/src/org/event-scope-fields.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/org/event-scope-write.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/org/event-scope-write.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/org/event-scope.test.ts	packages/portal-data	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 packages/portal-data/src/org/event-scope.ts	packages/portal-data	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+packages/portal-data/src/org/event-writable.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/org/event-writable.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/org/event-writes.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/org/event-writes.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
@@ -2359,6 +2363,7 @@ packages/portal-data/src/webhooks/emit.ts	packages/portal-data	source-candidate	
 packages/portal-infra/src/cache/invalidate.test.ts	packages/portal-infra	tests	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	shared infra, cache and realtime become event-aware
 packages/portal-infra/src/cache/invalidate.ts	packages/portal-infra	source-candidate	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	shared infra, cache and realtime become event-aware
 packages/portal-infra/src/csv/parse.ts	packages/portal-infra	source-candidate	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	shared infra, cache and realtime become event-aware
+packages/portal-infra/src/errors/errors.ts	packages/portal-infra	source-candidate	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	shared infra, cache and realtime become event-aware
 packages/portal-infra/src/errors/handler.test.ts	packages/portal-infra	tests	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	shared infra, cache and realtime become event-aware
 packages/portal-infra/src/integrations/givebutter/client.test.ts	packages/portal-infra	tests	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	shared infra, cache and realtime become event-aware
 packages/portal-infra/src/integrations/givebutter/client.ts	packages/portal-infra	source-candidate	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	shared infra, cache and realtime become event-aware
@@ -2505,6 +2510,9 @@ services/api/src/jobs/registry.ts	services/api	source-candidate	owned:playa-0i3q
 services/api/src/lib/errors.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/lib/event-scope.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/lib/event-scope.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
+services/api/src/lib/event-writable.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
+services/api/src/middleware/error-handler.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
+services/api/src/middleware/error-handler.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/embed/__tests__/applications-event.integration.test.ts	services/api	tests	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes
 services/api/src/routes/embed/__tests__/applications.test.ts	services/api	tests	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes
 services/api/src/routes/embed/__tests__/commitments.test.ts	services/api	tests	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes

@@ -159,6 +159,25 @@ try {
 }
 ```
 
+A write to an archived event is refused with `403` and code `EVENT_READ_ONLY`; reading it still
+works. Test for it with `isEventReadOnlyError` rather than the status alone, since `403 FORBIDDEN`
+(scope or role) is a different refusal:
+
+```typescript
+import { isEventReadOnlyError } from "@playaos/api-client";
+
+try {
+  await client.members.shifts.signup({ shiftId }, { accessToken });
+} catch (err) {
+  if (isEventReadOnlyError(err)) showNotice("This event is archived and can no longer be changed.");
+  else throw err;
+}
+```
+
+It also matches the embed spelling `event_read_only`, which methods that fall back to the embed
+API receive. `ApiErrorCode` holds the codes worth branching on (`EVENT_READ_ONLY`, `EVENT_REQUIRED`).
+`err.code` stays a `string`, so new server codes never break your types.
+
 ## MCP server
 
 For AI agent access, use the companion [@playaos/mcp](https://www.npmjs.com/package/@playaos/mcp) package.
