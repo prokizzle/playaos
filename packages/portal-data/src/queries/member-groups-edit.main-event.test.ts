@@ -12,6 +12,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { calls, tx, releaseSeats } = vi.hoisted(() => {
   const calls = {
     selectResults: [] as unknown[][],
+    /** The status rows `assertEventWritable` reads, apart from `selectResults` so their order is free. */
+    eventStatus: [] as unknown[][],
     /** Every write and the seat release, in the order they ran. */
     order: [] as string[],
     updates: [] as { table: string; values: Record<string, unknown> }[],
@@ -26,7 +28,13 @@ const { calls, tx, releaseSeats } = vi.hoisted(() => {
         leftJoin: () => chain,
         where: () => chain,
         for: () => chain,
-        limit: async () => calls.selectResults.shift() ?? [],
+        // Only assertEventWritable chains `.for("share")` after `.limit(1)`; it reads `eventStatus`.
+        limit: () => ({
+          // biome-ignore lint/suspicious/noThenProperty: thenable Drizzle chain mock
+          then: (resolve: (rows: unknown[]) => unknown, reject?: (error: unknown) => unknown) =>
+            Promise.resolve(calls.selectResults.shift() ?? []).then(resolve, reject),
+          for: () => Promise.resolve(calls.eventStatus.shift() ?? []),
+        }),
       };
       return chain;
     },
@@ -54,6 +62,8 @@ const { calls, tx, releaseSeats } = vi.hoisted(() => {
   return { calls, tx, releaseSeats };
 });
 
+// The org KEY SHARE is pinned by participation/org-and-event-lock-order.integration.test.ts.
+vi.mock("../participation/org-lock", () => ({ lockOrgKeyShare: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
     transaction: async (callback: (t: typeof tx) => Promise<unknown>) => {
@@ -79,6 +89,8 @@ const MEMBER = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const EVENT = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const PARTICIPATION = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const BASE = { leaderProfileId: "leader-1", targetProfileId: MEMBER, orgId: ORG, scope: { eventId: EVENT } };
+/** The event row writeParticipation holds FOR SHARE to refuse an archived event (playa-0i3qp.11.2.33). */
+const PUBLISHED = [{ status: "published" }];
 
 const participation = (over: Record<string, unknown> = {}) => [
   {
@@ -93,6 +105,7 @@ const participation = (over: Record<string, unknown> = {}) => [
 
 beforeEach(() => {
   calls.selectResults = [];
+  calls.eventStatus = [PUBLISHED];
   calls.order = [];
   calls.updates = [];
   calls.audits = [];
@@ -102,7 +115,7 @@ beforeEach(() => {
 describe("updateGroupMemberProfile — event path through the real writeParticipation", () => {
   it("writes the crew member's dates and releases their seats under the participation lock", async () => {
     // assertOrgEvent, the event's legacy-year mapping (none), the locked participation, then the
-    // status check under that lock.
+    // status check under that lock. The event's FOR SHARE status comes from `eventStatus`.
     calls.selectResults = [[{ id: EVENT }], [], participation(), [{ status: "confirmed" }]];
 
     await updateGroupMemberProfile({ ...BASE, fields: { phone: "555", arrivalDate: "2026-08-25" } });
@@ -158,6 +171,18 @@ describe("updateGroupMemberProfile — event path through the real writeParticip
     expect(calls.order).toEqual(["update:event_participations", "releaseSeats"]);
     expect(calls.order).not.toContain("commit");
     expect(calls.audits).toEqual([]);
+  });
+
+  it("refuses an archived event before any participation write and never commits", async () => {
+    calls.eventStatus = [[{ status: "archived" }]];
+    calls.selectResults = [[{ id: EVENT }], []];
+
+    await expect(updateGroupMemberProfile({ ...BASE, fields: { arrivalDate: "2026-08-25" } })).rejects.toThrow(
+      "This event is archived and read-only",
+    );
+    expect(calls.updates.map((u) => u.table)).not.toContain("event_participations");
+    expect(releaseSeats).not.toHaveBeenCalled();
+    expect(calls.order).not.toContain("commit");
   });
 
   it("rejects an arrival after the stored departure before any participation write", async () => {

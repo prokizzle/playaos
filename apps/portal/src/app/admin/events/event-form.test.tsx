@@ -142,6 +142,18 @@ describe("EventForm", () => {
     expect((screen.getByLabelText("URL name") as HTMLInputElement).value).toBe("spring-burn");
   });
 
+  it("shows the read-only copy when the event was archived after the form rendered", async () => {
+    const save = renderForm({ defaultValues: PUBLISHED, mode: "edit", status: "published" });
+    save.mockResolvedValue({ success: false, code: "EVENT_READ_ONLY", error: "This event is archived and read-only" });
+
+    fireEvent.change(screen.getByLabelText("Location"), { target: { value: "Austin" } });
+    submit();
+
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.getByText("This event is archived and read-only")).toBeTruthy();
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
   it("locks the URL name, dates and timezone of a published event and leaves them out of the patch", async () => {
     const save = renderForm({ defaultValues: PUBLISHED, mode: "edit", status: "published" });
 

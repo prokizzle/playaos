@@ -11,7 +11,8 @@ import {
 import { upsertCampYear } from "../queries/camp-years";
 import { releaseEventShiftSeats } from "../shifts/release-event-seats";
 
-export { lockMemberYear, type PreEditYearRow } from "../participation/mirror";
+export { lockMainEventsInOrder, lockMemberYear, type PreEditYearRow } from "../participation/mirror";
+export { lockOrgKeyShare } from "../participation/org-lock";
 
 type AnnualYearPatch = Parameters<typeof upsertCampYear>[3];
 

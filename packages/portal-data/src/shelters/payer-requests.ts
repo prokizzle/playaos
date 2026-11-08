@@ -8,6 +8,7 @@ import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { sendEmail } from "../email/client";
 import { ShelterPayerRequestEmail } from "../email/templates/shelter-payer-request";
 import { updateMemberCampParticipationDetails } from "../members/event-readiness";
+import { lockOrgKeyShare } from "../participation/org-lock";
 import { upsertCampYear } from "../queries/camp-years";
 import { eligibleEventShelterProfileIds, hasEventShelterEligibility } from "./event-eligibility";
 
@@ -36,6 +37,9 @@ export async function requestPayerShelter(input: Actor & PayerScope & { payerUse
   if (input.eventId) return requestEventPayerShelter({ ...input, eventId: input.eventId });
   let notification: { email: string; name: string; requester: string; year: number } | undefined;
   const result = await dbAdmin.transaction(async (tx) => {
+    // The org before the profiles: the payer-request insert takes it through its foreign key, and an
+    // admin member edit holding the org FOR UPDATE waits for these profiles.
+    await lockOrgKeyShare(tx, input.orgId);
     const year = await tx.query.campYears.findFirst({
       columns: { year: true },
       where: and(

@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError } from "@playa-os/portal-infra/errors/errors";
+import { EventReadOnlyError, ForbiddenError } from "@playa-os/portal-infra/errors/errors";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -123,12 +123,13 @@ describe("createEventRequirementAction", () => {
     expect(mocks.resolveRenderedAdminEvent).not.toHaveBeenCalled();
   });
 
-  it("surfaces the data layer's archived-event conflict", async () => {
-    mocks.createEventRequirement.mockRejectedValue(new ConflictError("This event is archived and read-only."));
+  it("surfaces the data layer's archived-event refusal as read-only, with its copy", async () => {
+    mocks.createEventRequirement.mockRejectedValue(new EventReadOnlyError());
 
     expect(await createEventRequirementAction(EVENT_ID, { title: "Item" })).toMatchObject({
       success: false,
-      code: "CONFLICT",
+      code: "EVENT_READ_ONLY",
+      error: "This event is archived and read-only",
     });
     expect(mocks.eventChecklist).not.toHaveBeenCalled();
   });

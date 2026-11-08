@@ -5,7 +5,7 @@ import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
-import { lockAnnualYearRow, syncMainEventParticipation } from "./main-event-sync";
+import { lockAnnualYearRow, lockOrgKeyShare, syncMainEventParticipation } from "./main-event-sync";
 import { hasCampYearFieldUpdates, toMainEventYearPatch } from "./update-full-helpers";
 import type { MemberFullUpdateCampYearFields, MemberFullUpdatePayload, UpdateFullResult } from "./update-full-types";
 
@@ -48,6 +48,8 @@ export async function updateMemberFull(input: {
         .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)))
         .limit(1);
       if (!existing) return { ok: false, code: "not_found", error: "Profile not found" } as const;
+      // The org before the profile write when the annual row may be inserted (event-row-lock-order.md).
+      if (yearFields) await lockOrgKeyShare(tx, orgId);
 
       await tx
         .update(profiles)
