@@ -124,6 +124,23 @@ it("moves owner-paid RV fees using the shelter year", async () => {
   expect(removed.params).toEqual(expect.arrayContaining(["org", "old", 2027, "addon"]));
   expect(removed.sql).toContain('"event_id" is null');
 });
+it("locks the new owner's profile FOR NO KEY UPDATE, so a fee INSERT's FK check is not blocked", async () => {
+  const member = query([{ id: "new" }]);
+  m.select.mockReturnValueOnce(member).mockReturnValueOnce(query([shelter]));
+  m.assignment.mockResolvedValue({ id: "assignment", status: "confirmed" });
+  await applyAdminShelterOperation("org", { action: "transfer", shelterId: "shelter", newOwnerUserId: "new" });
+  expect(member.for).toHaveBeenCalledWith("no key update");
+});
+it("keeps the old owner's fee and the payer when an RV with no amperage changes owner", async () => {
+  m.select
+    .mockReturnValueOnce(query([{ id: "new" }]))
+    .mockReturnValueOnce(query([{ ...shelter, rvAmperage: null, rvDuesPayerUserId: "old" }]));
+  m.assignment.mockResolvedValue({ id: "assignment", status: "confirmed" });
+  await applyAdminShelterOperation("org", { action: "transfer", shelterId: "shelter", newOwnerUserId: "new" });
+  expect(m.remove).not.toHaveBeenCalled();
+  expect(m.addon).not.toHaveBeenCalled();
+  expect(writes).toHaveBeenCalledWith({ ownerUserId: "new" });
+});
 it("refuses to hand an event shelter to a non-participant", async () => {
   m.eligible.mockResolvedValue(false);
   m.select.mockReturnValueOnce(query([{ id: "new" }])).mockReturnValueOnce(query([{ ...shelter, eventId: "event-a" }]));
