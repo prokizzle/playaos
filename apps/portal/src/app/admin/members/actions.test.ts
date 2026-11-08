@@ -116,6 +116,9 @@ const { mockSyncMainEvent, mockLockRow } = vi.hoisted(() => ({
   mockSyncMainEvent: vi.fn().mockResolvedValue(undefined),
   mockLockRow: vi.fn(),
 }));
+const mockLockOrgKeyShare = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+vi.mock("@playa-os/portal-data/participation/org-lock", () => ({ lockOrgKeyShare: mockLockOrgKeyShare }));
+
 vi.mock("@playa-os/portal-data/members/main-event-sync", () => ({
   syncMainEventParticipation: (...args: unknown[]) => mockSyncMainEvent(...args),
   lockAnnualYearRow: (...args: unknown[]) => mockLockRow(...args),
@@ -1073,6 +1076,9 @@ describe("updateProfileFull", () => {
     // mockTx is deliberately distinct from the global client, so passing anything else here
     // means the write escaped the transaction.
     expect(upsertCampYear).toHaveBeenCalledWith("profile-1", 2025, expect.any(String), expect.any(Object), mockTx);
+    // The org first, in the same transaction, before the profile update (lock lattice).
+    expect(mockLockOrgKeyShare).toHaveBeenCalledWith(mockTx, expect.any(String));
+    expect(mockLockOrgKeyShare.mock.invocationCallOrder[0]).toBeLessThan(mockUpdate.mock.invocationCallOrder[0]);
   });
 
   it("returns error when update fails", async () => {

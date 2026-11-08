@@ -2118,6 +2118,7 @@ packages/portal-data/src/members/admin-detail.test.ts	packages/portal-data	tests
 packages/portal-data/src/members/admin-event-scope.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
 packages/portal-data/src/members/admin-export.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
 packages/portal-data/src/members/admin-export.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
+packages/portal-data/src/members/admin-full-profile-write.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
 packages/portal-data/src/members/admin-import.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
 packages/portal-data/src/members/admin-import.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
 packages/portal-data/src/members/admin-member-permissions.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
@@ -2190,6 +2191,7 @@ packages/portal-data/src/org/event-writable.ts	packages/portal-data	source-candi
 packages/portal-data/src/org/event-writes.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/org/event-writes.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/org/events.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/participation/archived-event-write.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/event-tickets.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/field-map.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/member-bike-interest.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
@@ -2197,6 +2199,8 @@ packages/portal-data/src/participation/member-bike-interest.ts	packages/portal-d
 packages/portal-data/src/participation/member-profile-read.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/member-profile-read.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/mirror.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
+packages/portal-data/src/participation/org-and-event-lock-order.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
+packages/portal-data/src/participation/org-lock-callers.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/read.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/read.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/write.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror

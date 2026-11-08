@@ -101,6 +101,7 @@ vi.mock("@playa-os/portal-infra/errors", () => ({
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
 vi.mock("./member-groups", () => ({ assertLeadsGroupContaining: mockAssertLeads }));
 vi.mock("../participation/write", () => ({ writeParticipation: mockWriteParticipation }));
+vi.mock("../participation/org-lock", () => ({ lockOrgKeyShare: vi.fn().mockResolvedValue(undefined) }));
 
 import {
   LEADER_EDITABLE_CAMP_YEAR_FIELDS,

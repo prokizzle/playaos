@@ -1,4 +1,9 @@
-import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
+import {
+  ConflictError,
+  EventReadOnlyError,
+  NotFoundError,
+  ValidationError,
+} from "@playa-os/portal-infra/errors/errors";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { selectRows, inserts, updates, insertResult, updateResult, insertError } = vi.hoisted(() => {
@@ -461,8 +466,8 @@ describe("updateOrgEvent", () => {
   it("rejects any update to an archived event", async () => {
     selectRows.push(eventRow({ ...dated, status: "archived" }));
     const result = updateOrgEvent(ctx, EVENT_ID, { name: "Renamed" });
-    await expect(result).rejects.toBeInstanceOf(ConflictError);
-    await expect(result).rejects.toThrow("read-only");
+    await expect(result).rejects.toBeInstanceOf(EventReadOnlyError);
+    await expect(result).rejects.toMatchObject({ code: "EVENT_READ_ONLY", message: EventReadOnlyError.MESSAGE });
     expect(updates).toHaveLength(0);
   });
 

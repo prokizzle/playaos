@@ -10,7 +10,9 @@ import { upsertCampYear } from "../queries/camp-years";
 import { releaseEventShiftSeats } from "../shifts/release-event-seats";
 import {
   lockAnnualYearRow,
+  lockMainEventsInOrder,
   lockMemberYear,
+  lockOrgKeyShare,
   type MainEventYearPatch,
   syncMainEventParticipation,
 } from "./main-event-sync";
@@ -338,6 +340,11 @@ export async function updateMemberSelfProfile(orgId: string, profileId: string, 
       where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
     });
     if (!old) return { ok: false as const, code: "not_found" as const, error: "Member not found" };
+    // The org first when annual rows may be inserted: their org_id foreign key takes it anyway, and
+    // taken late it closes a cycle with an organizer or admin holding the org FOR UPDATE
+    // (playa-0i3qp.11.2.33, event-row-lock-order.md).
+    if (payload.yearsAttended !== undefined || Object.keys(payload.campYear ?? {}).length > 0)
+      await lockOrgKeyShare(tx, orgId);
     // Profile row before the annual row, the order every member writer takes them in (admin
     // operations, full update, onboarding), so concurrent edits of one member cannot deadlock.
     // Also serializes history replacements without locking another camp's profile.
@@ -442,6 +449,13 @@ export async function updateMemberSelfProfile(orgId: string, profileId: string, 
       // The full pre-edit rows: the mirror carries every annual field the event lacks (transport,
       // tickets, containers, shelter wizard) back into the reconciled annual row (main-event-sync.ts).
       const existing = await tx.select().from(memberCampYears).where(historyScope).for("update");
+      // Every main event this save may mirror onto, in id order, before the first mirror: mirroring
+      // in year order would take them out of order against a source-event edit (playa-0i3qp.11.2.33).
+      await lockMainEventsInOrder(
+        tx,
+        orgId,
+        resolvedYear !== null && payload.campYear ? [...touched, resolvedYear] : touched,
+      );
       const selected = new Set(payload.yearsAttended);
       const beforeByYear = new Map(existing.map((row) => [row.year, row]));
       // Only real history changes are written and mirrored: a year the member un-ticked (it was

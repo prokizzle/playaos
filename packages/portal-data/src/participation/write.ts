@@ -16,11 +16,12 @@
  */
 
 import type { Tx } from "@playa-os/db";
-import { events, legacyCampYearDetails, memberCampYears, profiles } from "@playa-os/db/schema";
-import { NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
+import { legacyCampYearDetails, memberCampYears, profiles } from "@playa-os/db/schema";
+import { ValidationError } from "@playa-os/portal-infra/errors";
 import { and, eq } from "drizzle-orm";
 
 import { MAX_EVENT_SCOPE_YEAR, MIN_EVENT_SCOPE_YEAR } from "../org/event-scope";
+import { assertEventWritable } from "../org/event-writable";
 import { upsertCampYear } from "../queries/camp-years";
 import { releaseEventShiftSeats } from "../shifts/release-event-seats";
 import {
@@ -45,6 +46,7 @@ import {
   upsertCampDetails,
   writeMainEventAndSnapshot,
 } from "./mirror";
+import { lockOrgKeyShare } from "./org-lock";
 import { readEventParticipationFields } from "./read";
 
 export type { ParticipationCreateMode } from "./field-map";
@@ -127,6 +129,8 @@ async function writeYearScope(
   if (!Number.isInteger(year) || year < MIN_EVENT_SCOPE_YEAR || year > MAX_EVENT_SCOPE_YEAR) {
     throw new ValidationError(`year must be an integer from ${MIN_EVENT_SCOPE_YEAR} to ${MAX_EVENT_SCOPE_YEAR}`);
   }
+  // The org first: the annual and participation inserts take it through their foreign keys.
+  await lockOrgKeyShare(tx, orgId);
   await lockProfileRow(tx, target);
   await lockMemberYear(tx, target);
   const before = await lockAnnualRow(tx, target);
@@ -150,14 +154,22 @@ async function writeEventScope(
   options: WriteParticipationOptions,
 ): Promise<WriteParticipationResult> {
   const { orgId, profileId, eventId } = target;
-  await assertOrgEvent(tx, orgId, eventId);
-
+  // The org first, as registration takes it: the annual and participation inserts below take it
+  // through their foreign keys, after the event, where an organizer decision holding the org and
+  // waiting for the event would close a cycle.
+  await lockOrgKeyShare(tx, orgId);
   // The member's year is locked before either row, as in the year scope, so the two scopes cannot
   // deadlock on one member even when the annual row does not exist yet.
   const year = await mainEventYear(tx, orgId, eventId);
   await lockProfileRow(tx, { orgId, profileId });
   if (year !== null) await lockMemberYear(tx, { orgId, profileId, year });
   const before = year === null ? undefined : await lockAnnualRow(tx, { orgId, profileId, year });
+
+  // An unknown or foreign event is NotFoundError; an archived one is EventReadOnlyError. The event
+  // stays FOR SHARE until commit, so it cannot be archived mid-write (ADR-132). It is taken after the
+  // member's rows and before the participation row, the order registration uses (profile, year,
+  // event, participation), so the two cannot deadlock on one member.
+  await assertEventWritable(tx, orgId, eventId);
 
   const locked = await lockOrCreateParticipation(tx, target, options.create);
   if (!locked) return { annualYear: null, event: { status: "skipped", reason: "no_participation", eventId } };
@@ -193,8 +205,8 @@ async function writeEventScope(
 
 /**
  * The member's profile row, locked FOR UPDATE before the member-year advisory lock and any
- * participation row (playa-0i3qp.39). Every writer takes locks in one order: org (only when caps
- * can change), profiles, `lockMemberYear`, then member_camp_years / event_participations rows
+ * participation row (playa-0i3qp.39). Every writer takes locks in one order: org (`lockOrgKeyShare`),
+ * profiles, `lockMemberYear`, then member_camp_years / event_participations rows
  * (playa-0i3qp.40). A caller that already holds this lock re-takes it as a no-op.
  */
 async function lockProfileRow(tx: Tx, target: { orgId: string; profileId: string }) {
@@ -203,16 +215,6 @@ async function lockProfileRow(tx: Tx, target: { orgId: string; profileId: string
     .from(profiles)
     .where(and(eq(profiles.orgId, target.orgId), eq(profiles.id, target.profileId)))
     .for("update");
-}
-
-/** Unknown and other-organization events look the same: 404 (ADR-132). */
-async function assertOrgEvent(tx: Tx, orgId: string, eventId: string) {
-  const [event] = await tx
-    .select({ id: events.id })
-    .from(events)
-    .where(and(eq(events.orgId, orgId), eq(events.id, eventId)))
-    .limit(1);
-  if (!event) throw new NotFoundError("Event", eventId);
 }
 
 /**

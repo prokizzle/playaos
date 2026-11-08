@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // read sees the member's newer answer after PR #2262 removed the member_camp_years read fallback.
 const mocks = vi.hoisted(() => ({ transaction: vi.fn(), upsert: vi.fn(), notify: vi.fn() }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: { transaction: mocks.transaction } }));
+// The org KEY SHARE is pinned by participation/org-and-event-lock-order.integration.test.ts.
+vi.mock("../participation/org-lock", () => ({ lockOrgKeyShare: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("../queries/camp-years", () => ({ upsertCampYear: mocks.upsert }));
 const releaseSeats = vi.hoisted(() => vi.fn());
 vi.mock("../shifts/release-event-seats", () => ({ releaseEventShiftSeats: releaseSeats }));

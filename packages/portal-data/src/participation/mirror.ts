@@ -2,10 +2,11 @@ import type { Tx } from "@playa-os/db";
 import {
   campParticipationDetails,
   eventParticipations,
+  events,
   legacyCampYearDetails,
   type memberCampYears,
 } from "@playa-os/db/schema";
-import { and, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 
 import {
   ANNUAL_CAMP_DETAILS_FIELDS,
@@ -51,7 +52,12 @@ export async function lockMemberYear(tx: Tx, target: { orgId: string; profileId:
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
 }
 
-export type MirrorSkipReason = "no_event_fields" | "no_main_event" | "ambiguous_main_event" | "no_participation";
+export type MirrorSkipReason =
+  | "no_event_fields"
+  | "no_main_event"
+  | "ambiguous_main_event"
+  | "archived_main_event"
+  | "no_participation";
 
 /** What happened on the event side of a write. */
 export type EventWriteResult =
@@ -124,6 +130,11 @@ const participationColumns = {
 /**
  * The member's participation in the event, locked so date guards and carry decisions see the
  * values our UPDATE replaces. With a create mode, a missing participation is created first.
+ *
+ * Precondition: the caller has already refused an archived event and holds the event FOR SHARE in
+ * this transaction (ADR-132). `writeEventScope` does it with `assertEventWritable`,
+ * `mirrorYearToMainEvent` with `isMainEventArchived`. This helper does not check again;
+ * `lock-or-create-participation-callers.test.ts` fails when a new caller appears.
  */
 export async function lockOrCreateParticipation(
   tx: Tx,
@@ -198,9 +209,51 @@ export async function findMainEvents(tx: Pick<Tx, "select">, orgId: string, year
   return rows.map((row) => row.eventId);
 }
 
-function warnMirrorSkipped(target: MirrorTarget, reason: "no_main_event" | "ambiguous_main_event") {
+type MirrorWarnReason = "no_main_event" | "ambiguous_main_event" | "archived_main_event";
+
+function warnMirrorSkipped(target: MirrorTarget, reason: MirrorWarnReason, eventId?: string) {
   // biome-ignore lint/suspicious/noConsole: structured Vercel log line
-  console.warn(JSON.stringify({ event: "participation_mirror_skipped", reason, ...target }));
+  console.warn(
+    JSON.stringify({ event: "participation_mirror_skipped", reason, ...target, ...(eventId && { eventId }) }),
+  );
+}
+
+/**
+ * Whether the main event is archived, read FOR SHARE so it cannot be archived before this write
+ * commits (ADR-132). The event comes from `findMainEvents`, so it exists in the org.
+ */
+async function isMainEventArchived(tx: Tx, orgId: string, eventId: string): Promise<boolean> {
+  const [event] = await tx
+    .select({ status: events.status })
+    .from(events)
+    .where(and(eq(events.orgId, orgId), eq(events.id, eventId)))
+    .for("share")
+    .limit(1);
+  return event?.status === "archived";
+}
+
+/**
+ * Lock the single main event of each year FOR SHARE, in one statement ordered by id, for a writer
+ * that mirrors several years in one transaction (playa-0i3qp.11.2.33). Each mirror keeps its
+ * event FOR SHARE until commit, and a source-event edit locks two events FOR UPDATE in id order
+ * (`lockEventAndSource`), so mirroring in year order could hold B while waiting for A against an
+ * edit holding A and waiting for B (40P01). Call it after the member's year and annual locks and
+ * before the first mirror; each mirror's own FOR SHARE is then a no-op. A year with no main event,
+ * or more than one, is skipped, as the mirror skips it.
+ */
+export async function lockMainEventsInOrder(tx: Tx, orgId: string, years: Iterable<number>): Promise<void> {
+  const eventIds: string[] = [];
+  for (const year of new Set(years)) {
+    const mainEvents = await findMainEvents(tx, orgId, year);
+    if (mainEvents.length === 1 && mainEvents[0]) eventIds.push(mainEvents[0]);
+  }
+  if (eventIds.length < 2) return;
+  await tx
+    .select({ id: events.id })
+    .from(events)
+    .where(and(eq(events.orgId, orgId), inArray(events.id, eventIds)))
+    .orderBy(asc(events.id))
+    .for("share");
 }
 
 /**
@@ -221,6 +274,9 @@ function warnMirrorSkipped(target: MirrorTarget, reason: "no_main_event" | "ambi
  * Explicit dates are checked first, against the row's current dates. Carried dates are added only
  * when the pair stays valid, so a stale carried date never blocks an explicit edit. Anything
  * skipped is logged so the annual write still succeeds.
+ *
+ * An archived main event is read-only: nothing is mirrored, a structured warn is logged, and the
+ * result is `archived_main_event`. The annual row is still written.
  */
 export async function mirrorYearToMainEvent(
   tx: Tx,
@@ -241,6 +297,11 @@ export async function mirrorYearToMainEvent(
   }
 
   const { orgId, profileId } = target;
+  // An archived main event is read-only: skip the mirror, keep the annual write (playa-0i3qp.11.2.33).
+  if (await isMainEventArchived(tx, orgId, eventId)) {
+    warnMirrorSkipped(target, "archived_main_event", eventId);
+    return { event: { status: "skipped", reason: "archived_main_event", eventId }, snapshot: null };
+  }
   const locked = await lockOrCreateParticipation(tx, { orgId, eventId, profileId }, options.create);
   if (!locked) return { event: { status: "skipped", reason: "no_participation", eventId }, snapshot: null };
   const { row: participation, created } = locked;

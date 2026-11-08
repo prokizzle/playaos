@@ -62,6 +62,7 @@ The `playa-0i3qp.11.2.5` member readiness cutover consumes the member's selected
 - [Transaction-aware migration rehearsal](../knowledge/patterns/transaction-aware-migration-rehearsal.md)
 - [Scope-keyed form boundary](../knowledge/patterns/scope-keyed-form-boundary.md)
 - [Scope-bound form survives a scope change](../knowledge/anti-patterns/scope-bound-form-survives-scope-change.md)
+- [Archive check outside the write transaction](../knowledge/anti-patterns/pre-transaction-archive-check.md)
 - [Migration inventory](../../docs/plans/canonical-event-migration-inventory.md)
 - [Demo specification](../../docs/plans/canonical-event-demo-spec.md)
 

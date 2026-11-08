@@ -8,7 +8,12 @@ import { z } from "zod";
 
 import { ATTENDANCE_RESPONSES } from "../contracts/attendance";
 import { upsertCampYear } from "../queries/camp-years";
-import { lockAnnualYearRow, type MainEventYearPatch, syncMainEventParticipation } from "./main-event-sync";
+import {
+  lockAnnualYearRow,
+  lockOrgKeyShare,
+  type MainEventYearPatch,
+  syncMainEventParticipation,
+} from "./main-event-sync";
 
 export const memberOnboardingUpdateSchema = z
   .object({
@@ -64,6 +69,8 @@ export async function updateMemberOnboarding(input: {
       });
       if (!campYear) return { ok: false as const, code: "validation" as const, error: "Camp year not found" };
       resolvedYear = campYear.year;
+      // The org before the profile write: the annual insert takes it anyway (event-row-lock-order.md).
+      await lockOrgKeyShare(tx, input.orgId);
     }
     if (Object.keys(profileFields).length > 0) {
       await tx

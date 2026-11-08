@@ -233,8 +233,11 @@ function hardcodesAdmin(node: AstNode): boolean {
   return ((node.properties as unknown[]) ?? []).filter(isNode).some((prop) => {
     const key = prop.key;
     const value = prop.value;
+    const isAdmin = isNode(value) && value.type === "Literal" && value.value === "admin";
+    // A computed key (`{ [k]: "admin" }`) may name `role`, so an "admin" value under one counts.
+    if (prop.computed === true) return isAdmin;
     const keyName = isNode(key) ? (key.name ?? key.value) : undefined;
-    return keyName === "role" && isNode(value) && value.type === "Literal" && value.value === "admin";
+    return keyName === "role" && isAdmin;
   });
 }
 
@@ -349,10 +352,15 @@ function accessOfOptions(node: AstNode | undefined): AccessKind {
   if (!node) return "write";
   if (node.type !== "ObjectExpression") return "dynamic";
   const properties = ((node.properties as unknown[]) ?? []).filter(isNode);
-  const access = properties.find((prop) => {
-    const key = prop.key;
-    return prop.type === "Property" && isNode(key) && (key.name ?? key.value) === "access";
-  });
+  // A computed key (`{ [key]: "read" }`, `{ [access]: "read" }`) may name `access`: unprovable.
+  if (properties.some((prop) => prop.type === "Property" && prop.computed === true)) return "dynamic";
+  // The last duplicate key wins in JavaScript, so `{ access: "write", access: "read" }` is a read.
+  const access = properties
+    .filter((prop) => {
+      const key = prop.key;
+      return prop.type === "Property" && isNode(key) && (key.name ?? key.value) === "access";
+    })
+    .at(-1);
   if (!access) return properties.some((prop) => prop.type === "SpreadElement") ? "dynamic" : "write";
   // A spread after `access` can override it, so the literal no longer decides the value.
   if (properties.slice(properties.indexOf(access) + 1).some((prop) => prop.type === "SpreadElement")) return "dynamic";
@@ -481,6 +489,17 @@ describe("event scope honors delegated admin roles (playa-0i3qp.11.2.27)", () =>
     expect(actor).toBe("hardcoded-admin");
   });
 
+  it("classifies an admin value under a computed key as elevated", () => {
+    const program = parseAst('f({ ...ctx, [key]: "admin" });', { lang: "ts" } as Parameters<
+      typeof parseAst
+    >[1]) as unknown as AstNode;
+    let actor: ActorKind | undefined;
+    walk(program, (node) => {
+      if (node.type === "CallExpression") actor = classifyActor(args(node)[0], new Map());
+    });
+    expect(actor).toBe("hardcoded-admin");
+  });
+
   it("names the gate before a delegatedScopeActor(actor, true)", () => {
     const ungated = [...SCANS.entries()]
       .filter(([, scan]) => scan.bareTrueHelperLines.length > 0 && !scan.hasGate)
@@ -582,6 +601,25 @@ describe("rendered-scope read access is allowlisted (playa-0i3qp.11.2.32)", () =
         detect(`"use server";
           export async function a(rest) { await resolveRenderedEventScope(actor, token, "manage", { access: "write", ...rest }); }`),
       ).toEqual(["dynamic"]);
+    });
+
+    it("treats any computed key as dynamic, wherever it sits", () => {
+      expect(
+        detect(`"use server";
+          export async function a() { await resolveRenderedEventScope(actor, token, "manage", { [key]: "read" }); }
+          export async function b() { await resolveRenderedEventScope(actor, token, "manage", { access: "write", [key]: "read" }); }
+          export async function c() { await resolveRenderedEventScope(actor, token, "manage", { [key]: "read", access: "write" }); }
+          export async function d() { await resolveRenderedEventScope(actor, token, "manage", { [access]: "read" }); }
+          export async function e() { await resolveRenderedEventScope(actor, token, "manage", { ["access"]: "read" }); }`),
+      ).toEqual(["dynamic", "dynamic", "dynamic", "dynamic", "dynamic"]);
+    });
+
+    it("reads the last of duplicate access keys, as JavaScript does", () => {
+      expect(
+        detect(`"use server";
+          export async function a() { await resolveRenderedEventScope(actor, token, "manage", { access: "write", access: "read" }); }
+          export async function b() { await resolveRenderedEventScope(actor, token, "manage", { access: "read", access: "write" }); }`),
+      ).toEqual(["read"]);
     });
 
     it("sees aliased and namespace resolver calls", () => {

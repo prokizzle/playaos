@@ -2,7 +2,12 @@ import type { Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { events } from "@playa-os/db/schema";
 import { isDeadlockDetected, isUniqueViolation } from "@playa-os/portal-infra/db/errors";
-import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
+import {
+  ConflictError,
+  EventReadOnlyError,
+  NotFoundError,
+  ValidationError,
+} from "@playa-os/portal-infra/errors/errors";
 import { logInfo } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -89,7 +94,7 @@ export async function updateOrgEvent(
     dbAdmin.transaction(async (tx) => {
       const { row, sourceFound } = await lockEventAndSource(tx, ctx.orgId, eventId, requestedSource(patch));
       const status = toEventStatus(row);
-      if (status === "archived") throw new ConflictError("Archived events are read-only.");
+      if (status === "archived") throw new EventReadOnlyError();
 
       const current = toConfigurationInput(row);
       const next = withCanonicalSource(parseConfiguration({ ...current, ...definedEntries(patch), status }));

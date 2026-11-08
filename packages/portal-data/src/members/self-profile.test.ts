@@ -32,6 +32,8 @@ vi.mock("./main-event-sync", () => ({
   syncMainEventParticipation: mocks.sync,
   lockAnnualYearRow: mocks.memberYear,
   lockMemberYear: mocks.lockYear,
+  lockOrgKeyShare: vi.fn().mockResolvedValue(undefined),
+  lockMainEventsInOrder: vi.fn().mockResolvedValue(undefined),
 }));
 
 import { profiles } from "@playa-os/db/schema/profiles";

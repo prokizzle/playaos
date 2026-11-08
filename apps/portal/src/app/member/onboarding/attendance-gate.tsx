@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 
 import type { AttendanceResponse } from "@playa-os/portal-data/queries/camp-years";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import type { Result } from "@playa-os/portal-infra/errors/result";
+import type { ErrorCode, Result } from "@playa-os/portal-infra/errors/result";
 import { Button } from "@playaos/ui-kit";
 import { PartyPopper } from "lucide-react";
 
@@ -17,12 +17,17 @@ export interface AttendanceGateActions {
   setAttendanceResponse: (response: AttendanceResponse) => Promise<Result<void>>;
 }
 
+/** Codes whose server message is safe and useful to show; anything else gets the generic copy. */
+const USER_FACING_CODES: ReadonlySet<ErrorCode> = new Set([
+  "VALIDATION",
+  "AUTH_REQUIRED",
+  "FORBIDDEN",
+  "EVENT_READ_ONLY",
+]);
+
 function getAttendanceErrorMessage(result: Result<void>) {
   if (result.success) return null;
-  if (result.code === "VALIDATION" || result.code === "AUTH_REQUIRED" || result.code === "FORBIDDEN") {
-    return result.error;
-  }
-  return ATTENDANCE_SAVE_ERROR;
+  return USER_FACING_CODES.has(result.code) ? result.error : ATTENDANCE_SAVE_ERROR;
 }
 
 export function AttendanceGate({

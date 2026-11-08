@@ -25,7 +25,7 @@ import {
 } from "@playa-os/portal-infra/errors";
 
 import {
-  EVENT_READ_ONLY_REASON,
+  EVENT_READ_ONLY_MESSAGE,
   EventReadOnlyError,
   getRequestEventContext,
   resolveRenderedAdminEvent,
@@ -184,15 +184,28 @@ describe("resolveRenderedEvent", () => {
   });
 
   it.each(["mutate_own", "mutate_confirmed_own"] as const)(
-    "refuses a write to an archived event as 403 event_read_only (%s)",
+    "refuses a write to an archived event as the one 403 EventReadOnlyError (%s)",
     async (operation) => {
       mockResolveEventContextAccess.mockResolvedValueOnce(denied("archived"));
 
       const error = await resolveRenderedEvent(actor, "event-a", operation).catch((e: unknown) => e);
-      expect(error).toBeInstanceOf(EventReadOnlyError);
+      // Member and admin share one class (playa-0i3qp.11.2.33): code EVENT_READ_ONLY, one message.
+      expect(EventReadOnlyError).toBe(CentralEventReadOnlyError);
+      expect(error).toBeInstanceOf(CentralEventReadOnlyError);
       expect(error).toBeInstanceOf(ForbiddenError);
-      expect((error as ForbiddenError).code).toBe("FORBIDDEN");
-      expect((error as ForbiddenError).extra).toEqual({ reason: EVENT_READ_ONLY_REASON });
+      expect((error as ForbiddenError).code).toBe("EVENT_READ_ONLY");
+      expect((error as Error).message).toBe(EVENT_READ_ONLY_MESSAGE);
+      expect(EVENT_READ_ONLY_MESSAGE).toBe("This event is archived and read-only");
+    },
+  );
+
+  it.each(["mutate_own", "mutate_confirmed_own"] as const)(
+    "refuses a write the access matrix allows on an archived event as read-only, not 'not editable' (%s)",
+    async (operation) => {
+      mockResolveEventContextAccess.mockResolvedValueOnce(allowed("archived"));
+
+      const error = await resolveRenderedEvent(admin, "event-a", operation).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(CentralEventReadOnlyError);
     },
   );
 

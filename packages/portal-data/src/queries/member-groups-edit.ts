@@ -6,6 +6,7 @@ import { ValidationError } from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 
+import { lockOrgKeyShare } from "../participation/org-lock";
 import { type ParticipationPatch, type ParticipationScope, writeParticipation } from "../participation/write";
 import { assertLeadsGroupContaining } from "./member-groups";
 
@@ -130,6 +131,9 @@ export async function updateGroupMemberProfile(
   // callers should never see "save failed" after only half of the cross-table edit committed.
   if (updatedProfileFields.length > 0 || updatedCampYearFields.length > 0) {
     await dbAdmin.transaction(async (tx) => {
+      // The org before the profile: the participation write below takes the org through its inserts'
+      // foreign keys, and an admin member edit holding the org FOR UPDATE waits for this profile.
+      if (updatedCampYearFields.length > 0) await lockOrgKeyShare(tx, orgId);
       if (updatedProfileFields.length > 0) {
         await tx
           .update(profiles)

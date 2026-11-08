@@ -295,6 +295,10 @@ const CAMP_YEAR_HELPERS: readonly string[] = [
   "apps/portal/src/app/member/directory/[id]/page.tsx",
   "packages/db/src/index.ts",
   "packages/db/src/queries/index.ts",
+  // Moved, not new: net-neutral in intent (the same writer in a new file). updateProfileFull's legacy
+  // annual write, extracted from admin/members/actions.ts so it can take the org lock first
+  // (playa-0i3qp.11.2.33). actions.ts keeps its inviteUser upsert. Removal is tracked by .11.34.
+  "packages/portal-data/src/members/admin-full-profile-write.ts",
   "packages/portal-data/src/members/admin-import.ts",
   "packages/portal-data/src/members/admin-operations.ts",
   "packages/portal-data/src/members/main-event-sync.ts",

@@ -15,6 +15,8 @@ vi.mock("../queries/camp-years", () => ({ upsertCampYear: mocks.upsert }));
 const releaseSeats = vi.hoisted(() => vi.fn());
 vi.mock("../shifts/release-event-seats", () => ({ releaseEventShiftSeats: releaseSeats }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: { transaction: mocks.transaction } }));
+// The org KEY SHARE is pinned by participation/org-and-event-lock-order.integration.test.ts.
+vi.mock("../participation/org-lock", () => ({ lockOrgKeyShare: vi.fn().mockResolvedValue(undefined) }));
 
 import { updateMemberOnboarding } from "./onboarding-update";
 
@@ -84,6 +86,7 @@ describe("onboarding attendance reaches the main event", () => {
         },
       ],
       [{ eventId: EVENT }],
+      [{ status: "published" }],
       [{ id: PARTICIPATION, attendanceResponse: "undecided", arrivalDate: null, departureDate: null, updatedAt: NEW }],
     );
 
@@ -105,6 +108,7 @@ describe("onboarding attendance reaches the main event", () => {
     mocks.selectResults.push(
       [{ attendanceResponse: "undecided", updatedAt: OLD }],
       [{ eventId: EVENT }],
+      [{ status: "published" }],
       [{ id: PARTICIPATION, attendanceResponse: "undecided", arrivalDate: null, departureDate: null, updatedAt: NEW }],
       [{ transportMode: "car", updatedAt: NEW }],
     );
@@ -120,7 +124,7 @@ describe("onboarding attendance reaches the main event", () => {
   });
 
   it("never creates a participation when the member has none on the main event", async () => {
-    mocks.selectResults.push([], [{ eventId: EVENT }], []);
+    mocks.selectResults.push([], [{ eventId: EVENT }], [{ status: "published" }], []);
 
     await updateMemberOnboarding({ orgId: ORG, profileId: PROFILE, payload: { attendanceResponse: "attending" } });
 

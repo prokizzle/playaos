@@ -20,6 +20,7 @@ import {
   statusCountsAgainstAdminCap,
   statusCountsAgainstMemberCap,
 } from "@playa-os/portal-data/gates/plan-limits";
+import { writeAdminFullProfile } from "@playa-os/portal-data/members/admin-full-profile-write";
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { getCampYear, getYearsAttended, upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 import { invalidate } from "@playa-os/portal-infra/cache";
@@ -546,15 +547,7 @@ export async function updateProfileFull(profileId: string, data: ProfileFormData
       // the admin's edit persisted while the action reports an error. Same fix as the leader
       // path in updateGroupMemberProfile (PR #1597) — this path has the identical shape and was
       // what that one was modelled on.
-      await dbAdmin.transaction(async (tx) => {
-        await tx
-          .update(profiles)
-          .set(updates)
-          .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
-
-        // Upsert year-scoped fields to member_camp_years
-        await upsertCampYear(profileId, currentYear, orgId, campYearFields, tx);
-      });
+      await writeAdminFullProfile({ orgId, profileId, year: currentYear, profile: updates, campYear: campYearFields });
 
       // Compute diff and insert audit log. Each descriptor pairs the audit-log
       // (snake_case) key with the drizzle (camelCase) field it reads from on both
