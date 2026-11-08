@@ -1,6 +1,8 @@
+// @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { updateProfile } from "./actions";
 import { ProfileForm } from "./profile-form";
 import { makeProfile } from "./profile-test-factory";
 
@@ -14,10 +16,27 @@ vi.mock("next/image", () => ({
 }));
 
 // Mock the server actions
+// Root Vitest resolves `@/` to root `src/` first, which has its own copy of this card; load the
+// portal copy the form actually ships with.
+vi.mock(
+  "@/components/member/directory-profile-card",
+  () => import("../../../components/member/directory-profile-card"),
+);
+
 vi.mock("./actions", () => ({
   updateProfile: vi.fn(async () => ({ success: true })),
   searchMembers: vi.fn(async () => []),
 }));
+
+beforeEach(() => {
+  vi.mocked(updateProfile).mockReset();
+  vi.mocked(updateProfile).mockResolvedValue({ success: true, data: undefined });
+});
+
+afterEach(() => {
+  vi.clearAllTimers();
+  vi.useRealTimers();
+});
 
 describe("ProfileForm", () => {
   it("renders basic form fields", () => {
@@ -136,29 +155,75 @@ describe("ProfileForm", () => {
     });
   });
 
-  it("falls back to updateProfile when onSave is not provided", async () => {
-    const { updateProfile } = await import("./actions");
-    vi.mocked(updateProfile).mockResolvedValue({ success: true });
+  it("saves through updateProfile with the rendered scope token when onSave is not provided", async () => {
+    // Arrange
+    render(<ProfileForm member={makeProfile()} initialReferrer={null} scopeToken="event-a" eventName="Burn 2026" />);
 
-    render(<ProfileForm member={makeProfile()} initialReferrer={null} />);
-
+    // Act
     fireEvent.click(screen.getByText("Save Profile"));
 
+    // Assert
     await waitFor(() => {
-      expect(updateProfile).toHaveBeenCalled();
+      expect(updateProfile).toHaveBeenCalledWith(expect.objectContaining({ first_name: "Jane" }), "event-a");
+    });
+  });
+
+  it("fails without calling updateProfile when there is neither a scope token nor onSave", async () => {
+    // Arrange
+    render(<ProfileForm member={makeProfile()} initialReferrer={null} />);
+
+    // Act
+    fireEvent.click(screen.getByText("Save Profile"));
+
+    // Assert
+    await waitFor(() => {
+      expect(screen.getByText("This page is out of date. Reload and try again.")).toBeTruthy();
+    });
+    expect(updateProfile).not.toHaveBeenCalled();
+  });
+
+  it("round-trips stored Burner Air and Private Plane values instead of blanking them", async () => {
+    // Arrange
+    const onSave = vi.fn(async () => ({ success: true as const, data: undefined }));
+    render(
+      <ProfileForm
+        member={makeProfile({
+          transport_mode: "burner_air",
+          burner_air_arrival_date: "2026-08-29",
+          burner_air_arrival_time: "10:00",
+          private_plane_departure_date: "2026-09-05",
+        })}
+        initialReferrer={null}
+        onSave={onSave}
+      />,
+    );
+
+    // Act
+    fireEvent.click(screen.getByText("Save Profile"));
+
+    // Assert
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          burner_air_arrival_date: "2026-08-29",
+          burner_air_arrival_time: "10:00",
+          private_plane_departure_date: "2026-09-05",
+        }),
+      );
     });
   });
 
   describe("attendance response buttons", () => {
     it("renders all three attendance buttons", () => {
-      render(<ProfileForm member={makeProfile()} initialReferrer={null} selectedEventId="event-1" />);
+      render(<ProfileForm member={makeProfile()} initialReferrer={null} eventName="Burn 2026" />);
       expect(screen.getByText("Yes, I'm attending!")).toBeTruthy();
-      expect(screen.getByText("Not this year")).toBeTruthy();
+      expect(screen.getByText("Not this event")).toBeTruthy();
+      expect(screen.getByText("Will you be joining Burn 2026?")).toBeTruthy();
       expect(screen.getByText("I'm not sure yet")).toBeTruthy();
     });
 
     it("allows clicking attending button", async () => {
-      render(<ProfileForm member={makeProfile()} initialReferrer={null} selectedEventId="event-1" />);
+      render(<ProfileForm member={makeProfile()} initialReferrer={null} eventName="Burn 2026" />);
       const attendingBtn = screen.getByText("Yes, I'm attending!").closest("button")!;
       fireEvent.click(attendingBtn);
       await waitFor(() => {
@@ -167,8 +232,8 @@ describe("ProfileForm", () => {
     });
 
     it("allows clicking not_attending button", async () => {
-      render(<ProfileForm member={makeProfile()} initialReferrer={null} selectedEventId="event-1" />);
-      const notAttendingBtn = screen.getByText("Not this year").closest("button")!;
+      render(<ProfileForm member={makeProfile()} initialReferrer={null} eventName="Burn 2026" />);
+      const notAttendingBtn = screen.getByText("Not this event").closest("button")!;
       fireEvent.click(notAttendingBtn);
       await waitFor(() => {
         expect(notAttendingBtn.className).toContain("btn-error");
@@ -180,7 +245,7 @@ describe("ProfileForm", () => {
         <ProfileForm
           member={makeProfile({ attendance_response: "attending" })}
           initialReferrer={null}
-          selectedEventId="event-1"
+          eventName="Burn 2026"
         />,
       );
       const undecidedBtn = screen.getByText("I'm not sure yet").closest("button")!;
@@ -188,6 +253,84 @@ describe("ProfileForm", () => {
       await waitFor(() => {
         expect(undecidedBtn.className).toContain("btn-neutral");
       });
+    });
+
+    it("sends the attendance answer on an event scope", async () => {
+      // Arrange
+      render(
+        <ProfileForm
+          member={makeProfile({ attendance_response: "attending" })}
+          initialReferrer={null}
+          scopeToken="event-a"
+          eventName="Burn 2026"
+        />,
+      );
+
+      // Act
+      fireEvent.click(screen.getByText("Save Profile"));
+
+      // Assert
+      await waitFor(() => {
+        expect(updateProfile).toHaveBeenCalledWith(
+          expect.objectContaining({ attendance_response: "attending" }),
+          "event-a",
+        );
+      });
+    });
+
+    it("labels the preview's attending badge with the event, not the clock year", () => {
+      // Arrange
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      vi.setSystemTime(new Date("2031-06-01T12:00:00Z"));
+
+      // Act
+      render(
+        <ProfileForm
+          member={makeProfile({ attendance_response: "attending" })}
+          initialReferrer={null}
+          scopeToken="event-a"
+          year={2026}
+          eventName="Burn 2026"
+        />,
+      );
+
+      // Assert
+      expect(screen.getByText("Attending Burn 2026")).toBeTruthy();
+      expect(screen.queryByText(/Attending 2031/)).toBeNull();
+    });
+
+    it("hides attendance and strips it from the save on an annual scope, with no clock-year heading", async () => {
+      // Arrange
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      vi.setSystemTime(new Date("2031-06-01T12:00:00Z"));
+      render(
+        <ProfileForm
+          member={makeProfile({ attendance_response: "attending" })}
+          initialReferrer={null}
+          scopeToken="annual:2026"
+          year={2026}
+        />,
+      );
+
+      // Act
+      fireEvent.click(screen.getByText("Save Profile"));
+
+      // Assert
+      expect(screen.queryByText("Attendance")).toBeNull();
+      expect(screen.queryByText(/Will you be joining/)).toBeNull();
+      expect(screen.queryByText(/2031/)).toBeNull();
+      await waitFor(() => {
+        expect(updateProfile).toHaveBeenCalledWith(
+          expect.objectContaining({ attendance_response: undefined }),
+          "annual:2026",
+        );
+      });
+    });
+
+    it("never shows attendance in the admin editor (no event name)", () => {
+      render(<ProfileForm member={makeProfile()} initialReferrer={null} onSave={vi.fn()} />);
+
+      expect(screen.queryByText("Yes, I'm attending!")).toBeNull();
     });
   });
 

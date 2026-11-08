@@ -23,6 +23,8 @@ export interface DirectoryProfileCardProps {
   showSocialsInDirectory: boolean | null;
   /** When true, shows full name (your own preview). When false, shows "First L." for non-admins. */
   isPreview?: boolean;
+  /** Text for the attending badge; defaults to "Attending {current year}". */
+  attendingLabel?: string;
 }
 
 export function DirectoryProfileCard({
@@ -42,6 +44,7 @@ export function DirectoryProfileCard({
   socialMedia,
   showSocialsInDirectory,
   isPreview: _isPreview = false,
+  attendingLabel,
 }: DirectoryProfileCardProps) {
   const currentYear = new Date().getFullYear();
   const isAdmin = role === "admin" || role === "super_admin";
@@ -97,7 +100,9 @@ export function DirectoryProfileCard({
                   747 Alumni
                 </span>
               )}
-              {isAttendingThisYear && <span className="badge badge-success">Attending {currentYear}</span>}
+              {isAttendingThisYear && (
+                <span className="badge badge-success">{attendingLabel ?? `Attending ${currentYear}`}</span>
+              )}
               {yearJoined && <span className="badge badge-outline">Member since {yearJoined}</span>}
             </div>
           </div>

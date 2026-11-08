@@ -14,6 +14,9 @@ import { z } from "zod/v4";
 // Profile-side fields are derived from the generated schema — column presence is
 // verified at compile time. Camp-year fields (arrival/departure, transport, etc.)
 // are added via .extend() since they live in the member_camp_years table, not profiles.
+/** Canonical `YYYY-MM-DD` only; "2026-9-30" would compare out of order against other dates. */
+const isoDate = z.iso.date({ error: "Use a date in YYYY-MM-DD form" });
+
 const updateProfileSchema = insertProfileSchema
   .pick({
     phone: true,
@@ -30,16 +33,16 @@ const updateProfileSchema = insertProfileSchema
   })
   .extend({
     name: z.string().min(2, "Name must be at least 2 characters").optional(),
-    arrivalDate: z.string().optional().nullable(),
-    departureDate: z.string().optional().nullable(),
+    arrivalDate: isoDate.optional().nullable(),
+    departureDate: isoDate.optional().nullable(),
     isBuildWeek: z.boolean().optional(),
-    buildArrivalDate: z.string().optional().nullable(),
+    buildArrivalDate: isoDate.optional().nullable(),
     isStrike: z.boolean().optional(),
     transportMode: z
       .enum(["personal_vehicle", "rv", "burner_bus", "rideshare", "other", "burner_air", "private_plane"])
       .optional()
       .nullable(),
-    burnerBusArrivalDate: z.string().optional().nullable(),
+    burnerBusArrivalDate: isoDate.optional().nullable(),
     burnerBusArrivalTime: z.string().optional().nullable(),
     containerService: z.string().optional().nullable(),
     containerItemCount: z.number().optional().nullable(),
