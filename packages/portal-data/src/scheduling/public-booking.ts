@@ -10,12 +10,14 @@ import {
   organizations,
   profiles,
 } from "@playa-os/db/schema";
+import { NotFoundError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { orgOrigin } from "@playa-os/shared";
 import { and, eq } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { z } from "zod";
 
+import { lockApplicationProfiles } from "../applications/profile-write-lock";
 import { sendEmail } from "../email/client";
 import { getEmailSendProps } from "../email/email-content";
 import { InterviewCancellationEmail } from "../email/templates/interview-cancellation";
@@ -254,11 +256,20 @@ export async function bookPublicInterview(
 export async function cancelPublicInterview(token: string, bookingId: string, orgId?: string) {
   const ctx = await context(token, orgId);
   const cancelled = await dbAdmin.transaction(async (tx) => {
+    // Lock order (context/knowledge/patterns/event-row-lock-order.md): org, the applicant's profile,
+    // then the application. The cancellation updates the profile; taking the application first
+    // deadlocked with a transition holding the applicant's profile (40P01).
+    const locked = await lockApplicationProfiles(tx, ctx.orgId, ctx.application.id, [ctx.profile.id]).catch(
+      (error: unknown) => {
+        if (error instanceof NotFoundError) return null;
+        throw error;
+      },
+    );
+    if (!locked || locked.userId !== ctx.profile.id) throw new PublicBookingError(409, "Interview is not scheduled");
     const [application] = await tx
       .select()
       .from(applications)
-      .where(and(eq(applications.id, ctx.application.id), eq(applications.orgId, ctx.orgId)))
-      .for("update");
+      .where(and(eq(applications.id, ctx.application.id), eq(applications.orgId, ctx.orgId)));
     if (application?.status !== "interview_scheduled") throw new PublicBookingError(409, "Interview is not scheduled");
     const [booking] = await tx
       .update(interviewBookings)

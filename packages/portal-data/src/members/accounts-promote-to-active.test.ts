@@ -67,6 +67,18 @@ vi.mock("@playa-os/db/schema", () => ({
   memberCampYears: { userId: "year-user", year: "year", orgId: "org" },
 }));
 vi.mock("../applications/application-scope", () => ({ resolveApplicationScope: m.scope }));
+// The org and profile locks run against real rows in the RLS run; here they record their order.
+vi.mock("../participation/org-lock", () => ({
+  lockOrgKeyShare: async () => {
+    m.order.push("org-locked");
+  },
+}));
+vi.mock("../shelters/profile-lock", () => ({
+  lockShelterProfiles: async (_tx: unknown, _orgId: string, ids: string[]) => {
+    m.order.push(`profiles-locked:${ids.join(",")}`);
+    return new Set(ids);
+  },
+}));
 vi.mock("drizzle-orm", () => ({
   eq: (...a: unknown[]) => a,
   and: (...a: unknown[]) => a,
@@ -90,10 +102,17 @@ beforeEach(() => {
   m.conflictOptions.length = 0;
   m.scope.mockResolvedValue({ status: "resolved", year: 2030, eventId: null });
 });
-it("uses active camp year and approves application before profile promotion", async () => {
+it("locks org, profiles, then applications, and approves the application before promoting the profile", async () => {
   expect(await promoteToActive("org", ["profile", "profile"])).toEqual({ promoted: 1 });
   expect(m.scope).toHaveBeenCalledWith("org");
-  expect(m.order).toEqual(["applications-locked", "application-approved", "profile-active", "camp-year"]);
+  expect(m.order).toEqual([
+    "org-locked",
+    "profiles-locked:profile",
+    "applications-locked",
+    "application-approved",
+    "profile-active",
+    "camp-year",
+  ]);
   expect(m.insert).toHaveBeenCalledWith(expect.anything(), [
     { userId: "profile", year: 2030, eventId: null, orgId: "org", status: "approved" },
   ]);
@@ -122,7 +141,14 @@ it("approves an existing application in place, keeping its event", async () => {
   ]);
   // Only status changes: no new application row, so the existing one keeps its event_id.
   expect(m.insert).toHaveBeenCalledTimes(1); // member_camp_years only
-  expect(m.order).toEqual(["applications-locked", "application-approved", "profile-active", "camp-year"]);
+  expect(m.order).toEqual([
+    "org-locked",
+    "profiles-locked:profile",
+    "applications-locked",
+    "application-approved",
+    "profile-active",
+    "camp-year",
+  ]);
 });
 it("refuses to pick an event for a profile with no application in an ambiguous year", async () => {
   m.scope.mockResolvedValue({ status: "event_required", year: 2030, candidates: [] });
@@ -149,5 +175,11 @@ it("requires a configured active camp year rather than guessing server calendar 
 it("rejects concurrent promotions inside the transaction", async () => {
   m.updated = [];
   await expect(promoteToActive("org", ["profile"])).rejects.toThrow("already active");
-  expect(m.order).toEqual(["applications-locked", "application-approved", "profile-active"]);
+  expect(m.order).toEqual([
+    "org-locked",
+    "profiles-locked:profile",
+    "applications-locked",
+    "application-approved",
+    "profile-active",
+  ]);
 });

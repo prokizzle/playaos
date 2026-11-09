@@ -2,16 +2,20 @@ import type { NextRequest } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
 import { applicationAuditLogs, applications, profiles } from "@playa-os/db/schema";
+import { lockApplicationProfilesForWrite } from "@playa-os/portal-data/applications/profile-write-lock";
 import { assertApplicationProfileSync } from "@playa-os/portal-data/contracts";
 import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
+import { ConflictError, EventReadOnlyError, NotFoundError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
+import { ADMIN_APPLICATION_ACTIONS, AUDIT_ACTION_FOR } from "./audit-action";
+
 const actionSchema = z.object({
-  action: z.enum(["approve", "reject", "waitlist", "send_interview_invite", "mark_interviewed", "add_note"]),
+  action: z.enum(ADMIN_APPLICATION_ACTIONS),
   note: z.string().optional(),
   rejectionReason: z.string().optional(),
 });
@@ -170,7 +174,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     // Get current application
     const application = await dbAdmin.query.applications.findFirst({
-      columns: { id: true, status: true, userId: true, interviewerNotes: true },
+      columns: { id: true, status: true, userId: true },
       where: and(eq(applications.id, id), eq(applications.orgId, orgId)),
     });
 
@@ -237,67 +241,81 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         if (!note) {
           return apiError("Note is required", 400);
         }
-        const existingNotes = (application.interviewerNotes as Array<{ note: string; by: string; at: string }>) || [];
-        updateData = {
-          interviewerNotes: [
-            ...existingNotes,
-            {
-              note,
-              by: user.name || user.id,
-              at: now,
-            },
-          ],
-        };
         break;
       }
     }
 
-    // Update application
-    await dbAdmin.update(applications).set(updateData).where(eq(applications.id, id));
-
-    // Update profile if needed
-    if (Object.keys(profileUpdate).length > 0) {
-      try {
-        await dbAdmin.update(profiles).set(profileUpdate).where(eq(profiles.id, application.userId));
-      } catch (profileError) {
-        logError(profileError, {
-          action: "admin/applications.profileUpdate",
-          extra: { applicationId: id, userId: application.userId },
-        });
+    const writeProfile = Object.keys(profileUpdate).length > 0;
+    // One transaction (ADR-132: an archived event refuses every action here). Lock order
+    // (context/knowledge/patterns/event-row-lock-order.md): org, the applicant's profile when it is
+    // updated and the acting admin's when a decider or interviewer key is set, the application,
+    // then the event.
+    const setsActorKey = "decisionMadeByUserId" in updateData || "assignedInterviewerId" in updateData;
+    await dbAdmin.transaction(async (tx) => {
+      await lockApplicationProfilesForWrite(tx, orgId, id, [
+        writeProfile ? application.userId : null,
+        setsActorKey ? user.id : null,
+      ]);
+      const [locked] = await tx
+        .select({ userId: applications.userId, interviewerNotes: applications.interviewerNotes })
+        .from(applications)
+        .where(and(eq(applications.id, id), eq(applications.orgId, orgId)));
+      // The applicant was read unlocked above: if it changed, the wrong profile is locked.
+      if (!locked || locked.userId !== application.userId) {
+        throw new ConflictError("Application changed while it was being updated");
+      }
+      if (action === "add_note" && note) {
+        const existingNotes = (locked.interviewerNotes as Array<{ note: string; by: string; at: string }>) || [];
+        updateData = { interviewerNotes: [...existingNotes, { note, by: user.name || user.id, at: now }] };
       }
 
-      // On approval, create a member_camp_years row for the current year
-      if (action === "approve") {
-        const currentYear = new Date().getFullYear();
-        try {
-          await upsertCampYear(application.userId, currentYear, orgId);
-        } catch (campYearError) {
-          logError(campYearError, {
-            action: "admin/applications.createCampYear",
-            extra: { applicationId: id, userId: application.userId, year: currentYear },
-          });
+      await tx
+        .update(applications)
+        .set(updateData)
+        .where(and(eq(applications.id, id), eq(applications.orgId, orgId)));
+
+      if (writeProfile) {
+        await tx
+          .update(profiles)
+          .set(profileUpdate)
+          .where(and(eq(profiles.id, application.userId), eq(profiles.orgId, orgId)));
+
+        // Postcondition: application and profile statuses are in sync
+        const appStatus = updateData.status as string;
+        const profileStatus = (profileUpdate as { status?: string }).status;
+        if (appStatus && profileStatus) {
+          assertApplicationProfileSync(appStatus, profileStatus);
         }
       }
 
-      // Postcondition: application and profile statuses are in sync
-      const appStatus = updateData.status as string;
-      const profileStatus = (profileUpdate as { status?: string }).status;
-      if (appStatus && profileStatus) {
-        assertApplicationProfileSync(appStatus, profileStatus);
+      // Log audit entry
+      await tx.insert(applicationAuditLogs).values({
+        applicationId: id,
+        actorUserId: user.id,
+        action: AUDIT_ACTION_FOR[action],
+        details: { note, rejectionReason },
+        orgId,
+      });
+    });
+
+    // On approval, create a member_camp_years row for the current year
+    if (action === "approve") {
+      const currentYear = new Date().getFullYear();
+      try {
+        await upsertCampYear(application.userId, currentYear, orgId);
+      } catch (campYearError) {
+        logError(campYearError, {
+          action: "admin/applications.createCampYear",
+          extra: { applicationId: id, userId: application.userId, year: currentYear },
+        });
       }
     }
 
-    // Log audit entry
-    await dbAdmin.insert(applicationAuditLogs).values({
-      applicationId: id,
-      actorUserId: user.id,
-      action,
-      details: { note, rejectionReason },
-      orgId,
-    });
-
     return apiSuccess({ success: true, action });
   } catch (error) {
+    if (error instanceof EventReadOnlyError) return apiError(error.message, 403);
+    if (error instanceof ConflictError) return apiError(error.message, 409);
+    if (error instanceof NotFoundError) return apiError("Application not found", 404);
     logError(error, { action: "admin/applications/[id]" });
     return apiError("Failed to perform action", 500);
   }
