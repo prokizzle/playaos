@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
   inserts: [] as Record<string, unknown>[],
   lockedProfiles: new Set<string>(),
   eventWritable: vi.fn(),
+  updateError: null as Error | null,
 }));
 
 function tableName(table: unknown): string {
@@ -43,14 +44,17 @@ function fakeTx() {
     values: (values: Record<string, unknown>) => {
       h.log.push(`insert ${tableName(t)}`);
       h.inserts.push(values);
-      return Promise.resolve([]);
+      const row = { id: "rental-new", status: values.status, depositAmount: values.depositAmount ?? null };
+      return { returning: () => Promise.resolve([row]) };
     },
   });
   const update = (t: unknown) => ({
     set: (values: Record<string, unknown>) => {
       h.log.push(`update ${tableName(t)}`);
       h.sets.push(values);
-      return { where: () => Promise.resolve([]) };
+      // Only the rental write fires the window trigger.
+      const failure = tableName(t) === "bike_rentals" ? h.updateError : null;
+      return { where: () => (failure ? Promise.reject(failure) : Promise.resolve([])) };
     },
   });
   return { select, insert, update };
@@ -79,7 +83,15 @@ vi.mock("../org/event-writable", () => ({
   ),
 }));
 
-const { checkoutBikeRental, NOT_TAKING_PART, reserveEventBike } = await import("./writers");
+const {
+  ACTIVE_RENTAL_EXISTS,
+  assignEventBike,
+  BIKE_NOT_AVAILABLE,
+  checkoutBikeRental,
+  EVENT_WINDOW_REQUIRED,
+  NOT_TAKING_PART,
+  reserveEventBike,
+} = await import("./writers");
 const { AdminBikeError } = await import("../members/admin-bike-error");
 
 const ORG = "org-1";
@@ -108,6 +120,7 @@ beforeEach(() => {
   h.inserts.length = 0;
   h.lockedProfiles = new Set([MEMBER, ADMIN]);
   h.eventWritable.mockReset();
+  h.updateError = null;
 });
 
 describe("reserveEventBike", () => {
@@ -351,5 +364,161 @@ describe("checkoutBikeRental", () => {
 
     await expect(checkout()).rejects.toMatchObject({ code: "not_found" });
     expect(h.log).toEqual(["org", "read bike_rentals", PROFILES]);
+  });
+});
+
+describe("assignEventBike", () => {
+  const PROFILES = `profiles ${MEMBER},${ADMIN}`;
+  const assign = () => assignEventBike(ORG, { actorId: ADMIN, memberId: MEMBER, bikeInventoryId: BIKE, scope: EVENT });
+  const TYPE_ROW = [{ typeId: TYPE }];
+  const AVAILABLE = [{ status: "available", typeId: TYPE }];
+
+  it("advances the reservation: rental, event FOR UPDATE, then the bike, with no participation check", async () => {
+    h.rows = [TYPE_ROW, [{ id: RENTAL }], AVAILABLE];
+
+    await expect(assign()).resolves.toEqual({ rentalId: RENTAL });
+
+    expect(h.log).toEqual([
+      "org",
+      "read bike_inventory",
+      PROFILES,
+      "read bike_rentals",
+      "lock bike_rentals no key update",
+      `event ${EVENT_ID} update`,
+      "read bike_inventory",
+      "lock bike_inventory no key update",
+      "update bike_inventory",
+      "update bike_rentals",
+    ]);
+    expect(h.sets[1]).toEqual(expect.objectContaining({ bikeId: BIKE, status: "checked_out", checkedOutBy: ADMIN }));
+    expect(h.inserts).toHaveLength(0);
+  });
+
+  it("with no reservation, checks participation after the event and creates a checked_out rental on it", async () => {
+    h.rows = [TYPE_ROW, [], [], [{ id: MEMBER }], AVAILABLE];
+
+    await expect(assign()).resolves.toEqual({ rentalId: "rental-new" });
+
+    expect(h.log).toEqual([
+      "org",
+      "read bike_inventory",
+      PROFILES,
+      "read bike_rentals",
+      "lock bike_rentals no key update",
+      `event ${EVENT_ID} update`,
+      "read bike_rentals",
+      "read event_participations",
+      "lock event_participations share",
+      "read bike_inventory",
+      "lock bike_inventory no key update",
+      "update bike_inventory",
+      "insert bike_rentals",
+    ]);
+    expect(h.inserts[0]).toEqual(
+      expect.objectContaining({
+        memberId: MEMBER,
+        typeId: TYPE,
+        bikeId: BIKE,
+        eventId: EVENT_ID,
+        year: 2027,
+        orgId: ORG,
+        status: "checked_out",
+        checkedOutBy: ADMIN,
+      }),
+    );
+  });
+
+  it("refuses a member with another active rental in the event, before the participation and the bike", async () => {
+    h.rows = [TYPE_ROW, [], [{ id: "other" }]];
+
+    await expect(assign()).rejects.toMatchObject({ code: "conflict", reason: ACTIVE_RENTAL_EXISTS });
+    expect(h.log).not.toContain("read event_participations");
+    expect(h.sets).toHaveLength(0);
+  });
+
+  it("refuses a member who does not take part in the event, writing nothing", async () => {
+    h.rows = [TYPE_ROW, [], [], []];
+
+    await expect(assign()).rejects.toThrow(NOT_TAKING_PART);
+    expect(h.sets).toHaveLength(0);
+    expect(h.inserts).toHaveLength(0);
+  });
+
+  it("refuses a bike that is not available, writing nothing", async () => {
+    h.rows = [TYPE_ROW, [{ id: RENTAL }], [{ status: "rented", typeId: TYPE }]];
+
+    await expect(assign()).rejects.toMatchObject({ code: "conflict", reason: BIKE_NOT_AVAILABLE });
+    expect(h.sets).toHaveLength(0);
+  });
+
+  it("refuses a bike whose type changed after the unlocked read, writing nothing", async () => {
+    h.rows = [TYPE_ROW, [{ id: RENTAL }], [{ status: "available", typeId: "other-type" }]];
+
+    await expect(assign()).rejects.toMatchObject({ code: "conflict", reason: undefined });
+    expect(h.sets).toHaveLength(0);
+  });
+
+  it("turns the window trigger's missing-dates error into EVENT_WINDOW_REQUIRED", async () => {
+    h.rows = [TYPE_ROW, [{ id: RENTAL }], AVAILABLE];
+    h.updateError = Object.assign(new Error("Failed query"), {
+      cause: { code: "23514", constraint_name: "bike_rentals_event_window_required" },
+    });
+
+    await expect(assign()).rejects.toMatchObject({ code: "validation", reason: EVENT_WINDOW_REQUIRED });
+  });
+
+  it("turns the window trigger's overlap error into a BIKE_NOT_AVAILABLE conflict", async () => {
+    h.rows = [TYPE_ROW, [{ id: RENTAL }], AVAILABLE];
+    h.updateError = Object.assign(new Error("Failed query"), {
+      cause: { code: "23P01", constraint_name: "bike_rentals_event_window_exclusion" },
+    });
+
+    await expect(assign()).rejects.toMatchObject({ code: "conflict", reason: BIKE_NOT_AVAILABLE });
+  });
+
+  it("rethrows any other database error unchanged", async () => {
+    h.rows = [TYPE_ROW, [{ id: RENTAL }], AVAILABLE];
+    const other = Object.assign(new Error("boom"), { cause: { code: "23505", constraint_name: "x" } });
+    h.updateError = other;
+
+    await expect(assign()).rejects.toBe(other);
+  });
+
+  it("refuses an archived event before the bike is locked", async () => {
+    h.rows = [TYPE_ROW, [{ id: RENTAL }], AVAILABLE];
+    h.eventWritable.mockImplementation(() => {
+      throw new Error("archived");
+    });
+
+    await expect(assign()).rejects.toThrow("archived");
+    expect(h.log).not.toContain("lock bike_inventory no key update");
+    expect(h.sets).toHaveLength(0);
+  });
+
+  it.each([
+    ["bike", [[]], new Set([ADMIN, MEMBER]), "Bike not found"],
+    ["member", [TYPE_ROW], new Set([ADMIN]), "Member not found"],
+    ["admin", [TYPE_ROW], new Set([MEMBER]), "Admin profile not found"],
+  ])("refuses a missing %s with not_found", async (_what, queued, locked, message) => {
+    h.rows = queued as unknown[][];
+    h.lockedProfiles = locked;
+
+    await expect(assign()).rejects.toMatchObject({ code: "not_found", message });
+    expect(h.log).not.toContain(`event ${EVENT_ID} update`);
+  });
+
+  it("lowercases every id", async () => {
+    h.rows = [TYPE_ROW, [{ id: RENTAL }], AVAILABLE];
+
+    await assignEventBike(ORG, {
+      actorId: ADMIN.toUpperCase(),
+      memberId: MEMBER.toUpperCase(),
+      bikeInventoryId: BIKE.toUpperCase(),
+      scope: { ...EVENT, event: { id: EVENT_ID.toUpperCase() } },
+    });
+
+    expect(h.log).toContain(PROFILES);
+    expect(h.log).toContain(`event ${EVENT_ID} update`);
+    expect(h.sets[0]).toEqual(expect.objectContaining({ currentRenterId: MEMBER }));
   });
 });

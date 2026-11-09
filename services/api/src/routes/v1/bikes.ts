@@ -16,10 +16,29 @@ import {
   updateBike,
 } from "@playa-os/db";
 import { cancelMemberBikeRental } from "@playa-os/portal-data/bikes/cancel-rental";
-import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
+import { loadBikeWaiverStatus } from "@playa-os/portal-data/bikes/waiver-scope";
+import { assignEventBike, NOT_TAKING_PART, reserveEventBike } from "@playa-os/portal-data/bikes/writers";
+import { AdminBikeError } from "@playa-os/portal-data/members/admin-bike-error";
+import { bikeRentalScopeCondition } from "@playa-os/portal-data/members/bike-rental-scope";
+import {
+  ConflictError as PortalConflictError,
+  NotFoundError as PortalNotFoundError,
+  ValidationError as PortalValidationError,
+} from "@playa-os/portal-infra/errors";
+import type { Context } from "hono";
 
+import {
+  EventReadOnlyErrorSchema,
+  eventRequired409,
+  eventRequiredOrConflict409,
+  eventScopeBody,
+  eventScopeQuery,
+  rejectInvalidScopeParams,
+  resolveCallerYearedEventScope,
+  resolveRequiredYearedEventScope,
+} from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { requireMember, resolveMemberTarget } from "../../middleware/member-auth";
+import { isActiveAdminMember, requireMember, resolveMemberTarget } from "../../middleware/member-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
@@ -97,6 +116,7 @@ const AdminBikeRentalSchema = z
     bikeId: z.string().uuid().nullable(),
     typeId: z.string().uuid(),
     year: z.number().int(),
+    eventId: z.string().uuid().nullable(),
     status: z.string(),
     waiverSignedAt: z.string().nullable(),
     waiverDocumentId: z.string().uuid().nullable(),
@@ -183,11 +203,17 @@ const adminBikeRentalsRoute = createRoute({
   tags: ["Bikes"],
   summary: "List active in-house bike rentals for administrators",
   description:
-    "Returns non-terminal rentals for the requested camp year, newest first. Requires admin role and members:read.",
+    "Returns non-terminal rentals for one event (`eventId`) or camp year (`year`), newest first. One is required. An event includes event-less rentals of the camp year it was migrated from; a year that matches several events fails with EVENT_REQUIRED. Requires admin role and members:read.",
   security: [{ apiKey: [], memberToken: [] }],
-  request: { query: z.object({ year: z.coerce.number().int().min(2000).max(2200) }) },
+  request: { query: z.object(eventScopeQuery).strict() },
   responses: {
     200: { content: { "application/json": { schema: z.array(AdminBikeRentalSchema) } }, description: "Bike rentals" },
+    400: {
+      content: { "application/json": { schema: ErrorSchema } },
+      description: "No scope, or year and eventId disagree",
+    },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Event not found" },
+    409: eventRequired409,
     ...errorResponses,
   },
 });
@@ -271,7 +297,7 @@ const assignRoute = createRoute({
   tags: ["Bikes"],
   summary: "Assign a bike to a member",
   description:
-    "Marks the bike as rented and assigns it to a member. Advances the member's reserved rental of this type to checked_out, or creates a checked_out rental. Returns 409 if the bike is not available.",
+    "Marks the bike as rented and assigns it to a member, for one event (`eventId`) or camp year (`year`); with neither, the configured active camp year. On the annual path it advances the member's reserved rental of this type to checked_out, or creates a checked_out rental. In an event, only an admin may assign (403 FORBIDDEN otherwise), and it does the same on the event: it advances the member's reserved rental of this type in the event, or creates a checked_out rental on the event, which needs the member's confirmed, attending participation (400 NOT_TAKING_PART). Like the annual assign it checks neither the waiver nor the deposit. Returns 409 BIKE_NOT_AVAILABLE if the bike is not available, 409 ACTIVE_RENTAL_EXISTS when the member already has another active rental in the event, or 409 EVENT_REQUIRED when a year matches several events.",
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     params: z.object({ id: z.string().uuid().openapi({ description: "Bike id" }) }),
@@ -282,6 +308,7 @@ const assignRoute = createRoute({
             memberId: z.string().uuid().optional().openapi({
               description: "Member profile id (defaults to the acting member; required for admin callers)",
             }),
+            ...eventScopeBody,
           }),
         },
       },
@@ -292,10 +319,21 @@ const assignRoute = createRoute({
       content: { "application/json": { schema: z.object({ rentalId: z.string(), bike: BikeSchema }) } },
       description: "Bike assigned",
     },
-    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Admin caller omitted memberId" },
-    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Bike not found" },
-    409: { content: { "application/json": { schema: ErrorSchema } }, description: "Bike not available" },
+    400: {
+      content: { "application/json": { schema: ErrorSchema } },
+      description:
+        "Admin caller omitted memberId, invalid scope, the member does not take part in the event (NOT_TAKING_PART), or the event has no dates or timezone (EVENT_WINDOW_REQUIRED)",
+    },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Bike, member or event not found" },
+    409: eventRequiredOrConflict409(
+      ErrorSchema,
+      "Bike not available (BIKE_NOT_AVAILABLE), or the member has another active rental (ACTIVE_RENTAL_EXISTS)",
+    ),
     ...errorResponses,
+    403: {
+      content: { "application/json": { schema: z.union([EventReadOnlyErrorSchema, ErrorSchema]) } },
+      description: "Insufficient scope; or the event is archived and read-only (EVENT_READ_ONLY)",
+    },
   },
 });
 
@@ -305,7 +343,7 @@ const interestRoute = createRoute({
   tags: ["Bikes"],
   summary: "Register a member's bike interest",
   description:
-    "Creates a pending bike rental (queue entry) for the member and bike type. Returns 409 if the member already has an active rental.",
+    "Creates a pending bike rental (queue entry) for the member and bike type, for one event (`eventId`) or camp year (`year`); with neither, the configured active camp year. An event rental needs the member's confirmed, attending participation and takes the event's bike waiver into account; an archived event is refused with EVENT_READ_ONLY. Returns 409 if the member already has an active rental in the scope, or when a year matches several events (EVENT_REQUIRED).",
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     body: {
@@ -316,14 +354,17 @@ const interestRoute = createRoute({
               description: "Member profile id (defaults to the acting member; required for admin callers)",
             }),
             typeId: z.string().uuid().openapi({ description: "Bike type id" }),
-            year: z.coerce.number().int().optional().openapi({ description: "Camp year (defaults to current year)" }),
+            ...eventScopeBody,
           }),
         },
       },
     },
   },
   responses: {
-    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Admin caller omitted memberId" },
+    400: {
+      content: { "application/json": { schema: ErrorSchema } },
+      description: "Admin caller omitted memberId, invalid scope, or the member is not taking part in the event",
+    },
     201: {
       content: { "application/json": { schema: z.object({ rentalId: z.string() }) } },
       description: "Interest registered",
@@ -332,11 +373,12 @@ const interestRoute = createRoute({
       content: { "application/json": { schema: ErrorSchema } },
       description: "Member or bike type not found",
     },
-    409: {
-      content: { "application/json": { schema: ErrorSchema } },
-      description: "Member already has an active rental",
-    },
+    409: eventRequiredOrConflict409(ErrorSchema, "Member already has an active rental"),
     ...errorResponses,
+    403: {
+      content: { "application/json": { schema: z.union([EventReadOnlyErrorSchema, ErrorSchema]) } },
+      description: "Insufficient scope; or the event is archived and read-only (EVENT_READ_ONLY)",
+    },
   },
 });
 
@@ -422,20 +464,24 @@ bikesRouter.openapi(adminBikeTypesRoute, async (c) => {
   return c.json(await listActiveBikeTypes(orgId), 200);
 });
 
-bikesRouter.openapi(adminBikeRentalsRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "members:read");
-  requireAdminMember(c);
-  const { year } = c.req.valid("query");
-  const rows = await listAdminBikeRentals(orgId, year);
-  return c.json(
-    rows.map(({ profile_memberId, bikeInventory, ...row }) => ({
-      ...row,
-      member: profile_memberId,
-      bike: bikeInventory,
-    })),
-    200,
-  );
-});
+bikesRouter.openapi(
+  adminBikeRentalsRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:read");
+    requireAdminMember(c);
+    const scope = await resolveRequiredYearedEventScope(orgId, c.req.valid("query"));
+    const rows = await listAdminBikeRentals(orgId, bikeRentalScopeCondition(orgId, scope), scope.year);
+    return c.json(
+      rows.map(({ profile_memberId, bikeInventory, ...row }) => ({
+        ...row,
+        member: profile_memberId,
+        bike: bikeInventory,
+      })),
+      200,
+    );
+  },
+  rejectInvalidScopeParams,
+);
 
 bikesRouter.openapi(createBikeRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:write");
@@ -486,51 +532,78 @@ bikesRouter.openapi(updateBikeRoute, async (c) => {
   return c.json(serializeBike(bike), 200);
 });
 
-bikesRouter.openapi(assignRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "members:write");
-  const { id } = c.req.valid("param");
-  // Member-scoped (PLA-1195): a member may only take a bike for themselves.
-  const memberId = resolveMemberTarget(c, c.req.valid("json").memberId);
-  // Validate the member belongs to this org before linking rentals /
-  // currentRenterId to the profile (PLA-764).
-  const member = await getProfileById(memberId, orgId);
-  if (!member) return c.json({ error: "Member not found", code: "NOT_FOUND" }, 404);
-  try {
-    const { rentalId } = await assignBike({ orgId, bikeId: id, memberId, year: await getActiveCampYear(orgId) });
-    const bike = await getBikeById(id, orgId);
-    if (!bike) return c.json({ error: "Bike not found", code: "NOT_FOUND" }, 404);
-    return c.json({ rentalId, bike: serializeBike(bike) }, 200);
-  } catch (err) {
-    if (err instanceof BikeNotFoundError) return c.json({ error: err.message, code: "NOT_FOUND" }, 404);
-    if (err instanceof BikeConflictError) return c.json({ error: err.message, code: "CONFLICT" }, 409);
-    throw err;
-  }
-});
-
-bikesRouter.openapi(interestRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "members:write");
-  const { typeId, year } = c.req.valid("json");
-  // Member-scoped (PLA-1195): a member may only register their own interest.
-  const memberId = resolveMemberTarget(c, c.req.valid("json").memberId);
-  // Validate the member belongs to this org before creating a rental that
-  // FK-references the profile (PLA-764).
-  const member = await getProfileById(memberId, orgId);
-  if (!member) return c.json({ error: "Member not found", code: "NOT_FOUND" }, 404);
-  try {
-    const { rentalId } = await registerBikeInterest({
-      orgId,
-      memberId,
-      typeId,
-      // Use the same org-scoped year as assignment and member workflows.
-      year: year ?? (await getActiveCampYear(orgId)),
+bikesRouter.openapi(
+  assignRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:write");
+    const { id } = c.req.valid("param");
+    const { memberId: requestedMemberId, ...params } = c.req.valid("json");
+    // An event assign is admin-only (below), so a named event is refused before it is resolved.
+    if (params.eventId) requireAdminMember(c);
+    // Member-scoped (PLA-1195): a member may only take a bike for themselves.
+    const memberId = resolveMemberTarget(c, requestedMemberId);
+    // Validate the member belongs to this org before linking rentals /
+    // currentRenterId to the profile (PLA-764).
+    const member = await getProfileById(memberId, orgId);
+    if (!member) return c.json({ error: "Member not found", code: "NOT_FOUND" }, 404);
+    // A year-only request from a member resolves member-visible events only (ADR-128).
+    const scope = await resolveCallerYearedEventScope(orgId, params, isActiveAdminMember(requireMember(c)), {
+      access: "write",
     });
-    return c.json({ rentalId }, 201);
-  } catch (err) {
-    if (err instanceof BikeNotFoundError) return c.json({ error: err.message, code: "NOT_FOUND" }, 404);
-    if (err instanceof BikeConflictError) return c.json({ error: err.message, code: "CONFLICT" }, 409);
-    throw err;
-  }
-});
+    try {
+      const { rentalId } =
+        scope.kind === "event"
+          ? await assignEventBike(orgId, {
+              // An event assign skips the waiver and the deposit, so only an admin may make it. A
+              // member takes an event bike through a reservation and an admin checkout. The annual
+              // path still lets members assign themselves (PLA-1195; playa-0i3qp.11.65).
+              actorId: requireAdminMember(c).profileId,
+              memberId,
+              bikeInventoryId: id,
+              scope: { kind: "event", event: scope.event, year: scope.year },
+            })
+          : await assignBike({ orgId, bikeId: id, memberId, year: scope.year });
+      const bike = await getBikeById(id, orgId);
+      if (!bike) return c.json({ error: "Bike not found", code: "NOT_FOUND" }, 404);
+      return c.json({ rentalId, bike: serializeBike(bike) }, 200);
+    } catch (err) {
+      return bikeWriteError(c, err);
+    }
+  },
+  rejectInvalidScopeParams,
+);
+
+bikesRouter.openapi(
+  interestRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:write");
+    const { typeId, memberId: requestedMemberId, ...params } = c.req.valid("json");
+    // Member-scoped (PLA-1195): a member may only register their own interest.
+    const memberId = resolveMemberTarget(c, requestedMemberId);
+    // Validate the member belongs to this org before creating a rental that
+    // FK-references the profile (PLA-764).
+    const member = await getProfileById(memberId, orgId);
+    if (!member) return c.json({ error: "Member not found", code: "NOT_FOUND" }, 404);
+    // A draft event is visible to an active admin only (ADR-128).
+    const scope = await resolveCallerYearedEventScope(orgId, params, isActiveAdminMember(requireMember(c)), {
+      access: "write",
+    });
+    try {
+      if (scope.kind === "annual") {
+        const { rentalId } = await registerBikeInterest({ orgId, memberId, typeId, year: scope.year });
+        return c.json({ rentalId }, 201);
+      }
+      // The portal's event writer: participation and the archived-event check run in its transaction.
+      const event = { kind: "event" as const, event: scope.event, year: scope.year };
+      const waiver = await loadBikeWaiverStatus(orgId, memberId, event);
+      const { id: rentalId } = await reserveEventBike(orgId, event, memberId, typeId, waiver);
+      return c.json({ rentalId }, 201);
+    } catch (err) {
+      return bikeWriteError(c, err);
+    }
+  },
+  rejectInvalidScopeParams,
+);
 
 bikesRouter.openapi(statusRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
@@ -572,6 +645,26 @@ bikesRouter.openapi(cancelRentalRoute, async (c) => {
     throw err;
   }
 });
+
+/** The JSON error for a bike write's domain error (annual `@playa-os/db` or event `@playa-os/portal-data`); rethrows the rest. */
+function bikeWriteError(c: Context, err: unknown) {
+  if (err instanceof BikeNotFoundError || err instanceof PortalNotFoundError) {
+    return c.json({ error: err.message, code: "NOT_FOUND" }, 404);
+  }
+  if (err instanceof BikeConflictError || err instanceof PortalConflictError) {
+    return c.json({ error: err.message, code: "CONFLICT" }, 409);
+  }
+  if (err instanceof PortalValidationError) {
+    const code = err.message === NOT_TAKING_PART ? "NOT_TAKING_PART" : "VALIDATION";
+    return c.json({ error: err.message, code }, 400);
+  }
+  if (err instanceof AdminBikeError) {
+    if (err.code === "not_found") return c.json({ error: err.message, code: "NOT_FOUND" }, 404);
+    if (err.code === "conflict") return c.json({ error: err.message, code: err.reason ?? "CONFLICT" }, 409);
+    return c.json({ error: err.message, code: err.reason ?? "VALIDATION" }, 400);
+  }
+  throw err;
+}
 
 type BikeRow = Awaited<ReturnType<typeof listBikes>>[number];
 

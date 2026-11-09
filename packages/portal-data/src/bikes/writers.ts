@@ -46,12 +46,12 @@ export async function reserveEventBike(
   profileId: string,
   bikeTypeId: string,
   waiver: BikeReserveWaiver,
-): Promise<void> {
+): Promise<{ id: string; status: string; depositAmount: string | null }> {
   // Postgres returns ids lowercase; a caller's uppercase id would miss the lock result.
   const memberId = profileId.toLowerCase();
   const typeId = bikeTypeId.toLowerCase();
   const eventId = scope.kind === "event" ? scope.event.id.toLowerCase() : null;
-  await dbAdmin.transaction(async (tx) => {
+  return dbAdmin.transaction(async (tx) => {
     await lockOrgKeyShare(tx, orgId);
     const locked = await lockShelterProfiles(tx, orgId, [memberId]);
     if (!locked.has(memberId)) throw new NotFoundError("Member", profileId);
@@ -80,17 +80,22 @@ export async function reserveEventBike(
     await assertEventWritable(tx, orgId, eventId);
     if (eventId) await lockActiveParticipation(tx, orgId, eventId, memberId, NOT_TAKING_PART);
 
-    await tx.insert(bikeRentals).values({
-      memberId,
-      typeId,
-      eventId,
-      year: scope.year,
-      status: waiver.signed ? "pending_payment" : "pending_waiver",
-      depositAmount: type.depositAmount,
-      waiverSignedAt: waiver.signed ? new Date().toISOString() : null,
-      waiverDocumentId: waiver.signed ? waiver.documentId : null,
-      orgId,
-    });
+    const [row] = await tx
+      .insert(bikeRentals)
+      .values({
+        memberId,
+        typeId,
+        eventId,
+        year: scope.year,
+        status: waiver.signed ? "pending_payment" : "pending_waiver",
+        depositAmount: type.depositAmount,
+        waiverSignedAt: waiver.signed ? new Date().toISOString() : null,
+        waiverDocumentId: waiver.signed ? waiver.documentId : null,
+        orgId,
+      })
+      .returning({ id: bikeRentals.id, status: bikeRentals.status, depositAmount: bikeRentals.depositAmount });
+    if (!row) throw new Error("Failed to reserve bike");
+    return row;
   });
 }
 
@@ -128,7 +133,8 @@ export interface BikeCheckout {
  *
  * Throws `AdminBikeError`: `not_found` for a missing rental or bike, `conflict` when the rental is
  * not reserved, changed renter, or the bike is not available, `validation` when the waiver or the
- * deposit is missing. Throws `EventReadOnlyError` when the rental's event is archived.
+ * deposit is missing, or (reason `EVENT_WINDOW_REQUIRED`) when the event has no dates or timezone.
+ * Throws `EventReadOnlyError` when the rental's event is archived.
  */
 export async function checkoutBikeRental(orgId: string, input: BikeCheckout): Promise<void> {
   const actorId = input.actorId.toLowerCase();
@@ -186,7 +192,8 @@ export async function checkoutBikeRental(orgId: string, input: BikeCheckout): Pr
     await tx
       .update(bikeRentals)
       .set({ bikeId, status: "checked_out", checkedOutAt: now, checkedOutBy: actorId, updatedAt: now })
-      .where(and(eq(bikeRentals.id, rentalId), eq(bikeRentals.orgId, orgId)));
+      .where(and(eq(bikeRentals.id, rentalId), eq(bikeRentals.orgId, orgId)))
+      .catch(rethrowWindowTriggerError);
   });
 }
 
@@ -211,4 +218,158 @@ function assertRentalCheckoutAllowed(rental: {
       "The deposit isn't marked paid yet. Mark the rental paid, then check the bike out.",
     );
   }
+}
+
+/** Reasons an event assign gives an API caller, beside the HTTP status. */
+export const BIKE_NOT_AVAILABLE = "BIKE_NOT_AVAILABLE";
+export const ACTIVE_RENTAL_EXISTS = "ACTIVE_RENTAL_EXISTS";
+export const EVENT_WINDOW_REQUIRED = "EVENT_WINDOW_REQUIRED";
+
+const MAX_CAUSE_DEPTH = 5;
+
+/** The window trigger's refusals, by SQLSTATE and constraint, as the error an admin can act on. */
+const WINDOW_TRIGGER_ERRORS: Record<string, () => AdminBikeError> = {
+  "23514:bike_rentals_event_window_required": () =>
+    new AdminBikeError(
+      "validation",
+      "Set the event's dates and timezone before assigning bikes to it.",
+      EVENT_WINDOW_REQUIRED,
+    ),
+  "23P01:bike_rentals_event_window_exclusion": () =>
+    new AdminBikeError(
+      "conflict",
+      "This bike is already allocated to another event at overlapping dates.",
+      BIKE_NOT_AVAILABLE,
+    ),
+};
+
+/**
+ * Turn the rental window trigger's refusals into errors an admin can act on: an event with no dates
+ * or timezone (23514 on `bike_rentals_event_window_required`), and a bike already held by a rental
+ * in an overlapping event (23P01 on `bike_rentals_event_window_exclusion`). Attach it to the rental
+ * write that fires the trigger, inside the transaction, so the write still rolls back. Drizzle wraps
+ * the driver error in `cause`, so a bounded chain is inspected. Any other error is rethrown as is.
+ */
+function rethrowWindowTriggerError(err: unknown): never {
+  let current: unknown = err;
+  for (let depth = 0; depth < MAX_CAUSE_DEPTH && current && typeof current === "object"; depth++) {
+    const record = current as { code?: unknown; constraint_name?: unknown; constraint?: unknown; cause?: unknown };
+    const mapped =
+      WINDOW_TRIGGER_ERRORS[`${String(record.code)}:${String(record.constraint_name ?? record.constraint)}`];
+    if (mapped) throw mapped();
+    current = record.cause;
+  }
+  throw err;
+}
+
+export interface EventBikeAssign {
+  /** The admin assigning the bike; recorded as `checked_out_by`. */
+  actorId: string;
+  memberId: string;
+  bikeInventoryId: string;
+  /** The event, with the year a new rental records. */
+  scope: Extract<BikeReserveScope, { kind: "event" }>;
+}
+
+/**
+ * Assign a bike to a member in an event (`/api/v1` `POST /bikes/{id}/assign`, ADR-132). Mirrors the
+ * annual `assignBike`: the member's reserved rental of the bike's type in the event is advanced to
+ * `checked_out`; with none, a `checked_out` rental is created on the event. Like the annual assign,
+ * it checks neither the waiver nor the deposit: an admin assign is the override. A new rental still
+ * needs the member to take part in the event, because `bike_rentals` keys its member to
+ * `event_participations`.
+ *
+ * Lock order matches {@link checkoutBikeRental}: org, the admin's and the member's profiles in id
+ * order, the reserved rental, the event FOR UPDATE, the member's participation (new rental only), the
+ * bike, the writes. The rental's window trigger locks the event FOR UPDATE and then the bike, so the
+ * event comes before the bike here too; the reverse would deadlock with a checkout on the same event.
+ * The rental lock keeps its event and status fixed, so its scope still holds after the event lock.
+ *
+ * Throws `AdminBikeError`: `not_found` for a missing bike, member or admin; `conflict` with reason
+ * `BIKE_NOT_AVAILABLE` when the bike is not available or a rental in an overlapping event holds it, or `ACTIVE_RENTAL_EXISTS` when the member has
+ * another active rental in the event, or plain `conflict` when the bike's type changed under the lock;
+ * `validation` with reason `EVENT_WINDOW_REQUIRED` when the event has no dates or timezone. Throws
+ * `ValidationError(NOT_TAKING_PART)` and
+ * `EventReadOnlyError` from the event checks.
+ */
+export async function assignEventBike(orgId: string, input: EventBikeAssign): Promise<{ rentalId: string }> {
+  const actorId = input.actorId.toLowerCase();
+  const memberId = input.memberId.toLowerCase();
+  const bikeId = input.bikeInventoryId.toLowerCase();
+  const eventId = input.scope.event.id.toLowerCase();
+  const inScope = bikeRentalScopeCondition(orgId, input.scope);
+  return dbAdmin.transaction(async (tx) => {
+    await lockOrgKeyShare(tx, orgId);
+    // The type is read without a lock: a bike's type is never changed by the writers that lock it.
+    const [type] = await tx
+      .select({ typeId: bikeInventory.typeId })
+      .from(bikeInventory)
+      .where(and(eq(bikeInventory.id, bikeId), eq(bikeInventory.orgId, orgId)))
+      .limit(1);
+    if (!type) throw new AdminBikeError("not_found", "Bike not found");
+    const locked = await lockShelterProfiles(tx, orgId, [...new Set([actorId, memberId])].sort());
+    if (!locked.has(actorId)) throw new AdminBikeError("not_found", "Admin profile not found");
+    if (!locked.has(memberId)) throw new AdminBikeError("not_found", "Member not found");
+
+    const memberInScope = and(eq(bikeRentals.orgId, orgId), eq(bikeRentals.memberId, memberId), inScope);
+    const [reserved] = await tx
+      .select({ id: bikeRentals.id })
+      .from(bikeRentals)
+      .where(and(memberInScope, eq(bikeRentals.typeId, type.typeId), eq(bikeRentals.status, "reserved")))
+      .limit(1)
+      .for("no key update");
+
+    // Lattice exception (ADR-132, event-row-lock-order.md): the rental and the bike are rows only bike
+    // writers lock, but the bike still comes after the event. The window trigger this write fires locks
+    // the event FOR UPDATE and then the bike, as checkoutBikeRental does; locking the bike first would
+    // deadlock with a checkout on the same event.
+    await assertEventWritable(tx, orgId, eventId, { lock: "update" });
+    if (!reserved) {
+      const [active] = await tx
+        .select({ id: bikeRentals.id })
+        .from(bikeRentals)
+        .where(and(memberInScope, notInArray(bikeRentals.status, ["returned", "cancelled"])))
+        .limit(1);
+      if (active) {
+        throw new AdminBikeError("conflict", "Member already has an active bike rental", ACTIVE_RENTAL_EXISTS);
+      }
+      await lockActiveParticipation(tx, orgId, eventId, memberId, NOT_TAKING_PART);
+    }
+
+    const [bike] = await tx
+      .select({ status: bikeInventory.status, typeId: bikeInventory.typeId })
+      .from(bikeInventory)
+      .where(and(eq(bikeInventory.id, bikeId), eq(bikeInventory.orgId, orgId)))
+      .limit(1)
+      .for("no key update");
+    if (!bike) throw new AdminBikeError("not_found", "Bike not found");
+    // The type was read before the locks; an edit in between would match a rental of the old type.
+    if (bike.typeId !== type.typeId)
+      throw new AdminBikeError("conflict", "The bike changed while assigning. Try again.");
+    if (bike.status !== "available") {
+      throw new AdminBikeError("conflict", "Bike is not available for assignment", BIKE_NOT_AVAILABLE);
+    }
+
+    const now = new Date().toISOString();
+    await tx
+      .update(bikeInventory)
+      .set({ status: "rented", currentRenterId: memberId, updatedAt: now })
+      .where(and(eq(bikeInventory.id, bikeId), eq(bikeInventory.orgId, orgId)));
+    const checkedOut = { bikeId, status: "checked_out", checkedOutAt: now, checkedOutBy: actorId, updatedAt: now };
+    if (reserved) {
+      await tx
+        .update(bikeRentals)
+        .set(checkedOut)
+        .where(and(eq(bikeRentals.id, reserved.id), eq(bikeRentals.orgId, orgId)))
+        .catch(rethrowWindowTriggerError);
+      return { rentalId: reserved.id };
+    }
+    const [created] = await tx
+      .insert(bikeRentals)
+      .values({ ...checkedOut, memberId, typeId: type.typeId, eventId, year: input.scope.year, orgId })
+      .returning({ id: bikeRentals.id })
+      .catch(rethrowWindowTriggerError);
+    if (!created) throw new Error("Failed to create rental");
+    return { rentalId: created.id };
+  });
 }

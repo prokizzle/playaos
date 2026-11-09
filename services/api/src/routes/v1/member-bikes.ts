@@ -1,9 +1,23 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { getMemberFleetStatus, MemberBikeError, reserveMemberFleetBike } from "@playa-os/portal-data/members/bikes";
+import {
+  ConflictError as PortalConflictError,
+  NotFoundError as PortalNotFoundError,
+  ValidationError as PortalValidationError,
+} from "@playa-os/portal-infra/errors";
 
 import { ConflictError, NotFoundError, ValidationError } from "../../lib/errors";
+import {
+  EventReadOnlyErrorSchema,
+  eventIdField,
+  eventRequiredOrConflict409,
+  eventScopeBody,
+  eventScopeQuery,
+  rejectInvalidScopeParams,
+  resolveOptionalCallerEventScope,
+} from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { requireMember } from "../../middleware/member-auth";
+import { isActiveAdminMember, requireMember } from "../../middleware/member-auth";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
@@ -13,16 +27,19 @@ const errors = {
   401: { content: { "application/json": { schema: error } }, description: "Unauthorized" },
   403: { content: { "application/json": { schema: error } }, description: "Forbidden" },
   404: { content: { "application/json": { schema: error } }, description: "Not found" },
-  409: { content: { "application/json": { schema: error } }, description: "Active reservation exists" },
+  409: eventRequiredOrConflict409(error, "Active reservation exists"),
   429: rateLimit429(error),
 };
+const scopeDescription =
+  "For one event (`eventId`) or camp year (`year`). With neither, uses the camp's configured active camp year. A year that matches several events fails with EVENT_REQUIRED.";
 const getRoute = createRoute({
   method: "get",
   path: "/members/me/bikes",
   tags: ["Bikes"],
   summary: "Read acting member's fleet bike choices, rental and waiver state",
+  description: `${scopeDescription} On an event, the rental and waiver are that event's.`,
   security: [{ apiKey: [], memberToken: [] }],
-  request: { query: z.object({ year: z.coerce.number().int().optional() }) },
+  request: { query: z.object(eventScopeQuery).strict() },
   responses: {
     200: {
       content: {
@@ -41,6 +58,7 @@ const getRoute = createRoute({
               .nullable(),
             hasSignedWaiver: z.boolean(),
             year: z.number(),
+            eventId: eventIdField,
           }),
         },
       },
@@ -54,13 +72,14 @@ const reserveRoute = createRoute({
   path: "/members/me/bikes",
   tags: ["Bikes"],
   summary: "Reserve a camp fleet bike for the acting member",
+  description: `${scopeDescription} An event reservation needs the member's confirmed, attending participation; an archived event is refused with EVENT_READ_ONLY.`,
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     body: {
       required: true,
       content: {
         "application/json": {
-          schema: z.object({ bikeTypeId: z.string().uuid(), year: z.number().int().optional() }).strict(),
+          schema: z.object({ bikeTypeId: z.string().uuid(), ...eventScopeBody }).strict(),
         },
       },
     },
@@ -80,12 +99,19 @@ const reserveRoute = createRoute({
       description: "Reservation created",
     },
     ...errors,
+    403: {
+      content: { "application/json": { schema: z.union([EventReadOnlyErrorSchema, error]) } },
+      description: "Forbidden; or the event is archived and read-only (EVENT_READ_ONLY)",
+    },
   },
 });
 async function run<T>(operation: () => Promise<T>) {
   try {
     return await operation();
   } catch (error) {
+    if (error instanceof PortalValidationError) throw new ValidationError(error.message);
+    if (error instanceof PortalConflictError) throw new ConflictError(error.message);
+    if (error instanceof PortalNotFoundError) throw new NotFoundError(error.message);
     if (!(error instanceof MemberBikeError)) throw error;
     if (error.code === "not_found") throw new NotFoundError(error.message);
     if (error.code === "conflict") throw new ConflictError(error.message);
@@ -94,13 +120,31 @@ async function run<T>(operation: () => Promise<T>) {
 }
 export const memberBikesRouter = new OpenAPIHono();
 memberBikesRouter.use("*", ...withApiKeyAndMember());
-memberBikesRouter.openapi(getRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "members:read");
-  const { profileId } = requireMember(c);
-  return c.json(await run(() => getMemberFleetStatus({ ...c.req.valid("query"), orgId, profileId })), 200);
-});
-memberBikesRouter.openapi(reserveRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "members:write");
-  const { profileId } = requireMember(c);
-  return c.json(await run(() => reserveMemberFleetBike({ ...c.req.valid("json"), orgId, profileId })), 201);
-});
+/** A resolved scope as the fleet functions' `year` / `eventId` (ADR-132). */
+memberBikesRouter.openapi(
+  getRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:read");
+    const member = requireMember(c);
+    const { profileId } = member;
+    // With neither param, portal-data falls back to the configured active camp year. A draft
+    // event is visible to an active admin only (ADR-128).
+    const scope = await resolveOptionalCallerEventScope(orgId, c.req.valid("query"), isActiveAdminMember(member));
+    return c.json(await run(() => getMemberFleetStatus({ ...scope, orgId, profileId })), 200);
+  },
+  rejectInvalidScopeParams,
+);
+memberBikesRouter.openapi(
+  reserveRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:write");
+    const member = requireMember(c);
+    const { profileId } = member;
+    const { bikeTypeId, ...params } = c.req.valid("json");
+    const scope = await resolveOptionalCallerEventScope(orgId, params, isActiveAdminMember(member), {
+      access: "write",
+    });
+    return c.json(await run(() => reserveMemberFleetBike({ bikeTypeId, ...scope, orgId, profileId })), 201);
+  },
+  rejectInvalidScopeParams,
+);

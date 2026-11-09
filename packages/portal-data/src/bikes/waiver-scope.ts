@@ -2,7 +2,7 @@ import { dbAdmin } from "@playa-os/db/client";
 import { documentSignatures, documents } from "@playa-os/db/schema";
 import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 
-import type { RenderableEventScope } from "@/lib/request-event-scope";
+import type { BikeRentalScope } from "../members/bike-rental-scope";
 
 /** The rendered scope's bike waiver and whether the member signed it there. */
 export interface BikeWaiverStatus {
@@ -12,8 +12,8 @@ export interface BikeWaiverStatus {
 }
 
 /**
- * Look up the bike waiver for a rendered scope (ADR-132) and the member's signature on it. Shared by
- * the page and `reserveBike` so both read the same document.
+ * Look up the bike waiver for a scope (ADR-132) and the member's signature on it. Shared by the
+ * portal page, `reserveBike` and `/api/v1` member bikes, so all read the same document.
  *
  * - Event: the event's own waiver and a signature keyed to that event.
  * - Annual: an event-less waiver of the scope's year and an event-less signature.
@@ -23,7 +23,7 @@ export interface BikeWaiverStatus {
 export async function loadBikeWaiverStatus(
   orgId: string,
   profileId: string,
-  scope: RenderableEventScope,
+  scope: BikeRentalScope,
 ): Promise<BikeWaiverStatus> {
   const waiverDoc = await dbAdmin.query.documents.findFirst({
     where: and(

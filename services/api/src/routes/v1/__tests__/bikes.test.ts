@@ -15,6 +15,23 @@ const getProfileByIdMock = vi.fn();
 const listAdminBikeInventoryMock = vi.fn();
 const listActiveBikeTypesMock = vi.fn();
 const listAdminBikeRentalsMock = vi.fn();
+const resolveEventScopeMock = vi.fn();
+const getActiveYearMock = vi.fn();
+const assignEventBikeMock = vi.fn();
+const reserveEventBikeMock = vi.fn();
+const loadBikeWaiverStatusMock = vi.fn();
+
+vi.mock("@playa-os/portal-data/org/event-scope", () => ({
+  resolveEventScope: resolveEventScopeMock,
+  MIN_EVENT_SCOPE_YEAR: 2000,
+  MAX_EVENT_SCOPE_YEAR: 2100,
+}));
+vi.mock("@playa-os/portal-data/bikes/writers", () => ({
+  assignEventBike: assignEventBikeMock,
+  reserveEventBike: reserveEventBikeMock,
+  NOT_TAKING_PART: "You are not taking part in this event",
+}));
+vi.mock("@playa-os/portal-data/bikes/waiver-scope", () => ({ loadBikeWaiverStatus: loadBikeWaiverStatusMock }));
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
@@ -45,11 +62,14 @@ vi.mock("@playa-os/portal-data/bikes/cancel-rental", () => ({ cancelMemberBikeRe
 vi.mock("@playa-os/auth", async () => ({
   verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
 }));
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveCampYear: vi.fn().mockResolvedValue(2026) }));
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: getActiveYearMock }));
 
 const { bikesRouter } = await import("../bikes");
 const { BikeConflictError, BikeNotFoundError, DuplicateBikeIdError } = await import("@playa-os/db");
 const { errorHandler } = await import("../../../middleware/error-handler");
+const { AdminBikeError } = await import("@playa-os/portal-data/members/admin-bike-error");
+const { ValidationError } = await import("@playa-os/portal-infra/errors");
+const { bikeRentalScopeCondition } = await import("@playa-os/portal-data/members/bike-rental-scope");
 const { asAdmin, asMember, MEMBER_HEADER, OTHER_PROFILE_ID, SELF_PROFILE_ID } = await import("./member-token-helpers");
 
 bikesRouter.onError(errorHandler);
@@ -58,6 +78,9 @@ const ORG = "11111111-1111-4111-8111-111111111111";
 const BIKE_ID = "33333333-3333-4333-8333-333333333333";
 const MEMBER_ID = "44444444-4444-4444-8444-444444444444";
 const TYPE_ID = "55555555-5555-4555-8555-555555555555";
+const EVENT_ID = "77777777-7777-4777-8777-777777777777";
+const event = { id: EVENT_ID, name: "Main", slug: "main", status: "published", startDate: "2027-08-29" };
+const eventScope = { id: EVENT_ID, name: "Main", slug: "main", startDate: "2027-08-29" };
 // Existing tests call as a camp admin (org key + admin member token); the
 // org-key-only and non-admin cases live in the "member scoping" block below.
 const ORG_KEY_ONLY = { Authorization: "Bearer pk_live_test" };
@@ -105,6 +128,7 @@ function adminBikeRentalRow(overrides: Record<string, unknown> = {}) {
     createdAt: "2026-01-02T00:00:00Z",
     updatedAt: "2026-01-02T00:00:00Z",
     orgId: ORG,
+    eventId: null,
     profile_memberId: { name: "Rider", email: "rider@example.com" },
     bikeType: { name: "Cruiser" },
     bikeInventory: { bikeId: "B-1" },
@@ -124,6 +148,11 @@ beforeEach(() => {
   });
   // Default: the member belongs to the org (cross-tenant guard passes).
   getProfileByIdMock.mockResolvedValue({ id: MEMBER_ID, orgId: ORG });
+  // Default: the configured camp year has no event, so writes take the annual path.
+  resolveEventScopeMock.mockReset();
+  getActiveYearMock.mockReset();
+  getActiveYearMock.mockResolvedValue({ year: 2026 });
+  resolveEventScopeMock.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
 });
 
 describe("GET /bikes", () => {
@@ -189,12 +218,50 @@ describe("admin bike reads", () => {
         createdAt: "2026-01-02T00:00:00Z",
         updatedAt: "2026-01-02T00:00:00Z",
         orgId: ORG,
+        eventId: null,
         member: { name: "Rider", email: "rider@example.com" },
         bikeType: { name: "Cruiser" },
         bike: { bikeId: "B-1" },
       },
     ]);
-    expect(listAdminBikeRentalsMock).toHaveBeenCalledWith(ORG, 2026);
+    expect(listAdminBikeRentalsMock).toHaveBeenCalledWith(
+      ORG,
+      bikeRentalScopeCondition(ORG, { kind: "annual", year: 2026 }),
+      2026,
+    );
+  });
+
+  it("lists one event's rentals, including its legacy-year rentals", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    listAdminBikeRentalsMock.mockResolvedValueOnce([adminBikeRentalRow({ eventId: EVENT_ID, year: 2027 })]);
+    const res = await bikesRouter.request(`/admin/bikes/rentals?eventId=${EVENT_ID}`, { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject([{ eventId: EVENT_ID }]);
+    expect(listAdminBikeRentalsMock).toHaveBeenCalledWith(
+      ORG,
+      bikeRentalScopeCondition(ORG, { kind: "event", event: eventScope }),
+      2027,
+    );
+  });
+
+  it("requires a scope, never defaulting the year", async () => {
+    const res = await bikesRouter.request("/admin/bikes/rentals", { headers: AUTH_HEADER });
+    expect(res.status).toBe(400);
+    expect(resolveEventScopeMock).not.toHaveBeenCalled();
+    expect(listAdminBikeRentalsMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["an ambiguous year", { status: "event_required", year: 2027, candidates: [{ ...event, endDate: null }] }, 409],
+    ["a foreign-org event", { status: "event_not_found", eventId: EVENT_ID }, 404],
+    ["a year that disagrees with eventId", { status: "year_mismatch", eventId: EVENT_ID, year: 2026 }, 400],
+  ])("refuses %s without reading rentals", async (_label, resolution, status) => {
+    resolveEventScopeMock.mockResolvedValue(resolution);
+    const res = await bikesRouter.request(`/admin/bikes/rentals?year=2027&eventId=${EVENT_ID}`, {
+      headers: AUTH_HEADER,
+    });
+    expect(res.status).toBe(status);
+    expect(listAdminBikeRentalsMock).not.toHaveBeenCalled();
   });
 
   it("requires admin member identity, not org key alone or member role", async () => {
@@ -592,5 +659,196 @@ describe("DELETE /members/bikes/{rentalId} (PLA-1232)", () => {
       error: "This event is archived and read-only",
       details: { eventId: "abababab-abab-4bab-8bab-abababababab" },
     });
+  });
+});
+
+describe("event-scoped bike writes (playa-0i3qp.11.3.10)", () => {
+  const assign = (body: Record<string, unknown>) =>
+    bikesRouter.request(`/bikes/${BIKE_ID}/assign`, {
+      method: "POST",
+      headers: JSON_HEADER,
+      body: JSON.stringify(body),
+    });
+  const interest = (body: Record<string, unknown>) =>
+    bikesRouter.request("/members/bikes/interest", {
+      method: "POST",
+      headers: JSON_HEADER,
+      body: JSON.stringify(body),
+    });
+
+  beforeEach(() => {
+    assignEventBikeMock.mockReset();
+    reserveEventBikeMock.mockReset();
+    loadBikeWaiverStatusMock.mockReset();
+    getBikeByIdMock.mockResolvedValue(bikeRow({ status: "rented" }));
+    loadBikeWaiverStatusMock.mockResolvedValue({ documentId: "doc-1", signed: true });
+  });
+
+  it("assigns in an event through the event writer, with the event's year", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    assignEventBikeMock.mockResolvedValueOnce({ rentalId: "rental-e" });
+    const res = await assign({ memberId: MEMBER_ID, eventId: EVENT_ID });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ rentalId: "rental-e" });
+    expect(assignEventBikeMock).toHaveBeenCalledWith(ORG, {
+      actorId: SELF_PROFILE_ID,
+      memberId: MEMBER_ID,
+      bikeInventoryId: BIKE_ID,
+      scope: { kind: "event", event: eventScope, year: 2027 },
+    });
+    expect(assignBikeMock).not.toHaveBeenCalled();
+  });
+
+  it("403s a non-admin member assigning themselves in an event, writing nothing", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    const res = await bikesRouter.request(`/bikes/${BIKE_ID}/assign`, {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({ eventId: EVENT_ID }),
+    });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "FORBIDDEN" });
+    expect(assignEventBikeMock).not.toHaveBeenCalled();
+  });
+
+  it("still lets a non-admin member assign themselves on the annual path", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "annual", year: 2026 });
+    assignBikeMock.mockResolvedValueOnce({ rentalId: "rental-self" });
+    const res = await bikesRouter.request(`/bikes/${BIKE_ID}/assign`, {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({ year: 2026 }),
+    });
+    expect(res.status).toBe(200);
+    expect(assignBikeMock).toHaveBeenCalledWith(expect.objectContaining({ memberId: SELF_PROFILE_ID, year: 2026 }));
+  });
+
+  it.each([
+    [
+      "an unavailable bike",
+      new AdminBikeError("conflict", "Bike is not available", "BIKE_NOT_AVAILABLE"),
+      409,
+      "BIKE_NOT_AVAILABLE",
+    ],
+    [
+      "another active rental",
+      new AdminBikeError("conflict", "Active rental", "ACTIVE_RENTAL_EXISTS"),
+      409,
+      "ACTIVE_RENTAL_EXISTS",
+    ],
+    ["a member not taking part", new ValidationError("You are not taking part in this event"), 400, "NOT_TAKING_PART"],
+    ["a missing member", new AdminBikeError("not_found", "Member not found"), 404, "NOT_FOUND"],
+    [
+      "an event with no dates",
+      new AdminBikeError("validation", "Set the event's dates", "EVENT_WINDOW_REQUIRED"),
+      400,
+      "EVENT_WINDOW_REQUIRED",
+    ],
+  ])("maps an event assign refused for %s", async (_label, error, status, code) => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    assignEventBikeMock.mockRejectedValueOnce(error);
+    const res = await assign({ memberId: MEMBER_ID, eventId: EVENT_ID });
+    expect(res.status).toBe(status);
+    expect(await res.json()).toMatchObject({ code });
+  });
+
+  it("registers event interest through the event writer with the event's waiver", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    reserveEventBikeMock.mockResolvedValueOnce({ id: "rental-i", status: "pending_payment", depositAmount: null });
+    const res = await interest({ memberId: MEMBER_ID, typeId: TYPE_ID, eventId: EVENT_ID });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ rentalId: "rental-i" });
+    const scope = { kind: "event", event: eventScope, year: 2027 };
+    expect(loadBikeWaiverStatusMock).toHaveBeenCalledWith(ORG, MEMBER_ID, scope);
+    expect(reserveEventBikeMock).toHaveBeenCalledWith(ORG, scope, MEMBER_ID, TYPE_ID, {
+      documentId: "doc-1",
+      signed: true,
+    });
+    expect(registerBikeInterestMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["an ambiguous year", { status: "event_required", year: 2027, candidates: [{ ...event, endDate: null }] }, 409],
+    ["a foreign-org event", { status: "event_not_found", eventId: EVENT_ID }, 404],
+    ["an archived event", { status: "event", event: { ...event, status: "archived" } }, 403],
+  ])("refuses assign and interest for %s, writing nothing", async (_label, resolution, status) => {
+    resolveEventScopeMock.mockResolvedValue(resolution);
+    expect((await assign({ memberId: MEMBER_ID, year: 2027 })).status).toBe(status);
+    expect((await interest({ memberId: MEMBER_ID, typeId: TYPE_ID, year: 2027 })).status).toBe(status);
+    expect(assignBikeMock).not.toHaveBeenCalled();
+    expect(assignEventBikeMock).not.toHaveBeenCalled();
+    expect(registerBikeInterestMock).not.toHaveBeenCalled();
+    expect(reserveEventBikeMock).not.toHaveBeenCalled();
+  });
+
+  it("403s a member naming an event on assign before the event is resolved", async () => {
+    const res = await bikesRouter.request(`/bikes/${BIKE_ID}/assign`, {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({ eventId: EVENT_ID }),
+    });
+    expect(res.status).toBe(403);
+    expect(resolveEventScopeMock).not.toHaveBeenCalled();
+    expect(assignEventBikeMock).not.toHaveBeenCalled();
+  });
+
+  it("403s a member whose year-only assign resolves to the year's sole published event, writing nothing", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    const res = await bikesRouter.request(`/bikes/${BIKE_ID}/assign`, {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({ year: 2027 }),
+    });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "FORBIDDEN" });
+    expect(resolveEventScopeMock).toHaveBeenCalled();
+    expect(assignEventBikeMock).not.toHaveBeenCalled();
+    expect(assignBikeMock).not.toHaveBeenCalled();
+  });
+
+  it("hides a draft event from a member's interest, and keeps it for an admin", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: { ...event, status: "draft" } });
+    const asMemberRes = await bikesRouter.request("/members/bikes/interest", {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({ typeId: TYPE_ID, eventId: EVENT_ID }),
+    });
+    expect(asMemberRes.status).toBe(404);
+    expect(reserveEventBikeMock).not.toHaveBeenCalled();
+
+    asAdmin();
+    reserveEventBikeMock.mockResolvedValueOnce({ id: "rental-d", status: "pending_payment", depositAmount: null });
+    expect((await interest({ memberId: MEMBER_ID, typeId: TYPE_ID, eventId: EVENT_ID })).status).toBe(201);
+  });
+
+  it("lists only published events in a member's EVENT_REQUIRED on assign and interest", async () => {
+    const draft = { ...event, id: "44444444-4444-4444-8444-444444444444", status: "draft", endDate: null };
+    resolveEventScopeMock.mockResolvedValue({
+      status: "event_required",
+      year: 2027,
+      candidates: [{ ...event, endDate: null }, draft],
+    });
+    const memberRequest = (path: string, body: Record<string, unknown>) =>
+      bikesRouter.request(path, {
+        method: "POST",
+        headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    for (const res of [
+      await memberRequest(`/bikes/${BIKE_ID}/assign`, { year: 2027 }),
+      await memberRequest("/members/bikes/interest", { typeId: TYPE_ID, year: 2027 }),
+    ]) {
+      expect(res.status).toBe(409);
+      const body = (await res.json()) as { details: { candidates: { id: string }[] } };
+      expect(body.details.candidates.map((candidate) => candidate.id)).toEqual([EVENT_ID]);
+    }
+    expect(assignBikeMock).not.toHaveBeenCalled();
+    expect(registerBikeInterestMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps the annual path for a year with no event", async () => {
+    assignBikeMock.mockResolvedValueOnce({ rentalId: "rental-a" });
+    expect((await assign({ memberId: MEMBER_ID, year: 2025 })).status).toBe(200);
+    expect(assignBikeMock).toHaveBeenCalledWith({ orgId: ORG, bikeId: BIKE_ID, memberId: MEMBER_ID, year: 2025 });
   });
 });
