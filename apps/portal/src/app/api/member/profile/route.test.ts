@@ -58,4 +58,13 @@ describe("PATCH /api/member/profile date validation", () => {
     expect(m.upsertCampYear).not.toHaveBeenCalled();
     expect(m.update).not.toHaveBeenCalled();
   });
+
+  it("refuses an inverted pair sent together with 400 and writes nothing (playa-0i3qp.11.2.36)", async () => {
+    const response = await patch({ arrivalDate: "2026-09-01", departureDate: "2026-08-25" });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "Arrival date must be on or before departure date" });
+    expect(m.upsertCampYear).not.toHaveBeenCalled();
+    expect(m.update).not.toHaveBeenCalled();
+  });
 });

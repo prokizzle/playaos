@@ -24,6 +24,7 @@ import { MAX_EVENT_SCOPE_YEAR, MIN_EVENT_SCOPE_YEAR } from "../org/event-scope";
 import { assertEventWritable } from "../org/event-writable";
 import { upsertCampYear } from "../queries/camp-years";
 import { releaseEventShiftSeats } from "../shifts/release-event-seats";
+import { assertParticipationDates, datesInOrder } from "./dates";
 import {
   ANNUAL_CAMP_DETAILS_FIELDS,
   ANNUAL_PARTICIPATION_FIELDS,
@@ -108,6 +109,8 @@ export async function writeParticipation(
   options: WriteParticipationOptions,
 ): Promise<WriteParticipationResult> {
   const present = pickPresent(patch, ANNUAL_EVENT_FIELDS) as ParticipationPatch;
+  // Before any lock: a noncanonical date would defeat every pair check below (playa-0i3qp.11.2.36).
+  assertParticipationDates(present);
   const { orgId, profileId, scope } = target;
   const result =
     "eventId" in scope
@@ -143,6 +146,7 @@ async function writeYearScope(
   const { event, snapshot } = await mirrorYearToMainEvent(tx, target, patch, { before, create: options.create });
   // The annual row takes the event's resulting values under the patch, so an untouched stale annual
   // value never gets a fresh updated_at that would let it win over the event on the next write.
+  assertAnnualDatePair(patch, { ...annualFieldsOf(before), ...snapshot, ...patch });
   await upsertCampYear(profileId, year, orgId, { ...snapshot, ...patch }, tx);
   return { annualYear: year, event, ...preEdit };
 }
@@ -179,7 +183,7 @@ async function writeEventScope(
 
   const participationPatch = participationFieldsOf(patch);
   if (!datePairValid(participationPatch, row)) {
-    throw new ValidationError("Arrival date must be on or before departure date", {
+    throw new ValidationError(DATE_ORDER_MESSAGE, {
       arrivalDate: "Must be on or before the departure date",
     });
   }
@@ -201,6 +205,23 @@ async function writeEventScope(
   const snapshot = await writeMainEventAndSnapshot(tx, ids, row, patch, before);
   await upsertCampYear(profileId, year, orgId, snapshot, tx);
   return { annualYear: year, event: written, ...preEdit };
+}
+
+const DATE_ORDER_MESSAGE = "Arrival date must be on or before departure date";
+
+/**
+ * The year scope refuses a date write that would leave the annual row inverted. `resulting` is the
+ * row after the upsert: the locked row, then the main event's values, then the patch.
+ * `member_camp_years` has no date constraint, so such a pair used to be stored, while the event
+ * mirror dropped the dates with a warning (playa-0i3qp.11.2.36). Throwing here rolls the mirror back.
+ */
+function assertAnnualDatePair(patch: ParticipationPatch, resulting: Record<string, unknown>) {
+  if (!("arrivalDate" in patch) && !("departureDate" in patch)) return;
+  const arrival = resulting.arrivalDate as string | null | undefined;
+  const departure = resulting.departureDate as string | null | undefined;
+  if (!datesInOrder(arrival, departure)) {
+    throw new ValidationError(DATE_ORDER_MESSAGE, { arrivalDate: "Must be on or before the departure date" });
+  }
 }
 
 /**

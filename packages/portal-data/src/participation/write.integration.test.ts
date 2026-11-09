@@ -221,22 +221,47 @@ describe.skipIf(!client)("shared participation writer — isolated local Supabas
     ).rejects.toBeInstanceOf(ValidationError);
     expect(await participation(ids.eventB)).toEqual(beforeB);
 
-    // The annual write keeps the date; the mirror drops it rather than break the event's pair.
+    // playa-0i3qp.11.2.36: the year scope refuses it too. The annual row used to keep the inverted
+    // date while the mirror dropped it from the event.
+    const beforeAnnual = await annual(year);
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     try {
-      await inTx((tx) =>
-        writeParticipation(
-          tx,
-          { orgId: ids.org, profileId: ids.member, scope: { year } },
-          { arrivalDate: "2036-09-05" },
-          { create: false },
+      await expect(
+        inTx((tx) =>
+          writeParticipation(
+            tx,
+            { orgId: ids.org, profileId: ids.member, scope: { year } },
+            { arrivalDate: "2036-09-05" },
+            { create: false },
+          ),
         ),
-      );
+      ).rejects.toBeInstanceOf(ValidationError);
     } finally {
       warn.mockRestore();
     }
-    expect(await annual(year)).toMatchObject({ arrival_date: "2036-09-05" });
+    expect(await annual(year)).toEqual(beforeAnnual);
     expect(await participation(ids.eventA)).toMatchObject({ arrival_date: "2036-08-20", departure_date: "2036-09-01" });
+  });
+
+  it.each([
+    ["event", () => ({ eventId: ids.eventA })],
+    ["year", () => ({ year })],
+  ])("refuses noncanonical dates in the %s scope and writes nothing (playa-0i3qp.11.2.36)", async (_label, scope) => {
+    const before = { annual: await annual(year), event: await participation(ids.eventA) };
+    // "2036-9-02" sorts after "2036-09-01" as text, so a text compare let this inverted pair pass:
+    // Postgres then raised the event's check constraint (a 500), or stored it in the annual row.
+    for (const patch of [
+      { arrivalDate: "2036-09-03", departureDate: "2036-9-02" },
+      { departureDate: "09/02/2036" },
+      { burnerBusArrivalDate: "2036-02-30" },
+    ]) {
+      await expect(
+        inTx((tx) =>
+          writeParticipation(tx, { orgId: ids.org, profileId: ids.member, scope: scope() }, patch, { create: false }),
+        ),
+      ).rejects.toMatchObject({ code: "VALIDATION" });
+    }
+    expect({ annual: await annual(year), event: await participation(ids.eventA) }).toEqual(before);
   });
 
   it("an event-scope details write keeps a newer event date from losing to a stale annual one", async () => {

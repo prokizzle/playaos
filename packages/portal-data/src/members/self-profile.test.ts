@@ -197,6 +197,21 @@ describe("member self profile transaction", () => {
   ])("rejects invalid attendance years %j", ({ yearsAttended }) => {
     expect(memberSelfProfilePatchSchema.safeParse({ yearsAttended }).success).toBe(false);
   });
+
+  it("refuses an inverted arrival/departure pair sent together (playa-0i3qp.11.2.36)", () => {
+    const inverted = memberSelfProfilePatchSchema.safeParse({
+      campYear: { arrivalDate: "2026-09-01", departureDate: "2026-08-25" },
+    });
+    expect(inverted.success).toBe(false);
+    expect(inverted.error?.issues[0]).toMatchObject({
+      message: "Arrival date must be on or before departure date",
+      path: ["campYear", "arrivalDate"],
+    });
+    expect(
+      memberSelfProfilePatchSchema.safeParse({ campYear: { arrivalDate: "2026-08-25", departureDate: "2026-09-01" } })
+        .success,
+    ).toBe(true);
+  });
 });
 
 describe("main-event mirror (playa-0i3qp.25)", () => {

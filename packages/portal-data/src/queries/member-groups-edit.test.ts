@@ -358,6 +358,20 @@ describe("updateGroupMemberProfile — participation scope (ADR-132)", () => {
     expect(mockWriteParticipation).not.toHaveBeenCalled();
   });
 
+  it("refuses a leader's raw non-ISO date through the writer's date check and rolls back (playa-0i3qp.11.2.36)", async () => {
+    // The action forwards trimmed form text unparsed; the writer's first step is the date check.
+    const { assertParticipationDates } =
+      await vi.importActual<typeof import("../participation/dates")>("../participation/dates");
+    mockWriteParticipation.mockImplementationOnce(
+      async (_tx: unknown, _target: unknown, patch: Record<string, unknown>) => assertParticipationDates(patch),
+    );
+
+    await expect(
+      updateGroupMemberProfile({ ...BASE, fields: { arrivalDate: "2026-9-30", departureDate: "2026-10-02" } }),
+    ).rejects.toThrow("Dates must be valid calendar days in YYYY-MM-DD form");
+    expect(callOrder).not.toContain("txEnd");
+  });
+
   it("fails the whole edit when the participation write throws", async () => {
     mockWriteParticipation.mockRejectedValue(new Error("write failed"));
 
