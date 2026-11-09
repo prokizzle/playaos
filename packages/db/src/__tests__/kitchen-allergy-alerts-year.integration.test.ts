@@ -8,7 +8,7 @@
  */
 import { and, asc, eq } from "drizzle-orm";
 import postgres from "postgres";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { dbAdmin } from "../client";
 import { kitchenAllergyAlerts } from "../schema/views";
@@ -28,7 +28,19 @@ if (requested && (!databaseUrl || !localDatabase)) {
 }
 const client = requested && databaseUrl && localDatabase ? postgres(databaseUrl, { max: 2, prepare: false }) : null;
 
-const ids = { org: randomUUID(), otherOrg: randomUUID(), peanut: randomUUID(), shellfish: randomUUID() };
+const ids = {
+  org: randomUUID(),
+  otherOrg: randomUUID(),
+  peanut: randomUUID(),
+  shellfish: randomUUID(),
+  attending: randomUUID(),
+  notAttending: randomUUID(),
+  undecided: randomUUID(),
+  noResponse: randomUUID(),
+  applicant: randomUUID(),
+  noneOnly: randomUUID(),
+  epipenOnly: randomUUID(),
+};
 
 function sql() {
   if (!client) throw new Error("DATABASE_URL must point at an isolated local Supabase database");
@@ -50,6 +62,15 @@ function alertsFor(orgId: string, year: number) {
 }
 
 describe.skipIf(!client)("kitchen_allergy_alerts camp year — isolated local Supabase", () => {
+  // Both orgs exist before any case runs, so each case stands alone under -t or --sequence.shuffle.
+  beforeAll(async () => {
+    await sql().begin(async (tx) => {
+      for (const id of [ids.org, ids.otherOrg]) {
+        await tx`INSERT INTO public.organizations (id, name, slug) VALUES (${id}, 'Kitchen Camp', ${`kitchen-${id}`})`;
+      }
+    });
+  });
+
   afterAll(async () => {
     if (!client) return;
     const orgs = [ids.org, ids.otherOrg];
@@ -64,17 +85,14 @@ describe.skipIf(!client)("kitchen_allergy_alerts camp year — isolated local Su
 
   it("returns each camp year's alerts under that year, whatever the database clock says", async () => {
     await sql().begin(async (tx) => {
-      for (const id of [ids.org, ids.otherOrg]) {
-        await tx`INSERT INTO public.organizations (id, name, slug) VALUES (${id}, 'Kitchen Camp', ${`kitchen-${id}`})`;
-      }
       await tx`INSERT INTO public.profiles (id, org_id, referral_code, role, status, dietary_restrictions, has_epipen)
         VALUES
           (${ids.peanut}, ${ids.org}, ${ids.peanut.slice(0, 12)}, 'member', 'active', ARRAY['peanut'], true),
           (${ids.shellfish}, ${ids.org}, ${ids.shellfish.slice(0, 12)}, 'member', 'active', ARRAY['shellfish'], false)`;
-      await tx`INSERT INTO public.member_camp_years (org_id, user_id, year, arrival_date)
+      await tx`INSERT INTO public.member_camp_years (org_id, user_id, year, arrival_date, attendance_response)
         VALUES
-          (${ids.org}, ${ids.peanut}, 2047, '2047-08-24'),
-          (${ids.org}, ${ids.shellfish}, 2048, '2048-08-22')`;
+          (${ids.org}, ${ids.peanut}, 2047, '2047-08-24', 'attending'),
+          (${ids.org}, ${ids.shellfish}, 2048, '2048-08-22', 'attending')`;
     });
 
     // Neither year is the database's calendar year, so the old CURRENT_DATE join returned nothing.
@@ -97,6 +115,36 @@ describe.skipIf(!client)("kitchen_allergy_alerts camp year — isolated local Su
       },
     ]);
     await expect(alertsFor(ids.otherOrg, 2047)).resolves.toEqual([]);
+  });
+
+  it("counts the annual headcount: attending members only, real restrictions, EpiPen-only included (playa-0i3qp.11.46)", async () => {
+    const date = "2049-08-24";
+    await sql().begin(async (tx) => {
+      // [id, role, dietary_restrictions, has_epipen, attendance_response, arrival_date]
+      const members: [string, string, string[] | null, boolean, string | null, string][] = [
+        [ids.attending, "member", ["peanut", "none", "", "  "], false, "attending", date],
+        [ids.notAttending, "member", ["shellfish"], true, "not_attending", date],
+        [ids.undecided, "member", ["soy"], true, "undecided", date],
+        [ids.noResponse, "admin", ["egg"], true, null, date],
+        [ids.applicant, "applicant", ["sesame"], true, "attending", date],
+        [ids.noneOnly, "member", ["none"], false, "attending", "2049-08-25"],
+        [ids.epipenOnly, "super_admin", null, true, "attending", date],
+      ];
+      for (const [id, role, dietary, epipen, response, arrival] of members) {
+        await tx`INSERT INTO public.profiles (id, org_id, referral_code, role, status, dietary_restrictions, has_epipen)
+          VALUES (${id}, ${ids.org}, ${id.slice(0, 12)}, ${role}, 'active', ${dietary}, ${epipen})`;
+        await tx`INSERT INTO public.member_camp_years (org_id, user_id, year, arrival_date, attendance_response)
+          VALUES (${ids.org}, ${id}, 2049, ${arrival}, ${response})`;
+      }
+    });
+
+    // Only the attending member's peanut counts as a restriction; 'none' and blank answers do not.
+    // The EpiPen-only member is in epipen_count but not in the restriction total. Not-attending,
+    // undecided, unanswered and applicant rows are not fed, so they are not counted. A member whose
+    // only answer is 'none' and who has no EpiPen produces no row for their arrival date.
+    await expect(alertsFor(ids.org, 2049)).resolves.toEqual([
+      { year: 2049, date, dietaryRestrictions: ["peanut"], epipenCount: 1, totalWithRestrictions: 1 },
+    ]);
   });
 
   it("is security_invoker and readable by service_role only", async () => {
