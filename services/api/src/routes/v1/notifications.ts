@@ -10,12 +10,38 @@ import {
 } from "@playa-os/db";
 import { adminPushHistory, dispatchAdminPush } from "@playa-os/portal-data/notifications/admin-dispatch";
 import { getNotificationsLastSeenAt, markNotificationsSeen } from "@playa-os/portal-data/notifications/inbox";
+import { NotFoundError as PortalNotFoundError } from "@playa-os/portal-infra/errors";
 
+import { rejectInvalidScopeParams, resolveRequestEventScope } from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { isActiveAdminMember, requireMember, scopeToMember } from "../../middleware/member-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
+
+/**
+ * Optional event of an admin push or its history (playa-0i3qp.11.4.10). Only `eventId`, never a
+ * year: org-wide versus one event is the caller's choice, not something a year can resolve
+ * (ADR-132 rule 3 exception). Archived and draft events are allowed, since a push writes no
+ * event data.
+ */
+const pushEventId = z
+  .string()
+  .uuid()
+  .optional()
+  .openapi({
+    description:
+      "Limit to one event's member-visible participants (dispatch) or pushes (history). Omit for the whole camp; " +
+      "a year is not accepted, because the whole camp and one event are different audiences. Archived and draft " +
+      "events are allowed. An event outside the camp is 404.",
+  });
+
+/** 404s an event outside the org; returns the id for an event push or history read. */
+async function pushEventScope(orgId: string, eventId: string | undefined): Promise<string | undefined> {
+  if (!eventId) return undefined;
+  const scope = await resolveRequestEventScope(orgId, { eventId });
+  return scope.kind === "event" ? scope.event.id : undefined;
+}
 
 const NotificationSchema = z
   .object({
@@ -184,21 +210,30 @@ notificationsRouter.openapi(
         required: true,
         content: {
           "application/json": {
-            schema: z.object({
-              audience: z.enum(["all", "member", "admin"]).optional(),
-              role: z.enum(["all", "member", "admin"]).optional(),
-              userIds: z.array(z.string().uuid()).max(1000).optional(),
-              category: z.string().min(1).max(100).optional(),
-              data: z.record(z.string(), z.unknown()).optional(),
-              title: z.string().trim().min(1).max(100),
-              body: z.string().trim().min(1).max(500),
-            }),
+            schema: z
+              .object({
+                audience: z.enum(["all", "member", "admin"]).optional(),
+                role: z.enum(["all", "member", "admin"]).optional(),
+                userIds: z.array(z.string().uuid()).max(1000).optional(),
+                eventId: pushEventId,
+                category: z.string().min(1).max(100).optional(),
+                data: z.record(z.string(), z.unknown()).optional(),
+                title: z.string().trim().min(1).max(100),
+                body: z.string().trim().min(1).max(500),
+              })
+              // Strict, so a `year` (or any unknown key) is 400 rather than silently stripped,
+              // which would turn an intended event push into a camp-wide one.
+              .strict(),
           },
         },
       },
     },
     responses: {
-      404: { description: "Recipient not found", content: { "application/json": { schema: ErrorSchema } } },
+      400: { description: "Invalid request body", content: { "application/json": { schema: ErrorSchema } } },
+      404: {
+        description: "Recipient or event not found",
+        content: { "application/json": { schema: ErrorSchema } },
+      },
       401: { description: "Unauthorized", content: { "application/json": { schema: ErrorSchema } } },
       403: { description: "Forbidden", content: { "application/json": { schema: ErrorSchema } } },
       429: rateLimit429(ErrorSchema),
@@ -213,14 +248,18 @@ notificationsRouter.openapi(
   async (c) => {
     const { orgId } = requireApiScope(c, "members:write");
     const actor = requireAdminMember(c);
+    const { eventId: requestedEventId, ...input } = c.req.valid("json");
+    const eventId = await pushEventScope(orgId, requestedEventId);
     try {
-      return c.json(await dispatchAdminPush({ orgId, actorProfileId: actor.profileId, ...c.req.valid("json") }), 202);
+      return c.json(await dispatchAdminPush({ orgId, actorProfileId: actor.profileId, ...input, eventId }), 202);
     } catch (error) {
       if (error instanceof InvalidNotificationRecipientError)
         return c.json({ error: error.message, code: error.code }, 404);
+      if (error instanceof PortalNotFoundError) return c.json({ error: error.message, code: "NOT_FOUND" }, 404);
       throw error;
     }
   },
+  rejectInvalidScopeParams,
 );
 
 notificationsRouter.openapi(
@@ -230,12 +269,19 @@ notificationsRouter.openapi(
     tags: ["Notifications"],
     security: [{ apiKey: [], memberToken: [] }],
     request: {
-      query: z.object({
-        limit: z.coerce.number().int().min(1).max(100).default(50),
-        offset: z.coerce.number().int().min(0).default(0),
-      }),
+      query: z
+        .object({
+          limit: z.coerce.number().int().min(1).max(100).default(50),
+          offset: z.coerce.number().int().min(0).default(0),
+          eventId: pushEventId,
+        })
+        // Strict like the dispatch body: a `year` would otherwise be dropped and the whole camp's
+        // history returned as if it were one event's.
+        .strict(),
     },
     responses: {
+      400: { description: "Invalid query", content: { "application/json": { schema: ErrorSchema } } },
+      404: { description: "Event not found", content: { "application/json": { schema: ErrorSchema } } },
       200: {
         description: "Camp notification history",
         content: {
@@ -247,9 +293,11 @@ notificationsRouter.openapi(
   async (c) => {
     const { orgId } = requireApiScope(c, "members:read");
     requireAdminMember(c);
-    const result = await adminPushHistory(orgId, c.req.valid("query"));
+    const { eventId: requestedEventId, ...page } = c.req.valid("query");
+    const result = await adminPushHistory(orgId, { ...page, eventId: await pushEventScope(orgId, requestedEventId) });
     return c.json({ notifications: result.notifications.map(mapNotification), total: result.total }, 200);
   },
+  rejectInvalidScopeParams,
 );
 
 const InboxMessageSchema = z

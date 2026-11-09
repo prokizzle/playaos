@@ -51,6 +51,10 @@ const CLASSIFIED: Record<string, Classification> = {
     why: "member admin operations (Q8)",
   },
   "v1/members.ts": { kind: "not-event-scoped", why: "profile writes are not event-scoped" },
+  "v1/notifications.ts": {
+    kind: "not-event-scoped",
+    why: "an event push only picks its audience and writes no event data; archived and draft events may be pushed to (ADR-132 exception)",
+  },
   "v1/onboarding.ts": { kind: "not-event-scoped", why: "onboarding is per member" },
   "v1/org.ts": { kind: "not-event-scoped", why: "org settings are not event-scoped" },
   "v1/packing.ts": { kind: "not-event-scoped", why: "packing status is year-keyed; eventId only picks the year" },

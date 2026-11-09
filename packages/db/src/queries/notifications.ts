@@ -1,4 +1,4 @@
-import { and, arrayContains, desc, eq, inArray, type SQL } from "drizzle-orm";
+import { and, arrayContains, desc, eq, inArray, type SQL, sql } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
 import { notificationLog, profiles } from "../schema/schema";
@@ -10,6 +10,8 @@ type NotificationFilters = {
   status?: string;
   /** Only entries addressed to this profile id (PLA-1195). */
   recipientId?: string;
+  /** Only entries recorded for this canonical event, read from `data.eventId` (playa-0i3qp.11.4.10). */
+  eventId?: string;
   /** Max rows to return (pagination). */
   limit?: number;
   /** Rows to skip (pagination). */
@@ -18,7 +20,7 @@ type NotificationFilters = {
 
 /**
  * List notification log entries for an org, newest first. Optionally filtered
- * by category, status and/or recipient, with limit/offset pagination.
+ * by category, status, recipient and/or event, with limit/offset pagination.
  */
 export async function listNotifications(orgId: string, filters: NotificationFilters = {}) {
   const conditions: SQL[] = [eq(notificationLog.orgId, orgId)];
@@ -26,6 +28,7 @@ export async function listNotifications(orgId: string, filters: NotificationFilt
   if (filters.category !== undefined) conditions.push(eq(notificationLog.category, filters.category));
   if (filters.status !== undefined) conditions.push(eq(notificationLog.status, filters.status));
   if (filters.recipientId !== undefined) conditions.push(arrayContains(notificationLog.userIds, [filters.recipientId]));
+  if (filters.eventId !== undefined) conditions.push(sql`${notificationLog.data}->>'eventId' = ${filters.eventId}`);
 
   return dbAdmin.query.notificationLog.findMany({
     where: and(...conditions),
