@@ -1,16 +1,24 @@
 import Link from "next/link";
 
 import { dbAdmin } from "@playa-os/db/client";
-import { formatAdminTeamLabel, getAdminTeamNamesByProfile, memberNameSearch } from "@playa-os/db/queries";
-import { memberCampYears, memberDuesStatus, profiles } from "@playa-os/db/schema";
+import { formatAdminTeamLabel, memberNameSearch } from "@playa-os/db/queries";
+import { profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
-import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
+import {
+  getDirectoryAttendance,
+  getDirectoryYearsAttended,
+  hasPaidBaseDuesInScope,
+} from "@playa-os/portal-data/members/directory";
 import { Avatar } from "@playa-os/portal-ui/ui/avatar";
 import { Button, Card } from "@playaos/ui-kit";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { MapPin, Plane } from "lucide-react";
 
+import { MemberScopeUnavailable } from "@/components/member-scope-unavailable";
 import { getGravatarUrl } from "@/lib/gravatar";
+import { MEMBER_EVENT_OPTIONS } from "@/lib/request-event-context";
+import { getRequestEventScope } from "@/lib/request-event-scope";
+import { getScopeTeamNamesByProfile } from "@/lib/scope-team-names";
 
 function getDirectoryDisplayName(name: string | null, playaName: string | null, preference: string | null): string {
   const parts = (name || "").trim().split(/\s+/);
@@ -32,7 +40,19 @@ export default async function DirectoryPage(props: {
   const searchParams = await props.searchParams;
   // A repeated query parameter (?q=a&q=b) arrives as an array; use only a single string value.
   const query = typeof searchParams.q === "string" ? searchParams.q : undefined;
-  const { profileId, orgId } = await requireOrgContext();
+  const { profileId, orgId, role } = await requireOrgContext();
+  // The scope this page renders (ADR-132): a published event, or the configured camp year. Never the
+  // server clock. Dues access, the attending filter and leadership titles all read this one scope.
+  const scope = await getRequestEventScope({ orgId, profileId, role }, "read_member_event", MEMBER_EVENT_OPTIONS);
+  if (scope.kind !== "event" && scope.kind !== "annual") {
+    return (
+      <div className="space-y-8">
+        <h1 className="font-bold text-3xl">Camp Directory</h1>
+        <MemberScopeUnavailable scope={scope} action="/member/directory" />
+      </div>
+    );
+  }
+  const scopeLabel = scope.kind === "event" ? scope.event.name : String(scope.year);
 
   // Check if viewer has paid dues (admins always have access)
   const viewerProfile = await dbAdmin.query.profiles.findFirst({
@@ -43,21 +63,7 @@ export default async function DirectoryPage(props: {
   const isViewerAdmin = viewerProfile?.role === "admin" || viewerProfile?.role === "super_admin";
 
   if (!isViewerAdmin) {
-    const currentYear = new Date().getFullYear();
-    const [duesStatusRow] = await dbAdmin
-      .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
-      .from(memberDuesStatus)
-      .where(
-        and(
-          eq(memberDuesStatus.userId, profileId),
-          eq(memberDuesStatus.orgId, orgId),
-          eq(memberDuesStatus.year, currentYear),
-        ),
-      )
-      .limit(1);
-    const duesStatus = duesStatusRow ?? null;
-
-    if (!duesStatus?.hasPaidBaseDues) {
+    if (!(await hasPaidBaseDuesInScope(orgId, profileId, scope))) {
       return (
         <div className="space-y-8">
           <div>
@@ -83,24 +89,12 @@ export default async function DirectoryPage(props: {
     }
   }
 
-  const currentYear = new Date().getFullYear();
-
-  // Get all camp year data for year badges and attendance filtering
-  const allCampYears = await dbAdmin.query.memberCampYears.findMany({
-    where: eq(memberCampYears.orgId, orgId),
-    columns: { userId: true, year: true, attendanceResponse: true },
-  });
-  const attendingThisYearSet = new Set(
-    allCampYears
-      .filter((cy) => cy.year === currentYear && cy.attendanceResponse === "attending")
-      .map((cy) => cy.userId),
-  );
-  const yearsAttendedMap = new Map<string, number[]>();
-  for (const cy of allCampYears) {
-    const arr = yearsAttendedMap.get(cy.userId) ?? [];
-    arr.push(cy.year);
-    yearsAttendedMap.set(cy.userId, arr);
-  }
+  // Attendance in the rendered scope; the history badges stay annual (ADR-132 directory yearsAttended).
+  const [attendance, yearsAttendedMap] = await Promise.all([
+    getDirectoryAttendance(orgId, scope),
+    getDirectoryYearsAttended(orgId),
+  ]);
+  const attendingThisYearSet = new Set(attendance.keys());
 
   // Build query conditions — exclude test accounts (Apple reviewer accounts)
   const conditions = [
@@ -135,11 +129,10 @@ export default async function DirectoryPage(props: {
   const admins = members.filter((m) => m.role === "admin" || m.role === "super_admin");
   const regularMembers = members.filter((m) => !["admin", "super_admin"].includes(m.role || ""));
 
-  // admin_teams is scoped to the org's active camp year, not the server calendar year.
-  const adminTeamYear = await getActiveCampYear(orgId);
-  const adminTeamNames = await getAdminTeamNamesByProfile(
+  // Leadership titles come from the rendered scope's teams, so two events sharing a year never mix.
+  const adminTeamNames = await getScopeTeamNamesByProfile(
     orgId,
-    adminTeamYear,
+    scope,
     admins.map((a) => a.id),
   );
 
@@ -219,7 +212,7 @@ export default async function DirectoryPage(props: {
               searchParams.filter === "attending" ? "bg-primary text-primary-content" : "bg-base-200"
             }`}
           >
-            Attending {currentYear}
+            Attending {scopeLabel}
           </a>
         </div>
       </div>
@@ -232,7 +225,9 @@ export default async function DirectoryPage(props: {
         {regularMembers.map((member) => {
           const memberYears = yearsAttendedMap.get(member.id) ?? [];
           const isAttendingThisYear = attendingThisYearSet.has(member.id);
-          const pastYears = memberYears.filter((y) => y !== currentYear);
+          // Only the annual path's current-year badge duplicates a history year; an event is not a
+          // camp year, so every annual history year stays (#2359 review).
+          const pastYears = scope.kind === "annual" ? memberYears.filter((y) => y !== scope.year) : [...memberYears];
           const gravatarUrl = getGravatarUrl(member.email, 160);
           const displayName = getDirectoryDisplayName(
             member.name,
@@ -272,7 +267,7 @@ export default async function DirectoryPage(props: {
                   )}
                   {/* Year badges */}
                   <div className="mt-2 flex flex-wrap justify-center gap-1">
-                    {isAttendingThisYear && <span className="badge badge-primary badge-sm">{currentYear}</span>}
+                    {isAttendingThisYear && <span className="badge badge-primary badge-sm">{scopeLabel}</span>}
                     {pastYears
                       .sort((a, b) => b - a)
                       .map((year) => (
