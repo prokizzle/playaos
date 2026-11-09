@@ -120,6 +120,12 @@ vi.mock("@playa-os/portal-data/org/event-writable", () => ({
   assertEventWritable: () => mockAssertEventWritable(),
 }));
 
+// playa-0i3qp.11.2.41: the interviewer pick is a query; tests choose its result.
+export const mockSelectNextInterviewer = vi.fn(async (): Promise<string | null> => null);
+vi.mock("@playa-os/portal-data/applications/next-interviewer", () => ({
+  selectNextInterviewer: (...args: unknown[]) => mockSelectNextInterviewer(...(args as [])),
+}));
+
 export const mockCrowdedSync = vi.fn().mockResolvedValue(undefined);
 vi.mock("@playa-os/portal-data/crowded/sync", () => ({
   syncMembersToContacts: (...args: unknown[]) => mockCrowdedSync(...args),
@@ -207,7 +213,7 @@ export const drizzleFindManyQueue: unknown[] = [];
 export function seedSuccessfulInvite(
   emailProfile: { name: string | null; email: string | null } = { name: "Test User", email: "test@example.com" },
 ) {
-  drizzleExecuteQueue.push([{ interviewer_id: "auto-i" }]);
+  mockSelectNextInterviewer.mockResolvedValueOnce("auto-i");
   drizzleSelectQueue.push(
     [{ userId: "user-1", status: "pending", assignedInterviewerId: null }], // unlocked read
     [{ userId: "user-1", status: "pending", assignedInterviewerId: null }], // re-read under the lock
@@ -304,6 +310,8 @@ export function resetDrizzleMock() {
   drizzleExecuteQueue.length = 0;
   drizzleFindFirstQueue.length = 0;
   drizzleFindManyQueue.length = 0;
+  // mockResolvedValueOnce queues survive vi.clearAllMocks(); reset them so a seed never leaks.
+  mockSelectNextInterviewer.mockReset().mockResolvedValue(null);
 }
 
 // Import after mocks so consumers can re-export typed deps.
