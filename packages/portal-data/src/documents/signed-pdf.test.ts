@@ -23,6 +23,7 @@ const GENERATED_DOC = {
   orgId: "org-1",
   source: "generated" as const,
   filePath: null,
+  year: 2026,
   content: {
     title: "2026 Camp Waiver",
     sections: [{ id: "s1", heading: "Acknowledgement of risk", body: "I understand.", required: true }],
@@ -114,7 +115,7 @@ describe("buildSignedPdf — generated source", () => {
     };
     await buildSignedPdf({ document: doc, signature: SIGNATURE_TYPED });
 
-    expect(getWaiverVars).toHaveBeenCalledWith("org-1", undefined);
+    expect(getWaiverVars).toHaveBeenCalledWith("org-1", { kind: "annual", year: 2026 });
     expect(generateWaiverPdf).toHaveBeenCalledWith({
       title: "Waiver — Camp Waffle 2026",
       sections: [{ id: "s1", heading: "Camp Waffle risk", body: "I join Camp Waffle at 2026.", required: true }],

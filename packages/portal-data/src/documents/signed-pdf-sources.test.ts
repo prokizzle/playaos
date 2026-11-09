@@ -1,3 +1,4 @@
+import { ValidationError } from "@playa-os/portal-infra/errors";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@playa-os/portal-infra/storage/client", () => ({
@@ -40,16 +41,24 @@ beforeEach(() => {
 });
 
 describe("fetchSourcePdfBytes — generated source", () => {
+  it("refuses a generated document with neither an event nor a year (playa-0i3qp.11.4.8)", async () => {
+    await expect(fetchSourcePdfBytes({ ...GENERATED_DOC, eventId: null, year: null })).rejects.toBeInstanceOf(
+      ValidationError,
+    );
+    expect(getWaiverVars).not.toHaveBeenCalled();
+    expect(generateWaiverPdf).not.toHaveBeenCalled();
+  });
+
   it("interpolates {{eventYear}} from the document's own year, matching the member preview", async () => {
     await fetchSourcePdfBytes({ ...GENERATED_DOC, year: 2030 });
 
-    expect(getWaiverVars).toHaveBeenCalledWith("org-1", 2030);
+    expect(getWaiverVars).toHaveBeenCalledWith("org-1", { kind: "annual", year: 2030 });
   });
 
   it("interpolates {{campName}}/{{eventYear}} before generating the PDF", async () => {
-    const bytes = await fetchSourcePdfBytes(GENERATED_DOC);
+    const bytes = await fetchSourcePdfBytes({ ...GENERATED_DOC, year: 2026 });
 
-    expect(getWaiverVars).toHaveBeenCalledWith("org-1", undefined);
+    expect(getWaiverVars).toHaveBeenCalledWith("org-1", { kind: "annual", year: 2026 });
     expect(generateWaiverPdf).toHaveBeenCalledWith({
       title: "Waiver — Camp Waffle 2026",
       sections: [{ id: "s1", heading: "Camp Waffle risk", body: "I join Camp Waffle at 2026.", required: true }],

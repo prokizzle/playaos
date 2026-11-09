@@ -31,7 +31,7 @@ export default async function AdminDashboardPage() {
           <DashboardHeader scope={null} />
         </Suspense>
         <Suspense fallback={<SectionSkeleton />}>
-          <OnboardingSection />
+          <OnboardingSection scope={null} />
         </Suspense>
         <AdminScopeUnavailable scope={scope} action="/admin/dashboard" feature="dashboard stats" />
       </div>
@@ -45,7 +45,7 @@ export default async function AdminDashboardPage() {
       </Suspense>
 
       <Suspense fallback={<SectionSkeleton />}>
-        <OnboardingSection />
+        <OnboardingSection scope={scope} />
       </Suspense>
 
       <Suspense fallback={<StatsRowSkeleton count={9} />}>

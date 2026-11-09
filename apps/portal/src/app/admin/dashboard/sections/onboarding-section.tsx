@@ -4,12 +4,19 @@ import { logError } from "@playa-os/portal-infra/errors/logger";
 import { OnboardingChecklist } from "@playa-os/portal-ui/admin/onboarding-checklist";
 import { Check } from "lucide-react";
 
+import type { RenderableEventScope } from "@/lib/request-event-scope";
+import { toResolvedReadScope } from "@/lib/resolved-read-scope";
+
 import { dismissOnboardingAction } from "../onboarding-actions";
 
-export async function OnboardingSection() {
+/**
+ * `scope` is null when the request names no single scope (several events this year, or none set):
+ * the checklist stays, and its event-scoped step asks the admin to choose an event (playa-0i3qp.11.4.8).
+ */
+export async function OnboardingSection({ scope }: { scope: RenderableEventScope | null }) {
   try {
     const { orgId } = await requireOrgContext();
-    const onboarding = await getOnboardingProgress(orgId);
+    const onboarding = await getOnboardingProgress(orgId, scope ? toResolvedReadScope(scope) : null);
 
     if (onboarding.dismissed) return null;
 

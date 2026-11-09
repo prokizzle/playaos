@@ -9,10 +9,12 @@ export interface SignedPdfDocument {
   /** Required when source='generated'. */
   content: WaiverContent | null;
   /**
-   * The document's year, used for {{eventYear}} so the signed copy matches the member preview of an
-   * event-scoped document. Omitted: the org's active camp year.
+   * The document's event and year place {{eventYear}} (`documentWaiverScope`), so the signed copy
+   * matches the member preview. A document with neither is refused, not given the active year.
+   * Required so every caller forwards both: an omitted field would refuse a scoped document.
    */
-  year?: number | null;
+  eventId: string | null;
+  year: number | null;
 }
 
 export interface SignedPdfSignature {

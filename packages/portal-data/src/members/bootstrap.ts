@@ -140,7 +140,7 @@ export async function getMemberGatePlan(context: MemberReadContext) {
 export async function getMemberBootstrap(context: MemberReadContext) {
   const { required, ...snapshot } = await getMemberPreparation(context);
   if (snapshot.gates.nextGate !== "documents") return { ...snapshot, unsignedDocuments: [] };
-  const vars = await getWaiverVars(context.orgId, snapshot.year);
+  const vars = await getWaiverVars(context.orgId, { kind: "annual", year: snapshot.year });
   const unsignedDocuments = required.unsigned.map((row) => {
     if (typeof row.content === "string") return { ...row, content: interpolateWaiverString(row.content, vars) };
     if (row.content === null) return { ...row, content: null };
@@ -160,7 +160,7 @@ export async function getMemberDashboard(context: MemberReadContext) {
   const [profile, gateInput, pendingDocuments, shelter, upcomingShifts, dates, meetingRows, rsvps, settings, history] =
     await Promise.all([
       getSelfProfile(context),
-      fetchGateCheckInput(profileId, orgId),
+      fetchGateCheckInput(profileId, orgId, { kind: "annual", year }),
       requiredDocuments(context, year),
       assignedShelters(context, year, false),
       dbAdmin

@@ -3,6 +3,7 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { documents } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { loadEventComparisonYear } from "@playa-os/portal-data/members/event-requirement-status";
 import { type WaiverContent, waiverContentSchema } from "@playa-os/portal-data/waivers/types";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
@@ -36,7 +37,12 @@ export async function publishWaiver(
         "manage",
       );
       if (!selectedEvent) throw new ValidationError("Select an event before publishing a waiver.");
-      const year = selectedEvent.startDate ? Number(selectedEvent.startDate.slice(0, 4)) : new Date().getFullYear();
+      // The builder previewed this year (request-event-scope): legacy camp-year provenance, else the
+      // start year. Never the server clock, so `{{eventYear}}` matches the preview and the signed PDF.
+      const year = await loadEventComparisonYear(orgId, selectedEvent.id, selectedEvent.startDate);
+      if (year === null) {
+        throw new ValidationError("The selected event has no dates or legacy camp year; set its dates first.");
+      }
       const parsed = waiverContentSchema.safeParse(input.content);
       if (!parsed.success) {
         throw new ValidationError(parsed.error.issues[0]?.message ?? "Invalid waiver content");

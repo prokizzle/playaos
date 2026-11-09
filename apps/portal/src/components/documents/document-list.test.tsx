@@ -89,6 +89,27 @@ describe("DocumentList content-only documents", () => {
     expect(screen.getByText("Be excellent to each other.")).toBeDefined();
   });
 
+  it("previews a document in its own waiver year, not the list's", () => {
+    const yearContent: WaiverContent = {
+      ...waiverContent,
+      sections: [{ id: "s1", heading: "Season", body: "Valid for {{eventYear}}.", required: true }],
+    };
+    render(
+      <DocumentList
+        requiredDocuments={[{ ...contentOnlyDoc, content: yearContent, waiver_year: 2030 }]}
+        resourceDocuments={[]}
+        signerName="Ada"
+        vars={{ campName: "Camp", eventYear: 2031 }}
+        actions={actions}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /view/i }));
+
+    expect(screen.getByText("Valid for 2030.")).toBeDefined();
+    expect(screen.queryByText("Valid for 2031.")).toBeNull();
+  });
+
   it("shows a View action for a resource content-only document", () => {
     render(
       <DocumentList
