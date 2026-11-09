@@ -208,7 +208,7 @@ export default async function AdminTasksPage(props: {
   }));
 
   return (
-    <div className="space-y-6">
+    <div key={eventScopeToken(scope)} className="space-y-6">
       <div className="flex items-start justify-between">
         <div>
           <h1 className="font-bold text-3xl">Admin Tasks</h1>

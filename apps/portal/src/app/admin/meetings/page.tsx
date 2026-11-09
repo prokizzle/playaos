@@ -42,7 +42,7 @@ export default async function AdminMeetingsPage() {
   // flush before stats/list queries finish. A late list abort must not replace
   // the whole document with Next's global-error (PLA-1079).
   return (
-    <div className="space-y-8">
+    <div key={eventScopeToken(scope)} className="space-y-8">
       <div>
         <h1 className="flex items-center gap-2 font-bold text-2xl">
           <Calendar className="h-6 w-6 text-primary" />

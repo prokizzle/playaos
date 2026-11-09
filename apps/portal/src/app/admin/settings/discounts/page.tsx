@@ -72,7 +72,7 @@ export default async function AdminDiscountsPage() {
     .orderBy(desc(discountCodes.createdAt));
 
   return (
-    <div className="space-y-6">
+    <div key={scopeToken} className="space-y-6">
       <DiscountsHeader />
       <p className="text-base-content/60">
         {scope.kind === "event" ? `Codes for ${scope.event.name} (${year})` : `Codes for ${year}`}

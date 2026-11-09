@@ -130,7 +130,7 @@ export default async function AdminFeesPage() {
   const showRuleBuilder = duesTiers.length >= 2;
 
   return (
-    <div className="space-y-6">
+    <div key={scopeToken} className="space-y-6">
       <FeesHeader />
       <p className="text-base-content/60">
         Configure membership dues tiers for {scopeLabel}. One or more tiers; names and amounts are configurable. Changes
