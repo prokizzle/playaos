@@ -84,7 +84,7 @@ Member-scoped (`withApiKeyAndMember()` + `scopeToMember` / `canAccessMemberRow`;
 | Onboarding | `GET /onboarding/progress` (`/checklist` stays org-level) |
 | Check-ins | list, `POST /checkins`, `POST /checkins/{id}/checkout` |
 | Shelters | `POST /shelters/{id}/assign`, `GET`/`PATCH /members/{memberId}/shelter` (shelter CRUD stays org-level) |
-| Bikes | `POST /bikes/{id}/assign`, `POST /members/bikes/interest`, `GET /members/bikes/status` (fleet CRUD stays org-level) |
+| Bikes | `POST /members/bikes/interest`, `GET /members/bikes/status` (fleet CRUD stays org-level). `POST /bikes/{id}/assign` is admin-only on both the annual and event paths since playa-0i3qp.11.65 (2026-11-09): an assign skips the waiver and deposit, so a non-admin is 403 and takes a bike through `POST /members/me/bikes` |
 | Tags | `GET /members/{memberId}/tags` (tag CRUD and `PUT /members/{memberId}/tags` are admin labelling, org-level) |
 | Shifts | `POST /shifts/{id}/assign` (schedule + shift CRUD stay org-level). A non-admin caller runs the portal's guarded self-signup path, never the force-assign helper — the row is a regular signup |
 | Referrals | all three |
