@@ -17,6 +17,11 @@
 # allowance. The .husky/pre-push hook runs this automatically when a push touches
 # supabase/migrations/, packages/db/, supabase/config.toml or the email retry executor.
 #
+# The suites run through `pnpm --filter <pkg> exec vitest`, so each loads its package's own vitest
+# config. Every such config uses resolveWorkspaceSrc (vitest/resolve-workspace-src.ts), which routes
+# @playa-os/* imports to src, so no build:packages is needed and a stale dist is never tested
+# (playa-0i3qp.11.51; guarded by src/__tests__/rls-suites-resolve-src.test.ts).
+#
 # Usage:
 #   pnpm test:rls              # start/reset the stack, run both suites
 #   pnpm test:rls --keep       # leave the stack running afterwards (faster reruns)

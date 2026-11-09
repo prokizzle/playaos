@@ -142,6 +142,7 @@ const locked = await lockOrCreateParticipation(tx, target, options.create);
 ## Related
 - [Anti-pattern: archive check outside the write transaction](../anti-patterns/pre-transaction-archive-check.md)
 - [Feature: Event operations](../../intent/feature-event-operations.md)
+- [Anti-pattern: testing a stale workspace dist](../anti-patterns/testing-stale-workspace-dist.md): a stale `dist` once faked a 40P01 here
 
 ## Status
 - **Created**: 2026-11-08
