@@ -3,17 +3,32 @@ import { headers } from "next/headers";
 import { dbAdmin } from "@playa-os/db/client";
 import { applications, profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
+import { applicationScopeCondition } from "@playa-os/portal-data/applications/application-scope";
 import { Card } from "@playaos/ui-kit";
 import { and, desc, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { Users } from "lucide-react";
 
+import { MemberScopeUnavailable } from "@/components/member-scope-unavailable";
+import { MEMBER_EVENT_OPTIONS } from "@/lib/request-event-context";
+import { getRequestEventScope } from "@/lib/request-event-scope";
 import { buildPortalRequestUrl } from "@/lib/request-origin";
 
 import { CopyLinkButton } from "./copy-link-button";
 
 export default async function MemberReferralsPage() {
-  const { profileId, orgId } = await requireOrgContext();
+  const { profileId, orgId, role } = await requireOrgContext();
+
+  // ADR-132: referrals to the selected event (or the year's single event, or the annual year).
+  const scope = await getRequestEventScope({ orgId, profileId, role }, "read_member_event", MEMBER_EVENT_OPTIONS);
+  if (scope.kind !== "event" && scope.kind !== "annual") {
+    return (
+      <div className="container space-y-6 py-6">
+        <h1 className="font-bold text-2xl">Referrals</h1>
+        <MemberScopeUnavailable scope={scope} action="/member/referrals" />
+      </div>
+    );
+  }
 
   // Get the current user's referral code
   const profile = await dbAdmin.query.profiles.findFirst({
@@ -28,9 +43,8 @@ export default async function MemberReferralsPage() {
   const h = await headers();
   const referralLink = buildPortalRequestUrl(h, `/apply?ref=${encodeURIComponent(profile.referralCode ?? "")}`);
 
-  // Get applications referred by this user
-  const currentYear = new Date().getFullYear();
-
+  // Applications referred by this user in the rendered scope.
+  const scopeLabel = scope.kind === "event" ? scope.event.name : String(scope.year);
   const applicantProfiles = alias(profiles, "applicant_profile");
   const referrals = await dbAdmin
     .select({
@@ -44,8 +58,10 @@ export default async function MemberReferralsPage() {
     .where(
       and(
         eq(applications.referredByUserId, profileId),
-        eq(applications.year, currentYear),
-        eq(applications.orgId, orgId),
+        applicationScopeCondition(orgId, {
+          year: scope.year,
+          eventId: scope.kind === "event" ? scope.event.id : null,
+        }),
       ),
     )
     .orderBy(desc(applications.createdAt));
@@ -89,14 +105,14 @@ export default async function MemberReferralsPage() {
 
       {/* Your Referrals */}
       {formattedReferrals.length === 0 ? (
-        <Card title={`Your Referrals (${currentYear})`}>
+        <Card title={`Your Referrals (${scopeLabel})`}>
           <div className="flex items-center gap-2 text-base-content/60">
             <Users className="h-4 w-4" />
             <p>No referrals yet. Share your link to get started!</p>
           </div>
         </Card>
       ) : (
-        <Card title={`Your Referrals (${currentYear})`} noPadding>
+        <Card title={`Your Referrals (${scopeLabel})`} noPadding>
           <div className="overflow-x-auto">
             <table className="table">
               <thead>

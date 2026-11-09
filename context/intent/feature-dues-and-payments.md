@@ -257,6 +257,12 @@ server clock. Only published events count for members.
   playa-0i3qp.11.50). On an event only a member who takes part (a confirmed
   participation, not `not_attending`) may save, and an archived event is
   refused as read-only; both are form errors and nothing is written.
+- `/member/payments` resolves the same request scope and reads through
+  `getMemberPaymentsPage`, the loader `GET /api/v1/members/me/payments` uses
+  (playa-0i3qp.11.2.21). On an event, dues status comes from
+  `event_member_dues_status` and the history lists only payments with a dues
+  line for that event; on the annual path, the year's dues and every payment.
+  No dues row in the scope still sends the member to `/apply`.
 - `POST /api/member/dues` selects through `selectMemberDuesTier`
   (`packages/portal-data/src/dues/select-member-tier.ts`). On an event it
   matches the tier by `event_id`, checks eligibility against that event's
