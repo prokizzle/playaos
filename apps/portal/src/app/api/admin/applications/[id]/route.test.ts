@@ -1,5 +1,5 @@
 import { ConflictError, EventReadOnlyError } from "@playa-os/portal-infra/errors/errors";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   findFirst: vi.fn(),
@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   insert: vi.fn(),
   upsertCampYear: vi.fn(),
   getAuthenticatedUser: vi.fn(),
+  getRequestEventScope: vi.fn(),
 }));
 
 vi.mock("@playa-os/db/client", () => {
@@ -37,6 +38,11 @@ vi.mock("@playa-os/portal-infra/api/auth", () => ({
   apiSuccess: (data: unknown) => Response.json(data),
 }));
 
+vi.mock("@/lib/request-event-scope", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/request-event-scope")>()),
+  getRequestEventScope: (...args: unknown[]) => mocks.getRequestEventScope(...args),
+}));
+
 import { profiles } from "@playa-os/db/schema";
 
 import { POST } from "./route";
@@ -61,6 +67,7 @@ describe("POST /api/admin/applications/[id] (playa-0i3qp.11.2.33)", () => {
     mocks.update.mockResolvedValue(undefined);
     mocks.insert.mockResolvedValue(undefined);
     mocks.upsertCampYear.mockResolvedValue(undefined);
+    mocks.getRequestEventScope.mockResolvedValue({ kind: "annual", year: 2031 });
   });
 
   it("locks the applicant and the deciding admin, then writes and audits in one transaction", async () => {
@@ -73,7 +80,7 @@ describe("POST /api/admin/applications/[id] (playa-0i3qp.11.2.33)", () => {
     expect(mocks.lock.mock.invocationCallOrder[0]).toBeLessThan(mocks.update.mock.invocationCallOrder[0]);
     expect(mocks.update).toHaveBeenCalledTimes(2);
     expect(mocks.insert).toHaveBeenCalledTimes(1);
-    expect(mocks.upsertCampYear).toHaveBeenCalledWith("applicant-1", expect.any(Number), "org-1");
+    expect(mocks.upsertCampYear).toHaveBeenCalledWith("applicant-1", 2031, "org-1");
   });
 
   it("records the canonical audit action, not the request verb", async () => {
@@ -137,5 +144,105 @@ describe("POST /api/admin/applications/[id] (playa-0i3qp.11.2.33)", () => {
     expect(response.status).toBe(500);
     expect(mocks.insert).not.toHaveBeenCalled();
     expect(mocks.upsertCampYear).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/admin/applications/[id] approval camp year (playa-0i3qp.11.2.20, ADR-132)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    // The server clock is in another year than the configured camp year.
+    vi.setSystemTime(new Date("2040-06-01T12:00:00Z"));
+    mocks.lockedRows.length = 0;
+    mocks.lockedRows.push([{ userId: "applicant-1", interviewerNotes: null }]);
+    mocks.getAuthenticatedUser.mockResolvedValue({
+      user: { id: "admin-1", name: "Admin", role: "admin", orgId: "org-1" },
+      error: null,
+    });
+    mocks.findFirst.mockResolvedValue({ id: "app-1", status: "interviewed", userId: "applicant-1", eventId: null });
+    mocks.lock.mockResolvedValue({ eventId: null, userId: "applicant-1", profiles: new Set() });
+    mocks.update.mockResolvedValue(undefined);
+    mocks.insert.mockResolvedValue(undefined);
+    mocks.upsertCampYear.mockResolvedValue(undefined);
+    mocks.getRequestEventScope.mockResolvedValue({ kind: "annual", year: 2031 });
+  });
+
+  afterEach(() => {
+    vi.clearAllTimers();
+    vi.useRealTimers();
+  });
+
+  it("records an annual approval in the configured camp year, not the clock year", async () => {
+    expect((await post({ action: "approve" })).status).toBe(200);
+
+    // The application decides the path, never the event another tab remembered (#2352 review).
+    expect(mocks.getRequestEventScope).toHaveBeenCalledWith(
+      { orgId: "org-1", profileId: "admin-1", role: "admin" },
+      "manage",
+      { ignoreSelection: true },
+    );
+    expect(mocks.upsertCampYear).toHaveBeenCalledExactlyOnceWith("applicant-1", 2031, "org-1");
+  });
+
+  it("refuses an annual approval with 409 once the configured year resolves to an event", async () => {
+    mocks.getRequestEventScope.mockResolvedValue({
+      kind: "event",
+      year: 2031,
+      event: { id: "event-a", status: "published" },
+    });
+
+    const response = await post({ action: "approve" });
+
+    expect(response.status).toBe(409);
+    expect((await response.json()).error).toMatch(/now has an event/);
+    expect(mocks.lock).not.toHaveBeenCalled();
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.upsertCampYear).not.toHaveBeenCalled();
+  });
+
+  it("records no camp year for an event application (its participation is playa-0i3qp.11.5.3)", async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: "app-1",
+      status: "interviewed",
+      userId: "applicant-1",
+      eventId: "event-a",
+    });
+
+    expect((await post({ action: "approve" })).status).toBe(200);
+
+    expect(mocks.getRequestEventScope).not.toHaveBeenCalled();
+    expect(mocks.upsertCampYear).not.toHaveBeenCalled();
+  });
+
+  it("refuses an annual approval with 409 EVENT_REQUIRED when the year matches several events", async () => {
+    const candidates = [
+      { id: "event-a", name: "A", slug: "a", startDate: "2031-08-01", endDate: "2031-08-08" },
+      { id: "event-b", name: "B", slug: "b", startDate: "2031-09-01", endDate: "2031-09-08" },
+    ];
+    mocks.getRequestEventScope.mockResolvedValue({ kind: "event_required", year: 2031, candidates });
+
+    const response = await post({ action: "approve" });
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: "EVENT_REQUIRED", details: { year: 2031, candidates } });
+    expect(mocks.lock).not.toHaveBeenCalled();
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.upsertCampYear).not.toHaveBeenCalled();
+  });
+
+  it("refuses an annual approval with 400 when no camp year is configured", async () => {
+    mocks.getRequestEventScope.mockResolvedValue({ kind: "year_required", reason: "no_active_year" });
+
+    const response = await post({ action: "approve" });
+
+    expect(response.status).toBe(400);
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.upsertCampYear).not.toHaveBeenCalled();
+  });
+
+  it("resolves no scope for an action that records no camp year", async () => {
+    expect((await post({ action: "waitlist" })).status).toBe(200);
+
+    expect(mocks.getRequestEventScope).not.toHaveBeenCalled();
   });
 });

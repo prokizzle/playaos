@@ -21,7 +21,6 @@ vi.mock("@playa-os/portal-auth/context", () => ({
 vi.mock("@playa-os/portal-auth/roles", () => ({ hasAdminRole: mocks.hasAdminRole }));
 
 vi.mock("@/lib/request-event-scope", () => ({
-  getRequestEventScope: mocks.getScope,
   resolveRenderedEventScope: mocks.resolveRendered,
   eventScopeToken: (scope: { kind: string; year: number; event?: { id: string } }) =>
     scope.kind === "event" ? scope.event?.id : `annual:${scope.year}`,
@@ -89,6 +88,7 @@ vi.mock("@/components/event-required-notice", () => ({
 }));
 
 import { addOns, memberAddOns } from "@playa-os/db/schema";
+import { ForbiddenError } from "@playa-os/portal-infra/errors";
 
 import { MemberAddOnsPanel } from "./member-add-ons-panel";
 
@@ -100,8 +100,11 @@ function addOn(id: string, name: string, eventId: string | null) {
   return { id, name, eventId, displayName: id, isActive: true, countsForTierEligibility: false };
 }
 
+/** `getScope` stands in for the page's resolved scope; the panel re-authorizes its token. */
 async function renderPanel() {
-  render(await MemberAddOnsPanel({ memberId: MEMBER, orgId: ORG }));
+  const scope = await mocks.getScope();
+  if (!mocks.resolveRendered.getMockImplementation()) mocks.resolveRendered.mockResolvedValue(scope);
+  render(await MemberAddOnsPanel({ memberId: MEMBER, orgId: ORG, scope }));
 }
 
 describe("MemberAddOnsPanel", () => {
@@ -113,6 +116,7 @@ describe("MemberAddOnsPanel", () => {
     mocks.context.mockReset().mockResolvedValue({ orgId: ORG, profileId: "admin-1", role: "admin" });
     mocks.hasAdminRole.mockReset().mockResolvedValue(true);
     mocks.getScope.mockReset();
+    mocks.resolveRendered.mockReset();
     mocks.definitionScope.mockReturnValue({ definitionScope: true });
     mocks.attest.mockResolvedValue({ success: true });
   });
@@ -133,7 +137,12 @@ describe("MemberAddOnsPanel", () => {
 
     await renderPanel();
 
-    expect(mocks.getScope).toHaveBeenCalledWith({ orgId: ORG, profileId: "admin-1", role: "admin" }, "manage");
+    expect(mocks.resolveRendered).toHaveBeenCalledWith(
+      { orgId: ORG, profileId: "admin-1", role: "admin" },
+      "event-a",
+      "manage",
+      { access: "read" },
+    );
     expect(mocks.definitionScope).toHaveBeenCalledWith(addOns, { eventId: "event-a", year: 2027 });
     expect(mocks.definitionScope).not.toHaveBeenCalledWith(addOns, expect.objectContaining({ eventId: "event-b" }));
     const defQuery = mocks.selects.find((s) => s.table === addOns);
@@ -219,19 +228,45 @@ describe("MemberAddOnsPanel", () => {
     await renderPanel();
 
     expect(mocks.hasAdminRole).toHaveBeenCalledWith("finance");
-    expect(mocks.getScope).toHaveBeenCalledWith({ orgId: ORG, profileId: "delegate-1", role: "admin" }, "manage");
+    expect(mocks.resolveRendered).toHaveBeenCalledWith(
+      { orgId: ORG, profileId: "delegate-1", role: "admin" },
+      "event-a",
+      "manage",
+      { access: "read" },
+    );
     expect(screen.getByText("Mark purchased a-bikes")).toBeTruthy();
   });
 
-  it("keeps a plain member's own role when requesting the scope", async () => {
+  it("keeps a plain member's own role when re-authorizing the page's scope, and reads nothing when refused", async () => {
     mocks.context.mockResolvedValue({ orgId: ORG, profileId: "member-2", role: "member" });
     mocks.hasAdminRole.mockResolvedValue(false);
+    mocks.getScope.mockResolvedValue({ kind: "event", event: EVENT_A, year: 2027 });
+    mocks.resolveRendered.mockRejectedValue(new ForbiddenError("Event is not available"));
+
+    await renderPanel();
+
+    expect(mocks.resolveRendered).toHaveBeenCalledWith(
+      { orgId: ORG, profileId: "member-2", role: "member" },
+      "event-a",
+      "manage",
+      { access: "read" },
+    );
+    expect(mocks.resolveRendered).not.toHaveBeenCalledWith(
+      expect.objectContaining({ role: "admin" }),
+      expect.anything(),
+      expect.anything(),
+      expect.anything(),
+    );
+    expect(mocks.selects).toHaveLength(0);
+    expect(screen.getByText(/selected event is not available/)).toBeTruthy();
+  });
+
+  it("shows an unrenderable page scope without resolving any scope itself", async () => {
     mocks.getScope.mockResolvedValue({ kind: "event_not_found" });
 
     await renderPanel();
 
-    expect(mocks.getScope).toHaveBeenCalledWith({ orgId: ORG, profileId: "member-2", role: "member" }, "manage");
-    expect(mocks.getScope).not.toHaveBeenCalledWith(expect.objectContaining({ role: "admin" }), "manage");
+    expect(mocks.resolveRendered).not.toHaveBeenCalled();
     expect(mocks.selects).toHaveLength(0);
   });
 });

@@ -6,7 +6,8 @@ const h = vi.hoisted(() => ({
   where: vi.fn(),
   requireOrgContext: vi.fn(),
   hasAdminRole: vi.fn(),
-  getRequestEventScope: vi.fn(),
+  pageScope: vi.fn(),
+  rendered: vi.fn(),
   transfer: vi.fn(),
 }));
 
@@ -15,7 +16,7 @@ vi.mock("@playa-os/db/client", () => ({ dbAdmin: { select: h.select } }));
 vi.mock("@playa-os/portal-auth/context", () => ({ requireOrgContext: h.requireOrgContext }));
 vi.mock("@playa-os/portal-auth/roles", () => ({ hasAdminRole: h.hasAdminRole }));
 vi.mock("@/lib/request-event-scope", () => ({
-  getRequestEventScope: h.getRequestEventScope,
+  resolveRenderedEventScope: h.rendered,
   eventScopeToken: (scope: { kind: string; year: number; event?: { id: string } }) =>
     scope.kind === "event" ? scope.event?.id : `annual:${scope.year}`,
 }));
@@ -57,19 +58,24 @@ function findMakeOwner(node: unknown): { props: Record<string, unknown> } | unde
   return findMakeOwner(el.props?.children);
 }
 
-const render = () => AdminMemberShelterPanel({ memberId: "member-1", orgId: "org-1" });
+/** `pageScope` stands in for the page's resolved scope; the panel re-authorizes its token. */
+const render = async () => {
+  const scope = await h.pageScope();
+  h.rendered.mockResolvedValue(scope);
+  return AdminMemberShelterPanel({ memberId: "member-1", orgId: "org-1", scope });
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
   h.requireOrgContext.mockResolvedValue({ orgId: "org-1", profileId: "admin-1", role: "admin" });
   h.hasAdminRole.mockResolvedValue(true);
-  h.getRequestEventScope.mockResolvedValue(eventScope());
+  h.pageScope.mockResolvedValue(eventScope());
   queueSelect([nonOwner]);
 });
 
 describe("AdminMemberShelterPanel (ADR-132, playa-0i3qp.11.2.12)", () => {
   it("renders nothing when the request needs an event choice", async () => {
-    h.getRequestEventScope.mockResolvedValue({ kind: "event_required", year: 2026, candidates: [] });
+    h.pageScope.mockResolvedValue({ kind: "event_required", year: 2026, candidates: [] });
 
     expect(await render()).toBeNull();
     expect(h.select).not.toHaveBeenCalled();
@@ -86,7 +92,7 @@ describe("AdminMemberShelterPanel (ADR-132, playa-0i3qp.11.2.12)", () => {
   });
 
   it("reads the annual scope's year, never the clock", async () => {
-    h.getRequestEventScope.mockResolvedValue({ kind: "annual", year: 2025 });
+    h.pageScope.mockResolvedValue({ kind: "annual", year: 2025 });
 
     await render();
 
@@ -122,14 +128,16 @@ describe("AdminMemberShelterPanel (ADR-132, playa-0i3qp.11.2.12)", () => {
     expect(findMakeOwner(tree)).toBeUndefined();
     expect(h.hasAdminRole).toHaveBeenCalledWith("operations");
     // Not elevated, and resolved for reading: "manage" would refuse a plain delegate.
-    expect(h.getRequestEventScope).toHaveBeenCalledWith(
+    expect(h.rendered).toHaveBeenCalledWith(
       { orgId: "org-1", profileId: "finance-1", role: "member" },
+      EVENT_A,
       "read_description",
+      { access: "read" },
     );
   });
 
   it("hides Make Owner on an archived event", async () => {
-    h.getRequestEventScope.mockResolvedValue(eventScope("archived"));
+    h.pageScope.mockResolvedValue(eventScope("archived"));
 
     expect(findMakeOwner(await render())).toBeUndefined();
   });

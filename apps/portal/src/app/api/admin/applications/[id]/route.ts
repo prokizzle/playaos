@@ -12,7 +12,12 @@ import { and, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
+import { apiEventScopeError, getRequestEventScope } from "@/lib/request-event-scope";
+
 import { ADMIN_APPLICATION_ACTIONS, AUDIT_ACTION_FOR } from "./audit-action";
+
+const STALE_ANNUAL_APPLICATION =
+  "This application is for the camp year, but that year now has an event; reload and decide it from the event";
 
 const actionSchema = z.object({
   action: z.enum(ADMIN_APPLICATION_ACTIONS),
@@ -174,12 +179,29 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     // Get current application
     const application = await dbAdmin.query.applications.findFirst({
-      columns: { id: true, status: true, userId: true },
+      columns: { id: true, status: true, userId: true, eventId: true },
       where: and(eq(applications.id, id), eq(applications.orgId, orgId)),
     });
 
     if (!application) {
       return apiError("Application not found", 404);
+    }
+
+    // The camp year an annual approval records, resolved before any write (ADR-132): the configured
+    // active year, never the server clock. The scope comes from the application, not the request's
+    // event selection: an event another tab remembered must not turn an annual approval into one that
+    // silently records no camp year (#2352 review). An event application records no camp year here;
+    // its event participation is written by the membership-lifecycle conversion (playa-0i3qp.11.5.3).
+    let annualCampYear: number | null = null;
+    if (action === "approve" && !application.eventId) {
+      const scope = await getRequestEventScope({ orgId, profileId: user.id, role: user.role }, "manage", {
+        ignoreSelection: true,
+      });
+      const scopeError = apiEventScopeError(scope);
+      if (scopeError) return scopeError;
+      // The configured year now belongs to an event: the annual path this application was made on is gone.
+      if (scope.kind !== "annual") return apiError(STALE_ANNUAL_APPLICATION, 409);
+      annualCampYear = scope.year;
     }
 
     const now = new Date().toISOString();
@@ -298,15 +320,14 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       });
     });
 
-    // On approval, create a member_camp_years row for the current year
-    if (action === "approve") {
-      const currentYear = new Date().getFullYear();
+    // On an annual approval, record the applicant's member_camp_years row for the scope's year
+    if (annualCampYear !== null) {
       try {
-        await upsertCampYear(application.userId, currentYear, orgId);
+        await upsertCampYear(application.userId, annualCampYear, orgId);
       } catch (campYearError) {
         logError(campYearError, {
           action: "admin/applications.createCampYear",
-          extra: { applicationId: id, userId: application.userId, year: currentYear },
+          extra: { applicationId: id, userId: application.userId, year: annualCampYear },
         });
       }
     }

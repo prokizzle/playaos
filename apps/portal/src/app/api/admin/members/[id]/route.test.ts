@@ -47,8 +47,10 @@ vi.mock("@playa-os/db/client", () => ({
 // specifier mocked above — that alias mock doesn't intercept the internal relative import, so
 // without mocking this module directly the real createDb() runs and throws on a missing
 // DATABASE_URL in the test environment.
+vi.mock("@/lib/scope-team-names", () => ({
+  getScopeTeamNamesByProfile: (...args: unknown[]) => mockGetAdminTeamNamesByProfile(...args),
+}));
 vi.mock("@playa-os/db/queries", () => ({
-  getAdminTeamNamesByProfile: (...args: unknown[]) => mockGetAdminTeamNamesByProfile(...args),
   formatAdminTeamLabel: (names: string[] | undefined) => (names && names.length > 0 ? names.join(", ") : null),
 }));
 
@@ -60,12 +62,37 @@ vi.mock("@playa-os/portal-data/queries/camp-years", () => ({
 
 const { mockDeleteOrgProfile } = vi.hoisted(() => ({ mockDeleteOrgProfile: vi.fn() }));
 vi.mock("@playa-os/portal-data/members/delete-profile", () => ({ deleteOrgProfile: mockDeleteOrgProfile }));
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
-  getActiveCampYear: vi.fn(async () => 2026),
+// The request's event scope (playa-0i3qp.11.2.20): default the annual 2031 path.
+const ANNUAL_SCOPE = { kind: "annual", year: 2031 } as const;
+const EVENT_SCOPE = { kind: "event", event: { id: "event-a" }, year: 2031 } as const;
+const { mockGetRequestEventScope, mockWriteScopeFields, mockReadEventFields } = vi.hoisted(() => ({
+  mockGetRequestEventScope: vi.fn(),
+  mockWriteScopeFields: vi.fn(),
+  mockReadEventFields: vi.fn(),
+}));
+vi.mock("@/lib/request-event-scope", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/request-event-scope")>()),
+  getRequestEventScope: (...args: unknown[]) => mockGetRequestEventScope(...args),
+}));
+vi.mock("@/lib/write-rendered-scope", () => ({
+  writeScopeFields: (...args: unknown[]) => mockWriteScopeFields(...args),
+}));
+// The detail read goes through the member profile page's readers (scope-participation.ts); the
+// year reader routes to mockGetCampYear so the annual assertions name the year read.
+vi.mock("@playa-os/portal-data/participation/member-profile-read", () => ({
+  readMemberEventParticipationFields: (...args: unknown[]) => mockReadEventFields(...args),
+  readMemberYearParticipationFields: (ids: { orgId: string; profileId: string; year: number }) =>
+    mockGetCampYear(ids.profileId, ids.year, ids.orgId),
 }));
 
+beforeEach(() => {
+  mockGetRequestEventScope.mockReset().mockResolvedValue(ANNUAL_SCOPE);
+  mockWriteScopeFields.mockReset().mockResolvedValue(undefined);
+  mockReadEventFields.mockReset().mockResolvedValue(null);
+});
+
 const { getAuthenticatedUser } = await import("@playa-os/portal-infra/api/auth");
-const { ConflictError } = await import("@playa-os/portal-infra/errors/errors");
+const { ConflictError, EventReadOnlyError, NotFoundError } = await import("@playa-os/portal-infra/errors/errors");
 const { GET, PATCH, DELETE } = await import("./route");
 
 const MEMBER_ID = "00000000-0000-4000-8000-000000000001";
@@ -253,6 +280,53 @@ describe("GET /api/admin/members/:id", () => {
     expect(body.playaName).toBe("Waffles");
     expect(body.emergencyContactName).toBe("Jane User");
     expect(body.yearsAttended).toEqual([2024, 2025]);
+    // The annual scope's year, not the clock (playa-0i3qp.11.2.20).
+    expect(mockGetCampYear).toHaveBeenCalledWith(MEMBER_ID, 2031, "org-1");
+    expect(mockGetAdminTeamNamesByProfile).toHaveBeenCalledWith("org-1", { kind: "annual", year: 2031 }, [MEMBER_ID]);
+  });
+
+  it("reads the member's participation in the request's event", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindFirst.mockResolvedValue(sampleProfile);
+    mockGetRequestEventScope.mockResolvedValue(EVENT_SCOPE);
+    mockReadEventFields.mockResolvedValue({ attendanceResponse: "attending", arrivalDate: "2031-08-20" });
+    mockGetYearsAttended.mockResolvedValue([]);
+
+    const res = await GET(makeRequest("GET"), { params: promiseParams });
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.isAttendingThisYear).toBe(true);
+    expect(body.arrivalDate).toBe("2031-08-20");
+    expect(mockReadEventFields).toHaveBeenCalledWith(
+      { orgId: "org-1", eventId: "event-a", profileId: MEMBER_ID },
+      2031,
+    );
+    expect(mockGetCampYear).not.toHaveBeenCalled();
+  });
+
+  it("titles the member with event A's teams only, when A and B share a year (#2352 review)", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindFirst.mockResolvedValue(sampleProfile);
+    mockGetRequestEventScope.mockResolvedValue(EVENT_SCOPE);
+    mockGetYearsAttended.mockResolvedValue([]);
+    // Event A's lookup returns only A's team; a year-keyed lookup would have added B's.
+    mockGetAdminTeamNamesByProfile.mockResolvedValue(new Map([[MEMBER_ID, ["A Build"]]]));
+
+    const res = await GET(makeRequest("GET"), { params: promiseParams });
+
+    expect((await res.json()).adminTitle).toBe("A Build");
+    expect(mockGetAdminTeamNamesByProfile).toHaveBeenCalledWith("org-1", EVENT_SCOPE, [MEMBER_ID]);
+  });
+
+  it("returns 409 EVENT_REQUIRED when the year has several events", async () => {
+    mockAdminAuth();
+    mockGetRequestEventScope.mockResolvedValue({ kind: "event_required", year: 2031, candidates: [] });
+
+    const res = await GET(makeRequest("GET"), { params: promiseParams });
+
+    expect(res.status).toBe(409);
+    expect(mockQueryProfilesFindFirst).not.toHaveBeenCalled();
   });
 });
 
@@ -539,7 +613,7 @@ describe("PATCH /api/admin/members/:id", () => {
     expect(body.action).toBe("set_bike_interest");
     expect(body.wantsBikeRental).toBe(true);
     expect(body.bikeTypePreference).toBe("ebike");
-    expect(mockUpsertCampYear).toHaveBeenCalledWith(MEMBER_ID, 2026, "org-1", {
+    expect(mockWriteScopeFields).toHaveBeenCalledWith("org-1", ANNUAL_SCOPE, MEMBER_ID, {
       wantsBikeRental: true,
       bikeTypePreference: "ebike",
     });
@@ -558,7 +632,7 @@ describe("PATCH /api/admin/members/:id", () => {
     const body = await res.json();
     expect(body.wantsBikeRental).toBe(false);
     expect(body.bikeTypePreference).toBeNull();
-    expect(mockUpsertCampYear).toHaveBeenCalledWith(MEMBER_ID, 2026, "org-1", {
+    expect(mockWriteScopeFields).toHaveBeenCalledWith("org-1", ANNUAL_SCOPE, MEMBER_ID, {
       wantsBikeRental: false,
       bikeTypePreference: null,
     });
@@ -577,10 +651,71 @@ describe("PATCH /api/admin/members/:id", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.bikeTypePreference).toBeNull();
-    expect(mockUpsertCampYear).toHaveBeenCalledWith(MEMBER_ID, 2026, "org-1", {
+    expect(mockWriteScopeFields).toHaveBeenCalledWith("org-1", ANNUAL_SCOPE, MEMBER_ID, {
       wantsBikeRental: false,
       bikeTypePreference: null,
     });
+  });
+
+  it("writes bike interest to the request's event, resolved with the admin's own role", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindFirst.mockResolvedValue({ id: MEMBER_ID, role: "member", status: "active" });
+    mockGetRequestEventScope.mockResolvedValue(EVENT_SCOPE);
+
+    const res = await PATCH(makeRequest("PATCH", { action: "set_bike_interest", wantsBikeRental: true }), {
+      params: promiseParams,
+    });
+
+    expect(res.status).toBe(200);
+    expect(mockGetRequestEventScope).toHaveBeenCalledWith(
+      { orgId: "org-1", profileId: "admin-1", role: "admin" },
+      "manage",
+    );
+    expect(mockWriteScopeFields).toHaveBeenCalledWith("org-1", EVENT_SCOPE, MEMBER_ID, {
+      wantsBikeRental: true,
+      bikeTypePreference: null,
+    });
+    expect(mockUpsertCampYear).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 when the member has no participation in the event", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindFirst.mockResolvedValue({ id: MEMBER_ID, role: "member", status: "active" });
+    mockGetRequestEventScope.mockResolvedValue(EVENT_SCOPE);
+    mockWriteScopeFields.mockRejectedValue(new NotFoundError("Event participation", MEMBER_ID));
+
+    const res = await PATCH(makeRequest("PATCH", { action: "set_bike_interest", wantsBikeRental: true }), {
+      params: promiseParams,
+    });
+
+    expect(res.status).toBe(404);
+  });
+
+  it("returns 403 EVENT_READ_ONLY for bike interest on an archived event", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindFirst.mockResolvedValue({ id: MEMBER_ID, role: "member", status: "active" });
+    mockGetRequestEventScope.mockResolvedValue(EVENT_SCOPE);
+    mockWriteScopeFields.mockRejectedValue(new EventReadOnlyError("evt-archived"));
+
+    const res = await PATCH(makeRequest("PATCH", { action: "set_bike_interest", wantsBikeRental: true }), {
+      params: promiseParams,
+    });
+
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY" });
+  });
+
+  it("returns 409 EVENT_REQUIRED for bike interest when the year has several events", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindFirst.mockResolvedValue({ id: MEMBER_ID, role: "member", status: "active" });
+    mockGetRequestEventScope.mockResolvedValue({ kind: "event_required", year: 2031, candidates: [] });
+
+    const res = await PATCH(makeRequest("PATCH", { action: "set_bike_interest", wantsBikeRental: true }), {
+      params: promiseParams,
+    });
+
+    expect(res.status).toBe(409);
+    expect(mockWriteScopeFields).not.toHaveBeenCalled();
   });
 
   it("returns 400 for set_bike_interest with an invalid bikeTypePreference", async () => {

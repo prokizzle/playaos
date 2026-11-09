@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { PgDialect } from "drizzle-orm/pg-core";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // --- Mocks ---
 
@@ -20,7 +20,11 @@ const {
   mockQueryMemberCampYearsFindMany,
   mockSelectFrom,
   mockInsert,
+  mockGetRequestEventScope,
+  mockResolveRenderedEventScope,
 } = vi.hoisted(() => ({
+  mockGetRequestEventScope: vi.fn(),
+  mockResolveRenderedEventScope: vi.fn(),
   mockQueryProfilesFindMany: vi.fn(),
   mockQueryProfilesFindFirst: vi.fn(),
   mockQueryMemberCampYearsFindMany: vi.fn(),
@@ -75,6 +79,12 @@ vi.mock("@playa-os/db/client", () => ({
     select: (...args: unknown[]) => mockSelectFrom(...args),
     insert: (...args: unknown[]) => mockInsert(...args),
   },
+}));
+
+vi.mock("@/lib/request-event-scope", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/request-event-scope")>()),
+  getRequestEventScope: (...args: unknown[]) => mockGetRequestEventScope(...args),
+  resolveRenderedEventScope: (...args: unknown[]) => mockResolveRenderedEventScope(...args),
 }));
 
 const { AuthError, ForbiddenError } = await import("@playa-os/portal-infra/errors/errors");
@@ -135,6 +145,7 @@ describe("GET /api/admin/members", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     mockAdminAuth();
+    mockGetRequestEventScope.mockResolvedValue({ kind: "annual", year: 2031 });
     // Default: no camp year or shelter data for any member
     mockQueryMemberCampYearsFindMany.mockResolvedValue([]);
     mockShelterSelectQuery([]);
@@ -515,6 +526,117 @@ describe("GET /api/admin/members", () => {
   });
 });
 
+describe("GET /api/admin/members event scope (playa-0i3qp.11.2.20, ADR-132)", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mockAdminAuth();
+    mockGetRequestEventScope.mockResolvedValue({ kind: "annual", year: 2031 });
+    mockQueryMemberCampYearsFindMany.mockResolvedValue([]);
+    mockQueryProfilesFindMany.mockResolvedValue([]);
+    mockShelterSelectQuery([]);
+    mockCountQuery(0);
+  });
+
+  afterEach(() => {
+    vi.clearAllTimers();
+    vi.useRealTimers();
+  });
+
+  it("resolves the scope for a delegated admin as an organizer of their org", async () => {
+    mockRequireAdminContext.mockResolvedValue({
+      orgId: "org-1",
+      userId: "delegate-1",
+      profileId: "delegate-1",
+      role: "member",
+      email: "delegate@example.com",
+    });
+
+    await GET(makeGetRequest());
+
+    expect(mockGetRequestEventScope).toHaveBeenCalledWith(
+      { orgId: "org-1", profileId: "delegate-1", role: "admin" },
+      "manage",
+    );
+  });
+
+  it("resolves the scope as the calling admin", async () => {
+    await GET(makeGetRequest());
+
+    expect(mockGetRequestEventScope).toHaveBeenCalledWith(
+      { orgId: "org-1", profileId: "admin-1", role: "admin" },
+      "manage",
+    );
+  });
+
+  it("reads the configured camp year's attendance on the annual path, not the clock year's", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2040-06-01T12:00:00Z"));
+
+    expect((await GET(makeGetRequest({ attending: "true" }))).status).toBe(200);
+
+    const { params } = new PgDialect().sqlToQuery(mockQueryMemberCampYearsFindMany.mock.calls[0][0].where);
+    expect(params).toContain(2031);
+    expect(params).not.toContain(2040);
+  });
+
+  it("limits an event's list to its participants", async () => {
+    mockGetRequestEventScope.mockResolvedValue({ kind: "event", event: { id: "event-a" }, year: 2031 });
+
+    expect((await GET(makeGetRequest({ eventId: "event-a" }))).status).toBe(200);
+
+    const { sql, params } = new PgDialect().sqlToQuery(mockQueryProfilesFindMany.mock.calls[0][0].where);
+    expect(sql).toContain('exists (select 1 from "event_participations"');
+    expect(params).toContain("event-a");
+    expect(mockQueryMemberCampYearsFindMany).not.toHaveBeenCalled();
+  });
+
+  it("returns 409 EVENT_REQUIRED with candidates when the year matches several events", async () => {
+    const candidates = [
+      { id: "event-a", name: "A", slug: "a", startDate: null, endDate: null },
+      { id: "event-b", name: "B", slug: "b", startDate: null, endDate: null },
+    ];
+    mockGetRequestEventScope.mockResolvedValue({ kind: "event_required", year: 2031, candidates });
+
+    const res = await GET(makeGetRequest());
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "EVENT_REQUIRED", details: { year: 2031, candidates } });
+    expect(mockQueryProfilesFindMany).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 for an eventId the admin cannot use", async () => {
+    mockGetRequestEventScope.mockResolvedValue({ kind: "event_not_found" });
+
+    expect((await GET(makeGetRequest({ eventId: "foreign" }))).status).toBe(404);
+    expect(mockQueryProfilesFindMany).not.toHaveBeenCalled();
+  });
+
+  it("re-authorizes the page's rendered scope token instead of rereading the event cookie (#2352 review)", async () => {
+    mockResolveRenderedEventScope.mockResolvedValue({ kind: "event", event: { id: "event-a" }, year: 2031 });
+
+    expect((await GET(makeGetRequest({ scope: "event-a" }))).status).toBe(200);
+
+    expect(mockResolveRenderedEventScope).toHaveBeenCalledWith(
+      { orgId: "org-1", profileId: "admin-1", role: "admin" },
+      "event-a",
+      "manage",
+      { access: "read" },
+    );
+    expect(mockGetRequestEventScope).not.toHaveBeenCalled();
+    const { params } = new PgDialect().sqlToQuery(mockQueryProfilesFindMany.mock.calls[0][0].where);
+    expect(params).toContain("event-a");
+  });
+
+  it("returns 403 for a stale rendered scope token, listing nothing", async () => {
+    mockResolveRenderedEventScope.mockRejectedValue(new ForbiddenError("Event scope is no longer current"));
+
+    const res = await GET(makeGetRequest({ scope: "annual:2030" }));
+
+    expect(res.status).toBe(403);
+    expect(mockQueryProfilesFindMany).not.toHaveBeenCalled();
+  });
+});
+
 // =============================================================================
 // POST /api/admin/members
 // =============================================================================
@@ -866,6 +988,7 @@ describe("POST /api/admin/members", () => {
 it("uses the same escaped name/email search for paginated rows and totals", async () => {
   vi.clearAllMocks();
   mockAdminAuth();
+  mockGetRequestEventScope.mockResolvedValue({ kind: "annual", year: 2031 });
   mockQueryProfilesFindMany.mockResolvedValue([]);
   mockCountQuery(0);
   await GET(makeGetRequest({ q: "  Jo%_  ", offset: "2", limit: "7" }));

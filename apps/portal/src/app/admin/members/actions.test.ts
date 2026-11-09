@@ -701,12 +701,28 @@ describe("updateAdminRoles", () => {
 // ---------------------------------------------------------------------------
 // The panel binds the rendered scope token; setBikeInterest re-authorizes it through the real
 // writeRenderedScopeFields, so only the resolver and the shared participation writer are mocked.
-const { mockResolveRenderedEventScope, mockWriteParticipation } = vi.hoisted(() => ({
+const { mockResolveRenderedEventScope, mockWriteParticipation, mockReadEventParticipationFields } = vi.hoisted(() => ({
   mockResolveRenderedEventScope: vi.fn(),
   mockWriteParticipation: vi.fn(),
+  mockReadEventParticipationFields: vi.fn(),
 }));
 vi.mock("@/lib/request-event-scope", () => ({ resolveRenderedEventScope: mockResolveRenderedEventScope }));
 vi.mock("@playa-os/portal-data/participation/write", () => ({ writeParticipation: mockWriteParticipation }));
+// The detail read goes through the member profile page's readers (scope-participation.ts); the
+// year reader routes to mockGetCampYear so the annual assertions name the year read.
+vi.mock("@playa-os/portal-data/participation/member-profile-read", () => ({
+  readMemberEventParticipationFields: mockReadEventParticipationFields,
+  readMemberYearParticipationFields: (ids: { orgId: string; profileId: string; year: number }) =>
+    mockGetCampYear(ids.profileId, ids.year, ids.orgId),
+}));
+
+/** The rendered scope the invite, full edit and detail read re-authorize: the annual 2031 path. */
+const ANNUAL_TOKEN = "annual:2031";
+function useAnnualScope() {
+  mockResolveRenderedEventScope.mockReset().mockResolvedValue({ kind: "annual", year: 2031 });
+  mockWriteParticipation.mockReset().mockResolvedValue({ annualYear: 2031, event: { status: "skipped" } });
+  mockReadEventParticipationFields.mockReset().mockResolvedValue(null);
+}
 
 describe("setBikeInterest", () => {
   const ACTOR = { orgId: "org-1", profileId: "admin-user-123", role: "admin" };
@@ -853,6 +869,7 @@ describe("setBikeInterest", () => {
 // ---------------------------------------------------------------------------
 describe("inviteUser", () => {
   beforeEach(() => {
+    useAnnualScope();
     vi.clearAllMocks();
     setupOrgContext();
   });
@@ -888,7 +905,7 @@ describe("inviteUser", () => {
     mockCreateUser.mockResolvedValueOnce(supabaseUser("new-user-1"));
     mockProfileInsert();
 
-    const result = await inviteUser(makeFormData());
+    const result = await inviteUser(ANNUAL_TOKEN, makeFormData());
 
     expect(result.success).toBe(true);
     expect(mockCreateUser).toHaveBeenCalled();
@@ -898,7 +915,7 @@ describe("inviteUser", () => {
   it("blocks a plain admin from inviting someone as admin", async () => {
     setupOrgContext({ role: "admin" });
 
-    const result = await inviteUser(makeFormData({ role: "admin" }));
+    const result = await inviteUser(ANNUAL_TOKEN, makeFormData({ role: "admin" }));
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("Only super admins can grant an admin role");
@@ -908,7 +925,7 @@ describe("inviteUser", () => {
   it("returns error when email already exists", async () => {
     mockCreateUser.mockResolvedValueOnce(supabaseError("User already registered"));
 
-    const result = await inviteUser(makeFormData());
+    const result = await inviteUser(ANNUAL_TOKEN, makeFormData());
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("A user with this email already exists");
@@ -917,7 +934,7 @@ describe("inviteUser", () => {
   it("returns generic error for other create failures", async () => {
     mockCreateUser.mockResolvedValueOnce(supabaseError("Service unavailable"));
 
-    const result = await inviteUser(makeFormData());
+    const result = await inviteUser(ANNUAL_TOKEN, makeFormData());
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("Service unavailable");
@@ -928,7 +945,7 @@ describe("inviteUser", () => {
     mockCreateUser.mockResolvedValueOnce(supabaseUser("u-1"));
     mockProfileInsert();
 
-    await inviteUser(makeFormData({ status: "active" }));
+    await inviteUser(ANNUAL_TOKEN, makeFormData({ status: "active" }));
 
     expect(checkPlanLimit).toHaveBeenCalledWith(expect.any(String), "members");
   });
@@ -939,7 +956,7 @@ describe("inviteUser", () => {
     mockCreateUser.mockResolvedValueOnce(supabaseUser("u-2"));
     mockProfileInsert();
 
-    await inviteUser(makeFormData({ status: "applicant" }));
+    await inviteUser(ANNUAL_TOKEN, makeFormData({ status: "applicant" }));
 
     expect(checkPlanLimit).not.toHaveBeenCalled();
   });
@@ -951,7 +968,7 @@ describe("inviteUser", () => {
       new PlanLimitError({ limitName: "members", currentCount: 10, maxAllowed: 10, planName: "Free" }),
     );
 
-    const result = await inviteUser(makeFormData({ status: "active" }));
+    const result = await inviteUser(ANNUAL_TOKEN, makeFormData({ status: "active" }));
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("Free plan allows 10 members");
@@ -961,21 +978,45 @@ describe("inviteUser", () => {
   it("upserts attendanceResponse when attending field is set", async () => {
     mockCreateUser.mockResolvedValueOnce(supabaseUser("u-att-1"));
     mockProfileInsert();
-    vi.mocked(getActiveCampYear).mockResolvedValueOnce(2025);
 
-    const result = await inviteUser(makeFormData({ attending: "attending" }));
+    const result = await inviteUser(ANNUAL_TOKEN, makeFormData({ attending: "attending" }));
 
     expect(result.success).toBe(true);
-    expect(upsertCampYear).toHaveBeenCalledWith(expect.any(String), 2025, expect.any(String), {
+    // The rendered annual year, re-authorized (playa-0i3qp.11.2.20), not the clock.
+    expect(mockResolveRenderedEventScope).toHaveBeenCalledWith(expect.any(Object), ANNUAL_TOKEN, "manage");
+    expect(upsertCampYear).toHaveBeenCalledWith(expect.any(String), 2031, expect.any(String), {
       attendanceResponse: "attending",
     });
+  });
+
+  it("refuses an attendance choice on an event before creating anything (.11.5.3 owns event lifecycle)", async () => {
+    mockResolveRenderedEventScope.mockResolvedValue({ kind: "event", event: { id: "event-a" }, year: 2031 });
+
+    const result = await inviteUser("event-a", makeFormData({ attending: "attending" }));
+
+    expect(result).toEqual({
+      success: false,
+      error: "Attendance for an event is set when the member joins that event",
+    });
+    expect(mockCreateUser).not.toHaveBeenCalled();
+    expect(upsertCampYear).not.toHaveBeenCalled();
+  });
+
+  it("does not resolve a scope when no attendance is chosen", async () => {
+    mockCreateUser.mockResolvedValueOnce(supabaseUser("u-att-0"));
+    mockProfileInsert();
+
+    const result = await inviteUser(null, makeFormData());
+
+    expect(result.success).toBe(true);
+    expect(mockResolveRenderedEventScope).not.toHaveBeenCalled();
   });
 
   it("skips upsertCampYear when attending field is empty", async () => {
     mockCreateUser.mockResolvedValueOnce(supabaseUser("u-att-2"));
     mockProfileInsert();
 
-    await inviteUser(makeFormData());
+    await inviteUser(ANNUAL_TOKEN, makeFormData());
 
     expect(upsertCampYear).not.toHaveBeenCalled();
   });
@@ -983,10 +1024,9 @@ describe("inviteUser", () => {
   it("returns success even when upsertCampYear throws (member already created)", async () => {
     mockCreateUser.mockResolvedValueOnce(supabaseUser("u-att-3"));
     mockProfileInsert();
-    vi.mocked(getActiveCampYear).mockResolvedValueOnce(2025);
     vi.mocked(upsertCampYear).mockRejectedValueOnce(new Error("DB error"));
 
-    const result = await inviteUser(makeFormData({ attending: "not_attending" }));
+    const result = await inviteUser(ANNUAL_TOKEN, makeFormData({ attending: "not_attending" }));
 
     expect(result.success).toBe(true);
   });
@@ -997,7 +1037,7 @@ describe("inviteUser", () => {
 
     const fd = makeFormData();
     fd.set("send_invite", "on");
-    const result = await inviteUser(fd);
+    const result = await inviteUser(ANNUAL_TOKEN, fd);
 
     expect(result.success).toBe(true);
     expect(sendInviteToMember).toHaveBeenCalledTimes(1);
@@ -1007,7 +1047,7 @@ describe("inviteUser", () => {
     mockCreateUser.mockResolvedValueOnce(supabaseUser("u-inv-2"));
     mockProfileInsert();
 
-    const result = await inviteUser(makeFormData());
+    const result = await inviteUser(ANNUAL_TOKEN, makeFormData());
 
     expect(result.success).toBe(true);
     expect(sendInviteToMember).not.toHaveBeenCalled();
@@ -1019,6 +1059,7 @@ describe("inviteUser", () => {
 // ---------------------------------------------------------------------------
 describe("updateProfileFull", () => {
   beforeEach(() => {
+    useAnnualScope();
     vi.clearAllMocks();
     setupOrgContext();
   });
@@ -1034,7 +1075,7 @@ describe("updateProfileFull", () => {
       values: vi.fn().mockResolvedValue(undefined),
     });
 
-    const result = await updateProfileFull("profile-1", {
+    const result = await updateProfileFull(ANNUAL_TOKEN, "profile-1", {
       first_name: "New",
       last_name: "Name",
     } as never);
@@ -1055,10 +1096,16 @@ describe("updateProfileFull", () => {
       "Arrival date must be on or before departure date",
     ],
   ])("refuses %s before reading or writing anything (playa-0i3qp.11.2.36)", async (_label, dates, message) => {
-    const result = await updateProfileFull("profile-1", { first_name: "New", last_name: "Name", ...dates } as never);
+    const result = await updateProfileFull(ANNUAL_TOKEN, "profile-1", {
+      first_name: "New",
+      last_name: "Name",
+      ...dates,
+    } as never);
 
     expect(result).toEqual({ success: false, error: message });
     expect(mockFindFirst).not.toHaveBeenCalled();
+    expect(mockResolveRenderedEventScope).not.toHaveBeenCalled();
+    expect(mockWriteParticipation).not.toHaveBeenCalled();
     expect(upsertCampYear).not.toHaveBeenCalled();
     expect(mockUpdate).not.toHaveBeenCalled();
   });
@@ -1068,7 +1115,7 @@ describe("updateProfileFull", () => {
     mockUpdate.mockReturnValue({ set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }) });
     mockInsert.mockReturnValue({ values: vi.fn().mockResolvedValue(undefined) });
 
-    const result = await updateProfileFull("profile-1", {
+    const result = await updateProfileFull(ANNUAL_TOKEN, "profile-1", {
       first_name: "New",
       last_name: "",
       arrival_date: null,
@@ -1078,42 +1125,87 @@ describe("updateProfileFull", () => {
     expect(result).toMatchObject({ success: true });
   });
 
-  it("keys camp-year fields to the org's active camp year, not the server clock", async () => {
-    vi.mocked(getActiveCampYear).mockResolvedValueOnce(2025);
+  it("writes the rendered annual year, not the clock (playa-0i3qp.11.2.20)", async () => {
     mockFindFirst.mockResolvedValue({ firstName: "Old", lastName: "Name" });
     mockUpdate.mockReturnValue({
       set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }),
     });
     mockInsert.mockReturnValue({ values: vi.fn().mockResolvedValue(undefined) });
 
-    await updateProfileFull("profile-1", { first_name: "New", last_name: "Name" } as never);
+    await updateProfileFull(ANNUAL_TOKEN, "profile-1", { first_name: "New", last_name: "Name" } as never);
 
-    // upsertCampYear(profileId, year, orgId, fields, tx) — year must come from the active camp
-    // year, and the 5th argument must be the transaction client (see the atomicity test below).
-    expect(upsertCampYear).toHaveBeenCalledWith("profile-1", 2025, expect.any(String), expect.any(Object), mockTx);
+    expect(mockResolveRenderedEventScope).toHaveBeenCalledWith(
+      { orgId: "org-1", profileId: expect.any(String), role: expect.any(String) },
+      ANNUAL_TOKEN,
+      "manage",
+    );
+    expect(mockWriteParticipation).toHaveBeenCalledWith(
+      mockTx,
+      { orgId: "org-1", profileId: "profile-1", scope: { year: 2031 } },
+      expect.objectContaining({ arrivalDate: null, wantsBikeRental: false }),
+      { create: false },
+    );
   });
 
-  it("writes the profile row and the camp-year row in one transaction", async () => {
-    // These are one logical edit split across `profiles` and `member_camp_years`. Before this,
-    // they were two bare dbAdmin writes: a failure after the first left half the admin's edit
-    // persisted while the action reported an error. Same defect the leader path had (#1597).
-    vi.mocked(getActiveCampYear).mockResolvedValueOnce(2025);
+  it("writes event A's participation for an event token and never creates one", async () => {
+    mockResolveRenderedEventScope.mockResolvedValue({ kind: "event", event: { id: "event-a" }, year: 2031 });
+    mockWriteParticipation.mockResolvedValue({
+      annualYear: null,
+      event: { status: "written", eventId: "event-a", participationId: "part-1", created: false },
+    });
     mockFindFirst.mockResolvedValue({ firstName: "Old", lastName: "Name" });
     mockUpdate.mockReturnValue({
       set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }),
     });
     mockInsert.mockReturnValue({ values: vi.fn().mockResolvedValue(undefined) });
 
-    await updateProfileFull("profile-1", { first_name: "New", last_name: "Name" } as never);
+    const result = await updateProfileFull("event-a", "profile-1", { first_name: "New", last_name: "Name" } as never);
+
+    expect(result).toMatchObject({ success: true });
+    expect(mockWriteParticipation).toHaveBeenCalledWith(
+      mockTx,
+      { orgId: "org-1", profileId: "profile-1", scope: { eventId: "event-a" } },
+      expect.any(Object),
+      { create: false },
+    );
+    expect(upsertCampYear).not.toHaveBeenCalled();
+  });
+
+  it("refuses a member with no participation in event A and writes no edit log", async () => {
+    mockResolveRenderedEventScope.mockResolvedValue({ kind: "event", event: { id: "event-a" }, year: 2031 });
+    mockWriteParticipation.mockResolvedValue({ annualYear: null, event: { status: "skipped" } });
+    mockFindFirst.mockResolvedValue({ firstName: "Old", lastName: "Name" });
+    mockUpdate.mockReturnValue({
+      set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }),
+    });
+
+    const result = await updateProfileFull("event-a", "profile-1", { first_name: "New", last_name: "Name" } as never);
+
+    expect(result).toMatchObject({ success: false });
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("writes the profile row and the participation in one transaction", async () => {
+    // These are one logical edit split across `profiles` and the participation. Before this,
+    // they were two bare dbAdmin writes: a failure after the first left half the admin's edit
+    // persisted while the action reported an error. Same defect the leader path had (#1597).
+    mockFindFirst.mockResolvedValue({ firstName: "Old", lastName: "Name" });
+    mockUpdate.mockReturnValue({
+      set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }),
+    });
+    mockInsert.mockReturnValue({ values: vi.fn().mockResolvedValue(undefined) });
+
+    await updateProfileFull(ANNUAL_TOKEN, "profile-1", { first_name: "New", last_name: "Name" } as never);
 
     const { dbAdmin } = await import("@playa-os/db/client");
     expect(vi.mocked(dbAdmin.transaction)).toHaveBeenCalledOnce();
     // mockTx is deliberately distinct from the global client, so passing anything else here
     // means the write escaped the transaction.
-    expect(upsertCampYear).toHaveBeenCalledWith("profile-1", 2025, expect.any(String), expect.any(Object), mockTx);
+    expect(mockWriteParticipation.mock.calls[0]?.[0]).toBe(mockTx);
     // The org first, in the same transaction, before the profile update (lock lattice).
     expect(mockLockOrgKeyShare).toHaveBeenCalledWith(mockTx, expect.any(String));
     expect(mockLockOrgKeyShare.mock.invocationCallOrder[0]).toBeLessThan(mockUpdate.mock.invocationCallOrder[0]);
+    expect(mockUpdate.mock.invocationCallOrder[0]).toBeLessThan(mockWriteParticipation.mock.invocationCallOrder[0]);
   });
 
   it("returns error when update fails", async () => {
@@ -1124,7 +1216,7 @@ describe("updateProfileFull", () => {
       }),
     });
 
-    const result = await updateProfileFull("profile-1", {
+    const result = await updateProfileFull(ANNUAL_TOKEN, "profile-1", {
       first_name: "New",
       last_name: "Name",
     } as never);
@@ -1194,6 +1286,7 @@ describe("getProfileEditHistory", () => {
 // ---------------------------------------------------------------------------
 describe("getProfileById", () => {
   beforeEach(() => {
+    useAnnualScope();
     vi.clearAllMocks();
     setupOrgContext();
     mockGetCampYear.mockResolvedValue(null);
@@ -1208,7 +1301,7 @@ describe("getProfileById", () => {
     };
     mockFindFirst.mockResolvedValue(mockProfile);
 
-    const result = await getProfileById("profile-1");
+    const result = await getProfileById(ANNUAL_TOKEN, "profile-1");
 
     expect(result).toEqual(
       expect.objectContaining({
@@ -1224,7 +1317,7 @@ describe("getProfileById", () => {
   it("returns null when profile not found", async () => {
     mockFindFirst.mockResolvedValue(undefined);
 
-    const result = await getProfileById("profile-1");
+    const result = await getProfileById(ANNUAL_TOKEN, "profile-1");
 
     expect(result).toBeNull();
   });
@@ -1232,7 +1325,7 @@ describe("getProfileById", () => {
   it("returns null on database error", async () => {
     mockFindFirst.mockRejectedValue(new Error("Not found"));
 
-    const result = await getProfileById("profile-1");
+    const result = await getProfileById(ANNUAL_TOKEN, "profile-1");
 
     expect(result).toBeNull();
   });
@@ -1241,19 +1334,18 @@ describe("getProfileById", () => {
     mockFindFirst.mockResolvedValue({ id: "profile-1", name: "Jane Doe", role: "member" });
     mockGetCampYear.mockRejectedValueOnce(new Error("camp year timeout"));
 
-    const result = await getProfileById("profile-1");
+    const result = await getProfileById(ANNUAL_TOKEN, "profile-1");
 
     expect(result).toEqual(
       expect.objectContaining({ id: "profile-1", name: "Jane Doe", is_attending_this_year: false, years_attended: [] }),
     );
   });
 
-  it("still returns the profile when getActiveCampYear fails", async () => {
-    const { getActiveCampYear } = await import("@playa-os/portal-data/queries/active-year");
+  it("still returns the profile when the participation read fails", async () => {
     mockFindFirst.mockResolvedValue({ id: "profile-1", name: "Jane Doe", role: "member" });
-    vi.mocked(getActiveCampYear).mockRejectedValueOnce(new Error("active year timeout"));
+    mockGetCampYear.mockRejectedValueOnce(new Error("camp year timeout"));
 
-    const result = await getProfileById("profile-1");
+    const result = await getProfileById(ANNUAL_TOKEN, "profile-1");
 
     expect(result).toEqual(
       expect.objectContaining({ id: "profile-1", name: "Jane Doe", is_attending_this_year: false, years_attended: [] }),
@@ -1275,7 +1367,7 @@ describe("getProfileById", () => {
       bikeTypePreference: "pedal",
     });
 
-    const result = await getProfileById("profile-1");
+    const result = await getProfileById(ANNUAL_TOKEN, "profile-1");
     expect(result).not.toBeNull();
     const formData = profileToFormData(result as Parameters<typeof profileToFormData>[0]);
 
@@ -1283,7 +1375,35 @@ describe("getProfileById", () => {
     expect(formData.arrival_date).toBe("2026-08-24");
     expect(formData.bike_type_preference).toBe("pedal");
     expect(result).not.toHaveProperty("wantsBikeRental");
-    expect(mockGetCampYear).toHaveBeenCalledWith("profile-1", 0, "org-1");
+    expect(mockGetCampYear).toHaveBeenCalledWith("profile-1", 2031, "org-1");
+  });
+
+  it("reads event A's participation for an event token, with read access (playa-0i3qp.11.2.20)", async () => {
+    mockResolveRenderedEventScope.mockResolvedValue({ kind: "event", event: { id: "event-a" }, year: 2031 });
+    mockReadEventParticipationFields.mockResolvedValueOnce({ arrivalDate: "2031-08-20", wantsBikeRental: true });
+    mockFindFirst.mockResolvedValue({ id: "profile-1", firstName: "Jane", role: "member" });
+
+    const result = await getProfileById("event-a", "profile-1");
+
+    expect(mockResolveRenderedEventScope).toHaveBeenCalledWith(expect.any(Object), "event-a", "manage", {
+      access: "read",
+    });
+    expect(mockReadEventParticipationFields).toHaveBeenCalledWith(
+      { orgId: "org-1", eventId: "event-a", profileId: "profile-1" },
+      2031,
+    );
+    expect(mockGetCampYear).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ arrival_date: "2031-08-20", wants_bike_rental: true });
+  });
+
+  it("reads no participation without a rendered scope", async () => {
+    mockFindFirst.mockResolvedValue({ id: "profile-1", firstName: "Jane", role: "member" });
+
+    const result = await getProfileById(null, "profile-1");
+
+    expect(mockResolveRenderedEventScope).not.toHaveBeenCalled();
+    expect(mockGetCampYear).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ id: "profile-1", is_attending_this_year: false });
   });
 });
 
@@ -1445,6 +1565,7 @@ describe("updateProfile — additional branches", () => {
 // ---------------------------------------------------------------------------
 describe("inviteUser — additional branches", () => {
   beforeEach(() => {
+    useAnnualScope();
     vi.clearAllMocks();
     setupOrgContext();
   });
@@ -1485,7 +1606,7 @@ describe("inviteUser — additional branches", () => {
     mockProfileInsertError(new Error("DB insert failed"));
     mockDeleteUser.mockResolvedValueOnce({ data: {}, error: null });
 
-    const result = await inviteUser(makeFormData());
+    const result = await inviteUser(ANNUAL_TOKEN, makeFormData());
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("DB insert failed");
@@ -1497,7 +1618,7 @@ describe("inviteUser — additional branches", () => {
     mockProfileInsertError(new Error("DB insert failed"));
     mockDeleteUser.mockResolvedValueOnce(supabaseError("Supabase cleanup also failed"));
 
-    const result = await inviteUser(makeFormData());
+    const result = await inviteUser(ANNUAL_TOKEN, makeFormData());
 
     // Should still return the original DB error, not the cleanup error
     expect(result.success).toBe(false);
@@ -1509,7 +1630,7 @@ describe("inviteUser — additional branches", () => {
     mockProfileInsert([]);
     mockDeleteUser.mockResolvedValueOnce({ data: {}, error: null });
 
-    const result = await inviteUser(makeFormData());
+    const result = await inviteUser(ANNUAL_TOKEN, makeFormData());
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("A profile with this email or referral code already exists");
@@ -1519,7 +1640,7 @@ describe("inviteUser — additional branches", () => {
   it("handles Supabase error with fallback message", async () => {
     mockCreateUser.mockResolvedValueOnce(supabaseError("Something went wrong"));
 
-    const result = await inviteUser(makeFormData());
+    const result = await inviteUser(ANNUAL_TOKEN, makeFormData());
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("Something went wrong");
@@ -1528,7 +1649,7 @@ describe("inviteUser — additional branches", () => {
   it("handles Supabase missing user response", async () => {
     mockCreateUser.mockResolvedValueOnce({ data: { user: null }, error: null });
 
-    const result = await inviteUser(makeFormData());
+    const result = await inviteUser(ANNUAL_TOKEN, makeFormData());
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("Failed to create user");
@@ -1540,7 +1661,7 @@ describe("inviteUser — additional branches", () => {
 
     const fd = makeFormData();
     fd.set("virgin_burner", "on");
-    const result = await inviteUser(fd);
+    const result = await inviteUser(ANNUAL_TOKEN, fd);
 
     expect(result.success).toBe(true);
   });
@@ -1550,7 +1671,7 @@ describe("inviteUser — additional branches", () => {
     mockProfileInsert();
 
     const fd = makeFormData({ phone: "" });
-    const result = await inviteUser(fd);
+    const result = await inviteUser(ANNUAL_TOKEN, fd);
 
     expect(result.success).toBe(true);
   });
@@ -1561,6 +1682,7 @@ describe("inviteUser — additional branches", () => {
 // ---------------------------------------------------------------------------
 describe("updateProfileFull — additional branches", () => {
   beforeEach(() => {
+    useAnnualScope();
     vi.clearAllMocks();
     setupOrgContext();
   });
@@ -1573,7 +1695,7 @@ describe("updateProfileFull — additional branches", () => {
       }),
     });
 
-    const result = await updateProfileFull("profile-1", {
+    const result = await updateProfileFull(ANNUAL_TOKEN, "profile-1", {
       first_name: "New",
       last_name: "Name",
     } as never);
@@ -1611,7 +1733,7 @@ describe("updateProfileFull — additional branches", () => {
       }),
     });
 
-    const result = await updateProfileFull("profile-1", {
+    const result = await updateProfileFull(ANNUAL_TOKEN, "profile-1", {
       first_name: "Same",
       last_name: "Name",
     } as never);

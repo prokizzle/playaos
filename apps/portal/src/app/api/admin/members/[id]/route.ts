@@ -1,17 +1,21 @@
-import type { NextRequest } from "next/server";
+import { type NextRequest, NextResponse } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
-import { formatAdminTeamLabel, getAdminTeamNamesByProfile } from "@playa-os/db/queries";
+import { formatAdminTeamLabel } from "@playa-os/db/queries";
 import { profiles } from "@playa-os/db/schema";
 import { isAdminRole } from "@playa-os/portal-data/contracts";
 import { deleteOrgProfile } from "@playa-os/portal-data/members/delete-profile";
-import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
-import { getCampYear, getYearsAttended, upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
+import { getYearsAttended } from "@playa-os/portal-data/queries/camp-years";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
-import { ConflictError } from "@playa-os/portal-infra/errors/errors";
+import { ConflictError, EventReadOnlyError, NotFoundError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
+
+import { apiEventScopeError, getRequestEventScope } from "@/lib/request-event-scope";
+import { readScopeParticipation } from "@/lib/scope-participation";
+import { getScopeTeamNamesByProfile } from "@/lib/scope-team-names";
+import { writeScopeFields } from "@/lib/write-rendered-scope";
 
 const VALID_ROLES = ["member", "admin", "super_admin"] as const;
 
@@ -68,13 +72,18 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
     const { id } = await params;
     const orgId = user.orgId;
-    const currentYear = new Date().getFullYear();
+    // The request's event scope (ADR-132, playa-0i3qp.11.2.20): the participation fields and the
+    // admin teams come from that event or annual year, never the server clock.
+    const scope = await getRequestEventScope({ orgId, profileId: user.id, role: user.role }, "manage");
+    const scopeError = apiEventScopeError(scope);
+    if (scopeError) return scopeError;
+    if (scope.kind !== "event" && scope.kind !== "annual") return apiError("Unresolved event scope", 500);
 
     const [member, campYear, yearsAttended] = await Promise.all([
       dbAdmin.query.profiles.findFirst({
         where: and(eq(profiles.id, id), eq(profiles.orgId, orgId)),
       }),
-      getCampYear(id, currentYear, orgId),
+      readScopeParticipation(orgId, scope, id),
       getYearsAttended(id, orgId),
     ]);
 
@@ -82,9 +91,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       return apiError("Member not found", 404);
     }
 
-    // admin_teams is scoped to the org's active camp year, not the server calendar year.
-    const adminTeamYear = await getActiveCampYear(orgId);
-    const teamNames = await getAdminTeamNamesByProfile(orgId, adminTeamYear, [member.id]);
+    // The scope's teams, not the year's: event B's teams must not title a member on event A's page.
+    const teamNames = await getScopeTeamNamesByProfile(orgId, scope, [member.id]);
 
     return apiSuccess({
       id: member.id,
@@ -240,11 +248,22 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         // A declined bike rental can't carry a type preference — normalize server-side so
         // this holds regardless of what a direct caller sends.
         const bikeTypePreference = action.wantsBikeRental ? (action.bikeTypePreference ?? null) : null;
-        const currentYear = await getActiveCampYear(orgId);
-        await upsertCampYear(id, currentYear, orgId, {
-          wantsBikeRental: action.wantsBikeRental,
-          bikeTypePreference,
-        });
+        // The request's event scope (ADR-132, playa-0i3qp.11.2.20), never the clock. An event
+        // writes the member's participation in it and never creates one.
+        const scope = await getRequestEventScope({ orgId, profileId: user.id, role: user.role }, "manage");
+        const scopeError = apiEventScopeError(scope);
+        if (scopeError) return scopeError;
+        if (scope.kind !== "event" && scope.kind !== "annual") return apiError("Unresolved event scope", 500);
+        try {
+          await writeScopeFields(orgId, scope, id, { wantsBikeRental: action.wantsBikeRental, bikeTypePreference });
+        } catch (writeError) {
+          if (writeError instanceof NotFoundError) return apiError("Member is not in this event", 404);
+          // An archived event is read-only (ADR-132): an expected refusal, not a server failure.
+          if (writeError instanceof EventReadOnlyError) {
+            return NextResponse.json({ error: writeError.message, code: "EVENT_READ_ONLY" }, { status: 403 });
+          }
+          throw writeError;
+        }
 
         return apiSuccess({
           success: true,

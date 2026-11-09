@@ -6,7 +6,8 @@ import type { EventAccessActor } from "@playa-os/portal-auth";
 import { type ParticipationPatch, writeParticipation } from "@playa-os/portal-data/participation/write";
 import { NotFoundError } from "@playa-os/portal-infra/errors/errors";
 
-import { resolveRenderedEventScope } from "./request-event-scope";
+import { participationScopeOf } from "./participation-scope";
+import { type RenderableEventScope, resolveRenderedEventScope } from "./request-event-scope";
 
 /**
  * Write an admin edit to a member's participation for the scope the page rendered (ADR-132).
@@ -22,11 +23,21 @@ export async function writeRenderedScopeFields(
   patch: ParticipationPatch,
 ): Promise<void> {
   const scope = await resolveRenderedEventScope(actor, scopeToken, "manage");
-  const target = {
-    orgId: actor.orgId,
-    profileId: memberId,
-    scope: scope.kind === "event" ? { eventId: scope.event.id } : { year: scope.year },
-  };
+  await writeScopeFields(actor.orgId, scope, memberId, patch);
+}
+
+/**
+ * Write an admin edit to a member's participation in a scope the caller already resolved for this
+ * request. Same rules as `writeRenderedScopeFields`: an event never gets a participation created
+ * (NotFoundError), the annual path writes the scope's year.
+ */
+export async function writeScopeFields(
+  orgId: string,
+  scope: RenderableEventScope,
+  memberId: string,
+  patch: ParticipationPatch,
+): Promise<void> {
+  const target = { orgId, profileId: memberId, scope: participationScopeOf(scope) };
   const result = await dbAdmin.transaction((tx) =>
     writeParticipation(tx as unknown as Tx, target, patch, { create: false }),
   );

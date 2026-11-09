@@ -33,7 +33,8 @@ Two transactions deadlock when each holds a row the other wants next. Postgres t
 | History save (`updateMemberSelfProfile`) | org KEY SHARE, profile, member years ascending, annual rows, every main event SHARE in id order, then each mirror |
 | Organizer decision (`decideEventParticipation`) | org FOR UPDATE, profile, event UPDATE (confirm), participation |
 | Admin member edit (`runWithOrgLock`) | org FOR UPDATE, profiles in id order, member year, annual row, event SHARE, participation |
-| Group leader edit (`updateGroupMemberProfile`), legacy admin full edit (`writeAdminFullProfile`) | org KEY SHARE (when a year field changes), profile update, then the participation or annual write |
+| Group leader edit (`updateGroupMemberProfile`) | org KEY SHARE (when a year field changes), profile update, then the participation or annual write |
+| Admin full edit (`writeAdminFullProfile`) | org KEY SHARE, the edited profile FOR UPDATE and the referrer it sets FOR KEY SHARE in id order, profile update, then the participation or annual write. Taking the profile FOR UPDATE up front avoids the late upgrade in `writeParticipation`, which two edits setting each other as referrer deadlocked on (#2352 review) |
 | Annual payer request (`requestPayerShelter`) | org KEY SHARE, requester and payer profiles UPDATE in id order, payer request insert, annual row |
 | Event payer request (`requestEventPayerShelter`) | org KEY SHARE, requester and payer profiles UPDATE in id order, event SHARE, participation SHARE (eligibility) |
 | Owner shelter create (`createOwnedShelter`, portal `createShelter`) | org KEY SHARE, owner, mates and payer profiles NO KEY UPDATE in id order, event SHARE, participation SHARE (owner and invitees) |

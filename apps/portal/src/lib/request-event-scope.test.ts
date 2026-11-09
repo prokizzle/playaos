@@ -217,6 +217,18 @@ describe("getRequestEventScope", () => {
     expect(db.resolveYearOnlyEvent).not.toHaveBeenCalled();
   });
 
+  it("with ignoreSelection, resolves the configured year even over a usable remembered event", async () => {
+    selectEvent(EVENT_A, "preference");
+    allowEvents({ [EVENT_A]: event(EVENT_A) });
+    db.resolveYearOnlyEvent.mockResolvedValue({ status: "missing" });
+
+    await expect(getRequestEventScope(actor, "read_member_event", { ignoreSelection: true })).resolves.toEqual({
+      kind: "annual",
+      year: 2027,
+    });
+    expect(db.headers).not.toHaveBeenCalled();
+  });
+
   it("ignores an unusable remembered preference and resolves the configured year", async () => {
     selectEvent(EVENT_B, "preference");
     allowEvents({}, [EVENT_B]);

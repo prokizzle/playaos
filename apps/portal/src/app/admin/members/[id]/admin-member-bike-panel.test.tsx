@@ -9,6 +9,7 @@ type ToggleAction = (memberId: string, wants: boolean, type: "ebike" | "pedal" |
 const mocks = vi.hoisted(() => ({
   context: vi.fn(),
   getScope: vi.fn(),
+  rendered: vi.fn(),
   action: vi.fn(),
   selects: [] as { table: unknown; where: unknown }[],
   rows: [] as unknown[],
@@ -21,7 +22,7 @@ vi.mock("@playa-os/portal-auth/context", () => ({
 }));
 
 vi.mock("@/lib/request-event-scope", () => ({
-  getRequestEventScope: mocks.getScope,
+  resolveRenderedEventScope: mocks.rendered,
   eventScopeToken: (scope: { kind: string; year: number; event?: { id: string } }) =>
     scope.kind === "event" ? scope.event?.id : `annual:${scope.year}`,
 }));
@@ -105,8 +106,11 @@ function eventRow(overrides: Record<string, unknown> = {}) {
   };
 }
 
+/** `getScope` stands in for the page's resolved scope; the panel re-authorizes its token. */
 async function renderPanel() {
-  render(await AdminMemberBikePanel({ memberId: MEMBER }));
+  const scope = await mocks.getScope();
+  mocks.rendered.mockResolvedValue(scope);
+  render(await AdminMemberBikePanel({ memberId: MEMBER, scope }));
 }
 
 /** The toggle's props as rendered, read into a plain object so assertions compare values. */
@@ -123,6 +127,7 @@ describe("AdminMemberBikePanel", () => {
     mocks.toggleActions.length = 0;
     mocks.context.mockReset().mockResolvedValue(ADMIN);
     mocks.getScope.mockReset();
+    mocks.rendered.mockReset();
     mocks.action.mockReset().mockResolvedValue({ success: true });
   });
 
@@ -139,7 +144,7 @@ describe("AdminMemberBikePanel", () => {
 
     await renderPanel();
 
-    expect(mocks.getScope).toHaveBeenCalledWith(ADMIN, "manage");
+    expect(mocks.rendered).toHaveBeenCalledWith(ADMIN, "event-a", "manage", { access: "read" });
     expect(mocks.selects.map((s) => s.table)).toEqual([eventParticipations]);
     expect(dialect.sqlToQuery(mocks.selects[0]?.where as SQL).params).toEqual([ORG, "event-a", MEMBER]);
     expect(toggle()).toMatchObject({ memberId: MEMBER, wantsBikeRental: "true", bikeTypePreference: "ebike" });
@@ -241,6 +246,11 @@ describe("AdminMemberBikePanel", () => {
 
     await renderPanel();
 
-    expect(mocks.getScope).toHaveBeenCalledWith({ orgId: ORG, profileId: "delegate-1", role: "admin" }, "manage");
+    expect(mocks.rendered).toHaveBeenCalledWith(
+      { orgId: ORG, profileId: "delegate-1", role: "admin" },
+      "annual:2026",
+      "manage",
+      { access: "read" },
+    );
   });
 });

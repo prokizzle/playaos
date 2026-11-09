@@ -53,7 +53,7 @@ interface ProfileFormProps {
   scopeToken?: string;
   initialReferrer: Referrer | null;
   gravatarUrl?: string | null;
-  /** The rendered scope's year; feeds the build-week and strike presets. Absent in admin. */
+  /** The rendered scope's year; feeds the build-week and strike presets. */
   year?: number;
   /** Set only on an event scope: attendance is per event, so the annual path and admin never show it. */
   eventName?: string;
