@@ -1,4 +1,7 @@
-import type { EventAccessOperation } from "@playa-os/portal-auth";
+import { headers } from "next/headers";
+
+import { type EventAccessOperation, resolveEventContextAccess } from "@playa-os/portal-auth";
+import { resolveEventScope } from "@playa-os/portal-data/org/event-scope";
 
 import { MEMBER_EVENT_OPTIONS } from "./request-event-context";
 import { getRequestEventScope, type RequestEventScope } from "./request-event-scope";
@@ -25,4 +28,34 @@ export function getMemberApiEventScope(
     operation,
     MEMBER_EVENT_OPTIONS,
   );
+}
+
+/** The event a refused write scope was for, when exactly one is known. */
+async function refusedScopeEventId(user: MemberApiUser, scope: RequestEventScope): Promise<string | null> {
+  // An explicit `?eventId=` the actor could not use for the write.
+  if (scope.kind === "event_not_found") return (await headers()).get("x-playaos-event-id");
+  // The configured year's single event was not usable. Several candidates name no one event.
+  if (scope.kind === "event_required" && scope.candidates.length === 0) {
+    const resolution = await resolveEventScope({ orgId: user.orgId, year: scope.year });
+    return resolution.status === "event" ? resolution.event.id : null;
+  }
+  return null;
+}
+
+/**
+ * Whether a member write was refused only because its event is archived (ADR-132). The write
+ * operations admit only published events, so an archived one is refused while the scope resolves,
+ * before `assertEventWritable` could report it read-only. This reruns the tenant-scoped access check
+ * with `read_own`, which admits an archived event the member takes part in. It never grants access:
+ * it runs only after the scope was refused, and the caller still writes nothing.
+ */
+export async function isRefusedForArchivedEvent(user: MemberApiUser, scope: RequestEventScope): Promise<boolean> {
+  const eventId = await refusedScopeEventId(user, scope);
+  if (!eventId) return false;
+  const access = await resolveEventContextAccess(
+    { orgId: user.orgId, profileId: user.id, role: user.role },
+    { eventId, source: "url" },
+    "read_own",
+  );
+  return access.status === "allowed" && access.event.status === "archived";
 }

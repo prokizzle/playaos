@@ -408,9 +408,12 @@ export async function updateShelter(
           .for("update")
           .limit(1);
 
-        if (!shelter) throw new ConflictError("Shelter not found");
-        if (shelter.ownerUserId !== userId) throw new ConflictError("You can only edit your own shelter");
+        // The same class as a shelter of another event below, so the two cannot be told apart.
+        if (!shelter) throw new NotFoundError("Shelter");
+        // The event check comes first, so a shelter of another event is "not found" whoever owns it
+        // and its existence is not leaked (playa-0i3qp.11.29).
         if (shelter.eventId !== selectedEvent.id) throw new NotFoundError("Shelter");
+        if (shelter.ownerUserId !== userId) throw new ConflictError("You can only edit your own shelter");
         await assertEventWritable(tx, orgId, shelter.eventId);
 
         // Validate update data via DBC contract
@@ -537,8 +540,10 @@ export async function deleteShelter(renderedEventId: string | null, shelterId: s
           .limit(1);
 
         if (!shelter) throw new NotFoundError("Shelter");
-        if (shelter.ownerUserId !== userId) throw new ConflictError("You can only delete your own shelter");
+        // The event check comes first, so a shelter of another event is "not found" whoever owns it
+        // and its existence is not leaked (playa-0i3qp.11.29).
         if (shelter.eventId !== selectedEvent.id) throw new NotFoundError("Shelter");
+        if (shelter.ownerUserId !== userId) throw new ConflictError("You can only delete your own shelter");
         await assertEventWritable(tx, orgId, shelter.eventId);
 
         // Clean up RV/trailer addon fee assignment

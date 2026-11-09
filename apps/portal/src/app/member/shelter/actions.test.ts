@@ -498,6 +498,70 @@ describe("updateShelter", () => {
 // ---------------------------------------------------------------------------
 // deleteShelter
 // ---------------------------------------------------------------------------
+describe("updateShelter and deleteShelter outside the selected event (playa-0i3qp.11.29)", () => {
+  beforeEach(() => vi.clearAllMocks());
+  const otherEventShelter = {
+    id: "shelter-1",
+    ownerUserId: "other-user",
+    shelterType: "tent",
+    rvAmperage: null,
+    name: "Theirs",
+    eventId: "event-2",
+  };
+
+  it("updateShelter reports another member's shelter in another event as not found", async () => {
+    mockFindFirst.mockResolvedValueOnce(otherEventShelter);
+
+    const result = await updateShelter("event-1", "shelter-1", { name: "X" });
+
+    expect(result).toEqual({ success: false, error: expect.stringContaining("not found") });
+    expect(result).not.toEqual(expect.objectContaining({ error: "You can only edit your own shelter" }));
+  });
+
+  it("deleteShelter reports another member's shelter in another event as not found", async () => {
+    mockFindFirst.mockResolvedValueOnce(otherEventShelter);
+
+    const result = await deleteShelter("event-1", "shelter-1");
+
+    expect(result).toEqual({ success: false, error: expect.stringContaining("not found") });
+    expect(mockDeleteWhere).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["updateShelter", () => updateShelter("event-1", "shelter-1", { name: "X" })],
+    ["deleteShelter", () => deleteShelter("event-1", "shelter-1")],
+  ] as const)("%s answers a missing shelter and another event's shelter with the same code", async (_name, call) => {
+    // The module mock drops the error class; keep it as `code`, as withErrorHandling's code does.
+    const { withErrorHandling } = await import("@playa-os/portal-infra/errors");
+    const withCode = async (fn: () => Promise<unknown>) => {
+      try {
+        return { success: true, data: await fn() };
+      } catch (error) {
+        return { success: false, error: (error as Error).message, code: (error as Error).name };
+      }
+    };
+    vi.mocked(withErrorHandling)
+      .mockImplementationOnce(withCode as never)
+      .mockImplementationOnce(withCode as never);
+    mockFindFirst.mockResolvedValueOnce(null);
+    const missing = await call();
+    mockFindFirst.mockResolvedValueOnce(otherEventShelter);
+    const otherEvent = await call();
+
+    expect(missing).toEqual(otherEvent);
+    expect(missing).toEqual({ success: false, error: "Shelter not found", code: "NotFoundError" });
+  });
+
+  it("deleteShelter reports a legacy shelter with no event as not found", async () => {
+    mockFindFirst.mockResolvedValueOnce({ ...otherEventShelter, ownerUserId: "user-123", eventId: null });
+
+    const result = await deleteShelter("event-1", "shelter-1");
+
+    expect(result).toEqual({ success: false, error: expect.stringContaining("not found") });
+    expect(mockDeleteWhere).not.toHaveBeenCalled();
+  });
+});
+
 describe("deleteShelter", () => {
   beforeEach(() => {
     vi.clearAllMocks();
