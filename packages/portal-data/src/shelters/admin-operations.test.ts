@@ -10,8 +10,12 @@ const m = vi.hoisted(() => ({
   insert: vi.fn(),
   addon: vi.fn(),
   eligible: vi.fn(),
+  lockOrg: vi.fn(),
+  assertWritable: vi.fn(),
 }));
 vi.mock("./event-eligibility", () => ({ hasEventShelterEligibility: m.eligible }));
+vi.mock("../participation/org-lock", () => ({ lockOrgKeyShare: m.lockOrg }));
+vi.mock("../org/event-writable", () => ({ assertEventWritable: m.assertWritable }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: { transaction: m.transaction } }));
 vi.mock("./owner", async () => ({
   addonFeeWhere: (await vi.importActual<typeof import("./owner")>("./owner")).addonFeeWhere,
@@ -29,6 +33,7 @@ vi.mock("./owner", async () => ({
   assignShelterAddon: m.addon,
 }));
 const { applyAdminShelterOperation } = await import("./admin-operations");
+const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors/errors");
 const shelter = {
   id: "shelter",
   orgId: "org",
@@ -204,4 +209,51 @@ it("requires coordinates to be paired", async () => {
     applyAdminShelterOperation("org", { action: "placement", shelterId: "shelter", mapX: 12, mapY: null }),
   ).rejects.toMatchObject({ code: "validation" });
   expect(m.update).not.toHaveBeenCalled();
+});
+
+// ADR-132, playa-0i3qp.11.2.33 PR3: the org, the member, the shelters, then the event, before any
+// write or eligibility query (event-row-lock-order.md).
+it("locks the org, the member and the shelters, then checks the event, before writing", async () => {
+  const memberLock = query([{ id: "member" }]);
+  const shelterLock = query([{ ...shelter, eventId: "event-1" }]);
+  m.select.mockReturnValueOnce(memberLock).mockReturnValueOnce(shelterLock).mockReturnValue(query([]));
+  m.eligible.mockResolvedValue(true);
+
+  await applyAdminShelterOperation(
+    "org",
+    { action: "assign", shelterId: "shelter", userId: "member", forceOverCapacity: true },
+    { eventId: "event-1" },
+  );
+
+  expect(m.assertWritable).toHaveBeenCalledWith(expect.anything(), "org", "event-1");
+  const org = m.lockOrg.mock.invocationCallOrder[0] ?? Infinity;
+  const member = memberLock.for.mock.invocationCallOrder[0] ?? Infinity;
+  const shelters = shelterLock.for.mock.invocationCallOrder[0] ?? Infinity;
+  const event = m.assertWritable.mock.invocationCallOrder[0] ?? Infinity;
+  const eligibility = m.eligible.mock.invocationCallOrder[0] ?? -Infinity;
+  const insert = m.insert.mock.invocationCallOrder[0] ?? -Infinity;
+  expect(org).toBeLessThan(member);
+  expect(member).toBeLessThan(shelters);
+  expect(shelters).toBeLessThan(event);
+  expect(event).toBeLessThan(eligibility);
+  expect(event).toBeLessThan(insert);
+});
+
+it("refuses an archived event's shelter before any write or eligibility query", async () => {
+  m.select.mockReturnValueOnce(query([{ ...shelter, eventId: "event-1" }]));
+  m.assertWritable.mockRejectedValueOnce(new EventReadOnlyError("event-1"));
+
+  await expect(
+    applyAdminShelterOperation(
+      "org",
+      { action: "placement", shelterId: "shelter", mapX: 1, mapY: 1 },
+      {
+        eventId: "event-1",
+      },
+    ),
+  ).rejects.toBeInstanceOf(EventReadOnlyError);
+  expect(m.update).not.toHaveBeenCalled();
+  expect(m.insert).not.toHaveBeenCalled();
+  expect(m.remove).not.toHaveBeenCalled();
+  expect(m.eligible).not.toHaveBeenCalled();
 });

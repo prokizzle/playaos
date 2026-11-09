@@ -13,12 +13,14 @@ import {
   type ShelterAssignmentStatus,
   type ShelterType,
 } from "@playa-os/portal-data/contracts/shelters";
+import { assertEventWritable } from "@playa-os/portal-data/org/event-writable";
+import { lockOrgKeyShare } from "@playa-os/portal-data/participation/org-lock";
 import { applyUserFeeAssignment, calculateMemberFees } from "@playa-os/portal-data/services/fee-calculator";
 import { isFeeTierNotFoundError } from "@playa-os/portal-data/services/fee-scope";
 import { applyAdminShelterOperation } from "@playa-os/portal-data/shelters/admin-operations";
 import { hasEventShelterEligibility } from "@playa-os/portal-data/shelters/event-eligibility";
 import { OwnerShelterError } from "@playa-os/portal-data/shelters/owner";
-import { lockShelterFeeProfile } from "@playa-os/portal-data/shelters/profile-lock";
+import { lockShelterFeeProfile, lockShelterProfiles } from "@playa-os/portal-data/shelters/profile-lock";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
@@ -72,6 +74,34 @@ async function loadAssignmentInScope(orgId: string, scope: AdminShelterScope, as
   return assignment;
 }
 
+type ShelterTx = Parameters<Parameters<typeof dbAdmin.transaction>[0]>[0];
+
+/**
+ * Lock the shelter, then hold its event FOR SHARE until commit (ADR-132: an archived event's shelters
+ * are read-only, for admins too). `requireOperationsScope` refuses an archived event before the
+ * write, but an archive can commit after that check; this closes the race. The shelter comes before
+ * the event, and before its add-on fee (event-row-lock-order.md).
+ *
+ * The shelter is locked FOR NO KEY UPDATE by default: it serializes with the other shelter writers
+ * but does not block an assignment or fee insert's foreign-key FOR KEY SHARE on it. Only a delete
+ * (or a write that changes `shelters.id`) passes "update".
+ */
+async function lockShelterForWrite(
+  tx: ShelterTx,
+  orgId: string,
+  shelterId: string,
+  mode: "no key update" | "update" = "no key update",
+) {
+  const [locked] = await tx
+    .select({ id: shelters.id, eventId: shelters.eventId })
+    .from(shelters)
+    .where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)))
+    .for(mode);
+  if (!locked) throw new NotFoundError("Shelter");
+  await assertEventWritable(tx, orgId, locked.eventId);
+  return locked;
+}
+
 export async function approveShelterAssignment(scopeToken: string, assignmentId: string) {
   return withErrorHandling(
     async () => {
@@ -80,10 +110,13 @@ export async function approveShelterAssignment(scopeToken: string, assignmentId:
 
       assertValidAssignmentTransition(assignment.status as ShelterAssignmentStatus, "confirmed");
 
-      await dbAdmin
-        .update(shelterAssignments)
-        .set({ status: "confirmed" })
-        .where(and(eq(shelterAssignments.id, assignmentId), eq(shelterAssignments.orgId, orgId)));
+      await dbAdmin.transaction(async (tx) => {
+        await lockShelterForWrite(tx, orgId, assignment.shelterId);
+        await tx
+          .update(shelterAssignments)
+          .set({ status: "confirmed" })
+          .where(and(eq(shelterAssignments.id, assignmentId), eq(shelterAssignments.orgId, orgId)));
+      });
 
       invalidate.adminShelters();
     },
@@ -97,9 +130,12 @@ export async function removeShelterAssignment(scopeToken: string, assignmentId: 
       const { orgId, scope } = await requireShelterScope(scopeToken);
       const assignment = await loadAssignmentInScope(orgId, scope, assignmentId);
 
-      await dbAdmin
-        .delete(shelterAssignments)
-        .where(and(eq(shelterAssignments.id, assignmentId), eq(shelterAssignments.orgId, orgId)));
+      await dbAdmin.transaction(async (tx) => {
+        await lockShelterForWrite(tx, orgId, assignment.shelterId);
+        await tx
+          .delete(shelterAssignments)
+          .where(and(eq(shelterAssignments.id, assignmentId), eq(shelterAssignments.orgId, orgId)));
+      });
 
       if (assignment.userId) {
         try {
@@ -165,17 +201,19 @@ export async function adminAssignToShelter(scopeToken: string, shelterId: string
         eventId: shelter.eventId,
       };
       const { eventId } = shelter;
-      if (eventId) {
+      await dbAdmin.transaction(async (tx) => {
+        // Lock order (event-row-lock-order.md): the org and the member, which the insert references
+        // through its foreign keys, then the shelter, then the event, then the participation.
+        await lockOrgKeyShare(tx, orgId);
+        const member = await lockShelterProfiles(tx, orgId, [userId]);
+        if (!member.has(userId)) throw new NotFoundError("Member");
+        await lockShelterForWrite(tx, orgId, shelterId);
         // An event place needs confirmed, attending participation in the published event, even when
         // `force` skips capacity. The check locks the participation row, so it shares the insert's tx.
-        await dbAdmin.transaction(async (tx) => {
-          if (!(await hasEventShelterEligibility(tx, { orgId, eventId, profileId: userId })))
-            throw new ValidationError("Member must be a confirmed, attending participant of this event");
-          await tx.insert(shelterAssignments).values(assignment);
-        });
-      } else {
-        await dbAdmin.insert(shelterAssignments).values(assignment);
-      }
+        if (eventId && !(await hasEventShelterEligibility(tx, { orgId, eventId, profileId: userId })))
+          throw new ValidationError("Member must be a confirmed, attending participant of this event");
+        await tx.insert(shelterAssignments).values(assignment);
+      });
 
       invalidate.adminShelters();
       try {
@@ -203,10 +241,13 @@ export async function updateShelterPlacement(scopeToken: string, shelterId: stri
       }
       await loadShelterInScope(orgId, scope, shelterId);
 
-      await dbAdmin
-        .update(shelters)
-        .set({ mapX, mapY })
-        .where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)));
+      await dbAdmin.transaction(async (tx) => {
+        await lockShelterForWrite(tx, orgId, shelterId);
+        await tx
+          .update(shelters)
+          .set({ mapX, mapY })
+          .where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)));
+      });
 
       invalidate.adminShelters();
     },
@@ -220,10 +261,13 @@ export async function clearShelterPlacement(scopeToken: string, shelterId: strin
       const { orgId, scope } = await requireShelterScope(scopeToken);
       await loadShelterInScope(orgId, scope, shelterId);
 
-      await dbAdmin
-        .update(shelters)
-        .set({ mapX: null, mapY: null })
-        .where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)));
+      await dbAdmin.transaction(async (tx) => {
+        await lockShelterForWrite(tx, orgId, shelterId);
+        await tx
+          .update(shelters)
+          .set({ mapX: null, mapY: null })
+          .where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)));
+      });
 
       invalidate.adminShelters();
     },
@@ -291,14 +335,18 @@ export async function updateShelter(
       const payerUserId = resolveRvAddonFeePayerUserId(shelter.ownerUserId, shelter.rvDuesPayerUserId);
       const feePayerUserId =
         isRvType(shelter.shelterType as ShelterType) && amperageChanged && payerUserId ? payerUserId : null;
-      const fees =
-        feePayerUserId && newAmperage != null
-          ? await scopedRvAddonFees(feePayerUserId, shelter.shelterType, newAmperage, orgId, scope)
-          : null;
-
       const feeSyncMessage = await dbAdmin.transaction(async (tx) => {
-        // Lock order matches applyAdminShelterOperation: the member's profile, then the shelter.
-        if (fees && feePayerUserId) await lockShelterFeeProfile(tx, orgId, feePayerUserId);
+        // The tier lookups run on this transaction's connection, not a second one from the pool.
+        const fees =
+          feePayerUserId && newAmperage != null
+            ? await scopedRvAddonFees(tx, feePayerUserId, shelter.shelterType, newAmperage, orgId, scope)
+            : null;
+        // Lock order (event-row-lock-order.md), as in applyAdminShelterOperation: the org (the fee
+        // insert references it), the member's profile, then the shelter, then the event.
+        if (fees && feePayerUserId) {
+          await lockOrgKeyShare(tx, orgId);
+          await lockShelterFeeProfile(tx, orgId, feePayerUserId);
+        }
         const [locked] = await tx
           .select({
             ownerUserId: shelters.ownerUserId,
@@ -309,6 +357,7 @@ export async function updateShelter(
           .where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)))
           .for("update");
         if (!locked) throw new NotFoundError("Shelter");
+        await assertEventWritable(tx, orgId, shelter.eventId);
         // Checked for every RV amperage change, including one with no payer at load: a transfer that
         // landed since the load would otherwise leave its new owner unbilled.
         const billable = isRvType(shelter.shelterType as ShelterType) && amperageChanged;
@@ -348,12 +397,11 @@ export async function updateShelter(
   );
 }
 
-type ShelterTx = Parameters<Parameters<typeof dbAdmin.transaction>[0]>[0];
-
 const RV_FEE_SYNCED = "RV amperage fee synced.";
 
 /** The RV add-on tier in the shelter's scope. A missing tier is refused with its name (abort). */
 async function scopedRvAddonFees(
+  tx: ShelterTx,
   feePayerUserId: string,
   shelterType: string,
   amperage: number,
@@ -361,7 +409,11 @@ async function scopedRvAddonFees(
   scope: AdminShelterScope,
 ) {
   try {
-    return await calculateMemberFees(feePayerUserId, shelterType, amperage, null, undefined, { orgId, scope });
+    return await calculateMemberFees(feePayerUserId, shelterType, amperage, null, undefined, {
+      orgId,
+      scope,
+      client: tx,
+    });
   } catch (e) {
     if (isFeeTierNotFoundError(e)) throw new ValidationError(e.message);
     throw e;
@@ -460,11 +512,9 @@ export async function adminDeleteShelter(scopeToken: string, shelterId: string) 
         // Lock order (event-row-lock-order.md): a shelter's row before its add-on fee. The member
         // edit and delete lock the shelter, then write the fee; deleting the fee first here could
         // deadlock with them (40P01).
-        await tx
-          .select({ id: shelters.id })
-          .from(shelters)
-          .where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)))
-          .for("update");
+        // ADR-132: an archived event's shelter is read-only, cleanup included; the event check comes
+        // after the shelter lock and before any delete.
+        await lockShelterForWrite(tx, orgId, shelterId, "update");
         if (isRvType(shelter.shelterType as ShelterType) && shelter.ownerUserId) {
           await tx
             .delete(feeAssignments)

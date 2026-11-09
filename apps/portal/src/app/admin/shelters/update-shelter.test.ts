@@ -98,6 +98,9 @@ vi.mock("@playa-os/portal-data/services/fee-calculator", () => ({
 vi.mock("@playa-os/portal-data/shelters/admin-operations", () => ({ applyAdminShelterOperation: vi.fn() }));
 vi.mock("@playa-os/portal-data/shelters/owner", () => ({ OwnerShelterError: class extends Error {} }));
 vi.mock("@playa-os/portal-data/shelters/event-eligibility", () => ({ hasEventShelterEligibility: vi.fn() }));
+// playa-0i3qp.11.2.33 PR3 lock helpers: org KEY SHARE, the event's archived check.
+vi.mock("@playa-os/portal-data/participation/org-lock", () => ({ lockOrgKeyShare: vi.fn() }));
+vi.mock("@playa-os/portal-data/org/event-writable", () => ({ assertEventWritable: vi.fn() }));
 
 vi.mock("@playa-os/portal-infra/cache", () => ({ invalidate: mockInvalidate }));
 
@@ -125,6 +128,8 @@ vi.mock("@playa-os/portal-infra/errors/handler", () => ({
 
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: mockLogError }));
 
+import { assertEventWritable } from "@playa-os/portal-data/org/event-writable";
+import { lockOrgKeyShare } from "@playa-os/portal-data/participation/org-lock";
 import { FeeTierNotFoundError } from "@playa-os/portal-data/services/fee-scope";
 
 import { updateShelter } from "./actions";
@@ -184,6 +189,8 @@ describe("updateShelter — RV amperage fee sync", () => {
     expect(mockCalculateMemberFees).toHaveBeenCalledWith("owner-1", "rv", 50, null, undefined, {
       orgId: "org-1",
       scope: { year: 2026 },
+      // The tier lookups share the update transaction (no second pooled connection).
+      client: expect.anything(),
     });
     expect(mockApplyUserFeeAssignment).toHaveBeenCalledWith(
       expect.anything(),
@@ -206,6 +213,30 @@ describe("updateShelter — RV amperage fee sync", () => {
       ["profiles", "no key update"],
       ["shelters", "update"],
     ]);
+  });
+
+  it("takes the org before the payer's profile when it will write a fee", async () => {
+    // Act
+    await updateShelter(TOKEN, "shelter-1", { rv_amperage: 50 });
+
+    // Assert: the fee insert references the org, so the org comes first (event-row-lock-order.md).
+    const org = vi.mocked(lockOrgKeyShare).mock.invocationCallOrder[0] ?? Infinity;
+    const profile = mockSelectFor.mock.invocationCallOrder[0] ?? -Infinity;
+    expect(org).toBeLessThan(profile);
+  });
+
+  it("refuses an event archived after the scope check, after the shelter lock and before any write", async () => {
+    // Arrange
+    vi.mocked(assertEventWritable).mockRejectedValueOnce(new Error("This event is archived and read-only"));
+
+    // Act
+    const result = await updateShelter(TOKEN, "shelter-1", { rv_amperage: 50 });
+
+    // Assert
+    expect(result).toEqual({ success: false, error: "This event is archived and read-only" });
+    expect(mockSelectFor.mock.calls.at(-1)).toEqual(["shelters", "update"]);
+    expect(mockUpdateSet).not.toHaveBeenCalled();
+    expect(mockApplyUserFeeAssignment).not.toHaveBeenCalled();
   });
 
   it("refuses an amperage edit when an owner was assigned after a load that had no payer", async () => {
@@ -277,6 +308,8 @@ describe("updateShelter — RV amperage fee sync", () => {
     expect(mockCalculateMemberFees).toHaveBeenCalledWith("payer-2", "rv", 50, null, undefined, {
       orgId: "org-1",
       scope: { year: 2026 },
+      // The tier lookups share the update transaction (no second pooled connection).
+      client: expect.anything(),
     });
     expect(mockApplyUserFeeAssignment).toHaveBeenCalledWith(
       expect.anything(),
@@ -303,6 +336,8 @@ describe("updateShelter — RV amperage fee sync", () => {
     expect(mockCalculateMemberFees).toHaveBeenCalledWith("owner-1", "trailer", 50, null, undefined, {
       orgId: "org-1",
       scope: { year: 2026, eventId: EVENT_A },
+      // The tier lookups share the update transaction (no second pooled connection).
+      client: expect.anything(),
     });
     expect(mockApplyUserFeeAssignment).toHaveBeenCalledWith(
       expect.anything(),
