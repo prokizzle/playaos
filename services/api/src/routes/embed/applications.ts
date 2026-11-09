@@ -1,16 +1,20 @@
 import { findEligibleReferrerByCode } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { applications, profiles, publicApplicationSubmissionReceipts } from "@playa-os/db/schema";
+import { lockApplicantAndReferrer, REFERRAL_CHANGED } from "@playa-os/portal-data/applications/applicant-referrer-lock";
 import {
   applicationScopeCondition,
   resolveApplicationScope,
   restrictApplicationScopeForApplicant,
 } from "@playa-os/portal-data/applications/application-scope";
+import { assertEventWritable } from "@playa-os/portal-data/org/event-writable";
+import { lockOrgKeyShare } from "@playa-os/portal-data/participation/org-lock";
 import { resolveCampKey } from "@playa-os/portal-infra/embed/camp-key";
 import { applicationSchema } from "@playaos/api-client/schemas";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 
+import { isEventReadOnlyError } from "../../middleware/event-read-only";
 import { parseEmbedJsonBody } from "./parse-body";
 import { createHash } from "node:crypto";
 
@@ -188,7 +192,6 @@ embedApplications.post("/", async (c) => {
       year,
       eventId,
       status: "pending",
-      referredByUserId: referrer?.id ?? null,
       howHeard: data.how_heard ?? null,
       burningManBefore: data.burning_man_before === "yes" ? true : data.burning_man_before === "no" ? false : null,
       burningManExperience: data.burning_man_years || null,
@@ -210,6 +213,25 @@ embedApplications.post("/", async (c) => {
     };
 
     const appId = await dbAdmin.transaction(async (tx) => {
+      // Lock order (context/knowledge/patterns/event-row-lock-order.md): org KEY SHARE, the existing
+      // applicant's and the referrer's profiles in id order, then the event FOR SHARE before any
+      // write. The referrer is locked even for a new applicant: the application's referred_by
+      // foreign key would otherwise take it late, after the event. The scope check above is a fast
+      // path; this one waits for an archive in flight and refuses (ADR-132, playa-0i3qp.11.2.39).
+      await lockOrgKeyShare(tx, orgId);
+      const { applicant: locked } = await lockApplicantAndReferrer(tx, orgId, existingProfile?.id, referrer?.id);
+      if (existingProfile && (!locked || !isSubmittableApplicant(locked))) throw new EmbedApplicationConflict();
+      // Re-check the referral under the lock. A code that now names a different profile would be
+      // set without its lock, so refuse it; one that stopped being eligible is dropped.
+      let referredByUserId: string | null = null;
+      if (data.referral_code) {
+        const current = await findEligibleReferrerByCode(orgId, data.referral_code, tx);
+        if (current && current.id !== referrer?.id) {
+          throw new EmbedApplicationConflict("referral_changed", REFERRAL_CHANGED);
+        }
+        referredByUserId = current?.id ?? null;
+      }
+      await assertEventWritable(tx, orgId, eventId);
       const storeReceipt = async (applicationId: string) => {
         if (submissionKey && submissionHash) {
           await tx.insert(publicApplicationSubmissionReceipts).values({
@@ -241,21 +263,11 @@ embedApplications.post("/", async (c) => {
           .onConflictDoNothing()
           .returning({ id: profiles.id });
 
-        if (inserted) {
-          userId = inserted.id;
-        } else {
-          // Concurrent insert won. Re-check role/status before any write — do not
-          // trust id alone (a member row can win the unique race after our miss).
-          const [fallback] = await tx
-            .select({ id: profiles.id, role: profiles.role, status: profiles.status })
-            .from(profiles)
-            .where(and(eq(profiles.email, email), eq(profiles.orgId, orgId)));
-          if (!fallback) throw new Error("Failed to create profile");
-          if (!isSubmittableApplicant(fallback)) {
-            throw new EmbedApplicationConflict(PROFILE_NOT_APPLICANT.code, PROFILE_NOT_APPLICANT.error);
-          }
-          userId = fallback.id;
-        }
+        // A concurrent insert won the email. Writing that profile now would lock it after the
+        // event (playa-0i3qp.11.2.39 PR3b-B review), so roll back with a 409: a retry finds the
+        // profile and locks it before the event, and a replay of a stored receipt still answers it.
+        if (!inserted) throw new EmbedApplicationConflict();
+        userId = inserted.id;
       }
       const [updatedProfile] = await tx
         .update(profiles)
@@ -281,7 +293,7 @@ embedApplications.post("/", async (c) => {
       if (draftApplicationId) {
         const [updated] = await tx
           .update(applications)
-          .set({ ...applicationData, userId })
+          .set({ ...applicationData, referredByUserId, userId })
           .where(
             and(
               eq(applications.id, draftApplicationId),
@@ -302,7 +314,7 @@ embedApplications.post("/", async (c) => {
 
       const newAppId = crypto.randomUUID();
       try {
-        await tx.insert(applications).values({ id: newAppId, ...applicationData, userId });
+        await tx.insert(applications).values({ id: newAppId, ...applicationData, referredByUserId, userId });
       } catch (insertErr) {
         // A concurrent submit can win the per-event (applications_org_event_user_key) or annual
         // (applications_user_year_legacy_key) unique index — surface a recoverable 409, not a 500.
@@ -317,6 +329,15 @@ embedApplications.post("/", async (c) => {
       draftApplicationId ? 200 : 201,
     );
   } catch (err) {
+    if (isEventReadOnlyError(err)) {
+      // A replay of a submission accepted before the archive still answers its receipt (exempt).
+      const receipt = await findReceipt();
+      if (receipt) return receipt;
+      return c.json(
+        { error: "This event is archived and no longer accepts applications", code: "event_read_only" },
+        403,
+      );
+    }
     // The failed transaction has rolled back before receipt recovery. Never query
     // inside a PostgreSQL transaction aborted by a concurrent unique violation.
     if (err instanceof EmbedApplicationConflict || isUniqueViolation(err)) {

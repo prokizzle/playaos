@@ -1,5 +1,5 @@
 import { DrizzleQueryError } from "drizzle-orm/errors";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const dbMock = vi.hoisted(() => {
   const schema = {
@@ -43,7 +43,20 @@ const dbMock = vi.hoisted(() => {
   const profileInsertOnConflictDoNothing = vi.fn().mockReturnValue({ returning: profileInsertReturning });
   const profileInsertValues = vi.fn().mockReturnValue({ onConflictDoNothing: profileInsertOnConflictDoNothing });
   const profileSelectWhere = vi.fn().mockResolvedValue([]);
-  const profileSelectFrom = vi.fn().mockReturnValue({ where: profileSelectWhere });
+  const query = {
+    applications: { findFirst: vi.fn() },
+    publicApplicationSubmissionReceipts: { findFirst: vi.fn() },
+    profiles: { findFirst: vi.fn() },
+  };
+  // The in-transaction profile lock (`.for("update")`) re-reads the profile findFirst returned.
+  const profileLock = vi.fn(async (mode: string) => {
+    locks.calls.push(`profile:${mode}`);
+    const found = await query.profiles.findFirst.mock.results.at(-1)?.value;
+    return found ? [found] : [];
+  });
+  const profileSelectFrom = vi.fn().mockReturnValue({
+    where: (...args: unknown[]) => Object.assign(profileSelectWhere(...args), { for: profileLock }),
+  });
   const select = vi.fn().mockReturnValue({ from: profileSelectFrom });
 
   const update = vi.fn((table: unknown) => ({
@@ -70,11 +83,8 @@ const dbMock = vi.hoisted(() => {
     profileSelectWhere,
     profileUpdateSet,
     profileUpdateReturning,
-    query: {
-      applications: { findFirst: vi.fn() },
-      publicApplicationSubmissionReceipts: { findFirst: vi.fn() },
-      profiles: { findFirst: vi.fn() },
-    },
+    profileLock,
+    query,
     schema,
     select,
     transaction: vi.fn(async (callback: (transaction: typeof tx) => Promise<unknown>) => callback(tx)),
@@ -94,6 +104,19 @@ vi.mock("@playa-os/db", () => ({
   findEligibleReferrerByCode: vi.fn().mockResolvedValue(null),
 }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: dbMock }));
+// The org and event locks run against real rows in the RLS run (applications-event.integration).
+const locks = vi.hoisted(() => ({ calls: [] as string[], eventWritable: vi.fn() }));
+vi.mock("@playa-os/portal-data/participation/org-lock", () => ({
+  lockOrgKeyShare: async () => {
+    locks.calls.push("org");
+  },
+}));
+vi.mock("@playa-os/portal-data/org/event-writable", () => ({
+  assertEventWritable: async (...args: unknown[]) => {
+    locks.calls.push("event");
+    return locks.eventWritable(...args);
+  },
+}));
 vi.mock("@playa-os/db/schema", () => dbMock.schema);
 vi.mock("@playa-os/portal-infra/embed/camp-key", () => ({
   resolveCampKey: vi.fn().mockResolvedValue("org-1"),
@@ -109,6 +132,7 @@ vi.mock("drizzle-orm", () => ({
 import { canApprove } from "@playa-os/portal-data/contracts/application-status";
 import { resolveEventScope } from "@playa-os/portal-data/org/event-scope";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
+import { EventReadOnlyError } from "@playa-os/portal-infra/errors/errors";
 
 import { presentApplicationAdmin } from "../../v1/application-presenter";
 import { embedApplications } from "../applications";
@@ -140,6 +164,8 @@ beforeEach(() => {
   dbMock.profileSelectWhere.mockResolvedValue([]);
   dbMock.profileUpdateReturning.mockResolvedValue([{ id: "profile-1" }]);
   dbMock.applicationUpdateReturning.mockResolvedValue([{ id: "app-draft" }]);
+  locks.calls = [];
+  locks.eventWritable.mockReset();
 });
 
 describe("POST /", () => {
@@ -324,17 +350,34 @@ describe("POST /", () => {
     expect(dbMock.insert).not.toHaveBeenCalled();
   });
 
-  it("rejects when an insert race resolves to an established profile", async () => {
-    // findFirst saw nothing; onConflictDoNothing lost to a concurrent member insert.
+  it("rolls back with 409 when a concurrent insert won the email, so a retry locks that profile first", async () => {
+    // findFirst saw nothing; onConflictDoNothing lost to a concurrent insert. Writing the winner's
+    // profile now would lock it after the event (playa-0i3qp.11.2.39 PR3b-B review).
     dbMock.profileInsertReturning.mockResolvedValueOnce([]);
-    dbMock.profileSelectWhere.mockResolvedValueOnce([{ id: "member-1", role: "member", status: "active" }]);
 
     const res = await submit();
 
     expect(res.status).toBe(409);
-    expect(await res.json()).toMatchObject({ code: "profile_not_applicant" });
+    expect(await res.json()).toMatchObject({ code: "application_conflict" });
     expect(dbMock.transaction).toHaveBeenCalledOnce();
+    expect(dbMock.profileSelectWhere).not.toHaveBeenCalled();
     expect(dbMock.update).not.toHaveBeenCalled();
+  });
+
+  it("answers a stored receipt when a concurrent insert of the same submission won the email", async () => {
+    const body = { ...validBody, submission_id: "0b9f4a8e-1c2d-4e5f-8a9b-0c1d2e3f4a5b" };
+    expect((await submit(body)).status).toBe(201);
+    const receipt = dbMock.receiptInsertValues.mock.calls.at(-1)?.[0] as { applicationId: string };
+    vi.clearAllMocks();
+    dbMock.query.publicApplicationSubmissionReceipts.findFirst
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce(receipt);
+    dbMock.profileInsertReturning.mockResolvedValueOnce([]);
+
+    const response = await submit(body);
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ applicationId: receipt.applicationId, replayed: true });
   });
 
   it("updates an existing draft application instead of inserting a duplicate row", async () => {
@@ -382,6 +425,104 @@ describe("POST /", () => {
 
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ code: "application_conflict" });
+  });
+});
+
+describe("archived event inside the transaction (playa-0i3qp.11.2.39)", () => {
+  const submissionId = "5d0f6c3e-3a52-4f43-9d55-2c3f1f0d8a11";
+
+  it("takes the org lock, then the event lock, inside the transaction", async () => {
+    expect((await submit()).status).toBe(201);
+    expect(locks.calls).toEqual(["org", "event"]);
+  });
+
+  it("403s event_read_only when the event was archived under the lock, and writes nothing", async () => {
+    locks.eventWritable.mockRejectedValueOnce(new EventReadOnlyError());
+    const response = await submit();
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({
+      error: "This event is archived and no longer accepts applications",
+      code: "event_read_only",
+    });
+    expect(dbMock.insert).not.toHaveBeenCalled();
+    expect(dbMock.update).not.toHaveBeenCalled();
+  });
+
+  it("returns a receipt that a concurrent submit already stored instead of refusing it", async () => {
+    const body = { ...validBody, submission_id: submissionId };
+    expect((await submit(body)).status).toBe(201);
+    const receipt = dbMock.receiptInsertValues.mock.calls.at(-1)?.[0] as { applicationId: string };
+    vi.clearAllMocks();
+    dbMock.query.publicApplicationSubmissionReceipts.findFirst
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce(receipt);
+    locks.eventWritable.mockRejectedValueOnce(new EventReadOnlyError());
+    const response = await submit(body);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ applicationId: receipt.applicationId, replayed: true });
+    expect(dbMock.transaction).toHaveBeenCalledOnce();
+  });
+
+  it("409s when the locked profile is no longer a submittable applicant", async () => {
+    dbMock.query.profiles.findFirst.mockResolvedValue({ id: "profile-1", role: "applicant", status: "pending" });
+    dbMock.profileLock.mockResolvedValueOnce([{ role: "member", status: "active" }]);
+    const response = await submit();
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: "application_conflict" });
+    expect(locks.calls).toEqual(["org"]);
+    expect(dbMock.insert).not.toHaveBeenCalled();
+  });
+});
+
+describe("referrer lock order (playa-0i3qp.11.2.39 PR3b-B review)", () => {
+  // Sorts before "profile-1", so the referrer is locked first.
+  const REFERRER = "aaaa-referrer";
+
+  beforeEach(async () => {
+    const { findEligibleReferrerByCode } = await import("@playa-os/db");
+    vi.mocked(findEligibleReferrerByCode).mockReset().mockResolvedValue({ id: REFERRER, role: "member" });
+  });
+
+  afterEach(async () => {
+    const { findEligibleReferrerByCode } = await import("@playa-os/db");
+    vi.mocked(findEligibleReferrerByCode).mockReset().mockResolvedValue(null);
+  });
+
+  it("locks an existing applicant and the referrer in id order, before the event", async () => {
+    dbMock.query.profiles.findFirst.mockResolvedValue({ id: "profile-1", role: "applicant", status: "pending" });
+    expect((await submit({ ...validBody, referral_code: "FRIEND42" })).status).toBe(201);
+    expect(locks.calls).toEqual(["org", "profile:no key update", "profile:update", "event"]);
+    expect(dbMock.applicationInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({ referredByUserId: REFERRER }),
+    );
+  });
+
+  it("locks the referrer of a new applicant before the event", async () => {
+    expect((await submit({ ...validBody, referral_code: "FRIEND42" })).status).toBe(201);
+    expect(locks.calls).toEqual(["org", "profile:no key update", "event"]);
+  });
+
+  it("409s referral_changed when the code names a different referrer under the lock", async () => {
+    const { findEligibleReferrerByCode } = await import("@playa-os/db");
+    vi.mocked(findEligibleReferrerByCode)
+      .mockReset()
+      .mockResolvedValueOnce({ id: REFERRER, role: "member" })
+      .mockResolvedValueOnce({ id: "other-referrer", role: "member" });
+    const response = await submit({ ...validBody, referral_code: "FRIEND42" });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: "referral_changed" });
+    expect(locks.calls).not.toContain("event");
+    expect(dbMock.insert).not.toHaveBeenCalled();
+  });
+
+  it("drops a referrer that stopped being eligible under the lock", async () => {
+    const { findEligibleReferrerByCode } = await import("@playa-os/db");
+    vi.mocked(findEligibleReferrerByCode)
+      .mockReset()
+      .mockResolvedValueOnce({ id: REFERRER, role: "member" })
+      .mockResolvedValueOnce(undefined);
+    expect((await submit({ ...validBody, referral_code: "FRIEND42" })).status).toBe(201);
+    expect(dbMock.applicationInsertValues).toHaveBeenCalledWith(expect.objectContaining({ referredByUserId: null }));
   });
 });
 

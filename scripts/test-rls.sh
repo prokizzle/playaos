@@ -60,6 +60,7 @@ export DATABASE_URL_RLS="postgresql://rls_client:CHANGE_ME_LOCAL_DEV@127.0.0.1:$
 export REQUIRE_RLS_TESTS=1
 export REQUIRE_SHIFT_SIGNUP_LOCK_TESTS=1
 export REQUIRE_EVENT_ARCHIVE_WRITE_TESTS=1
+export REQUIRE_APPLICATION_EVENT_TESTS=1
 export REQUIRE_PARTICIPATION_WRITER_TESTS=1
 export REQUIRE_EVENT_FINANCIAL_BACKFILL_TESTS=1
 export REQUIRE_EVENT_DUES_PAYMENT_QUERY_TESTS=1
@@ -195,6 +196,8 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/members/event-registration.integration.test.ts \
   src/shifts/signup-locks.integration.test.ts \
   src/members/self-profile-seat-locks.integration.test.ts \
+  src/members/archived-promote.integration.test.ts \
+  src/members/accounts-promote-event.integration.test.ts \
   src/org/event-dashboard.integration.test.ts \
   src/queries/event-daily-presence.integration.test.ts \
   src/payments/assign-fee-event.integration.test.ts \
@@ -213,6 +216,16 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/queries/archived-sap-write.integration.test.ts \
   src/scheduling/archived-booking.integration.test.ts \
   src/applications/next-interviewer.integration.test.ts \
+  --pool=forks --maxWorkers=1
+
+# playa-0i3qp.11.2.39 PR3b-B: the applicant create paths record their event and refuse an archived
+# one. These suites read REQUIRE_APPLICATION_EVENT_TESTS, which nothing set before, so they never ran.
+# The portal app has its own vitest config; services/api runs under the root config.
+pnpm --filter @playa-os/portal exec vitest run \
+  src/app/api/member/application/route-event.integration.test.ts \
+  --pool=forks --maxWorkers=1
+pnpm exec vitest run \
+  services/api/src/routes/embed/__tests__/applications-event.integration.test.ts \
   --pool=forks --maxWorkers=1
 
 # playa-0i3qp.11.2.51: opt-in, because it builds and packs @playaos/mcp. It installs the tarball
