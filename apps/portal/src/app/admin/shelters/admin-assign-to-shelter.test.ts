@@ -146,6 +146,22 @@ describe("adminAssignToShelter", () => {
     );
   });
 
+  it("assigns a member sent as an uppercase uuid; the lock returns Postgres' lowercase ids (playa-0i3qp.11.2.55)", async () => {
+    const { ProfileIdSet } = await import("@playa-os/portal-data/shared/profile-id-set");
+    const { lockShelterProfiles } = await vi.importActual<typeof import("@playa-os/portal-data/shelters/profile-lock")>(
+      "@playa-os/portal-data/shelters/profile-lock",
+    );
+    const { lockShelterProfiles: mockLock } = await import("@playa-os/portal-data/shelters/profile-lock");
+    const id = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+    vi.mocked(mockLock).mockResolvedValueOnce(
+      new ProfileIdSet([id]) as Awaited<ReturnType<typeof lockShelterProfiles>>,
+    );
+    mockSheltersFindFirst.mockResolvedValue({ maxOccupants: 2, eventId: null, year: 2026 });
+    mockAssignmentsFindMany.mockResolvedValue([]);
+
+    expect(await adminAssignToShelter(TOKEN, "shelter-1", id.toUpperCase())).toEqual({ success: true });
+  });
+
   it("rejects at capacity without force, and does not insert", async () => {
     mockSheltersFindFirst.mockResolvedValue({ maxOccupants: 1, eventId: null, year: 2026 });
     mockAssignmentsFindMany.mockResolvedValue([{ id: "existing-assignment" }]);

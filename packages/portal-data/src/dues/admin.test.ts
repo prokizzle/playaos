@@ -9,9 +9,13 @@ const m = vi.hoisted(() => ({
   writableMany: vi.fn(),
 }));
 vi.mock("../participation/org-lock", () => ({ lockOrgKeyShare: m.org }));
-vi.mock("../shelters/profile-lock", () => ({ lockShelterProfiles: m.profiles }));
+vi.mock("../shelters/profile-lock", async (importActual) => ({
+  ...(await importActual<typeof import("../shelters/profile-lock")>()),
+  lockShelterProfiles: m.profiles,
+}));
 vi.mock("../org/event-writable", () => ({ assertEventWritable: m.writable, assertEventsWritable: m.writableMany }));
 
+import { ProfileIdSet } from "../shared/profile-id-set";
 import { createDuesRecord, MISSING_DUES_COLLECTION, updateDuesRecord } from "./admin";
 
 type Collection = { eventId: string | null; campYear: number | null };
@@ -113,6 +117,17 @@ describe("createDuesRecord (playa-0i3qp.11.2.46, ADR-132)", () => {
 
     expect(await createDuesRecord(db, "org-1", input)).toEqual({ ok: false, reason: "member_not_found" });
     expect(insertValues).not.toHaveBeenCalled();
+  });
+
+  it("bills a member sent as an uppercase uuid; the lock returns Postgres' lowercase ids (playa-0i3qp.11.2.55)", async () => {
+    const id = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+    const { db } = client({ eventId: "ev-1", campYear: null });
+    m.profiles.mockResolvedValueOnce(new ProfileIdSet([id]));
+
+    expect(await createDuesRecord(db, "org-1", { ...input, userId: id.toUpperCase() })).toEqual({
+      ok: true,
+      paymentId: "pay-1",
+    });
   });
 
   it("reports a collection outside the organization as not found", async () => {

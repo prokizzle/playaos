@@ -16,6 +16,7 @@ vi.mock("drizzle-orm", () => ({
   inArray: (column: unknown, values: unknown[]) => ({ column, values }),
 }));
 
+import { ProfileIdSet } from "../shared/profile-id-set";
 import { lockProfilesForDelete, PROFILE_DELETE_CONFLICT } from "./profile-delete-lock";
 
 type Part = { column?: unknown; values?: string[] };
@@ -63,7 +64,7 @@ describe("lockProfilesForDelete (playa-0i3qp.11.2.33 PR3a review)", () => {
       [A, D],
     ];
 
-    expect(await lockProfilesForDelete(tx, "org", [C])).toEqual(new Set([C]));
+    expect(await lockProfilesForDelete(tx, "org", [C])).toEqual(new ProfileIdSet([C]));
 
     expect(m.calls).toEqual([
       { kind: "referees" },
@@ -93,14 +94,14 @@ describe("lockProfilesForDelete (playa-0i3qp.11.2.33 PR3a review)", () => {
     // Target A referred target B (both deleted together): B is a target, not a referee.
     m.refereeReads = [[B], [B]];
     const locked = await lockProfilesForDelete(tx, "org", [B.toUpperCase(), A]);
-    expect(locked).toEqual(new Set([A, B]));
+    expect(locked).toEqual(new ProfileIdSet([A, B]));
     expect(m.calls.filter((call) => call.kind === "lock")).toEqual([{ kind: "lock", ids: [A, B], mode: "update" }]);
   });
 
   it("returns only targets that exist in the org", async () => {
     m.existing = new Set([A]);
     m.refereeReads = [[], []];
-    expect(await lockProfilesForDelete(tx, "org", [B])).toEqual(new Set());
+    expect(await lockProfilesForDelete(tx, "org", [B])).toEqual(new ProfileIdSet());
   });
 
   it("throws ConflictError when a referee appeared between the read and the locks", async () => {
@@ -112,11 +113,18 @@ describe("lockProfilesForDelete (playa-0i3qp.11.2.33 PR3a review)", () => {
 
   it("accepts a referee set that shrank under the locks", async () => {
     m.refereeReads = [[A, D], [A]];
-    await expect(lockProfilesForDelete(tx, "org", [C])).resolves.toEqual(new Set([C]));
+    await expect(lockProfilesForDelete(tx, "org", [C])).resolves.toEqual(new ProfileIdSet([C]));
   });
 
   it("does nothing for an empty target list", async () => {
-    expect(await lockProfilesForDelete(tx, "org", [])).toEqual(new Set());
+    expect(await lockProfilesForDelete(tx, "org", [])).toEqual(new ProfileIdSet());
     expect(m.calls).toEqual([]);
+  });
+
+  it("finds a target sent as an uppercase uuid in the ids it returns (playa-0i3qp.11.2.55)", async () => {
+    m.refereeReads = [[], []];
+    const locked = await lockProfilesForDelete(tx, "org", [C.toUpperCase()]);
+    expect(locked.has(C.toUpperCase())).toBe(true);
+    expect(locked.has(C)).toBe(true);
   });
 });
