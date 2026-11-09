@@ -312,7 +312,7 @@ export default async function MemberLayout({ children }: { children: React.React
         documents={unsignedDocs}
         signerName={profile?.name ?? ""}
         vars={waiverVars}
-        actions={{ sign: signDocument }}
+        actions={{ sign: signDocument.bind(null, renderedEventId ?? "") }}
         logoSrc={logo.src}
       />
     );

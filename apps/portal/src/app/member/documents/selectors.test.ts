@@ -42,7 +42,10 @@ describe("toMemberDocuments", () => {
       is_signed: true,
       signed_at: "2026-01-01T00:00:00Z",
       requires_esignature: true,
+      signature_id: null,
       signed_pdf_path: null,
+      prior_signed_at: null,
+      sign_unavailable_reason: null,
     });
     expect(result[1].is_signed).toBe(false);
     expect(result[1].signed_at).toBeNull();
@@ -54,11 +57,24 @@ describe("toMemberDocuments", () => {
     expect(result[0].requires_esignature).toBe(false);
   });
 
-  it("maps signedPdfPath to signed_pdf_path (null when absent)", () => {
-    const withPath = toMemberDocuments([activeRow({ signedPdfPath: "org/doc/sig.pdf" })], []);
-    expect(withPath[0].signed_pdf_path).toBe("org/doc/sig.pdf");
-    const withoutPath = toMemberDocuments([activeRow({ signedPdfPath: undefined })], []);
-    expect(withoutPath[0].signed_pdf_path).toBeNull();
+  it("takes signature_id and signed_pdf_path from the selected signature (null when unsigned)", () => {
+    const signatures: SignatureRow[] = [
+      { id: "sig-1", documentId: "a", signedAt: "2026-01-01T00:00:00Z", signedPdfPath: "org/doc/sig.pdf" },
+    ];
+    const [signed, unsigned] = toMemberDocuments([activeRow({ id: "a" }), activeRow({ id: "b" })], signatures);
+    expect(signed).toMatchObject({ signature_id: "sig-1", signed_pdf_path: "org/doc/sig.pdf" });
+    expect(unsigned).toMatchObject({ signature_id: null, signed_pdf_path: null });
+  });
+
+  it("on event A, shows the re-signed event signature's id and PDF, never the legacy row's", () => {
+    const signatures: SignatureRow[] = [
+      { id: "legacy", documentId: "a", signedAt: "2025-01-01T00:00:00Z", eventId: null, signedPdfPath: "old.pdf" },
+      { id: "for-a", documentId: "a", signedAt: "2026-01-01T00:00:00Z", eventId: "event-a", signedPdfPath: null },
+    ];
+
+    const [row] = toMemberDocuments([activeRow({ id: "a" })], signatures, { eventId: "event-a", hasApplication: true });
+
+    expect(row).toMatchObject({ is_signed: true, signature_id: "for-a", signed_pdf_path: null });
   });
 });
 

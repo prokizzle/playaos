@@ -18,6 +18,7 @@ import { and, eq, ilike, inArray, isNotNull, isNull, or } from "drizzle-orm";
 
 import { isAdminRole } from "../contracts/profile-role";
 import { RV_SHELTER_TYPES } from "../contracts/shelters";
+import { memberOwnsSignature } from "../documents/event-signature";
 import {
   isEventCampLogisticsEnabled,
   isEventKitchenEnabled,
@@ -155,7 +156,8 @@ export async function fetchGateCheckInput(
       documentSignatures,
       and(
         eq(documentSignatures.documentId, documents.id),
-        eq(documentSignatures.userId, profileId),
+        // The member's own signature, or an embed signature on their application (playa-0i3qp.11.49).
+        memberOwnsSignature(orgId, profileId),
         eq(documentSignatures.orgId, orgId),
       ),
     )

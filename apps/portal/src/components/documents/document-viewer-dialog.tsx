@@ -16,6 +16,11 @@ interface DocumentViewerDialogProps {
   getDownloadUrl: (filePath: string) => Promise<{ url?: string; error?: string }>;
   /** Document ID for viewing the native signed PDF instead of the original */
   signedDocumentId?: string | null;
+  /**
+   * The signature whose PDF to open. A member can hold several signatures on one document (a legacy
+   * one and a re-sign for the event); without it the route returns the member's first.
+   */
+  signedSignatureId?: string | null;
 }
 
 // Cap the inline text preview so a large upload can't freeze the tab; the file is always
@@ -29,6 +34,7 @@ export function DocumentViewerDialog({
   onOpenChange,
   getDownloadUrl,
   signedDocumentId,
+  signedSignatureId,
 }: DocumentViewerDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
@@ -51,7 +57,9 @@ export function DocumentViewerDialog({
 
       if (signedDocumentId) {
         // Fetch the native signed PDF via member API
-        fetch(`/api/member/documents/signed-pdf?docId=${signedDocumentId}`)
+        const query = new URLSearchParams({ docId: signedDocumentId });
+        if (signedSignatureId) query.set("signatureId", signedSignatureId);
+        fetch(`/api/member/documents/signed-pdf?${query}`)
           .then(async (res) => {
             if (!active) return;
             if (res.status === 202) {
@@ -74,7 +82,7 @@ export function DocumentViewerDialog({
             setError("Failed to load signed document");
             logError(error, {
               action: "DocumentViewerDialog.fetchSignedPdf",
-              extra: { signedDocumentId },
+              extra: { signedDocumentId, signedSignatureId },
             });
           })
           .finally(() => {
@@ -114,7 +122,7 @@ export function DocumentViewerDialog({
     return () => {
       active = false;
     };
-  }, [open, filePath, getDownloadUrl, signedDocumentId]);
+  }, [open, filePath, getDownloadUrl, signedDocumentId, signedSignatureId]);
 
   // Plain-text preview: fetch the file and render it as React-escaped text (never HTML).
   // This is the safe replacement for the removed third-party TXT renderer (PLA-821).

@@ -140,6 +140,16 @@ An archived event can still be read on every surface. A write to it is refused.
   - **Cancels stay allowed.** Interviewer time is an org-wide resource shared across events, so freeing a slot does not wait on the event that booked it. This covers the public cancel, the embed cancel and the cancel inside a reschedule.
 
 
+
+### Update 2026-11-09: member signatures on event-less documents (playa-0i3qp.11.49)
+
+On an event page, an event-less (legacy or reusable) document counts as signed only through a signature for that event. This matches event readiness, which reads `document_signatures.event_id`. Before, the member documents list and dashboard matched signatures by document id alone. So a member who signed a legacy waiver before the event existed saw it as signed while the gate blocked, and a re-sign was refused as a duplicate.
+
+- **List and dashboard.** A legacy or other-event signature on an event-less document no longer marks it signed on event A. The row shows when it was signed and offers "Re-sign for this event". Event documents and the annual path still match any signature on the document.
+- **Signing.** The portal `signDocument` action takes the token its page bound (`eventScopeToken`) and re-authorizes it with `resolveRenderedEventScope` (ADR-129). On event A, an event-less document's signature carries the member's application to A, so `sync_document_signature_event_id` sets event A. The duplicate check considers only signatures for A. The archived-event check applies to A.
+- **No application to A.** The trigger rejects an explicit event that has no parent document or application, so no signature on an event-less document can count for A. The row shows "Your camp needs to publish a waiver for this event" with no sign action, and the action refuses with the same message. Other readiness steps are not blocked.
+- The helper is `packages/portal-data/src/documents/event-signature.ts`. The v1 and embed signing routes do not take a rendered event yet and keep their behaviour. Event visibility for member document list, get and sign stays a separate decision (playa-0i3qp.38).
+
 ## Rationale
 
 Counting start dates as well as the legacy mapping is what makes ambiguity detectable for new events. A regional event created after the backfill has no provenance row; with the mapping alone, its year would still resolve to the old main event and its data would be invisible to year-only clients without any signal.

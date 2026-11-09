@@ -110,6 +110,41 @@ describe("DocumentList content-only documents", () => {
     expect(screen.queryByText("Valid for 2031.")).toBeNull();
   });
 
+  it("asks a member signed outside the rendered event to re-sign it there (playa-0i3qp.11.49)", () => {
+    render(
+      <DocumentList
+        requiredDocuments={[{ ...contentOnlyDoc, prior_signed_at: "2025-05-01T00:00:00Z" }]}
+        resourceDocuments={[]}
+        signerName="Ada"
+        actions={actions}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Re-sign for this event" })).toBeDefined();
+    expect(screen.getByText(/not for this event\. Sign it again for this event\./)).toBeDefined();
+    expect(screen.queryByText("Signed")).toBeNull();
+  });
+
+  it("shows why a document cannot be signed in the rendered event, with no sign action", () => {
+    render(
+      <DocumentList
+        requiredDocuments={[
+          {
+            ...contentOnlyDoc,
+            prior_signed_at: "2025-05-01T00:00:00Z",
+            sign_unavailable_reason: "Your camp needs to publish a waiver for this event",
+          },
+        ]}
+        resourceDocuments={[]}
+        signerName="Ada"
+        actions={actions}
+      />,
+    );
+
+    expect(screen.getByText("Your camp needs to publish a waiver for this event")).toBeDefined();
+    expect(screen.queryByRole("button", { name: /sign/i })).toBeNull();
+  });
+
   it("shows a View action for a resource content-only document", () => {
     render(
       <DocumentList

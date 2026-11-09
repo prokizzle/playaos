@@ -44,7 +44,11 @@ vi.mock("@/components/member-scope-unavailable", () => ({
   ),
 }));
 vi.mock("@/components/documents/document-list", () => ({
-  DocumentList: (props: { signerName: string; requiredDocuments: unknown[] }) => {
+  DocumentList: (props: {
+    signerName: string;
+    requiredDocuments: unknown[];
+    actions: { sign: (...args: unknown[]) => unknown };
+  }) => {
     h.listProps.push(props);
     return null;
   },
@@ -59,6 +63,7 @@ vi.mock("./actions", () => ({ getDocumentDownloadUrl: vi.fn(), signDocument: vi.
 vi.mock("./load-member-documents", () => ({ getMemberDocumentsData: h.mockLoad }));
 
 const { default: MemberDocumentsPage } = await import("./page");
+const { signDocument } = await import("./actions");
 
 const ACTOR = { orgId: "org-1", profileId: "member-1", role: "member" };
 const EVENT_A = eventScopeFixture({ id: "event-a", name: "Main Burn" }, 2026);
@@ -125,6 +130,22 @@ describe("member documents page scope", () => {
     expect(h.mockFeatureGuard).toHaveBeenCalledWith("DocumentManagement", "org-1", null);
     expect(h.mockLoad).toHaveBeenCalledWith("org-1", "member-1", annual);
     expect(h.mockWaiverVars).toHaveBeenCalledWith("org-1", { kind: "annual", year: 2026 });
+  });
+
+  it.each([
+    ["event A", EVENT_A, "event-a"],
+    ["the annual year", { kind: "annual" as const, year: 2026 }, "annual:2026"],
+  ])("binds the rendered scope token for %s into the sign action (playa-0i3qp.11.49)", async (_label, scope, token) => {
+    // Arrange
+    h.mockGetScope.mockResolvedValue(scope);
+    const signature = { dataUrl: "data:image/png;base64,AA==", type: "drawn", signerName: "Member" };
+
+    // Act
+    render(await MemberDocumentsPage());
+    await h.listProps.at(-1)?.actions.sign("doc-1", signature);
+
+    // Assert
+    expect(vi.mocked(signDocument)).toHaveBeenLastCalledWith(token, "doc-1", signature);
   });
 
   it("keys the page root by the scope token, so switching events remounts the signing forms", async () => {
