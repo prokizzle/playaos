@@ -34794,10 +34794,23 @@
             "schema": {
               "type": "integer",
               "minimum": 2000,
-              "maximum": 2200
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
             "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           }
         ],
@@ -34808,6 +34821,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PackingCampItemListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid scope params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
                 }
               }
             }
@@ -34828,6 +34851,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Event not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -35350,12 +35393,24 @@
           {
             "schema": {
               "type": "integer",
-              "nullable": true,
-              "description": "Camp year; defaults to the camp’s active year"
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
             "required": false,
-            "description": "Camp year; defaults to the camp’s active year",
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           },
           {
@@ -35380,6 +35435,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid scope params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -35396,6 +35461,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Event not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -35440,7 +35525,15 @@
                     "enum": ["have", "need", "nope", "packed", "camp_has"]
                   },
                   "year": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 2000,
+                    "maximum": 2100,
+                    "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+                  },
+                  "eventId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
                   },
                   "shelter": {
                     "type": "string",
@@ -35464,7 +35557,7 @@
             }
           },
           "400": {
-            "description": "Slug does not resolve in the caller's list",
+            "description": "Slug does not resolve in the caller's list, or invalid scope params",
             "content": {
               "application/json": {
                 "schema": {
@@ -35494,11 +35587,21 @@
             }
           },
           "404": {
-            "description": "Packing item no longer exists (deleted concurrently)",
+            "description": "Packing item no longer exists (deleted concurrently), or event not found",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -39585,7 +39688,7 @@
       "get": {
         "tags": ["Bikes"],
         "summary": "Get admin bike survey interest and readiness",
-        "description": "Requires members:read and an active admin member token. Includes contacts and onboarding readiness for survey nudges. Declined attendance is excluded; unknown bike preference values are preserved. Year defaults to the camp's active year. Broken required documents with no usable content/file/URL are excluded from unsigned-document readiness.",
+        "description": "Requires members:read and an active admin member token. Includes contacts and onboarding readiness for survey nudges. Declined attendance is excluded; unknown bike preference values are preserved. Scope with `eventId` (that event's participation rows) or `year`: a year with exactly one event reads that event, a year with none reads the annual rows, and a year with several is 409 EVENT_REQUIRED. With neither, the camp's active year is used. Broken required documents with no usable content/file/URL are excluded from unsigned-document readiness.",
         "security": [
           {
             "apiKey": [],
@@ -39597,10 +39700,23 @@
             "schema": {
               "type": "integer",
               "minimum": 2000,
-              "maximum": 2200
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
             "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           }
         ],
@@ -39615,6 +39731,12 @@
                     "year": {
                       "type": "integer"
                     },
+                    "eventId": {
+                      "type": "string",
+                      "nullable": true,
+                      "format": "uuid",
+                      "description": "The event read, or null on the annual path"
+                    },
                     "data": {
                       "type": "array",
                       "items": {
@@ -39622,13 +39744,13 @@
                       }
                     }
                   },
-                  "required": ["year", "data"]
+                  "required": ["year", "eventId", "data"]
                 }
               }
             }
           },
           "400": {
-            "description": "Invalid year",
+            "description": "Invalid year or eventId, they disagree, or an undated event sent without year",
             "content": {
               "application/json": {
                 "schema": {
@@ -39680,6 +39802,35 @@
                     }
                   },
                   "required": ["error", "code"]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Event not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error", "code"]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }

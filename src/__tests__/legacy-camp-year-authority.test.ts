@@ -360,7 +360,6 @@ const ACTIVE_YEAR_READERS: readonly string[] = [
   "apps/portal/src/app/api/member/directory/route.ts",
   "apps/portal/src/app/api/member/documents/route.ts",
   "apps/portal/src/app/api/member/gates/route.ts",
-  "apps/portal/src/app/api/member/packing/route.ts",
   "apps/portal/src/app/api/member/profile/route.ts",
   "apps/portal/src/app/api/member/shifts/route.ts",
   "apps/portal/src/app/member/directory/[id]/page.tsx",
