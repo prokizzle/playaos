@@ -14,8 +14,15 @@ const mocks = vi.hoisted(() => ({
   legacy: vi.fn(),
   orgLock: vi.fn(),
   memberLock: vi.fn(),
+  activeType: vi.fn(),
+  eventWaiver: vi.fn(),
+  reserveEvent: vi.fn(),
 }));
-vi.mock("@playa-os/db/client", () => ({ dbAdmin: { transaction: mocks.tx } }));
+vi.mock("@playa-os/db/client", () => ({
+  dbAdmin: { transaction: mocks.tx, query: { bikeTypes: { findFirst: mocks.activeType } } },
+}));
+vi.mock("../bikes/waiver-scope", () => ({ loadBikeWaiverStatus: mocks.eventWaiver }));
+vi.mock("../bikes/writers", () => ({ reserveEventBike: mocks.reserveEvent }));
 vi.mock("../participation/org-lock", () => ({ lockOrgShare: mocks.orgLock }));
 
 import { reserveMemberFleetBike, YEAR_MOVED_TO_EVENT } from "./bikes";
@@ -110,4 +117,32 @@ it("refuses an annual reservation for a year that has become an event, writing n
     .filter((query) => query.sql.includes('"legacy_camp_year_details"."source_year"'));
   expect(legacyLookups).toHaveLength(1);
   expect(legacyLookups[0].params).toEqual(["org", 2028]);
+});
+
+it("reserves in an event through the portal's event writer, with the event's waiver", async () => {
+  const scope = { kind: "event", event: { id: "event" }, year: 2027 };
+  mocks.activeType.mockResolvedValue({ id: "type" });
+  mocks.eventWaiver.mockResolvedValue({ documentId: "event-waiver", signed: false });
+  mocks.reserveEvent.mockResolvedValue({ id: "rental", status: "pending_waiver", depositAmount: "75.00" });
+
+  expect(await reserveMemberFleetBike({ ...input, year: 2027, eventId: "event" })).toEqual({
+    id: "rental",
+    status: "pending_waiver",
+    depositAmount: 75,
+    waiverSigned: false,
+  });
+  expect(mocks.eventWaiver).toHaveBeenCalledWith("org", "profile", scope);
+  expect(mocks.reserveEvent).toHaveBeenCalledWith("org", scope, "profile", "type", {
+    documentId: "event-waiver",
+    signed: false,
+  });
+  // The annual writer and its legacy-year guard never run on the event path.
+  expect(mocks.tx).not.toHaveBeenCalled();
+});
+it("refuses an inactive or foreign bike type before the event writer", async () => {
+  mocks.activeType.mockResolvedValue(undefined);
+  await expect(reserveMemberFleetBike({ ...input, year: 2027, eventId: "event" })).rejects.toThrow(
+    "Bike type not found",
+  );
+  expect(mocks.reserveEvent).not.toHaveBeenCalled();
 });

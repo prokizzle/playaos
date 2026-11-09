@@ -73,12 +73,13 @@ adminBikesRouter.openapi(route, async (c) => {
   } catch (err) {
     if (err instanceof ContractError) throw new ApiError(err.message, "VALIDATION", 400);
     // A conflict (rental not reserved, bike not available) stays the 400 VALIDATION this route has always returned.
-    if (err instanceof AdminBikeError)
-      throw new ApiError(
-        err.message,
-        err.code === "not_found" ? "NOT_FOUND" : err.code === "delivery" ? "UNKNOWN" : "VALIDATION",
-        err.code === "not_found" ? 404 : err.code === "delivery" ? 503 : 400,
-      );
+    // A domain reason (e.g. EVENT_WINDOW_REQUIRED) is the code a caller branches on. It is returned,
+    // not thrown, because ApiError's codes are a closed set.
+    if (err instanceof AdminBikeError) {
+      if (err.code === "not_found") return c.json({ error: err.message, code: err.reason ?? "NOT_FOUND" }, 404);
+      if (err.code === "delivery") return c.json({ error: err.message, code: err.reason ?? "UNKNOWN" }, 503);
+      return c.json({ error: err.message, code: err.reason ?? "VALIDATION" }, 400);
+    }
     throw err;
   }
 });

@@ -35,6 +35,7 @@ const SCANNED = [
 const GUARDED: Record<string, string> = {
   [`${W}:reserveEventBike`]: "assertEventWritable(",
   [`${W}:checkoutBikeRental`]: "assertEventWritable(",
+  [`${W}:assignEventBike`]: "assertEventWritable(",
   "packages/portal-data/src/bikes/cancel-rental.ts:cancelMemberBikeRental": "assertEventWritable(",
 };
 

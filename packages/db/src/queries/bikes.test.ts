@@ -213,25 +213,37 @@ describe("admin bike reads", () => {
     expect(opts.orderBy).toHaveLength(1);
   });
 
-  it("filters active rentals by org and requested year, and scopes all joined relations", async () => {
+  it("filters active rentals by org and the caller's scope, and scopes all joined relations", async () => {
     mockBikeRentalsFindMany.mockResolvedValueOnce([]);
-    await listAdminBikeRentals(ORG_ID, 2026);
+    const inScope = and(isNull(bikeRentals.eventId), eq(bikeRentals.year, 2026));
+    if (!inScope) throw new Error("scope condition missing");
+    await listAdminBikeRentals(ORG_ID, inScope, 2026);
 
     const opts = mockBikeRentalsFindMany.mock.calls[0][0] as {
       where: unknown;
       with: { profile_memberId: { where: unknown }; bikeType: { where: unknown }; bikeInventory: { where: unknown } };
     };
     expect(opts.where).toEqual(
-      and(
-        eq(bikeRentals.orgId, ORG_ID),
-        isNull(bikeRentals.eventId),
-        eq(bikeRentals.year, 2026),
-        notInArray(bikeRentals.status, ["returned", "cancelled"]),
-      ),
+      and(eq(bikeRentals.orgId, ORG_ID), inScope, notInArray(bikeRentals.status, ["returned", "cancelled"])),
     );
     expect(opts.with.profile_memberId.where).toEqual(eq(profiles.orgId, ORG_ID));
     expect(opts.with.bikeType.where).toEqual(eq(bikeTypes.orgId, ORG_ID));
     expect(opts.with.bikeInventory.where).toEqual(eq(bikeInventory.orgId, ORG_ID));
+  });
+
+  it("labels an event rental with no stored year with the scope's year, and keeps a stored one", async () => {
+    mockBikeRentalsFindMany.mockResolvedValueOnce([
+      { id: "event-rental", eventId: "event-a", year: null },
+      { id: "dated-rental", eventId: "event-a", year: 2027 },
+    ]);
+    const inScope = eq(bikeRentals.eventId, "event-a");
+
+    const rows = await listAdminBikeRentals(ORG_ID, inScope, 2028);
+
+    expect(rows.map((row) => [row.id, row.year])).toEqual([
+      ["event-rental", 2028],
+      ["dated-rental", 2027],
+    ]);
   });
 });
 

@@ -2,6 +2,7 @@
 
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
+import { loadBikeWaiverStatus } from "@playa-os/portal-data/bikes/waiver-scope";
 import { reserveEventBike } from "@playa-os/portal-data/bikes/writers";
 import { requireUUID } from "@playa-os/portal-data/contracts";
 import { invalidate } from "@playa-os/portal-infra/cache";
@@ -9,8 +10,6 @@ import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 
 import { MEMBER_EVENT_OPTIONS } from "@/lib/request-event-context";
 import { resolveRenderedEventScope } from "@/lib/request-event-scope";
-
-import { loadBikeWaiverStatus } from "./waiver-scope";
 
 /**
  * Reserve a bike in the scope the page rendered (ADR-132). The token is re-authorized, never the
