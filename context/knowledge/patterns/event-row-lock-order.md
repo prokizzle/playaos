@@ -60,6 +60,10 @@ Two transactions deadlock when each holds a row the other wants next. Postgres t
 | Admin profile delete (`deleteOrgProfile`, REST `DELETE /api/admin/members/[id]`, admin member operation `delete`, camp profile merge, placeholder bulk delete) | org FOR UPDATE (member operation only), the deleted profiles FOR UPDATE and every profile they referred NO KEY UPDATE, in id order, with the merge survivor or acting admin in the same pass (`lockProfilesForDelete`), then the child rows and the profile. Platform admin removals are not converted yet (playa-0i3qp.11.2.48) |
 | REST and MCP document create (`createDocumentChecked`) | org KEY SHARE, event SHARE, insert. A document references no profile, so there is no profile step |
 | REST and MCP shelter create (`createShelterChecked`) | org KEY SHARE, owner profile NO KEY UPDATE (`lockShelterProfiles`), event SHARE (the row's event, or `writableEventId` for MCP's year-only annual row), insert |
+| SAP allocation upsert (`updateSapAllocation`) | org KEY SHARE, event SHARE, insert or update |
+| SAP day upsert and day delete (`upsertSapDayAllocation`, `deleteSapDayAllocation`, portal `deleteDayAllocation`) | org KEY SHARE (upsert only), day advisory key, event SHARE, day row UPDATE, the write. The delete makes no foreign-key check, so it skips the org |
+| SAP assignment create (`createSapAssignment`) | org KEY SHARE, member profile NO KEY UPDATE, day advisory key (with an arrival date), event SHARE, participation KEY SHARE (event rows), day row UPDATE, insert. KEY SHARE is the lock the participant foreign key takes anyway; the check is existence only, so it need not block status changes |
+| SAP assignment update and delete (`updateSapAssignment`, `deleteSapAssignment`) | assignment UPDATE, day advisory key (update moving the arrival date), the row's event SHARE, the write. No org or profile lock: neither changes a foreign-key column |
 
 Rows that only one writer family locks, such as a shelter or a bike rental, may come before the event, but after the profiles. Shelter writers take their profiles, then the shelter row, then the event SHARE, then participation SHARE.
 

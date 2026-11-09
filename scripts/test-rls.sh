@@ -177,6 +177,8 @@ pnpm --filter @playa-os/db exec vitest run \
 # profile-then-application writer and a workflow phase never deadlock a transition. An invite retry
 # of an already-delivered invitation is recorded on an archived event without sending again.
 # Promote-to-active and the interview booking also lock profiles before the application.
+# playa-0i3qp.11.2.40: SAP writes check the event inside their transaction; an assignment create
+# locks the member's profile before the event, so it never deadlocks the member's registration.
 pnpm --filter @playa-os/portal-data exec vitest run \
   src/email/retry-executor.integration.test.ts \
   src/members/event-registration.integration.test.ts \
@@ -193,6 +195,7 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/applications/profile-lock-order.integration.test.ts \
   src/applications/invite-recovery.integration.test.ts \
   src/applications/application-writer-lock-order.integration.test.ts \
+  src/queries/archived-sap-write.integration.test.ts \
   --pool=forks --maxWorkers=1
 
 green "Runtime RLS suites passed."

@@ -22,6 +22,7 @@ Reconciliation writers stay open on archived events (ADR-132). They skip the ass
 ## Instances
 
 - playa-0i3qp.11.2.33: `writeParticipation` event scope, the year-scope mirror onto the main event, and event requirement writes. The race is covered by `participation/archived-event-write.integration.test.ts` in `pnpm test:rls`.
+- playa-0i3qp.11.2.40: the SAP writers (`queries/sap.ts`, shared by REST `/api/v1/sap` and the admin portal) and the portal day delete. The routes and actions resolved the event in write mode, outside the write. Each writer now checks inside its transaction. `queries/archived-sap-write.integration.test.ts` covers the race in `pnpm test:rls`.
 
 ## Related
 - [Decision: canonical event operations](../../decisions/065-canonical-event-operations.md)

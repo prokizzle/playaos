@@ -22,6 +22,11 @@ const {
   mockForUpdate,
   mockTxExecute,
   mockEventParticipationsFindFirst,
+  mockAssertEventWritable,
+  mockLockOrgKeyShare,
+  mockLockShelterProfiles,
+  mockTxWhere,
+  mockTxDayFindFirst,
 } = vi.hoisted(() => ({
   mockGetActiveYear: vi.fn(),
   mockSapAllocationsFindFirst: vi.fn(),
@@ -44,6 +49,11 @@ const {
   mockForUpdate: vi.fn(),
   mockTxExecute: vi.fn(),
   mockEventParticipationsFindFirst: vi.fn(),
+  mockAssertEventWritable: vi.fn(),
+  mockLockOrgKeyShare: vi.fn(),
+  mockLockShelterProfiles: vi.fn(),
+  mockTxWhere: vi.fn(),
+  mockTxDayFindFirst: vi.fn(),
 }));
 
 /**
@@ -51,19 +61,33 @@ const {
  * supports `.for("update")` / `.limit()` (each returns a promise of `rows`).
  */
 function selectChain(rows: unknown) {
-  const promise = Promise.resolve(rows) as Promise<unknown> & {
-    for: () => { limit: () => Promise<unknown> };
-    limit: () => Promise<unknown>;
+  type Lockable = Promise<unknown> & { for: (mode: string) => Promise<unknown> };
+  const lockable = (): Lockable => {
+    const p = Promise.resolve(rows) as Lockable;
+    p.for = (mode: string) => {
+      mockForUpdate(mode);
+      return Promise.resolve(rows);
+    };
+    return p;
   };
-  promise.for = () => {
-    mockForUpdate();
-    return { limit: () => Promise.resolve(rows) };
+  const promise = lockable() as Lockable & {
+    for: (mode: string) => Lockable & { limit: () => Promise<unknown> };
+    limit: () => Lockable;
   };
-  promise.limit = () => Promise.resolve(rows);
+  promise.for = (mode: string) => {
+    mockForUpdate(mode);
+    const locked = lockable() as Lockable & { limit: () => Promise<unknown> };
+    locked.limit = () => Promise.resolve(rows);
+    return locked;
+  };
+  promise.limit = () => lockable();
   return promise;
 }
 
 vi.mock("./active-year", () => ({ getActiveYear: mockGetActiveYear }));
+vi.mock("../org/event-writable", () => ({ assertEventWritable: mockAssertEventWritable }));
+vi.mock("../participation/org-lock", () => ({ lockOrgKeyShare: mockLockOrgKeyShare }));
+vi.mock("../shelters/profile-lock", () => ({ lockShelterProfiles: mockLockShelterProfiles }));
 
 vi.mock("@playa-os/db/schema", () => ({
   profiles: { __table: "profiles", id: "p.id", orgId: "p.org_id" },
@@ -73,12 +97,19 @@ vi.mock("@playa-os/db/schema", () => ({
     eventId: "ep.event_id",
     profileId: "ep.profile_id",
   },
-  sapAllocations: { __table: "sap_allocations", year: "sa.year", eventId: "sa.event_id", orgId: "sa.org_id" },
+  sapAllocations: {
+    __table: "sap_allocations",
+    id: "sa.id",
+    year: "sa.year",
+    eventId: "sa.event_id",
+    orgId: "sa.org_id",
+  },
   sapAssignments: {
     __table: "sap_assignments",
     id: "sas.id",
     orgId: "sas.org_id",
     year: "sas.year",
+    eventId: "sas.event_id",
     arrivalDate: "sas.arrival_date",
   },
   sapDayAllocations: {
@@ -86,6 +117,7 @@ vi.mock("@playa-os/db/schema", () => ({
     id: "sda.id",
     orgId: "sda.org_id",
     year: "sda.year",
+    eventId: "sda.event_id",
     accessDate: "sda.access_date",
   },
 }));
@@ -136,7 +168,10 @@ vi.mock("@playa-os/db/client", () => ({
             // Supports both the locking read used by upsertSapDayAllocation /
             // createSapAssignment (`.where().for("update").limit(1)`) and the
             // plain count (`.where()`).
-            where: () => selectChain(mockTxSelectWhere()),
+            where: (where: unknown) => {
+              mockTxWhere(where);
+              return selectChain(mockTxSelectWhere());
+            },
           }),
         }),
         execute: (...args: unknown[]) => mockTxExecute(...args),
@@ -154,7 +189,24 @@ vi.mock("@playa-os/db/client", () => ({
             };
           },
         }),
-        insert: () => ({ values: () => ({ returning: () => mockTxInsertReturning() }) }),
+        insert: (table: { __table?: string }) => ({
+          values: (values: unknown) => {
+            mockInsertValues(table.__table, values);
+            // Awaited directly (allocation upsert) or through `.returning()` (assignment, day).
+            const resultPromise: Promise<unknown> & { returning?: () => Promise<unknown> } = mockInsertResult();
+            resultPromise.returning = () => mockTxInsertReturning();
+            return resultPromise;
+          },
+        }),
+        delete: () => ({
+          where: (where: unknown) => {
+            mockDeleteWhere(where);
+            const resultPromise: Promise<unknown> & { returning?: () => Promise<unknown> } = Promise.resolve(undefined);
+            resultPromise.returning = () => mockDeleteReturning();
+            return resultPromise;
+          },
+        }),
+        query: { sapDayAllocations: { findFirst: mockTxDayFindFirst } },
       };
       return fn(tx);
     },
@@ -177,6 +229,7 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import {
   createSapAssignment,
   deleteSapAssignment,
+  deleteSapDayAllocation,
   getSapAllocation,
   insertSapDayAllocation,
   requireActiveSapYear,
@@ -194,7 +247,14 @@ beforeEach(() => {
   mockInsertResult.mockResolvedValue(undefined);
   mockSelectWhere.mockResolvedValue([{ assigned: 0 }]);
   mockTxSelectWhere.mockResolvedValue([{ assigned: 0 }]);
+  mockAssertEventWritable.mockReset().mockResolvedValue(undefined);
+  mockLockOrgKeyShare.mockReset().mockResolvedValue(undefined);
+  mockLockShelterProfiles.mockReset().mockImplementation(async (_tx, _org, ids: string[]) => new Set(ids));
+  mockDeleteReturning.mockReset().mockResolvedValue([{ id: "row-1" }]);
 });
+
+/** The call order of the first call of each mock, for lock-order assertions. */
+const firstCall = (mock: { mock: { invocationCallOrder: number[] } }) => mock.mock.invocationCallOrder[0] ?? -1;
 
 describe("requireActiveSapYear", () => {
   it("throws ConflictError when the org has no active camp year", async () => {
@@ -220,8 +280,7 @@ describe("getSapAllocation", () => {
 
 describe("updateSapAllocation", () => {
   it("creates an independent legacy allocation when another org has one", async () => {
-    mockSapAllocationsFindFirst.mockResolvedValueOnce(undefined);
-    mockSelectWhere.mockResolvedValueOnce([{ assigned: 0 }]);
+    mockTxSelectWhere.mockResolvedValueOnce([]);
 
     await updateSapAllocation("org-1", { totalAllocated: 10 });
 
@@ -229,8 +288,8 @@ describe("updateSapAllocation", () => {
   });
 
   it("inserts when no row exists, and returns the summary without re-validating the active year", async () => {
-    mockSapAllocationsFindFirst.mockResolvedValueOnce(undefined);
-    mockSelectWhere.mockResolvedValueOnce([{ assigned: 2 }]);
+    mockTxSelectWhere.mockResolvedValueOnce([]);
+    mockTxSelectWhere.mockResolvedValueOnce([{ assigned: 2 }]);
 
     const result = await updateSapAllocation("org-1", { totalAllocated: 10, notes: "test" });
 
@@ -243,18 +302,44 @@ describe("updateSapAllocation", () => {
   });
 
   it("updates the existing row when it belongs to this org", async () => {
-    mockSapAllocationsFindFirst.mockResolvedValueOnce({ orgId: "org-1" });
+    mockTxSelectWhere.mockResolvedValueOnce([{ id: "alloc-1" }]);
 
     await updateSapAllocation("org-1", { totalAllocated: 5 });
 
-    expect(mockUpdateSet).toHaveBeenCalledWith("sap_allocations", expect.objectContaining({ totalAllocated: 5 }));
+    expect(mockTxUpdateSet).toHaveBeenCalledWith("sap_allocations", expect.objectContaining({ totalAllocated: 5 }));
   });
 
   it("translates a unique-violation race on insert into a ConflictError", async () => {
-    mockSapAllocationsFindFirst.mockResolvedValueOnce(undefined);
+    mockTxSelectWhere.mockResolvedValueOnce([]);
     mockInsertResult.mockRejectedValueOnce({ code: "23505" });
 
     await expect(updateSapAllocation("org-1", { totalAllocated: 5 })).rejects.toThrow(ConflictError);
+  });
+
+  it("takes the org KEY SHARE, then checks the event, then writes, in one transaction (ADR-132)", async () => {
+    mockTxSelectWhere.mockResolvedValueOnce([]);
+
+    await updateSapAllocation("org-1", { totalAllocated: 5, year: 2027, eventId: "event-a" });
+
+    expect(mockTransaction).toHaveBeenCalledTimes(1);
+    expect(mockAssertEventWritable).toHaveBeenCalledWith(expect.anything(), "org-1", "event-a");
+    expect(firstCall(mockLockOrgKeyShare)).toBeLessThan(firstCall(mockAssertEventWritable));
+    expect(firstCall(mockAssertEventWritable)).toBeLessThan(firstCall(mockInsertValues));
+  });
+
+  it("refuses an archived event's allocation without writing", async () => {
+    mockAssertEventWritable.mockRejectedValueOnce(new Error("read only"));
+
+    await expect(updateSapAllocation("org-1", { totalAllocated: 5, year: 2027, eventId: "event-a" })).rejects.toThrow(
+      "read only",
+    );
+    expect(mockInsertValues).not.toHaveBeenCalled();
+    expect(mockTxUpdateSet).not.toHaveBeenCalled();
+  });
+
+  it("checks an annual allocation's null event, which passes", async () => {
+    await updateSapAllocation("org-1", { totalAllocated: 5 });
+    expect(mockAssertEventWritable).toHaveBeenCalledWith(expect.anything(), "org-1", null);
   });
 });
 
@@ -327,6 +412,42 @@ describe("upsertSapDayAllocation", () => {
   });
 });
 
+describe("upsertSapDayAllocation event check (ADR-132)", () => {
+  it("takes the org KEY SHARE and day key before the event SHARE, and the day row after it", async () => {
+    mockTxSelectWhere.mockResolvedValueOnce([]);
+    mockTxSelectWhere.mockResolvedValueOnce([{ assigned: 0 }]);
+    mockTxInsertReturning.mockResolvedValueOnce([{ id: "day-1" }]);
+
+    await upsertSapDayAllocation("org-1", {
+      accessDate: "2027-08-20",
+      slotsAvailable: 4,
+      year: 2027,
+      eventId: "event-a",
+    });
+
+    expect(mockAssertEventWritable).toHaveBeenCalledWith(expect.anything(), "org-1", "event-a");
+    const order = [
+      firstCall(mockLockOrgKeyShare),
+      firstCall(mockTxExecute),
+      firstCall(mockAssertEventWritable),
+      firstCall(mockForUpdate),
+      firstCall(mockTxInsertReturning),
+    ];
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(order).not.toContain(-1);
+  });
+
+  it("refuses an archived event's day without writing", async () => {
+    mockAssertEventWritable.mockRejectedValueOnce(new Error("read only"));
+
+    await expect(
+      upsertSapDayAllocation("org-1", { accessDate: "2027-08-20", slotsAvailable: 4, year: 2027, eventId: "event-a" }),
+    ).rejects.toThrow("read only");
+    expect(mockTxInsertReturning).not.toHaveBeenCalled();
+    expect(mockTxUpdateSet).not.toHaveBeenCalled();
+  });
+});
+
 describe("insertSapDayAllocation", () => {
   it("refuses a date another add already created, after taking the day lock, and writes nothing", async () => {
     // The concurrent add committed first: under the lock this one sees its row.
@@ -367,22 +488,36 @@ function assignmentRow(overrides?: Partial<Record<string, unknown>>) {
 }
 
 describe("createSapAssignment", () => {
-  it("throws NotFoundError when the member isn't in this org", async () => {
-    mockProfilesFindFirst.mockResolvedValueOnce(undefined);
+  it("throws NotFoundError when the member isn't in this org, before the event check", async () => {
+    mockLockShelterProfiles.mockResolvedValueOnce(new Set());
 
     await expect(createSapAssignment("org-1", { userId: "user-1" })).rejects.toThrow(NotFoundError);
+    expect(mockAssertEventWritable).not.toHaveBeenCalled();
     expect(mockTxInsertReturning).not.toHaveBeenCalled();
   });
 
+  it("finds a member sent as an uppercase id, and locks and inserts the lowercase id Postgres returns", async () => {
+    const member = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    // Postgres answers the lock with its own lowercase ids, whatever case the caller sent.
+    mockLockShelterProfiles.mockImplementationOnce(
+      async (_tx: unknown, _org: string, ids: string[]) => new Set(ids.map((id) => id.toLowerCase())),
+    );
+    mockTxInsertReturning.mockResolvedValueOnce([assignmentRow({ userId: member })]);
+
+    const result = await createSapAssignment("org-1", { userId: member.toUpperCase() });
+
+    expect(result.id).toBe("assign-1");
+    expect(mockLockShelterProfiles).toHaveBeenCalledWith(expect.anything(), "org-1", [member]);
+    expect(mockInsertValues).toHaveBeenCalledWith("sap_assignments", expect.objectContaining({ userId: member }));
+  });
+
   it("translates a unique-violation (duplicate member/year or reused SAP number) into a ConflictError", async () => {
-    mockProfilesFindFirst.mockResolvedValueOnce({ id: "user-1" });
     mockTxInsertReturning.mockRejectedValueOnce({ code: "23505" });
 
     await expect(createSapAssignment("org-1", { userId: "user-1" })).rejects.toThrow(ConflictError);
   });
 
   it("creates the assignment without touching the day row when there is no arrival date", async () => {
-    mockProfilesFindFirst.mockResolvedValueOnce({ id: "user-1" });
     mockTxInsertReturning.mockResolvedValueOnce([assignmentRow()]);
 
     const result = await createSapAssignment("org-1", { userId: "user-1" });
@@ -394,7 +529,6 @@ describe("createSapAssignment", () => {
   });
 
   it("locks the day row before inserting and creates when slots remain", async () => {
-    mockProfilesFindFirst.mockResolvedValueOnce({ id: "user-1" });
     mockTxSelectWhere.mockResolvedValueOnce([{ id: "day-1", orgId: "org-1", slotsAvailable: 3 }]);
     mockTxSelectWhere.mockResolvedValueOnce([{ assigned: 2 }]);
     mockTxInsertReturning.mockResolvedValueOnce([assignmentRow({ arrivalDate: "2026-08-20" })]);
@@ -409,8 +543,36 @@ describe("createSapAssignment", () => {
     expect(mockTxExecute.mock.invocationCallOrder[0]).toBeLessThan(mockForUpdate.mock.invocationCallOrder[0]);
   });
 
+  it("locks org, member profile, day key, event, then the day row, before the insert", async () => {
+    mockTxSelectWhere.mockResolvedValueOnce([{ id: "day-1", orgId: "org-1", slotsAvailable: 3 }]);
+    mockTxSelectWhere.mockResolvedValueOnce([{ assigned: 0 }]);
+    mockTxInsertReturning.mockResolvedValueOnce([assignmentRow({ arrivalDate: "2026-08-20" })]);
+
+    await createSapAssignment("org-1", { userId: "user-1", arrivalDate: "2026-08-20" });
+
+    expect(mockLockShelterProfiles).toHaveBeenCalledWith(expect.anything(), "org-1", ["user-1"]);
+    const order = [
+      firstCall(mockLockOrgKeyShare),
+      firstCall(mockLockShelterProfiles),
+      firstCall(mockTxExecute),
+      firstCall(mockAssertEventWritable),
+      firstCall(mockForUpdate),
+      firstCall(mockTxInsertReturning),
+    ];
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(order).not.toContain(-1);
+  });
+
+  it("refuses an archived event without inserting", async () => {
+    mockAssertEventWritable.mockRejectedValueOnce(new Error("read only"));
+
+    await expect(createSapAssignment("org-1", { userId: "user-1", year: 2027, eventId: "event-a" })).rejects.toThrow(
+      "read only",
+    );
+    expect(mockTxInsertReturning).not.toHaveBeenCalled();
+  });
+
   it("refuses an over-capacity insert while holding the lock", async () => {
-    mockProfilesFindFirst.mockResolvedValueOnce({ id: "user-1" });
     mockTxSelectWhere.mockResolvedValueOnce([{ id: "day-1", orgId: "org-1", slotsAvailable: 2 }]);
     mockTxSelectWhere.mockResolvedValueOnce([{ assigned: 2 }]);
 
@@ -421,7 +583,6 @@ describe("createSapAssignment", () => {
   });
 
   it("does not apply another org's day cap to this organization's assignment", async () => {
-    mockProfilesFindFirst.mockResolvedValueOnce({ id: "user-1" });
     mockTxSelectWhere.mockResolvedValueOnce([]);
     mockTxInsertReturning.mockResolvedValueOnce([assignmentRow()]);
 
@@ -432,7 +593,6 @@ describe("createSapAssignment", () => {
   });
 
   it("leaves a date with no day-allocation row uncapped", async () => {
-    mockProfilesFindFirst.mockResolvedValueOnce({ id: "user-1" });
     mockTxSelectWhere.mockResolvedValueOnce([]);
     mockTxInsertReturning.mockResolvedValueOnce([assignmentRow({ arrivalDate: "2026-09-01" })]);
 
@@ -485,6 +645,30 @@ describe("updateSapAssignment", () => {
     expect(mockTxUpdateReturning).not.toHaveBeenCalled();
   });
 
+  it("checks the locked row's event after the row and day key, before the update", async () => {
+    mockTxSelectWhere.mockResolvedValueOnce([{ id: "assign-1", year: null, eventId: "event-a", arrivalDate: null }]);
+    mockTxSelectWhere.mockResolvedValueOnce([]);
+    mockTxUpdateReturning.mockResolvedValueOnce([assignmentRow({ arrivalDate: "2026-08-20" })]);
+
+    await updateSapAssignment("org-1", "assign-1", { arrivalDate: "2026-08-20", year: 2027, eventId: "event-a" });
+
+    expect(mockAssertEventWritable).toHaveBeenCalledWith(expect.anything(), "org-1", "event-a");
+    expect(mockLockOrgKeyShare).not.toHaveBeenCalled();
+    expect(firstCall(mockForUpdate)).toBeLessThan(firstCall(mockTxExecute));
+    expect(firstCall(mockTxExecute)).toBeLessThan(firstCall(mockAssertEventWritable));
+    expect(firstCall(mockAssertEventWritable)).toBeLessThan(firstCall(mockTxUpdateSet));
+  });
+
+  it("refuses an archived event's assignment without updating", async () => {
+    mockTxSelectWhere.mockResolvedValueOnce([{ id: "assign-1", year: null, eventId: "event-a", arrivalDate: null }]);
+    mockAssertEventWritable.mockRejectedValueOnce(new Error("read only"));
+
+    await expect(
+      updateSapAssignment("org-1", "assign-1", { sapNumber: "S-1", year: 2027, eventId: "event-a" }),
+    ).rejects.toThrow("read only");
+    expect(mockTxUpdateSet).not.toHaveBeenCalled();
+  });
+
   it("allows moving an assignment when the destination day has room", async () => {
     mockTxSelectWhere.mockResolvedValueOnce([{ id: "assign-1", year: 2026, arrivalDate: "2026-08-01" }]);
     mockTxSelectWhere.mockResolvedValueOnce([{ id: "day-1", orgId: "org-1", slotsAvailable: 5 }]);
@@ -499,14 +683,51 @@ describe("updateSapAssignment", () => {
 });
 
 describe("deleteSapAssignment", () => {
-  it("throws NotFoundError when nothing was deleted", async () => {
-    mockDeleteReturning.mockResolvedValueOnce([]);
+  it("throws NotFoundError when the lock finds no row, without deleting", async () => {
+    mockTxSelectWhere.mockResolvedValueOnce([]);
     await expect(deleteSapAssignment("org-1", "assign-1")).rejects.toThrow(NotFoundError);
+    expect(mockAssertEventWritable).not.toHaveBeenCalled();
+    expect(mockDeleteWhere).not.toHaveBeenCalled();
   });
 
-  it("succeeds when a row was deleted", async () => {
-    mockDeleteReturning.mockResolvedValueOnce([{ id: "assign-1" }]);
-    await expect(deleteSapAssignment("org-1", "assign-1")).resolves.toBeUndefined();
+  it("locks the row, checks its event, then deletes, in one transaction", async () => {
+    mockTxSelectWhere.mockResolvedValueOnce([{ eventId: "event-a" }]);
+
+    await expect(deleteSapAssignment("org-1", "assign-1", { eventId: "event-a" })).resolves.toBeUndefined();
+
+    expect(mockTransaction).toHaveBeenCalledTimes(1);
+    expect(mockForUpdate).toHaveBeenCalledWith("update");
+    expect(mockAssertEventWritable).toHaveBeenCalledWith(expect.anything(), "org-1", "event-a");
+    expect(firstCall(mockForUpdate)).toBeLessThan(firstCall(mockAssertEventWritable));
+    expect(firstCall(mockAssertEventWritable)).toBeLessThan(firstCall(mockDeleteWhere));
+  });
+
+  it("refuses an archived event's assignment without deleting", async () => {
+    mockTxSelectWhere.mockResolvedValueOnce([{ eventId: "event-a" }]);
+    mockAssertEventWritable.mockRejectedValueOnce(new Error("read only"));
+
+    await expect(deleteSapAssignment("org-1", "assign-1", { eventId: "event-a" })).rejects.toThrow("read only");
+    expect(mockDeleteWhere).not.toHaveBeenCalled();
+  });
+});
+
+describe("deleteSapDayAllocation", () => {
+  it("takes the day key, checks the row's event, then deletes", async () => {
+    mockTxDayFindFirst.mockResolvedValueOnce({ year: null, eventId: "event-a", accessDate: "2027-08-20" });
+
+    await deleteSapDayAllocation("org-1", "day-1", { eventId: "event-a" });
+
+    expect(mockAssertEventWritable).toHaveBeenCalledWith(expect.anything(), "org-1", "event-a");
+    expect(firstCall(mockTxExecute)).toBeLessThan(firstCall(mockAssertEventWritable));
+    expect(firstCall(mockAssertEventWritable)).toBeLessThan(firstCall(mockDeleteWhere));
+  });
+
+  it("refuses an archived event's day without deleting", async () => {
+    mockTxDayFindFirst.mockResolvedValueOnce({ year: null, eventId: "event-a", accessDate: "2027-08-20" });
+    mockAssertEventWritable.mockRejectedValueOnce(new Error("read only"));
+
+    await expect(deleteSapDayAllocation("org-1", "day-1", { eventId: "event-a" })).rejects.toThrow("read only");
+    expect(mockDeleteWhere).not.toHaveBeenCalled();
   });
 });
 
@@ -539,9 +760,9 @@ describe("event scope (ADR-132)", () => {
   });
 
   it("keeps a year-scoped annual delete on that year's row, so another year's id 404s", async () => {
-    mockDeleteReturning.mockResolvedValueOnce([]);
+    mockTxSelectWhere.mockResolvedValueOnce([]);
     await expect(deleteSapAssignment("org-1", "assign-1", { year: 2028 })).rejects.toThrow(NotFoundError);
-    const query = dialect.sqlToQuery(mockDeleteWhere.mock.calls[0][0] as Parameters<PgDialect["sqlToQuery"]>[0]);
+    const query = dialect.sqlToQuery(mockTxWhere.mock.calls[0][0] as Parameters<PgDialect["sqlToQuery"]>[0]);
     expect(query.params).toContain(2028);
     expect(query.sql).toContain("is null");
   });
@@ -550,15 +771,17 @@ describe("event scope (ADR-132)", () => {
     await expect(getSapAllocation("org-1", { eventId: "event-a" })).rejects.toThrow(ValidationError);
   });
 
-  it("refuses an event assignment for a member who is not a participant of the event", async () => {
-    mockProfilesFindFirst.mockResolvedValueOnce({ id: "user-1" });
-    mockEventParticipationsFindFirst.mockResolvedValueOnce(undefined);
+  it("refuses an event assignment for a member who is not a participant, after the event check", async () => {
+    mockTxSelectWhere.mockResolvedValueOnce([]);
 
     await expect(createSapAssignment("org-1", { userId: "user-1", year: 2027, eventId: "event-a" })).rejects.toThrow(
       NotFoundError,
     );
-    expect(mockTransaction).not.toHaveBeenCalled();
-    const params = whereParams(mockEventParticipationsFindFirst.mock.calls[0]);
+    expect(mockTxInsertReturning).not.toHaveBeenCalled();
+    // FOR KEY SHARE: the lock the insert's participant foreign key takes anyway.
+    expect(mockForUpdate).toHaveBeenCalledWith("key share");
+    expect(firstCall(mockAssertEventWritable)).toBeLessThan(firstCall(mockForUpdate));
+    const params = dialect.sqlToQuery(mockTxWhere.mock.calls[0][0] as Parameters<PgDialect["sqlToQuery"]>[0]).params;
     expect(params).toEqual(expect.arrayContaining(["org-1", "event-a", "user-1"]));
   });
 });
