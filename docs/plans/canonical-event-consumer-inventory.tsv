@@ -597,8 +597,11 @@ apps/portal/src/app/member/checklist/actions.ts	apps/portal	source-candidate	own
 apps/portal/src/app/member/checklist/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
 apps/portal/src/app/member/commitments/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
 apps/portal/src/app/member/commitments/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
-apps/portal/src/app/member/commitments/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
+apps/portal/src/app/member/commitments/no-clock-year.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
+apps/portal/src/app/member/commitments/page-scope.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/member/commitments/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/commitments/queries.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
+apps/portal/src/app/member/commitments/save-commitments-messages.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
 apps/portal/src/app/member/dashboard/components/documents-needed-cta.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2.23	playa-0i3qp.11.2.23	member dashboard, profile and documents drop active-year and clock fallbacks
 apps/portal/src/app/member/dashboard/components/documents-needed-cta.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.23	playa-0i3qp.11.2.23	member dashboard, profile and documents drop active-year and clock fallbacks
 apps/portal/src/app/member/dashboard/components/hero-welcome.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2.23	playa-0i3qp.11.2.23	member dashboard, profile and documents drop active-year and clock fallbacks
@@ -680,7 +683,7 @@ apps/portal/src/app/member/packing/actions.ts	apps/portal	source-candidate	migra
 apps/portal/src/app/member/packing/page-scope.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/packing/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/pay-dues/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
-apps/portal/src/app/member/pay-dues/actions.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/member/pay-dues/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
 apps/portal/src/app/member/pay-dues/copy.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
 apps/portal/src/app/member/pay-dues/data.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
 apps/portal/src/app/member/pay-dues/derivations.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
@@ -799,6 +802,7 @@ apps/portal/src/lib/resolved-read-scope.ts	apps/portal	source-candidate	owned:pl
 apps/portal/src/lib/row-event-writable.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
 apps/portal/src/lib/row-event-writable.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
 apps/portal/src/lib/status-badge.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
+apps/portal/src/lib/submitted-dues-scope.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/lib/waivers/system-prompt.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
 apps/portal/src/lib/waivers/templates.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
 apps/portal/src/lib/write-own-profile.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
@@ -2078,8 +2082,8 @@ packages/portal-data/src/dues/definition-scope.ts	packages/portal-data	source-ca
 packages/portal-data/src/dues/select-member-tier.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/dues/select-member-tier.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/dues/select-member-tier.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
-packages/portal-data/src/dues/submitted-scope.test.ts	packages/portal-data	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
-packages/portal-data/src/dues/submitted-scope.ts	packages/portal-data	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+packages/portal-data/src/dues/submitted-scope.test.ts	packages/portal-data	tests	removed	-	file deleted or no longer matches a discovery signal
+packages/portal-data/src/dues/submitted-scope.ts	packages/portal-data	source-candidate	removed	-	file deleted or no longer matches a discovery signal
 packages/portal-data/src/dues/update-archived.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/dustjunkie/interest.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/dustjunkie/interest.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory

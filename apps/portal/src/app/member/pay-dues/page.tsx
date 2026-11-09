@@ -1,6 +1,5 @@
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { isDemoMode } from "@playa-os/portal-data/demo-mode";
-import { duesScopeToken } from "@playa-os/portal-data/dues/submitted-scope";
 
 import { saveMemberCommitments } from "@/app/member/commitments/actions";
 import { MemberScopeUnavailable } from "@/components/member-scope-unavailable";
@@ -46,10 +45,9 @@ export default async function PayDuesPage({ searchParams: _searchParams }: PageP
   const data = await loadPayDuesData({ orgId, userId, year, eventId: selectedEvent?.id });
 
   // Bind the scope this page rendered so saves can't follow a later event switch in another tab.
-  // The dues token carries the rendered year, so a camp-year change mid-form is refused as stale.
-  // The commitments action keeps its own token contract (an event id or "annual").
-  const duesToken = eventScopeToken(scope);
-  const commitmentsToken = duesScopeToken(selectedEvent?.id);
+  // The token carries the rendered year, so a camp-year change mid-form is refused as stale. Both
+  // saves on this page re-authorize it through resolveSubmittedDuesScope.
+  const scopeToken = eventScopeToken(scope);
 
   const {
     duesPerks,
@@ -94,7 +92,7 @@ export default async function PayDuesPage({ searchParams: _searchParams }: PageP
       ) : (
         <PayDuesClient
           // Keyed by scope: an event switch on this route remounts the client form state.
-          key={duesToken}
+          key={scopeToken}
           initialTier={(effectiveSelectedTier as DuesTier | null) ?? null}
           widgets={isDemoMode() ? [] : widgets}
           givebutterAccountId={givebutterAccountId}
@@ -102,8 +100,8 @@ export default async function PayDuesPage({ searchParams: _searchParams }: PageP
           blockedTiers={blockedTiers}
           commitments={commitmentDefs}
           commitmentValues={memberCommitmentValues}
-          saveDuesTierAction={saveDuesTier.bind(null, duesToken)}
-          saveCommitmentsAction={saveMemberCommitments.bind(null, commitmentsToken)}
+          saveDuesTierAction={saveDuesTier.bind(null, scopeToken)}
+          saveCommitmentsAction={saveMemberCommitments.bind(null, scopeToken)}
           nonprofitNoteHtml={nonprofitNoteHtml}
           chooseTierTitle={chooseTierTitle}
           chooseTierIntroHtml={chooseTierIntroHtml}

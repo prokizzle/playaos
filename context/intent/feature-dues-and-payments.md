@@ -243,6 +243,15 @@ server clock. Only published events count for members.
   configured camp year; with none configured the page shows the camp-setup
   notice and the save writes nothing. A non-participant's event choice is a
   form error, not a 500.
+- `/member/commitments` and `saveMemberCommitments` resolve the same request
+  scope. Both member pages bind `eventScopeToken(scope)` (an event id or
+  `annual:<year>`), and both saves re-authorize it through the shared
+  `resolveSubmittedDuesScope` (`apps/portal/src/lib/submitted-dues-scope.ts`,
+  playa-0i3qp.11.48). That gives the event's comparison year, or the rendered
+  annual year while it is still the configured camp year; never the server
+  clock. A stale token (the year changed, an event appeared, the event is no
+  longer usable) writes nothing. With no camp year configured the page shows
+  the camp-setup notice.
 - `POST /api/member/dues` selects through `selectMemberDuesTier`
   (`packages/portal-data/src/dues/select-member-tier.ts`). On an event it
   matches the tier by `event_id`, checks eligibility against that event's
