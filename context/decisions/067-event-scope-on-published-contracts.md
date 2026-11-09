@@ -17,6 +17,7 @@
 
 - **Created**: 2026-11-03 (Phase: Decision)
 - **Status**: Accepted. The shared resolver, error and schema helpers are implemented (`playa-0i3qp.11.3.1`); routes, clients, embed and MCP adopt it in `playa-0i3qp.11.3.2`–`.11.3.13`.
+- **Updated**: 2026-11-08. `POST /dues` and embed admin dues create a new charge, so they refuse an archived event (`playa-0i3qp.11.2.46`). This resolves the reconciliation bullet's contradiction with "new charges are not reconciliation"; dues updates stay reconciliation pending `playa-0i3qp.11.2.47`. See ADR-132 "A dues create is a new charge".
 - **Updated**: 2026-11-05. The annual ledger functions exclude event rows; year-only dues readers resolve the year first (`playa-0i3qp.29`). See ADR-132 "Annual ledger excludes event rows".
 - **Updated**: 2026-11-04. Production cutover (`playa-0i3qp.19`): fallback retirement criterion 1 is met for `wafflecamp` and `brc-pickleball-club`; `demo-camp-ember` (no `camp_years`) is the exception. See ADR-132 "Production cutover 2026-11-04".
 - **Updated**: 2026-11-05. MCP tools adopt the rule (`playa-0i3qp.11.3.13`): org-key dues, applications, shifts, documents and shelters tools and the camp packing tools take `eventId`, and return `EVENT_REQUIRED` / `NOT_FOUND` / `VALIDATION` in the `/api/v1` error envelope.
