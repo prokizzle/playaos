@@ -228,6 +228,7 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/kitchen/archived-kitchen-shopping-write.integration.test.ts \
   src/bikes/archived-bike-write.integration.test.ts \
   src/applications/transition-lock-order.integration.test.ts \
+  src/applications/approval-participation.integration.test.ts \
   src/applications/profile-lock-order.integration.test.ts \
   src/applications/invite-recovery.integration.test.ts \
   src/applications/application-writer-lock-order.integration.test.ts \

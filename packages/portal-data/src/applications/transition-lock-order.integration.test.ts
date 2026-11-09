@@ -169,6 +169,8 @@ describe.skipIf(!enabled)(
         await tx`DELETE FROM public.application_audit_logs WHERE org_id = ${ids.org}`;
         await tx`DELETE FROM public.member_commitments WHERE org_id = ${ids.org}`;
         await tx`DELETE FROM public.member_camp_years WHERE org_id = ${ids.org}`;
+        await tx`DELETE FROM public.camp_participation_details WHERE org_id = ${ids.org}`;
+        await tx`DELETE FROM public.event_participations WHERE org_id = ${ids.org}`;
         await tx`DELETE FROM public.applications WHERE org_id = ${ids.org}`;
         await tx`DELETE FROM public.events WHERE org_id = ${ids.org}`;
         await tx`DELETE FROM public.profiles WHERE org_id = ${ids.org}`;

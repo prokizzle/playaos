@@ -98,6 +98,8 @@ describe.skipIf(!client)("promote-to-active on an archived event (playa-0i3qp.11
 
   beforeEach(async () => {
     await sql().begin(async (tx) => {
+      await tx`DELETE FROM public.camp_participation_details WHERE org_id = ${ids.org}`;
+      await tx`DELETE FROM public.event_participations WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.member_camp_years WHERE org_id = ${ids.org}`;
       await tx`UPDATE public.applications SET status = 'pending' WHERE org_id = ${ids.org}`;
       await tx`UPDATE public.profiles SET status = 'registered', role = 'applicant' WHERE org_id = ${ids.org}`;
@@ -108,6 +110,8 @@ describe.skipIf(!client)("promote-to-active on an archived event (playa-0i3qp.11
   afterAll(async () => {
     if (!client) return;
     await client.begin(async (tx) => {
+      await tx`DELETE FROM public.camp_participation_details WHERE org_id = ${ids.org}`;
+      await tx`DELETE FROM public.event_participations WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.member_camp_years WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.applications WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.profiles WHERE org_id = ${ids.org}`;
@@ -127,7 +131,7 @@ describe.skipIf(!client)("promote-to-active on an archived event (playa-0i3qp.11
       await holder`UPDATE public.events SET status = 'archived' WHERE id = ${ids.eventA}`;
 
       // Act: the promote queues on event A's FOR SHARE behind the archive.
-      const promote = promoteToActive(ids.org, [ids.memberA]);
+      const promote = promoteToActive(ids.org, [ids.memberA], { year: YEAR });
       promote.catch(() => undefined);
       await waitForBlockedBy(pid);
       await holder`COMMIT`;
@@ -144,7 +148,7 @@ describe.skipIf(!client)("promote-to-active on an archived event (playa-0i3qp.11
   it("refuses the whole batch when one of its events is archived, naming that event", async () => {
     await sql()`UPDATE public.events SET status = 'archived' WHERE id = ${ids.eventB}`;
 
-    await expect(promoteToActive(ids.org, [ids.memberA, ids.memberB])).rejects.toMatchObject({
+    await expect(promoteToActive(ids.org, [ids.memberA, ids.memberB], { year: YEAR })).rejects.toMatchObject({
       code: "EVENT_READ_ONLY",
       extra: { eventId: ids.eventB, eventIds: [ids.eventB] },
     });
@@ -152,6 +156,8 @@ describe.skipIf(!client)("promote-to-active on an archived event (playa-0i3qp.11
   });
 
   it("promotes the batch when every event is published", async () => {
-    await expect(promoteToActive(ids.org, [ids.memberA, ids.memberB])).resolves.toEqual({ promoted: 2 });
+    await expect(promoteToActive(ids.org, [ids.memberA, ids.memberB], { year: YEAR })).resolves.toEqual({
+      promoted: 2,
+    });
   });
 });

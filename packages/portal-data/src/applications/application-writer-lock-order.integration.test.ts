@@ -160,6 +160,8 @@ describe.skipIf(!enabled)("application writers lock profiles before the applicat
     await sql().begin(async (tx) => {
       await tx`DELETE FROM public.interview_bookings WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.application_audit_logs WHERE org_id = ${ids.org}`;
+      await tx`DELETE FROM public.camp_participation_details WHERE org_id = ${ids.org}`;
+      await tx`DELETE FROM public.event_participations WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.member_camp_years WHERE org_id = ${ids.org}`;
     });
   });
@@ -169,6 +171,8 @@ describe.skipIf(!enabled)("application writers lock profiles before the applicat
     await client.begin(async (tx) => {
       await tx`DELETE FROM public.interview_bookings WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.application_audit_logs WHERE org_id = ${ids.org}`;
+      await tx`DELETE FROM public.camp_participation_details WHERE org_id = ${ids.org}`;
+      await tx`DELETE FROM public.event_participations WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.member_camp_years WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.applications WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.booking_links WHERE org_id = ${ids.org}`;
@@ -183,7 +187,7 @@ describe.skipIf(!enabled)("application writers lock profiles before the applicat
 
   it("R-promote: promote-to-active and a transition on the same applicant both complete", async () => {
     const { transition, write } = await raceBehindProfile(ids.promoted, ids.promotedApplication, () =>
-      promoteToActive(ids.org, [ids.promoted]),
+      promoteToActive(ids.org, [ids.promoted], { eventId: ids.event, year: YEAR }),
     );
 
     expect(transition).toMatchObject({ ok: true, value: { status: "waitlisted" } });

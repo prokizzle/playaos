@@ -1,27 +1,50 @@
 import { dbAdmin } from "@playa-os/db/client";
-import { applications, memberCampYears, profiles } from "@playa-os/db/schema";
+import { applications, profiles } from "@playa-os/db/schema";
 import { ValidationError } from "@playa-os/portal-infra/errors";
-import { and, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 
-import { resolveApplicationScope } from "../applications/application-scope";
+import { writeConfirmedParticipation } from "../applications/approval-participation";
+import { MAX_EVENT_SCOPE_YEAR, MIN_EVENT_SCOPE_YEAR } from "../org/event-scope-fields";
 import { assertEventsWritable } from "../org/event-writable";
+import { assertEventSeats, seatEventOf } from "../participation/event-seats";
 import { lockOrgKeyShare } from "../participation/org-lock";
-import { lockShelterProfiles } from "../shelters/profile-lock";
+
+/**
+ * The scope the caller resolved for the promotion (ADR-132): an event and its year, or a year with
+ * no event (the annual path). The caller resolves it from the request (`resolveRenderedEventScope`,
+ * `getRequestEventScope`); this module never reads the active camp year or the clock.
+ */
+export type PromoteScope = { eventId: string; year: number } | { eventId?: null; year: number };
 
 /**
  * Promotes one or more stuck profiles to active membership:
  * - Sets status → "active"
  * - Upgrades role from "applicant" → "member" (leaves member/admin/super_admin untouched)
- * - Upserts a member_camp_years row for the active year (no-op if already exists)
- * - Approves each profile's active-year application, keeping its event (ADR-132); a profile with
- *   none gets one in the year's event, or on the annual path when the year has no event
+ * - Approves each profile's application in the scope's year, keeping its event (ADR-132); a profile
+ *   with none gets one in the scope's event, or on the annual path
+ * - Writes each profile's participation through the shared writer in that application's scope: a
+ *   confirmed event participation, or the annual row (playa-0i3qp.11.5.3)
  * - Refuses the whole batch with `EventReadOnlyError` when any of those events is archived
  *
  * All DB writes are wrapped in a transaction to ensure atomicity.
  */
-export async function promoteToActive(orgId: string, profileIds: string[]): Promise<{ promoted: number }> {
-  // Deduplicate to avoid false validation failures (inArray returns unique rows)
-  const uniqueIds = [...new Set(profileIds)];
+export async function promoteToActive(
+  orgId: string,
+  profileIds: string[],
+  scope: PromoteScope | undefined,
+): Promise<{ promoted: number }> {
+  if (
+    !scope ||
+    !Number.isInteger(scope.year) ||
+    scope.year < MIN_EVENT_SCOPE_YEAR ||
+    scope.year > MAX_EVENT_SCOPE_YEAR
+  ) {
+    throw new ValidationError("Choose the event or camp year to promote these profiles into");
+  }
+  // Lowercase first: Postgres returns uuids lowercase, so a caller's uppercase id would miss every
+  // map keyed by a returned row (applications, seats) and dedupe apart from its lowercase twin.
+  // Deduplicate to avoid false validation failures (inArray returns unique rows).
+  const uniqueIds = [...new Set(profileIds.map((id) => id.toLowerCase()))];
   if (uniqueIds.length === 0) return { promoted: 0 };
 
   // Validate all profile IDs belong to this org before writing anything
@@ -40,20 +63,24 @@ export async function promoteToActive(orgId: string, profileIds: string[]): Prom
     throw new ValidationError("One or more profiles are already active and cannot be re-promoted.");
   }
 
-  const scope = await resolveApplicationScope(orgId);
-  if (scope.status === "no_active_year" || scope.status === "event_not_found") {
-    throw new ValidationError("Configure an active camp year before promoting profiles");
-  }
-
   const promoted = await dbAdmin.transaction(async (tx) => {
     // Lock order (context/knowledge/patterns/event-row-lock-order.md): org, the profiles in id
-    // order, their applications, then their events FOR SHARE. Taking the applications first deadlocked with a transition,
+    // order, their applications, then their events FOR UPDATE. Taking the applications first deadlocked with a transition,
     // which holds the applicant's profile and then reaches the application (40P01).
     await lockOrgKeyShare(tx, orgId);
-    await lockShelterProfiles(tx, orgId, uniqueIds);
+    // FOR UPDATE, not NO KEY UPDATE: the loop below has the writer take each profile FOR UPDATE, after
+    // an earlier member's seat release has locked shifts. A signup holding a later member's profile
+    // FOR KEY SHARE while it waits on such a shift would then wait on us as we wait on it (40P01).
+    // Taken here for every profile, those re-locks are no-ops.
+    await tx
+      .select({ id: profiles.id })
+      .from(profiles)
+      .where(and(eq(profiles.orgId, orgId), inArray(profiles.id, uniqueIds)))
+      .orderBy(asc(profiles.id))
+      .for("update");
     // Approve the active-year application before changing profile status: the
     // database's application/profile sync trigger validates this ordering.
-    await approveActiveYearApplications(tx, orgId, uniqueIds, scope);
+    const eventByProfile = await approveScopeApplications(tx, orgId, uniqueIds, scope);
     // Atomic guard: ne(status, "active") in the WHERE clause prevents re-promoting a profile
     // that became active between the pre-check above and this UPDATE (TOCTOU race).
     const updatedProfiles = await tx
@@ -70,11 +97,21 @@ export async function promoteToActive(orgId: string, profileIds: string[]): Prom
       throw new ValidationError("One or more profiles are already active and cannot be re-promoted.");
     }
 
-    // Upsert member_camp_years for the active year
-    await tx
-      .insert(memberCampYears)
-      .values(uniqueIds.map((userId) => ({ userId, year: scope.year, orgId })))
-      .onConflictDoNothing({ target: [memberCampYears.userId, memberCampYears.year, memberCampYears.orgId] });
+    // Each participation in its application's scope, in profile id order. The writer re-takes each
+    // profile FOR UPDATE, then its member year, annual row, event and participation. The member-year
+    // lock comes after the event lock above, but cannot close a cycle: every writer that takes a
+    // member's year lock takes that member's profile first, and this transaction holds them all
+    // (context/knowledge/patterns/event-row-lock-order.md).
+    // Each one is approved like an application: created confirmed, or pending moved to confirmed, with
+    // the seat release after that (writeConfirmedParticipation). Capacity was checked above.
+    for (const profileId of [...uniqueIds].sort()) {
+      const eventId = eventByProfile.get(profileId) ?? null;
+      await writeConfirmedParticipation(
+        tx,
+        { orgId, profileId, scope: eventId ? { eventId } : { year: scope.year } },
+        {},
+      );
+    }
 
     return updatedProfiles.length;
   });
@@ -83,21 +120,40 @@ export async function promoteToActive(orgId: string, profileIds: string[]): Prom
 }
 
 type PromoteTx = Parameters<Parameters<typeof dbAdmin.transaction>[0]>[0];
-type PromoteScope = Exclude<
-  Awaited<ReturnType<typeof resolveApplicationScope>>,
-  { status: "no_active_year" | "event_not_found" }
->;
+
+/** Refuse the batch when any event would get more confirmed seats than its capacity. */
+async function assertBatchSeats(
+  tx: PromoteTx,
+  orgId: string,
+  eventByProfile: ReadonlyMap<string, string | null>,
+  annualSeatEvent: string | null,
+): Promise<void> {
+  const profilesByEvent = new Map<string, string[]>();
+  for (const [profileId, eventId] of eventByProfile) {
+    const seatEvent = eventId ?? annualSeatEvent;
+    if (!seatEvent) continue;
+    profilesByEvent.set(seatEvent, [...(profilesByEvent.get(seatEvent) ?? []), profileId]);
+  }
+  for (const [eventId, profileIds] of [...profilesByEvent].sort(([a], [b]) => a.localeCompare(b))) {
+    await assertEventSeats(tx, orgId, eventId, profileIds);
+  }
+}
 
 /**
  * An existing application keeps its own event_id: it is approved in place. Only a profile with no
- * application this year gets a new one, in the year's resolved scope. An ambiguous year cannot
- * pick an event for it, and a profile with applications to several events is ambiguous too.
+ * application this year gets a new one, in the caller's scope. A profile with applications to
+ * several events is ambiguous. Returns each profile's application event (null: annual).
  *
  * Every event the batch writes into (the existing applications' events, and the year's event for a
- * new one) is read FOR SHARE in one statement, after the application locks. One archived event
+ * new one) is read FOR UPDATE in one statement, after the application locks. One archived event
  * refuses the whole batch before any write (ADR-132), so an archive in flight waits for it or wins.
  */
-async function approveActiveYearApplications(tx: PromoteTx, orgId: string, userIds: string[], scope: PromoteScope) {
+async function approveScopeApplications(
+  tx: PromoteTx,
+  orgId: string,
+  userIds: string[],
+  scope: PromoteScope,
+): Promise<Map<string, string | null>> {
   const existing = await tx
     .select({ id: applications.id, userId: applications.userId, eventId: applications.eventId })
     .from(applications)
@@ -111,13 +167,23 @@ async function approveActiveYearApplications(tx: PromoteTx, orgId: string, userI
   }
 
   const missing = userIds.filter((userId) => !countByUser.has(userId));
-  if (missing.length > 0 && scope.status === "event_required") {
-    throw new ValidationError(
-      "This camp has several events this year; approve each profile's application in its event",
-    );
-  }
-  const newEventId = missing.length > 0 && scope.status === "resolved" ? scope.eventId : null;
-  await assertEventsWritable(tx, orgId, [...existing.map((row) => row.eventId), newEventId]);
+  const scopeEventId = scope.eventId ?? null;
+  const newEventId = missing.length > 0 ? scopeEventId : null;
+  const eventByProfile = new Map<string, string | null>([
+    ...existing.map((row) => [row.userId, row.eventId] as const),
+    ...missing.map((userId) => [userId, scopeEventId] as const),
+  ]);
+  // FOR UPDATE, with the year's main event an annual promote mirrors onto, so the whole batch's seats
+  // are counted under the capacity rule before any write (playa-0i3qp.11.5.3). One statement in id
+  // order: two batches cannot lock the same events in opposite orders.
+  const annualSeatEvent = [...eventByProfile.values()].some((eventId) => eventId === null)
+    ? await seatEventOf(tx, orgId, { eventId: null, year: scope.year })
+    : null;
+  await assertEventsWritable(tx, orgId, [...existing.map((row) => row.eventId), newEventId], {
+    lock: "update",
+    alsoLock: annualSeatEvent ? [annualSeatEvent] : [],
+  });
+  await assertBatchSeats(tx, orgId, eventByProfile, annualSeatEvent);
 
   if (existing.length > 0) {
     await tx
@@ -134,12 +200,12 @@ async function approveActiveYearApplications(tx: PromoteTx, orgId: string, userI
       );
   }
 
-  if (missing.length === 0 || scope.status === "event_required") return;
+  if (missing.length === 0) return eventByProfile;
 
   const rows = missing.map((userId) => ({
     userId,
     year: scope.year,
-    eventId: scope.eventId,
+    eventId: scopeEventId,
     orgId,
     status: "approved",
   }));
@@ -147,7 +213,7 @@ async function approveActiveYearApplications(tx: PromoteTx, orgId: string, userI
     .insert(applications)
     .values(rows)
     .onConflictDoUpdate(
-      scope.eventId
+      scopeEventId
         ? {
             target: [applications.orgId, applications.eventId, applications.userId],
             targetWhere: isNotNull(applications.eventId),
@@ -160,4 +226,5 @@ async function approveActiveYearApplications(tx: PromoteTx, orgId: string, userI
             setWhere: eq(applications.orgId, orgId),
           },
     );
+  return eventByProfile;
 }

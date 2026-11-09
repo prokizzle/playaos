@@ -28,6 +28,14 @@ const lockMock = vi.hoisted(() => ({
   ),
 }));
 vi.mock("./profile-write-lock", () => lockMock);
+// The participation write has its own tests (approval-participation.test.ts and its integration test).
+vi.mock("../participation/event-seats", () => ({
+  seatEventOf: async () => null,
+  assertEventSeats: async () => undefined,
+}));
+vi.mock("./approval-participation", () => ({
+  writeApprovalParticipation: vi.fn(async () => ({ annualYear: null, event: { status: "skipped" } })),
+}));
 // playa-0i3qp.11.2.41: the interviewer pick is a query (next-interviewer.ts, its own tests).
 type SelectNextInterviewerArgs = Parameters<typeof import("./next-interviewer").selectNextInterviewer>;
 const nextInterviewer = vi.hoisted(() => ({

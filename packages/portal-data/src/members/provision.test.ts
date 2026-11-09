@@ -1,28 +1,20 @@
-import { describe, expect, it } from "vitest";
+import { ValidationError } from "@playa-os/portal-infra/errors";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { provisionMembership, shouldCreateMemberCampYear } from "./provision";
+const m = vi.hoisted(() => ({ writeParticipation: vi.fn() }));
+vi.mock("../participation/write", () => ({ writeParticipation: m.writeParticipation }));
 
-/** Minimal drizzle-shaped mock: first insert is profiles, second (if any) is member_camp_years. */
+import { provisionMembership, requiresParticipationScope } from "./provision";
+
+/** Minimal drizzle-shaped mock: the only insert is the profile. */
 function createDb(opts: { profileInsertReturns?: Array<{ id: string }>; existingProfile?: { id: string } | null }) {
-  const campYearInserts: unknown[] = [];
-  let profileInsertCount = 0;
-
   const db = {
     insert: () => ({
-      values: (values: unknown) => {
-        profileInsertCount += 1;
-        if (profileInsertCount === 1) {
-          return {
-            onConflictDoNothing: () => ({
-              returning: () => Promise.resolve(opts.profileInsertReturns ?? [{ id: "profile-new" }]),
-            }),
-          };
-        }
-        campYearInserts.push(values);
-        return {
-          onConflictDoNothing: () => Promise.resolve(undefined),
-        };
-      },
+      values: () => ({
+        onConflictDoNothing: () => ({
+          returning: () => Promise.resolve(opts.profileInsertReturns ?? [{ id: "profile-new" }]),
+        }),
+      }),
     }),
     query: {
       profiles: {
@@ -31,7 +23,7 @@ function createDb(opts: { profileInsertReturns?: Array<{ id: string }>; existing
     },
   };
 
-  return { db: db as never, campYearInserts };
+  return db as never;
 }
 
 const BASE_INPUT = {
@@ -42,73 +34,85 @@ const BASE_INPUT = {
   orgId: "org-1",
 } as const;
 
-describe("shouldCreateMemberCampYear", () => {
-  it("requires an active year and a member-tier role with an active or registered status", () => {
-    expect(shouldCreateMemberCampYear("member", "active", 2026)).toBe(true);
-    expect(shouldCreateMemberCampYear("admin", "registered", 2026)).toBe(true);
-    expect(shouldCreateMemberCampYear("super_admin", "active", 2026)).toBe(true);
+beforeEach(() => {
+  m.writeParticipation.mockReset();
+  m.writeParticipation.mockResolvedValue({ participationId: "p-1", created: true });
+});
+
+describe("requiresParticipationScope", () => {
+  it("is true for a member-tier role with an active or registered status", () => {
+    expect(requiresParticipationScope("member", "active")).toBe(true);
+    expect(requiresParticipationScope("admin", "registered")).toBe(true);
+    expect(requiresParticipationScope("super_admin", "active")).toBe(true);
   });
 
-  it("skips invite_sent and applicant statuses even when a year is provided", () => {
-    // Givebutter auto-link uses invite_sent — camp year is created later by gates.
-    expect(shouldCreateMemberCampYear("member", "invite_sent", 2026)).toBe(false);
-    expect(shouldCreateMemberCampYear("member", "applicant", 2026)).toBe(false);
-  });
-
-  it("skips non-member roles and missing years", () => {
-    expect(shouldCreateMemberCampYear("applicant", "active", 2026)).toBe(false);
-    expect(shouldCreateMemberCampYear("member", "active", null)).toBe(false);
-    expect(shouldCreateMemberCampYear("member", "active", undefined)).toBe(false);
+  it("is false for invite_sent, applicants and non-member roles", () => {
+    // Givebutter auto-link uses invite_sent: participation is created later by gates.
+    expect(requiresParticipationScope("member", "invite_sent")).toBe(false);
+    expect(requiresParticipationScope("member", "applicant")).toBe(false);
+    expect(requiresParticipationScope("applicant", "active")).toBe(false);
   });
 });
 
 describe("provisionMembership", () => {
-  it("returns the inserted profile id and writes a camp year for active members", async () => {
-    const { db, campYearInserts } = createDb({ profileInsertReturns: [{ id: "profile-new" }] });
+  it("writes an approved participation in the given event for an active member", async () => {
+    const db = createDb({ profileInsertReturns: [{ id: "profile-new" }] });
 
     const result = await provisionMembership(db, {
       ...BASE_INPUT,
       role: "member",
       status: "active",
-      activeYear: 2026,
+      scope: { eventId: "event-1" },
     });
 
     expect(result).toEqual({ profileId: "profile-new" });
-    expect(campYearInserts).toEqual([{ userId: "profile-new", year: 2026, orgId: "org-1" }]);
+    expect(m.writeParticipation).toHaveBeenCalledWith(
+      db,
+      { orgId: "org-1", profileId: "profile-new", scope: { eventId: "event-1" } },
+      {},
+      { create: "approved" },
+    );
   });
 
-  it("does not write a camp year for invite_sent profiles", async () => {
-    const { db, campYearInserts } = createDb({ profileInsertReturns: [{ id: "profile-linked" }] });
+  it("refuses a member-tier profile with no scope, and reads no year or clock to fill one", async () => {
+    const db = createDb({});
 
-    await provisionMembership(db, {
-      ...BASE_INPUT,
-      role: "member",
-      status: "invite_sent",
-      activeYear: 2026,
-    });
-
-    expect(campYearInserts).toEqual([]);
+    await expect(provisionMembership(db, { ...BASE_INPUT, role: "member", status: "active" })).rejects.toBeInstanceOf(
+      ValidationError,
+    );
+    expect(m.writeParticipation).not.toHaveBeenCalled();
   });
 
-  it("resolves the existing profile id on insert conflict and still gates camp year creation", async () => {
-    const { db, campYearInserts } = createDb({
-      profileInsertReturns: [],
-      existingProfile: { id: "profile-existing" },
+  it("provisions an invite_sent profile without a scope and writes no participation (Givebutter)", async () => {
+    const db = createDb({ profileInsertReturns: [{ id: "profile-linked" }] });
+
+    await expect(provisionMembership(db, { ...BASE_INPUT, role: "member", status: "invite_sent" })).resolves.toEqual({
+      profileId: "profile-linked",
     });
+    expect(m.writeParticipation).not.toHaveBeenCalled();
+  });
+
+  it("resolves the existing profile id on insert conflict and writes its participation", async () => {
+    const db = createDb({ profileInsertReturns: [], existingProfile: { id: "profile-existing" } });
 
     const result = await provisionMembership(db, {
       ...BASE_INPUT,
       role: "member",
       status: "registered",
-      activeYear: 2026,
+      scope: { year: 2026 },
     });
 
     expect(result).toEqual({ profileId: "profile-existing" });
-    expect(campYearInserts).toEqual([{ userId: "profile-existing", year: 2026, orgId: "org-1" }]);
+    expect(m.writeParticipation).toHaveBeenCalledWith(
+      db,
+      { orgId: "org-1", profileId: "profile-existing", scope: { year: 2026 } },
+      {},
+      { create: "approved" },
+    );
   });
 
   it("throws when the insert conflicted but no profile row exists for the auth link", async () => {
-    const { db } = createDb({ profileInsertReturns: [], existingProfile: null });
+    const db = createDb({ profileInsertReturns: [], existingProfile: null });
 
     await expect(
       provisionMembership(db, {

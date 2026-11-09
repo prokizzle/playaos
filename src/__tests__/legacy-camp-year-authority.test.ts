@@ -299,7 +299,6 @@ const CAMP_YEAR_HELPERS: readonly string[] = [
   // annual write, extracted from admin/members/actions.ts so it can take the org lock first
   // (playa-0i3qp.11.2.33). actions.ts keeps its inviteUser upsert. Removal is tracked by .11.34.
   "packages/portal-data/src/members/admin-full-profile-write.ts",
-  "packages/portal-data/src/members/admin-import.ts",
   "packages/portal-data/src/members/admin-operations.ts",
   "packages/portal-data/src/members/main-event-sync.ts",
   "packages/portal-data/src/members/onboarding-update.ts",
@@ -379,7 +378,6 @@ const ACTIVE_YEAR_READERS: readonly string[] = [
   "packages/portal-data/src/email/admin-recipients.ts",
   "packages/portal-data/src/email/resend-contacts.ts",
   "packages/portal-data/src/meetings/write.ts",
-  "packages/portal-data/src/members/accounts-promote-to-active.ts",
   "packages/portal-data/src/members/bootstrap.ts",
   "packages/portal-data/src/members/mobile-dashboard.ts",
   "packages/portal-data/src/payments/admin-pages.ts",
@@ -407,6 +405,9 @@ const ACTIVE_YEAR_READERS: readonly string[] = [
   "services/api/src/lib/event-scope.ts",
   "services/api/src/routes/embed/applications.ts",
   "services/api/src/routes/embed/dues.ts",
+  // New, net −4 +1 (playa-0i3qp.11.5.3): the promote op moved off the active year in portal-data but
+  // keeps its no-scope default here for the unscoped wafflecamp caller. Drop once that caller sends a scope.
+  "services/api/src/routes/v1/accounts-admin.ts",
   "services/api/src/routes/v1/applications-admin.ts",
   "services/api/src/routes/v1/bike-interest-admin.ts",
   "services/api/src/routes/v1/bike-rentals.ts",
@@ -453,9 +454,6 @@ const CAMP_YEAR_WRITERS: readonly string[] = [
   "apps/portal/src/app/admin/bookkeeping/actions.ts",
   "apps/portal/src/app/admin/settings/years/actions.ts",
   "packages/db/src/queries/tickets.ts",
-  "packages/portal-data/src/applications/transition.ts",
-  "packages/portal-data/src/members/accounts-promote-to-active.ts",
-  "packages/portal-data/src/members/provision.ts",
   "packages/portal-data/src/members/self-profile.ts",
   "packages/portal-data/src/members/update-full.ts",
   "packages/portal-data/src/queries/camp-years.ts",

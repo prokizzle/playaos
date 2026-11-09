@@ -79,6 +79,13 @@ export interface WriteParticipationOptions {
    * organizations and profiles, which must come before the shift locks the release takes.
    */
   deferSeatRelease?: boolean;
+  /**
+   * Run the main-event reconcile even for an empty patch on an existing participation with an annual
+   * row. For a caller about to update the participation row itself (approval's pending → confirmed):
+   * that update moves `updated_at` (the `handle_updated_at` trigger), which would make the event's
+   * values look newer than a newer annual answer the mirror had not yet carried (ADR-128).
+   */
+  reconcile?: boolean;
 }
 
 export interface WriteParticipationResult {
@@ -193,7 +200,8 @@ async function writeEventScope(
   // Nor does creating a participation with no fields when the member has no annual row: any
   // member_camp_years row counts as an attended year, and a bare pending participation is not one.
   const emptyPatch = Object.keys(patch).length === 0;
-  if (year === null || (emptyPatch && (!created || before === undefined))) {
+  const forceReconcile = options.reconcile === true && !created && before !== undefined;
+  if (year === null || (emptyPatch && !forceReconcile && (!created || before === undefined))) {
     await updateParticipation(tx, orgId, row.id, participationPatch);
     await upsertCampDetails(tx, { orgId, eventId, participationId: row.id }, detailsValuesOf(patch));
     return { annualYear: null, event: written, ...preEdit };

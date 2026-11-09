@@ -29,7 +29,14 @@ const PORTAL_DATA_SRC = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPO_ROOT = resolve(PORTAL_DATA_SRC, "../../..");
 const ROOTS = ["packages/portal-data/src", "apps/portal/src", "services/api/src"];
 
-const CALLS = ["writeParticipation(", "syncMainEventParticipation(", "lockAnnualYearRow(", "upsertCampYear("];
+const CALLS = [
+  "writeParticipation(",
+  // approval-participation.ts: writeParticipation plus pending → confirmed. Listed so its callers stay pinned.
+  "writeConfirmedParticipation(",
+  "syncMainEventParticipation(",
+  "lockAnnualYearRow(",
+  "upsertCampYear(",
+];
 const ORG_TOKENS = [
   "lockOrgKeyShare(",
   "lockOrganization(", // write-own-profile.ts: its own org FOR KEY SHARE
@@ -65,6 +72,7 @@ const ORG_FIRST: Record<string, string> = {
   "packages/portal-data/src/members/admin-operations.ts:runAdminMemberOperation": "runAdminMemberOperation",
   "packages/portal-data/src/members/admin-import.ts:createAdminMember": "createAdminMember",
   "packages/portal-data/src/members/event-registration.ts:createParticipation": "registerForEvent",
+  "packages/portal-data/src/members/accounts-promote-to-active.ts:promoteToActive": "promoteToActive",
   "apps/portal/src/lib/write-own-profile.ts:writeOwnProfileForScope": "writeOwnProfileForScope",
 };
 
@@ -77,6 +85,8 @@ const FIRST_LOCK: Record<string, string> = {
     "runs writeParticipation in its own transaction, with no earlier lock",
   "services/api/src/routes/v1/shared/event-ticket-fields.ts:writeEventTicketFields":
     "runs writeParticipation in its own transaction, with no earlier lock",
+  "packages/portal-data/src/members/provision.ts:provisionMembership":
+    "inserts the profile (no lock on an existing row), then writeParticipation takes the org first",
 };
 
 /**
@@ -98,6 +108,14 @@ const EXCLUDED: Record<string, string> = {
   // Internal: the helpers themselves, called only from the writers above.
   "packages/portal-data/src/members/main-event-sync.ts:syncMainEventParticipation":
     "internal: the annual mirror, called only from the ORG_FIRST writers",
+  // Called only from transitionApplicationForOrg (transition.ts), which takes the org FOR UPDATE
+  // (approval) before lockApplicationProfiles; the entry is in another file, so it is listed here.
+  "packages/portal-data/src/applications/approval-participation.ts:writeApprovalParticipation":
+    "internal: called only from transitionApplicationForOrg, which locks the org before the profiles",
+  // Called from writeApprovalParticipation (above) and promoteToActive (ORG_FIRST). It locks nothing
+  // before writeParticipation, which takes the org itself.
+  "packages/portal-data/src/applications/approval-participation.ts:writeConfirmedParticipation":
+    "internal: its callers take the org first; it takes no lock before writeParticipation",
 };
 
 /**

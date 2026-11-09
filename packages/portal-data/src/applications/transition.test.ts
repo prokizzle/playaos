@@ -1,5 +1,4 @@
 import { applicationAuditLogs, memberCampYears, memberCommitments, profiles } from "@playa-os/db/schema";
-import { PgDialect } from "drizzle-orm/pg-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
@@ -25,6 +24,14 @@ const lockMock = vi.hoisted(() => ({
   ),
 }));
 vi.mock("./profile-write-lock", () => lockMock);
+// The participation write goes through the shared writer (approval-participation.ts, its own tests
+// and the approval-participation integration test); here it records what the approval passed.
+const approval = vi.hoisted(() => ({ write: vi.fn(async () => ({ annualYear: null, event: { status: "skipped" } })) }));
+vi.mock("../participation/event-seats", () => ({
+  seatEventOf: async () => null,
+  assertEventSeats: async () => undefined,
+}));
+vi.mock("./approval-participation", () => ({ writeApprovalParticipation: approval.write }));
 // playa-0i3qp.11.2.41: the interviewer pick is a query (next-interviewer.ts, its own tests).
 type SelectNextInterviewerArgs = Parameters<typeof import("./next-interviewer").selectNextInterviewer>;
 const nextInterviewer = vi.hoisted(() => ({
@@ -301,9 +308,12 @@ describe("transitionApplicationForOrg — approval side effects (PLA-1003 review
     const res = await transitionApplicationForOrg({ db: makeDb(tx) as never, ...base, to: "approved" });
 
     expect(res.ok).toBe(true);
-    const campYearInsert = inserts.find((i) => i.table === memberCampYears);
-    expect(campYearInsert?.values).toMatchObject({ userId: "u1", year: 2019, orgId: "org-1" });
-    expect(campYearInsert?.values.year).not.toBe(new Date().getFullYear());
+    expect(approval.write).toHaveBeenLastCalledWith(
+      tx,
+      expect.objectContaining({ orgId: "org-1", profileId: "u1", eventId: null, year: 2019 }),
+    );
+    // Transition writes no member_camp_years row itself (playa-0i3qp.11.5.3).
+    expect(inserts.find((i) => i.table === memberCampYears)).toBeUndefined();
   });
 
   it("records payment_link in the approval audit log", async () => {
@@ -420,8 +430,8 @@ describe("approval compatibility", () => {
       });
     },
   );
-  it("copies application answers when creating its camp-year", async () => {
-    const { tx, inserts } = makeRecordingTx({
+  it("passes the application's answers to the participation write", async () => {
+    const { tx } = makeRecordingTx({
       application: {
         userId: "member",
         status: "interviewed",
@@ -434,11 +444,14 @@ describe("approval compatibility", () => {
     });
     const result = await transitionApplicationForOrg({ db: makeDb(tx) as never, ...base, to: "approved" });
     expect(result.ok).toBe(true);
-    expect(inserts.find((insert) => insert.table === memberCampYears)?.values).toMatchObject({
+    expect(approval.write).toHaveBeenLastCalledWith(tx, {
+      orgId: "org-1",
+      profileId: "member",
+      eventId: null,
       year: 2027,
-      ticketStatus: "need_ticket",
-      isBuildWeek: false,
-      isStrike: true,
+      ticketStatus: "looking",
+      buildAvailable: false,
+      strikeAvailable: true,
     });
   });
   it("rejects activation on unrelated transitions", async () => {
@@ -450,39 +463,4 @@ describe("approval compatibility", () => {
     });
     expect(result).toMatchObject({ ok: false, code: "invalid_transition" });
   });
-});
-
-it("approval backfill preserves existing non-null ticket/build/strike values", async () => {
-  const { tx } = makeRecordingTx({
-    application: {
-      userId: "member",
-      status: "interviewed",
-      agreesToPrinciples: true,
-      year: 2027,
-      ticketStatus: "looking",
-      buildAvailable: true,
-      strikeAvailable: false,
-    },
-  });
-  const original = tx.insert;
-  const conflicts: Array<Record<string, unknown>> = [];
-  tx.insert = (table) => ({
-    values: (values) => {
-      const result = original(table).values(values);
-      if (table === memberCampYears) {
-        Object.assign(result, {
-          onConflictDoUpdate: (conflict: { set: Record<string, unknown> }) => {
-            conflicts.push(conflict.set);
-            return Promise.resolve();
-          },
-        });
-      }
-      return result;
-    },
-  });
-  await transitionApplicationForOrg({ db: makeDb(tx) as never, ...base, to: "approved" });
-  for (const column of ["ticketStatus", "isBuildWeek", "isStrike"]) {
-    const fragment = conflicts[0][column] as Parameters<PgDialect["sqlToQuery"]>[0];
-    expect(new PgDialect().sqlToQuery(fragment).sql).toMatch(/^coalesce\(/);
-  }
 });
