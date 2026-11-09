@@ -30,6 +30,8 @@ details is the only approach that scales.
 
 - The member directory follows the event the member is viewing (ADR-132). The event decides who has paid dues, who is attending, arrival and departure dates, and leadership titles. On a camp year with no event, the camp year decides them. History badges stay per year (playa-0i3qp.11.2.21).
 
+- The member checklist, important dates and referrals pages follow the event the member is viewing (ADR-132), or the camp year when it has no event; never the server clock. Checklist writes re-authorize the event the page was rendered for, so a stale page cannot write into another event (playa-0i3qp.11.2.21).
+
 - Full camp administrators can replace a member’s directory photo from that member’s detail page. The target stays within their camp, failed saves remain retryable, and the retained original photograph is preserved.
 
 - Members can retrieve their own original photo for recropping without administrator access. Missing originals remain visible failures, and recropping the avatar preserves the original photograph.

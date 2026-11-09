@@ -11,6 +11,17 @@ const orderByMock = vi.hoisted(() => vi.fn());
 const whereMock = vi.hoisted(() => vi.fn(() => ({ orderBy: orderByMock })));
 const fromMock = vi.hoisted(() => vi.fn(() => ({ where: whereMock })));
 const selectMock = vi.hoisted(() => vi.fn(() => ({ from: fromMock })));
+const getRequestEventScopeMock = vi.hoisted(() => vi.fn());
+const dateScopeConditionMock = vi.hoisted(() => vi.fn(() => "scope-condition"));
+
+vi.mock("@/lib/request-event-context", () => ({ MEMBER_EVENT_OPTIONS: { publishedOnly: true } }));
+vi.mock("@/lib/request-event-scope", () => ({ getRequestEventScope: getRequestEventScopeMock }));
+vi.mock("@/app/admin/settings/dates/dates-scope", () => ({ dateScopeCondition: dateScopeConditionMock }));
+vi.mock("@/components/member-scope-unavailable", () => ({
+  MemberScopeUnavailable: ({ scope }: { scope: { kind: string } }) => <p>unavailable:{scope.kind}</p>,
+}));
+
+const EVENT_SCOPE = { kind: "event", event: { id: "evt-a", name: "Burn 2026" }, year: 2026 };
 
 vi.mock("next/headers", () => ({
   headers: headersMock,
@@ -62,9 +73,47 @@ import MemberImportantDatesPage from "./page";
 
 beforeEach(() => {
   vi.clearAllMocks();
-  requireOrgContextMock.mockResolvedValue({ orgId: "org-1" });
+  requireOrgContextMock.mockResolvedValue({ orgId: "org-1", profileId: "member-1", role: "member" });
+  getRequestEventScopeMock.mockReset().mockResolvedValue(EVENT_SCOPE);
   getOrCreateCalendarFeedTokenMock.mockResolvedValue("cal_feedtoken");
   orderByMock.mockReturnValue([]);
+});
+
+describe("MemberImportantDatesPage scope", () => {
+  beforeEach(() => {
+    headersMock.mockResolvedValue(new Headers([["host", "camp.playaos.app"]]));
+  });
+
+  it("reads the request event's dates and names the event", async () => {
+    render(await MemberImportantDatesPage());
+
+    expect(getRequestEventScopeMock).toHaveBeenCalledWith(
+      { orgId: "org-1", profileId: "member-1", role: "member" },
+      "read_member_event",
+      { publishedOnly: true },
+    );
+    expect(dateScopeConditionMock).toHaveBeenCalledWith("org-1", EVENT_SCOPE);
+    expect(screen.getByText(/Key dates and deadlines for Burn 2026/)).toBeInTheDocument();
+  });
+
+  it("names the year on the annual path", async () => {
+    getRequestEventScopeMock.mockResolvedValue({ kind: "annual", year: 2025 });
+
+    render(await MemberImportantDatesPage());
+
+    expect(dateScopeConditionMock).toHaveBeenCalledWith("org-1", { kind: "annual", year: 2025 });
+    expect(screen.getByText(/Key dates and deadlines for 2025/)).toBeInTheDocument();
+  });
+
+  it("asks for an event instead of reading dates when the year is ambiguous", async () => {
+    getRequestEventScopeMock.mockResolvedValue({ kind: "event_required", year: 2026, candidates: [] });
+
+    render(await MemberImportantDatesPage());
+
+    expect(screen.getByText("unavailable:event_required")).toBeInTheDocument();
+    expect(selectMock).not.toHaveBeenCalled();
+    expect(getOrCreateCalendarFeedTokenMock).not.toHaveBeenCalled();
+  });
 });
 
 describe("MemberImportantDatesPage", () => {

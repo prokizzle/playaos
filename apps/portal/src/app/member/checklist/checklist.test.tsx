@@ -20,14 +20,19 @@ afterEach(() => {
 
 import { ToastProvider } from "@playa-os/portal-ui/ui/toast";
 
-vi.mock("./actions", () => ({
-  toggleChecklistItem: vi.fn().mockResolvedValue({ success: true }),
-  toggleCustomChecklistItem: vi.fn().mockResolvedValue({ success: true }),
-  addCustomChecklistItem: vi.fn().mockResolvedValue({ success: true }),
-  deleteCustomChecklistItem: vi.fn().mockResolvedValue({ success: true }),
-}));
+import { Checklist, type ChecklistActions } from "./checklist";
 
-import { Checklist } from "./checklist";
+const ok = { success: true as const, data: undefined };
+let actions: { [K in keyof ChecklistActions]: ReturnType<typeof vi.fn> };
+
+beforeEach(() => {
+  actions = {
+    toggleItem: vi.fn().mockResolvedValue(ok),
+    toggleCustomItem: vi.fn().mockResolvedValue(ok),
+    addCustomItem: vi.fn().mockResolvedValue(ok),
+    deleteCustomItem: vi.fn().mockResolvedValue(ok),
+  };
+});
 
 const categories = [{ id: "cat-1", name: "Packing" }];
 
@@ -47,7 +52,7 @@ function item(overrides: Partial<Parameters<typeof Checklist>[0]["items"][number
 function renderChecklist(items: ReturnType<typeof item>[]) {
   return render(
     <ToastProvider>
-      <Checklist categories={categories} items={items} />
+      <Checklist categories={categories} items={items} actions={actions as unknown as ChecklistActions} />
     </ToastProvider>,
   );
 }
@@ -55,10 +60,22 @@ function renderChecklist(items: ReturnType<typeof item>[]) {
 // These failures used to call sonner's `toast.error`, but no <Toaster/> is
 // mounted in apps/portal — so every failure was silent. The tests render the
 // real ToastProvider and assert its live region receives the message.
+describe("Checklist actions", () => {
+  it("calls the scope-bound toggle with only the item arguments", async () => {
+    renderChecklist([item()]);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("checkbox"));
+    });
+
+    expect(actions.toggleItem).toHaveBeenCalledWith("item-1", true);
+    expect(actions.toggleCustomItem).not.toHaveBeenCalled();
+  });
+});
+
 describe("Checklist failure feedback", () => {
   it("announces a failed template toggle", async () => {
-    const { toggleChecklistItem } = await import("./actions");
-    vi.mocked(toggleChecklistItem).mockResolvedValue({
+    actions.toggleItem.mockResolvedValue({
       success: false,
       error: "Could not save that item.",
       code: "UNKNOWN",
@@ -74,8 +91,7 @@ describe("Checklist failure feedback", () => {
   });
 
   it("announces a failed custom-item toggle", async () => {
-    const { toggleCustomChecklistItem } = await import("./actions");
-    vi.mocked(toggleCustomChecklistItem).mockResolvedValue({
+    actions.toggleCustomItem.mockResolvedValue({
       success: false,
       error: "Custom item failed.",
       code: "UNKNOWN",
@@ -91,8 +107,7 @@ describe("Checklist failure feedback", () => {
   });
 
   it("announces a failed delete", async () => {
-    const { deleteCustomChecklistItem } = await import("./actions");
-    vi.mocked(deleteCustomChecklistItem).mockResolvedValue({
+    actions.deleteCustomItem.mockResolvedValue({
       success: false,
       error: "Delete failed.",
       code: "UNKNOWN",
@@ -109,8 +124,7 @@ describe("Checklist failure feedback", () => {
   });
 
   it("announces a failed add", async () => {
-    const { addCustomChecklistItem } = await import("./actions");
-    vi.mocked(addCustomChecklistItem).mockResolvedValue({ success: false, error: "Add failed.", code: "UNKNOWN" });
+    actions.addCustomItem.mockResolvedValue({ success: false, error: "Add failed.", code: "UNKNOWN" });
 
     renderChecklist([item()]);
 

@@ -603,9 +603,10 @@ apps/portal/src/app/member/bikes/actions.ts	apps/portal	source-candidate	removed
 apps/portal/src/app/member/bikes/page-scope.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/bikes/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/bikes/waiver-scope.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.22	playa-0i3qp.11.2.22	member bikes, packing, group and meetings pages use event scope
-apps/portal/src/app/member/checklist/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
-apps/portal/src/app/member/checklist/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
-apps/portal/src/app/member/checklist/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
+apps/portal/src/app/member/checklist/actions.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/member/checklist/actions.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/member/checklist/checklist-scope.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
+apps/portal/src/app/member/checklist/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/commitments/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
 apps/portal/src/app/member/commitments/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
 apps/portal/src/app/member/commitments/no-clock-year.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
@@ -666,8 +667,8 @@ apps/portal/src/app/member/group/page-scope.test.tsx	apps/portal	tests	migrated	
 apps/portal/src/app/member/group/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/group/remove-group-member-button.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.22	playa-0i3qp.11.2.22	member bikes, packing, group and meetings pages use event scope
 apps/portal/src/app/member/group/sign-up-member-for-shift-form.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.22	playa-0i3qp.11.2.22	member bikes, packing, group and meetings pages use event scope
-apps/portal/src/app/member/important-dates/page.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
-apps/portal/src/app/member/important-dates/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
+apps/portal/src/app/member/important-dates/page.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/member/important-dates/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/layout.gate.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
 apps/portal/src/app/member/layout.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
 apps/portal/src/app/member/layout.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
@@ -682,7 +683,7 @@ apps/portal/src/app/member/meetings/page.tsx	apps/portal	source-candidate	migrat
 apps/portal/src/app/member/notifications/page.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
 apps/portal/src/app/member/notifications/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
 apps/portal/src/app/member/onboarding/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
-apps/portal/src/app/member/onboarding/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
+apps/portal/src/app/member/onboarding/actions.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/onboarding/attendance-gate.test.tsx	apps/portal	tests	removed	-	file deleted or no longer matches a discovery signal
 apps/portal/src/app/member/onboarding/attendance-gate.tsx	apps/portal	source-candidate	removed	-	file deleted or no longer matches a discovery signal
 apps/portal/src/app/member/onboarding/document-signing-gate.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
@@ -715,7 +716,8 @@ apps/portal/src/app/member/pay-dues/use-dues-tier-selection.test.tsx	apps/portal
 apps/portal/src/app/member/pay-dues/use-dues-tier-selection.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
 apps/portal/src/app/member/pay-rv-fees/page.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
 apps/portal/src/app/member/pay-rv-fees/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
-apps/portal/src/app/member/payments/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
+apps/portal/src/app/member/payments/page.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/member/payments/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/profile/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.23	playa-0i3qp.11.2.23	member dashboard, profile and documents drop active-year and clock fallbacks
 apps/portal/src/app/member/profile/actions.ts	apps/portal	source-candidate	removed	-	file deleted or no longer matches a discovery signal
 apps/portal/src/app/member/profile/components/arrival-departure-section.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2.23	playa-0i3qp.11.2.23	member dashboard, profile and documents drop active-year and clock fallbacks
@@ -730,7 +732,8 @@ apps/portal/src/app/member/profile/profile-form.tsx	apps/portal	source-candidate
 apps/portal/src/app/member/profile/profile-transforms.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.23	playa-0i3qp.11.2.23	member dashboard, profile and documents drop active-year and clock fallbacks
 apps/portal/src/app/member/profile/profile-transforms.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.23	playa-0i3qp.11.2.23	member dashboard, profile and documents drop active-year and clock fallbacks
 apps/portal/src/app/member/profile/profile.types.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.23	playa-0i3qp.11.2.23	member dashboard, profile and documents drop active-year and clock fallbacks
-apps/portal/src/app/member/referrals/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
+apps/portal/src/app/member/referrals/page.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/member/referrals/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/settings/preferences/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
 apps/portal/src/app/member/shelter/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
 apps/portal/src/app/member/shelter/actions.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
@@ -781,6 +784,7 @@ apps/portal/src/components/member/admin-notification-preferences.test.tsx	apps/p
 apps/portal/src/components/member/admin-notification-preferences.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/components/member/directory-profile-card.tsx	apps/portal	source-candidate	annual-exception	ADR-132	ADR-132 annual-only: directory yearsAttended
 apps/portal/src/components/payments/dues-tier-selector.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
+apps/portal/src/components/payments/payment-history.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/components/payments/payment-history.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/components/shelters/create-shelter-form.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/components/shelters/shelter-card.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context

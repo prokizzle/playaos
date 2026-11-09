@@ -11,6 +11,7 @@ import {
 } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { assertValidAttendanceResponse } from "@playa-os/portal-data/contracts";
+import type { AttendanceResponse } from "@playa-os/portal-data/contracts/attendance";
 import {
   CUSTOM_FIELD_TRANSPORT_VALUES,
   type CustomFieldsData,
@@ -34,7 +35,6 @@ import {
 } from "@playa-os/portal-data/members/event-readiness";
 import { assertEventWritable } from "@playa-os/portal-data/org/event-writable";
 import { lockOrgKeyShare } from "@playa-os/portal-data/participation/org-lock";
-import type { AttendanceResponse } from "@playa-os/portal-data/queries/camp-years";
 import { selectFeeTierName } from "@playa-os/portal-data/services/fee-calculator-utils";
 import { getProfileQuestionnaireDefinitions } from "@playa-os/portal-data/settings/questionnaire";
 import { lockShelterProfiles } from "@playa-os/portal-data/shelters/profile-lock";
