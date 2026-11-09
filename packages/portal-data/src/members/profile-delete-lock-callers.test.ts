@@ -30,11 +30,8 @@ const HELPERS: Record<string, string> = {
   "packages/portal-data/src/members/admin-operations.ts": "deleteCampProfile",
 };
 
-/** Known gaps, filed as playa-0i3qp.11.2.48. Removing the gap must remove the entry. */
-const KNOWN_GAPS = new Set([
-  "apps/platform/src/app/orgs/[orgId]/admins/actions.ts",
-  "apps/platform/src/app/orgs/[orgId]/admins/data.ts",
-]);
+/** Known gaps. Removing the gap must remove the entry. */
+const KNOWN_GAPS = new Set<string>([]);
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

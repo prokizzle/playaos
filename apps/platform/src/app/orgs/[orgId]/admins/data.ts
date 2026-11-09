@@ -1,6 +1,8 @@
 import "server-only";
 import { dbAdmin, profiles } from "@playa-os/db";
-import { and, desc, eq, inArray, ne } from "drizzle-orm";
+import { lockProfilesForDelete } from "@playa-os/portal-data/members/profile-delete-lock";
+import { ConflictError } from "@playa-os/portal-infra/errors/errors";
+import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
 
 import { requireOrgAccess } from "@/lib/platform-auth";
 
@@ -96,6 +98,10 @@ async function assertNotLastSuperAdmin(
     .select({ id: profiles.id, status: profiles.status })
     .from(profiles)
     .where(and(eq(profiles.orgId, orgId), eq(profiles.role, "super_admin")))
+    // In id order, the order every profile writer locks in (context/knowledge/patterns/
+    // event-row-lock-order.md): two demotions or removals locking these rows unordered could
+    // deadlock each other (40P01).
+    .orderBy(asc(profiles.id))
     .for("update");
   const remaining = supers.filter(
     (row) => row.id !== targetProfileId && ACTIVE_ADMIN_STATUSES.includes(row.status ?? ""),
@@ -133,20 +139,76 @@ export async function changeAdminRole(
   });
 }
 
+export const ADMIN_CHANGED_DURING_REMOVAL = "This admin's role changed while they were being removed; try again";
+
+/**
+ * Remove an org admin. Lock order (context/knowledge/patterns/event-row-lock-order.md, playa-0i3qp.11.2.48):
+ * one id-ordered pass (`lockProfilesForDelete`) over the target FOR UPDATE, the org's other super_admins
+ * FOR UPDATE (for the last-super_admin count), and every profile the target referred FOR NO KEY UPDATE.
+ * The delete sets those referees' `referred_by_user_id` to NULL; an application transition locks profiles
+ * in id order, so a delete that reached a referee late could deadlock with it (40P01).
+ *
+ * The role and the super_admin set are read before the locks and re-checked under them. A target promoted
+ * to super_admin in between had its fellow super_admins unlocked, so the removal refuses with
+ * `ConflictError` rather than locking them late. The count uses only the super_admins this removal holds:
+ * one promoted in the gap is not counted, which can only refuse, never strand the org.
+ */
 export async function removeAdmin(orgId: string, callerUserId: string, profileId: string): Promise<void> {
   const org = await requireOrgAccess(orgId, callerUserId);
   if (!org) throw new NotAuthorizedError();
   await dbAdmin.transaction(async (tx) => {
-    const [current] = await tx
-      .select({ role: profiles.role })
-      .from(profiles)
-      .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)))
-      .limit(1);
-    if (!current) throw new ValidationError("Profile not found in this organization");
-    // Only remove existing admins, never an arbitrary member profile.
-    if (current.role !== "admin" && current.role !== "super_admin")
-      throw new ValidationError("Profile is not an admin of this organization");
-    if (current.role === "super_admin") await assertNotLastSuperAdmin(tx, orgId, profileId);
+    const unlocked = await adminRole(tx, orgId, profileId);
+    const superIds = unlocked === "super_admin" ? await superAdminIds(tx, orgId) : [];
+    const locked = await lockProfilesForDelete(tx, orgId, [profileId], {
+      alsoLock: superIds,
+      alsoLockMode: "update",
+    });
+    if (locked.size === 0) throw new ValidationError("Profile not found in this organization");
+    const current = await adminRole(tx, orgId, profileId);
+    if (current === "super_admin" && unlocked !== "super_admin") throw new ConflictError(ADMIN_CHANGED_DURING_REMOVAL);
+    if (current === "super_admin") await assertNotLastLockedSuperAdmin(tx, orgId, superIds, profileId);
     await tx.delete(profiles).where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
   });
+}
+
+type AdminTx = Parameters<Parameters<typeof dbAdmin.transaction>[0]>[0];
+
+/** The profile's role, refusing a profile outside the org or one that is not an admin. */
+async function adminRole(tx: AdminTx, orgId: string, profileId: string): Promise<"admin" | "super_admin"> {
+  const [row] = await tx
+    .select({ role: profiles.role })
+    .from(profiles)
+    .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)))
+    .limit(1);
+  if (!row) throw new ValidationError("Profile not found in this organization");
+  // Only remove existing admins, never an arbitrary member profile.
+  if (row.role !== "admin" && row.role !== "super_admin")
+    throw new ValidationError("Profile is not an admin of this organization");
+  return row.role;
+}
+
+async function superAdminIds(tx: AdminTx, orgId: string): Promise<string[]> {
+  const rows = await tx
+    .select({ id: profiles.id })
+    .from(profiles)
+    .where(and(eq(profiles.orgId, orgId), eq(profiles.role, "super_admin")));
+  return rows.map((row) => row.id);
+}
+
+/** The last-super_admin guard, counted over the super_admin rows this removal already holds. */
+async function assertNotLastLockedSuperAdmin(
+  tx: AdminTx,
+  orgId: string,
+  heldIds: readonly string[],
+  targetProfileId: string,
+): Promise<void> {
+  const rows = await tx
+    .select({ id: profiles.id, role: profiles.role, status: profiles.status })
+    .from(profiles)
+    .where(and(eq(profiles.orgId, orgId), inArray(profiles.id, [...heldIds])));
+  const remaining = rows.filter(
+    (row) =>
+      row.id !== targetProfileId && row.role === "super_admin" && ACTIVE_ADMIN_STATUSES.includes(row.status ?? ""),
+  ).length;
+  if (remaining === 0) throw new ValidationError("Cannot remove or demote the last super admin of this organization");
 }
