@@ -12,7 +12,15 @@ vi.mock("@playa-os/db", () => ({
   },
   profiles: {},
 }));
-vi.mock("drizzle-orm", () => ({ and: vi.fn(), eq: vi.fn(), ne: vi.fn(), inArray: vi.fn(), desc: vi.fn() }));
+vi.mock("drizzle-orm", () => ({
+  and: vi.fn(),
+  eq: vi.fn(),
+  ne: vi.fn(),
+  inArray: vi.fn(),
+  desc: vi.fn(),
+  asc: vi.fn(),
+}));
+vi.mock("@playa-os/portal-data/members/profile-delete-lock", () => ({ lockProfilesForDelete: vi.fn() }));
 
 import { changeAdminRole, listOrgAdmins, NotAuthorizedError } from "./data";
 

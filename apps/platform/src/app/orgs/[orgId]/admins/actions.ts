@@ -12,6 +12,7 @@ import {
   statusCountsAgainstAdminCap,
   statusCountsAgainstMemberCap,
 } from "@playa-os/db";
+import { lockProfilesForDelete } from "@playa-os/portal-data/members/profile-delete-lock";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
@@ -171,8 +172,12 @@ export async function inviteAdminAction(orgId: string, input: InviteAdminInput):
             .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
         } else {
           // We inserted a fresh row — deleting it is the correct recovery (the
-          // profiles_status_check constraint forbids an "invite_failed" status).
-          await dbAdmin.delete(profiles).where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
+          // profiles_status_check constraint forbids an "invite_failed" status). Lock it and any
+          // profile it referred first, in id order, like every profile delete (playa-0i3qp.11.2.48).
+          await dbAdmin.transaction(async (tx) => {
+            await lockProfilesForDelete(tx, orgId, [profileId]);
+            await tx.delete(profiles).where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
+          });
         }
       } catch {
         // swallow — the original `err` is the actionable failure

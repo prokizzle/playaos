@@ -12,6 +12,7 @@ const {
   dbCalls,
   dbSets,
   activateAdminInvitesForSupabaseUser,
+  lockProfilesForDelete,
 } = vi.hoisted(() => {
   const txState: { existing: Record<string, unknown> | undefined; updates: unknown[]; inserts: unknown[] } = {
     existing: undefined,
@@ -41,7 +42,13 @@ const {
       }),
     }),
     delete: () => ({ where: async () => void dbCalls.push("delete") }),
+    transaction: async (fn: (t: { delete: () => { where: () => Promise<void> } }) => Promise<void>) =>
+      fn({ delete: () => ({ where: async () => void dbCalls.push("delete") }) }),
   };
+  const lockProfilesForDelete = vi.fn(async () => {
+    dbCalls.push("lock");
+    return new Set<string>();
+  });
   return {
     requirePlatformUser: vi.fn(),
     requireOrgAccess: vi.fn(),
@@ -54,6 +61,7 @@ const {
     dbMock,
     dbCalls,
     dbSets,
+    lockProfilesForDelete,
   };
 });
 
@@ -61,6 +69,7 @@ vi.mock("@/lib/platform-auth", () => ({ requirePlatformUser, requireOrgAccess })
 vi.mock("@/lib/auth-app-client", () => ({ inviteAuthAppUser }));
 vi.mock("./data", () => ({ changeAdminRole, removeAdmin }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@playa-os/portal-data/members/profile-delete-lock", () => ({ lockProfilesForDelete }));
 vi.mock("@playa-os/db", () => ({
   dbAdmin: dbMock,
   activateAdminInvitesForSupabaseUser,
@@ -164,9 +173,10 @@ describe("inviteAdminAction", () => {
     inviteAuthAppUser.mockRejectedValue(new Error("boom"));
     const result = await inviteAdminAction(ORG, INVITE);
     expect(result).toEqual({ success: false, error: "boom" });
-    // No pre-existing row to protect — deleting the row we just inserted is correct.
-    expect(dbCalls).toContain("delete");
-    expect(dbCalls).not.toContain("update");
+    // No pre-existing row to protect — deleting the row we just inserted is correct. It locks the
+    // row and its referees first, in one transaction (playa-0i3qp.11.2.48).
+    expect(dbCalls).toEqual(["lock", "delete"]);
+    expect(lockProfilesForDelete).toHaveBeenCalledWith(expect.anything(), ORG, [expect.any(String)]);
   });
 });
 
@@ -194,5 +204,13 @@ describe("removeAdminAction", () => {
     const result = await removeAdminAction(ORG, "p3");
     expect(removeAdmin).toHaveBeenCalledWith(ORG, "caller-supa", "p3");
     expect(result).toEqual({ success: true });
+  });
+
+  it("surfaces a lock conflict as a retry message (playa-0i3qp.11.2.48)", async () => {
+    const { ConflictError } = await import("@playa-os/portal-infra/errors");
+    const message = "A member was referred by this profile while it was being deleted; try again";
+    removeAdmin.mockRejectedValue(new ConflictError(message));
+
+    expect(await removeAdminAction(ORG, "p3")).toEqual({ success: false, error: message });
   });
 });
