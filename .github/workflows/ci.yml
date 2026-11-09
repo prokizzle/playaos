@@ -108,7 +108,7 @@ jobs:
 
       - name: Setup pnpm
         if: env.DOCS_ONLY != 'true'
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
         with:
           version: ${{ env.PNPM_VERSION }}
 
@@ -274,7 +274,7 @@ jobs:
 
       - name: Setup pnpm
         if: env.DOCS_ONLY != 'true'
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
         with:
           version: ${{ env.PNPM_VERSION }}
 
@@ -376,7 +376,7 @@ jobs:
 
       - name: Setup pnpm
         if: env.DOCS_ONLY != 'true'
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
         with:
           version: ${{ env.PNPM_VERSION }}
 
@@ -492,7 +492,7 @@ jobs:
 
       - name: Setup pnpm
         if: env.DOCS_ONLY != 'true'
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
         with:
           version: ${{ env.PNPM_VERSION }}
 
