@@ -166,6 +166,30 @@ describe("playaos_approve_member", () => {
     expect(r.isError).toBe(true);
   });
 
+  it("refuses an archived event's application with the EVENT_READ_ONLY envelope (ADR-128/132)", async () => {
+    // Arrange
+    mockTransition.mockResolvedValue({
+      ok: false,
+      code: "event_read_only",
+      error: "This event is archived and read-only",
+    });
+
+    // Act
+    const r = await callTool(
+      makeServer(),
+      "playaos_approve_member",
+      { orgSlug: "waffles", applicationId: APP_ID, confirm: true },
+      AUTHED,
+    );
+
+    // Assert
+    expect(r.isError).toBe(true);
+    expect(JSON.parse(r.content[0].text)).toEqual({
+      error: "This event is archived and read-only, so its applications can't be approved.",
+      code: "EVENT_READ_ONLY",
+    });
+  });
+
   it("sanitizes a thrown DB error (no internals leak)", async () => {
     mockTransition.mockRejectedValueOnce(new Error("db exploded: secret connstring"));
     const r = await callTool(

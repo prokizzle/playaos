@@ -35,7 +35,12 @@ type ApplicationStatus =
   | "rejected"
   | "spam";
 
-export type TransitionApplicationErrorCode = "not_found" | "invalid_transition" | "capacity" | "internal";
+export type TransitionApplicationErrorCode =
+  | "not_found"
+  | "invalid_transition"
+  | "capacity"
+  | "event_read_only"
+  | "internal";
 
 export type TransitionApplicationSuccess = {
   applicationId: string;

@@ -6,7 +6,7 @@
 
 import { isSafeErrorMessage } from "./error-sanitizer";
 import { type ToolResult, toolError, toolSuccess } from "./tool-results";
-import { EventScopeError } from "./tools/event-scope";
+import { EVENT_READ_ONLY_MESSAGE, EventScopeError } from "./tools/event-scope";
 
 export { toolError, toolSuccess } from "./tool-results";
 
@@ -60,13 +60,60 @@ export async function safeHandler(handler: () => Promise<unknown>): Promise<Tool
 }
 
 /**
+ * portal-data `SHIFT_EVENT_READ_ONLY` (shifts/event-participation). Mirrored, not imported:
+ * portal-data is external to this bundle, so a static import would put it on the module-load
+ * path. `tool-helpers.test.ts` asserts the two strings are equal.
+ */
+export const SHIFT_EVENT_READ_ONLY_MESSAGE = "This event is archived and its shifts are read-only";
+
+interface EventReadOnlyEnvelope {
+  error: string;
+  code: "EVENT_READ_ONLY";
+  details?: { eventId: string };
+}
+
+/**
+ * A domain write refused because its event is archived (ADR-128/132), as the `/api/v1` 403
+ * EVENT_READ_ONLY envelope, or undefined for any other error.
+ *
+ * Matched by code, name and message, never `instanceof`: the error comes from the host's
+ * `@playa-os/portal-data` and `@playa-os/portal-infra`, which are a different module copy from
+ * anything bundled here. Matched:
+ * - portal-infra `EventReadOnlyError` (`code: "EVENT_READ_ONLY"`, event id in `extra.eventId`);
+ * - portal-data `ShiftEventReadOnlyError` (by name);
+ * - portal-infra `ForbiddenError(SHIFT_EVENT_READ_ONLY)` from the shift signup guards.
+ *
+ * Only these: an `ActionError` at large is never exposed, so its name is not in the sanitizer
+ * allowlist. The message is the domain's fixed refusal copy, never DB internals.
+ */
+function eventReadOnlyEnvelope(err: unknown): EventReadOnlyEnvelope | undefined {
+  if (!(err instanceof Error)) return undefined;
+  const { code, extra } = err as { code?: unknown; extra?: { eventId?: unknown } };
+  if (code === "EVENT_READ_ONLY") {
+    const eventId = extra?.eventId;
+    const error = err.message || EVENT_READ_ONLY_MESSAGE;
+    return typeof eventId === "string"
+      ? { error, code: "EVENT_READ_ONLY", details: { eventId } }
+      : { error, code: "EVENT_READ_ONLY" };
+  }
+  const shiftReadOnly =
+    err.name === "ShiftEventReadOnlyError" ||
+    (err.name === "ActionError" && err.message === SHIFT_EVENT_READ_ONLY_MESSAGE);
+  return shiftReadOnly ? { error: err.message || SHIFT_EVENT_READ_ONLY_MESSAGE, code: "EVENT_READ_ONLY" } : undefined;
+}
+
+/**
  * Error text for a failed tool call. An event-scope failure (ADR-132) is returned as the same
  * `{ error, code, details }` JSON envelope `/api/v1` sends, so an agent can read the code
- * (`EVENT_REQUIRED`, `NOT_FOUND`, `VALIDATION`) and retry with a listed `eventId`. Its message
- * and details hold only the caller's own org's event names and ids, never DB internals.
+ * (`EVENT_REQUIRED`, `NOT_FOUND`, `VALIDATION`, `EVENT_READ_ONLY`) and retry with a listed
+ * `eventId`. A domain refusal for an archived event gets the same envelope with
+ * `EVENT_READ_ONLY`. Messages and details hold only the caller's own org's event names and ids,
+ * never DB internals.
  */
 function toolErrorText(err: unknown): string {
   if (err instanceof EventScopeError) return JSON.stringify(err.toJSON(), null, 2);
+  const readOnly = eventReadOnlyEnvelope(err);
+  if (readOnly) return JSON.stringify(readOnly, null, 2);
   return sanitizeError(err);
 }
 

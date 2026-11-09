@@ -51,7 +51,8 @@ export type ApplicationWorkflowInput =
 
 export class ApplicationWorkflowError extends Error {
   constructor(
-    public code: "not_found" | "validation" | "capacity" | "internal" | "conflict",
+    /** `event_read_only`: the application's event is archived (ADR-128/132), from the transition. */
+    public code: "not_found" | "validation" | "capacity" | "internal" | "conflict" | "event_read_only",
     message: string,
   ) {
     super(message);

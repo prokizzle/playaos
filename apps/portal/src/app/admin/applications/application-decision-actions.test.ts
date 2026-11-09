@@ -56,6 +56,29 @@ describe("approveApplication", () => {
     expect(result).toEqual({ error: "Application not found" });
   });
 
+  it.each([
+    ["approveApplication", () => approveApplication("app-1")],
+    ["rejectApplication", () => rejectApplication("app-1", "No")],
+    ["waitlistApplication", () => waitlistApplication("app-1")],
+    ["markInterviewComplete", () => markInterviewComplete("app-1")],
+  ] as const)("%s refuses an archived event's application with EVENT_READ_ONLY", async (_name, run) => {
+    // Arrange
+    mockTransition.mockReset().mockResolvedValue({
+      ok: false,
+      code: "event_read_only",
+      error: "This event is archived and read-only",
+    });
+
+    // Act
+    const result = await run();
+
+    // Assert
+    expect(result).toEqual({ error: "This event is archived and read-only", code: "EVENT_READ_ONLY" });
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect(sendPush).not.toHaveBeenCalled();
+    expect(invalidate.adminApplications).not.toHaveBeenCalled();
+  });
+
   it("sends approval email and push when profile has email", async () => {
     const result = await approveApplication("app-1");
     expect(result).toEqual({ success: true });

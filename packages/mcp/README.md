@@ -144,6 +144,16 @@ member never disclose draft events: a draft `eventId` fails with `NOT_FOUND` and
 out of `EVENT_REQUIRED` candidates. `playaos_collect_dues` on the event path returns a payment
 link that names the event. No tool picks an event from today's date.
 
+Archived events are read-only (ADR-128/132). A write tool aimed at an archived event fails with
+the same JSON error shape as `EVENT_REQUIRED`,
+`{ "error", "code": "EVENT_READ_ONLY", "details"?: { "eventId" } }` (`details` only when the
+refusal names one event): `playaos_create_document` and `playaos_create_shelter` (also when a year-only
+call's only event is archived), `playaos_signup_shift`, `playaos_update_application` and
+`playaos_approve_member` (the application's event). When a year matches several events, write
+tools leave archived events out of the `EVENT_REQUIRED` candidates, and fail with
+`EVENT_READ_ONLY` when every candidate is archived. Reads, and `playaos_collect_dues` (a dues
+lookup and payment link), still work on archived events.
+
 ### Write tools
 
 | Tool | Scope | Description |
