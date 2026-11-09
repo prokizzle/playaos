@@ -11,6 +11,7 @@ import { GettingStartedChecklist } from "@/components/dashboard/getting-started-
 import { getCampFeatures } from "@/config/camp";
 import type { RenderableEventScope } from "@/lib/request-event-scope";
 import { buildPortalRequestUrl } from "@/lib/request-origin";
+import { toResolvedReadScope } from "@/lib/resolved-read-scope";
 
 import { DietaryInfo } from "../components/dietary-info";
 import { DocumentsNeededCta } from "../components/documents-needed-cta";
@@ -28,7 +29,6 @@ export function ReadinessSection({ scope }: { scope: RenderableEventScope }) {
     const { profileId, orgId } = await requireOrgContext();
     // Event profile saves write event participation, not member_camp_years, so readiness must read
     // the rendered event or it reports stale (or another event's) dates and transport.
-    const eventId = scope.kind === "event" ? scope.event.id : undefined;
 
     const [profile, hasPaidDues, docsRaw, gateStatuses, shelterAssignmentData, campSettingsMap] = await Promise.all([
       dbAdmin.query.profiles.findFirst({
@@ -37,7 +37,7 @@ export function ReadinessSection({ scope }: { scope: RenderableEventScope }) {
       }),
       hasPaidBaseDues(profileId, orgId, scope),
       fetchRequiredAndSignedDocs(profileId, orgId, scope),
-      getGateStatuses(profileId, orgId, eventId),
+      getGateStatuses(profileId, orgId, toResolvedReadScope(scope)),
       getCurrentShelterAssignment(profileId, orgId, scope),
       getCampSettingsMap(orgId),
     ]);

@@ -64,15 +64,19 @@ describe("ReadinessSection", () => {
     await ReadinessSection({ scope: EVENT_A });
 
     // Assert
-    expect(mocks.getGateStatuses).toHaveBeenCalledWith("user-1", "org-1", "event-1");
+    expect(mocks.getGateStatuses).toHaveBeenCalledWith("user-1", "org-1", {
+      kind: "event",
+      eventId: "event-1",
+      year: 2026,
+    });
   });
 
-  it("keeps the annual gate view on the annual path", async () => {
+  it("keeps the annual gate view on the annual path, in the scope's year (playa-0i3qp.11.4.8)", async () => {
     // Act
     await ReadinessSection({ scope: ANNUAL });
 
     // Assert
-    expect(mocks.getGateStatuses).toHaveBeenCalledWith("user-1", "org-1", undefined);
+    expect(mocks.getGateStatuses).toHaveBeenCalledWith("user-1", "org-1", { kind: "annual", year: 2026 });
   });
 
   it.each<[string, RenderableEventScope]>([

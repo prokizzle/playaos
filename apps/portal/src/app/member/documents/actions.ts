@@ -9,6 +9,7 @@ import { EVENTS, identifyFromDb, track } from "@playa-os/portal-data/analytics";
 import { sourceDocumentDownloadUrl } from "@playa-os/portal-data/documents/admin";
 import { documentReadableByMember } from "@playa-os/portal-data/documents/member-event-access";
 import { buildSignedPdf } from "@playa-os/portal-data/documents/signed-pdf";
+import { assertEventWritable } from "@playa-os/portal-data/org/event-writable";
 import type { SignatureType, WaiverContent } from "@playa-os/portal-data/waivers/types";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, NotFoundError } from "@playa-os/portal-infra/errors/errors";
@@ -30,7 +31,7 @@ export async function signDocument(documentId: string, signatureData?: Signature
       const { orgId, profileId, email, role } = await requireOrgContext();
 
       const document = await dbAdmin.query.documents.findFirst({
-        columns: { id: true, orgId: true, source: true, filePath: true, content: true, year: true },
+        columns: { id: true, orgId: true, source: true, filePath: true, content: true, eventId: true, year: true },
         // A member signs only an event document of a published event they take part in (ADR-132).
         where: and(
           eq(documents.id, documentId),
@@ -68,18 +69,25 @@ export async function signDocument(documentId: string, signatureData?: Signature
       }
 
       // Insert signature row first; PDF generation failures below do not roll it back.
-      const [signatureRow] = await dbAdmin
-        .insert(documentSignatures)
-        .values({
-          documentId,
-          userId: profileId,
-          ipAddress: ip,
-          orgId,
-          signatureImagePath,
-          signatureType: signatureData?.type ?? "checkbox",
-          signerName: signatureData?.signerName ?? email ?? "Member",
-        })
-        .returning({ id: documentSignatures.id, signedAt: documentSignatures.signedAt });
+      // ADR-132: an archived event is read-only, and a signature is a write to it. The signature takes
+      // the document's event (sync_document_signature_event_id); check it FOR SHARE until commit so an
+      // archive in flight waits. A legacy event-less document is not checked.
+      const signatureRow = await dbAdmin.transaction(async (tx) => {
+        await assertEventWritable(tx, orgId, document.eventId);
+        const [inserted] = await tx
+          .insert(documentSignatures)
+          .values({
+            documentId,
+            userId: profileId,
+            ipAddress: ip,
+            orgId,
+            signatureImagePath,
+            signatureType: signatureData?.type ?? "checkbox",
+            signerName: signatureData?.signerName ?? email ?? "Member",
+          })
+          .returning({ id: documentSignatures.id, signedAt: documentSignatures.signedAt });
+        return inserted;
+      });
 
       try {
         const { pdfPath } = await buildSignedPdf({
@@ -89,6 +97,7 @@ export async function signDocument(documentId: string, signatureData?: Signature
             source: (document.source ?? "uploaded") as "generated" | "uploaded",
             filePath: document.filePath ?? null,
             content: (document.content ?? null) as WaiverContent | null,
+            eventId: document.eventId,
             year: document.year,
           },
           signature: {

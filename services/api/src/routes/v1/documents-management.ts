@@ -13,6 +13,7 @@ import {
   signatureDownloadUrl,
   sourceDocumentDownloadUrl,
 } from "@playa-os/portal-data/documents/admin";
+import { ValidationError as DomainValidationError } from "@playa-os/portal-infra/errors";
 import { and, eq } from "drizzle-orm";
 
 import { EventRequiredError, NotFoundError, ValidationError } from "../../lib/errors";
@@ -55,6 +56,9 @@ async function documentOperation<T>(run: () => Promise<T>): Promise<T> {
       if (error.code === "not_found") throw new NotFoundError(error.message);
       throw new ValidationError(error.message);
     }
+    // A domain refusal, such as a document with no event or year to render in: a 400 that keeps its
+    // message, not a 500.
+    if (error instanceof DomainValidationError) throw new ValidationError(error.message);
     throw error;
   }
 }

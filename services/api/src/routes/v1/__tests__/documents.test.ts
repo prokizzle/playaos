@@ -26,6 +26,7 @@ const management = vi.hoisted(() => ({
   upload: vi.fn(),
   eventCounts: vi.fn(),
   deleteSignature: vi.fn(),
+  render: vi.fn(),
 }));
 // Archived-event checks on id-keyed writes (ADR-128/132): the event lookup and the signature row.
 const writable = vi.hoisted(() => ({ assert: vi.fn(), findSignature: vi.fn(), findSignatures: vi.fn() }));
@@ -97,6 +98,7 @@ vi.mock("@playa-os/portal-data/documents/admin", async () => ({
   memberDocumentPage: management.page,
   createDocumentUploadUrl: management.upload,
   deleteDocumentSignature: management.deleteSignature,
+  renderDocumentContract: management.render,
   deleteDocumentWithStorage: (orgId: string, id: string) => deleteDocumentMock(id, orgId),
 }));
 const { documentsRouter } = await import("../documents");
@@ -463,6 +465,17 @@ describe("member document signing (PLA-1258)", () => {
     expect(res.status).toBe(409);
   });
 
+  it("returns 403 EVENT_READ_ONLY when the document's event is archived", async () => {
+    signMemberDocumentMock.mockRejectedValue(new EventReadOnlyError("88888888-8888-4888-8888-888888888888"));
+    const res = await documentsRouter.request(`/members/documents/${DOC_ID}/sign`, {
+      method: "POST",
+      headers: { ...AUTH_HEADER, ...asMember() },
+      body: JSON.stringify({}),
+    });
+    expect(res.status).toBe(403);
+    await expect(res.json()).resolves.toMatchObject({ code: "EVENT_READ_ONLY" });
+  });
+
   it("returns 401 without a member token", async () => {
     const res = await documentsRouter.request(`/members/documents/${DOC_ID}/sign`, {
       method: "POST",
@@ -509,6 +522,18 @@ describe("document management authorization", () => {
     expect(management.save).not.toHaveBeenCalled();
     expect(management.upload).not.toHaveBeenCalled();
   });
+  it("answers a document with no event or year to render in with 400, keeping the message", async () => {
+    const { ValidationError } = await import("@playa-os/portal-infra/errors");
+    const { DOCUMENT_SCOPE_MISSING } = await import("@playa-os/portal-data/waivers/document-scope");
+    management.render.mockRejectedValueOnce(new ValidationError(DOCUMENT_SCOPE_MISSING));
+    const res = await documentsRouter.request(`/documents/${DOC_ID}/render`, {
+      headers: { ...AUTH_HEADER, ...MEMBER_HEADER },
+    });
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(await res.json())).toContain(DOCUMENT_SCOPE_MISSING);
+    expect(management.render).toHaveBeenCalledWith(ORG_ID, DOC_ID);
+  });
+
   it("preserves member ownership and attachment preference for storage downloads", async () => {
     asMember("member");
     management.source.mockResolvedValue({ url: "signed" });

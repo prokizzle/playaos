@@ -12,6 +12,11 @@ export interface Document {
   signed_at: string | null;
   requires_esignature?: boolean;
   signed_pdf_path?: string | null;
+  /**
+   * The year this document's waiver placeholders render in: its stamped year, else its event's
+   * comparison year (documentWaiverScope). Absent, the list's `vars` year applies.
+   */
+  waiver_year?: number;
 }
 
 export interface PastYearGroup {

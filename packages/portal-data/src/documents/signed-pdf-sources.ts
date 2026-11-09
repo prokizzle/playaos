@@ -1,6 +1,7 @@
 import { getSignedDownloadUrl } from "@playa-os/portal-infra/storage/client";
 
 import { generateWaiverPdf } from "../signatures/generate-pdf";
+import { documentWaiverScope } from "../waivers/document-scope";
 import { interpolateWaiverContent } from "../waivers/interpolate";
 import { getWaiverVars } from "../waivers/vars";
 import type { SignedPdfDocument, SignedPdfSignature } from "./signed-pdf-types";
@@ -14,7 +15,7 @@ export async function fetchSourcePdfBytes(document: SignedPdfDocument): Promise<
     }
     // Substitute {{campName}}/{{eventYear}} with the org's real values before
     // baking the PDF, so the signed output matches what the member previewed.
-    const vars = await getWaiverVars(document.orgId, document.year ?? undefined);
+    const vars = await getWaiverVars(document.orgId, await documentWaiverScope(document.orgId, document));
     const interpolated = interpolateWaiverContent(
       { title: document.content.title, sections: document.content.sections },
       vars,

@@ -23,15 +23,38 @@ import {
   isEventKitchenEnabled,
   loadEventCapabilityContext,
 } from "../members/event-requirement-status";
-import { getActiveYear } from "../queries/active-year";
-import { checkActiveGate, checkAllGates, checkShelterGate, checkShiftGate, type GateCheckInput } from "./index";
+import type { ResolvedReadScope } from "../org/resolved-read-scope";
+import { checkAllGates, type GateCheckInput } from "./index";
 
 /**
- * Fetch gate check input data from database
+ * A signed waiver in the scope. For an event: a signature made for this event, on this event's
+ * document or a reusable (no-event) one, as bulk readiness (`fetchEventMemberReadiness`). The
+ * `sync_document_signature_event_id` trigger copies the signature's event from its document or
+ * application, so a same-year event B waiver never satisfies event A. A legacy null-event signature
+ * stays legacy until provenance backfill assigns its event (ADR-128).
  */
-export async function fetchGateCheckInput(profileId: string, orgId: string, eventId?: string): Promise<GateCheckInput> {
-  const activeYear = await getActiveYear(orgId);
-  const year = activeYear?.year ?? new Date().getFullYear();
+function signedWaiverScope(scope: ResolvedReadScope) {
+  return scope.kind === "event"
+    ? and(
+        eq(documentSignatures.eventId, scope.eventId),
+        or(eq(documents.eventId, scope.eventId), isNull(documents.eventId)),
+      )
+    : eq(documents.year, scope.year);
+}
+
+/**
+ * Fetch gate check input for one member in the caller's resolved scope (ADR-132,
+ * playa-0i3qp.11.4.8). An event scope reads the event's participation dates, dues, waiver
+ * signature and RV shelter; the annual scope reads `scope.year`'s rows. Admin teams have no event
+ * linkage yet, so both read `scope.year`. No year comes from the active camp year or the clock.
+ */
+export async function fetchGateCheckInput(
+  profileId: string,
+  orgId: string,
+  scope: ResolvedReadScope,
+): Promise<GateCheckInput> {
+  const eventId = scope.kind === "event" ? scope.eventId : undefined;
+  const year = scope.year;
 
   // Fetch profile for status and admin fields
   const profile = await dbAdmin
@@ -138,7 +161,7 @@ export async function fetchGateCheckInput(profileId: string, orgId: string, even
     )
     .where(
       and(
-        eq(documents.year, year),
+        signedWaiverScope(scope),
         eq(documents.isActive, true),
         isNotNull(documents.publishedAt),
         or(
@@ -238,35 +261,8 @@ export async function fetchGateCheckInput(profileId: string, orgId: string, even
   };
 }
 
-/**
- * Get all gate statuses for a user
- */
-/** Gate statuses for one event, or the legacy annual (member_camp_years) view when no event is selected. */
-export async function getGateStatuses(profileId: string, orgId: string, eventId?: string) {
-  const input = await fetchGateCheckInput(profileId, orgId, eventId);
+/** Gate statuses for one member in the caller's resolved scope. */
+export async function getGateStatuses(profileId: string, orgId: string, scope: ResolvedReadScope) {
+  const input = await fetchGateCheckInput(profileId, orgId, scope);
   return checkAllGates(input);
-}
-
-/**
- * Check if active gate is unlocked (dues paid + waiver signed)
- */
-export async function isActiveGateUnlocked(profileId: string, orgId: string): Promise<boolean> {
-  const input = await fetchGateCheckInput(profileId, orgId);
-  return checkActiveGate(input).status === "unlocked";
-}
-
-/**
- * Check if shift gate is unlocked (dates set)
- */
-export async function isShiftGateUnlocked(profileId: string, orgId: string): Promise<boolean> {
-  const input = await fetchGateCheckInput(profileId, orgId);
-  return checkShiftGate(input).status === "unlocked";
-}
-
-/**
- * Check if shelter gate is unlocked (RV requirements met if applicable)
- */
-export async function isShelterGateUnlocked(profileId: string, orgId: string): Promise<boolean> {
-  const input = await fetchGateCheckInput(profileId, orgId);
-  return checkShelterGate(input).status === "unlocked";
 }

@@ -1,5 +1,6 @@
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { fetchAllMemberReadiness, type MemberReadiness } from "@playa-os/portal-data/gates/bulk";
+import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { Button } from "@playaos/ui-kit";
 import { AlertTriangle, CheckCircle2, ClipboardList, Filter, Users } from "lucide-react";
 import type { Metadata } from "next";
@@ -212,7 +213,10 @@ function ReadinessTable({
 
 export default async function ReadinessReportPage({ searchParams }: { searchParams: Promise<{ filter?: string }> }) {
   const { orgId } = await requireAdminContext();
-  const members = await fetchAllMemberReadiness(orgId);
+  // Org-wide report on the active camp year, unchanged (playa-0i3qp.11.4.8): with none set, no rows.
+  // Recorded in the ACTIVE_YEAR_READERS ratchet until the report takes an event scope.
+  const active = await getActiveYear(orgId);
+  const members = active ? await fetchAllMemberReadiness(orgId, active.year) : [];
   const params = await searchParams;
   const showOutstandingOnly = params.filter === "outstanding";
 

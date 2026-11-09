@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { mockFindFirst, mockLogError } = vi.hoisted(() => ({
   mockFindFirst: vi.fn(),
@@ -26,9 +26,26 @@ vi.mock("@playa-os/db/schema", () => ({
   organizations: Symbol("organizations"),
   profiles: Symbol("profiles"),
   feeTiers: Symbol("feeTiers"),
-  givebutterWidgets: Symbol("givebutterWidgets"),
+  givebutterWidgets: {
+    orgId: "givebutterWidgets.orgId",
+    year: "givebutterWidgets.year",
+    eventId: "givebutterWidgets.eventId",
+  },
   shiftTypes: Symbol("shiftTypes"),
   documents: Symbol("documents"),
+}));
+
+const { mockEq, mockIsNull } = vi.hoisted(() => ({
+  mockEq: vi.fn((column: unknown, value: unknown) => ({ eq: [column, value] })),
+  mockIsNull: vi.fn((column: unknown) => ({ isNull: column })),
+}));
+
+vi.mock("drizzle-orm", () => ({
+  and: (...parts: unknown[]) => ({ and: parts }),
+  eq: mockEq,
+  inArray: (column: unknown, values: unknown[]) => ({ inArray: [column, values] }),
+  isNull: mockIsNull,
+  sql: () => "count(*)",
 }));
 
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({
@@ -36,6 +53,8 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
 }));
 
 import { getOnboardingItems, getOnboardingProgress } from "./progress";
+
+const ANNUAL = { kind: "annual", year: 2026 } as const;
 
 describe("getOnboardingItems", () => {
   it("returns items filtered by preset for theme_camp", () => {
@@ -275,7 +294,7 @@ describe("getOnboardingProgress", () => {
   it("returns dismissed:true when org is not found", async () => {
     mockFindFirst.mockResolvedValue(undefined);
 
-    const result = await getOnboardingProgress("org-missing");
+    const result = await getOnboardingProgress("org-missing", ANNUAL);
 
     expect(result).toEqual({ items: [], allComplete: false, dismissed: true });
     expect(mockLogError).toHaveBeenCalledOnce();
@@ -288,7 +307,7 @@ describe("getOnboardingProgress", () => {
   it("returns dismissed:true when org has onboardingDismissed set", async () => {
     mockFindFirst.mockResolvedValue({ preset: "other", onboardingDismissed: true });
 
-    const result = await getOnboardingProgress("org-1");
+    const result = await getOnboardingProgress("org-1", ANNUAL);
 
     expect(result).toEqual({ items: [], allComplete: false, dismissed: true });
   });
@@ -303,7 +322,7 @@ describe("getOnboardingProgress", () => {
       .mockResolvedValueOnce([{ count: 2 }]) // shiftTypeCount > 0 → complete
       .mockResolvedValueOnce([{ count: 0 }]); // docCount = 0 → incomplete
 
-    const result = await getOnboardingProgress("org-1");
+    const result = await getOnboardingProgress("org-1", ANNUAL);
 
     expect(result.dismissed).toBe(false);
     expect(result.items.length).toBeGreaterThan(0);
@@ -327,7 +346,7 @@ describe("getOnboardingProgress", () => {
       .mockResolvedValueOnce([{ count: 3 }]) // shiftTypeCount → create_shifts complete
       .mockResolvedValueOnce([{ count: 0 }]); // docCount (excluded)
 
-    const result = await getOnboardingProgress("org-1");
+    const result = await getOnboardingProgress("org-1", ANNUAL);
 
     // connect_google is always false in completionMap, so allComplete is false
     expect(result.dismissed).toBe(false);
@@ -339,7 +358,7 @@ describe("getOnboardingProgress", () => {
     mockFindFirst.mockResolvedValue({ preset: null, onboardingDismissed: false });
     mockSelectWhere.mockResolvedValue([{ count: 0 }]);
 
-    const result = await getOnboardingProgress("org-1");
+    const result = await getOnboardingProgress("org-1", ANNUAL);
 
     // "other" preset includes all items
     expect(result.items.length).toBe(7);
@@ -348,7 +367,7 @@ describe("getOnboardingProgress", () => {
   it("returns null org found result", async () => {
     mockFindFirst.mockResolvedValue(null);
 
-    const result = await getOnboardingProgress("org-missing");
+    const result = await getOnboardingProgress("org-missing", ANNUAL);
 
     expect(result.dismissed).toBe(true);
     expect(result.items).toEqual([]);
@@ -360,7 +379,7 @@ describe("getOnboardingProgress", () => {
     // Return empty arrays (no rows[0]) to test the ?? 0 fallback
     mockSelectWhere.mockResolvedValue([]);
 
-    const result = await getOnboardingProgress("org-1");
+    const result = await getOnboardingProgress("org-1", ANNUAL);
 
     expect(result.dismissed).toBe(false);
     // All counts will be 0 so no completable items will be complete
@@ -373,10 +392,56 @@ describe("getOnboardingProgress", () => {
     mockFindFirst.mockResolvedValue({ preset: "other", onboardingDismissed: false });
     mockSelectWhere.mockResolvedValue([{ count: null }]);
 
-    const result = await getOnboardingProgress("org-1");
+    const result = await getOnboardingProgress("org-1", ANNUAL);
 
     expect(result.dismissed).toBe(false);
     // All items incomplete since Number(null) = 0
     expect(result.allComplete).toBe(false);
+  });
+});
+
+describe("getOnboardingProgress scope (playa-0i3qp.11.4.8)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockSelectWhere.mockReset().mockResolvedValue([{ count: 0 }]);
+    mockFindFirst.mockResolvedValue({ preset: "other", onboardingDismissed: false });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("counts the annual scope's Givebutter widgets with the clock in another year", async () => {
+    vi.useFakeTimers({ now: new Date("2027-03-01T12:00:00Z") });
+
+    await getOnboardingProgress("org-1", { kind: "annual", year: 2026 });
+
+    expect(mockEq).toHaveBeenCalledWith("givebutterWidgets.year", 2026);
+    expect(mockEq).not.toHaveBeenCalledWith("givebutterWidgets.year", 2027);
+    expect(mockIsNull).toHaveBeenCalledWith("givebutterWidgets.eventId");
+  });
+
+  it("counts the event's own Givebutter widgets in an event scope", async () => {
+    await getOnboardingProgress("org-1", { kind: "event", eventId: "event-a", year: 2026 });
+
+    expect(mockEq).toHaveBeenCalledWith("givebutterWidgets.eventId", "event-a");
+    expect(mockEq).not.toHaveBeenCalledWith("givebutterWidgets.year", expect.anything());
+  });
+
+  it("asks for an event, with no count and not complete, when no scope resolved", async () => {
+    const result = await getOnboardingProgress("org-1", null);
+
+    // admin, fee, shift type and document counts; no Givebutter count without a scope.
+    expect(mockSelectWhere).toHaveBeenCalledTimes(4);
+    expect(mockEq).not.toHaveBeenCalledWith("givebutterWidgets.orgId", expect.anything());
+    expect(result.items.find((item) => item.id === "connect_givebutter")).toMatchObject({
+      completed: false,
+      description: "Choose an event to check this step.",
+    });
+  });
+
+  it("requires a scope argument", () => {
+    // @ts-expect-error -- the scope is required (null means none resolved): no clock default remains.
+    void (() => getOnboardingProgress("org-1"));
   });
 });

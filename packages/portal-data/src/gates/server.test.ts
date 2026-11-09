@@ -1,0 +1,252 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+/**
+ * playa-0i3qp.11.4.8: gate input reads the caller's resolved scope. The event path reads the
+ * event's own participation, waiver and admin-team rows; nothing derives a year from the active
+ * camp year or the clock.
+ */
+
+type Cond = { op: string; c?: unknown; v?: unknown; p?: Cond[] };
+
+const m = vi.hoisted(() => {
+  const table = (name: string) =>
+    new Proxy({} as Record<string, string>, {
+      get: (_target, key) => (key === "__table" ? name : `${name}.${String(key)}`),
+    });
+  return {
+    table,
+    /** Rows a select returns, keyed by its FROM table and given its WHERE condition. */
+    rows: (() => []) as (tableName: string, where: Cond) => unknown[],
+    findFirst: {} as Record<string, (args: { where: Cond }) => unknown>,
+    wheres: [] as { table: string; where: Cond }[],
+    adminTeams: vi.fn(),
+    capability: vi.fn(),
+    getActiveYear: vi.fn(),
+  };
+});
+
+vi.mock("@playa-os/db/schema", () =>
+  Object.fromEntries(
+    [
+      "adminGoogleTokens",
+      "campParticipationDetails",
+      "documentSignatures",
+      "documents",
+      "duesPayments",
+      "eventParticipations",
+      "interviewers",
+      "memberCampYears",
+      "memberDuesStatus",
+      "payments",
+      "profiles",
+      "shelters",
+    ].map((name) => [name, m.table(name)]),
+  ),
+);
+
+vi.mock("drizzle-orm", () => {
+  const op =
+    (name: string) =>
+    (c: unknown, v?: unknown): Cond => ({ op: name, c, v });
+  return {
+    and: (...p: Cond[]): Cond => ({ op: "and", p: p.filter(Boolean) }),
+    or: (...p: Cond[]): Cond => ({ op: "or", p: p.filter(Boolean) }),
+    eq: op("eq"),
+    ilike: op("ilike"),
+    inArray: op("inArray"),
+    isNotNull: op("isNotNull"),
+    isNull: op("isNull"),
+  };
+});
+
+vi.mock("@playa-os/db/client", () => {
+  const select = () => {
+    let from = "";
+    const builder = {
+      from: (t: { __table: string }) => {
+        from = t.__table;
+        return builder;
+      },
+      innerJoin: () => builder,
+      where: (where: Cond) => {
+        m.wheres.push({ table: from, where });
+        return { limit: async () => m.rows(from, where) };
+      },
+    };
+    return builder;
+  };
+  const query = new Proxy(
+    {},
+    {
+      get: (_target, name: string) => ({
+        findFirst: async (args: { where: Cond }) => {
+          m.wheres.push({ table: name, where: args.where });
+          return m.findFirst[name]?.(args);
+        },
+      }),
+    },
+  );
+  return { dbAdmin: { select, query } };
+});
+
+vi.mock("@playa-os/db/queries", () => ({
+  getAdminTeamNamesByProfile: m.adminTeams,
+  formatAdminTeamLabel: (names?: string[]) => names?.join(", ") ?? null,
+}));
+vi.mock("../members/event-requirement-status", () => ({
+  loadEventCapabilityContext: m.capability,
+  isEventCampLogisticsEnabled: () => true,
+  isEventKitchenEnabled: () => true,
+}));
+vi.mock("../queries/active-year", () => ({ getActiveYear: m.getActiveYear }));
+
+import { fetchGateCheckInput } from "./server";
+
+/** Every `eq(column, value)` pair in a condition tree. */
+function eqs(cond: Cond | undefined): Record<string, unknown> {
+  if (!cond) return {};
+  if (cond.op === "eq") return { [String(cond.c)]: cond.v };
+  return Object.assign({}, ...(cond.p ?? []).map(eqs));
+}
+
+/** Evaluate a condition tree against one joined row, keyed like `documents.eventId`. */
+function matches(cond: Cond | undefined, row: Record<string, unknown>): boolean {
+  if (!cond) return true;
+  switch (cond.op) {
+    case "and":
+      return (cond.p ?? []).every((part) => matches(part, row));
+    case "or":
+      return (cond.p ?? []).some((part) => matches(part, row));
+    case "eq":
+      return row[String(cond.c)] === cond.v;
+    case "isNull":
+      return row[String(cond.c)] == null;
+    case "isNotNull":
+      return row[String(cond.c)] != null;
+    default:
+      return true;
+  }
+}
+
+/**
+ * A published, active waiver the member signed. The signature's event mirrors the document's, or,
+ * for a reusable document signed through an event application, that application's event.
+ */
+function signedWaiver(id: string, eventId: string | null, year: number, signatureEventId = eventId) {
+  return {
+    id,
+    "documents.eventId": eventId,
+    "documents.year": year,
+    "documentSignatures.eventId": signatureEventId,
+    "documentSignatures.userId": SELF,
+    "documentSignatures.orgId": ORG,
+    "documents.isActive": true,
+    "documents.publishedAt": "2031-01-01T00:00:00Z",
+    "documents.documentType": "waiver",
+    "documents.orgId": ORG,
+  };
+}
+
+function withSignedWaivers(...waivers: ReturnType<typeof signedWaiver>[]) {
+  m.rows = (table, where) =>
+    table === "documents" ? waivers.filter((w) => matches(where, w)).map((w) => ({ id: w.id })) : [];
+}
+
+function whereOn(table: string): Record<string, unknown> {
+  const entry = m.wheres.find((w) => w.table === table);
+  if (!entry) throw new Error(`no query on ${table}`);
+  return eqs(entry.where);
+}
+
+const ORG = "org-1";
+const SELF = "profile-1";
+const YEAR = 2031;
+
+beforeEach(() => {
+  m.wheres = [];
+  m.rows = () => [];
+  m.findFirst = {};
+  m.adminTeams.mockReset().mockResolvedValue(new Map());
+  m.capability.mockReset().mockResolvedValue({ event: null });
+  m.getActiveYear.mockReset().mockResolvedValue({ year: 2099 });
+  vi.useRealTimers();
+});
+
+describe("fetchGateCheckInput in an event scope (playa-0i3qp.11.4.8)", () => {
+  const scope = { kind: "event", eventId: "event-a", year: YEAR } as const;
+
+  it("reads event A's participation dates and ignores a same-year event B participation", async () => {
+    const participations: Record<string, { id: string; arrivalDate: string; departureDate: string }> = {
+      "event-a": { id: "part-a", arrivalDate: `${YEAR}-08-24`, departureDate: `${YEAR}-09-01` },
+      "event-b": { id: "part-b", arrivalDate: `${YEAR}-06-01`, departureDate: `${YEAR}-06-05` },
+    };
+    m.findFirst.eventParticipations = ({ where }) => participations[String(eqs(where)["eventParticipations.eventId"])];
+
+    const input = await fetchGateCheckInput(SELF, ORG, scope);
+
+    expect(input.arrivalDate).toBe(`${YEAR}-08-24`);
+    expect(input.departureDate).toBe(`${YEAR}-09-01`);
+    expect(m.wheres.some((w) => w.table === "memberCampYears")).toBe(false);
+  });
+
+  it("does not count a same-year waiver signed for event B", async () => {
+    // The member signed event B's waiver; event A's is still unsigned.
+    withSignedWaivers(signedWaiver("waiver-b", "event-b", YEAR));
+
+    expect((await fetchGateCheckInput(SELF, ORG, scope)).hasSignedWaiver).toBe(false);
+  });
+
+  it("counts event A's own signed waiver", async () => {
+    withSignedWaivers(signedWaiver("waiver-a", "event-a", YEAR));
+
+    expect((await fetchGateCheckInput(SELF, ORG, scope)).hasSignedWaiver).toBe(true);
+  });
+
+  it("does not count a legacy same-year waiver with no event (ADR-128: legacy until backfill)", async () => {
+    // A legacy document has no event; its signature's event_id stays null.
+    withSignedWaivers(signedWaiver("waiver-legacy", null, YEAR));
+
+    expect((await fetchGateCheckInput(SELF, ORG, scope)).hasSignedWaiver).toBe(false);
+  });
+
+  it("does not count a reusable waiver signed for same-year event B", async () => {
+    withSignedWaivers(signedWaiver("waiver-reusable", null, YEAR, "event-b"));
+
+    expect((await fetchGateCheckInput(SELF, ORG, scope)).hasSignedWaiver).toBe(false);
+  });
+
+  it("counts a reusable waiver signed for event A, whatever its year", async () => {
+    withSignedWaivers(signedWaiver("waiver-reusable", null, YEAR - 3, "event-a"));
+
+    expect((await fetchGateCheckInput(SELF, ORG, scope)).hasSignedWaiver).toBe(true);
+  });
+
+  it("reads admin teams for the scope's year, never the active camp year", async () => {
+    await fetchGateCheckInput(SELF, ORG, scope);
+
+    expect(m.adminTeams).toHaveBeenCalledWith(ORG, YEAR, [SELF]);
+    expect(m.getActiveYear).not.toHaveBeenCalled();
+  });
+});
+
+describe("fetchGateCheckInput in an annual scope (playa-0i3qp.11.4.8)", () => {
+  const scope = { kind: "annual", year: 2026 } as const;
+
+  it("reads the scope year's rows with the clock in another year", async () => {
+    vi.useFakeTimers({ now: new Date("2027-03-01T12:00:00Z") });
+
+    await fetchGateCheckInput(SELF, ORG, scope);
+
+    expect(whereOn("memberCampYears")).toMatchObject({ "memberCampYears.year": 2026 });
+    expect(whereOn("memberDuesStatus")).toMatchObject({ "memberDuesStatus.year": 2026 });
+    expect(whereOn("documents")).toMatchObject({ "documents.year": 2026 });
+    expect(whereOn("shelters")).toMatchObject({ "shelters.year": 2026 });
+    expect(m.adminTeams).toHaveBeenCalledWith(ORG, 2026, [SELF]);
+    expect(m.getActiveYear).not.toHaveBeenCalled();
+  });
+
+  it("requires a scope", () => {
+    // @ts-expect-error -- a scope is required: no active-year or clock default remains.
+    void (() => fetchGateCheckInput(SELF, ORG));
+  });
+});

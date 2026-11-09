@@ -3,6 +3,7 @@ import { documents, feeTiers, givebutterWidgets, organizations, profiles, shiftT
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
+import type { ResolvedReadScope } from "../org/resolved-read-scope";
 import { getOnboardingItems } from "./progress-items";
 import { buildCompletionMap, selectCompletedOnboardingItems } from "./progress-selectors";
 import type { OnboardingItem } from "./progress-types";
@@ -10,12 +11,26 @@ import type { OnboardingItem } from "./progress-types";
 export { getOnboardingItems } from "./progress-items";
 export type { OnboardingItem } from "./progress-types";
 
-/** Returns full onboarding progress for an org, including completion status. */
+/** Shown on the Givebutter step when the dashboard resolved no scope to count widgets in. */
+const CHOOSE_EVENT_DESCRIPTION = "Choose an event to check this step.";
+
+/** Givebutter widgets in the scope: the event's own, or the annual year's that have no event. */
+function givebutterScope(scope: ResolvedReadScope) {
+  return scope.kind === "event"
+    ? eq(givebutterWidgets.eventId, scope.eventId)
+    : and(eq(givebutterWidgets.year, scope.year), isNull(givebutterWidgets.eventId));
+}
+
+/**
+ * Returns full onboarding progress for an org, including completion status. Every step is
+ * org-wide except the Givebutter one, which counts widgets in `scope` (ADR-132). With no scope
+ * (`null`: the dashboard's year is ambiguous or unset) that step asks for an event and stays
+ * incomplete; it is never counted for a year taken from the clock.
+ */
 export async function getOnboardingProgress(
   orgId: string,
+  scope: ResolvedReadScope | null,
 ): Promise<{ items: OnboardingItem[]; allComplete: boolean; dismissed: boolean }> {
-  const year = new Date().getFullYear();
-
   const org = await dbAdmin.query.organizations.findFirst({
     where: eq(organizations.id, orgId),
     columns: { preset: true, onboardingDismissed: true },
@@ -44,13 +59,13 @@ export async function getOnboardingProgress(
       .from(feeTiers)
       .where(eq(feeTiers.orgId, orgId))
       .then((rows) => Number(rows[0]?.count ?? 0)),
-    dbAdmin
-      .select({ count: sql<number>`count(*)` })
-      .from(givebutterWidgets)
-      .where(
-        and(eq(givebutterWidgets.orgId, orgId), eq(givebutterWidgets.year, year), isNull(givebutterWidgets.eventId)),
-      )
-      .then((rows) => Number(rows[0]?.count ?? 0)),
+    scope
+      ? dbAdmin
+          .select({ count: sql<number>`count(*)` })
+          .from(givebutterWidgets)
+          .where(and(eq(givebutterWidgets.orgId, orgId), givebutterScope(scope)))
+          .then((rows) => Number(rows[0]?.count ?? 0))
+      : 0,
     dbAdmin
       .select({ count: sql<number>`count(*)` })
       .from(shiftTypes)
@@ -64,7 +79,12 @@ export async function getOnboardingProgress(
   ]);
 
   const completionMap = buildCompletionMap({ adminCount, feeCount, givebutterCount, shiftTypeCount, docCount });
-  const items = selectCompletedOnboardingItems(itemDefs, completionMap);
+  const counted = selectCompletedOnboardingItems(itemDefs, completionMap);
+  const items = scope
+    ? counted
+    : counted.map((item) =>
+        item.id === "connect_givebutter" ? { ...item, completed: false, description: CHOOSE_EVENT_DESCRIPTION } : item,
+      );
 
   const allComplete = items.every((item) => item.completed);
 

@@ -155,7 +155,7 @@ it("interpolates legal text from the authenticated camp and canonical year", asy
     sections: [{ heading: "Canonical Camp terms", body: "For 2027" }],
   });
   const { getWaiverVars } = await import("../waivers/vars");
-  expect(getWaiverVars).toHaveBeenCalledWith("org-a", 2027);
+  expect(getWaiverVars).toHaveBeenCalledWith("org-a", { kind: "annual", year: 2027 });
 });
 
 describe("member gate plan profile fields", () => {

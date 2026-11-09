@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { dbAdmin } from "@playa-os/db/client";
 import { applications, documentSignatures, documents } from "@playa-os/db/schema";
 import { buildSignedPdf } from "@playa-os/portal-data/documents/signed-pdf";
+import { assertEventWritable } from "@playa-os/portal-data/org/event-writable";
 import { authenticateEmbedSubmissionRequest } from "@playa-os/portal-infra/embed/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { getSignedDownloadUrl, uploadFile } from "@playa-os/portal-infra/storage/client";
@@ -10,6 +11,7 @@ import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
+import { isEventReadOnlyError } from "../../middleware/event-read-only";
 import { parseEmbedJsonBody } from "./parse-body";
 
 /**
@@ -77,7 +79,7 @@ embedWaivers.post("/sign", async (c) => {
   const { waiverId, applicationId, signerName, signatureImageData } = parsed.data;
 
   const waiver = await dbAdmin.query.documents.findFirst({
-    columns: { id: true, orgId: true, source: true, filePath: true, content: true },
+    columns: { id: true, orgId: true, source: true, filePath: true, content: true, eventId: true, year: true },
     where: and(
       eq(documents.id, waiverId),
       eq(documents.orgId, authResult.orgId),
@@ -90,7 +92,7 @@ embedWaivers.post("/sign", async (c) => {
   }
 
   const application = await dbAdmin.query.applications.findFirst({
-    columns: { id: true },
+    columns: { id: true, eventId: true },
     where: and(eq(applications.id, applicationId), eq(applications.orgId, authResult.orgId)),
   });
   if (!application) {
@@ -103,20 +105,30 @@ embedWaivers.post("/sign", async (c) => {
 
   let inserted: { id: string };
   try {
-    const [row] = await dbAdmin
-      .insert(documentSignatures)
-      .values({
-        documentId: waiverId,
-        applicationId,
-        userId: authResult.profileId ?? null,
-        orgId: authResult.orgId,
-        signerName,
-        signatureType: "drawn",
-        ipAddress,
-      })
-      .returning({ id: documentSignatures.id });
-    inserted = row;
+    inserted = await dbAdmin.transaction(async (tx) => {
+      // ADR-132: an archived event is read-only, and a signature is a write to it. The signature
+      // takes the document's event, else the application's (sync_document_signature_event_id), so
+      // check that one, FOR SHARE until commit so an archive in flight waits. A legacy event-less
+      // waiver signed for an event-less application has no event and is not checked.
+      await assertEventWritable(tx, authResult.orgId, waiver.eventId ?? application.eventId);
+      const [row] = await tx
+        .insert(documentSignatures)
+        .values({
+          documentId: waiverId,
+          applicationId,
+          userId: authResult.profileId ?? null,
+          orgId: authResult.orgId,
+          signerName,
+          signatureType: "drawn",
+          ipAddress,
+        })
+        .returning({ id: documentSignatures.id });
+      return row;
+    });
   } catch (e) {
+    if (isEventReadOnlyError(e)) {
+      return c.json({ error: "This event is archived and no longer accepts signatures", code: "event_read_only" }, 403);
+    }
     if (isUniqueViolation(e)) {
       return c.json({ error: "Already signed", code: "already_signed" }, 409);
     }
@@ -143,6 +155,8 @@ embedWaivers.post("/sign", async (c) => {
         source: (waiver.source ?? "generated") as "generated" | "uploaded",
         filePath: waiver.filePath ?? null,
         content: (waiver.content ?? null) as never,
+        eventId: waiver.eventId,
+        year: waiver.year,
       },
       signature: {
         id: inserted.id,

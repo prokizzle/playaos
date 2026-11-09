@@ -16,6 +16,12 @@ export interface DocumentListActions {
   sign: SignDocumentDialogActions["sign"];
 }
 
+/** `vars` with the document's own waiver year, so the dialog shows what its signed PDF will. */
+export function documentVars(vars: WaiverVars | undefined, document: Document): WaiverVars | undefined {
+  if (!vars || document.waiver_year == null) return vars;
+  return { ...vars, eventYear: document.waiver_year };
+}
+
 interface DocumentListProps {
   requiredDocuments: Document[];
   resourceDocuments: Document[];
@@ -64,7 +70,7 @@ export function DocumentList({
         <SignDocumentDialog
           document={dialogs.signingDoc}
           signerName={signerName}
-          vars={vars}
+          vars={documentVars(vars, dialogs.signingDoc)}
           open={!!dialogs.signingDoc}
           onOpenChange={(open) => !open && dialogs.closeSign()}
           actions={{ sign: actions.sign }}
@@ -86,7 +92,7 @@ export function DocumentList({
         <PreviewDocumentDialog
           name={dialogs.previewDoc.name}
           content={dialogs.previewDoc.content}
-          vars={vars}
+          vars={documentVars(vars, dialogs.previewDoc)}
           open={!!dialogs.previewDoc}
           onOpenChange={(open) => !open && dialogs.closePreview()}
         />

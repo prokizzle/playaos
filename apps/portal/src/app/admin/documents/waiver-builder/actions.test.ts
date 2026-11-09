@@ -24,6 +24,11 @@ vi.mock("@/lib/request-event-context", () => ({
   resolveRenderedAdminEvent: vi.fn().mockResolvedValue({ id: "event-1", startDate: "2030-08-01" }),
 }));
 
+const mockComparisonYear = vi.hoisted(() => vi.fn());
+vi.mock("@playa-os/portal-data/members/event-requirement-status", () => ({
+  loadEventComparisonYear: mockComparisonYear,
+}));
+
 const txUpdateWhere = vi.fn();
 const txUpdateSet = vi.fn(() => ({ where: txUpdateWhere }));
 const txUpdate = vi.fn(() => ({ set: txUpdateSet }));
@@ -65,6 +70,7 @@ beforeEach(() => {
   txExecute.mockResolvedValue([]);
   txUpdateWhere.mockResolvedValue(undefined);
   vi.mocked(resolveRenderedAdminEvent).mockResolvedValue({ id: "event-1", startDate: "2030-08-01" } as never);
+  mockComparisonYear.mockReset().mockResolvedValue(2030);
 });
 
 describe("publishWaiver", () => {
@@ -94,6 +100,32 @@ describe("publishWaiver", () => {
     );
     expect(result).toEqual({ success: true, data: { id: "doc-1", version: 3 } });
     expect(invalidate.documents).toHaveBeenCalledWith("org-1");
+  });
+
+  it("stamps the comparison year the builder previews, not the clock: an undated 2025 event in 2026", async () => {
+    vi.useFakeTimers({ now: new Date("2026-03-01T00:00:00Z"), shouldAdvanceTime: true });
+    try {
+      vi.mocked(resolveRenderedAdminEvent).mockResolvedValue({ id: "event-legacy", startDate: null } as never);
+      mockComparisonYear.mockResolvedValue(2025);
+
+      const result = await publishWaiver("event-legacy", { content: VALID_CONTENT });
+
+      expect(result.success).toBe(true);
+      expect(mockComparisonYear).toHaveBeenCalledWith("org-1", "event-legacy", null);
+      expect(txInsertValues).toHaveBeenCalledWith(expect.objectContaining({ eventId: "event-legacy", year: 2025 }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("returns VALIDATION, publishing nothing, when the event has no comparison year", async () => {
+    vi.mocked(resolveRenderedAdminEvent).mockResolvedValue({ id: "event-undated", startDate: null } as never);
+    mockComparisonYear.mockResolvedValue(null);
+
+    const result = await publishWaiver("event-undated", { content: VALID_CONTENT });
+
+    expect(result).toMatchObject({ success: false, code: "VALIDATION" });
+    expect(transaction).not.toHaveBeenCalled();
   });
 
   it("starts at version 1 when no prior waiver exists", async () => {

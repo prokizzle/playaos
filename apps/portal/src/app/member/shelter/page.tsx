@@ -11,11 +11,13 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { AlertTriangle, Mail } from "lucide-react";
 
+import { MemberScopeUnavailable } from "@/components/member-scope-unavailable";
 import { CreateShelterForm, type CreateShelterFormActions } from "@/components/shelters/create-shelter-form";
 import { PendingInviteCard } from "@/components/shelters/pending-invite-card";
 import { ShelterCard, type ShelterCardActions } from "@/components/shelters/shelter-card";
-import { requireEventFeature } from "@/lib/event-features";
-import { getRequestEventContext } from "@/lib/request-event-context";
+import { requireEventFeatureInScope } from "@/lib/event-features";
+import { getRequestEventScope } from "@/lib/request-event-scope";
+import { toResolvedReadScope } from "@/lib/resolved-read-scope";
 
 import {
   createShelter,
@@ -30,13 +32,25 @@ import {
 
 export default async function MemberShelterPage() {
   const { profileId, orgId, role } = await requireOrgContext();
-  await requireEventFeature("ShelterManagement", "member");
-  const selectedEvent = await getRequestEventContext({ orgId, profileId, role }, "read_member_event", {
+  // ADR-132 (playa-0i3qp.11.4.8): shelters are event-only. Several published events this year ask
+  // the member to choose; an unknown event is a 404; the annual path has no shelters.
+  const scope = await getRequestEventScope({ orgId, profileId, role }, "read_member_event", {
     allowEvent: (event) => event.status === "published",
   });
-  if (!selectedEvent) {
+  // Guard the event the page resolved, which can be the year's only event with no selection made.
+  await requireEventFeatureInScope("ShelterManagement", orgId, scope.kind === "event" ? scope.event.id : null);
+  if (scope.kind === "event_required" || scope.kind === "event_not_found") {
+    return (
+      <div className="container space-y-6 py-6">
+        <h1 className="font-bold text-2xl">Shelter</h1>
+        <MemberScopeUnavailable scope={scope} action="/member/shelter" />
+      </div>
+    );
+  }
+  if (scope.kind !== "event") {
     return <div className="container py-6">Select an event to manage shelters.</div>;
   }
+  const selectedEvent = scope.event;
 
   // Check if user has an assignment in the current year shelter
   let myShelterId: string | null = null;
@@ -178,7 +192,7 @@ export default async function MemberShelterPage() {
   };
 
   // Check shelter gate for RV owners (uses centralized gate logic)
-  const gateInput = await fetchGateCheckInput(profileId, orgId, selectedEvent.id);
+  const gateInput = await fetchGateCheckInput(profileId, orgId, toResolvedReadScope(scope));
   const shelterGate = checkShelterGate(gateInput);
 
   const hasRvRequirements = shelterGate.status === "locked" && shelterGate.requirements.length > 0;

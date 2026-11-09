@@ -30,6 +30,7 @@ const CLASSIFIED: Record<string, Classification> = {
   "embed/admin/applications.ts": { kind: "refuses" },
   "embed/admin/dues.ts": { kind: "reconciliation", why: "admin dues record payments" },
   "embed/applications.ts": { kind: "refuses" },
+  "embed/waivers.ts": { kind: "refuses" },
   "v1/applications-admin.ts": { kind: "refuses" },
   "v1/bike-rentals.ts": { kind: "not-event-scoped", why: "bike rentals are annual" },
   "v1/bikes.ts": { kind: "refuses", via: "@playa-os/portal-data/bikes/cancel-rental" },

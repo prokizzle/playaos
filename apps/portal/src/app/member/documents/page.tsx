@@ -8,6 +8,7 @@ import { MemberScopeUnavailable } from "@/components/member-scope-unavailable";
 import { requireEventFeatureInScope } from "@/lib/event-features";
 import { MEMBER_EVENT_OPTIONS } from "@/lib/request-event-context";
 import { eventScopeToken, getRequestEventScope } from "@/lib/request-event-scope";
+import { toResolvedReadScope } from "@/lib/resolved-read-scope";
 
 import { getDocumentDownloadUrl, signDocument } from "./actions";
 import { getMemberDocumentsData } from "./load-member-documents";
@@ -29,7 +30,7 @@ export default async function MemberDocumentsPage() {
 
   const [{ requiredDocuments, resourceDocuments, pastYearGroups, signerName }, waiverVars] = await Promise.all([
     getMemberDocumentsData(orgId, profileId, scope),
-    getWaiverVars(orgId, scope.year),
+    getWaiverVars(orgId, toResolvedReadScope(scope)),
   ]);
 
   // Actions passed to DocumentList

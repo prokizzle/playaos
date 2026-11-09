@@ -15,7 +15,6 @@ import {
   type MemberEventRequirement,
   resolveMemberEventRequirements,
 } from "../members/event-requirement-status";
-import { getActiveYear } from "../queries/active-year";
 import { checkAllGates, type GateCheckInput } from "./index";
 
 export interface MemberReadiness {
@@ -97,20 +96,14 @@ type ReadinessRow = {
 };
 
 /**
- * Fetch readiness data for all active/approved members in bulk.
+ * Fetch annual readiness data for all active/approved members of `year` in bulk.
  * Single JOIN query replaces 8 sequential Supabase calls.
  *
  * Caller must pass `orgId` from `requireAdminContext()` so this stays a
- * pure query helper without auth side effects.
+ * pure query helper without auth side effects, and the annual year it resolved
+ * (ADR-132, playa-0i3qp.11.4.8): no active-year or clock default remains here.
  */
-export async function fetchAllMemberReadiness(orgId: string): Promise<MemberReadiness[]> {
-  const activeYear = await getActiveYear(orgId);
-  // Fail explicitly when no active year is configured rather than fall back
-  // to the server clock (§V.V3). A wrong-year query would silently return
-  // misleading readiness data — empty is the correct unconfigured signal.
-  if (!activeYear?.year) return [];
-  const year = activeYear.year;
-
+export async function fetchAllMemberReadiness(orgId: string, year: number): Promise<MemberReadiness[]> {
   const rows = await dbAdmin.execute<ReadinessRow>(sql`
     SELECT
       p.id,

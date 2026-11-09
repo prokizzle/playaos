@@ -11,6 +11,8 @@ const { docsFindFirst, sigFindFirst, insertReturning, updateWhere, uploadFile, g
     getSignedDownloadUrl: vi.fn(),
     buildSignedPdf: vi.fn(),
   }));
+const insert = vi.hoisted(() => vi.fn());
+const assertEventWritable = vi.hoisted(() => vi.fn());
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
@@ -18,7 +20,8 @@ vi.mock("@playa-os/db/client", () => ({
       documents: { findFirst: docsFindFirst },
       documentSignatures: { findFirst: sigFindFirst },
     },
-    insert: () => ({ values: () => ({ returning: insertReturning }) }),
+    insert: (...args: unknown[]) => insert(...args),
+    transaction: (run: (tx: unknown) => unknown) => run({ insert: (...args: unknown[]) => insert(...args) }),
     update: () => ({ set: () => ({ where: updateWhere }) }),
   },
 }));
@@ -29,7 +32,12 @@ vi.mock("@playa-os/portal-infra/storage/client", () => ({
 }));
 
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
+vi.mock("../org/event-writable", () => ({
+  assertEventWritable: (...args: unknown[]) => assertEventWritable(...args),
+}));
 vi.mock("./signed-pdf", () => ({ buildSignedPdf: (...args: unknown[]) => buildSignedPdf(...args) }));
+
+import { EventReadOnlyError } from "@playa-os/portal-infra/errors";
 
 import { getMemberDocumentDownloadUrl, signMemberDocument } from "./member-signing";
 
@@ -53,9 +61,26 @@ beforeEach(() => {
   uploadFile.mockResolvedValue({ path: "x" });
   buildSignedPdf.mockResolvedValue({ pdfPath: "org-1/doc-1/sig-1.pdf" });
   getSignedDownloadUrl.mockResolvedValue("https://signed");
+  insert.mockImplementation(() => ({ values: () => ({ returning: insertReturning }) }));
+  assertEventWritable.mockResolvedValue(undefined);
 });
 
 describe("signMemberDocument", () => {
+  it("checks the document's event inside the signing transaction", async () => {
+    docsFindFirst.mockResolvedValue({ id: DOC, orgId: ORG, source: "uploaded", filePath: "x", eventId: "event-a" });
+    await signMemberDocument({ orgId: ORG, profileId: PROFILE, documentId: DOC });
+    expect(assertEventWritable).toHaveBeenCalledWith(expect.anything(), ORG, "event-a");
+  });
+
+  it("throws EventReadOnlyError for an archived event's document and records no signature", async () => {
+    docsFindFirst.mockResolvedValue({ id: DOC, orgId: ORG, source: "uploaded", filePath: "x", eventId: "event-a" });
+    assertEventWritable.mockRejectedValue(new EventReadOnlyError("event-a"));
+    await expect(signMemberDocument({ orgId: ORG, profileId: PROFILE, documentId: DOC })).rejects.toMatchObject({
+      code: "EVENT_READ_ONLY",
+    });
+    expect(insert).not.toHaveBeenCalled();
+  });
+
   it("signs and records the signed PDF", async () => {
     const res = await signMemberDocument({ orgId: ORG, profileId: PROFILE, documentId: DOC });
     expect(res.ok).toBe(true);
