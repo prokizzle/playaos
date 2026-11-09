@@ -26,6 +26,7 @@ import { sanitizeError } from "../tool-helpers.js";
 import { type ToolResult, toolError, toolSuccess } from "../tool-results.js";
 import { consumeAccountWriteSlot } from "./account-auth.js";
 import { SENDS_EXTERNAL } from "./annotations.js";
+import { EVENT_READ_ONLY_MESSAGE } from "./event-scope.js";
 import { type OrgAccountWrite, withOrgAccountWrite } from "./org-account.js";
 import { requiredAccountToolMeta } from "./security.js";
 
@@ -33,8 +34,10 @@ const ORG_SLUG_DESCRIPTION = "The camp's slug (from `playaos_my_camps`). Authori
 const NOT_AUTHORIZED = "Your role in this camp isn't allowed to approve members.";
 
 /** Map a `transitionApplicationForOrg` failure code to a safe, user-facing message. */
-function approveErrorMessage(code: "not_found" | "invalid_transition" | "capacity" | "internal"): string {
+function approveErrorMessage(code: TransitionErrorCode): string {
   switch (code) {
+    case "event_read_only":
+      return `${EVENT_READ_ONLY_MESSAGE}, so its applications can't be approved.`;
     case "capacity":
       return "This camp is at its member cap, so the application can't be approved. Free a slot or upgrade the plan first.";
     case "not_found":
@@ -56,6 +59,18 @@ type ApproveResult = Awaited<
   ReturnType<typeof import("@playa-os/portal-data/applications/transition")["transitionApplicationForOrg"]>
 >;
 
+type TransitionErrorCode = Extract<ApproveResult, { ok: false }>["code"];
+
+/**
+ * A failed approval as tool error text. An archived event (ADR-128/132) is the same
+ * `{ error, code: "EVENT_READ_ONLY" }` JSON envelope the other tools send, so an agent can tell
+ * "read-only" apart from a retryable failure; every other code is plain copy.
+ */
+function approveErrorText(code: TransitionErrorCode): string {
+  const error = approveErrorMessage(code);
+  return code === "event_read_only" ? JSON.stringify({ error, code: "EVENT_READ_ONLY" }, null, 2) : error;
+}
+
 async function approveApplication(account: OrgAccountWrite, applicationId: string): Promise<ToolResult> {
   let result: ApproveResult;
   try {
@@ -75,7 +90,7 @@ async function approveApplication(account: OrgAccountWrite, applicationId: strin
   } catch (err) {
     return toolError(sanitizeError(err));
   }
-  if (!result.ok) return toolError(approveErrorMessage(result.code));
+  if (!result.ok) return toolError(approveErrorText(result.code));
   return toolSuccess({ ok: true, applicationId: result.value.applicationId, status: result.value.status });
 }
 

@@ -8,6 +8,7 @@
  * - foreign or unknown eventId -> NOT_FOUND (REST 404)
  * - year that disagrees with eventId, out-of-range year, or no scope where one is required -> VALIDATION (REST 400)
  * - year-only request that matches several events -> EVENT_REQUIRED with the candidates (REST 409)
+ * - with `access: "write"`, an archived event -> EVENT_READ_ONLY (REST 403, ADR-128/132)
  *
  * A year with no event is the annual path, unchanged. Nothing here reads the server clock.
  */
@@ -61,7 +62,15 @@ export interface ScopedEvent {
  */
 export interface EventScopeOptions {
   isEventVisible?: (event: { status: string }) => boolean;
+  /**
+   * `"write"` for a tool that writes to the resolved event (ADR-128/132: archived events are
+   * read-only). Default `"read"`: reads of an archived event are unaffected.
+   */
+  access?: "read" | "write";
 }
+
+/** Same text as portal-infra `EventReadOnlyError.MESSAGE` and the `/api/v1` 403 EVENT_READ_ONLY body. */
+export const EVENT_READ_ONLY_MESSAGE = "This event is archived and read-only";
 
 /**
  * Visibility for a tool acting as a signed-in member (`assertEventAccess` in portal-auth): drafts
@@ -78,7 +87,7 @@ export type YearedToolEventScope =
   | { kind: "event"; event: ScopedEvent; year: number }
   | { kind: "annual"; year: number };
 
-export type EventScopeErrorCode = "NOT_FOUND" | "VALIDATION" | "EVENT_REQUIRED";
+export type EventScopeErrorCode = "NOT_FOUND" | "VALIDATION" | "EVENT_REQUIRED" | "EVENT_READ_ONLY";
 
 export interface EventCandidate {
   id: string;
@@ -119,6 +128,14 @@ function invalidYearError(min: number, max: number): EventScopeError {
 /**
  * Resolve a tool call's event scope or throw `EventScopeError`. Neither param is a VALIDATION
  * error; a tool with an organization-wide default checks for that before calling this.
+ *
+ * With `access: "write"` the archived-event rule runs here (the same rule as portal-data
+ * `assertEventScopeWritable`, which `/api/v1` applies), after the visibility check so a hidden
+ * draft stays NOT_FOUND:
+ * an archived event is EVENT_READ_ONLY with its id, and an ambiguous year drops archived
+ * candidates (EVENT_READ_ONLY when none is left). The shared resolver is called in read mode and
+ * the rule is applied locally so the refusal reaches the agent as this module's JSON envelope.
+ * A fast-fail only: it takes no lock.
  */
 export async function resolveToolEventScope(
   orgId: string,
@@ -126,6 +143,7 @@ export async function resolveToolEventScope(
   options: EventScopeOptions = {},
 ): Promise<ToolEventScope> {
   const visible = options.isEventVisible ?? (() => true);
+  const writing = options.access === "write";
   // Lazy import: keeps `@playa-os/portal-data` off the module-load path (external in the bundle,
   // provided by the host), the same as the other portal-data imports in this package.
   const { resolveEventScope, MIN_EVENT_SCOPE_YEAR, MAX_EVENT_SCOPE_YEAR } = await import(
@@ -142,6 +160,9 @@ export async function resolveToolEventScope(
           : new EventScopeError(`No event found for year ${params.year}`, "NOT_FOUND");
       }
       const { id, name, slug, startDate } = resolution.event;
+      if (writing && resolution.event.status === "archived") {
+        throw new EventScopeError(EVENT_READ_ONLY_MESSAGE, "EVENT_READ_ONLY", { eventId: id });
+      }
       return { kind: "event", event: { id, name, slug, startDate } };
     }
     case "annual":
@@ -175,17 +196,23 @@ export async function resolveToolEventScope(
       if (visibleCandidates.length === 0) {
         throw new EventScopeError(`No event found for year ${resolution.year}`, "NOT_FOUND");
       }
-      const candidates: EventCandidate[] = visibleCandidates.map(({ id, name, slug, startDate, endDate }) => ({
+      // A write cannot target an archived event, so it is not offered as a candidate.
+      const offered = writing
+        ? visibleCandidates.filter((candidate) => candidate.status !== "archived")
+        : visibleCandidates;
+      if (offered.length === 0) throw new EventScopeError(EVENT_READ_ONLY_MESSAGE, "EVENT_READ_ONLY");
+      const candidates: EventCandidate[] = offered.map(({ id, name, slug, startDate, endDate }) => ({
         id,
         name,
         slug,
         startDate,
         endDate,
       }));
-      // Still EVENT_REQUIRED when hiding leaves one candidate: never pick an event for the caller.
-      // The message then does not claim several events, so hidden ones are not disclosed.
+      // Still EVENT_REQUIRED when hiding (or dropping archived events) leaves one candidate: never
+      // pick an event for the caller. The message then does not claim several events, so hidden
+      // ones are not disclosed.
       const message =
-        visibleCandidates.length === resolution.candidates.length
+        offered.length === resolution.candidates.length
           ? `Year ${resolution.year} matches more than one event; specify eventId`
           : `Year ${resolution.year} needs an eventId; specify one of the listed events`;
       throw new EventScopeError(message, "EVENT_REQUIRED", { year: resolution.year, candidates });

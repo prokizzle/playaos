@@ -1,6 +1,32 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { NotImplementedError, safeHandler, toolError, toolSuccess } from "./tool-helpers";
+import {
+  NotImplementedError,
+  SHIFT_EVENT_READ_ONLY_MESSAGE,
+  safeHandler,
+  toolError,
+  toolSuccess,
+} from "./tool-helpers";
+import { EVENT_READ_ONLY_MESSAGE } from "./tools/event-scope";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const EVENT_ID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+
+/** Read a workspace source file: this package bundles neither portal-infra nor portal-data's shift modules. */
+function workspaceSource(relativePath: string): string {
+  return readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../..", relativePath), "utf8");
+}
+
+/** A domain error shaped like a host-side portal-infra ActionError (a different module copy). */
+function actionError(message: string, code: string, extra?: Record<string, unknown>): Error {
+  const err = new Error(message) as Error & { code: string; extra?: Record<string, unknown> };
+  err.name = "ActionError";
+  err.code = code;
+  err.extra = extra;
+  return err;
+}
 
 describe("toolSuccess", () => {
   it("wraps a value as JSON-stringified text content", () => {
@@ -91,6 +117,109 @@ describe("safeHandler", () => {
       throw "raw string";
     });
     expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toBe("Internal error");
+  });
+});
+
+describe("safeHandler with an archived-event refusal (ADR-128/132)", () => {
+  beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("mirrors the domain's read-only copy exactly", () => {
+    // Arrange
+    const infra = workspaceSource("portal-infra/src/errors/errors.ts");
+    const shifts = workspaceSource("portal-data/src/shifts/event-participation.ts");
+
+    // Act
+    const infraMessage = /static readonly MESSAGE = "([^"]+)"/.exec(infra)?.[1];
+    const shiftMessage = /export const SHIFT_EVENT_READ_ONLY = "([^"]+)"/.exec(shifts)?.[1];
+
+    // Assert
+    expect(infraMessage).toBe(EVENT_READ_ONLY_MESSAGE);
+    expect(shiftMessage).toBe(SHIFT_EVENT_READ_ONLY_MESSAGE);
+  });
+
+  it("returns the EVENT_READ_ONLY envelope with the event id for an EventReadOnlyError", async () => {
+    // Arrange
+    const err = actionError(EVENT_READ_ONLY_MESSAGE, "EVENT_READ_ONLY", { eventId: EVENT_ID });
+
+    // Act
+    const result = await safeHandler(async () => {
+      throw err;
+    });
+
+    // Assert
+    expect(result.isError).toBe(true);
+    expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
+      error: EVENT_READ_ONLY_MESSAGE,
+      code: "EVENT_READ_ONLY",
+      details: { eventId: EVENT_ID },
+    });
+  });
+
+  it("omits details when the refusal names no event", async () => {
+    // Arrange
+    const err = actionError(EVENT_READ_ONLY_MESSAGE, "EVENT_READ_ONLY");
+
+    // Act
+    const result = await safeHandler(async () => {
+      throw err;
+    });
+
+    // Assert
+    expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
+      error: EVENT_READ_ONLY_MESSAGE,
+      code: "EVENT_READ_ONLY",
+    });
+  });
+
+  it("maps ShiftEventReadOnlyError by name", async () => {
+    // Arrange
+    const err = new Error(SHIFT_EVENT_READ_ONLY_MESSAGE);
+    err.name = "ShiftEventReadOnlyError";
+
+    // Act
+    const result = await safeHandler(async () => {
+      throw err;
+    });
+
+    // Assert
+    expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
+      error: SHIFT_EVENT_READ_ONLY_MESSAGE,
+      code: "EVENT_READ_ONLY",
+    });
+  });
+
+  it("maps the shift guards' ForbiddenError(SHIFT_EVENT_READ_ONLY)", async () => {
+    // Arrange
+    const err = actionError(SHIFT_EVENT_READ_ONLY_MESSAGE, "FORBIDDEN");
+
+    // Act
+    const result = await safeHandler(async () => {
+      throw err;
+    });
+
+    // Assert
+    expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
+      error: SHIFT_EVENT_READ_ONLY_MESSAGE,
+      code: "EVENT_READ_ONLY",
+    });
+  });
+
+  it("still hides any other ActionError behind 'Internal error'", async () => {
+    // Arrange
+    const err = actionError("Permission denied for row 42", "FORBIDDEN");
+
+    // Act
+    const result = await safeHandler(async () => {
+      throw err;
+    });
+
+    // Assert
     expect(result.content[0]?.text).toBe("Internal error");
   });
 });

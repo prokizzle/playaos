@@ -1,10 +1,12 @@
+import type { Tx } from "@playa-os/db";
 import type { DbSchema } from "@playa-os/db/client";
 import { applicationAuditLogs, applicationNotes, applicationScores, applications } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
-type Db = PostgresJsDatabase<DbSchema>;
+/** The pooled client, or a caller's transaction so a route can lock the event first (ADR-128/132). */
+type Db = PostgresJsDatabase<DbSchema> | Tx;
 
 /** SQL fragment: the application exists in the org — used to gate INSERTs. */
 function appExistsSql(appId: string, orgId: string) {

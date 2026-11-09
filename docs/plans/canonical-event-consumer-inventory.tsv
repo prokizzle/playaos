@@ -1895,6 +1895,7 @@ packages/mcp/src/index.ts	packages/mcp	source-candidate	owned:playa-0i3qp.11.3.1
 packages/mcp/src/readme-claims.test.ts	packages/mcp	tests	owned:playa-0i3qp.11.3.13	playa-0i3qp.11.3.13	event-aware MCP tools
 packages/mcp/src/resources/index.test.ts	packages/mcp	tests	owned:playa-0i3qp.11.3.13	playa-0i3qp.11.3.13	event-aware MCP tools
 packages/mcp/src/resources/index.ts	packages/mcp	source-candidate	owned:playa-0i3qp.11.3.13	playa-0i3qp.11.3.13	event-aware MCP tools
+packages/mcp/src/tool-helpers.test.ts	packages/mcp	tests	owned:playa-0i3qp.11.3.13	playa-0i3qp.11.3.13	event-aware MCP tools
 packages/mcp/src/tool-helpers.ts	packages/mcp	source-candidate	owned:playa-0i3qp.11.3.13	playa-0i3qp.11.3.13	event-aware MCP tools
 packages/mcp/src/tools/__fixtures__/event-scope.ts	packages/mcp	source-candidate	owned:playa-0i3qp.11.3.13	playa-0i3qp.11.3.13	event-aware MCP tools
 packages/mcp/src/tools/annual-dues-status.test.ts	packages/mcp	tests	owned:playa-0i3qp.11.3.13	playa-0i3qp.11.3.13	event-aware MCP tools
@@ -1933,6 +1934,8 @@ packages/portal-data/src/applications/application-scope.ts	packages/portal-data	
 packages/portal-data/src/applications/capacity.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.3	playa-0i3qp.11.5.3	membership-lifecycle writers move to the shared participation writer
 packages/portal-data/src/applications/capacity.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.3	playa-0i3qp.11.5.3	membership-lifecycle writers move to the shared participation writer
 packages/portal-data/src/applications/delivery-receipt.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.3	playa-0i3qp.11.5.3	membership-lifecycle writers move to the shared participation writer
+packages/portal-data/src/applications/event-write-lock.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.3	playa-0i3qp.11.5.3	membership-lifecycle writers move to the shared participation writer
+packages/portal-data/src/applications/event-write-lock.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.3	playa-0i3qp.11.5.3	membership-lifecycle writers move to the shared participation writer
 packages/portal-data/src/applications/invitation-booking.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.3	playa-0i3qp.11.5.3	membership-lifecycle writers move to the shared participation writer
 packages/portal-data/src/applications/invitation-booking.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.3	playa-0i3qp.11.5.3	membership-lifecycle writers move to the shared participation writer
 packages/portal-data/src/applications/messaging.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.3	playa-0i3qp.11.5.3	membership-lifecycle writers move to the shared participation writer
@@ -1940,6 +1943,8 @@ packages/portal-data/src/applications/messaging.ts	packages/portal-data	source-c
 packages/portal-data/src/applications/receive-reply.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.3	playa-0i3qp.11.5.3	membership-lifecycle writers move to the shared participation writer
 packages/portal-data/src/applications/receive-reply.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.3	playa-0i3qp.11.5.3	membership-lifecycle writers move to the shared participation writer
 packages/portal-data/src/applications/receive-reply.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.3	playa-0i3qp.11.5.3	membership-lifecycle writers move to the shared participation writer
+packages/portal-data/src/applications/transition-event-read-only.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.3	playa-0i3qp.11.5.3	membership-lifecycle writers move to the shared participation writer
+packages/portal-data/src/applications/transition-lock-order.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.3	playa-0i3qp.11.5.3	membership-lifecycle writers move to the shared participation writer
 packages/portal-data/src/applications/transition.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.3	playa-0i3qp.11.5.3	membership-lifecycle writers move to the shared participation writer
 packages/portal-data/src/applications/transition.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.3	playa-0i3qp.11.5.3	membership-lifecycle writers move to the shared participation writer
 packages/portal-data/src/applications/workflow-capabilities.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.3	playa-0i3qp.11.5.3	membership-lifecycle writers move to the shared participation writer
@@ -2518,6 +2523,8 @@ services/api/src/index.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	p
 services/api/src/jobs/givebutter-catalog.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/jobs/givebutter-catalog.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/jobs/registry.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
+services/api/src/lib/application-event-writable.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
+services/api/src/lib/application-event-writable.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/lib/errors.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/lib/event-scope.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/lib/event-scope.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132

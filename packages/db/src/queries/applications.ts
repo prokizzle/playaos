@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, ilike, inArray, isNotNull, isNull, or, type SQL, sql } from "drizzle-orm";
 
 import { dbAdmin, dbRls } from "../client";
+import type { Tx } from "../plan-limits";
 import { buildRlsToken } from "../rls";
 import { applications, profiles } from "../schema/schema";
 
@@ -164,8 +165,9 @@ export async function updateApplicationStatus(
   orgId: string,
   applicationId: string,
   status: ApplicationStatus,
+  executor: Pick<Tx, "update"> = dbAdmin,
 ): Promise<{ id: string; status: ApplicationStatus }> {
-  const [row] = await dbAdmin
+  const [row] = await executor
     .update(applications)
     .set({ status })
     .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)))
