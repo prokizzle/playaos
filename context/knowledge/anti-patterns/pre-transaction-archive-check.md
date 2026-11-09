@@ -26,6 +26,7 @@ Reconciliation writers stay open on archived events (ADR-132). They skip the ass
 ## Related
 - [Decision: canonical event operations](../../decisions/065-canonical-event-operations.md)
 - [Feature: Event operations](../../intent/feature-event-operations.md)
+- [Feature: Camp logistics](../../intent/feature-camp-logistics.md) — member shelter and bike writers (PR2)
 
 ## Status
 - **Created**: 2026-11-07

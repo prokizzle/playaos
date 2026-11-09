@@ -19,6 +19,8 @@ import {
   type ShelterType,
 } from "@playa-os/portal-data/contracts/shelters";
 import { notifyAdminsOfMemberChange } from "@playa-os/portal-data/notifications/logistics";
+import { assertEventWritable } from "@playa-os/portal-data/org/event-writable";
+import { lockOrgKeyShare } from "@playa-os/portal-data/participation/org-lock";
 import { selectFeeTierName } from "@playa-os/portal-data/services/fee-calculator-utils";
 import {
   inviteToShelter as inviteToShelterRecord,
@@ -27,9 +29,11 @@ import {
   respondToInvite as respondToInviteRecord,
   type ShelterMembershipErrorCode,
 } from "@playa-os/portal-data/shelters/membership";
+import { lockShelterProfiles } from "@playa-os/portal-data/shelters/profile-lock";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import {
   ConflictError,
+  EventReadOnlyError,
   ForbiddenError,
   NotFoundError,
   ValidationError,
@@ -44,6 +48,7 @@ function throwShelterMembershipError(code: ShelterMembershipErrorCode, error: st
   if (code === "not_found") throw new NotFoundError(error);
   if (code === "forbidden") throw new ForbiddenError(error);
   if (code === "conflict") throw new ConflictError(error);
+  if (code === "read_only") throw new EventReadOnlyError();
   throw new Error(error);
 }
 
@@ -132,6 +137,14 @@ export async function createShelter(renderedEventId: string | null, formData: Fo
       }
 
       const shelter = await dbAdmin.transaction(async (tx) => {
+        // Lock order (event-row-lock-order.md): the org, then the member's profile, before the
+        // shelter and the event. The inserts reference both; reached late, the member's registration
+        // holding the profile and waiting for the event could deadlock with this write.
+        await lockOrgKeyShare(tx, orgId);
+        await lockShelterProfiles(tx, orgId, [userId]);
+        // resolveRenderedEvent ran before the transaction. Hold the event FOR SHARE until commit so
+        // an archive cannot land between that check and these writes (ADR-132).
+        await assertEventWritable(tx, orgId, selectedEvent.id);
         const [createdShelter] = await tx
           .insert(shelters)
           .values({
@@ -374,86 +387,104 @@ export async function updateShelter(
       );
       if (!selectedEvent) throw new NotFoundError("Selected event");
 
-      // Verify user owns this shelter
-      const shelter = await dbAdmin.query.shelters.findFirst({
-        where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
-        columns: { id: true, ownerUserId: true, shelterType: true, eventId: true, rvAmperage: true },
-      });
+      // The shelter row, then its event FOR SHARE, are held to commit: an archive of the event waits for
+      // this edit, and an edit started during an archive is refused (ADR-132, playa-0i3qp.11.2.33).
+      const shelter = await dbAdmin.transaction(async (tx) => {
+        // Lock order (event-row-lock-order.md): the org, then the member's profile, before the
+        // shelter and the event. The inserts reference both; reached late, the member's registration
+        // holding the profile and waiting for the event could deadlock with this write.
+        await lockOrgKeyShare(tx, orgId);
+        await lockShelterProfiles(tx, orgId, [userId]);
+        const [shelter] = await tx
+          .select({
+            id: shelters.id,
+            ownerUserId: shelters.ownerUserId,
+            shelterType: shelters.shelterType,
+            eventId: shelters.eventId,
+            rvAmperage: shelters.rvAmperage,
+          })
+          .from(shelters)
+          .where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)))
+          .for("update")
+          .limit(1);
 
-      if (!shelter) throw new ConflictError("Shelter not found");
-      if (shelter.ownerUserId !== userId) throw new ConflictError("You can only edit your own shelter");
-      if (shelter.eventId !== selectedEvent.id) throw new NotFoundError("Shelter");
+        if (!shelter) throw new ConflictError("Shelter not found");
+        if (shelter.ownerUserId !== userId) throw new ConflictError("You can only edit your own shelter");
+        if (shelter.eventId !== selectedEvent.id) throw new NotFoundError("Shelter");
+        await assertEventWritable(tx, orgId, shelter.eventId);
 
-      // Validate update data via DBC contract
-      assertValidShelterUpdate(shelter.shelterType as ShelterType, data);
+        // Validate update data via DBC contract
+        assertValidShelterUpdate(shelter.shelterType as ShelterType, data);
 
-      // Build update object
-      const updates: Record<string, unknown> = {
-        name: data.name || null,
-        maxOccupants: data.max_occupants || 1,
-      };
+        // Build update object
+        const updates: Record<string, unknown> = {
+          name: data.name || null,
+          maxOccupants: data.max_occupants || 1,
+        };
 
-      // Only update RV fields if it's an RV/trailer
-      if (isRvType(shelter.shelterType as ShelterType)) {
-        updates.rvLengthFt = data.rv_length_ft;
-        updates.rvAmperage = data.rv_amperage;
+        // Only update RV fields if it's an RV/trailer
+        if (isRvType(shelter.shelterType as ShelterType)) {
+          updates.rvLengthFt = data.rv_length_ft;
+          updates.rvAmperage = data.rv_amperage;
 
-        // Keep the event-scoped add-on fee aligned with the RV's amperage. Only an amperage change
-        // touches the fee, so editing the name or length never depends on the tier being configured.
-        if (data.rv_amperage && data.rv_amperage !== shelter.rvAmperage) {
-          const feeTier = await dbAdmin.query.feeTiers.findFirst({
-            where: and(
-              eq(feeTiers.orgId, orgId),
-              eq(feeTiers.eventId, selectedEvent.id),
-              eq(feeTiers.name, selectFeeTierName("rv", data.rv_amperage)),
-              eq(feeTiers.isActive, true),
-            ),
-            columns: { id: true },
-          });
-          if (!feeTier) throw new ValidationError("This event has not configured an RV fee tier");
-          await dbAdmin
-            .insert(feeAssignments)
-            .values({ orgId, eventId: selectedEvent.id, userId, feeTierId: feeTier.id, feeType: "addon" })
-            .onConflictDoNothing({
-              target: [feeAssignments.orgId, feeAssignments.eventId, feeAssignments.userId, feeAssignments.feeType],
-              where: isNotNull(feeAssignments.eventId),
-            });
-          await dbAdmin
-            .update(feeAssignments)
-            .set({ feeTierId: feeTier.id, assignedAt: new Date().toISOString() })
-            .where(
-              and(
-                eq(feeAssignments.orgId, orgId),
-                eq(feeAssignments.eventId, selectedEvent.id),
-                eq(feeAssignments.userId, userId),
-                eq(feeAssignments.feeType, "addon"),
+          // Keep the event-scoped add-on fee aligned with the RV's amperage. Only an amperage change
+          // touches the fee, so editing the name or length never depends on the tier being configured.
+          if (data.rv_amperage && data.rv_amperage !== shelter.rvAmperage) {
+            const feeTier = await tx.query.feeTiers.findFirst({
+              where: and(
+                eq(feeTiers.orgId, orgId),
+                eq(feeTiers.eventId, selectedEvent.id),
+                eq(feeTiers.name, selectFeeTierName("rv", data.rv_amperage)),
+                eq(feeTiers.isActive, true),
               ),
-            );
+              columns: { id: true },
+            });
+            if (!feeTier) throw new ValidationError("This event has not configured an RV fee tier");
+            await tx
+              .insert(feeAssignments)
+              .values({ orgId, eventId: selectedEvent.id, userId, feeTierId: feeTier.id, feeType: "addon" })
+              .onConflictDoNothing({
+                target: [feeAssignments.orgId, feeAssignments.eventId, feeAssignments.userId, feeAssignments.feeType],
+                where: isNotNull(feeAssignments.eventId),
+              });
+            await tx
+              .update(feeAssignments)
+              .set({ feeTierId: feeTier.id, assignedAt: new Date().toISOString() })
+              .where(
+                and(
+                  eq(feeAssignments.orgId, orgId),
+                  eq(feeAssignments.eventId, selectedEvent.id),
+                  eq(feeAssignments.userId, userId),
+                  eq(feeAssignments.feeType, "addon"),
+                ),
+              );
+          }
         }
-      }
 
-      // Update dimension fields for dimensioned shelter types
-      if (isDimensionedType(shelter.shelterType as ShelterType)) {
-        updates.shelterLengthFt = data.shelter_length_ft != null ? String(data.shelter_length_ft) : null;
-        updates.shelterWidthFt = data.shelter_width_ft != null ? String(data.shelter_width_ft) : null;
-        updates.shelterHeightFt = data.shelter_height_ft != null ? String(data.shelter_height_ft) : null;
-      }
+        // Update dimension fields for dimensioned shelter types
+        if (isDimensionedType(shelter.shelterType as ShelterType)) {
+          updates.shelterLengthFt = data.shelter_length_ft != null ? String(data.shelter_length_ft) : null;
+          updates.shelterWidthFt = data.shelter_width_ft != null ? String(data.shelter_width_ft) : null;
+          updates.shelterHeightFt = data.shelter_height_ft != null ? String(data.shelter_height_ft) : null;
+        }
 
-      // Update vehicle-specific fields
-      if (["car", "truck", "van"].includes(shelter.shelterType)) {
-        updates.needsPower = data.needs_power ?? false;
-        updates.needsPumping = data.needs_pumping ?? false;
-      }
+        // Update vehicle-specific fields
+        if (["car", "truck", "van"].includes(shelter.shelterType)) {
+          updates.needsPower = data.needs_power ?? false;
+          updates.needsPumping = data.needs_pumping ?? false;
+        }
 
-      // "other" type needs description
-      if (shelter.shelterType === "other") {
-        updates.shelterDescription = data.shelter_description ?? null;
-      }
+        // "other" type needs description
+        if (shelter.shelterType === "other") {
+          updates.shelterDescription = data.shelter_description ?? null;
+        }
 
-      await dbAdmin
-        .update(shelters)
-        .set(updates)
-        .where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)));
+        await tx
+          .update(shelters)
+          .set(updates)
+          .where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)));
+        return shelter;
+      });
 
       // Notify admins opted into logistics notifications
       const profile = await dbAdmin.query.profiles.findFirst({
@@ -488,32 +519,46 @@ export async function deleteShelter(renderedEventId: string | null, shelterId: s
       );
       if (!selectedEvent) throw new NotFoundError("Selected event");
 
-      // Verify user owns this shelter
-      const shelter = await dbAdmin.query.shelters.findFirst({
-        where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
-        columns: { id: true, ownerUserId: true, shelterType: true, rvAmperage: true, name: true, eventId: true },
+      // Deleting also removes the event's add-on fee, a ledger change, so an archived event refuses it
+      // like any other write: the shelter row, then its event FOR SHARE, are held to commit (ADR-132).
+      const shelter = await dbAdmin.transaction(async (tx) => {
+        const [shelter] = await tx
+          .select({
+            id: shelters.id,
+            ownerUserId: shelters.ownerUserId,
+            shelterType: shelters.shelterType,
+            rvAmperage: shelters.rvAmperage,
+            name: shelters.name,
+            eventId: shelters.eventId,
+          })
+          .from(shelters)
+          .where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)))
+          .for("update")
+          .limit(1);
+
+        if (!shelter) throw new NotFoundError("Shelter");
+        if (shelter.ownerUserId !== userId) throw new ConflictError("You can only delete your own shelter");
+        if (shelter.eventId !== selectedEvent.id) throw new NotFoundError("Shelter");
+        await assertEventWritable(tx, orgId, shelter.eventId);
+
+        // Clean up RV/trailer addon fee assignment
+        if (isRvType(shelter.shelterType as ShelterType)) {
+          await tx
+            .delete(feeAssignments)
+            .where(
+              and(
+                eq(feeAssignments.userId, userId),
+                eq(feeAssignments.feeType, "addon"),
+                eq(feeAssignments.eventId, selectedEvent.id),
+                eq(feeAssignments.orgId, orgId),
+              ),
+            );
+        }
+
+        // Delete shelter (assignments cascade)
+        await tx.delete(shelters).where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)));
+        return shelter;
       });
-
-      if (!shelter) throw new NotFoundError("Shelter");
-      if (shelter.ownerUserId !== userId) throw new ConflictError("You can only delete your own shelter");
-      if (shelter.eventId !== selectedEvent.id) throw new NotFoundError("Shelter");
-
-      // Clean up RV/trailer addon fee assignment
-      if (isRvType(shelter.shelterType as ShelterType)) {
-        await dbAdmin
-          .delete(feeAssignments)
-          .where(
-            and(
-              eq(feeAssignments.userId, userId),
-              eq(feeAssignments.feeType, "addon"),
-              eq(feeAssignments.eventId, selectedEvent.id),
-              eq(feeAssignments.orgId, orgId),
-            ),
-          );
-      }
-
-      // Delete shelter (assignments cascade)
-      await dbAdmin.delete(shelters).where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)));
 
       // Notify admins
       const profile = await dbAdmin.query.profiles.findFirst({

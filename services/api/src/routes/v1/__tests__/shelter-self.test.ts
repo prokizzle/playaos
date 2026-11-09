@@ -105,6 +105,18 @@ describe("self shelter API", () => {
   });
 });
 describe("self shelter event scope (ADR-132)", () => {
+  it("answers 403 EVENT_READ_ONLY when the shelter's event is archived (playa-0i3qp.11.2.33)", async () => {
+    mocks.resolveEventScope.mockResolvedValue({ status: "event", event });
+    const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors");
+    mocks.create.mockRejectedValue(new EventReadOnlyError(eventId));
+    const response = await shelterSelfRouter.request("/members/me/shelters", {
+      method: "POST",
+      headers: member,
+      body: JSON.stringify({ shelterType: "tent", name: "Tent", maxOccupants: 2, eventId }),
+    });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId } });
+  });
   it("creates an event shelter from an explicit eventId with the event year as its label", async () => {
     mocks.resolveEventScope.mockResolvedValue({ status: "event", event });
     const response = await shelterSelfRouter.request("/members/me/shelters", {

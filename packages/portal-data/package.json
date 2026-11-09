@@ -80,6 +80,10 @@
       "types": "./src/calendar/*.ts",
       "default": "./src/calendar/*.ts"
     },
+    "./bikes/*": {
+      "types": "./src/bikes/*.ts",
+      "default": "./src/bikes/*.ts"
+    },
     "./billing/*": {
       "types": "./src/billing/*.ts",
       "default": "./src/billing/*.ts"

@@ -440,6 +440,7 @@ apps/portal/src/app/admin/settings/years/year-cards.tsx	apps/portal	source-candi
 apps/portal/src/app/admin/shelters/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.12	playa-0i3qp.11.2.12	admin shelters and SAP read the selected event
 apps/portal/src/app/admin/shelters/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.12	playa-0i3qp.11.2.12	admin shelters and SAP read the selected event
 apps/portal/src/app/admin/shelters/admin-assign-to-shelter.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.12	playa-0i3qp.11.2.12	admin shelters and SAP read the selected event
+apps/portal/src/app/admin/shelters/admin-delete-shelter.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.12	playa-0i3qp.11.2.12	admin shelters and SAP read the selected event
 apps/portal/src/app/admin/shelters/map/page-auth.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2.12	playa-0i3qp.11.2.12	admin shelters and SAP read the selected event
 apps/portal/src/app/admin/shelters/map/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.12	playa-0i3qp.11.2.12	admin shelters and SAP read the selected event
 apps/portal/src/app/admin/shelters/map/shelter-map.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.12	playa-0i3qp.11.2.12	admin shelters and SAP read the selected event
@@ -1946,6 +1947,9 @@ packages/portal-data/src/applications/workflow-options.test.ts	packages/portal-d
 packages/portal-data/src/applications/workflow-options.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.3	playa-0i3qp.11.5.3	membership-lifecycle writers move to the shared participation writer
 packages/portal-data/src/applications/workflow.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.3	playa-0i3qp.11.5.3	membership-lifecycle writers move to the shared participation writer
 packages/portal-data/src/applications/workflow.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.3	playa-0i3qp.11.5.3	membership-lifecycle writers move to the shared participation writer
+packages/portal-data/src/bikes/cancel-rental-callers.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/bikes/cancel-rental.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/bikes/cancel-rental.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/calendar/ical.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/camp-services/index.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/config/camp-branding-consumers-guard.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
@@ -2140,6 +2144,7 @@ packages/portal-data/src/members/event-checklist.ts	packages/portal-data	source-
 packages/portal-data/src/members/event-participation-status.test.ts	packages/portal-data	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 packages/portal-data/src/members/event-participation-status.ts	packages/portal-data	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 packages/portal-data/src/members/event-profile-fields.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
+packages/portal-data/src/members/event-readiness-details.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
 packages/portal-data/src/members/event-readiness.ts	packages/portal-data	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 packages/portal-data/src/members/event-registration.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
 packages/portal-data/src/members/event-registration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
@@ -2310,6 +2315,8 @@ packages/portal-data/src/sheetdb/unified-export.test.ts	packages/portal-data	tes
 packages/portal-data/src/sheetdb/unified-export.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/shelters/admin-operations.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.5	playa-0i3qp.11.5.5	shelter wizard and owner-shelter writers move to the shared participation writer
 packages/portal-data/src/shelters/admin-operations.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.5	playa-0i3qp.11.5.5	shelter wizard and owner-shelter writers move to the shared participation writer
+packages/portal-data/src/shelters/archived-event-writers.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.5	playa-0i3qp.11.5.5	shelter wizard and owner-shelter writers move to the shared participation writer
+packages/portal-data/src/shelters/archived-shelter-write.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.5	playa-0i3qp.11.5.5	shelter wizard and owner-shelter writers move to the shared participation writer
 packages/portal-data/src/shelters/event-eligibility.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.5	playa-0i3qp.11.5.5	shelter wizard and owner-shelter writers move to the shared participation writer
 packages/portal-data/src/shelters/event-eligibility.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.5	playa-0i3qp.11.5.5	shelter wizard and owner-shelter writers move to the shared participation writer
 packages/portal-data/src/shelters/join-token.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.5	playa-0i3qp.11.5.5	shelter wizard and owner-shelter writers move to the shared participation writer
@@ -2321,6 +2328,7 @@ packages/portal-data/src/shelters/owner.test.ts	packages/portal-data	tests	owned
 packages/portal-data/src/shelters/owner.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.5	playa-0i3qp.11.5.5	shelter wizard and owner-shelter writers move to the shared participation writer
 packages/portal-data/src/shelters/payer-requests.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.5	playa-0i3qp.11.5.5	shelter wizard and owner-shelter writers move to the shared participation writer
 packages/portal-data/src/shelters/payer-requests.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.5	playa-0i3qp.11.5.5	shelter wizard and owner-shelter writers move to the shared participation writer
+packages/portal-data/src/shelters/profile-lock.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.5	playa-0i3qp.11.5.5	shelter wizard and owner-shelter writers move to the shared participation writer
 packages/portal-data/src/shelters/social.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.5	playa-0i3qp.11.5.5	shelter wizard and owner-shelter writers move to the shared participation writer
 packages/portal-data/src/shelters/social.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.5	playa-0i3qp.11.5.5	shelter wizard and owner-shelter writers move to the shared participation writer
 packages/portal-data/src/shifts/admin-operations.test.ts	packages/portal-data	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
@@ -2363,6 +2371,7 @@ packages/portal-data/src/webhooks/emit.ts	packages/portal-data	source-candidate	
 packages/portal-infra/src/cache/invalidate.test.ts	packages/portal-infra	tests	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	shared infra, cache and realtime become event-aware
 packages/portal-infra/src/cache/invalidate.ts	packages/portal-infra	source-candidate	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	shared infra, cache and realtime become event-aware
 packages/portal-infra/src/csv/parse.ts	packages/portal-infra	source-candidate	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	shared infra, cache and realtime become event-aware
+packages/portal-infra/src/db/errors.test.ts	packages/portal-infra	tests	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	shared infra, cache and realtime become event-aware
 packages/portal-infra/src/errors/errors.ts	packages/portal-infra	source-candidate	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	shared infra, cache and realtime become event-aware
 packages/portal-infra/src/errors/handler.test.ts	packages/portal-infra	tests	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	shared infra, cache and realtime become event-aware
 packages/portal-infra/src/integrations/givebutter/client.test.ts	packages/portal-infra	tests	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	shared infra, cache and realtime become event-aware
@@ -2502,6 +2511,7 @@ services/ai/src/handlers/kitchen-briefing.ts	services/ai	source-candidate	owned:
 services/ai/src/handlers/shift-recommendations.ts	services/ai	source-candidate	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	AI service jobs carry event context
 services/ai/src/types.ts	services/ai	source-candidate	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	AI service jobs carry event context
 services/api/app/mcp/burning-man-coverage.test.ts	services/api	tests	annual-exception	ADR-132	ADR-132 annual-only: Burning Man reference catalog (public dataset years)
+services/api/src/__tests__/event-read-only-not-forbidden.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/__tests__/index-wiring.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/index.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/jobs/givebutter-catalog.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132

@@ -22,10 +22,14 @@ import {
 } from "../contracts/shelters";
 import { updateMemberCampParticipationDetails } from "../members/event-readiness";
 import { notifyAdminsOfMemberChange } from "../notifications/logistics";
+import { assertEventWritable } from "../org/event-writable";
+import { lockOrgKeyShare } from "../participation/org-lock";
 import { selectFeeTierName } from "../services/fee-calculator-utils";
 import { feeTierNotFoundMessage } from "../services/fee-scope";
 import { eligibleEventShelterProfileIds } from "./event-eligibility";
+import { lockShelterProfiles, shelterRvPayer } from "./profile-lock";
 import { createShelterShareListing } from "./share-listing";
+import { logWizardDoneFailure } from "./wizard-done";
 
 export interface OwnerShelterPatch {
   name?: string | null;
@@ -114,7 +118,9 @@ async function lockOwner(tx: Tx, actor: Actor) {
     .select({ id: profiles.id, name: profiles.name })
     .from(profiles)
     .where(and(eq(profiles.id, actor.userId), eq(profiles.orgId, actor.orgId)))
-    .for("update")
+    // NO KEY UPDATE, as in profile-lock.ts: it serializes with registration and the other shelter
+    // writers, and does not block a fee or assignment insert's foreign-key FOR KEY SHARE.
+    .for("no key update")
     .limit(1);
   if (!owner) throw new OwnerShelterError("not_found", "Member not found");
   return owner;
@@ -139,6 +145,9 @@ async function ownShelter(tx: Tx, actor: Actor, id: string, eventId?: string) {
     throw new OwnerShelterError("validation", "Event-scoped shelters require event-specific operations");
   if (shelter.ownerUserId !== actor.userId)
     throw new OwnerShelterError("forbidden", "You can only change your own shelter");
+  // ADR-132: an archived event's shelters are read-only. The event stays FOR SHARE until commit,
+  // after the shelter lock, so an archive cannot land between this check and the write.
+  await assertEventWritable(tx, actor.orgId, shelter.eventId);
   return shelter;
 }
 
@@ -237,10 +246,22 @@ export async function createOwnedShelter(actor: Actor, data: OwnerShelterCreate)
     }
   });
   const result = await dbAdmin.transaction(async (tx) => {
-    const owner = await lockOwner(tx, actor);
+    // Lock order (context/knowledge/patterns/event-row-lock-order.md): the org, then every profile
+    // the inserts reference (owner, mates, payer) in id order, then the event. The shelter,
+    // assignment and fee inserts take these through their foreign keys. Reached late, an admin
+    // member edit holding the org FOR UPDATE, or an invitee's registration holding their profile
+    // and waiting for the event, could deadlock with this create (40P01).
+    await lockOrgKeyShare(tx, actor.orgId);
     const inviteIds = [
       ...new Set([...(data.mateUserIds ?? []), ...(data.payerUserId ? [data.payerUserId] : [])]),
     ].filter((id) => id !== actor.userId);
+    await lockShelterProfiles(tx, actor.orgId, [actor.userId, ...inviteIds]);
+    const owner = await lockOwner(tx, actor);
+    // ADR-132 and the lock order (context/knowledge/patterns/event-row-lock-order.md): the event
+    // FOR SHARE comes before the eligibility query. That query locks the invitees' participations,
+    // and a registration holds the event FOR UPDATE before their participation, so taking the
+    // participations first could deadlock against it.
+    if (eventId) await assertEventWritable(tx, actor.orgId, eventId);
     // One query (and one FOR SHARE lock pass) for the owner and every invitee.
     const eligibleIds = eventId
       ? await eligibleEventShelterProfileIds(tx, {
@@ -345,9 +366,7 @@ export async function createOwnedShelter(actor: Actor, data: OwnerShelterCreate)
       eventId,
       profileId: actor.userId,
       details: { shelterWizardDone: true },
-    }).catch((error: unknown) =>
-      logError(error, { action: "createOwnedShelter.wizardDone", extra: { shelterId: result.shelterId } }),
-    );
+    }).catch(logWizardDoneFailure("createOwnedShelter.wizardDone", { shelterId: result.shelterId }));
   }
   notifyAdminsOfMemberChange({
     orgId: actor.orgId,
@@ -376,8 +395,18 @@ export async function createOwnedShelter(actor: Actor, data: OwnerShelterCreate)
 /** With `eventId` only that event's shelter matches; its RV addon fee is the event's. */
 export async function updateOwnedShelter(actor: Actor, id: string, data: OwnerShelterPatch, eventId?: string) {
   const result = await dbAdmin.transaction(async (tx) => {
+    // Lock order (event-row-lock-order.md): the org, then the owner and a separate RV payer in id
+    // order, before the shelter and the event. The add-on fee upsert takes the payer through its
+    // foreign key; reached late, the payer's registration holding their profile and waiting for the
+    // event could deadlock. The payer is only known from the shelter row, so read it unlocked here
+    // and re-check it once the shelter is locked.
+    await lockOrgKeyShare(tx, actor.orgId);
+    const payerBefore = await shelterRvPayer(tx, actor.orgId, id);
+    await lockShelterProfiles(tx, actor.orgId, payerBefore ? [actor.userId, payerBefore] : [actor.userId]);
     const owner = await lockOwner(tx, actor);
     const shelter = await ownShelter(tx, actor, id, eventId);
+    if ((shelter.rvDuesPayerUserId ?? null) !== payerBefore)
+      throw new OwnerShelterError("conflict", "This shelter changed while it was being saved. Try again.");
     const scope: ShelterFeeScope = { year: shelter.year, eventId: shelter.eventId };
     const type = shelter.shelterType as ShelterType;
     const validated = validationData(data);

@@ -457,6 +457,14 @@ export async function adminDeleteShelter(scopeToken: string, shelterId: string) 
       // partially cleaned. The fee row is the shelter's scope's (its event, or
       // the scope year's annual row), never the server clock's year (ADR-132).
       await dbAdmin.transaction(async (tx) => {
+        // Lock order (event-row-lock-order.md): a shelter's row before its add-on fee. The member
+        // edit and delete lock the shelter, then write the fee; deleting the fee first here could
+        // deadlock with them (40P01).
+        await tx
+          .select({ id: shelters.id })
+          .from(shelters)
+          .where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)))
+          .for("update");
         if (isRvType(shelter.shelterType as ShelterType) && shelter.ownerUserId) {
           await tx
             .delete(feeAssignments)

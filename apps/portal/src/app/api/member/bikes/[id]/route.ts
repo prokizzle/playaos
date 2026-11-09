@@ -1,7 +1,9 @@
 import type { NextRequest } from "next/server";
 
-import { BikeNotFoundError, cancelBikeRental } from "@playa-os/db";
+import { BikeNotFoundError } from "@playa-os/db";
+import { cancelMemberBikeRental } from "@playa-os/portal-data/bikes/cancel-rental";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
+import { EventReadOnlyError } from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 
 /**
@@ -18,13 +20,14 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   try {
     const { id: rentalId } = await params;
 
-    await cancelBikeRental({ orgId: user.orgId, memberId: user.id, rentalId });
+    await cancelMemberBikeRental({ orgId: user.orgId, memberId: user.id, rentalId });
 
     return apiSuccess({ cancelled: true });
   } catch (error) {
     if (error instanceof BikeNotFoundError) {
       return apiError("Rental not found or cannot be cancelled", 404);
     }
+    if (error instanceof EventReadOnlyError) return apiError(error.message, 403);
     logError(error, { action: "member/bikes" });
     return apiError("Failed to cancel reservation", 500);
   }

@@ -11,9 +11,19 @@ import {
   type ShelterType,
 } from "@playa-os/portal-data/contracts/shelters";
 import { notifyAdminsOfMemberChange } from "@playa-os/portal-data/notifications/logistics";
-import { calculateMemberFees, updateMemberFees } from "@playa-os/portal-data/services/fee-calculator";
+import { assertEventWritable } from "@playa-os/portal-data/org/event-writable";
+import { lockOrgKeyShare } from "@playa-os/portal-data/participation/org-lock";
+import {
+  applyUserFeeAssignment,
+  calculateMemberFees,
+  type FeeScope,
+  isFeeTierNotFoundError,
+  updateMemberFees,
+} from "@playa-os/portal-data/services/fee-calculator";
+import { addonFeeWhere } from "@playa-os/portal-data/shelters/owner";
+import { lockShelterProfiles } from "@playa-os/portal-data/shelters/profile-lock";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
-import { contractPreconditionMessage } from "@playa-os/portal-infra/errors";
+import { contractPreconditionMessage, EventReadOnlyError, ValidationError } from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, count, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
@@ -288,62 +298,92 @@ export async function PATCH(request: NextRequest) {
     const { shelterId, ...updateFields } = validated.data;
     const orgId = user.orgId;
 
-    // Verify user owns this shelter
-    const shelter = await dbAdmin.query.shelters.findFirst({
-      columns: { id: true, ownerUserId: true, shelterType: true },
-      where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
-    });
+    // The shelter row, then its event FOR SHARE, are held to commit, so an archive of the event waits
+    // for this edit and an edit started during an archive is refused (ADR-132, playa-0i3qp.11.2.33).
+    const outcome = await dbAdmin.transaction(async (tx) => {
+      // Lock order (event-row-lock-order.md): the org, then the member's profile, before the shelter
+      // and the event. The add-on fee upsert references both; reached late, the member's registration
+      // holding the profile and waiting for the event could deadlock with this edit.
+      await lockOrgKeyShare(tx, orgId);
+      await lockShelterProfiles(tx, orgId, [user.id]);
+      const [shelter] = await tx
+        .select({
+          id: shelters.id,
+          ownerUserId: shelters.ownerUserId,
+          shelterType: shelters.shelterType,
+          eventId: shelters.eventId,
+          year: shelters.year,
+        })
+        .from(shelters)
+        .where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)))
+        .for("update")
+        .limit(1);
 
-    if (!shelter) return apiError("Shelter not found", 404);
-    if (shelter.ownerUserId !== user.id) return apiError("You can only edit your own shelter", 403);
+      if (!shelter) return apiError("Shelter not found", 404);
+      if (shelter.ownerUserId !== user.id) return apiError("You can only edit your own shelter", 403);
+      await assertEventWritable(tx, orgId, shelter.eventId);
 
-    // Validate update via DBC contract
-    const shelterType = shelter.shelterType as ShelterType;
-    assertValidShelterUpdate(shelterType, {
-      name: updateFields.name,
-      max_occupants: updateFields.maxOccupants,
-      rv_length_ft: updateFields.rvLengthFt,
-      rv_amperage: updateFields.rvAmperage,
-      shelter_length_ft: updateFields.shelterLengthFt,
-      shelter_width_ft: updateFields.shelterWidthFt,
-      shelter_height_ft: updateFields.shelterHeightFt,
-      needs_power: updateFields.needsPower,
-      needs_pumping: updateFields.needsPumping,
-      shelter_description: updateFields.shelterDescription,
-    });
+      // Validate update via DBC contract
+      const shelterType = shelter.shelterType as ShelterType;
+      assertValidShelterUpdate(shelterType, {
+        name: updateFields.name,
+        max_occupants: updateFields.maxOccupants,
+        rv_length_ft: updateFields.rvLengthFt,
+        rv_amperage: updateFields.rvAmperage,
+        shelter_length_ft: updateFields.shelterLengthFt,
+        shelter_width_ft: updateFields.shelterWidthFt,
+        shelter_height_ft: updateFields.shelterHeightFt,
+        needs_power: updateFields.needsPower,
+        needs_pumping: updateFields.needsPumping,
+        shelter_description: updateFields.shelterDescription,
+      });
 
-    // Build camelCase update object for Drizzle
-    const updates: Record<string, unknown> = {};
-    if (updateFields.name !== undefined) updates.name = updateFields.name || null;
-    if (updateFields.maxOccupants !== undefined) updates.maxOccupants = updateFields.maxOccupants;
-    if (isRvType(shelterType)) {
-      if (updateFields.rvLengthFt !== undefined) updates.rvLengthFt = updateFields.rvLengthFt;
-      if (updateFields.rvAmperage !== undefined) updates.rvAmperage = updateFields.rvAmperage;
-      if (updateFields.rvAmperage) {
-        const fees = await calculateMemberFees(user.id, "rv", updateFields.rvAmperage, null, undefined, { orgId });
-        await updateMemberFees(user.id, fees.feeTierId, fees.discountCodeId, "addon", { orgId });
+      // Build camelCase update object for Drizzle
+      const updates: Record<string, unknown> = {};
+      if (updateFields.name !== undefined) updates.name = updateFields.name || null;
+      if (updateFields.maxOccupants !== undefined) updates.maxOccupants = updateFields.maxOccupants;
+      if (isRvType(shelterType)) {
+        if (updateFields.rvLengthFt !== undefined) updates.rvLengthFt = updateFields.rvLengthFt;
+        if (updateFields.rvAmperage !== undefined) updates.rvAmperage = updateFields.rvAmperage;
+        if (updateFields.rvAmperage) {
+          // The fee is written on this transaction, so it commits or rolls back with the shelter update.
+          // It is billed where the shelter belongs: its event, or its annual year (playa-0i3qp.11.3.17).
+          // A legacy annual row with no year has no scope, so the change is refused, not clock-billed.
+          const scope: FeeScope = { year: shelter.year, eventId: shelter.eventId };
+          // Fee lookups read on tx: a second dbAdmin checkout while this transaction holds its
+          // connection and row locks can exhaust the small pool.
+          const fees = await calculateMemberFees(user.id, "rv", updateFields.rvAmperage, null, undefined, {
+            orgId,
+            scope,
+            client: tx,
+          });
+          await applyUserFeeAssignment(tx, user.id, fees.feeTierId, fees.discountCodeId, "addon", orgId, scope);
+        }
       }
-    }
-    if (isDimensionedType(shelterType as ShelterType)) {
-      if (updateFields.shelterLengthFt !== undefined)
-        updates.shelterLengthFt = updateFields.shelterLengthFt ? String(updateFields.shelterLengthFt) : null;
-      if (updateFields.shelterWidthFt !== undefined)
-        updates.shelterWidthFt = updateFields.shelterWidthFt ? String(updateFields.shelterWidthFt) : null;
-      if (updateFields.shelterHeightFt !== undefined)
-        updates.shelterHeightFt = updateFields.shelterHeightFt ? String(updateFields.shelterHeightFt) : null;
-    }
-    if (["car", "truck", "van"].includes(shelterType)) {
-      if (updateFields.needsPower !== undefined) updates.needsPower = updateFields.needsPower;
-      if (updateFields.needsPumping !== undefined) updates.needsPumping = updateFields.needsPumping;
-    }
-    if (shelterType === "other" && updateFields.shelterDescription !== undefined) {
-      updates.shelterDescription = updateFields.shelterDescription ?? null;
-    }
+      if (isDimensionedType(shelterType as ShelterType)) {
+        if (updateFields.shelterLengthFt !== undefined)
+          updates.shelterLengthFt = updateFields.shelterLengthFt ? String(updateFields.shelterLengthFt) : null;
+        if (updateFields.shelterWidthFt !== undefined)
+          updates.shelterWidthFt = updateFields.shelterWidthFt ? String(updateFields.shelterWidthFt) : null;
+        if (updateFields.shelterHeightFt !== undefined)
+          updates.shelterHeightFt = updateFields.shelterHeightFt ? String(updateFields.shelterHeightFt) : null;
+      }
+      if (["car", "truck", "van"].includes(shelterType)) {
+        if (updateFields.needsPower !== undefined) updates.needsPower = updateFields.needsPower;
+        if (updateFields.needsPumping !== undefined) updates.needsPumping = updateFields.needsPumping;
+      }
+      if (shelterType === "other" && updateFields.shelterDescription !== undefined) {
+        updates.shelterDescription = updateFields.shelterDescription ?? null;
+      }
 
-    await dbAdmin
-      .update(shelters)
-      .set(updates as Parameters<ReturnType<typeof dbAdmin.update>["set"]>[0])
-      .where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)));
+      await tx
+        .update(shelters)
+        .set(updates as Parameters<ReturnType<typeof tx.update>["set"]>[0])
+        .where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)));
+      return shelter.shelterType as ShelterType;
+    });
+    if (outcome instanceof Response) return outcome;
+    const shelterType = outcome;
 
     // Fire-and-forget admin notification
     const profile = await dbAdmin.query.profiles.findFirst({
@@ -362,6 +402,8 @@ export async function PATCH(request: NextRequest) {
   } catch (err) {
     const contractMessage = contractPreconditionMessage(err);
     if (contractMessage) return apiError(contractMessage, 400);
+    if (err instanceof EventReadOnlyError) return apiError(err.message, 403);
+    if (err instanceof ValidationError || isFeeTierNotFoundError(err)) return apiError(err.message, 400);
     logError(err, { action: "member/shelter" });
     const message = err instanceof Error ? err.message : "Failed to update shelter";
     return apiError(message, 500);
@@ -385,31 +427,40 @@ export async function DELETE(request: NextRequest) {
     const { shelterId } = validated.data;
     const orgId = user.orgId;
 
-    // Verify user owns this shelter
-    const shelter = await dbAdmin.query.shelters.findFirst({
-      columns: { id: true, ownerUserId: true, shelterType: true, rvAmperage: true, name: true },
-      where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
+    // Deleting also removes an add-on fee, a ledger change: an archived event refuses it like any write.
+    const shelter = await dbAdmin.transaction(async (tx) => {
+      const [shelter] = await tx
+        .select({
+          id: shelters.id,
+          ownerUserId: shelters.ownerUserId,
+          shelterType: shelters.shelterType,
+          name: shelters.name,
+          eventId: shelters.eventId,
+          year: shelters.year,
+        })
+        .from(shelters)
+        .where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)))
+        .for("update")
+        .limit(1);
+
+      if (!shelter) return apiError("Shelter not found", 404);
+      if (shelter.ownerUserId !== user.id) return apiError("You can only delete your own shelter", 403);
+      await assertEventWritable(tx, orgId, shelter.eventId);
+
+      // Clean up the RV/trailer addon fee where the shelter's own scope keeps it: its event, or its
+      // annual year. Never the server clock's year. A legacy annual row with no year has no fee
+      // scope, so there is nothing safe to clean up.
+      if (isRvType(shelter.shelterType as ShelterType) && (shelter.eventId !== null || shelter.year !== null)) {
+        await tx
+          .delete(feeAssignments)
+          .where(addonFeeWhere(orgId, user.id, { year: shelter.year, eventId: shelter.eventId }));
+      }
+
+      // Delete shelter (assignments cascade)
+      await tx.delete(shelters).where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)));
+      return shelter;
     });
-
-    if (!shelter) return apiError("Shelter not found", 404);
-    if (shelter.ownerUserId !== user.id) return apiError("You can only delete your own shelter", 403);
-
-    // Clean up RV/trailer addon fee assignment
-    if (isRvType(shelter.shelterType as ShelterType)) {
-      await dbAdmin
-        .delete(feeAssignments)
-        .where(
-          and(
-            eq(feeAssignments.userId, user.id),
-            eq(feeAssignments.feeType, "addon"),
-            eq(feeAssignments.year, new Date().getFullYear()),
-            eq(feeAssignments.orgId, orgId),
-          ),
-        );
-    }
-
-    // Delete shelter (assignments cascade)
-    await dbAdmin.delete(shelters).where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)));
+    if (shelter instanceof Response) return shelter;
 
     // Fire-and-forget admin notification
     const profile = await dbAdmin.query.profiles.findFirst({
@@ -426,6 +477,7 @@ export async function DELETE(request: NextRequest) {
 
     return apiSuccess({ success: true });
   } catch (err) {
+    if (err instanceof EventReadOnlyError) return apiError(err.message, 403);
     logError(err, { action: "member/shelter" });
     const message = err instanceof Error ? err.message : "Failed to delete shelter";
     return apiError(message, 500);

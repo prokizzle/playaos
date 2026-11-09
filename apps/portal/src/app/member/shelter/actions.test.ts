@@ -85,6 +85,12 @@ vi.mock("@playa-os/portal-infra/errors", () => ({
       this.name = "ForbiddenError";
     }
   },
+  EventReadOnlyError: class EventReadOnlyError extends Error {
+    constructor() {
+      super("This event is archived and read-only");
+      this.name = "EventReadOnlyError";
+    }
+  },
 }));
 
 // Mock portal auth
@@ -121,20 +127,34 @@ const mockJoinShelter = vi.fn();
 const mockInviteToShelter = vi.fn();
 const mockLeaveShelter = vi.fn();
 const mockRespondToInvite = vi.fn();
+const mockAssertEventWritable = vi.fn();
 
 // biome-ignore lint/suspicious/noExplicitAny: mock chain builder
 function makeSelectChain(result: unknown): any {
   // biome-ignore lint/suspicious/noExplicitAny: mock chain builder
   const chain: Record<string, any> = {};
   chain.from = vi.fn(() => chain);
-  chain.where = vi.fn(() => Promise.resolve(result));
+  chain.where = vi.fn(() =>
+    // A shelter load for a write locks the row: `.for("update").limit(1)` resolves to the next
+    // queued shelter row, the same queue `query.shelters.findFirst` reads (playa-0i3qp.11.2.33).
+    Object.assign(Promise.resolve(result), {
+      for: () => ({
+        limit: () =>
+          mockFindFirst().then((row: Record<string, unknown> | null) => (row ? [{ eventId: "event-1", ...row }] : [])),
+      }),
+    }),
+  );
   chain.leftJoin = vi.fn(() => chain);
   chain.orderBy = vi.fn(() => Promise.resolve(result));
   return chain;
 }
 
-vi.mock("@playa-os/db/client", () => ({
-  dbAdmin: {
+vi.mock("@playa-os/portal-data/org/event-writable", () => ({
+  assertEventWritable: (...a: unknown[]) => mockAssertEventWritable(...a),
+}));
+
+vi.mock("@playa-os/db/client", () => {
+  const dbAdmin = {
     query: {
       shelters: {
         findFirst: (...args: unknown[]) =>
@@ -151,18 +171,8 @@ vi.mock("@playa-os/db/client", () => ({
       feeTiers: { findFirst: vi.fn().mockResolvedValue({ id: "tier-1" }) },
       feeAssignments: { findFirst: (...args: unknown[]) => mockFindFirst(...args) },
     },
-    transaction: (callback: (tx: unknown) => Promise<unknown>) =>
-      callback({
-        query: {
-          feeAssignments: { findFirst: (...args: unknown[]) => mockFindFirst(...args) },
-        },
-        insert: () => ({
-          values: (...args: unknown[]) => {
-            mockInsertValues(...args);
-            return { returning: mockInsertReturning, onConflictDoNothing: vi.fn() };
-          },
-        }),
-      }),
+    // The transaction runs on the same fake, so writes inside it hit the same mocks.
+    transaction: (callback: (tx: unknown) => Promise<unknown>) => callback(dbAdmin),
     insert: () => ({
       values: (...args: unknown[]) => {
         mockInsertValues(...args);
@@ -187,8 +197,9 @@ vi.mock("@playa-os/db/client", () => ({
       const result = [{ count: 1 }];
       return makeSelectChain(result);
     }),
-  },
-}));
+  };
+  return { dbAdmin };
+});
 
 vi.mock("@playa-os/portal-data/shelters/membership", () => ({
   joinShelter: (...a: unknown[]) => mockJoinShelter(...a),
@@ -196,7 +207,16 @@ vi.mock("@playa-os/portal-data/shelters/membership", () => ({
   leaveShelter: (...a: unknown[]) => mockLeaveShelter(...a),
   respondToInvite: (...a: unknown[]) => mockRespondToInvite(...a),
 }));
+const shelterLocks = vi.hoisted(() => ({
+  lockOrgKeyShare: vi.fn().mockResolvedValue(undefined),
+  lockShelterProfiles: vi.fn(async (_tx: unknown, _orgId: string, ids: readonly string[]) => new Set(ids)),
+}));
+vi.mock("@playa-os/portal-data/participation/org-lock", () => ({ lockOrgKeyShare: shelterLocks.lockOrgKeyShare }));
+vi.mock("@playa-os/portal-data/shelters/profile-lock", () => ({
+  lockShelterProfiles: shelterLocks.lockShelterProfiles,
+}));
 
+import { dbAdmin } from "@playa-os/db/client";
 import { notifyAdminsOfMemberChange } from "@playa-os/portal-data/notifications/logistics";
 import { calculateMemberFees } from "@playa-os/portal-data/services/fee-calculator";
 import { invalidate } from "@playa-os/portal-infra/cache";
@@ -1144,5 +1164,80 @@ describe("getShelterInviteCandidates", () => {
     const result = await getShelterInviteCandidates("event-1", "shelter-1");
 
     expect(result).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Archived events (ADR-132, playa-0i3qp.11.2.33)
+// ---------------------------------------------------------------------------
+describe("member shelter writes on an archived event", () => {
+  const READ_ONLY = { success: false, error: "This event is archived and read-only" };
+  const archived = () => {
+    const error = new Error("This event is archived and read-only");
+    error.name = "EventReadOnlyError";
+    return error;
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockAssertEventWritable.mockReset();
+  });
+
+  it("refuses a create archived after the form rendered, inside the transaction, and writes nothing", async () => {
+    mockFindFirst.mockResolvedValueOnce(null);
+    mockAssertEventWritable.mockRejectedValueOnce(archived());
+
+    const result = await createShelter("event-1", makeShelterFormData());
+
+    expect(result).toEqual(READ_ONLY);
+    expect(mockAssertEventWritable).toHaveBeenCalledWith(dbAdmin, "org-1", "event-1");
+    expect(mockInsertValues).not.toHaveBeenCalled();
+    expect(notifyAdminsOfMemberChange).not.toHaveBeenCalled();
+  });
+
+  it("refuses an edit inside its transaction, after locking the shelter, and writes nothing", async () => {
+    mockFindFirst.mockResolvedValueOnce({
+      id: "shelter-1",
+      ownerUserId: "user-123",
+      shelterType: "rv",
+      rvAmperage: 30,
+    });
+    mockAssertEventWritable.mockRejectedValueOnce(archived());
+
+    const result = await updateShelter("event-1", "shelter-1", { name: "Late edit", rv_amperage: 50 });
+
+    expect(result).toEqual(READ_ONLY);
+    expect(mockAssertEventWritable).toHaveBeenCalledWith(dbAdmin, "org-1", "event-1");
+    expect(mockUpdateWhere).not.toHaveBeenCalled();
+    expect(mockInsertValues).not.toHaveBeenCalled();
+    expect(notifyAdminsOfMemberChange).not.toHaveBeenCalled();
+  });
+
+  it("refuses deleting one's own shelter, so the event's add-on fee stays", async () => {
+    mockFindFirst.mockResolvedValueOnce({
+      id: "shelter-1",
+      ownerUserId: "user-123",
+      shelterType: "rv",
+      rvAmperage: 30,
+      name: "My RV",
+    });
+    mockAssertEventWritable.mockRejectedValueOnce(archived());
+
+    const result = await deleteShelter("event-1", "shelter-1");
+
+    expect(result).toEqual(READ_ONLY);
+    expect(mockDeleteWhere).not.toHaveBeenCalled();
+    expect(invalidate.memberShelter).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["joinShelter", () => joinShelter("event-1", "s1"), mockJoinShelter],
+    ["inviteToShelter", () => inviteToShelter("event-1", "s1", "u2"), mockInviteToShelter],
+    ["leaveShelter", () => leaveShelter("event-1", "a1"), mockLeaveShelter],
+    ["respondToInvite", () => respondToInvite("event-1", "a1", false), mockRespondToInvite],
+  ] as const)("%s turns a read_only result into the read-only error", async (_name, run, writer) => {
+    writer.mockResolvedValueOnce({ ok: false, code: "read_only", error: "This event is archived and read-only" });
+    expect(await run()).toEqual(READ_ONLY);
+    expect(invalidate.memberShelter).not.toHaveBeenCalled();
   });
 });

@@ -23,6 +23,14 @@ export function isDeadlockDetected(err: unknown): boolean {
   return someInCauseChain(err, (candidate) => (candidate as { code?: unknown }).code === PG_DEADLOCK_DETECTED);
 }
 
+/** Postgres SQLSTATE 40001: a serializable or repeatable-read transaction lost a write race. */
+const PG_SERIALIZATION_FAILURE = "40001";
+
+/** True when the error, or one it wraps, is a serialization failure. The transaction is safe to retry. */
+export function isSerializationFailure(err: unknown): boolean {
+  return someInCauseChain(err, (candidate) => (candidate as { code?: unknown }).code === PG_SERIALIZATION_FAILURE);
+}
+
 function someInCauseChain(err: unknown, matches: (candidate: object) => boolean): boolean {
   let current: unknown = err;
   for (let depth = 0; depth <= MAX_CAUSE_DEPTH && typeof current === "object" && current !== null; depth++) {

@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 
+import { ValidationError } from "@playa-os/portal-infra/errors";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // --- Mocks ---
@@ -38,6 +39,8 @@ vi.mock("@playa-os/portal-data/services/fee-calculator", () => ({
     discountCodeId: null,
   }),
   updateMemberFees: vi.fn().mockResolvedValue(undefined),
+  applyUserFeeAssignment: vi.fn().mockResolvedValue(undefined),
+  isFeeTierNotFoundError: () => false,
 }));
 
 const mockFindFirstShelter = vi.fn();
@@ -47,21 +50,59 @@ const mockInsertChain = vi.fn();
 const mockUpdateChain = vi.fn();
 const mockDeleteChain = vi.fn();
 
-vi.mock("@playa-os/db/client", () => ({
-  dbAdmin: {
-    query: {
-      shelters: { findFirst: (...args: unknown[]) => mockFindFirstShelter(...args) },
-      profiles: { findFirst: (...args: unknown[]) => mockFindFirstProfile(...args) },
-    },
-    select: (...args: unknown[]) => mockSelectChain(...args),
+const mockAssertEventWritable = vi.fn();
+vi.mock("@playa-os/portal-data/org/event-writable", () => ({
+  assertEventWritable: (...args: unknown[]) => mockAssertEventWritable(...args),
+}));
+
+vi.mock("@playa-os/db/client", () => {
+  const writes = {
     insert: (...args: unknown[]) => mockInsertChain(...args),
     update: (...args: unknown[]) => mockUpdateChain(...args),
     delete: (...args: unknown[]) => mockDeleteChain(...args),
-  },
+  };
+  // PATCH/DELETE lock the shelter in a transaction (playa-0i3qp.11.2.33): its
+  // `select…for("update").limit(1)` reads the same queue as `query.shelters.findFirst`.
+  const tx = {
+    ...writes,
+    select: () => ({
+      from: () => ({
+        where: () => ({
+          for: () => ({
+            limit: () =>
+              mockFindFirstShelter().then((row: Record<string, unknown> | null) =>
+                row ? [{ eventId: null, ...row }] : [],
+              ),
+          }),
+        }),
+      }),
+    }),
+  };
+  return {
+    dbAdmin: {
+      query: {
+        shelters: { findFirst: (...args: unknown[]) => mockFindFirstShelter(...args) },
+        profiles: { findFirst: (...args: unknown[]) => mockFindFirstProfile(...args) },
+      },
+      select: (...args: unknown[]) => mockSelectChain(...args),
+      ...writes,
+      transaction: (callback: (t: typeof tx) => Promise<unknown>) => callback(tx),
+    },
+  };
+});
+const shelterLocks = vi.hoisted(() => ({
+  lockOrgKeyShare: vi.fn().mockResolvedValue(undefined),
+  lockShelterProfiles: vi.fn(async (_tx: unknown, _orgId: string, ids: readonly string[]) => new Set(ids)),
+}));
+vi.mock("@playa-os/portal-data/participation/org-lock", () => ({ lockOrgKeyShare: shelterLocks.lockOrgKeyShare }));
+vi.mock("@playa-os/portal-data/shelters/profile-lock", () => ({
+  lockShelterProfiles: shelterLocks.lockShelterProfiles,
 }));
 
 const { getAuthenticatedUser } = await import("@playa-os/portal-infra/api/auth");
-const { calculateMemberFees, updateMemberFees } = await import("@playa-os/portal-data/services/fee-calculator");
+const { applyUserFeeAssignment, calculateMemberFees, updateMemberFees } = await import(
+  "@playa-os/portal-data/services/fee-calculator"
+);
 const { GET, POST, PATCH, DELETE } = await import("./route");
 
 function makeRequest(method: string, body?: Record<string, unknown>): NextRequest {
@@ -709,6 +750,7 @@ describe("PATCH /api/member/shelter", () => {
       id: "shelter-1",
       ownerUserId: "user-1",
       shelterType: "rv",
+      year: 2027,
     });
     mockFindFirstProfile.mockResolvedValue({ name: "Test User" });
 
@@ -724,10 +766,82 @@ describe("PATCH /api/member/shelter", () => {
       }),
     );
     expect(res.status).toBe(200);
+    // An annual shelter bills its own year, never the server clock (playa-0i3qp.11.3.17).
+    const annual = { year: 2027, eventId: null };
+    // Its lookups read on the shelter's transaction, not a second dbAdmin connection.
+    const [[, , , , , options]] = vi.mocked(calculateMemberFees).mock.calls;
+    expect(options).toMatchObject({ orgId: "org-1", scope: annual });
+    expect(options?.client).toBeDefined();
+    expect(options?.client).toBe(vi.mocked(applyUserFeeAssignment).mock.calls[0]?.[0]);
+    // The fee is written on the shelter's transaction, not through the self-committing helper.
+    expect(vi.mocked(applyUserFeeAssignment)).toHaveBeenCalledWith(
+      expect.anything(),
+      "user-1",
+      "tier-1",
+      null,
+      "addon",
+      "org-1",
+      annual,
+    );
+    expect(vi.mocked(updateMemberFees)).not.toHaveBeenCalled();
+  });
+
+  it("bills an event shelter's amperage change to its event", async () => {
+    mockAuth();
+    mockFindFirstShelter.mockResolvedValueOnce({
+      id: "shelter-1",
+      ownerUserId: "user-1",
+      shelterType: "rv",
+      year: null,
+      eventId: "event-1",
+    });
+    mockFindFirstProfile.mockResolvedValue({ name: "Test User" });
+    mockUpdateChain.mockReturnValue({ set: vi.fn(() => ({ where: vi.fn().mockResolvedValue(undefined) })) });
+
+    const res = await PATCH(
+      makeRequest("PATCH", { shelterId: "00000000-0000-4000-8000-000000000001", rvAmperage: 30 }),
+    );
+
+    expect(res.status).toBe(200);
+    const event = { year: null, eventId: "event-1" };
+    expect(vi.mocked(calculateMemberFees)).toHaveBeenCalledWith("user-1", "rv", 30, null, undefined, {
+      orgId: "org-1",
+      scope: event,
+      client: expect.anything(),
+    });
+    expect(vi.mocked(applyUserFeeAssignment)).toHaveBeenCalledWith(
+      expect.anything(),
+      "user-1",
+      "tier-1",
+      null,
+      "addon",
+      "org-1",
+      event,
+    );
+  });
+
+  it("refuses an amperage change on a legacy annual shelter with no year (400, no clock-year fee)", async () => {
+    mockAuth();
+    mockFindFirstShelter.mockResolvedValueOnce({
+      id: "shelter-1",
+      ownerUserId: "user-1",
+      shelterType: "rv",
+      year: null,
+    });
+    vi.mocked(calculateMemberFees).mockRejectedValueOnce(new ValidationError("Annual fee scope requires a year"));
+    vi.mocked(applyUserFeeAssignment).mockClear();
+
+    const res = await PATCH(
+      makeRequest("PATCH", { shelterId: "00000000-0000-4000-8000-000000000001", rvAmperage: 50 }),
+    );
+
+    expect(res.status).toBe(400);
     expect(vi.mocked(calculateMemberFees)).toHaveBeenCalledWith("user-1", "rv", 50, null, undefined, {
       orgId: "org-1",
+      scope: { year: null, eventId: null },
+      client: expect.anything(),
     });
-    expect(vi.mocked(updateMemberFees)).toHaveBeenCalled();
+    expect(vi.mocked(applyUserFeeAssignment)).not.toHaveBeenCalled();
   });
 
   it("updates RV shelter rvLengthFt without amperage (no fee recalc)", async () => {
@@ -1152,6 +1266,50 @@ describe("DELETE /api/member/shelter", () => {
     expect(mockDeleteChain).toHaveBeenCalledTimes(2);
   });
 
+  describe("add-on fee cleanup scope (playa-0i3qp.11.2.33)", () => {
+    const sqlOf = async (condition: unknown) => {
+      const { PgDialect } = await import("drizzle-orm/pg-core");
+      return new PgDialect().sqlToQuery(condition as Parameters<InstanceType<typeof PgDialect>["sqlToQuery"]>[0]);
+    };
+    async function deleteRv(scope: { eventId: string | null; year: number | null }) {
+      mockAuth();
+      mockFindFirstShelter.mockResolvedValueOnce({
+        id: "shelter-1",
+        ownerUserId: "user-1",
+        shelterType: "rv",
+        name: "My RV",
+        ...scope,
+      });
+      mockFindFirstProfile.mockResolvedValue({ name: "Test User" });
+      const whereMock = vi.fn().mockResolvedValue(undefined);
+      mockDeleteChain.mockReturnValue({ where: whereMock });
+      const res = await DELETE(makeRequest("DELETE", { shelterId: "00000000-0000-4000-8000-000000000001" }));
+      expect(res.status).toBe(200);
+      return whereMock;
+    }
+
+    it("removes an event shelter's fee by its event, not by any year", async () => {
+      const whereMock = await deleteRv({ eventId: "event-1", year: null });
+      const fee = await sqlOf(whereMock.mock.calls[0][0]);
+      expect(fee.sql).toContain('"fee_assignments"."event_id" =');
+      expect(fee.sql).not.toContain('"fee_assignments"."year"');
+      expect(fee.params).toEqual(expect.arrayContaining(["org-1", "user-1", "addon", "event-1"]));
+    });
+
+    it("removes a past-year shelter's fee for that year and not the current one", async () => {
+      const whereMock = await deleteRv({ eventId: null, year: 2024 });
+      const fee = await sqlOf(whereMock.mock.calls[0][0]);
+      expect(fee.sql).toContain('"fee_assignments"."event_id" is null');
+      expect(fee.params).toEqual(expect.arrayContaining(["org-1", "user-1", "addon", 2024]));
+      expect(fee.params).not.toContain(new Date().getFullYear());
+    });
+
+    it("leaves fees alone for a legacy annual shelter with no year", async () => {
+      await deleteRv({ eventId: null, year: null });
+      expect(mockDeleteChain).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it("deletes trailer shelter and cleans up fee assignments", async () => {
     mockAuth();
 
@@ -1261,5 +1419,83 @@ describe("DELETE /api/member/shelter", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.success).toBe(true);
+  });
+});
+
+// =============================================================================
+// Archived events (ADR-132, playa-0i3qp.11.2.33)
+// =============================================================================
+
+describe("PATCH and DELETE /api/member/shelter on an archived event", () => {
+  const EVENT_ID = "11111111-1111-4111-8111-111111111111";
+  const owned = { id: "shelter-1", ownerUserId: "user-1", shelterType: "rv", name: "My RV", eventId: EVENT_ID };
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    mockAssertEventWritable.mockReset();
+    const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors");
+    mockAssertEventWritable.mockRejectedValueOnce(new EventReadOnlyError());
+    mockAuth();
+    mockFindFirstShelter.mockResolvedValueOnce(owned);
+  });
+
+  it("refuses an edit with 403 and writes nothing", async () => {
+    const res = await PATCH(
+      makeRequest("PATCH", { shelterId: "00000000-0000-4000-8000-000000000001", rvAmperage: 50 }),
+    );
+
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "This event is archived and read-only" });
+    expect(mockAssertEventWritable).toHaveBeenCalledWith(expect.anything(), "org-1", EVENT_ID);
+    expect(mockUpdateChain).not.toHaveBeenCalled();
+    expect(updateMemberFees).not.toHaveBeenCalled();
+  });
+
+  it("refuses deleting the shelter with 403, so its add-on fee stays", async () => {
+    const res = await DELETE(makeRequest("DELETE", { shelterId: "00000000-0000-4000-8000-000000000001" }));
+
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "This event is archived and read-only" });
+    expect(mockDeleteChain).not.toHaveBeenCalled();
+  });
+});
+
+describe("PATCH /api/member/shelter fee and shelter commit together (playa-0i3qp.11.2.33)", () => {
+  it("leaves the fee rows unchanged when the shelter write fails", async () => {
+    vi.clearAllMocks();
+    mockAuth();
+    mockFindFirstShelter.mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-1", shelterType: "rv" });
+
+    // A ledger the transaction stages into and only publishes on commit.
+    const committed: string[] = [];
+    let staged: string[] = [];
+    const { dbAdmin } = await import("@playa-os/db/client");
+    const realTransaction = dbAdmin.transaction;
+    const transaction = vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => {
+      staged = [];
+      const result = await (realTransaction as (cb: typeof callback) => Promise<unknown>)(callback);
+      committed.push(...staged);
+      return result;
+    });
+    Object.assign(dbAdmin, { transaction });
+    vi.mocked(applyUserFeeAssignment).mockImplementationOnce(async () => {
+      staged.push("addon:tier-1");
+    });
+    mockUpdateChain.mockReturnValue({
+      set: () => ({ where: () => Promise.reject(new Error("shelter write failed")) }),
+    });
+
+    try {
+      const res = await PATCH(
+        makeRequest("PATCH", { shelterId: "00000000-0000-4000-8000-000000000001", rvAmperage: 50 }),
+      );
+
+      expect(res.status).toBe(500);
+      expect(applyUserFeeAssignment).toHaveBeenCalledOnce();
+      expect(committed).toEqual([]);
+      expect(updateMemberFees).not.toHaveBeenCalled();
+    } finally {
+      Object.assign(dbAdmin, { transaction: realTransaction });
+    }
   });
 });
