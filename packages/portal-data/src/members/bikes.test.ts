@@ -11,10 +11,14 @@ const mocks = vi.hoisted(() => ({
   select: vi.fn(),
   values: vi.fn(),
   where: vi.fn(),
+  legacy: vi.fn(),
+  orgLock: vi.fn(),
+  memberLock: vi.fn(),
 }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: { transaction: mocks.tx } }));
+vi.mock("../participation/org-lock", () => ({ lockOrgShare: mocks.orgLock }));
 
-import { reserveMemberFleetBike } from "./bikes";
+import { reserveMemberFleetBike, YEAR_MOVED_TO_EVENT } from "./bikes";
 
 const input = { orgId: "org", profileId: "profile", bikeTypeId: "type", year: 2028 };
 const tx = {
@@ -36,7 +40,10 @@ beforeEach(() => {
   mocks.doc.mockResolvedValue({ id: "waiver" });
   mocks.sig.mockResolvedValue({ id: "signature" });
   mocks.select.mockReturnValue({ from: () => ({ where: mocks.where }) });
-  mocks.where.mockReturnValue({ for: () => Promise.resolve([{ id: "profile" }]) });
+  mocks.orgLock.mockResolvedValue(undefined);
+  mocks.memberLock.mockResolvedValue([{ id: "profile" }]);
+  mocks.where.mockReturnValue({ for: mocks.memberLock, limit: mocks.legacy });
+  mocks.legacy.mockResolvedValue([]);
   mocks.values.mockReturnValue({ returning: () => Promise.resolve([{ id: "rental", status: "pending_payment" }]) });
 });
 it("uses tenant/year signature and deposit while serializing member reservations", async () => {
@@ -59,6 +66,11 @@ it("uses tenant/year signature and deposit while serializing member reservations
   );
   const dialect = new PgDialect();
   expect(dialect.sqlToQuery(mocks.where.mock.calls[0][0]).params).toEqual(["profile", "org"]);
+  // The org, on the reservation's tx, before the member's profile FOR UPDATE and the legacy read.
+  expect(mocks.orgLock).toHaveBeenCalledWith(tx, "org");
+  expect(mocks.memberLock).toHaveBeenCalledWith("update");
+  expect(mocks.orgLock.mock.invocationCallOrder[0]).toBeLessThan(mocks.memberLock.mock.invocationCallOrder[0]);
+  expect(mocks.memberLock.mock.invocationCallOrder[0]).toBeLessThan(mocks.legacy.mock.invocationCallOrder[0]);
   expect(dialect.sqlToQuery(mocks.doc.mock.calls[0][0].where).params).toEqual(["org", 2028, "bike_waiver", true]);
   expect(dialect.sqlToQuery(mocks.sig.mock.calls[0][0].where).params).toEqual(["org", "waiver", "profile"]);
 });
@@ -83,4 +95,19 @@ it("fails without a camp year instead of using server clock", async () => {
   mocks.year.mockResolvedValue(undefined);
   await expect(reserveMemberFleetBike({ ...input, year: undefined })).rejects.toThrow("Camp year not found");
   expect(mocks.values).not.toHaveBeenCalled();
+});
+it("refuses an annual reservation for a year that has become an event, writing nothing", async () => {
+  mocks.legacy.mockResolvedValue([{ eventId: "event" }]);
+  await expect(reserveMemberFleetBike(input)).rejects.toMatchObject({
+    code: "validation",
+    message: YEAR_MOVED_TO_EVENT,
+  });
+  expect(mocks.values).not.toHaveBeenCalled();
+  // The legacy lookup is keyed to the tenant and the resolved year. Find it by its predicate, not its call position.
+  const dialect = new PgDialect();
+  const legacyLookups = mocks.where.mock.calls
+    .map(([predicate]) => dialect.sqlToQuery(predicate))
+    .filter((query) => query.sql.includes('"legacy_camp_year_details"."source_year"'));
+  expect(legacyLookups).toHaveLength(1);
+  expect(legacyLookups[0].params).toEqual(["org", 2028]);
 });

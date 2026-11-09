@@ -23,3 +23,20 @@ export async function lockOrgKeyShare(tx: Pick<Tx, "select">, orgId: string): Pr
     .for("key share");
   if (!org) throw new NotFoundError("Organization", orgId);
 }
+
+/**
+ * The org row FOR SHARE. Use it only when a writer must serialize against the canonical-event
+ * backfill (playa-0i3qp.11.39). The backfill holds every org FOR NO KEY UPDATE, which conflicts
+ * with FOR SHARE but not with the FOR KEY SHARE that foreign-key checks take. So this writer waits
+ * for the backfill, and profile inserts do not. FOR SHARE does not conflict with itself. It does
+ * make an UPDATE of the org row (settings) wait for the writer to commit.
+ */
+export async function lockOrgShare(tx: Pick<Tx, "select">, orgId: string): Promise<void> {
+  const [org] = await tx
+    .select({ id: organizations.id })
+    .from(organizations)
+    .where(eq(organizations.id, orgId))
+    .limit(1)
+    .for("share");
+  if (!org) throw new NotFoundError("Organization", orgId);
+}
