@@ -97,6 +97,9 @@ export function selectMemberDuesTier(
   });
 }
 
+/** The tier key names no active, member-selectable tier in the scope. */
+export const INVALID_TIER = "Invalid tier";
+
 /** Refused before any read or write, not left to the preference row's participation FK (a 500). */
 export const NOT_TAKING_PART = "You are not taking part in this event";
 
@@ -124,7 +127,7 @@ async function loadTier(tx: Tx, orgId: string, scope: MemberDuesScope, tierKey: 
       ),
     )
     .limit(1);
-  if (!tier) throw new ValidationError("Invalid tier");
+  if (!tier) throw new ValidationError(INVALID_TIER);
   return tier;
 }
 
