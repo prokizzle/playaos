@@ -93,7 +93,7 @@ export const NON_EVENT_IDENTITY_CLASSES: ReadonlySet<string> = new Set([
 
 /** Event-aware readers that mark a consumer as migrated once no legacy signal remains. */
 const EVENT_AWARE_PATTERN =
-  /\b(?:resolveEventScope|resolveRequestEventScope|getRequestEventContext|getRequestEventScope|resolveRenderedEvent|resolveEventContextSelection|eventScopeQuery|eventScopeBody|requireEventParticipation|listEvent[A-Z]\w*|getEvent(?!Markers|Mock)[A-Z]\w*)\b/;
+  /\b(?:resolveEventScope|resolveRequestEventScope|getRequestEventContext|getRequestEventScope|resolveRenderedEvent(?:Scope)?|resolveEventContextSelection|eventScopeQuery|eventScopeBody|requireEventParticipation|listEvent[A-Z]\w*|getEvent(?!Markers|Mock)[A-Z]\w*)\b/;
 
 /**
  * Reasons an event-aware file is not yet migrated even with no legacy-context word: a

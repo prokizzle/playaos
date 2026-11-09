@@ -179,8 +179,8 @@ apps/portal/src/app/admin/applications/page.tsx	apps/portal	source-candidate	own
 apps/portal/src/app/admin/applications/query-actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.20	playa-0i3qp.11.2.20	admin application approval writes event participation, not clock-year member_camp_years
 apps/portal/src/app/admin/audit/page-auth.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
 apps/portal/src/app/admin/audit/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
-apps/portal/src/app/admin/bikes/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.13	playa-0i3qp.11.2.13	admin bikes and packing list read the selected event
-apps/portal/src/app/admin/bikes/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.13	playa-0i3qp.11.2.13	admin bikes and packing list read the selected event
+apps/portal/src/app/admin/bikes/actions.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/admin/bikes/actions.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/bikes/bike-interest-card.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.13	playa-0i3qp.11.2.13	admin bikes and packing list read the selected event
 apps/portal/src/app/admin/bikes/bike-scope.test.ts	apps/portal	tests	removed	-	file deleted or no longer matches a discovery signal
 apps/portal/src/app/admin/bikes/bike-scope.ts	apps/portal	source-candidate	removed	-	file deleted or no longer matches a discovery signal
@@ -300,8 +300,8 @@ apps/portal/src/app/admin/important-dates/page.tsx	apps/portal	source-candidate	
 apps/portal/src/app/admin/inventory/page-auth.test.tsx	apps/portal	tests	annual-exception	ADR-132	ADR-132 annual-only: organization-owned inventory
 apps/portal/src/app/admin/inventory/page.tsx	apps/portal	source-candidate	annual-exception	ADR-132	ADR-132 annual-only: organization-owned inventory
 apps/portal/src/app/admin/inventory/smart-list/page.tsx	apps/portal	source-candidate	annual-exception	ADR-132	ADR-132 annual-only: organization-owned inventory
-apps/portal/src/app/admin/kitchen/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.15	playa-0i3qp.11.2.15	admin kitchen and shopping read the selected event
-apps/portal/src/app/admin/kitchen/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.15	playa-0i3qp.11.2.15	admin kitchen and shopping read the selected event
+apps/portal/src/app/admin/kitchen/actions.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/admin/kitchen/actions.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/kitchen/briefing/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.15	playa-0i3qp.11.2.15	admin kitchen and shopping read the selected event
 apps/portal/src/app/admin/kitchen/briefing/briefing-generator.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.15	playa-0i3qp.11.2.15	admin kitchen and shopping read the selected event
 apps/portal/src/app/admin/kitchen/briefing/page-scope.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
@@ -324,12 +324,12 @@ apps/portal/src/app/admin/logistics/logistics-data.test.ts	apps/portal	tests	own
 apps/portal/src/app/admin/logistics/logistics-data.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.8	playa-0i3qp.11.2.8	admin headcount, roster and logistics read the selected event
 apps/portal/src/app/admin/logistics/page-auth.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/logistics/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
-apps/portal/src/app/admin/logistics/unsure-dates/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.8	playa-0i3qp.11.2.8	admin headcount, roster and logistics read the selected event
+apps/portal/src/app/admin/logistics/unsure-dates/actions.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/logistics/unsure-dates/actions.ts	apps/portal	source-candidate	removed	-	file deleted or no longer matches a discovery signal
 apps/portal/src/app/admin/logistics/unsure-dates/page.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/logistics/unsure-dates/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
-apps/portal/src/app/admin/meetings/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.11	playa-0i3qp.11.2.11	admin tasks, meetings, calendar and important dates read the selected event
-apps/portal/src/app/admin/meetings/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.11	playa-0i3qp.11.2.11	admin tasks, meetings, calendar and important dates read the selected event
+apps/portal/src/app/admin/meetings/actions.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/admin/meetings/actions.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/meetings/load-meetings.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.11	playa-0i3qp.11.2.11	admin tasks, meetings, calendar and important dates read the selected event
 apps/portal/src/app/admin/meetings/load-meetings.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.11	playa-0i3qp.11.2.11	admin tasks, meetings, calendar and important dates read the selected event
 apps/portal/src/app/admin/meetings/meeting-form.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2.11	playa-0i3qp.11.2.11	admin tasks, meetings, calendar and important dates read the selected event
@@ -343,7 +343,7 @@ apps/portal/src/app/admin/members/[id]/admin-member-shelter-panel.test.tsx	apps/
 apps/portal/src/app/admin/members/[id]/admin-member-shelter-panel.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/members/[id]/admin-profile-editor.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.20	playa-0i3qp.11.2.20	admin member approval writes event participation, not clock-year member_camp_years
 apps/portal/src/app/admin/members/[id]/member-add-ons-actions.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
-apps/portal/src/app/admin/members/[id]/member-add-ons-actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.20	playa-0i3qp.11.2.20	admin member approval writes event participation, not clock-year member_camp_years
+apps/portal/src/app/admin/members/[id]/member-add-ons-actions.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/members/[id]/member-add-ons-panel.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/members/[id]/member-add-ons-panel.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.20	playa-0i3qp.11.2.20	admin member approval writes event participation, not clock-year member_camp_years
 apps/portal/src/app/admin/members/[id]/profile-edit-history.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.20	playa-0i3qp.11.2.20	admin member approval writes event participation, not clock-year member_camp_years
@@ -399,8 +399,8 @@ apps/portal/src/app/admin/settings/commitments/actions.test.ts	apps/portal	tests
 apps/portal/src/app/admin/settings/commitments/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.17	playa-0i3qp.11.2.17	admin dues definitions (fees, discounts, add-ons, commitments) read the selected event
 apps/portal/src/app/admin/settings/commitments/page.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/settings/commitments/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
-apps/portal/src/app/admin/settings/dates/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.18	playa-0i3qp.11.2.18	admin settings dates and teams read the selected event
-apps/portal/src/app/admin/settings/dates/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.18	playa-0i3qp.11.2.18	admin settings dates and teams read the selected event
+apps/portal/src/app/admin/settings/dates/actions.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/admin/settings/dates/actions.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/settings/dates/add-date-form.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.18	playa-0i3qp.11.2.18	admin settings dates and teams read the selected event
 apps/portal/src/app/admin/settings/dates/date-row.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.18	playa-0i3qp.11.2.18	admin settings dates and teams read the selected event
 apps/portal/src/app/admin/settings/dates/dates-scope.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.18	playa-0i3qp.11.2.18	admin settings dates and teams read the selected event
@@ -413,7 +413,7 @@ apps/portal/src/app/admin/settings/discounts/page.test.tsx	apps/portal	tests	mig
 apps/portal/src/app/admin/settings/discounts/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.17	playa-0i3qp.11.2.17	admin dues definitions (fees, discounts, add-ons, commitments) read the selected event
 apps/portal/src/app/admin/settings/dues-perks/perk-row.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.17	playa-0i3qp.11.2.17	admin dues definitions (fees, discounts, add-ons, commitments) read the selected event
 apps/portal/src/app/admin/settings/fees/actions.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
-apps/portal/src/app/admin/settings/fees/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.17	playa-0i3qp.11.2.17	admin dues definitions (fees, discounts, add-ons, commitments) read the selected event
+apps/portal/src/app/admin/settings/fees/actions.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/settings/fees/fee-scope.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.17	playa-0i3qp.11.2.17	admin dues definitions (fees, discounts, add-ons, commitments) read the selected event
 apps/portal/src/app/admin/settings/fees/page.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/settings/fees/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
@@ -437,8 +437,8 @@ apps/portal/src/app/admin/settings/scheduling/page.tsx	apps/portal	source-candid
 apps/portal/src/app/admin/settings/services/manage-services-client.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.17	playa-0i3qp.11.2.17	admin dues definitions (fees, discounts, add-ons, commitments) read the selected event
 apps/portal/src/app/admin/settings/services/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.17	playa-0i3qp.11.2.17	admin dues definitions (fees, discounts, add-ons, commitments) read the selected event
 apps/portal/src/app/admin/settings/settings-nav-data.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.17	playa-0i3qp.11.2.17	admin dues definitions (fees, discounts, add-ons, commitments) read the selected event
-apps/portal/src/app/admin/settings/teams/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.18	playa-0i3qp.11.2.18	admin settings dates and teams read the selected event
-apps/portal/src/app/admin/settings/teams/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.18	playa-0i3qp.11.2.18	admin settings dates and teams read the selected event
+apps/portal/src/app/admin/settings/teams/actions.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/admin/settings/teams/actions.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/settings/teams/page-scope.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/settings/teams/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/settings/teams/team-form.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.18	playa-0i3qp.11.2.18	admin settings dates and teams read the selected event
@@ -481,15 +481,15 @@ apps/portal/src/app/admin/shifts/shift-type-actions.test.ts	apps/portal	tests	ow
 apps/portal/src/app/admin/shifts/shift-type-actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.10	playa-0i3qp.11.2.10	admin shifts page and Server Actions read the selected event
 apps/portal/src/app/admin/shifts/utils.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.10	playa-0i3qp.11.2.10	admin shifts page and Server Actions read the selected event
 apps/portal/src/app/admin/shifts/utils.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.10	playa-0i3qp.11.2.10	admin shifts page and Server Actions read the selected event
-apps/portal/src/app/admin/shopping/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.15	playa-0i3qp.11.2.15	admin kitchen and shopping read the selected event
-apps/portal/src/app/admin/shopping/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.15	playa-0i3qp.11.2.15	admin kitchen and shopping read the selected event
+apps/portal/src/app/admin/shopping/actions.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/admin/shopping/actions.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/shopping/page-auth.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/shopping/page-scope.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/shopping/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/shopping/shopping-list.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.15	playa-0i3qp.11.2.15	admin kitchen and shopping read the selected event
 apps/portal/src/app/admin/shopping/shopping-scope.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.15	playa-0i3qp.11.2.15	admin kitchen and shopping read the selected event
-apps/portal/src/app/admin/tasks/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.11	playa-0i3qp.11.2.11	admin tasks, meetings, calendar and important dates read the selected event
-apps/portal/src/app/admin/tasks/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.11	playa-0i3qp.11.2.11	admin tasks, meetings, calendar and important dates read the selected event
+apps/portal/src/app/admin/tasks/actions.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/admin/tasks/actions.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/tasks/my-tasks.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.11	playa-0i3qp.11.2.11	admin tasks, meetings, calendar and important dates read the selected event
 apps/portal/src/app/admin/tasks/page-auth.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/tasks/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.11	playa-0i3qp.11.2.11	admin tasks, meetings, calendar and important dates read the selected event
@@ -497,7 +497,7 @@ apps/portal/src/app/admin/tasks/task-detail-modal.tsx	apps/portal	source-candida
 apps/portal/src/app/admin/tasks/task-schedule-grid.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.11	playa-0i3qp.11.2.11	admin tasks, meetings, calendar and important dates read the selected event
 apps/portal/src/app/admin/tasks/task-status-select.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.11	playa-0i3qp.11.2.11	admin tasks, meetings, calendar and important dates read the selected event
 apps/portal/src/app/admin/tasks/task-table.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.11	playa-0i3qp.11.2.11	admin tasks, meetings, calendar and important dates read the selected event
-apps/portal/src/app/admin/tickets/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.9	playa-0i3qp.11.2.9	admin tickets and vehicle passes read the selected event
+apps/portal/src/app/admin/tickets/actions.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/tickets/actions.ts	apps/portal	source-candidate	removed	-	file deleted or no longer matches a discovery signal
 apps/portal/src/app/admin/tickets/page-auth.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/tickets/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
@@ -511,7 +511,7 @@ apps/portal/src/app/admin/vehicle-passes/vehicle-pass-rows.ts	apps/portal	source
 apps/portal/src/app/admin/vendors/[id]/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.14	playa-0i3qp.11.2.14	admin budget and vendors read the selected event
 apps/portal/src/app/admin/vendors/[id]/quote-editor.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.14	playa-0i3qp.11.2.14	admin budget and vendors read the selected event
 apps/portal/src/app/admin/vendors/actions-scope.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
-apps/portal/src/app/admin/vendors/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.14	playa-0i3qp.11.2.14	admin budget and vendors read the selected event
+apps/portal/src/app/admin/vendors/actions.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/vendors/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.14	playa-0i3qp.11.2.14	admin budget and vendors read the selected event
 apps/portal/src/app/admin/vendors/page-scope.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/vendors/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.14	playa-0i3qp.11.2.14	admin budget and vendors read the selected event
@@ -585,7 +585,7 @@ apps/portal/src/app/confirm/shelter/[token]/actions.ts	apps/portal	source-candid
 apps/portal/src/app/confirm/shelter/[token]/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/app/global-error.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/app/global-error.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
-apps/portal/src/app/member/bikes/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.22	playa-0i3qp.11.2.22	member bikes, packing, group and meetings pages use event scope
+apps/portal/src/app/member/bikes/actions.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/bikes/actions.ts	apps/portal	source-candidate	removed	-	file deleted or no longer matches a discovery signal
 apps/portal/src/app/member/bikes/page-scope.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/bikes/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
@@ -642,8 +642,8 @@ apps/portal/src/app/member/events/[eventId]/registration-controls.test.tsx	apps/
 apps/portal/src/app/member/events/[eventId]/registration-controls.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
 apps/portal/src/app/member/events/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
 apps/portal/src/app/member/events/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
-apps/portal/src/app/member/group/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.22	playa-0i3qp.11.2.22	member bikes, packing, group and meetings pages use event scope
-apps/portal/src/app/member/group/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.22	playa-0i3qp.11.2.22	member bikes, packing, group and meetings pages use event scope
+apps/portal/src/app/member/group/actions.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/member/group/actions.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/group/group-scope.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.22	playa-0i3qp.11.2.22	member bikes, packing, group and meetings pages use event scope
 apps/portal/src/app/member/group/leave-group-button.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.22	playa-0i3qp.11.2.22	member bikes, packing, group and meetings pages use event scope
 apps/portal/src/app/member/group/page-scope.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
@@ -657,8 +657,8 @@ apps/portal/src/app/member/layout.test.tsx	apps/portal	tests	owned:playa-0i3qp.1
 apps/portal/src/app/member/layout.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/load-member-context.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
 apps/portal/src/app/member/load-member-context.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
-apps/portal/src/app/member/meetings/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.22	playa-0i3qp.11.2.22	member bikes, packing, group and meetings pages use event scope
-apps/portal/src/app/member/meetings/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.22	playa-0i3qp.11.2.22	member bikes, packing, group and meetings pages use event scope
+apps/portal/src/app/member/meetings/actions.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/member/meetings/actions.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/meetings/meeting-scope.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.22	playa-0i3qp.11.2.22	member bikes, packing, group and meetings pages use event scope
 apps/portal/src/app/member/meetings/meeting-scope.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.22	playa-0i3qp.11.2.22	member bikes, packing, group and meetings pages use event scope
 apps/portal/src/app/member/meetings/page-scope.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
@@ -673,8 +673,8 @@ apps/portal/src/app/member/onboarding/document-signing-gate.tsx	apps/portal	sour
 apps/portal/src/app/member/onboarding/join-shelter-form.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
 apps/portal/src/app/member/onboarding/use-shelter-wizard-store.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
 apps/portal/src/app/member/onboarding/use-shelter-wizard-store.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
-apps/portal/src/app/member/packing/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.22	playa-0i3qp.11.2.22	member bikes, packing, group and meetings pages use event scope
-apps/portal/src/app/member/packing/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.22	playa-0i3qp.11.2.22	member bikes, packing, group and meetings pages use event scope
+apps/portal/src/app/member/packing/actions.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/member/packing/actions.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/packing/page-scope.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/packing/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/pay-dues/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
@@ -798,8 +798,8 @@ apps/portal/src/lib/waivers/system-prompt.ts	apps/portal	source-candidate	owned:
 apps/portal/src/lib/waivers/templates.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
 apps/portal/src/lib/write-own-profile.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
 apps/portal/src/lib/write-own-profile.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
-apps/portal/src/lib/write-rendered-scope.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
-apps/portal/src/lib/write-rendered-scope.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
+apps/portal/src/lib/write-rendered-scope.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/lib/write-rendered-scope.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/middleware.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver
 apps/portal/src/middleware.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver
 apps/wafflecamp-mobile/__tests__/components/member/document-preview.test.tsx	apps/wafflecamp-mobile	tests	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
