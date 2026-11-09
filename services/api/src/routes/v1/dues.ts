@@ -11,7 +11,7 @@ import {
 import { dbAdmin } from "@playa-os/db/client";
 import { duesType } from "@playa-os/db/schema";
 import { ContractError } from "@playa-os/portal-data/contracts";
-import { checkDuesCollectionScope, createDuesRecord, updateDuesRecord } from "@playa-os/portal-data/dues/admin";
+import { createDuesRecord, updateDuesRecord } from "@playa-os/portal-data/dues/admin";
 import { listEventDuesStatus } from "@playa-os/portal-data/payments/event-dues-status";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
@@ -25,6 +25,7 @@ import {
   resolveYearedEventScope,
 } from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
+import { isEventReadOnlyError } from "../../middleware/event-read-only";
 import { scopeToMember } from "../../middleware/member-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
@@ -53,6 +54,8 @@ const ErrorSchema = z.object({ error: z.string(), code: z.string() }).openapi("D
 
 function mapDuesWriteError(err: unknown, fallback: string): never {
   if (err instanceof ContractError) throw new ValidationError(err.message);
+  // The error handler answers it as 403 EVENT_READ_ONLY (ADR-132).
+  if (isEventReadOnlyError(err)) throw err;
   const message = err instanceof Error ? err.message : fallback;
   if (message.includes("not found")) throw new NotFoundError("Dues record");
   throw new ApiError(message, "UNKNOWN", 500);
@@ -115,14 +118,17 @@ const createRouteDef = createRoute({
   tags: ["Dues"],
   summary: "Create a manual dues record",
   description:
-    "Admin-only. Requires dues:write and a member token (ADR-087 / PLA-1203). Creates a pending payment root, which is organization-wide (ADR-129), and no dues line. `eventId` or `year` (ADR-132), when sent, only checks that `duesCollectionId` belongs to that event, or to that year with no event (400 otherwise). An unknown event is 404 and a year matching several events fails with 409 EVENT_REQUIRED. With neither, the collection only has to belong to the organization.",
+    "Admin-only. Requires dues:write and a member token (ADR-087 / PLA-1203). Creates a pending payment root, which is organization-wide (ADR-129), and no dues line. `eventId` or `year` (ADR-132), when sent, only checks that `duesCollectionId` belongs to that event, or to that year with no event (400 otherwise). An unknown event is 404 and a year matching several events fails with 409 EVENT_REQUIRED. With neither, the collection only has to belong to the organization. A new record is a charge, not reconciliation, so a collection of an archived event, or a sent archived event, is 403 EVENT_READ_ONLY; unarchive the event to bill late.",
   security: [{ apiKey: [], memberToken: [] }],
   request: { body: { content: { "application/json": { schema: CreateDuesBody } }, required: true } },
   responses: {
     201: { content: { "application/json": { schema: z.unknown() } }, description: "Created" },
     400: { content: { "application/json": { schema: ErrorSchema } }, description: "Validation error" },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
-    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Forbidden" },
+    403: {
+      content: { "application/json": { schema: ErrorSchema } },
+      description: "Forbidden, or EVENT_READ_ONLY for an archived event",
+    },
     404: {
       content: { "application/json": { schema: ErrorSchema } },
       description: "Member, collection or event not found",
@@ -362,21 +368,24 @@ duesRouter.openapi(createRouteDef, async (c) => {
   const body = c.req.valid("json");
   const member = await getProfileById(body.userId, orgId);
   if (!member) throw new NotFoundError("Member", body.userId);
+  // A new charge, not reconciliation: an archived event is 403 EVENT_READ_ONLY here, and the writer
+  // re-checks the collection's event under its lock (ADR-132, playa-0i3qp.11.2.46).
   const scope =
-    body.year !== undefined || body.eventId !== undefined ? await resolvePaymentWriteScope(orgId, body) : undefined;
-  if (body.duesCollectionId) {
-    const outcome = await checkDuesCollectionScope(dbAdmin, orgId, body.duesCollectionId, scope);
-    if (outcome === "not_found") throw new NotFoundError("Dues collection", body.duesCollectionId);
-    if (outcome === "out_of_scope")
-      throw new ValidationError("Dues collection does not belong to the requested event or year", {
-        duesCollectionId: "Not in the requested event or year",
-      });
-  }
+    body.year !== undefined || body.eventId !== undefined
+      ? await resolvePaymentWriteScope(orgId, body, { access: "write" })
+      : undefined;
+  let result: Awaited<ReturnType<typeof createDuesRecord>>;
   try {
-    return c.json(await createDuesRecord(dbAdmin, orgId, body), 201);
+    result = await createDuesRecord(dbAdmin, orgId, body, scope);
   } catch (err) {
     mapDuesWriteError(err, "Failed to create dues record");
   }
+  if (result.ok) return c.json({ paymentId: result.paymentId }, 201);
+  if (result.reason === "member_not_found") throw new NotFoundError("Member", body.userId);
+  if (result.reason === "collection_not_found") throw new NotFoundError("Dues collection", body.duesCollectionId);
+  throw new ValidationError("Dues collection does not belong to the requested event or year", {
+    duesCollectionId: "Not in the requested event or year",
+  });
 });
 
 duesRouter.openapi(patchRouteDef, async (c) => {

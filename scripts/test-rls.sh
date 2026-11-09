@@ -169,6 +169,8 @@ pnpm --filter @playa-os/db exec vitest run \
 # playa-0i3qp.11.2.33: an event-scope participation write and an archive serialize on the event row;
 # writers take the org KEY SHARE first and lock several events in id order.
 # playa-0i3qp.11.2.33 PR2: member shelter join/leave and an archive serialize on the event row.
+# playa-0i3qp.11.2.46: a manual dues create (a new charge) locks its collection, then the event, and
+# is refused on an archived event; a create racing an archive waits and is refused.
 # playa-0i3qp.11.2.34: an application transition reaches the org before the event's archived check,
 # so participation confirmation (org, then event) never deadlocks an approval or a waitlisting.
 pnpm --filter @playa-os/portal-data exec vitest run \
@@ -179,6 +181,7 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/org/event-dashboard.integration.test.ts \
   src/queries/event-daily-presence.integration.test.ts \
   src/payments/assign-fee-event.integration.test.ts \
+  src/dues/create-archived.integration.test.ts \
   src/participation/archived-event-write.integration.test.ts \
   src/participation/org-and-event-lock-order.integration.test.ts \
   src/shelters/archived-shelter-write.integration.test.ts \

@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
-import { checkDuesCollectionScope, createDuesRecord, updateDuesRecord } from "@playa-os/portal-data/dues/admin";
+import { createDuesRecord, updateDuesRecord } from "@playa-os/portal-data/dues/admin";
 import { MAX_EVENT_SCOPE_YEAR, MIN_EVENT_SCOPE_YEAR } from "@playa-os/portal-data/org/event-scope";
 import { authenticateEmbedAdminRequest } from "@playa-os/portal-infra/embed/auth";
 import { Hono } from "hono";
@@ -9,6 +9,7 @@ import { z } from "zod";
 
 import { ApiError } from "../../../lib/errors";
 import { resolvePaymentWriteScope } from "../../../lib/event-scope";
+import { isEventReadOnlyError } from "../../../middleware/event-read-only";
 import { parseEmbedJsonBody } from "../parse-body";
 
 /**
@@ -63,20 +64,28 @@ embedAdminDues.post("/", async (c) => {
   try {
     const scope =
       eventId !== undefined || year !== undefined
-        ? await resolvePaymentWriteScope(auth.orgId, { eventId, year })
+        ? await resolvePaymentWriteScope(auth.orgId, { eventId, year }, { access: "write" })
         : undefined;
-    if (input.duesCollectionId) {
-      const outcome = await checkDuesCollectionScope(dbAdmin, auth.orgId, input.duesCollectionId, scope);
-      if (outcome === "not_found") return c.json({ error: "Dues collection not found", code: "not_found" }, 404);
-      if (outcome === "out_of_scope")
-        return c.json(
-          { error: "Dues collection does not belong to the requested event or year", code: "validation" },
-          400,
-        );
-    }
-    const result = await createDuesRecord(dbAdmin, auth.orgId, input);
-    return c.json(result, 201);
+    const result = await createDuesRecord(dbAdmin, auth.orgId, input, scope);
+    if (result.ok) return c.json({ paymentId: result.paymentId }, 201);
+    if (result.reason === "member_not_found") return c.json({ error: "Member not found", code: "not_found" }, 404);
+    if (result.reason === "collection_not_found")
+      return c.json({ error: "Dues collection not found", code: "not_found" }, 404);
+    return c.json({ error: "Dues collection does not belong to the requested event or year", code: "validation" }, 400);
   } catch (err) {
+    // A new charge, not reconciliation (ADR-132, playa-0i3qp.11.2.46): the write scope refuses a sent
+    // archived event, and the writer refuses an archived collection's event under its lock.
+    if (isEventReadOnlyError(err)) {
+      const eventId = (err as { extra?: { eventId?: unknown } }).extra?.eventId;
+      return c.json(
+        {
+          error: "This event is archived and read-only",
+          code: "event_read_only",
+          ...(typeof eventId === "string" ? { details: { eventId } } : {}),
+        },
+        403,
+      );
+    }
     const code = err instanceof ApiError ? SCOPE_ERROR_CODES[err.code] : undefined;
     if (err instanceof ApiError && code) {
       const status = err.statusCode as 400 | 404 | 409;

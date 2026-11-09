@@ -1,6 +1,11 @@
 /**
  * POST /dues and its embed admin twin (ADR-132, option a): the record is an org-wide payment root,
- * so a sent `eventId`/`year` only checks that `duesCollectionId` belongs to that event or year.
+ * so a sent `eventId`/`year` only checks that `duesCollectionId` belongs to that event or year. The
+ * writer runs that check under its locks, so the routes pass the scope to `createDuesRecord`.
+ *
+ * A new record is a charge, not reconciliation (playa-0i3qp.11.2.46): a sent archived event is
+ * refused by the write scope, and an archived collection's event by the writer. PATCH stays on the
+ * reconciliation path (playa-0i3qp.11.2.47).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -9,14 +14,13 @@ const m = vi.hoisted(() => ({
   profile: vi.fn(),
   resolve: vi.fn(),
   activeYear: vi.fn(),
-  check: vi.fn(),
   create: vi.fn(),
   update: vi.fn(),
   embedAuth: vi.fn(),
   writable: vi.fn(),
 }));
-// Dues writes are reconciliation and never consult the archived-event check (ADR-128/132); the
-// archive tests below arm it to refuse, so a call would fail them.
+// Dues updates are reconciliation and never consult the archived-event check (ADR-128/132); the
+// archive tests below arm it to refuse, so a call from PATCH would fail them.
 vi.mock("@playa-os/portal-data/org/event-writable", () => ({ assertEventWritable: m.writable }));
 
 vi.mock("@playa-os/db", async () => ({
@@ -43,7 +47,6 @@ vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
 }));
 vi.mock("@playa-os/portal-data/payments/event-dues-status", () => ({ listEventDuesStatus: vi.fn() }));
 vi.mock("@playa-os/portal-data/dues/admin", () => ({
-  checkDuesCollectionScope: m.check,
   createDuesRecord: m.create,
   updateDuesRecord: m.update,
 }));
@@ -86,8 +89,7 @@ beforeEach(() => {
   m.activeYear.mockResolvedValue({ year: 2030 });
   m.resolve.mockReset();
   m.resolve.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
-  m.check.mockResolvedValue("ok");
-  m.create.mockResolvedValue({ paymentId: "pay-1" });
+  m.create.mockReset().mockResolvedValue({ ok: true, paymentId: "pay-1" });
   m.embedAuth.mockResolvedValue({ orgId: ORG_ID, profileId: "admin-1", role: "admin", error: null });
   m.update.mockResolvedValue({ paymentId: PAYMENT_ID });
   m.writable.mockReset().mockResolvedValue(undefined);
@@ -102,22 +104,28 @@ const surfaces = [
 
 describe.each(surfaces)("$name scope (ADR-132)", ({ send, eventKey }) => {
   it("creates without resolving a scope when none is sent", async () => {
-    expect((await send(base)).status).toBe(201);
+    const res = await send(base);
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ paymentId: "pay-1" });
     expect(m.resolve).not.toHaveBeenCalled();
-    expect(m.check).toHaveBeenCalledWith({}, ORG_ID, COLLECTION_ID, undefined);
-    expect(m.create).toHaveBeenCalledWith({}, ORG_ID, expect.objectContaining({ duesCollectionId: COLLECTION_ID }));
+    expect(m.create).toHaveBeenCalledWith(
+      {},
+      ORG_ID,
+      expect.objectContaining({ duesCollectionId: COLLECTION_ID }),
+      undefined,
+    );
   });
 
   it("checks the collection against an explicit event", async () => {
     m.resolve.mockResolvedValue({ status: "event", event });
     expect((await send({ ...base, [eventKey]: EVENT_ID })).status).toBe(201);
-    expect(m.check).toHaveBeenCalledWith({}, ORG_ID, COLLECTION_ID, { year: 2030, eventId: EVENT_ID });
+    expect(m.create).toHaveBeenCalledWith({}, ORG_ID, expect.anything(), { year: 2030, eventId: EVENT_ID });
   });
 
   it("accepts an undated event by id alone, labelled with the active camp year", async () => {
     m.resolve.mockResolvedValue({ status: "event", event: { ...event, startDate: null } });
     expect((await send({ ...base, [eventKey]: EVENT_ID })).status).toBe(201);
-    expect(m.check).toHaveBeenCalledWith({}, ORG_ID, COLLECTION_ID, { year: 2030, eventId: EVENT_ID });
+    expect(m.create).toHaveBeenCalledWith({}, ORG_ID, expect.anything(), { year: 2030, eventId: EVENT_ID });
   });
 
   it("answers 400 for an undated event when no camp year is configured", async () => {
@@ -130,19 +138,17 @@ describe.each(surfaces)("$name scope (ADR-132)", ({ send, eventKey }) => {
   it("checks the collection against a year's single event when only the year is sent", async () => {
     m.resolve.mockResolvedValue({ status: "event", event });
     expect((await send({ ...base, year: 2030 })).status).toBe(201);
-    expect(m.check).toHaveBeenCalledWith({}, ORG_ID, COLLECTION_ID, { year: 2030, eventId: EVENT_ID });
+    expect(m.create).toHaveBeenCalledWith({}, ORG_ID, expect.anything(), { year: 2030, eventId: EVENT_ID });
   });
 
   it("rejects a collection outside the requested scope with 400 and creates nothing", async () => {
-    m.check.mockResolvedValue("out_of_scope");
+    m.create.mockResolvedValue({ ok: false, reason: "out_of_scope" });
     expect((await send({ ...base, year: 2029 })).status).toBe(400);
-    expect(m.create).not.toHaveBeenCalled();
   });
 
   it("answers 404 for a collection outside the organization", async () => {
-    m.check.mockResolvedValue("not_found");
+    m.create.mockResolvedValue({ ok: false, reason: "collection_not_found" });
     expect((await send(base)).status).toBe(404);
-    expect(m.create).not.toHaveBeenCalled();
   });
 
   it("answers 409 for a year with several events", async () => {
@@ -154,7 +160,6 @@ describe.each(surfaces)("$name scope (ADR-132)", ({ send, eventKey }) => {
     const res = await send({ ...base, year: 2030 });
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ details: { year: 2030 } });
-    expect(m.check).not.toHaveBeenCalled();
     expect(m.create).not.toHaveBeenCalled();
   });
 
@@ -167,24 +172,49 @@ describe.each(surfaces)("$name scope (ADR-132)", ({ send, eventKey }) => {
   });
 });
 
-/** An archived event: the scope resolves (reconciliation reads it) and the row check would refuse. */
+/** An archived event: the scope resolves it (reconciliation reads it) and the row check refuses. */
 function archive() {
   m.resolve.mockResolvedValue({ status: "event", event: { ...event, status: "archived" } });
   m.writable.mockRejectedValue(new EventReadOnlyError(EVENT_ID));
 }
 
-describe.each(surfaces)("$name on an archived event (ADR-128/132)", ({ send, eventKey }) => {
-  it("still creates a dues record: dues are reconciliation and stay open", async () => {
+/** v1 answers `EVENT_READ_ONLY` through the error handler; embed spells it `event_read_only`. */
+const readOnlySurfaces = [
+  { ...surfaces[0], code: "EVENT_READ_ONLY" },
+  { ...surfaces[1], code: "event_read_only" },
+  { ...surfaces[2], code: "event_read_only" },
+];
+
+describe.each(readOnlySurfaces)("$name on an archived event (playa-0i3qp.11.2.46)", ({ send, eventKey, code }) => {
+  it("refuses a sent archived event with 403 before the writer runs", async () => {
     // Arrange
     archive();
 
     // Act
     const res = await send({ ...base, [eventKey]: EVENT_ID });
 
+    // Assert: a new charge is not reconciliation (ADR-132).
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code, details: { eventId: EVENT_ID } });
+    expect(m.create).not.toHaveBeenCalled();
+  });
+
+  it("answers 403 when the writer refuses the collection's archived event", async () => {
+    // Arrange: no scope sent, so only the writer's in-transaction check sees the archive.
+    m.create.mockRejectedValue(new EventReadOnlyError(EVENT_ID));
+
+    // Act
+    const res = await send(base);
+
     // Assert
-    expect(res.status).toBe(201);
-    expect(m.writable).not.toHaveBeenCalled();
-    expect(m.create).toHaveBeenCalledWith({}, ORG_ID, expect.objectContaining({ duesCollectionId: COLLECTION_ID }));
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code, details: { eventId: EVENT_ID } });
+  });
+
+  it("answers 404 when the member is gone under the lock", async () => {
+    m.create.mockResolvedValue({ ok: false, reason: "member_not_found" });
+
+    expect((await send(base)).status).toBe(404);
   });
 });
 
@@ -238,7 +268,7 @@ describe("embed error codes", () => {
   it("uses the embed error vocabulary for scope failures", async () => {
     m.resolve.mockResolvedValueOnce({ status: "event_required", year: 2030, candidates: [event, event] });
     expect(await (await embed({ ...base, year: 2030 })).json()).toMatchObject({ code: "event_required" });
-    m.check.mockResolvedValueOnce("out_of_scope");
+    m.create.mockResolvedValueOnce({ ok: false, reason: "out_of_scope" });
     expect(await (await embed({ ...base, year: 2029 })).json()).toMatchObject({ code: "validation" });
   });
 });

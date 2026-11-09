@@ -84,3 +84,23 @@ describe("Givebutter tier mapping (settings/givebutter-catalog-admin.ts)", () =>
     ]);
   });
 });
+
+describe("manual dues create (dues/admin.ts createDuesRecord, playa-0i3qp.11.2.46)", () => {
+  const fn = body(read("../dues/admin.ts"), "createDuesRecord");
+
+  it("locks org, profile, collection KEY SHARE, then the collection's event, before the insert", () => {
+    expectInOrder(fn, [
+      "client.transaction(",
+      "lockOrgKeyShare(",
+      "lockShelterProfiles(",
+      '.for("key share")',
+      "collectionInScope(",
+      "assertEventWritable(tx, orgId, collection.eventId)",
+      ".insert(payments)",
+    ]);
+  });
+
+  it("takes the collection FOR KEY SHARE only, as its foreign key does, so concurrent creates do not serialize", () => {
+    expect(fn).not.toMatch(/\.for\("(update|no key update|share)"\)/);
+  });
+});
