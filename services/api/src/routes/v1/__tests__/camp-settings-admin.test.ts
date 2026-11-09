@@ -44,7 +44,6 @@ vi.mock("@playa-os/portal-data/settings/important-dates-admin", async () => ({
 const { campSettingsAdminRouter } = await import("../camp-settings-admin");
 const { importantDatesAdminRouter } = await import("../important-dates-admin");
 const { errorHandler } = await import("../../../middleware/error-handler");
-const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors");
 const { asAdmin, asMember, asInactiveAdmin, MEMBER_HEADER, SELF_PROFILE_ID } = await import("./member-token-helpers");
 campSettingsAdminRouter.onError(errorHandler);
 importantDatesAdminRouter.onError(errorHandler);
@@ -240,15 +239,54 @@ describe("fee tier edits on an archived event (ADR-128/132)", () => {
   it("refuses a fee tier edit on an archived event with 403 EVENT_READ_ONLY, before any write", async () => {
     // Arrange
     m.resolveEventScope.mockResolvedValue({ status: "event", event: { ...event, status: "archived" } });
-    m.writable.mockRejectedValue(new EventReadOnlyError(EVENT));
 
     // Act
     const res = await post(feeTier);
 
+    // Assert: the write-access scope refuses it; the writer checks again in its transaction.
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: EVENT } });
+    expect(m.update).not.toHaveBeenCalled();
+  });
+
+  it("refuses a year whose events are all archived with 403, not 409 (playa-0i3qp.11.2.42)", async () => {
+    // Arrange
+    const other = { ...event, id: "99999999-9999-4999-8999-999999999999", status: "archived" };
+    m.resolveEventScope.mockResolvedValue({
+      status: "event_required",
+      year: 2027,
+      candidates: [{ ...event, status: "archived" }, other],
+    });
+
+    // Act
+    const { eventId: _eventId, ...rest } = feeTier;
+    const res = await post({ ...rest, year: 2027 });
+
     // Assert
     expect(res.status).toBe(403);
     expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY" });
-    expect(m.writable).toHaveBeenCalledWith(expect.anything(), "org-a", EVENT);
+    expect(m.update).not.toHaveBeenCalled();
+  });
+
+  it("lists only writable events in the 409 for a year that mixes archived and writable ones", async () => {
+    // Arrange
+    const writableA = { ...event, id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", status: "published" };
+    const writableB = { ...event, id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", status: "draft" };
+    m.resolveEventScope.mockResolvedValue({
+      status: "event_required",
+      year: 2027,
+      candidates: [{ ...event, status: "archived" }, writableA, writableB],
+    });
+
+    // Act
+    const { eventId: _eventId, ...rest } = feeTier;
+    const res = await post({ ...rest, year: 2027 });
+
+    // Assert
+    expect(res.status).toBe(409);
+    const body = (await res.json()) as { code: string; details: { candidates: { id: string }[] } };
+    expect(body.code).toBe("EVENT_REQUIRED");
+    expect(body.details.candidates.map((c) => c.id)).toEqual([writableA.id, writableB.id]);
     expect(m.update).not.toHaveBeenCalled();
   });
 
@@ -273,7 +311,6 @@ describe("fee tier edits on an archived event (ADR-128/132)", () => {
 
     // Assert
     expect(res.status).toBe(200);
-    expect(m.writable).toHaveBeenCalledWith(expect.anything(), "org-a", null);
     expect(m.update).toHaveBeenCalledWith("org-a", SELF_PROFILE_ID, annual, { year: 2026 });
   });
 });

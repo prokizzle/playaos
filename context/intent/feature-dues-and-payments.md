@@ -189,6 +189,15 @@ The finance writes resolve scope the same way (playa-0i3qp.11.3.4, ADR-132):
   event. Fee tier assignment and discounts refuse an archived event; an event
   discount carries the event and no year, and needs a code enabled for that
   event and a member taking part in it.
+- Finance configuration writes refuse an archived event (playa-0i3qp.11.2.42).
+  The REST fee tier edit, Givebutter widget writes, catalog `set_active_tier`
+  and payment nudges resolve their scope in write mode: an archived event gives
+  403 `EVENT_READ_ONLY`, and a year whose events are all archived gives 403.
+  A year with several events lists only writable events in its 409. The fee
+  tier edit, tier mapping and widget writes also check the event inside their
+  transaction, so an archive committed mid-request still refuses the write.
+  Nudges send email and write nothing event-scoped, so the scope check is
+  their only check. Reconciliation (manual payments, refunds) stays open.
 - The admin budget and vendors pages use the request's event scope
   (playa-0i3qp.11.2.14). Budget totals and the vendor payment summary for an
   event exclude other events. Quotes and payments saved from a form carry the
@@ -241,4 +250,5 @@ Application, payment configuration, webhook and database failures remain visible
 - **Updated**: 2026-11-05 (scholarship stats, page, list and create resolve event scope through ADR-132 — playa-0i3qp.11.4.11)
 - **Updated**: 2026-11-06 (admin budget and vendors follow the rendered event scope; scoped vendor delete — playa-0i3qp.11.2.14)
 - **Updated**: 2026-11-06 (admin payments page and its actions follow the rendered event scope; reconciliation stays open on archived events — playa-0i3qp.11.3.16)
+- **Updated**: 2026-11-08 (finance configuration writes resolve scope in write mode and check the event in-transaction — playa-0i3qp.11.2.42)
 - **Status**: Active (already implemented)
