@@ -335,7 +335,7 @@ export default async function AdminBudgetPage() {
   const percentUsed = totalBudget > 0 ? Math.round((totalSpent / totalBudget) * 100) : 0;
 
   return (
-    <div className="space-y-6">
+    <div key={scopeToken} className="space-y-6">
       <BudgetHeader
         subtitle={
           scope.kind === "event" ? `Track budget for ${scope.event.name}` : `Track camp budget for ${scope.year}`

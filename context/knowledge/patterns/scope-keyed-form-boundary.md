@@ -14,7 +14,7 @@ Read-only pages need no key. A component with no draft state needs none either, 
 - Key by the token itself, not by `scope.event?.id`. The annual scope has no event id, and the token already encodes both cases.
 - Test it: render the page for scope A, then for scope B, and assert that the returned element's `key` is set and differs.
 
-Guard bead playa-0i3qp.11.25 will enforce this for scope-bound pages.
+`src/__tests__/scope-keyed-forms.test.ts` enforces this (playa-0i3qp.11.25). It fails when a JSX element under `apps/portal/src` takes a prop carrying the token but has no `key={token}` on itself or any ancestor element. A prop carries the token when it is `eventScopeToken(...)`, a const holding it, an action bound to it, or an object, array or closure built from one of those. A property or index read of a carrier (`bound.save`, `rows[0]`) and a name destructured from one carry it too. Data loaded with the token does not. The key must be built from the token value itself: `key={token}`, a template or `+` concatenation including it (`` key={`${id}:${token}`} ``), or `token ?? fallback`. `key={token.length}` or a key on a bound action or actions object does not count. Inside a `<form>`, the key must be on the form or above it: a key on the hidden scope input alone remounts only that input, and the editable siblings keep the old draft (#2353 review). An element that holds no draft can instead be listed in `UNKEYED_ALLOWED` with the reason.
 
 ## Example
 From `apps/portal/src/app/admin/sap/page.tsx`:
@@ -52,6 +52,7 @@ expect(keyB).not.toBe(keyA);
 - `apps/portal/src/app/admin/headcounts/page.tsx` (`MealsSection`)
 - `apps/portal/src/app/admin/budget/page.tsx`, `apps/portal/src/app/admin/bikes/page.tsx`, `apps/portal/src/app/admin/kitchen/page.tsx`
 - `apps/portal/src/app/member/bikes/page.tsx`, `apps/portal/src/app/member/packing/page.tsx`, `apps/portal/src/app/member/meetings/page.tsx`, `apps/portal/src/app/member/group/page.tsx`
+- Added with the guard: `/admin/bikes`, `/admin/budget`, `/admin/meetings`, `/admin/shifts`, `/admin/tasks`, `/admin/settings/{add-ons,commitments,discounts,fees}` (page root), `/admin/calendar` (`SyncPanel`), and the `/admin/members/[id]` shelter and add-ons panels
 
 ## Related
 - [Anti-pattern: Scope-bound form survives a scope change](../anti-patterns/scope-bound-form-survives-scope-change.md)

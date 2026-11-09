@@ -83,7 +83,7 @@ export default async function AdminCommitmentsPage() {
   const commitmentRows = await loadCommitments(orgId, scope);
 
   return (
-    <div className="space-y-6">
+    <div key={scopeToken} className="space-y-6">
       <h1 className="font-bold text-2xl">Commitments</h1>
       <p className="text-base-content/60">
         Define commitments members make for {scopeLabel} (e.g. shifts pledged). Commitments gate which fee tiers a

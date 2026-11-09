@@ -361,7 +361,7 @@ export default async function AdminShiftsPage({
   } satisfies Omit<SecondaryActionsProps, "className">;
 
   return (
-    <div className="space-y-6">
+    <div key={token} className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="font-bold text-2xl">Shift Calendar</h1>
 
