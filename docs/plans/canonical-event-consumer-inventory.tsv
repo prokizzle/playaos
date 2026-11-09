@@ -2280,11 +2280,15 @@ packages/portal-data/src/members/update-full-helpers.test.ts	packages/portal-dat
 packages/portal-data/src/members/update-full-helpers.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
 packages/portal-data/src/members/update-full.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
 packages/portal-data/src/members/update-full.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
+packages/portal-data/src/notifications/admin-dispatch.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.10	playa-0i3qp.11.4.10	event-scoped push audience and logistics notifications
 packages/portal-data/src/notifications/admin-dispatch.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.10	playa-0i3qp.11.4.10	event-scoped push audience and logistics notifications
 packages/portal-data/src/notifications/broadcast.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.10	playa-0i3qp.11.4.10	event-scoped push audience and logistics notifications
 packages/portal-data/src/notifications/broadcast.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.10	playa-0i3qp.11.4.10	event-scoped push audience and logistics notifications
+packages/portal-data/src/notifications/event-admin-push.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.10	playa-0i3qp.11.4.10	event-scoped push audience and logistics notifications
 packages/portal-data/src/notifications/inbox.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.10	playa-0i3qp.11.4.10	event-scoped push audience and logistics notifications
 packages/portal-data/src/notifications/inbox.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.10	playa-0i3qp.11.4.10	event-scoped push audience and logistics notifications
+packages/portal-data/src/notifications/logistics.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.10	playa-0i3qp.11.4.10	event-scoped push audience and logistics notifications
+packages/portal-data/src/notifications/logistics.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.10	playa-0i3qp.11.4.10	event-scoped push audience and logistics notifications
 packages/portal-data/src/notifications/push.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.10	playa-0i3qp.11.4.10	event-scoped push audience and logistics notifications
 packages/portal-data/src/onboarding/progress-items.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.8	playa-0i3qp.11.4.8	onboarding progress takes explicit event scope
 packages/portal-data/src/onboarding/progress.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.8	playa-0i3qp.11.4.8	onboarding progress takes explicit event scope
@@ -2716,6 +2720,7 @@ services/api/src/routes/v1/__tests__/member-self-profile.test.ts	services/api	te
 services/api/src/routes/v1/__tests__/members-admin-operations.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/__tests__/members.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/__tests__/middleware-stacking.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
+services/api/src/routes/v1/__tests__/notifications-push-event.test.ts	services/api	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/__tests__/onboarding.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/__tests__/openapi-drive.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/__tests__/org.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
@@ -2790,6 +2795,7 @@ services/api/src/routes/v1/member-self-profile.ts	services/api	source-candidate	
 services/api/src/routes/v1/members-admin-operations.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/members-schemas.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.6	playa-0i3qp.11.3.6	event-aware member self surfaces and attending list (v1)
 services/api/src/routes/v1/members.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.6	playa-0i3qp.11.3.6	event-aware member self surfaces and attending list (v1)
+services/api/src/routes/v1/notifications.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/onboarding.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/org.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/packing-organizer.test.ts	services/api	tests	owned:playa-0i3qp.11.3.10	playa-0i3qp.11.3.10	event-keyed bikes and camp packing (v1)

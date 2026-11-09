@@ -14,6 +14,8 @@ interface NotifyAdminsOptions {
   changeDetails: string[];
   /** Tenant org ID — required so admin lookup and push delivery stay tenant-scoped. */
   orgId: string;
+  /** The canonical event the change belongs to; omitted, the notice is org-wide (playa-0i3qp.11.4.10). */
+  eventId?: string;
 }
 
 /**
@@ -26,6 +28,7 @@ export function notifyAdminsOfMemberChange({
   changeType,
   changeDetails,
   orgId,
+  eventId,
 }: NotifyAdminsOptions) {
   // Queue path: enqueue admin notification
   if (isQueueEnabled("admin_notification")) {
@@ -36,6 +39,7 @@ export function notifyAdminsOfMemberChange({
       changeType,
       changeDetails,
       orgId,
+      ...(eventId ? { eventId } : {}),
       retryCount: 0,
     };
     enqueue("admin_notification", payload).catch((err) =>
@@ -67,6 +71,8 @@ export function notifyAdminsOfMemberChange({
       title: "Member Update",
       body: `${memberName} updated their ${changeType.toLowerCase()}`,
       category: "member_logistics_notification",
+      // The queue consumer records the same `data`, so both paths name the event the same way.
+      ...(eventId ? { data: { eventId } } : {}),
     });
   })().catch((err) => logError(err, { action: "notifyAdminsOfMemberChange" }));
 }
