@@ -73,6 +73,30 @@ vi.mock("@playa-os/portal-data/shelters/membership", () => ({
   respondToInvite: (...a: unknown[]) => respondToInviteMock(...a),
 }));
 
+// The in-transaction wrappers (shelters/api-writes) forward to the db mocks, so the db-level
+// assertions below still see each call. A test overrides one to throw the domain refusal.
+const apiWritesMocks = vi.hoisted(() => ({ refuse: vi.fn() }));
+vi.mock("@playa-os/portal-data/shelters/api-writes", () => ({
+  updateShelterFields: async (orgId: string, id: string, data: unknown, scope: unknown) => {
+    await apiWritesMocks.refuse();
+    return updateShelterByIdMock(id, orgId, data, scope);
+  },
+  assignMemberToShelterChecked: async (orgId: string, shelterId: string, memberId: string, scope: unknown) => {
+    await apiWritesMocks.refuse();
+    return assignMemberToShelterMock(orgId, shelterId, memberId, scope);
+  },
+  updateMemberShelterStatusChecked: async (
+    orgId: string,
+    memberId: string,
+    shelterId: string,
+    status: unknown,
+    scope: unknown,
+  ) => {
+    await apiWritesMocks.refuse();
+    return updateMemberShelterStatusMock(orgId, memberId, shelterId, status, scope);
+  },
+}));
+
 const { sheltersRouter } = await import("../shelters");
 const { errorHandler } = await import("../../../middleware/error-handler");
 const { asAdmin, asInactiveAdmin, asMember, MEMBER_HEADER, OTHER_PROFILE_ID, SELF_PROFILE_ID } = await import(
@@ -788,5 +812,168 @@ describe("shelter event scope (ADR-132)", () => {
     const res = await sheltersRouter.request(`/shelters?eventId=${EVENT_ID}&year=2026`, { headers: AUTH_HEADER });
     expect(res.status).toBe(400);
     expect(listSheltersMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("archived events are read-only on shelter writes (ADR-132, playa-0i3qp.11.2.34)", () => {
+  const archived = { ...event, status: "archived" };
+  const writes: Array<[string, string, string, Record<string, unknown>?]> = [
+    ["POST /shelters", "POST", "/shelters", { ownerUserId: MEMBER_ID, shelterType: "tent", eventId: EVENT_ID }],
+    ["PATCH /shelters/{id}", "PATCH", `/shelters/${SHELTER_ID}`, { name: "Renamed", eventId: EVENT_ID }],
+    [
+      "POST /shelters/{id}/assign",
+      "POST",
+      `/shelters/${SHELTER_ID}/assign`,
+      { memberId: MEMBER_ID, eventId: EVENT_ID },
+    ],
+    [
+      "PATCH /members/{id}/shelter",
+      "PATCH",
+      `/members/${MEMBER_ID}/shelter`,
+      { shelterId: SHELTER_ID, status: "confirmed", eventId: EVENT_ID },
+    ],
+    ["POST /shelters/{id}/join", "POST", `/shelters/${SHELTER_ID}/join?eventId=${EVENT_ID}`],
+    [
+      "POST /shelters/{id}/invites",
+      "POST",
+      `/shelters/${SHELTER_ID}/invites`,
+      { inviteeUserId: OTHER_PROFILE_ID, eventId: EVENT_ID },
+    ],
+    ["DELETE /shelter-assignments/{id}", "DELETE", `/shelter-assignments/${ASSIGNMENT_ID}?eventId=${EVENT_ID}`],
+    [
+      "PUT /shelter-assignments/{id}/response",
+      "PUT",
+      `/shelter-assignments/${ASSIGNMENT_ID}/response`,
+      { accept: true, eventId: EVENT_ID },
+    ],
+  ];
+
+  beforeEach(() => {
+    apiWritesMocks.refuse.mockReset().mockResolvedValue(undefined);
+  });
+
+  it.each(writes)(
+    "%s answers 403 EVENT_READ_ONLY for an archived event before any write",
+    async (_name, method, path, body) => {
+      // Arrange
+      resolveEventScopeMock.mockResolvedValue({ status: "event", event: archived });
+
+      // Act
+      const res = await sheltersRouter.request(path, {
+        method,
+        headers: AUTH_HEADER,
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+
+      // Assert
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: EVENT_ID } });
+      for (const write of [
+        createShelterMock,
+        updateShelterByIdMock,
+        assignMemberToShelterMock,
+        updateMemberShelterStatusMock,
+      ]) {
+        expect(write).not.toHaveBeenCalled();
+      }
+      for (const write of [joinShelterMock, inviteToShelterMock, leaveShelterMock, respondToInviteMock]) {
+        expect(write).not.toHaveBeenCalled();
+      }
+    },
+  );
+
+  it("refuses a year-only write whose only events are archived, never moving it to annual rows (Q6)", async () => {
+    // Arrange
+    resolveEventScopeMock.mockResolvedValue({ status: "event_required", year: 2027, candidates: [archived] });
+
+    // Act
+    const res = await sheltersRouter.request(`/shelters/${SHELTER_ID}`, {
+      method: "PATCH",
+      headers: AUTH_HEADER,
+      body: JSON.stringify({ name: "Renamed", year: 2027 }),
+    });
+
+    // Assert
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY" });
+    expect(updateShelterByIdMock).not.toHaveBeenCalled();
+  });
+
+  it("maps the in-transaction refusal (an archive that lands after the fast-fail) to 403 EVENT_READ_ONLY", async () => {
+    // Arrange
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors/errors");
+    apiWritesMocks.refuse.mockRejectedValue(new EventReadOnlyError(EVENT_ID));
+
+    // Act
+    const res = await sheltersRouter.request(`/shelters/${SHELTER_ID}/assign`, {
+      method: "POST",
+      headers: AUTH_HEADER,
+      body: JSON.stringify({ memberId: MEMBER_ID, eventId: EVENT_ID }),
+    });
+
+    // Assert
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: EVENT_ID } });
+    expect(assignMemberToShelterMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["PATCH /shelters/{id}", "PATCH", `/shelters/${SHELTER_ID}`, { name: "Renamed", eventId: EVENT_ID }],
+    [
+      "POST /shelters/{id}/assign",
+      "POST",
+      `/shelters/${SHELTER_ID}/assign`,
+      { memberId: MEMBER_ID, eventId: EVENT_ID },
+    ],
+    [
+      "PATCH /members/{id}/shelter",
+      "PATCH",
+      `/members/${MEMBER_ID}/shelter`,
+      { shelterId: SHELTER_ID, status: "declined", eventId: EVENT_ID },
+    ],
+  ])("%s answers 404 when the in-transaction lock finds no row", async (_name, method, path, body) => {
+    // Arrange: the checked writer's not-found result, returned without writing.
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    updateShelterByIdMock.mockResolvedValue(undefined);
+    assignMemberToShelterMock.mockResolvedValue({
+      conflict: false,
+      notFound: true,
+      memberNotFound: false,
+      assignment: undefined,
+    });
+    updateMemberShelterStatusMock.mockResolvedValue(undefined);
+
+    // Act
+    const res = await sheltersRouter.request(path, { method, headers: AUTH_HEADER, body: JSON.stringify(body) });
+
+    // Assert
+    expect(res.status).toBe(404);
+    expect(await res.json()).toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("still writes on a published event", async () => {
+    // Arrange
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    updateShelterByIdMock.mockResolvedValue(shelterRow({ name: "Renamed", eventId: EVENT_ID, year: 2027 }));
+
+    // Act
+    const res = await sheltersRouter.request(`/shelters/${SHELTER_ID}`, {
+      method: "PATCH",
+      headers: AUTH_HEADER,
+      body: JSON.stringify({ name: "Renamed", eventId: EVENT_ID }),
+    });
+
+    // Assert
+    expect(res.status).toBe(200);
+    expect(updateShelterByIdMock).toHaveBeenCalledWith(
+      SHELTER_ID,
+      ORG_ID,
+      { name: "Renamed" },
+      {
+        year: 2027,
+        eventId: EVENT_ID,
+      },
+    );
   });
 });

@@ -179,3 +179,54 @@ describe("self shelter event scope (ADR-132)", () => {
     expect(mocks.page).not.toHaveBeenCalled();
   });
 });
+describe("self shelter writes fast-fail on an archived event (playa-0i3qp.11.2.34)", () => {
+  const archived = { ...event, status: "archived" };
+  it.each([
+    ["POST", "/members/me/shelters", { shelterType: "tent", maxOccupants: 2, eventId }],
+    ["PATCH", `/members/me/shelters/${shelterId}?eventId=${eventId}`, { name: "Renamed" }],
+    ["DELETE", `/members/me/shelters/${shelterId}?eventId=${eventId}`, undefined],
+  ])("%s %s answers 403 EVENT_READ_ONLY before the owner write", async (method, path, body) => {
+    // Arrange
+    mocks.resolveEventScope.mockResolvedValue({ status: "event", event: archived });
+
+    // Act
+    const response = await shelterSelfRouter.request(path, {
+      method,
+      headers: member,
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+
+    // Assert
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId } });
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.remove).not.toHaveBeenCalled();
+  });
+  it("refuses a year-only create whose only event is archived, never creating an annual shelter (Q6)", async () => {
+    // Arrange
+    mocks.resolveEventScope.mockResolvedValue({ status: "event_required", year: 2027, candidates: [archived] });
+
+    // Act
+    const response = await shelterSelfRouter.request("/members/me/shelters", {
+      method: "POST",
+      headers: member,
+      body: JSON.stringify({ shelterType: "tent", maxOccupants: 2, year: 2027 }),
+    });
+
+    // Assert
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ code: "EVENT_READ_ONLY" });
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+  it("keeps the member page readable on an archived event", async () => {
+    // Arrange
+    mocks.resolveEventScope.mockResolvedValue({ status: "event", event: archived });
+
+    // Act
+    const response = await shelterSelfRouter.request(`/members/me/shelters?eventId=${eventId}`, { headers: member });
+
+    // Assert
+    expect(response.status).toBe(200);
+  });
+});

@@ -167,6 +167,59 @@ describe("payer request event scope (ADR-132)", () => {
     expect(response.status).toBe(403);
     expect(await response.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: EVENT_ID } });
   });
+  it.each([
+    ["POST /shelters/payer-requests", "/shelters/payer-requests", { payerUserId: id, eventId: EVENT_ID }],
+    [
+      "POST /shelters/payer-requests/resolve",
+      "/shelters/payer-requests/resolve",
+      { shelterId: id, eventId: EVENT_ID, decisions: [{ assignmentId: id, approved: true }] },
+    ],
+  ])("%s fast-fails an archived event before the payer write (playa-0i3qp.11.2.34)", async (_name, path, body) => {
+    // Arrange
+    asMember();
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: { ...event, status: "archived" } });
+
+    // Act
+    const response = await onboardingRouter.request(path, { method: "POST", headers, body: JSON.stringify(body) });
+
+    // Assert
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: EVENT_ID } });
+    expect(updateMock).not.toHaveBeenCalled();
+    expect(resolveMock).not.toHaveBeenCalled();
+  });
+  it("refuses a year-only payer request whose only event is archived (Q6)", async () => {
+    // Arrange
+    asMember();
+    resolveEventScopeMock.mockResolvedValue({
+      status: "event_required",
+      year: 2027,
+      candidates: [{ ...event, status: "archived" }],
+    });
+
+    // Act
+    const response = await onboardingRouter.request("/shelters/payer-requests", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ payerUserId: id, year: 2027 }),
+    });
+
+    // Assert
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ code: "EVENT_READ_ONLY" });
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+  it("keeps pending payer requests readable on an archived event", async () => {
+    // Arrange
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: { ...event, status: "archived" } });
+    listMock.mockResolvedValue([]);
+
+    // Act
+    const res = await onboardingRouter.request(`/shelters/payer-requests?eventId=${EVENT_ID}`, { headers });
+
+    // Assert
+    expect(res.status).toBe(200);
+  });
   it("lists an unambiguous year's event requests", async () => {
     resolveEventScopeMock.mockResolvedValue({ status: "event", event });
     listMock.mockResolvedValue([]);

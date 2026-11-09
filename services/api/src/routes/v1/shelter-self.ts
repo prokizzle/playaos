@@ -9,6 +9,7 @@ import {
 
 import { ApiError } from "../../lib/errors";
 import {
+  type EventScopeOptions,
   eventRequiredOrConflict409,
   eventScopeBody,
   eventScopeQuery,
@@ -202,8 +203,12 @@ async function ownerOperation<T>(operation: () => Promise<T>): Promise<T> {
 export const shelterSelfRouter = new OpenAPIHono();
 shelterSelfRouter.use("*", ...withApiKeyAndMember());
 /** Neither param: the configured active camp year (never the clock), resolved like a year-only call. */
-async function memberShelterScope(orgId: string, params: { year?: number; eventId?: string }) {
-  const scope = await resolveYearedEventScope(orgId, params);
+async function memberShelterScope(
+  orgId: string,
+  params: { year?: number; eventId?: string },
+  options: EventScopeOptions = {},
+) {
+  const scope = await resolveYearedEventScope(orgId, params, options);
   return scope.kind === "event" ? { year: scope.year, eventId: scope.event.id } : { year: scope.year };
 }
 shelterSelfRouter.openapi(
@@ -226,7 +231,7 @@ shelterSelfRouter.openapi(
     const { orgId } = requireApiScope(c, "members:write");
     const { profileId: userId, supabaseUserId } = requireMember(c);
     const { year, eventId, ...data } = c.req.valid("json");
-    const scope = await memberShelterScope(orgId, { year, eventId });
+    const scope = await memberShelterScope(orgId, { year, eventId }, { access: "write" });
     return c.json(
       await ownerOperation(() => createOwnedShelter({ orgId, userId, supabaseUserId }, { ...data, ...scope })),
       201,
@@ -240,7 +245,7 @@ shelterSelfRouter.openapi(
     const { orgId } = requireApiScope(c, "members:write");
     const { profileId: userId } = requireMember(c);
     const { id } = c.req.valid("param");
-    const scope = await resolveOptionalEventIdentity(orgId, c.req.valid("query"));
+    const scope = await resolveOptionalEventIdentity(orgId, c.req.valid("query"), { access: "write" });
     await requireShelterInAnnualScope(orgId, id, scope);
     return c.json(
       await ownerOperation(() => updateOwnedShelter({ orgId, userId }, id, c.req.valid("json"), scope.eventId)),
@@ -255,7 +260,7 @@ shelterSelfRouter.openapi(
     const { orgId } = requireApiScope(c, "members:write");
     const { profileId: userId } = requireMember(c);
     const { id } = c.req.valid("param");
-    const scope = await resolveOptionalEventIdentity(orgId, c.req.valid("query"));
+    const scope = await resolveOptionalEventIdentity(orgId, c.req.valid("query"), { access: "write" });
     await requireShelterInAnnualScope(orgId, id, scope);
     return c.json(await ownerOperation(() => deleteOwnedShelter({ orgId, userId }, id, scope.eventId)), 200);
   },

@@ -8,6 +8,7 @@ import {
 
 import { ConflictError, EventReadOnlyError, ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors";
 import {
+  type EventScopeOptions,
   eventRequiredOrConflict409,
   eventScopeBody,
   eventScopeQuery,
@@ -128,8 +129,8 @@ function fail(result: { code: string; error: string }, eventId?: string): never 
 export const shelterPayerRequestsRouter = new OpenAPIHono();
 shelterPayerRequestsRouter.use("*", ...withApiKeyAndMember());
 /** Neither param: the active camp year, resolved like a year-only call. */
-async function payerScope(orgId: string, params: { year?: number; eventId?: string }) {
-  const scope = await resolveYearedEventScope(orgId, params);
+async function payerScope(orgId: string, params: { year?: number; eventId?: string }, options: EventScopeOptions = {}) {
+  const scope = await resolveYearedEventScope(orgId, params, options);
   return scope.kind === "event" ? { year: scope.year, eventId: scope.event.id } : { year: scope.year };
 }
 shelterPayerRequestsRouter.openapi(
@@ -138,7 +139,7 @@ shelterPayerRequestsRouter.openapi(
     const { orgId } = requireApiScope(c, "members:write");
     const member = requireMember(c);
     const { payerUserId, year, eventId } = c.req.valid("json");
-    const scope = await payerScope(orgId, { year, eventId });
+    const scope = await payerScope(orgId, { year, eventId }, { access: "write" });
     const result = await requestPayerShelter({ payerUserId, ...scope, orgId, userId: member.profileId });
     if (!result.ok) fail(result, "eventId" in scope ? scope.eventId : undefined);
     return c.json(result.value, 200);
@@ -171,7 +172,7 @@ shelterPayerRequestsRouter.openapi(
     const { orgId } = requireApiScope(c, "members:write");
     const member = requireMember(c);
     const { year, eventId: requestedEventId, ...body } = c.req.valid("json");
-    const scope = await resolveOptionalEventIdentity(orgId, { year, eventId: requestedEventId });
+    const scope = await resolveOptionalEventIdentity(orgId, { year, eventId: requestedEventId }, { access: "write" });
     // An annual year must name the shelter's own year; with no scope the shelter decides it.
     await requireShelterInAnnualScope(orgId, body.shelterId, scope);
     const result = await resolvePayerRequests({ ...body, eventId: scope.eventId, orgId, userId: member.profileId });
