@@ -24,6 +24,12 @@ An archived event's vehicle passes are read-only (ADR-132). Every allocation, da
 assignment write checks the event inside its own transaction, through the API and the admin portal
 alike, so a write that races an archive waits for it and is then refused.
 
+Kitchen and shopping rows follow the same rule. Menu items, ingredients, daily kitchen notes and
+shopping items of an archived event cannot be created, edited, toggled, converted or deleted, and
+each check runs inside the write's transaction. One path stays open on purpose: the inventory page
+can still turn a purchased, not yet linked shopping item into inventory, because recording stock
+that was bought is reconciliation, not an edit of the event.
+
 Members track personal packing status as have / need / nope / packed / camp has (camp provides the
 item so they need not bring it). Progress treats “camp has” as ready alongside have and packed.
 Personal annotations on an item (member notes) are separate from the item’s own notes.
@@ -94,6 +100,7 @@ down, the list has to say "unavailable". An empty list would look like nobody bo
 - [x] Members can cancel their own in-house fleet rental before checkout (PLA-1232)
 - [x] Once an event is archived, members can no longer change its shelters or bike rentals: joining, inviting, responding, leaving, editing or deleting a shelter and cancelling a rental are all refused, checked inside the write's transaction so an archive cannot slip in between (ADR-132, playa-0i3qp.11.2.33)
 - [x] Admins cannot change an archived event's shelters either: approving, removing or assigning members, placing or clearing a shelter on the map, editing it and deleting it are refused inside the write's transaction (ADR-132, playa-0i3qp.11.2.33)
+- [x] Kitchen and shopping writes refuse an archived event inside the write's transaction: menu items, ingredients, daily notes and shopping items. The inventory page's conversion of a purchased, unlinked shopping item stays allowed as stock reconciliation (ADR-132, playa-0i3qp.11.2.40)
 - [x] The `/api/v1` shelter routes refuse an archived event too: shelter edits, member assignments and assignment status changes are checked inside the write's transaction, and every other shelter write route (create, join, leave, invite, respond, own shelter, join requests, payer requests) refuses it up front with `EVENT_READ_ONLY` (ADR-128/132, playa-0i3qp.11.2.34)
 - [x] Vendor bike rentals can be switched on for one camp alone. A camp without them is refused, and never sees another camp's bikes or bookings (PLA-1180)
 - [x] The vendor's bookable bikes are served with price, deposit, delivery fee, estimated total, and how many are ready (PLA-1180)
@@ -154,5 +161,5 @@ Live source reconciliation and application-path storage checks remain cutover ga
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
-- **Updated**: 2026-11-08 (playa-0i3qp.11.2.40 vehicle pass writes refuse an archived event inside their transaction); 2026-11-07 (playa-0i3qp.11.3.17 shelter RV add-on billed in the shelter's event or year; portal transfer shares the REST rule); 2026-11-07 (member profile bike interest and travel details per event); 2026-11-05 (tickets and vehicle passes are event-scoped in the admin portal and `/api/v1`); 2026-11-05 (playa-0i3qp.11.3.9 vehicle passes and shelters per event on the API); 2026-09-28 (PLA-1152 shelter contract preconditions surface as validation); 2026-09-16 (PLA-1182 Expo push worker); 2026-09-16 (PLA-1209 camp-scoped MCP packing + bins); 2026-09-16 (PLA-1205 vendor bike-rental consent-audit trail + short-window dedupe); 2026-09-15 (PLA-1232 in-house fleet rental cancel); 2026-09-14 (PLA-1204 camp packing-layer API + portal-data writes); 2026-09-13 (bike rentals: in-house fleet plus a per-camp switched-on vendor request flow); 2026-08-18 (portal packing uses the composed list; member notes on status)
+- **Updated**: 2026-11-09 (playa-0i3qp.11.2.40 kitchen and shopping writes refuse an archived event inside their transaction); 2026-11-08 (playa-0i3qp.11.2.40 vehicle pass writes refuse an archived event inside their transaction); 2026-11-07 (playa-0i3qp.11.3.17 shelter RV add-on billed in the shelter's event or year; portal transfer shares the REST rule); 2026-11-07 (member profile bike interest and travel details per event); 2026-11-05 (tickets and vehicle passes are event-scoped in the admin portal and `/api/v1`); 2026-11-05 (playa-0i3qp.11.3.9 vehicle passes and shelters per event on the API); 2026-09-28 (PLA-1152 shelter contract preconditions surface as validation); 2026-09-16 (PLA-1182 Expo push worker); 2026-09-16 (PLA-1209 camp-scoped MCP packing + bins); 2026-09-16 (PLA-1205 vendor bike-rental consent-audit trail + short-window dedupe); 2026-09-15 (PLA-1232 in-house fleet rental cancel); 2026-09-14 (PLA-1204 camp packing-layer API + portal-data writes); 2026-09-13 (bike rentals: in-house fleet plus a per-camp switched-on vendor request flow); 2026-08-18 (portal packing uses the composed list; member notes on status)
 - **Status**: Active (already implemented)

@@ -1,155 +1,65 @@
+import { ForbiddenError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { eventScopeFixture } from "@/__tests__/event-scope-fixture";
 
 /**
- * Shopping actions write into the scope the page rendered (ADR-132). The bound token is
- * re-authorized by resolveRenderedEventScope, never the event cookie. An event scope stamps that
- * event and its year; the annual scope stamps the year and no event. Every by-id read and write is
- * limited to the org and the rendered scope, so a B item cannot be edited from an A-rendered form.
+ * Shopping actions are thin adapters (ADR-132, playa-0i3qp.11.2.40). Each one admits the admin,
+ * re-authorizes the bound scope token through resolveRenderedEventScope (never the event cookie),
+ * parses the form and hands the rendered scope to a portal-data writer. The writer owns the
+ * transaction, the locks, the assignee's participation check and the archived-event refusal
+ * (kitchen/writers.test.ts); row-level scoping runs against Postgres in
+ * archived-kitchen-shopping-write.integration.test.ts.
  */
 
-interface Condition {
-  type: string;
-  left?: unknown;
-  right?: unknown;
-  conditions?: Condition[];
-}
-
 const h = vi.hoisted(() => ({
-  mockRequireAdminContext: vi.fn(),
-  mockHasAdminRole: vi.fn(),
-  mockResolveScope: vi.fn(),
-  mockActiveParticipants: vi.fn(),
-  mockInsertValues: vi.fn(),
-  mockUpdateSet: vi.fn(),
-  mockUpdateWhere: vi.fn(),
-  mockDeleteWhere: vi.fn(),
-  mockReturning: vi.fn(),
-  mockShoppingFindFirst: vi.fn(),
-  mockInventoryItemFindFirst: vi.fn(),
-  mockInventoryLocationFindFirst: vi.fn(),
-  mockInventoryItemsInsertReturning: vi.fn(),
-  mockInventoryLocationsInsertReturning: vi.fn(),
-  mockInvalidateShopping: vi.fn(),
-  mockInvalidateInventory: vi.fn(),
+  requireAdminContext: vi.fn(),
+  hasAdminRole: vi.fn(),
+  resolveScope: vi.fn(),
+  invalidateShopping: vi.fn(),
+  invalidateInventory: vi.fn(),
+  addShoppingItem: vi.fn(),
+  updateShoppingItem: vi.fn(),
+  toggleShoppingItem: vi.fn(),
+  deleteShoppingItem: vi.fn(),
+  convertShoppingItemInScope: vi.fn(),
+  convertPurchasedShoppingItem: vi.fn(),
 }));
 
-const schema = vi.hoisted(
-  () =>
-    new Proxy({} as Record<string, unknown>, {
-      get: (target, prop: string | symbol) => {
-        if (typeof prop !== "string" || prop === "__esModule") return undefined;
-        if (!target[prop]) {
-          target[prop] = new Proxy(
-            { __table: prop },
-            {
-              // Symbols (Symbol.iterator, inspect, …) stay undefined so vitest's equality treats a table
-              // as a plain object instead of calling a column-name string.
-              get: (_t, col: string | symbol) => {
-                if (typeof col === "symbol") return undefined;
-                return col === "__table" ? prop : `${prop}.${col}`;
-              },
-            },
-          );
-        }
-        return target[prop];
-      },
-      has: () => true,
-    }),
-);
-
-vi.mock("@playa-os/db/schema", () => schema);
-
-vi.mock("drizzle-orm", () => ({
-  and: (...conditions: Condition[]): Condition => ({ type: "and", conditions }),
-  eq: (left: unknown, right: unknown): Condition => ({ type: "eq", left, right }),
-  isNull: (left: unknown): Condition => ({ type: "isNull", left }),
-}));
-
-/** A where() result that can be awaited directly or finished with returning(). */
-function whereResult() {
-  return Object.assign(Promise.resolve(undefined), { returning: (...args: unknown[]) => h.mockReturning(...args) });
-}
-
-vi.mock("@playa-os/db/client", () => ({
-  dbAdmin: {
-    query: {
-      shoppingItems: { findFirst: (...args: unknown[]) => h.mockShoppingFindFirst(...args) },
-      inventoryItems: { findFirst: (...args: unknown[]) => h.mockInventoryItemFindFirst(...args) },
-      inventoryLocations: { findFirst: (...args: unknown[]) => h.mockInventoryLocationFindFirst(...args) },
-    },
-    insert: (table: unknown) => ({
-      values: (...args: unknown[]) => {
-        h.mockInsertValues(table, ...args);
-        if (table === schema.inventoryItems) return { returning: h.mockInventoryItemsInsertReturning };
-        if (table === schema.inventoryLocations) {
-          return { onConflictDoNothing: () => ({ returning: h.mockInventoryLocationsInsertReturning }) };
-        }
-        return Promise.resolve(undefined);
-      },
-    }),
-    update: (table: unknown) => ({
-      set: (...args: unknown[]) => {
-        h.mockUpdateSet(table, ...args);
-        return {
-          where: (...whereArgs: unknown[]) => {
-            h.mockUpdateWhere(table, ...whereArgs);
-            return whereResult();
-          },
-        };
-      },
-    }),
-    delete: (table: unknown) => ({
-      where: (...args: unknown[]) => {
-        h.mockDeleteWhere(table, ...args);
-        return whereResult();
-      },
-    }),
-  },
-}));
-
-vi.mock("@playa-os/portal-auth/context", () => ({
-  requireOrgContext: h.mockRequireAdminContext,
-  requireAdminContext: h.mockRequireAdminContext,
-}));
-vi.mock("@playa-os/portal-auth/roles", () => ({ hasAdminRole: h.mockHasAdminRole }));
-vi.mock("@/lib/request-event-scope", () => ({ resolveRenderedEventScope: h.mockResolveScope }));
-vi.mock("@/lib/active-event-participants", () => ({ listActiveEventParticipantIds: h.mockActiveParticipants }));
-
-vi.mock("@playa-os/portal-infra/errors/handler", () => ({
-  withErrorHandling: async (fn: () => Promise<unknown>) => {
-    try {
-      return { success: true, data: await fn() };
-    } catch (error) {
-      return { success: false, error: error instanceof Error ? error.message : String(error) };
-    }
-  },
-}));
-
-vi.mock("@playa-os/portal-data/contracts", () => ({
-  requireUUID: (value: string, name: string) => {
-    if (!value) throw new Error(`${name} is required`);
-  },
-}));
-
+vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: h.requireAdminContext }));
+vi.mock("@playa-os/portal-auth/roles", () => ({ hasAdminRole: h.hasAdminRole }));
+vi.mock("@/lib/request-event-scope", () => ({ resolveRenderedEventScope: h.resolveScope }));
 vi.mock("@playa-os/portal-infra/cache", () => ({
-  invalidate: { adminShopping: h.mockInvalidateShopping, adminInventory: h.mockInvalidateInventory },
+  invalidate: { adminShopping: h.invalidateShopping, adminInventory: h.invalidateInventory },
+}));
+vi.mock("@playa-os/portal-data/shopping/writers", () => ({
+  SHOPPING_TEAMS: ["infrastructure", "kitchen", "power", "water", "general"],
+  addShoppingItem: h.addShoppingItem,
+  updateShoppingItem: h.updateShoppingItem,
+  toggleShoppingItem: h.toggleShoppingItem,
+  deleteShoppingItem: h.deleteShoppingItem,
+  convertShoppingItemInScope: h.convertShoppingItemInScope,
+  convertPurchasedShoppingItem: h.convertPurchasedShoppingItem,
 }));
 
-import {
+const {
   addShoppingItem,
   convertPurchasedItemToInventory,
   convertToInventoryItem,
   deleteShoppingItem,
   toggleShoppingItem,
   updateShoppingItem,
-} from "./actions";
+} = await import("./actions");
 
 const ADMIN = { orgId: "org-1", profileId: "admin-1", role: "admin" };
-const EVENT_A = eventScopeFixture({ id: "event-a", name: "Event A" });
+const EVENT_A = eventScopeFixture({ id: "event-a", name: "Event A" }, 2026);
 const TOKEN_A = "event-a";
 const ANNUAL_TOKEN = "annual:2026";
+const A_SCOPE = { year: 2026, eventId: "event-a" };
+const ANNUAL_SCOPE = { year: 2026, eventId: null };
+const ITEM = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+const MEMBER = "0f8fad5b-d9cb-469f-a165-70867728950e";
+const STOCK = "16fd2706-8baf-433b-82eb-8c7fada847da";
 
 function form(fields: Record<string, string>): FormData {
   const fd = new FormData();
@@ -157,420 +67,252 @@ function form(fields: Record<string, string>): FormData {
   return fd;
 }
 
-/** Flatten a condition tree into its leaves, so scoping can be asserted. */
-function leaves(condition: unknown, out: Condition[] = []): Condition[] {
-  const c = condition as Condition | undefined;
-  if (!c || typeof c !== "object") return out;
-  if (c.type === "and") for (const sub of c.conditions ?? []) leaves(sub, out);
-  else out.push(c);
-  return out;
-}
+const writers = () => [
+  h.addShoppingItem,
+  h.updateShoppingItem,
+  h.toggleShoppingItem,
+  h.deleteShoppingItem,
+  h.convertShoppingItemInScope,
+  h.convertPurchasedShoppingItem,
+];
 
-function hasEq(condition: unknown, left: string, right: unknown): boolean {
-  return leaves(condition).some((c) => c.type === "eq" && c.left === left && c.right === right);
-}
+beforeEach(() => {
+  for (const mock of Object.values(h)) mock.mockReset();
+  h.requireAdminContext.mockResolvedValue(ADMIN);
+  h.hasAdminRole.mockResolvedValue(true);
+  h.resolveScope.mockImplementation(async (_actor: unknown, token: unknown) => {
+    if (token === TOKEN_A) return EVENT_A;
+    if (token === ANNUAL_TOKEN) return { kind: "annual", year: 2026 };
+    throw new ForbiddenError("Event is not available");
+  });
+});
 
-function hasIsNull(condition: unknown, left: string): boolean {
-  return leaves(condition).some((c) => c.type === "isNull" && c.left === left);
-}
+afterEach(() => {
+  vi.clearAllTimers();
+  vi.useRealTimers();
+});
 
-/** The where condition of the last update on shopping_items. */
-function lastShoppingUpdateWhere(): unknown {
-  const calls = h.mockUpdateWhere.mock.calls.filter(([table]) => table === schema.shoppingItems);
-  return calls.at(-1)?.[1];
-}
+describe("scope resolution", () => {
+  it("re-authorizes the bound token as manage, after the admin gate", async () => {
+    await addShoppingItem(TOKEN_A, form({ title: "Rope" }));
 
-describe("shopping actions", () => {
-  beforeEach(() => {
-    for (const mock of Object.values(h)) mock.mockReset();
-    h.mockRequireAdminContext.mockResolvedValue(ADMIN);
-    h.mockHasAdminRole.mockResolvedValue(true);
-    h.mockResolveScope.mockResolvedValue(EVENT_A);
-    h.mockActiveParticipants.mockResolvedValue(new Set(["admin-1"]));
-    h.mockReturning.mockResolvedValue([{ id: "item-1" }]);
-    h.mockShoppingFindFirst.mockResolvedValue({ id: "item-1", status: "open" });
+    expect(h.resolveScope).toHaveBeenCalledWith(ADMIN, TOKEN_A, "manage");
+    expect(h.requireAdminContext.mock.invocationCallOrder[0]).toBeLessThan(h.resolveScope.mock.invocationCallOrder[0]);
   });
 
-  afterEach(() => {
-    vi.clearAllTimers();
-    vi.useRealTimers();
+  it("scopes a delegate admitted by requireAdminContext as an organizer", async () => {
+    h.requireAdminContext.mockResolvedValue({ ...ADMIN, role: "member" });
+    await addShoppingItem(TOKEN_A, form({ title: "Rope" }));
+    expect(h.resolveScope).toHaveBeenCalledWith({ ...ADMIN, role: "admin" }, TOKEN_A, "manage");
   });
 
-  describe("scope resolution", () => {
-    it("re-authorizes the bound token as manage, after the admin gate", async () => {
-      await addShoppingItem(TOKEN_A, form({ title: "Rope" }));
-
-      expect(h.mockResolveScope).toHaveBeenCalledWith(ADMIN, TOKEN_A, "manage");
-      expect(h.mockRequireAdminContext.mock.invocationCallOrder[0]).toBeLessThan(
-        h.mockResolveScope.mock.invocationCallOrder[0],
-      );
+  it("writes nothing when the admin gate rejects", async () => {
+    h.requireAdminContext.mockRejectedValue(new ForbiddenError("Forbidden"));
+    expect(await addShoppingItem(TOKEN_A, form({ title: "Rope" }))).toMatchObject({
+      success: false,
+      code: "FORBIDDEN",
     });
-
-    it("scopes a delegate admitted by requireAdminContext as an organizer", async () => {
-      h.mockRequireAdminContext.mockResolvedValue({ ...ADMIN, role: "member" });
-
-      await addShoppingItem(TOKEN_A, form({ title: "Rope" }));
-
-      expect(h.mockResolveScope).toHaveBeenCalledWith({ ...ADMIN, role: "admin" }, TOKEN_A, "manage");
-    });
-
-    it("writes nothing when the admin gate rejects", async () => {
-      h.mockRequireAdminContext.mockRejectedValue(new Error("Forbidden"));
-
-      const result = await addShoppingItem(TOKEN_A, form({ title: "Rope" }));
-
-      expect(result).toEqual({ success: false, error: "Forbidden" });
-      expect(h.mockResolveScope).not.toHaveBeenCalled();
-      expect(h.mockInsertValues).not.toHaveBeenCalled();
-    });
-
-    it("writes nothing when the rendered scope is no longer valid", async () => {
-      h.mockResolveScope.mockRejectedValue(new Error("Event is not available"));
-
-      const result = await addShoppingItem(TOKEN_A, form({ title: "Rope" }));
-
-      expect(result).toEqual({ success: false, error: "Event is not available" });
-      expect(h.mockInsertValues).not.toHaveBeenCalled();
-    });
+    expect(h.resolveScope).not.toHaveBeenCalled();
+    for (const writer of writers()) expect(writer).not.toHaveBeenCalled();
   });
 
-  describe("addShoppingItem", () => {
-    it("persists an item saved from an A-rendered form with event_id A and A's year", async () => {
-      const result = await addShoppingItem(TOKEN_A, form({ title: "50ft Extension Cord" }));
-
-      expect(result).toEqual({ success: true, data: undefined });
-      expect(h.mockInsertValues).toHaveBeenCalledWith(schema.shoppingItems, {
-        title: "50ft Extension Cord",
-        orgId: "org-1",
-        eventId: "event-a",
-        year: 2026,
-      });
-      expect(h.mockInvalidateShopping).toHaveBeenCalled();
-    });
-
-    it("stamps the configured active year, not the clock's, with no event on the annual path", async () => {
-      vi.useFakeTimers({ shouldAdvanceTime: true });
-      vi.setSystemTime(new Date("2031-06-01T12:00:00Z"));
-      h.mockResolveScope.mockResolvedValue({ kind: "annual", year: 2026 });
-
-      await addShoppingItem(ANNUAL_TOKEN, form({ title: "Tarp" }));
-
-      expect(h.mockInsertValues).toHaveBeenCalledWith(schema.shoppingItems, {
-        title: "Tarp",
-        orgId: "org-1",
-        eventId: null,
-        year: 2026,
-      });
-    });
-
-    it("rejects an empty title", async () => {
-      const result = await addShoppingItem(TOKEN_A, form({ title: "  " }));
-
-      expect(result.success).toBe(false);
-      expect(h.mockInsertValues).not.toHaveBeenCalled();
-      expect(h.mockInvalidateShopping).not.toHaveBeenCalled();
-    });
+  it("writes nothing when the rendered scope is no longer valid", async () => {
+    expect(await addShoppingItem("event-gone", form({ title: "Rope" }))).toMatchObject({ success: false });
+    for (const writer of writers()) expect(writer).not.toHaveBeenCalled();
   });
 
-  describe("updateShoppingItem", () => {
-    it("updates fields within the org and event A, and invalidates", async () => {
-      const result = await updateShoppingItem(
-        TOKEN_A,
-        form({ itemId: "item-1", title: "Propane Tank", quantity: "2", unitCost: "45.50", store: "Home Depot" }),
-      );
+  it.each([
+    ["updateShoppingItem", () => updateShoppingItem(TOKEN_A, form({ itemId: "item-1", title: "Rope" }))],
+    ["toggleShoppingItem", () => toggleShoppingItem(TOKEN_A, form({ itemId: "item-1", completed: "true" }))],
+    ["deleteShoppingItem", () => deleteShoppingItem(TOKEN_A, form({ itemId: "item-1" }))],
+    ["convertToInventoryItem", () => convertToInventoryItem(TOKEN_A, form({ itemId: "item-1" }))],
+    ["convertPurchasedItemToInventory", () => convertPurchasedItemToInventory(form({ itemId: "item-1" }))],
+  ])("%s rejects a malformed id before any write", async (_name, call) => {
+    expect(await call()).toMatchObject({ success: false, code: "VALIDATION" });
+    for (const writer of writers()) expect(writer).not.toHaveBeenCalled();
+  });
+});
 
-      expect(result).toEqual({ success: true, data: undefined });
-      expect(h.mockUpdateSet).toHaveBeenCalledWith(
-        schema.shoppingItems,
-        expect.objectContaining({ title: "Propane Tank", quantity: 2, unitCost: "45.5", store: "Home Depot" }),
-      );
-      const where = lastShoppingUpdateWhere();
-      expect(hasEq(where, "shoppingItems.id", "item-1")).toBe(true);
-      expect(hasEq(where, "shoppingItems.orgId", "org-1")).toBe(true);
-      expect(hasEq(where, "shoppingItems.eventId", "event-a")).toBe(true);
-      expect(h.mockInvalidateShopping).toHaveBeenCalled();
+describe("addShoppingItem", () => {
+  it("adds an item from an A-rendered form under event A and A's year", async () => {
+    expect(await addShoppingItem(TOKEN_A, form({ title: "  Rope  " }))).toEqual({ success: true, data: undefined });
+    expect(h.addShoppingItem).toHaveBeenCalledWith("org-1", A_SCOPE, "Rope");
+    expect(h.invalidateShopping).toHaveBeenCalled();
+  });
+
+  it("stamps the configured year, not the clock's, with no event on the annual path", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2031-01-01T00:00:00Z"));
+    await addShoppingItem(ANNUAL_TOKEN, form({ title: "Rope" }));
+    expect(h.addShoppingItem).toHaveBeenCalledWith("org-1", ANNUAL_SCOPE, "Rope");
+  });
+
+  it("rejects an empty title", async () => {
+    expect(await addShoppingItem(TOKEN_A, form({ title: "   " }))).toMatchObject({ success: false });
+    expect(h.addShoppingItem).not.toHaveBeenCalled();
+  });
+});
+
+describe("updateShoppingItem", () => {
+  it("hands the parsed fields and the rendered scope to the writer, and invalidates", async () => {
+    const result = await updateShoppingItem(
+      TOKEN_A,
+      form({
+        itemId: ITEM,
+        title: "Rope",
+        quantity: "3",
+        unitCost: "4.50",
+        store: "Home Depot",
+        notes: "",
+        assigneeId: MEMBER,
+        team: "power",
+        dueDate: "2026-08-01",
+      }),
+    );
+
+    expect(result).toEqual({ success: true, data: undefined });
+    expect(h.updateShoppingItem).toHaveBeenCalledWith("org-1", A_SCOPE, ITEM, {
+      title: "Rope",
+      quantity: 3,
+      unitCost: "4.5",
+      store: "Home Depot",
+      notes: null,
+      assigneeId: MEMBER,
+      team: "power",
+      dueDate: "2026-08-01",
     });
+    expect(h.invalidateShopping).toHaveBeenCalled();
+  });
 
-    it("limits an annual update to the year's event-less rows", async () => {
-      h.mockResolveScope.mockResolvedValue({ kind: "annual", year: 2026 });
+  it("limits an annual update to the annual scope", async () => {
+    await updateShoppingItem(ANNUAL_TOKEN, form({ itemId: ITEM, title: "Rope" }));
+    expect(h.updateShoppingItem.mock.calls[0]?.[1]).toEqual(ANNUAL_SCOPE);
+  });
 
-      await updateShoppingItem(ANNUAL_TOKEN, form({ itemId: "item-1", title: "Tarp" }));
+  it("normalizes blank and invalid numbers to null", async () => {
+    await updateShoppingItem(TOKEN_A, form({ itemId: ITEM, title: "Rope", quantity: "many", unitCost: "-2" }));
+    expect(h.updateShoppingItem.mock.calls[0]?.[3]).toMatchObject({ quantity: null, unitCost: null, team: null });
+  });
 
-      const where = lastShoppingUpdateWhere();
-      expect(hasIsNull(where, "shoppingItems.eventId")).toBe(true);
-      expect(hasEq(where, "shoppingItems.year", 2026)).toBe(true);
-      expect(hasEq(where, "shoppingItems.orgId", "org-1")).toBe(true);
+  it("rejects an unknown team and a malformed assignee before any write", async () => {
+    expect(await updateShoppingItem(TOKEN_A, form({ itemId: ITEM, title: "Rope", team: "pirates" }))).toMatchObject({
+      success: false,
+      code: "VALIDATION",
     });
+    expect(
+      await updateShoppingItem(TOKEN_A, form({ itemId: ITEM, title: "Rope", assigneeId: "not-a-uuid" })),
+    ).toMatchObject({ success: false, code: "VALIDATION" });
+    expect(h.updateShoppingItem).not.toHaveBeenCalled();
+  });
 
-    it("is not found when the item belongs to another event", async () => {
-      h.mockReturning.mockResolvedValue([]);
+  it("surfaces the writer's refusal of an assignee outside the event", async () => {
+    h.updateShoppingItem.mockRejectedValue(new ValidationError("The assignee does not take part in this event"));
+    const result = await updateShoppingItem(TOKEN_A, form({ itemId: ITEM, title: "Rope", assigneeId: MEMBER }));
+    expect(result).toMatchObject({ success: false, code: "VALIDATION" });
+    expect(h.invalidateShopping).not.toHaveBeenCalled();
+  });
 
-      const result = await updateShoppingItem(TOKEN_A, form({ itemId: "item-b", title: "Rope" }));
-
-      expect(result).toEqual({ success: false, error: "Shopping item not found" });
-      expect(h.mockInvalidateShopping).not.toHaveBeenCalled();
-    });
-
-    it("accepts an assignee who takes part in event A", async () => {
-      const result = await updateShoppingItem(
-        TOKEN_A,
-        form({ itemId: "item-1", title: "Rope", assigneeId: "admin-1" }),
-      );
-
-      expect(result.success).toBe(true);
-      expect(h.mockActiveParticipants).toHaveBeenCalledWith("org-1", "event-a", ["admin-1"]);
-      expect(h.mockUpdateSet).toHaveBeenCalledWith(
-        schema.shoppingItems,
-        expect.objectContaining({ assigneeId: "admin-1" }),
-      );
-    });
-
-    it("rejects an assignee who does not take part in event A, before any write", async () => {
-      h.mockActiveParticipants.mockResolvedValue(new Set());
-
-      const result = await updateShoppingItem(
-        TOKEN_A,
-        form({ itemId: "item-1", title: "Rope", assigneeId: "admin-2" }),
-      );
-
-      expect(result).toEqual({ success: false, error: "The assignee does not take part in this event" });
-      expect(h.mockUpdateSet).not.toHaveBeenCalled();
-    });
-
-    it("does not check event participation for an annual assignee", async () => {
-      h.mockResolveScope.mockResolvedValue({ kind: "annual", year: 2026 });
-
-      const result = await updateShoppingItem(
-        ANNUAL_TOKEN,
-        form({ itemId: "item-1", title: "Rope", assigneeId: "admin-2" }),
-      );
-
-      expect(result.success).toBe(true);
-      expect(h.mockActiveParticipants).not.toHaveBeenCalled();
-    });
-
-    it("rejects an empty title", async () => {
-      const result = await updateShoppingItem(TOKEN_A, form({ itemId: "item-1", title: "" }));
-
-      expect(result.success).toBe(false);
-      expect(h.mockUpdateSet).not.toHaveBeenCalled();
+  it("is not found when the item belongs to another event", async () => {
+    h.updateShoppingItem.mockRejectedValue(new NotFoundError("Shopping item", ITEM));
+    expect(await updateShoppingItem(TOKEN_A, form({ itemId: ITEM, title: "Rope" }))).toMatchObject({
+      success: false,
+      code: "NOT_FOUND",
     });
   });
 
-  describe("toggleShoppingItem", () => {
-    it("marks an item completed, reading and writing within event A", async () => {
-      const result = await toggleShoppingItem(TOKEN_A, form({ itemId: "item-1", completed: "true" }));
+  it("rejects an empty title", async () => {
+    expect(await updateShoppingItem(TOKEN_A, form({ itemId: ITEM, title: "" }))).toMatchObject({ success: false });
+    expect(h.updateShoppingItem).not.toHaveBeenCalled();
+  });
+});
 
-      expect(result).toEqual({ success: true, data: undefined });
-      const read = h.mockShoppingFindFirst.mock.calls[0]?.[0] as { where: unknown };
-      expect(hasEq(read.where, "shoppingItems.eventId", "event-a")).toBe(true);
-      expect(hasEq(read.where, "shoppingItems.orgId", "org-1")).toBe(true);
-      expect(hasEq(lastShoppingUpdateWhere(), "shoppingItems.eventId", "event-a")).toBe(true);
-      expect(h.mockUpdateSet).toHaveBeenCalledWith(
-        schema.shoppingItems,
-        expect.objectContaining({ status: "completed", completedAt: expect.any(String) }),
-      );
-    });
-
-    it("reopens a completed item and clears completedAt", async () => {
-      h.mockShoppingFindFirst.mockResolvedValue({ id: "item-1", status: "completed" });
-
-      await toggleShoppingItem(TOKEN_A, form({ itemId: "item-1", completed: "false" }));
-
-      expect(h.mockUpdateSet).toHaveBeenCalledWith(
-        schema.shoppingItems,
-        expect.objectContaining({ status: "open", completedAt: null }),
-      );
-    });
-
-    it("rejects toggling a cancelled item", async () => {
-      h.mockShoppingFindFirst.mockResolvedValue({ id: "item-1", status: "cancelled" });
-
-      const result = await toggleShoppingItem(TOKEN_A, form({ itemId: "item-1", completed: "true" }));
-
-      expect(result).toEqual({ success: false, error: "Cannot toggle a cancelled item" });
-      expect(h.mockUpdateSet).not.toHaveBeenCalled();
-    });
-
-    it("is not found for a B item toggled from an A-rendered form", async () => {
-      h.mockShoppingFindFirst.mockResolvedValue(undefined);
-
-      const result = await toggleShoppingItem(TOKEN_A, form({ itemId: "item-b", completed: "true" }));
-
-      expect(result).toEqual({ success: false, error: "Shopping item not found" });
-      expect(h.mockUpdateSet).not.toHaveBeenCalled();
-    });
+describe("toggleShoppingItem", () => {
+  it.each([
+    ["true", true],
+    ["false", false],
+  ])("passes completed=%s through the rendered scope", async (raw, completed) => {
+    await toggleShoppingItem(TOKEN_A, form({ itemId: ITEM, completed: raw }));
+    expect(h.toggleShoppingItem).toHaveBeenCalledWith("org-1", A_SCOPE, ITEM, completed);
   });
 
-  describe("deleteShoppingItem", () => {
-    it("deletes within the org and event A, and invalidates", async () => {
-      const result = await deleteShoppingItem(TOKEN_A, form({ itemId: "item-1" }));
-
-      expect(result).toEqual({ success: true, data: undefined });
-      const where = h.mockDeleteWhere.mock.calls[0]?.[1];
-      expect(hasEq(where, "shoppingItems.id", "item-1")).toBe(true);
-      expect(hasEq(where, "shoppingItems.orgId", "org-1")).toBe(true);
-      expect(hasEq(where, "shoppingItems.eventId", "event-a")).toBe(true);
-      expect(h.mockInvalidateShopping).toHaveBeenCalled();
-    });
-
-    it("is not found for a B item deleted from an A-rendered form", async () => {
-      h.mockReturning.mockResolvedValue([]);
-
-      const result = await deleteShoppingItem(TOKEN_A, form({ itemId: "item-b" }));
-
-      expect(result).toEqual({ success: false, error: "Shopping item not found" });
-      expect(h.mockInvalidateShopping).not.toHaveBeenCalled();
+  it("surfaces the writer's refusal to toggle a cancelled item", async () => {
+    h.toggleShoppingItem.mockRejectedValue(new ValidationError("Cannot toggle a cancelled item"));
+    expect(await toggleShoppingItem(TOKEN_A, form({ itemId: ITEM, completed: "true" }))).toMatchObject({
+      success: false,
+      code: "VALIDATION",
     });
   });
+});
 
-  describe("convertToInventoryItem", () => {
-    beforeEach(() => {
-      h.mockShoppingFindFirst.mockResolvedValue({
-        id: "item-1",
-        title: "Propane Tank",
-        quantity: 2,
-        unitCost: "45.50",
-        team: "kitchen",
-      });
+describe("deleteShoppingItem", () => {
+  it("deletes through the rendered scope and invalidates", async () => {
+    expect(await deleteShoppingItem(TOKEN_A, form({ itemId: ITEM }))).toEqual({ success: true, data: undefined });
+    expect(h.deleteShoppingItem).toHaveBeenCalledWith("org-1", A_SCOPE, ITEM);
+    expect(h.invalidateShopping).toHaveBeenCalled();
+  });
+
+  it("is not found for a B item deleted from an A-rendered form", async () => {
+    h.deleteShoppingItem.mockRejectedValue(new NotFoundError("Shopping item", ITEM));
+    expect(await deleteShoppingItem(TOKEN_A, form({ itemId: ITEM }))).toMatchObject({
+      success: false,
+      code: "NOT_FOUND",
     });
+  });
+});
 
-    it("creates an org-level inventory item with a default location, and links the scoped item", async () => {
-      h.mockInventoryLocationsInsertReturning.mockResolvedValue([{ id: "loc-unassigned" }]);
-      h.mockInventoryItemsInsertReturning.mockResolvedValue([{ id: "inv-1" }]);
+describe("convertToInventoryItem", () => {
+  it("converts within the rendered scope and invalidates shopping and inventory", async () => {
+    expect(await convertToInventoryItem(TOKEN_A, form({ itemId: ITEM }))).toEqual({ success: true, data: undefined });
+    expect(h.convertShoppingItemInScope).toHaveBeenCalledWith("org-1", A_SCOPE, ITEM, null);
+    expect(h.invalidateShopping).toHaveBeenCalled();
+    expect(h.invalidateInventory).toHaveBeenCalled();
+  });
 
-      const result = await convertToInventoryItem(TOKEN_A, form({ itemId: "item-1" }));
+  it("links to an existing inventory item", async () => {
+    await convertToInventoryItem(TOKEN_A, form({ itemId: ITEM, existingInventoryItemId: STOCK }));
+    expect(h.convertShoppingItemInScope).toHaveBeenCalledWith("org-1", A_SCOPE, ITEM, STOCK);
+  });
 
-      expect(result).toEqual({ success: true, data: undefined });
-      expect(h.mockInsertValues).toHaveBeenCalledWith(
-        schema.inventoryLocations,
-        expect.objectContaining({ orgId: "org-1", slug: "unassigned" }),
-      );
-      expect(h.mockInsertValues).toHaveBeenCalledWith(schema.inventoryItems, {
-        name: "Propane Tank",
-        category: "kitchen",
-        quantityOnHand: 2,
-        unitCost: "45.50",
-        locationId: "loc-unassigned",
-        orgId: "org-1",
-      });
-      expect(h.mockUpdateSet).toHaveBeenCalledWith(
-        schema.shoppingItems,
-        expect.objectContaining({ inventoryItemId: "inv-1" }),
-      );
-      expect(hasEq(lastShoppingUpdateWhere(), "shoppingItems.eventId", "event-a")).toBe(true);
-      expect(h.mockInvalidateShopping).toHaveBeenCalled();
-      expect(h.mockInvalidateInventory).toHaveBeenCalled();
+  it("rejects a malformed existing inventory id before any write", async () => {
+    expect(
+      await convertToInventoryItem(TOKEN_A, form({ itemId: ITEM, existingInventoryItemId: "stock-1" })),
+    ).toMatchObject({ success: false, code: "VALIDATION" });
+    expect(h.convertShoppingItemInScope).not.toHaveBeenCalled();
+  });
+
+  it("surfaces the writer's archived-event refusal", async () => {
+    h.convertShoppingItemInScope.mockRejectedValue(new ForbiddenError("This event is archived and read-only"));
+    expect(await convertToInventoryItem(TOKEN_A, form({ itemId: ITEM }))).toMatchObject({
+      success: false,
+      code: "FORBIDDEN",
     });
+    expect(h.invalidateInventory).not.toHaveBeenCalled();
+  });
+});
 
-    it("falls back to the existing default location when the insert conflicts", async () => {
-      h.mockInventoryLocationsInsertReturning.mockResolvedValue([]);
-      h.mockInventoryLocationFindFirst.mockResolvedValue({ id: "loc-existing" });
-      h.mockInventoryItemsInsertReturning.mockResolvedValue([{ id: "inv-2" }]);
+describe("convertPurchasedItemToInventory", () => {
+  it("converts from the org-wide inventory page within the org only, with no rendered scope", async () => {
+    expect(await convertPurchasedItemToInventory(form({ itemId: ITEM }))).toEqual({ success: true, data: undefined });
+    expect(h.convertPurchasedShoppingItem).toHaveBeenCalledWith("org-1", ITEM, null);
+    expect(h.resolveScope).not.toHaveBeenCalled();
+    expect(h.invalidateInventory).toHaveBeenCalled();
+  });
 
-      await convertToInventoryItem(TOKEN_A, form({ itemId: "item-1" }));
-
-      expect(h.mockInsertValues).toHaveBeenCalledWith(
-        schema.inventoryItems,
-        expect.objectContaining({ locationId: "loc-existing" }),
-      );
+  it("refuses a delegate without the operations role, before any write", async () => {
+    h.hasAdminRole.mockResolvedValue(false);
+    expect(await convertPurchasedItemToInventory(form({ itemId: ITEM }))).toMatchObject({
+      success: false,
+      code: "FORBIDDEN",
     });
+    expect(h.hasAdminRole).toHaveBeenCalledWith("operations");
+    expect(h.convertPurchasedShoppingItem).not.toHaveBeenCalled();
+  });
 
-    it("errors when the location insert conflicts and no existing location can be found", async () => {
-      h.mockInventoryLocationsInsertReturning.mockResolvedValue([]);
-      h.mockInventoryLocationFindFirst.mockResolvedValue(undefined);
-
-      const result = await convertToInventoryItem(TOKEN_A, form({ itemId: "item-1" }));
-
-      expect(result).toEqual({ success: false, error: "Failed to create or find default inventory location" });
-    });
-
-    it("links to an existing inventory item instead of creating one", async () => {
-      h.mockInventoryItemFindFirst.mockResolvedValue({ id: "inv-existing" });
-
-      const result = await convertToInventoryItem(
-        TOKEN_A,
-        form({ itemId: "item-1", existingInventoryItemId: "inv-existing" }),
-      );
-
-      expect(result).toEqual({ success: true, data: undefined });
-      expect(h.mockInsertValues).not.toHaveBeenCalledWith(schema.inventoryItems, expect.anything());
-      expect(h.mockUpdateSet).toHaveBeenCalledWith(
-        schema.shoppingItems,
-        expect.objectContaining({ inventoryItemId: "inv-existing" }),
-      );
-    });
-
-    it("is not found for a shopping item outside the rendered scope", async () => {
-      h.mockShoppingFindFirst.mockResolvedValue(undefined);
-
-      const result = await convertToInventoryItem(TOKEN_A, form({ itemId: "item-b" }));
-
-      expect(result).toEqual({ success: false, error: "Shopping item not found" });
-      const read = h.mockShoppingFindFirst.mock.calls[0]?.[0] as { where: unknown };
-      expect(hasEq(read.where, "shoppingItems.eventId", "event-a")).toBe(true);
-    });
-
-    it("converts from the org-wide inventory page within the org only, with no event scope", async () => {
-      h.mockInventoryItemFindFirst.mockResolvedValue({ id: "inv-existing" });
-
-      const result = await convertPurchasedItemToInventory(
-        form({ itemId: "item-1", existingInventoryItemId: "inv-existing" }),
-      );
-
-      expect(result).toEqual({ success: true, data: undefined });
-      expect(h.mockResolveScope).not.toHaveBeenCalled();
-      const read = h.mockShoppingFindFirst.mock.calls[0]?.[0] as { where: unknown };
-      expect(hasEq(read.where, "shoppingItems.id", "item-1")).toBe(true);
-      expect(hasEq(read.where, "shoppingItems.orgId", "org-1")).toBe(true);
-      expect(hasEq(lastShoppingUpdateWhere(), "shoppingItems.orgId", "org-1")).toBe(true);
-      expect(h.mockHasAdminRole).toHaveBeenCalledWith("operations");
-    });
-
-    it("converts only a purchased, unlinked item from the org-wide page, in both the lookup and the update", async () => {
-      h.mockInventoryItemFindFirst.mockResolvedValue({ id: "inv-existing" });
-
-      await convertPurchasedItemToInventory(form({ itemId: "item-1", existingInventoryItemId: "inv-existing" }));
-
-      const read = h.mockShoppingFindFirst.mock.calls[0]?.[0] as { where: unknown };
-      for (const where of [read.where, lastShoppingUpdateWhere()]) {
-        expect(hasEq(where, "shoppingItems.status", "completed")).toBe(true);
-        expect(hasIsNull(where, "shoppingItems.inventoryItemId")).toBe(true);
-      }
-    });
-
-    it("is not found for an open, cancelled or already converted item, with no inventory write", async () => {
-      h.mockShoppingFindFirst.mockResolvedValue(undefined);
-
-      const result = await convertPurchasedItemToInventory(form({ itemId: "item-open" }));
-
-      expect(result).toEqual({ success: false, error: "Shopping item not found" });
-      expect(h.mockInventoryItemsInsertReturning).not.toHaveBeenCalled();
-      expect(h.mockUpdateSet).not.toHaveBeenCalled();
-    });
-
-    it("refuses an org-wide conversion from a delegate without the operations role, before any read or write", async () => {
-      h.mockRequireAdminContext.mockResolvedValue({ ...ADMIN, role: "member" });
-      h.mockHasAdminRole.mockResolvedValue(false);
-
-      const result = await convertPurchasedItemToInventory(form({ itemId: "item-1" }));
-
-      expect(result).toEqual({ success: false, error: "Operations role required." });
-      expect(h.mockHasAdminRole).toHaveBeenCalledWith("operations");
-      expect(h.mockShoppingFindFirst).not.toHaveBeenCalled();
-      expect(h.mockInventoryItemsInsertReturning).not.toHaveBeenCalled();
-      expect(h.mockUpdateSet).not.toHaveBeenCalled();
-    });
-
-    it("errors when linking to an inventory item that does not exist", async () => {
-      h.mockInventoryItemFindFirst.mockResolvedValue(undefined);
-
-      const result = await convertToInventoryItem(
-        TOKEN_A,
-        form({ itemId: "item-1", existingInventoryItemId: "inv-missing" }),
-      );
-
-      expect(result).toEqual({ success: false, error: "Inventory item not found" });
+  it("is not found for an open, cancelled or already converted item", async () => {
+    h.convertPurchasedShoppingItem.mockRejectedValue(new NotFoundError("Shopping item", ITEM));
+    expect(await convertPurchasedItemToInventory(form({ itemId: ITEM }))).toMatchObject({
+      success: false,
+      code: "NOT_FOUND",
     });
   });
 });

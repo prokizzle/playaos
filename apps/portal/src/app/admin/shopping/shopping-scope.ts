@@ -1,6 +1,8 @@
 import { shoppingItems } from "@playa-os/db/schema";
-import { and, eq, isNull, type SQL } from "drizzle-orm";
+import { eventRowScope } from "@playa-os/portal-data/kitchen/scope";
+import type { SQL } from "drizzle-orm";
 
+import { eventRowScopeOf } from "@/lib/event-row-scope";
 import type { RenderableEventScope } from "@/lib/request-event-scope";
 
 /**
@@ -9,7 +11,5 @@ import type { RenderableEventScope } from "@/lib/request-event-scope";
  * this one. Callers still add `eq(shoppingItems.orgId, orgId)`.
  */
 export function shoppingScopeCondition(scope: RenderableEventScope): SQL {
-  return scope.kind === "event"
-    ? eq(shoppingItems.eventId, scope.event.id)
-    : (and(isNull(shoppingItems.eventId), eq(shoppingItems.year, scope.year)) as SQL);
+  return eventRowScope(shoppingItems, eventRowScopeOf(scope));
 }
