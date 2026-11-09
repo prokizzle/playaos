@@ -42,6 +42,7 @@ const { createOwnedShelter } = await import("./owner");
 const { requestPayerShelter } = await import("./payer-requests");
 const { registerForEvent } = await import("../members/event-registration");
 const { applyAdminShelterOperation } = await import("./admin-operations");
+const { createShelterChecked } = await import("./create-checked");
 const { assignMemberToShelterChecked, updateMemberShelterStatusChecked, updateShelterFields } = await import(
   "./api-writes"
 );
@@ -437,5 +438,64 @@ describe.skipIf(!enabled)("member shelter writes against an archive (playa-0i3qp
 
     await expect(assign.work).resolves.toMatchObject({ assignment: { userId: ids.member } });
     expect(await memberAssignment()).toMatchObject({ status: "confirmed" });
+  });
+
+  /** The REST and MCP shelter create (playa-0i3qp.11.2.43), owned by `creator`, whom beforeEach cleans up. */
+  const createForCreator = () =>
+    createShelterChecked(ids.org, { ownerUserId: ids.creator, shelterType: "tent", year: 2099, eventId: ids.event });
+
+  async function creatorShelters(): Promise<number> {
+    const [row] = await sql()<{ count: number }[]>`
+      SELECT count(*)::int AS count FROM public.shelters WHERE org_id = ${ids.org} AND owner_user_id = ${ids.creator}`;
+    return row?.count ?? 0;
+  }
+
+  it("makes a REST/MCP shelter create started during an archive wait, then refuses it", async () => {
+    const create = await duringArchive(createForCreator);
+
+    await expect(create.work).rejects.toMatchObject({ code: "EVENT_READ_ONLY" });
+    expect(await creatorShelters()).toBe(0);
+  });
+
+  /**
+   * The create's insert takes the owner FOR KEY SHARE through `owner_user_id`. It locks the owner
+   * before the event, so with a registration holding the owner's profile it waits holding nothing,
+   * and the registration's event FOR UPDATE is granted at once. Locked after the event, the two would
+   * deadlock (40P01).
+   */
+  it("locks the owner's profile before the event in a REST/MCP shelter create", async () => {
+    const create = await holdProfileThenEvent(ids.creator, createForCreator);
+
+    await expect(create.work).resolves.toMatchObject({ ownerUserId: ids.creator });
+    expect(await creatorShelters()).toBe(1);
+  });
+
+  /**
+   * MCP's year-only create stores an annual row (no event_id) for a year with one event, but names
+   * that event as `writableEventId`, so an archive committed after the resolve still refuses it.
+   */
+  it("makes a year-only annual shelter create started during an archive of the year's event wait, then refuses it", async () => {
+    const create = await duringArchive(() =>
+      createShelterChecked(
+        ids.org,
+        { ownerUserId: ids.creator, shelterType: "tent", year: 2099, eventId: null },
+        { writableEventId: ids.event },
+      ),
+    );
+
+    await expect(create.work).rejects.toMatchObject({ code: "EVENT_READ_ONLY" });
+    expect(await creatorShelters()).toBe(0);
+  });
+
+  it("finds an owner sent as an uppercase id and creates the shelter", async () => {
+    const row = await createShelterChecked(ids.org, {
+      ownerUserId: ids.creator.toUpperCase(),
+      shelterType: "tent",
+      year: 2099,
+      eventId: ids.event,
+    });
+
+    expect(row).toMatchObject({ ownerUserId: ids.creator });
+    expect(await creatorShelters()).toBe(1);
   });
 });

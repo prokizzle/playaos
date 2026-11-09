@@ -11,9 +11,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import {
   createBike,
-  createDocument,
   createMemberTag,
-  createShelter,
   dbAdmin,
   getProfileById,
   listEventParticipations,
@@ -311,14 +309,18 @@ export function registerWriteTools(server: McpServer): void {
             { year: input.year, eventId: input.eventId },
             { access: "write" },
           );
-          const document = await createDocument({
-            orgId: ctx.orgId,
-            name: input.name,
-            documentType: input.documentType,
-            year: scope.year,
-            eventId: scope.kind === "event" ? scope.event.id : null,
-            description: input.description ?? null,
-          });
+          // Re-checks the event in-transaction; the write-mode resolve above is the fast-fail.
+          const { createDocumentChecked } = await import("@playa-os/portal-data/documents/create-checked");
+          const document = await withDomainNotFound(() =>
+            createDocumentChecked({
+              orgId: ctx.orgId,
+              name: input.name,
+              documentType: input.documentType,
+              year: scope.year,
+              eventId: scope.kind === "event" ? scope.event.id : null,
+              description: input.description ?? null,
+            }),
+          );
           return { scope: describeScope(scope), document };
         }),
       ),
@@ -352,13 +354,23 @@ export function registerWriteTools(server: McpServer): void {
           const resolved = await resolveYearedToolEventScope(ctx.orgId, params, { access: "write" });
           const scope = shelterToolScope(resolved, params);
           if (scope.kind === "event") await assertEventParticipant(ctx.orgId, scope.event.id, input.ownerUserId);
-          const shelter = await createShelter(ctx.orgId, {
-            ownerUserId: input.ownerUserId,
-            shelterType: input.shelterType,
-            year: scope.year,
-            eventId: scope.kind === "event" ? scope.event.id : null,
-            name: input.name ?? null,
-          });
+          // Re-checks the event in-transaction, after the owner profile (lock order).
+          const { createShelterChecked } = await import("@playa-os/portal-data/shelters/create-checked");
+          const shelter = await withDomainNotFound(() =>
+            createShelterChecked(
+              ctx.orgId,
+              {
+                ownerUserId: input.ownerUserId,
+                shelterType: input.shelterType,
+                year: scope.year,
+                eventId: scope.kind === "event" ? scope.event.id : null,
+                name: input.name ?? null,
+              },
+              // A year-only create stores an annual row, but the year's event is still checked in
+              // the transaction, so an archive committed after the resolve refuses it (ADR-132).
+              { writableEventId: resolved.kind === "event" ? resolved.event.id : null },
+            ),
+          );
           return { scope: describeScope(scope), shelter };
         }),
       ),
@@ -436,6 +448,24 @@ async function updateWritableApplicationStatus(
  * An event shelter's owner must participate in that event (`shelters_owner_participant_same_event_fkey`).
  * Checked first so the caller gets a clear error rather than a sanitized FK violation.
  */
+/**
+ * Run a portal-data checked writer (playa-0i3qp.11.2.43) and answer its not-found as the NOT_FOUND
+ * envelope, keeping the domain message ("Owner not found: <id>", "Event not found: <id>"), which
+ * names only ids the caller sent. Matched by name and code, not `instanceof`, as in tool-helpers:
+ * portal-data is external to this bundle. Without this the sanitizer answers "Internal error".
+ */
+async function withDomainNotFound<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (err) {
+    const { name, code, message } = err as { name?: unknown; code?: unknown; message?: unknown };
+    if (name === "ActionError" && code === "NOT_FOUND" && typeof message === "string") {
+      throw new EventScopeError(message, "NOT_FOUND");
+    }
+    throw err;
+  }
+}
+
 async function assertEventParticipant(orgId: string, eventId: string, profileId: string): Promise<void> {
   const participations = await listEventParticipations(orgId, eventId);
   if (!participations.some((p) => p.profileId === profileId)) {

@@ -14,7 +14,7 @@ import {
 } from "@playa-os/portal-data/org/event-writable";
 import { NotFoundError as DomainNotFoundError } from "@playa-os/portal-infra/errors/errors";
 
-import { NotFoundError } from "./errors";
+import { ApiError, NotFoundError } from "./errors";
 
 export async function assertRowEventWritable(
   executor: EventWritableExecutor,
@@ -40,6 +40,21 @@ export async function assertRowEventsWritable(
     await assertEventsWritable(executor, orgId, eventIds);
   } catch (error) {
     if (error instanceof DomainNotFoundError) throw new NotFoundError("Event");
+    throw error;
+  }
+}
+
+/**
+ * Run a portal-data checked writer (playa-0i3qp.11.2.43) and answer its not-found as the API's 404
+ * NOT_FOUND, keeping the domain message ("Owner not found: <id>", "Event not found: <id>"). It names
+ * only ids the caller sent. Without this the domain error is not an ApiError and becomes a 500.
+ * EventReadOnlyError passes through to errorHandler's 403 EVENT_READ_ONLY.
+ */
+export async function withDomainNotFound<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    if (error instanceof DomainNotFoundError) throw new ApiError(error.message, "NOT_FOUND", 404);
     throw error;
   }
 }

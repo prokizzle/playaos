@@ -7,6 +7,12 @@ const PORTAL_DATA_BUNDLED = [
   "org/event-writable",
   "queries/active-year",
   "payments/event-dues-status",
+  // The checked document and shelter creates (playa-0i3qp.11.2.43) and the two lock helpers they
+  // call. Without them the npm CLI's create tools fail to resolve their lazy import.
+  "documents/create-checked",
+  "shelters/create-checked",
+  "shelters/profile-lock",
+  "participation/org-lock",
 ]
   // Escaped so each entry matches as a literal module path inside the regexes below.
   .map((path) => path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
@@ -29,9 +35,11 @@ const shared = {
   // The leaf modules in PORTAL_DATA_BUNDLED are the exception to the exception: the
   // event-scope resolver, active camp year and event dues status (ADR-132) back
   // playaos_get_org and every event-scoped read/write tool, and the archived-event write
-  // check (org/event-writable, ADR-128/132) backs playaos_update_application, so the npm
-  // stdio CLI must carry them. They import @playa-os/db, drizzle-orm and zod, plus (for
-  // org/event-writable) the pure error classes in @playa-os/portal-infra/errors/errors,
+  // check (org/event-writable, ADR-128/132) backs playaos_update_application, and the checked
+  // creates back playaos_create_document and playaos_create_shelter, so the npm stdio CLI must
+  // carry them. They import @playa-os/db, drizzle-orm and zod, plus (for
+  // org/event-writable, the shelter create and org-lock) the pure error classes in
+  // @playa-os/portal-infra/errors/errors (never the barrel, which pulls in the logger),
   // which pull in nothing beyond @playa-os/db. All of these are bundled. The bundled error
   // classes are a separate copy from the host's, so tool-helpers matches read-only errors by
   // code, never instanceof.

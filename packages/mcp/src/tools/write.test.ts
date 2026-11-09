@@ -42,6 +42,14 @@ vi.mock("@playa-os/portal-data/org/event-writable", () => ({
   assertEventWritable: (...args: unknown[]) => mockAssertEventWritable(...args),
 }));
 
+// The creates go through the in-transaction checked writers (playa-0i3qp.11.2.43); their lock order
+// is pinned in portal-data. Here they stand in for the db inserts.
+vi.mock("@playa-os/portal-data/documents/create-checked", () => ({
+  createDocumentChecked: (...args: unknown[]) => mockCreateDocument(...args),
+}));
+vi.mock("@playa-os/portal-data/shelters/create-checked", () => ({
+  createShelterChecked: (...args: unknown[]) => mockCreateShelter(...args),
+}));
 vi.mock("@playa-os/portal-data/shifts/signup-guards", () => ({
   signUpMemberForShift: (...args: unknown[]) => mockSignupForShift(...args),
 }));
@@ -737,6 +745,7 @@ describe("registerWriteTools", () => {
       expect(mockCreateShelter).toHaveBeenCalledWith(
         "org-1",
         expect.objectContaining({ ownerUserId: OWNER, eventId: EVENT.id, year: 2026 }),
+        { writableEventId: EVENT.id },
       );
     });
 
@@ -765,6 +774,8 @@ describe("registerWriteTools", () => {
       expect(mockCreateShelter).toHaveBeenCalledWith(
         "org-1",
         expect.objectContaining({ eventId: null, year: MATCHED_YEAR }),
+        // The annual row still checks the year's event in the transaction (ADR-132).
+        { writableEventId: EVENT.id },
       );
       expect(mockListEventParticipations).not.toHaveBeenCalled();
       expect(JSON.parse(result.content[0]!.text).scope).toEqual({ kind: "annual", year: MATCHED_YEAR, eventId: null });
@@ -778,8 +789,39 @@ describe("registerWriteTools", () => {
       expect(mockCreateShelter).toHaveBeenCalledWith(
         "org-1",
         expect.objectContaining({ eventId: null, year: ANNUAL_YEAR }),
+        { writableEventId: null },
       );
       expect(mockListEventParticipations).not.toHaveBeenCalled();
+    });
+
+    /** portal-infra's NotFoundError, by shape: the tool matches name and code, not the class. */
+    const domainError = (code: string, message: string) =>
+      Object.assign(new Error(message), { name: "ActionError", code });
+
+    it("answers an owner missing from the org as NOT_FOUND, not an internal error (playa-0i3qp.11.2.43)", async () => {
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+      mockCreateShelter.mockRejectedValueOnce(domainError("NOT_FOUND", `Owner not found: ${OWNER}`));
+
+      const body = scopeError(
+        (await callTool(server, "playaos_create_shelter", { ...SHELTER, year: ANNUAL_YEAR })) as ToolResultLike,
+      );
+
+      expect(body).toEqual({ error: `Owner not found: ${OWNER}`, code: "NOT_FOUND" });
+    });
+
+    it("still sanitizes any other domain error from the create", async () => {
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+      mockCreateShelter.mockRejectedValueOnce(
+        domainError("CONFLICT", "duplicate key value violates unique constraint"),
+      );
+
+      const result = (await callTool(server, "playaos_create_shelter", {
+        ...SHELTER,
+        year: ANNUAL_YEAR,
+      })) as ToolResultLike;
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toBe("Internal error");
     });
 
     it.each([
