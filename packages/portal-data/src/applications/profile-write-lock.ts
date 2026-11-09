@@ -20,6 +20,7 @@ import { and, eq } from "drizzle-orm";
 
 import { assertEventWritable } from "../org/event-writable";
 import { lockOrgKeyShare } from "../participation/org-lock";
+import type { ProfileIdSet } from "../shared/profile-id-set";
 import { lockShelterProfiles } from "../shelters/profile-lock";
 import { lockApplicationForEventWrite } from "./event-write-lock";
 
@@ -37,7 +38,7 @@ export async function lockApplicationProfiles(
   orgId: string,
   applicationId: string,
   profileIds: readonly (string | null | undefined)[],
-): Promise<{ eventId: string | null; userId: string; profiles: Set<string> }> {
+): Promise<{ eventId: string | null; userId: string; profiles: ProfileIdSet }> {
   await lockOrgKeyShare(tx, orgId);
   const ids = profileIds.filter((id): id is string => typeof id === "string");
   const profiles = await lockShelterProfiles(tx, orgId, ids);
@@ -55,7 +56,7 @@ export async function lockApplicationProfilesForWrite(
   orgId: string,
   applicationId: string,
   profileIds: readonly (string | null | undefined)[],
-): Promise<{ eventId: string | null; userId: string; profiles: Set<string> }> {
+): Promise<{ eventId: string | null; userId: string; profiles: ProfileIdSet }> {
   const application = await lockApplicationProfiles(tx, orgId, applicationId, profileIds);
   await assertEventWritable(tx, orgId, application.eventId);
   return application;
@@ -74,7 +75,7 @@ export async function lockApplicationWithApplicant(
   applicationId: string,
   otherProfileIds: readonly (string | null | undefined)[],
   options: { eventWritable: boolean },
-): Promise<{ eventId: string | null; userId: string; profiles: Set<string> } | null> {
+): Promise<{ eventId: string | null; userId: string; profiles: ProfileIdSet } | null> {
   const [unlocked] = await tx
     .select({ userId: applications.userId })
     .from(applications)

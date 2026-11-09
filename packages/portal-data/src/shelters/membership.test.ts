@@ -117,6 +117,20 @@ describe("inviteToShelter", () => {
     expect(insertReturning).not.toHaveBeenCalled();
   });
 
+  it("invites a member sent as an uppercase uuid; the lock returns Postgres' lowercase ids (playa-0i3qp.11.2.55)", async () => {
+    const { ProfileIdSet } = await import("../shared/profile-id-set");
+    const invitee = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+    profileLocks.lockShelterProfiles.mockResolvedValueOnce(new ProfileIdSet([USER, invitee]));
+    const res = await inviteToShelter({
+      db: makeDb(),
+      orgId: ORG,
+      ownerUserId: USER,
+      shelterId: "s1",
+      inviteeUserId: invitee.toUpperCase(),
+    });
+    expect(res).toMatchObject({ ok: true });
+  });
+
   it("locks the org, then the owner's and invitee's profiles, before the shelter (playa-0i3qp.11.2.33)", async () => {
     const order: string[] = [];
     orgLock.mockImplementationOnce(async () => void order.push("org"));

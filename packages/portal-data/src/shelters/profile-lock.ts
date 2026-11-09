@@ -2,6 +2,8 @@ import type { Tx } from "@playa-os/db";
 import { profiles, shelterPayerRequests, shelters } from "@playa-os/db/schema";
 import { and, asc, eq, inArray } from "drizzle-orm";
 
+import { ProfileIdSet } from "../shared/profile-id-set";
+
 /** Anything that can run a drizzle select inside a transaction (a `Tx`, or a nested savepoint). */
 type ProfileLockTx = Pick<Tx, "select">;
 
@@ -13,8 +15,8 @@ type ProfileLockTx = Pick<Tx, "select">;
  * and inserts this member's add-on fee (`updateOwnedShelter` billing a separate payer) waits on the
  * profile while this caller waits on the shelter, and Postgres aborts one of them (40P01).
  *
- * Keyed on the primary key, so at most one row. Returns the locked id, or undefined when the
- * profile is not in the org.
+ * Keyed on the primary key, so at most one row. Returns the locked id (lowercase, as Postgres prints
+ * it), or undefined when the profile is not in the org.
  */
 export async function lockShelterFeeProfile(
   tx: ProfileLockTx,
@@ -24,7 +26,7 @@ export async function lockShelterFeeProfile(
   const [row] = await tx
     .select({ id: profiles.id })
     .from(profiles)
-    .where(and(eq(profiles.orgId, orgId), eq(profiles.id, profileId)))
+    .where(and(eq(profiles.orgId, orgId), eq(profiles.id, profileId.toLowerCase())))
     .for("no key update");
   return row?.id;
 }
@@ -40,22 +42,23 @@ export async function lockShelterFeeProfile(
  * and with another shelter writer's lock, so both serialize in id order, but it does not block
  * another writer's foreign-key FOR KEY SHARE.
  *
- * Returns the ids that exist in the org. The caller decides what a missing one means.
+ * Returns the ids that exist in the org, as a `ProfileIdSet` that answers for either case. The
+ * caller decides what a missing one means.
  */
 export async function lockShelterProfiles(
   tx: ProfileLockTx,
   orgId: string,
   profileIds: readonly string[],
-): Promise<Set<string>> {
-  const ids = [...new Set(profileIds)];
-  if (ids.length === 0) return new Set();
+): Promise<ProfileIdSet> {
+  const ids = [...new ProfileIdSet(profileIds)];
+  if (ids.length === 0) return new ProfileIdSet();
   const rows = await tx
     .select({ id: profiles.id })
     .from(profiles)
     .where(and(eq(profiles.orgId, orgId), inArray(profiles.id, ids)))
     .orderBy(asc(profiles.id))
     .for("no key update");
-  return new Set(rows.map((row) => row.id));
+  return new ProfileIdSet(rows.map((row) => row.id));
 }
 
 /** The shelter's separate RV dues payer, read without a lock: the caller locks that profile next. */
