@@ -75,7 +75,16 @@ vi.mock("@playa-os/portal-infra/supabase/server", () => ({
   })),
 }));
 
+// Rendered scope: the bound token is re-authorized by resolveRenderedEventScope (ADR-129).
+const SCOPE_TOKEN = "annual:2026";
+const mockResolveRenderedEventScope = vi.fn();
+vi.mock("@/lib/request-event-scope", () => ({
+  resolveRenderedEventScope: (...args: unknown[]) => mockResolveRenderedEventScope(...args),
+}));
+vi.mock("@/lib/request-event-context", () => ({ MEMBER_EVENT_OPTIONS: { allowEvent: "published" } }));
+
 // Drizzle mock helpers
+const mockApplicationsFindFirst = vi.fn();
 const mockSignaturesFindFirst = vi.fn();
 const mockDocumentsFindFirst = vi.fn();
 const mockInsertValues = vi.fn();
@@ -100,6 +109,9 @@ const mockInsert = () => ({
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
     query: {
+      applications: {
+        findFirst: (...args: unknown[]) => mockApplicationsFindFirst(...args),
+      },
       documentSignatures: {
         findFirst: (...args: unknown[]) => mockSignaturesFindFirst(...args),
       },
@@ -124,7 +136,7 @@ import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { sourceDocumentDownloadUrl } from "@playa-os/portal-data/documents/admin";
 import { buildSignedPdf } from "@playa-os/portal-data/documents/signed-pdf";
 import { invalidate } from "@playa-os/portal-infra/cache";
-import { EventReadOnlyError } from "@playa-os/portal-infra/errors";
+import { EventReadOnlyError, ForbiddenError } from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 
 import { getDocumentDownloadUrl, signDocument } from "./actions";
@@ -150,11 +162,13 @@ describe("signDocument", () => {
     });
     vi.mocked(buildSignedPdf).mockResolvedValue({ pdfPath: "org-1/doc-1/sig-abc.pdf" });
     mockAssertEventWritable.mockReset().mockResolvedValue(undefined);
+    mockApplicationsFindFirst.mockReset().mockResolvedValue(undefined);
+    mockResolveRenderedEventScope.mockReset().mockResolvedValue({ kind: "annual", year: 2026 });
   });
 
   it("checks the document's event inside the signing transaction", async () => {
     mockDocumentsFindFirst.mockResolvedValue({ id: "doc-1", orgId: "org-1", source: "uploaded", eventId: "event-a" });
-    await signDocument("doc-1");
+    await signDocument(SCOPE_TOKEN, "doc-1");
     expect(mockAssertEventWritable).toHaveBeenCalledWith(expect.anything(), "org-1", "event-a");
   });
 
@@ -162,7 +176,7 @@ describe("signDocument", () => {
     mockDocumentsFindFirst.mockResolvedValue({ id: "doc-1", orgId: "org-1", source: "uploaded", eventId: "event-a" });
     mockAssertEventWritable.mockRejectedValue(new EventReadOnlyError("event-a"));
 
-    const result = await signDocument("doc-1");
+    const result = await signDocument(SCOPE_TOKEN, "doc-1");
 
     expect(result).toMatchObject({ success: false, code: "EVENT_READ_ONLY" });
     expect(mockInsertValues).not.toHaveBeenCalled();
@@ -176,7 +190,7 @@ describe("signDocument", () => {
       return null;
     });
 
-    const result = await signDocument("doc-1");
+    const result = await signDocument(SCOPE_TOKEN, "doc-1");
 
     expect(result.success).toBe(true);
     expect(invalidate.memberDocuments).toHaveBeenCalled();
@@ -208,7 +222,7 @@ describe("signDocument", () => {
   it("returns error when already signed", async () => {
     mockSignaturesFindFirst.mockResolvedValueOnce({ id: "sig-1" });
 
-    const result = await signDocument("doc-1");
+    const result = await signDocument(SCOPE_TOKEN, "doc-1");
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("Already signed");
@@ -223,7 +237,7 @@ describe("signDocument", () => {
 
     mockHeadersGet.mockReturnValue(null);
 
-    const result = await signDocument("doc-1");
+    const result = await signDocument(SCOPE_TOKEN, "doc-1");
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toBe("Something went wrong. Please try again.");
@@ -238,7 +252,7 @@ describe("signDocument", () => {
       return null;
     });
 
-    await signDocument("doc-1");
+    await signDocument(SCOPE_TOKEN, "doc-1");
 
     expect(mockInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -252,7 +266,7 @@ describe("signDocument", () => {
 
     mockHeadersGet.mockReturnValue(null);
 
-    await signDocument("doc-1");
+    await signDocument(SCOPE_TOKEN, "doc-1");
 
     expect(mockInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -266,7 +280,7 @@ describe("signDocument", () => {
     mockUploadFile.mockResolvedValueOnce(undefined);
     mockHeadersGet.mockReturnValue(null);
 
-    const result = await signDocument("doc-1", {
+    const result = await signDocument(SCOPE_TOKEN, "doc-1", {
       dataUrl: "data:image/png;base64,abc123",
       type: "drawn",
       signerName: "Test User",
@@ -275,12 +289,10 @@ describe("signDocument", () => {
     expect(result.success).toBe(true);
 
     // Signature PNG uploaded to the bucket buildSignedPdf reads from.
-    expect(mockUploadFile).toHaveBeenCalledWith(
-      "signature-images",
-      "org-1/signatures/user-123/doc-1.png",
-      expect.any(Buffer),
-      "image/png",
-    );
+    // One key per signing attempt, so a re-sign never overwrites an earlier signature's image.
+    const imagePath = mockUploadFile.mock.calls[0]?.[1] as string;
+    expect(imagePath).toMatch(/^org-1\/signatures\/user-123\/doc-1\/[0-9a-f-]{36}\.png$/);
+    expect(mockUploadFile).toHaveBeenCalledWith("signature-images", imagePath, expect.any(Buffer), "image/png");
 
     // Row inserted with the image path so downstream readers can trace the original signature.
     expect(mockInsertValues).toHaveBeenCalledWith(
@@ -288,7 +300,7 @@ describe("signDocument", () => {
         documentId: "doc-1",
         userId: "user-123",
         orgId: "org-1",
-        signatureImagePath: "org-1/signatures/user-123/doc-1.png",
+        signatureImagePath: imagePath,
       }),
     );
 
@@ -299,7 +311,7 @@ describe("signDocument", () => {
           id: "sig-abc",
           signerName: "Test User",
           signatureType: "drawn",
-          signatureImagePath: "org-1/signatures/user-123/doc-1.png",
+          signatureImagePath: imagePath,
         }),
       }),
     );
@@ -311,7 +323,7 @@ describe("signDocument", () => {
     vi.mocked(buildSignedPdf).mockRejectedValueOnce(new Error("PDF failed"));
     mockHeadersGet.mockReturnValue(null);
 
-    const result = await signDocument("doc-1");
+    const result = await signDocument(SCOPE_TOKEN, "doc-1");
 
     expect(result.success).toBe(true);
     expect(mockInsertValues).toHaveBeenCalled();
@@ -328,7 +340,7 @@ describe("signDocument", () => {
 
   it("refuses an unavailable document before creating signatures or uploading files", async () => {
     mockDocumentsFindFirst.mockResolvedValueOnce(null);
-    const result = await signDocument("doc-1", {
+    const result = await signDocument(SCOPE_TOKEN, "doc-1", {
       dataUrl: "data:image/png;base64,abc123",
       type: "drawn",
       signerName: "Test User",
@@ -342,11 +354,131 @@ describe("signDocument", () => {
 
   it("selects only published active documents in the acting camp before signing", async () => {
     mockSignaturesFindFirst.mockResolvedValueOnce(null);
-    await signDocument("doc-1");
+    await signDocument(SCOPE_TOKEN, "doc-1");
     const { sql, params } = new PgDialect().sqlToQuery(mockDocumentsFindFirst.mock.calls[0][0].where);
     expect(sql).toContain('"documents"."published_at" is not null');
     expect(sql).toContain('"documents"."is_active"');
     expect(params).toEqual(expect.arrayContaining(["org-1", "doc-1", true]));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// signDocument — rendered scope and event signatures (playa-0i3qp.11.49)
+// ---------------------------------------------------------------------------
+describe("signDocument in the rendered scope (playa-0i3qp.11.49)", () => {
+  type SqlArg = Parameters<PgDialect["sqlToQuery"]>[0];
+  const EVENT_A = { kind: "event", year: 2026, event: { id: "event-a" } };
+  const LEGACY_DOC = { id: "doc-1", orgId: "org-1", source: "uploaded", filePath: "w.pdf", eventId: null, year: 2026 };
+  const existingWhere = () => new PgDialect().sqlToQuery(mockSignaturesFindFirst.mock.calls[0]?.[0]?.where as SqlArg);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockSignaturesFindFirst.mockReset().mockResolvedValue(null);
+    mockDocumentsFindFirst.mockReset().mockResolvedValue(LEGACY_DOC);
+    mockInsertReturning.mockReset().mockResolvedValue([{ id: "sig-a", signedAt: "2026-07-01T00:00:00.000Z" }]);
+    vi.mocked(buildSignedPdf).mockReset().mockResolvedValue({ pdfPath: "org-1/doc-1/sig-a.pdf" });
+    mockAssertEventWritable.mockReset().mockResolvedValue(undefined);
+    mockApplicationsFindFirst.mockReset().mockResolvedValue(undefined);
+    mockResolveRenderedEventScope.mockReset().mockResolvedValue(EVENT_A);
+  });
+
+  it("re-authorizes the bound token as a member read of the rendered event", async () => {
+    mockApplicationsFindFirst.mockResolvedValue({ id: "app-a" });
+
+    await signDocument("event-a", "doc-1");
+
+    expect(mockResolveRenderedEventScope).toHaveBeenCalledWith(
+      expect.objectContaining({ orgId: "org-1", profileId: "user-123", role: "member" }),
+      "event-a",
+      "read_member_event",
+      { allowEvent: "published", access: "write" },
+    );
+  });
+
+  it("refuses a stale scope token and records nothing", async () => {
+    mockResolveRenderedEventScope.mockRejectedValue(new ForbiddenError("Event scope is no longer current"));
+
+    const result = await signDocument("annual:2025", "doc-1");
+
+    expect(result).toMatchObject({ success: false, error: "This page is out of date. Reload it and sign again." });
+    expect(mockDocumentsFindFirst).not.toHaveBeenCalled();
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("signs a legacy event-less document for event A through the member's application to A", async () => {
+    mockApplicationsFindFirst.mockResolvedValue({ id: "app-a" });
+
+    const result = await signDocument("event-a", "doc-1");
+
+    expect(result.success).toBe(true);
+    // A legacy event-less signature does not make this a duplicate: only one for event A does.
+    const { sql, params } = existingWhere();
+    expect(sql).toContain('"document_signatures"."event_id" = $');
+    expect(params).toContain("event-a");
+    // The application gives the signature event A (sync_document_signature_event_id).
+    expect(mockInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({ documentId: "doc-1", applicationId: "app-a" }),
+    );
+    // The signature writes to event A, so A's archive state is checked in the transaction.
+    expect(mockAssertEventWritable).toHaveBeenCalledWith(expect.anything(), "org-1", "event-a");
+  });
+
+  it("gives each signing attempt its own image key", async () => {
+    mockApplicationsFindFirst.mockResolvedValue({ id: "app-a" });
+    const drawn = { dataUrl: "data:image/png;base64,iVBORw0KGgo=", type: "drawn" as const, signerName: "Member" };
+
+    await signDocument("event-a", "doc-1", drawn);
+    await signDocument("event-a", "doc-1", drawn);
+
+    const [first, second] = mockUploadFile.mock.calls.map((call) => call[1]);
+    expect(first).not.toBe(second);
+  });
+
+  it("treats an embed signature on the member's application to A as already signed", async () => {
+    mockApplicationsFindFirst.mockResolvedValue({ id: "app-a" });
+    // The embed row has the application and no user; the duplicate check must still find it.
+    mockSignaturesFindFirst.mockResolvedValue({ id: "embed-sig" });
+
+    const result = await signDocument("event-a", "doc-1");
+
+    expect(result).toMatchObject({ success: false, error: "Already signed" });
+    const { sql, params } = existingWhere();
+    expect(sql).toContain('"document_signatures"."application_id" = $');
+    expect(params).toContain("app-a");
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("refuses a re-sign already recorded for event A", async () => {
+    mockApplicationsFindFirst.mockResolvedValue({ id: "app-a" });
+    mockSignaturesFindFirst.mockResolvedValue({ id: "sig-a" });
+
+    const result = await signDocument("event-a", "doc-1");
+
+    expect(result).toMatchObject({ success: false });
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("refuses a legacy document on event A when the member has no application to A, before any upload", async () => {
+    const result = await signDocument("event-a", "doc-1", {
+      dataUrl: "data:image/png;base64,iVBORw0KGgo=",
+      type: "drawn",
+      signerName: "Member",
+    });
+
+    expect(result).toMatchObject({ success: false, error: "Your camp needs to publish a waiver for this event" });
+    expect(mockUploadFile).not.toHaveBeenCalled();
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("signs event A's own document with no application lookup or event predicate", async () => {
+    mockDocumentsFindFirst.mockResolvedValue({ ...LEGACY_DOC, eventId: "event-a" });
+
+    const result = await signDocument("event-a", "doc-1");
+
+    expect(result.success).toBe(true);
+    expect(mockApplicationsFindFirst).not.toHaveBeenCalled();
+    expect(existingWhere().sql).not.toContain("event_id");
+    expect(mockInsertValues).toHaveBeenCalledWith(expect.not.objectContaining({ applicationId: expect.anything() }));
   });
 });
 

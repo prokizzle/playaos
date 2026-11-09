@@ -233,6 +233,7 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/queries/archived-sap-write.integration.test.ts \
   src/scheduling/archived-booking.integration.test.ts \
   src/applications/next-interviewer.integration.test.ts \
+  src/documents/event-signature.integration.test.ts \
   --pool=forks --maxWorkers=1
 
 # playa-0i3qp.11.2.39 PR3b-B: the applicant create paths record their event and refuse an archived
@@ -240,6 +241,7 @@ pnpm --filter @playa-os/portal-data exec vitest run \
 # The portal app has its own vitest config; services/api runs under the root config.
 pnpm --filter @playa-os/portal exec vitest run \
   src/app/api/member/application/route-event.integration.test.ts \
+  src/app/api/member/documents/signed-pdf/route-embed.integration.test.ts \
   --pool=forks --maxWorkers=1
 pnpm exec vitest run \
   services/api/src/routes/embed/__tests__/applications-event.integration.test.ts \

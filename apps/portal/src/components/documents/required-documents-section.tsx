@@ -47,6 +47,15 @@ export function RequiredDocumentsSection({ documents, onView, onPreview, onSign 
                     {doc.deadline && (
                       <p className="text-base-content/60 text-xs">Due: {new Date(doc.deadline).toLocaleDateString()}</p>
                     )}
+                    {!doc.is_signed && doc.sign_unavailable_reason && (
+                      <p className="text-warning text-xs">{doc.sign_unavailable_reason}</p>
+                    )}
+                    {!doc.is_signed && !doc.sign_unavailable_reason && doc.prior_signed_at && (
+                      <p className="text-base-content/60 text-xs">
+                        Signed {new Date(doc.prior_signed_at).toLocaleDateString()}, not for this event. Sign it again
+                        for this event.
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -73,9 +82,9 @@ export function RequiredDocumentsSection({ documents, onView, onPreview, onSign 
                     ) : (
                       <span className="badge badge-primary">Signed</span>
                     )
-                  ) : (
+                  ) : doc.sign_unavailable_reason ? null : (
                     <Button variant="primary" size="sm" onClick={() => onSign(doc)}>
-                      Sign Now
+                      {doc.prior_signed_at ? "Re-sign for this event" : "Sign Now"}
                     </Button>
                   )}
                 </div>

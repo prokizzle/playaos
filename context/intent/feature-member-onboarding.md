@@ -21,6 +21,7 @@ Members should not repeat completed work or get stuck after signing. Camp teams 
 - Members can review externally hosted agreements and retrieve signed copies after advancing.
 - Members see the same camp and year terms in their preview and signed copy.
 - A waiver counts toward an event's readiness only when it belongs to that event; a same-year waiver of another event does not. Waiver placeholders show the document's own event or year, never the active camp year (playa-0i3qp.11.4.8).
+- On an event, the documents list and dashboard agree with readiness: a waiver signed before the event existed (legacy) or for another event shows as needing a re-sign for this event. Re-signing records a signature for the event through the member's application. A member with no application to the event sees "Your camp needs to publish a waiver for this event" with no sign action (playa-0i3qp.11.49).
 - Saved shelters and sharing information survive progress retries without duplicate creation.
 - Camp branding can change without changing which steps are required.
 - Embedded preparation keeps one main-content landmark in the host page.

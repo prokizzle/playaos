@@ -10,8 +10,8 @@ import type { RenderableEventScope } from "@/lib/request-event-scope";
  * - event A reads A's dues ledger, documents, meetings and shelter, never event B's, and binds no
  *   clock year;
  * - the annual path binds the scope's year with `event_id is null`, never the server clock;
- * - document signatures match the loaded document ids with no event condition, so a legacy or
- *   reusable signature (no event) still reads as signed;
+ * - document signatures are read by the loaded document ids; on event A an event-less document
+ *   counts as signed only through a signature for A, as event readiness reads it (playa-0i3qp.11.49);
  * - every read, join and provenance lookup carries the org.
  */
 
@@ -201,25 +201,43 @@ describe("fetchRequiredAndSignedDocs", () => {
     expect(params).not.toContain(2031);
   });
 
-  it("matches signatures by the loaded document ids with no event condition", async () => {
-    // Arrange: doc-legacy is an unbackfilled required doc whose signature carries no event.
+  it("counts a signature on an event-less document for event A only when it is for A", async () => {
+    // Arrange: doc-legacy is an unbackfilled required doc; doc-reused a reusable one re-signed for A.
     h.mockDocuments.mockResolvedValue([
-      { id: "doc-a", name: "Event A waiver" },
-      { id: "doc-legacy", name: "Legacy required" },
+      { id: "doc-a", name: "Event A waiver", eventId: "event-a" },
+      { id: "doc-legacy", name: "Legacy required", eventId: null },
+      { id: "doc-reused", name: "Reusable policy", eventId: null },
     ]);
-    h.mockSignatures.mockResolvedValue([{ documentId: "doc-legacy" }]);
+    h.mockSignatures.mockResolvedValue([
+      { documentId: "doc-a", eventId: "event-a" },
+      { documentId: "doc-legacy", eventId: null },
+      { documentId: "doc-reused", eventId: "event-a" },
+    ]);
 
     // Act
     const result = await fetchRequiredAndSignedDocs("member-1", "org-1", EVENT_A);
 
-    // Assert
-    expect(result.signed).toEqual([{ documentId: "doc-legacy" }]);
+    // Assert: the legacy signature does not count for A, as readiness reads it.
+    expect(result.signed).toEqual([{ documentId: "doc-a" }, { documentId: "doc-reused" }]);
+    expect(result.required.map((d) => d.id)).toEqual(["doc-a", "doc-legacy", "doc-reused"]);
     const { sql, params } = findManyWhere(h.mockSignatures);
     expect(sql).toContain('"document_signatures"."user_id" = $');
     expect(sql).toContain('"document_signatures"."org_id" = $');
     expect(sql).toContain('"document_signatures"."document_id" in ($');
-    expect(sql).not.toContain("event_id");
-    expect(params).toEqual(["member-1", "org-1", "doc-a", "doc-legacy"]);
+    // The member's own signatures, or an embed signature on their application (playa-0i3qp.11.49).
+    expect(params).toEqual(["member-1", "org-1", "member-1", "org-1", "doc-a", "doc-legacy", "doc-reused"]);
+  });
+
+  it("counts an event-less signature on the annual path", async () => {
+    // Arrange
+    h.mockDocuments.mockResolvedValue([{ id: "doc-annual", name: "Waiver", eventId: null }]);
+    h.mockSignatures.mockResolvedValue([{ documentId: "doc-annual", eventId: null }]);
+
+    // Act
+    const result = await fetchRequiredAndSignedDocs("member-1", "org-1", ANNUAL);
+
+    // Assert
+    expect(result.signed).toEqual([{ documentId: "doc-annual" }]);
   });
 
   it("skips the signature read when the scope has no signable documents", async () => {
