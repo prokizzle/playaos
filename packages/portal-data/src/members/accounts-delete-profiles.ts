@@ -5,6 +5,7 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 /** Only unclaimed placeholder rows can be deleted; global accounts are never removed. */
 import { getProfileReferences } from "./account-profile-references";
+import { lockProfilesForDelete } from "./profile-delete-lock";
 
 export async function deleteProfiles(orgId: string, profileIds: string[]) {
   const ids = [...new Set(profileIds)];
@@ -18,7 +19,10 @@ export async function deleteProfiles(orgId: string, profileIds: string[]) {
       sql`lower(${profiles.lastName}) = 'user'`,
       sql`coalesce(${profiles.role}, '') <> 'super_admin'`,
     );
-    const rows = await tx.select({ id: profiles.id }).from(profiles).where(eligible).for("update");
+    // The eligible set and its referees, in one id-ordered pass (the delete sets the referees'
+    // referred_by_user_id to NULL).
+    await lockProfilesForDelete(tx, orgId, ids);
+    const rows = await tx.select({ id: profiles.id }).from(profiles).where(eligible);
     if (rows.length !== ids.length)
       throw new ConflictError("Only unclaimed placeholder profiles in this camp can be deleted");
     const references = await getProfileReferences(tx);

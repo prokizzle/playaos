@@ -6,12 +6,14 @@ const fake = vi.hoisted(() => ({
   update: vi.fn(),
   remove: vi.fn(),
   audit: vi.fn(),
+  lock: vi.fn(),
 }));
+vi.mock("./profile-delete-lock", () => ({ lockProfilesForDelete: fake.lock }));
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
     transaction: async (run: (tx: unknown) => unknown) =>
       run({
-        select: () => ({ from: () => ({ where: () => ({ for: async () => fake.profiles }) }) }),
+        select: () => ({ from: () => ({ where: async () => fake.profiles }) }),
         execute: fake.execute,
         update: () => ({ set: fake.update }),
         delete: () => ({ where: fake.remove }),
@@ -34,6 +36,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   fake.profiles = [];
   fake.execute.mockResolvedValue([]);
+  fake.lock.mockResolvedValue(new Set());
 });
 it("rejects cross-org/missing profile before deleting anything", async () => {
   fake.profiles = [{ id: "primary" }];
@@ -112,4 +115,13 @@ it("merges a simple camp duplicate with an atomic audit receipt and no auth dele
     }),
   );
   expect(fake.remove).toHaveBeenCalledOnce();
+});
+
+it("locks the duplicate, its referees and the survivor in one pass before reading them", async () => {
+  fake.profiles = [{ id: "primary" }];
+  await expect(mergeCampProfiles("org", "actor", "primary", "duplicate")).rejects.toThrow("not found");
+  expect(fake.lock).toHaveBeenCalledWith(expect.anything(), "org", ["duplicate"], {
+    alsoLock: ["primary"],
+    alsoLockMode: "update",
+  });
 });

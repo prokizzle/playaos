@@ -87,9 +87,13 @@ export async function deliverInvitationOnce(input: {
   throw new DeliveryRecoveryRequired();
 }
 
+/**
+ * The receipt for this operation key, if one was claimed: the interviewer it was sent for, and
+ * whether the provider `accepted` it (a delivered invitation that may still be unrecorded).
+ */
 export async function getInvitationDeliverySelection(orgId: string, operationKey: string) {
   const [prior] = await dbAdmin
-    .select({ interviewerId: receipts.interviewerId })
+    .select({ interviewerId: receipts.interviewerId, status: receipts.status })
     .from(receipts)
     .where(and(eq(receipts.orgId, orgId), eq(receipts.operationKey, operationKey)));
   return prior;

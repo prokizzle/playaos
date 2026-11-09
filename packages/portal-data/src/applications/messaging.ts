@@ -8,6 +8,7 @@ import { sendEmail } from "../email/client";
 import { fetchEmailBaseContent } from "../email/email-content";
 import { getOrgApplicationReplyAddress } from "../email/reply-routing";
 import { ApplicationMessage } from "../email/templates/application-message";
+import { assertEventWritable } from "../org/event-writable";
 
 export class ApplicationMessagingError extends Error {
   constructor(
@@ -33,7 +34,7 @@ export interface ApplicationActivityItem {
 
 async function requireApplication(orgId: string, applicationId: string) {
   const application = await dbAdmin.query.applications.findFirst({
-    columns: { id: true, userId: true },
+    columns: { id: true, userId: true, eventId: true },
     where: and(eq(applications.id, applicationId), eq(applications.orgId, orgId)),
   });
   if (!application) throw new ApplicationMessagingError("not_found", "Application not found");
@@ -50,6 +51,11 @@ export async function sendApplicationMessageForOrg(input: {
 }): Promise<{ success: true }> {
   const { orgId, applicationId, actorProfileId, subject, body } = input;
   const application = await requireApplication(orgId, applicationId);
+  // Archived events are read-only (ADR-132). The refusal point is before the send, not in a
+  // transaction: once the email is accepted, the message row below is the audit of a delivered
+  // message and is written even if an archive lands in between (EXEMPT in
+  // applications/archived-event-writers.test.ts).
+  await assertEventWritable(dbAdmin, orgId, application.eventId ?? null);
   const profile = await dbAdmin.query.profiles.findFirst({
     columns: { name: true, email: true },
     where: and(eq(profiles.id, application.userId), eq(profiles.orgId, orgId)),

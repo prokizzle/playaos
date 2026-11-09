@@ -4,6 +4,7 @@ import { dbAdmin } from "@playa-os/db/client";
 import { applicationAuditLogs, applications, interviewers, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
+import { lockApplicationProfilesForWrite } from "@playa-os/portal-data/applications/profile-write-lock";
 import { getOrgName } from "@playa-os/portal-data/config/org-branding";
 import {
   type ApplicationStatus,
@@ -17,7 +18,7 @@ import { getOrgApplicationReplyAddress } from "@playa-os/portal-data/email/reply
 import { pushNoop, sendPush } from "@playa-os/portal-data/notifications/push";
 import { emitApplicationStatusChanged } from "@playa-os/portal-data/webhooks/emit";
 import { invalidate } from "@playa-os/portal-infra/cache";
-import { ValidationError } from "@playa-os/portal-infra/errors/errors";
+import { ConflictError, EventReadOnlyError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { orgOrigin } from "@playa-os/shared";
 import { and, eq, sql } from "drizzle-orm";
@@ -41,7 +42,9 @@ export async function sendInterviewInvite(applicationId: string) {
   };
   try {
     txResult = await dbAdmin.transaction(async (tx) => {
-      const [application] = await tx
+      // Read the applicant and any pre-assigned interviewer unlocked, so their profiles can be
+      // locked before the application row (context/knowledge/patterns/event-row-lock-order.md).
+      const [unlocked] = await tx
         .select({
           userId: applications.userId,
           status: applications.status,
@@ -49,22 +52,15 @@ export async function sendInterviewInvite(applicationId: string) {
         })
         .from(applications)
         .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
+      if (!unlocked) throw new Error("Application not found");
+      // Refuse early, before an interviewer is picked; the status is checked again under the lock.
+      const canInviteUnlocked = canSendInterviewInvite(unlocked.status as ApplicationStatus);
+      if (!canInviteUnlocked.allowed) throw new Error(canInviteUnlocked.reason ?? "Cannot send vibe check invite");
 
-      if (!application) throw new Error("Application not found");
-
-      const currentStatus = application.status as ApplicationStatus;
-      const canInvite = canSendInterviewInvite(currentStatus);
-      if (!canInvite.allowed) throw new Error(canInvite.reason ?? "Cannot send vibe check invite");
-      assertValidTransition(currentStatus, "invite_sent");
-
-      const [currentProfile] = await tx
-        .select({ status: profiles.status })
-        .from(profiles)
-        .where(and(eq(profiles.id, application.userId), eq(profiles.orgId, orgId)));
-      assertValidProfileTransition((currentProfile?.status ?? null) as ProfileStatus | null, "invite_sent");
-
-      // Get next interviewer if not already assigned (inside tx for consistency)
-      interviewerId = application.assignedInterviewerId;
+      // Get next interviewer if not already assigned. get_next_interviewer() takes no row locks, so
+      // it runs before the profile locks. It filters on current_org_id(), a JWT claim unset under
+      // dbAdmin (playa-0i3qp.11.2.41).
+      interviewerId = unlocked.assignedInterviewerId;
       if (!interviewerId) {
         const execResult = await tx.execute<{ interviewer_id: string }>(
           sql`SELECT get_next_interviewer() AS interviewer_id`,
@@ -79,6 +75,40 @@ export async function sendInterviewInvite(applicationId: string) {
       if (!interviewerId) {
         throw new ValidationError("No active interviewers available");
       }
+
+      // Org, the applicant's and the interviewer's profiles (the profile update and the
+      // assigned_interviewer_id foreign key), the application, then the event: an archived event
+      // refuses the invite (ADR-132).
+      await lockApplicationProfilesForWrite(tx, orgId, applicationId, [unlocked.userId, interviewerId]);
+
+      const [application] = await tx
+        .select({
+          userId: applications.userId,
+          status: applications.status,
+          assignedInterviewerId: applications.assignedInterviewerId,
+        })
+        .from(applications)
+        .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
+
+      if (!application) throw new Error("Application not found");
+      // Read unlocked above: if either changed, the wrong profiles are locked.
+      if (
+        application.userId !== unlocked.userId ||
+        application.assignedInterviewerId !== unlocked.assignedInterviewerId
+      ) {
+        throw new ConflictError("Application changed while the invite was being sent");
+      }
+
+      const currentStatus = application.status as ApplicationStatus;
+      const canInvite = canSendInterviewInvite(currentStatus);
+      if (!canInvite.allowed) throw new Error(canInvite.reason ?? "Cannot send vibe check invite");
+      assertValidTransition(currentStatus, "invite_sent");
+
+      const [currentProfile] = await tx
+        .select({ status: profiles.status })
+        .from(profiles)
+        .where(and(eq(profiles.id, application.userId), eq(profiles.orgId, orgId)));
+      assertValidProfileTransition((currentProfile?.status ?? null) as ProfileStatus | null, "invite_sent");
 
       let bookingUrl: string | null = `${orgOrigin(orgSlug)}/book/interview?applicationId=${applicationId}`;
       let isManualScheduling = false;
@@ -149,6 +179,7 @@ export async function sendInterviewInvite(applicationId: string) {
       };
     });
   } catch (err) {
+    if (err instanceof EventReadOnlyError) return { error: err.message, code: "EVENT_READ_ONLY" as const };
     return { error: err instanceof Error ? err.message : "Unknown error" };
   }
 
@@ -204,5 +235,5 @@ export async function sendInterviewInvite(applicationId: string) {
   invalidate.adminApplications();
   invalidate.adminApplicationDetail(applicationId);
   track(actorUserId, EVENTS.INTERVIEW_INVITE_SENT, { applicationId });
-  return { success: true };
+  return { success: true as const };
 }

@@ -11,11 +11,14 @@ import {
 } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
+import { lockApplicationForEventWrite } from "@playa-os/portal-data/applications/event-write-lock";
+import { lockApplicationProfilesForWrite } from "@playa-os/portal-data/applications/profile-write-lock";
 import type { ApplicationStatus } from "@playa-os/portal-data/contracts";
 import { pushNoop, sendPush } from "@playa-os/portal-data/notifications/push";
+import { assertEventWritable } from "@playa-os/portal-data/org/event-writable";
 import { cancelInterviewBooking, createInterviewBooking } from "@playa-os/portal-data/scheduling/booking";
 import { invalidate } from "@playa-os/portal-infra/cache";
-import { NotFoundError } from "@playa-os/portal-infra/errors/errors";
+import { EventReadOnlyError, NotFoundError } from "@playa-os/portal-infra/errors/errors";
 import { logWarning } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, inArray } from "drizzle-orm";
 
@@ -29,21 +32,54 @@ function isValidTimeZone(timeZone: string): boolean {
   }
 }
 
+type AppTx = Parameters<Parameters<typeof dbAdmin.transaction>[0]>[0];
+
+/**
+ * Run an application write that sets no profile foreign key: org KEY SHARE, the application row
+ * FOR NO KEY UPDATE, the event FOR SHARE, then `write`, in one transaction. Returns the action's
+ * `{ error }` result for a missing application or an archived event, or undefined once written.
+ */
+async function writeUnlessArchived(
+  orgId: string,
+  applicationId: string,
+  write: (tx: AppTx) => Promise<void>,
+): Promise<{ error: string; code?: "EVENT_READ_ONLY" } | undefined> {
+  try {
+    await dbAdmin.transaction(async (tx) => {
+      const application = await lockApplicationForEventWrite(tx, orgId, applicationId);
+      if (!application) throw new NotFoundError("Application");
+      await assertEventWritable(tx, orgId, application.eventId);
+      await write(tx);
+    });
+    return undefined;
+  } catch (err) {
+    if (err instanceof EventReadOnlyError) return { error: err.message, code: "EVENT_READ_ONLY" };
+    if (err instanceof NotFoundError) return { error: "Application not found" };
+    throw err;
+  }
+}
+
 export async function assignInterviewer(applicationId: string, interviewerIdParam: string | null) {
   const { orgId, userId: actorUserId } = await requireAdminContext();
 
   try {
-    // Select-lock, update, and audit-log insert run in one transaction so concurrent
-    // reassignments can't race: without the lock, two admins assigning at once could
-    // both read the same "previous" interviewer and one audit entry would misreport it.
+    // Lock, update, and audit-log insert run in one transaction so concurrent reassignments can't
+    // race: two admins assigning at once could otherwise both read the same "previous" interviewer.
+    // Lock order (context/knowledge/patterns/event-row-lock-order.md): org, the new interviewer's
+    // profile (the update sets that foreign key), the application, then the event, which refuses
+    // an archived event (ADR-132).
     await dbAdmin.transaction(async (tx) => {
+      const locked = await lockApplicationProfilesForWrite(tx, orgId, applicationId, [interviewerIdParam]);
+      // The lock returns ids as Postgres prints them (lowercase); the caller may send any case.
+      if (interviewerIdParam && !locked.profiles.has(interviewerIdParam.toLowerCase())) {
+        throw new NotFoundError("Interviewer");
+      }
       // Read the outgoing interviewer before overwriting it so the audit log can
       // tell a "reassigned from X to Y" story (PLA-93), not just record the new id.
       const [previousApplication] = await tx
         .select({ assignedInterviewerId: applications.assignedInterviewerId })
         .from(applications)
-        .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)))
-        .for("update");
+        .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
       if (!previousApplication) {
         throw new NotFoundError("Application");
       }
@@ -129,8 +165,9 @@ export async function assignInterviewer(applicationId: string, interviewerIdPara
     invalidate.adminApplications();
     invalidate.adminApplicationDetail(applicationId);
     track(actorUserId, EVENTS.INTERVIEWER_ASSIGNED, { applicationId, interviewerId: interviewerIdParam });
-    return { success: true };
+    return { success: true as const };
   } catch (err) {
+    if (err instanceof EventReadOnlyError) return { error: err.message, code: "EVENT_READ_ONLY" as const };
     return { error: err instanceof Error ? err.message : "Unknown error" };
   }
 }
@@ -138,42 +175,42 @@ export async function assignInterviewer(applicationId: string, interviewerIdPara
 export async function addRedFlag(applicationId: string, flag: string) {
   const { orgId, userId: actorUserId } = await requireAdminContext();
 
-  const application = await dbAdmin.query.applications.findFirst({
-    columns: { interviewRedFlags: true },
-    where: and(eq(applications.id, applicationId), eq(applications.orgId, orgId)),
+  // One transaction, application before event (ADR-132): an archive cannot land between the check
+  // and the write. The flag and its audit entry set no profile foreign key, so no profile lock.
+  const result = await writeUnlessArchived(orgId, applicationId, async (tx) => {
+    const [application] = await tx
+      .select({ interviewRedFlags: applications.interviewRedFlags })
+      .from(applications)
+      .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
+    const existingFlags = (application?.interviewRedFlags as Record<string, unknown>[]) || [];
+    const newFlag = {
+      flag,
+      logged_by: actorUserId,
+      logged_at: new Date().toISOString(),
+    };
+
+    await tx
+      .update(applications)
+      .set({
+        interviewRedFlags: [...existingFlags, newFlag],
+      })
+      .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
+
+    // Create audit log entry
+    await tx.insert(applicationAuditLogs).values({
+      applicationId,
+      actorUserId,
+      action: "red_flag_added",
+      details: { flag },
+      orgId,
+    });
   });
-
-  if (!application) {
-    return { error: "Application not found" };
-  }
-
-  const existingFlags = (application.interviewRedFlags as Record<string, unknown>[]) || [];
-  const newFlag = {
-    flag,
-    logged_by: actorUserId,
-    logged_at: new Date().toISOString(),
-  };
-
-  await dbAdmin
-    .update(applications)
-    .set({
-      interviewRedFlags: [...existingFlags, newFlag],
-    })
-    .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
-
-  // Create audit log entry
-  await dbAdmin.insert(applicationAuditLogs).values({
-    applicationId,
-    actorUserId,
-    action: "red_flag_added",
-    details: { flag },
-    orgId,
-  });
+  if (result) return result;
 
   invalidate.adminApplications();
   invalidate.adminApplicationDetail(applicationId);
   track(actorUserId, EVENTS.RED_FLAG_ADDED, { applicationId });
-  return { success: true };
+  return { success: true as const };
 }
 
 export async function addInterviewNote(applicationId: string, note: string) {
@@ -184,42 +221,41 @@ export async function addInterviewNote(applicationId: string, note: string) {
     where: and(eq(profiles.id, actorUserId), eq(profiles.orgId, orgId)),
   });
 
-  const application = await dbAdmin.query.applications.findFirst({
-    columns: { interviewerNotes: true },
-    where: and(eq(applications.id, applicationId), eq(applications.orgId, orgId)),
+  // One transaction, application before event (ADR-132), as in `addRedFlag`.
+  const result = await writeUnlessArchived(orgId, applicationId, async (tx) => {
+    const [application] = await tx
+      .select({ interviewerNotes: applications.interviewerNotes })
+      .from(applications)
+      .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
+    const existingNotes = (application?.interviewerNotes as Record<string, unknown>[]) || [];
+    const newNote = {
+      interviewer: actorProfile?.name || "Unknown",
+      date: new Date().toISOString(),
+      note,
+    };
+
+    await tx
+      .update(applications)
+      .set({
+        interviewerNotes: [...existingNotes, newNote],
+      })
+      .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
+
+    // Create audit log entry
+    await tx.insert(applicationAuditLogs).values({
+      applicationId,
+      actorUserId,
+      action: "note_added",
+      details: { interviewer: actorProfile?.name || "Unknown" },
+      orgId,
+    });
   });
-
-  if (!application) {
-    return { error: "Application not found" };
-  }
-
-  const existingNotes = (application.interviewerNotes as Record<string, unknown>[]) || [];
-  const newNote = {
-    interviewer: actorProfile?.name || "Unknown",
-    date: new Date().toISOString(),
-    note,
-  };
-
-  await dbAdmin
-    .update(applications)
-    .set({
-      interviewerNotes: [...existingNotes, newNote],
-    })
-    .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
-
-  // Create audit log entry
-  await dbAdmin.insert(applicationAuditLogs).values({
-    applicationId,
-    actorUserId,
-    action: "note_added",
-    details: { interviewer: actorProfile?.name || "Unknown" },
-    orgId,
-  });
+  if (result) return result;
 
   invalidate.adminApplications();
   invalidate.adminApplicationDetail(applicationId);
   track(actorUserId, EVENTS.INTERVIEW_NOTE_ADDED, { applicationId });
-  return { success: true };
+  return { success: true as const };
 }
 
 /**

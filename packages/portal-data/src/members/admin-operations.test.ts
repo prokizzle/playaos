@@ -12,6 +12,7 @@ const m = vi.hoisted(() => ({
   executes: [] as unknown[],
   executeResults: [] as unknown[][],
   deletes: vi.fn(),
+  lockDelete: vi.fn(),
   campYear: vi.fn(),
   memberCampYear: vi.fn(),
   txProfile: vi.fn(),
@@ -36,20 +37,22 @@ vi.mock("@playa-os/db/plan-limits", () => ({
     m.lockOrg(orgId);
     const tx = {
       select: () => {
+        // Profiles are awaited straight after FOR UPDATE; the annual row adds LIMIT 1.
+        const lockFor = (strength: string) => {
+          m.rowLocks.push(strength);
+          return Object.assign(Promise.resolve(m.lockedRows), {
+            limit: async () => {
+              const row = await m.memberCampYear();
+              return row ? [row] : [];
+            },
+          });
+        };
         const chain = {
           from: () => chain,
           where: () => chain,
-          orderBy: () => chain,
-          // Profiles are awaited straight after FOR UPDATE; the annual row adds LIMIT 1.
-          for: (strength: string) => {
-            m.rowLocks.push(strength);
-            return Object.assign(Promise.resolve(m.lockedRows), {
-              limit: async () => {
-                const row = await m.memberCampYear();
-                return row ? [row] : [];
-              },
-            });
-          },
+          // A delete awaits the ordered profiles unlocked, after `lockProfilesForDelete`.
+          orderBy: () => Object.assign(Promise.resolve(m.lockedRows), { for: lockFor }),
+          for: lockFor,
         };
         return chain;
       },
@@ -99,6 +102,7 @@ vi.mock("../meetings/rsvp", () => ({
   MeetingRsvpNotParticipantError: class extends Error {},
 }));
 vi.mock("./admin-import", () => ({ createAdminMember: m.createMember }));
+vi.mock("./profile-delete-lock", () => ({ lockProfilesForDelete: m.lockDelete }));
 vi.mock("./self-profile", async (original) => ({
   ...(await original<typeof import("./self-profile")>()),
   getMemberSelfProfile: vi.fn(),
@@ -439,6 +443,21 @@ describe("delete", () => {
       expect(queries.map((q) => q.sql)).toContain(`delete from "${table}" where org_id = $1 and "${column}" = $2`);
     expect(queries.map((q) => q.sql).join("\n")).toContain('"refund_events" set "linked_by" = null');
     expect(m.deletes).toHaveBeenCalledTimes(1);
+    // The target, its referees and the acting admin go through the shared delete lock; the pair
+    // read after it takes no second row lock.
+    expect(m.lockDelete).toHaveBeenCalledWith(expect.anything(), ORG, [TARGET], { alsoLock: [ADMIN] });
+    expect(m.rowLocks).toEqual([]);
+  });
+
+  it("answers a referral that appeared while locking as a conflict, without deleting", async () => {
+    const { ConflictError } = await import("@playa-os/portal-infra/errors/errors");
+    m.lockDelete.mockRejectedValueOnce(new ConflictError("A member was referred by this profile"));
+
+    await expect(runOperation({ action: "delete", profileId: TARGET })).rejects.toMatchObject({
+      code: "conflict",
+      message: "A member was referred by this profile",
+    });
+    expect(m.deletes).not.toHaveBeenCalled();
   });
 
   it("refuses to delete an interviewer with booking history, or the acting admin", async () => {
@@ -450,10 +469,12 @@ describe("delete", () => {
     expect(m.executes).toHaveLength(1);
 
     m.lockedRows = [superAdmin];
+    m.lockDelete.mockClear();
     await expect(runOperation({ action: "delete", profileId: ADMIN })).rejects.toMatchObject({
       code: "validation",
     });
     expect(m.deletes).not.toHaveBeenCalled();
+    expect(m.lockDelete).not.toHaveBeenCalled();
   });
 });
 

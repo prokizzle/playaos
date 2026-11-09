@@ -187,7 +187,7 @@ it("unassigns an application with no previous interviewer without an audit recor
 });
 it("invites when the profile status lookup is empty", async () => {
   seedSuccessfulInvite();
-  drizzleSelectQueue[1] = [];
+  drizzleSelectQueue[2] = []; // after the unlocked read and the locked re-read
   expect(await sendInterviewInvite("app-1")).toEqual({ success: true });
 });
 it("logs campaign lookup errors without failing committed approval", async () => {

@@ -413,19 +413,13 @@ function duesPaymentLink(baseUrl: string, scope: ToolEventScope | YearedToolEven
 }
 
 /**
- * Refuse a status change on an archived event's application (ADR-128/132: archived events are
- * read-only). An annual application (`event_id` null) is always writable. A pre-check without a
- * transaction: `updateApplicationStatus` writes through `dbAdmin` on its own, so an archive that
- * lands between the two is not caught here.
- *
- * Lazy import: `org/event-writable` is one of the portal-data modules bundled for the stdio CLI
- * (tsdown.config.ts), loaded only when this tool runs.
- */
-/**
  * Set an application's status unless its event is archived, in one transaction in lock-lattice
  * order (context/knowledge/patterns/event-row-lock-order.md): org FOR KEY SHARE, the application
  * row FOR NO KEY UPDATE, the event FOR SHARE, then the UPDATE. An archive cannot land between the
- * check and the write.
+ * check and the write. A status-only UPDATE changes no profile foreign key, so no profile lock.
+ *
+ * Lazy imports: both modules are portal-data modules bundled for the stdio CLI (tsdown.config.ts),
+ * loaded only when this tool runs.
  */
 async function updateWritableApplicationStatus(
   orgId: string,

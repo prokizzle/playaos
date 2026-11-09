@@ -7,6 +7,7 @@ import {
   organizations,
   profiles,
 } from "@playa-os/db/schema";
+import { ConflictError, EventReadOnlyError, NotFoundError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { orgOrigin } from "@playa-os/shared";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -25,6 +26,7 @@ import { getOrgApplicationReplyAddress } from "../email/reply-routing";
 import { ApplicationStatusEmail, applicationStatusSubject } from "../email/templates/application-status";
 import { InterviewerAssignedEmail } from "../email/templates/interviewer-assigned";
 import { sendPush } from "../notifications/push";
+import { assertEventWritable } from "../org/event-writable";
 import {
   DeliveryNotSent,
   DeliveryRecoveryRequired,
@@ -33,6 +35,7 @@ import {
   invitationOperationKey,
 } from "./delivery-receipt";
 import { getInvitationBookingUrl } from "./invitation-booking";
+import { lockApplicationWithApplicant } from "./profile-write-lock";
 import { transitionApplicationForOrg } from "./transition";
 
 export type ApplicationWorkflowInput =
@@ -51,7 +54,7 @@ export type ApplicationWorkflowInput =
 
 export class ApplicationWorkflowError extends Error {
   constructor(
-    /** `event_read_only`: the application's event is archived (ADR-128/132), from the transition. */
+    /** `event_read_only`: the application's event is archived (ADR-128/132), from the transition or phase 1. */
     public code: "not_found" | "validation" | "capacity" | "internal" | "conflict" | "event_read_only",
     message: string,
   ) {
@@ -188,6 +191,27 @@ type WorkflowPhase = { kind: "done"; assignment: AssignmentResult | null } | { k
  * status change or assignment. The record step re-locks the row and re-validates: a retry after an
  * accepted-but-unrecorded send re-enters here without re-sending (the receipt is `accepted`).
  */
+/**
+ * Run a `lockApplicationWithApplicant` call and map its outcomes to workflow errors: a missing
+ * application is `not_found`, a changed applicant is `conflict` with `conflictMessage`.
+ */
+async function lockWorkflowApplication(
+  lock: () => ReturnType<typeof lockApplicationWithApplicant>,
+  conflictMessage: string,
+): Promise<NonNullable<Awaited<ReturnType<typeof lockApplicationWithApplicant>>>> {
+  let locked: Awaited<ReturnType<typeof lockApplicationWithApplicant>>;
+  try {
+    locked = await lock();
+  } catch (error) {
+    if (error instanceof ConflictError) throw new ApplicationWorkflowError("conflict", conflictMessage);
+    if (error instanceof EventReadOnlyError) throw new ApplicationWorkflowError("event_read_only", error.message);
+    if (error instanceof NotFoundError) throw new ApplicationWorkflowError("not_found", "Application not found");
+    throw error;
+  }
+  if (!locked) throw new ApplicationWorkflowError("not_found", "Application not found");
+  return locked;
+}
+
 async function sendAndRecordInvitation(input: {
   orgId: string;
   applicationId: string;
@@ -213,12 +237,25 @@ async function sendAndRecordInvitation(input: {
     interviewLink,
   });
   return dbAdmin.transaction(async (tx) => {
+    // The invitation email is already delivered, so this records it even if the event was archived
+    // since phase 1 refused archived events (EXEMPT in applications/archived-event-writers.test.ts).
+    // Lock order still holds: org, the applicant's and the interviewer's profiles (the profile
+    // update and the assigned_interviewer_id foreign key), then the application.
+    const locked = await lockWorkflowApplication(
+      () => lockApplicationWithApplicant(tx, orgId, applicationId, [plan.interviewerId], { eventWritable: false }),
+      "The invitation email was sent, but the application changed before it could be recorded. Refresh and review it.",
+    );
     const [app] = await tx
       .select()
       .from(applications)
-      .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)))
-      .for("no key update");
+      .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
     if (!app) throw new ApplicationWorkflowError("not_found", "Application not found");
+    if (app.userId !== plan.userId || locked.userId !== plan.userId) {
+      throw new ApplicationWorkflowError(
+        "conflict",
+        "The invitation email was sent, but the application changed before it could be recorded. Refresh and review it.",
+      );
+    }
     const [profile] = await tx
       .select()
       .from(profiles)
@@ -342,12 +379,34 @@ export async function runApplicationWorkflow(input: {
   // Phase 1 (row-locked): validate and either apply the mutation or plan an invitation. No provider
   // or booking-token call runs while the application row is locked.
   const phase = await dbAdmin.transaction(async (tx): Promise<WorkflowPhase> => {
+    // Lock order (context/knowledge/patterns/event-row-lock-order.md): org, then every profile this
+    // phase updates or points a foreign key at (the applicant, a referrer, an assigned interviewer),
+    // then the application, then the event, which refuses an archived event (ADR-132). The applicant
+    // is read unlocked first and re-checked under the application lock. An invite checks the event
+    // below instead, once it knows whether this operation's invitation was already delivered.
+    const locked = await lockWorkflowApplication(
+      () =>
+        lockApplicationWithApplicant(
+          tx,
+          orgId,
+          applicationId,
+          [
+            operation.action === "referrer" ? operation.referrerUserId : null,
+            operation.action === "assign_interviewer" ? operation.interviewerId : null,
+          ],
+          // Invitations (an invite, and an interviewer reassignment that rebooks) check the event below,
+          // once they know whether this operation's invitation was already delivered.
+          { eventWritable: operation.action !== "invite" && operation.action !== "assign_interviewer" },
+        ),
+      "The application changed while it was being updated. Try again.",
+    );
     const [app] = await tx
       .select()
       .from(applications)
-      .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)))
-      .for("no key update");
-    if (!app) throw new ApplicationWorkflowError("not_found", "Application not found");
+      .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
+    if (!app || app.userId !== locked.userId) {
+      throw new ApplicationWorkflowError("not_found", "Application not found");
+    }
     const [profile] = await tx
       .select()
       .from(profiles)
@@ -385,8 +444,8 @@ export async function runApplicationWorkflow(input: {
               eq(profiles.orgId, orgId),
               inArray(profiles.role, ["member", "admin", "super_admin"]),
             ),
-          )
-          .for("share");
+          );
+        // Locked FOR NO KEY UPDATE above, before the application, so its role holds until commit.
         if (!referrer) throw new ApplicationWorkflowError("validation", "That person can't be set as a referrer");
       }
       update.referredByUserId = operation.referrerUserId;
@@ -419,6 +478,27 @@ export async function runApplicationWorkflow(input: {
         operation.action === "assign_interviewer" ? operation.interviewerId : null,
       ]);
       const priorSelection = await getInvitationDeliverySelection(orgId, operationKey);
+      // A retry of an invitation the provider already accepted, whose record step failed, only
+      // records it: deliverInvitationOnce does not send an accepted operation again, and the record
+      // transaction is exempt (the email is out). Every other invite still refuses an archived
+      // event here, before anything is written or sent. The event FOR SHARE follows the application
+      // lock, in lattice order.
+      //
+      // An interviewer reassignment takes the same exemption. Its operation key is claimed only by
+      // the invitation path below, which it reaches only when it rebooks a confirmed interview, so an
+      // accepted receipt for this key means a delivered rebook invitation. A fresh reassignment has no
+      // receipt, or one that is pending or failed, and is refused here like any other write.
+      if (
+        (operation.action === "invite" || operation.action === "assign_interviewer") &&
+        priorSelection?.status !== "accepted"
+      ) {
+        try {
+          await assertEventWritable(tx, orgId, locked.eventId);
+        } catch (error) {
+          if (error instanceof EventReadOnlyError) throw new ApplicationWorkflowError("event_read_only", error.message);
+          throw error;
+        }
+      }
       let interviewerId =
         operation.action === "assign_interviewer" ? operation.interviewerId : app.assignedInterviewerId;
       if (operation.action === "assign_interviewer" && interviewerId === app.assignedInterviewerId)
@@ -464,8 +544,9 @@ export async function runApplicationWorkflow(input: {
               eq(profiles.orgId, orgId),
               inArray(profiles.role, ["admin", "super_admin"]),
             ),
-          )
-          .for("share");
+          );
+        // An assigned interviewer is locked above, before the application. An invite writes nothing in
+        // this phase; the record transaction locks its interviewer before setting the foreign key.
         if (!target) throw new ApplicationWorkflowError("validation", "Interviewer must be a camp admin");
       }
       let rebook = false;

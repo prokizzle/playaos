@@ -7,6 +7,7 @@ import {
   statusCountsAgainstMemberCap,
 } from "@playa-os/db/plan-limits";
 import { campYears, profileEditLogs, profiles, summerCampRsvps } from "@playa-os/db/schema";
+import { ConflictError } from "@playa-os/portal-infra/errors/errors";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 
@@ -24,6 +25,7 @@ import {
   requireFullAdmin,
 } from "./admin-member-permissions";
 import { type AdminMemberOperation, adminMemberOperationSchema } from "./admin-operations-schema";
+import { lockProfilesForDelete } from "./profile-delete-lock";
 import { getMemberSelfProfile, MEMBER_CAMP_YEAR_FIELDS, memberSelfCampYearSchema } from "./self-profile";
 
 export { AdminMemberError } from "./admin-member-permissions";
@@ -169,6 +171,19 @@ async function validateAdminTarget(actor: AdminMemberActor, profileId?: string) 
  */
 export type AdminScopeResolver = (params: { year?: number; eventId?: string }) => Promise<ParticipationScope>;
 
+/**
+ * `lockProfilesForDelete` for the member operation, in its own error type: a referral that appears
+ * while the delete locks is `AdminMemberError("conflict")`, which the API answers as 409.
+ */
+async function lockDeleteProfiles(tx: Tx, orgId: string, profileId: string, actorId: string): Promise<void> {
+  try {
+    await lockProfilesForDelete(tx, orgId, [profileId], { alsoLock: [actorId] });
+  } catch (error) {
+    if (error instanceof ConflictError) throw new AdminMemberError("conflict", error.message);
+    throw error;
+  }
+}
+
 export async function runAdminMemberOperation(
   actor: AdminMemberActor,
   raw: AdminMemberOperation,
@@ -210,12 +225,15 @@ export async function runAdminMemberOperation(
     if ("eventId" in resolved) assertEventFields(yearPatch);
   }
   return runWithOrgLock(actor.orgId, async (tx) => {
-    const rows = await tx
-      .select()
-      .from(profiles)
-      .where(and(eq(profiles.orgId, actor.orgId), inArray(profiles.id, [actor.profileId, input.profileId])))
-      .orderBy(profiles.id)
-      .for("update");
+    const pair = and(eq(profiles.orgId, actor.orgId), inArray(profiles.id, [actor.profileId, input.profileId]));
+    // A delete also sets its referees' referred_by_user_id to NULL, so it locks the target with
+    // them and the acting admin in one id-ordered pass (`lockProfilesForDelete`). Every other action
+    // locks the two profiles as before.
+    const deleting = input.action === "delete" && input.profileId !== actor.profileId;
+    if (deleting) await lockDeleteProfiles(tx, actor.orgId, input.profileId, actor.profileId);
+    const rows = deleting
+      ? await tx.select().from(profiles).where(pair).orderBy(profiles.id)
+      : await tx.select().from(profiles).where(pair).orderBy(profiles.id).for("update");
     const acting = rows.find((row) => row.id === actor.profileId);
     requireFullAdmin(acting);
     if (!acting) throw new AdminMemberError("forbidden", "Admin not found");

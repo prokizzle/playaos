@@ -44,6 +44,8 @@ function approveErrorMessage(code: TransitionErrorCode): string {
       return "No pending application with that id exists in this camp.";
     case "invalid_transition":
       return "That application can't be approved — it may already have been decided.";
+    case "conflict":
+      return "That application changed while it was being approved. Please try again.";
     default:
       return "Couldn't approve the application. Please try again.";
   }

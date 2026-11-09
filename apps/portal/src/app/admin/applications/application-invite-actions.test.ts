@@ -76,7 +76,8 @@ describe("sendInterviewInvite", () => {
 
   it("uses external scheduling URL when interviewer has external scheduling type", async () => {
     drizzleSelectQueue.push(
-      [{ userId: "user-1", status: "pending", assignedInterviewerId: "interviewer-1" }],
+      [{ userId: "user-1", status: "pending", assignedInterviewerId: "interviewer-1" }], // unlocked read
+      [{ userId: "user-1", status: "pending", assignedInterviewerId: "interviewer-1" }], // re-read under the lock
       [{ status: "pending" }], // profile status
       [{ schedulingType: "external", externalSchedulingUrl: "https://calendly.com/interviewer" }],
       [{ name: "Test User", email: "test@example.com" }], // profile for email
@@ -96,7 +97,8 @@ describe("sendInterviewInvite", () => {
   it("uses manual scheduling when interviewer has manual scheduling type", async () => {
     vi.stubEnv("RESEND_INBOUND_DOMAIN", "mail.example.com");
     drizzleSelectQueue.push(
-      [{ userId: "user-1", status: "pending", assignedInterviewerId: "interviewer-1" }],
+      [{ userId: "user-1", status: "pending", assignedInterviewerId: "interviewer-1" }], // unlocked read
+      [{ userId: "user-1", status: "pending", assignedInterviewerId: "interviewer-1" }], // re-read under the lock
       [{ status: "pending" }], // profile status
       [{ schedulingType: "manual", externalSchedulingUrl: null }],
       [{ name: "Test User", email: "test@example.com" }], // profile for email
@@ -118,7 +120,8 @@ describe("sendInterviewInvite", () => {
   it("omits the reply-to rather than emitting a malformed address when inbound routing is unset", async () => {
     vi.stubEnv("RESEND_INBOUND_DOMAIN", "");
     drizzleSelectQueue.push(
-      [{ userId: "user-1", status: "pending", assignedInterviewerId: "interviewer-1" }],
+      [{ userId: "user-1", status: "pending", assignedInterviewerId: "interviewer-1" }], // unlocked read
+      [{ userId: "user-1", status: "pending", assignedInterviewerId: "interviewer-1" }], // re-read under the lock
       [{ status: "pending" }], // profile status
       [{ schedulingType: "manual", externalSchedulingUrl: null }],
       [{ name: "Test User", email: "test@example.com" }], // profile for email
@@ -165,7 +168,8 @@ describe("sendInterviewInvite - additional branches", () => {
   it("auto-assigns interviewer via get_next_interviewer when none assigned", async () => {
     drizzleExecuteQueue.push([{ interviewer_id: "auto-interviewer-1" }]);
     drizzleSelectQueue.push(
-      [{ userId: "user-1", status: "pending", assignedInterviewerId: null }],
+      [{ userId: "user-1", status: "pending", assignedInterviewerId: null }], // unlocked read
+      [{ userId: "user-1", status: "pending", assignedInterviewerId: null }], // re-read under the lock
       [{ status: "pending" }], // profile status
       // interviewer lookup for auto-assigned interviewer
       [{ schedulingType: "default", externalSchedulingUrl: null }],
@@ -182,7 +186,8 @@ describe("sendInterviewInvite - additional branches", () => {
     // invite rather than silently sending one with no assigned interviewer.
     drizzleExecuteQueue.push([]);
     drizzleSelectQueue.push(
-      [{ userId: "user-1", status: "pending", assignedInterviewerId: null }],
+      [{ userId: "user-1", status: "pending", assignedInterviewerId: null }], // unlocked read
+      [{ userId: "user-1", status: "pending", assignedInterviewerId: null }], // re-read under the lock
       [{ status: "pending" }], // profile status
     );
 
@@ -207,7 +212,8 @@ describe("sendInterviewInvite - additional branches", () => {
 
   it("uses default booking URL when interviewer has non-external, non-manual scheduling type", async () => {
     drizzleSelectQueue.push(
-      [{ userId: "user-1", status: "pending", assignedInterviewerId: "interviewer-1" }],
+      [{ userId: "user-1", status: "pending", assignedInterviewerId: "interviewer-1" }], // unlocked read
+      [{ userId: "user-1", status: "pending", assignedInterviewerId: "interviewer-1" }], // re-read under the lock
       [{ status: "pending" }], // profile status
       [{ schedulingType: "default", externalSchedulingUrl: null }], // default scheduling
       [{ name: "Test User", email: "test@example.com" }], // profile for email
@@ -226,7 +232,8 @@ describe("sendInterviewInvite - additional branches", () => {
 
   it("does not use external URL when schedulingType is external but URL is null", async () => {
     drizzleSelectQueue.push(
-      [{ userId: "user-1", status: "pending", assignedInterviewerId: "interviewer-1" }],
+      [{ userId: "user-1", status: "pending", assignedInterviewerId: "interviewer-1" }], // unlocked read
+      [{ userId: "user-1", status: "pending", assignedInterviewerId: "interviewer-1" }], // re-read under the lock
       [{ status: "pending" }], // profile status
       [{ schedulingType: "external", externalSchedulingUrl: null }], // external but no URL
       [{ name: "Test User", email: "test@example.com" }], // profile for email
