@@ -767,6 +767,13 @@ export async function backfillCanonicalEvents(database: Sql | TransactionSql, ap
   let report: BackfillReport = { mappings: counts, cutover: { ready: false, unresolvedMappings: 0 } };
   try {
     await inEventBackfillTransaction(database, apply, async (tx) => {
+      // Every org FOR NO KEY UPDATE, in id order, before the table locks. An annual bike reservation
+      // takes its org FOR SHARE before it reads legacy_camp_year_details. FOR SHARE conflicts with
+      // NO KEY UPDATE, so a reservation that starts now waits and then sees the years this run moves
+      // to events (playa-0i3qp.11.39). Not FOR UPDATE: that also blocks the FOR KEY SHARE a profile
+      // insert's org_id foreign-key check takes while it holds ROW EXCLUSIVE on profiles, and this
+      // run's SHARE lock on profiles below would then deadlock with it.
+      await tx`SELECT id FROM public.organizations ORDER BY id FOR NO KEY UPDATE`;
       await tx`LOCK TABLE public.camp_years, public.member_camp_years, public.summer_camp_events, public.summer_camp_rsvps, public.applications, public.profiles, public.organizations IN SHARE MODE`;
       const years = await sourceRows(tx, "camp_years");
       const members = await sourceRows(tx, "member_camp_years");

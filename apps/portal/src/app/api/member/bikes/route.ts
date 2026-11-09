@@ -1,7 +1,9 @@
 import type { NextRequest } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
-import { bikeInventory, bikeRentals, bikeTypes, documentSignatures, documents } from "@playa-os/db/schema";
+import { bikeInventory, bikeRentals, bikeTypes, documentSignatures, documents, profiles } from "@playa-os/db/schema";
+import { assertAnnualBikeYearOpen, MemberBikeError } from "@playa-os/portal-data/members/bikes";
+import { lockOrgShare } from "@playa-os/portal-data/participation/org-lock";
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -123,74 +125,95 @@ export async function POST(request: NextRequest) {
     const orgId = user.orgId;
     const year = await getActiveCampYear(orgId);
 
-    // Get bike type for deposit amount
-    const bikeType = await dbAdmin.query.bikeTypes.findFirst({
-      columns: { depositAmount: true },
-      where: and(eq(bikeTypes.id, bikeTypeId), eq(bikeTypes.orgId, orgId)),
-    });
+    // One transaction, in the shared writer's order (reserveMemberFleetBike): the org FOR SHARE,
+    // the member's profile FOR UPDATE, then the migrated-year refusal, the duplicate check and the
+    // insert. The canonical-event backfill holds the org FOR NO KEY UPDATE while it moves a year to
+    // an event, so the refusal waits for it. Two reservations by the same member serialize on the
+    // profile, and the refusal is read on the insert's own transaction (playa-0i3qp.11.39).
+    return await dbAdmin.transaction(async (tx) => {
+      await lockOrgShare(tx, orgId);
+      const [member] = await tx
+        .select({ id: profiles.id })
+        .from(profiles)
+        .where(and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)))
+        .for("update");
+      if (!member) return apiError("Profile not found", 404);
+      try {
+        await assertAnnualBikeYearOpen(tx, orgId, year);
+      } catch (refusal) {
+        if (refusal instanceof MemberBikeError) return apiError(refusal.message, 400);
+        throw refusal;
+      }
 
-    if (!bikeType) {
-      return apiError("Bike type not found", 404);
-    }
-
-    // Check for existing active rental
-    const existingRental = await dbAdmin.query.bikeRentals.findFirst({
-      columns: { id: true },
-      where: and(
-        eq(bikeRentals.memberId, user.id),
-        eq(bikeRentals.year, year),
-        eq(bikeRentals.orgId, orgId),
-        notInArray(bikeRentals.status, ["returned", "cancelled"]),
-      ),
-    });
-
-    if (existingRental) {
-      return apiError("You already have an active bike reservation", 409);
-    }
-
-    // Check waiver status
-    const waiverDoc = await dbAdmin.query.documents.findFirst({
-      columns: { id: true },
-      where: and(eq(documents.documentType, "bike_waiver"), eq(documents.isActive, true), eq(documents.orgId, orgId)),
-    });
-
-    let waiverSigned = false;
-    let waiverDocId: string | null = null;
-
-    if (waiverDoc) {
-      const signature = await dbAdmin.query.documentSignatures.findFirst({
-        columns: { id: true },
-        where: and(eq(documentSignatures.documentId, waiverDoc.id), eq(documentSignatures.userId, user.id)),
+      // Get bike type for deposit amount
+      const bikeType = await tx.query.bikeTypes.findFirst({
+        columns: { depositAmount: true },
+        where: and(eq(bikeTypes.id, bikeTypeId), eq(bikeTypes.orgId, orgId)),
       });
 
-      waiverSigned = !!signature;
-      waiverDocId = waiverDoc.id;
-    }
+      if (!bikeType) {
+        return apiError("Bike type not found", 404);
+      }
 
-    // Create rental
-    const [rental] = await dbAdmin
-      .insert(bikeRentals)
-      .values({
-        memberId: user.id,
-        typeId: bikeTypeId,
-        year,
-        status: waiverSigned ? "pending_payment" : "pending_waiver",
-        depositAmount: bikeType.depositAmount,
-        waiverSignedAt: waiverSigned ? new Date().toISOString() : null,
-        waiverDocumentId: waiverSigned ? waiverDocId : null,
-        orgId,
-      })
-      .returning({ id: bikeRentals.id, status: bikeRentals.status });
+      // Check for existing active rental
+      const existingRental = await tx.query.bikeRentals.findFirst({
+        columns: { id: true },
+        where: and(
+          eq(bikeRentals.memberId, user.id),
+          eq(bikeRentals.year, year),
+          eq(bikeRentals.orgId, orgId),
+          notInArray(bikeRentals.status, ["returned", "cancelled"]),
+        ),
+      });
 
-    return apiSuccess(
-      {
-        id: rental.id,
-        status: rental.status,
-        depositAmount: bikeType.depositAmount,
-        waiverSigned,
-      },
-      201,
-    );
+      if (existingRental) {
+        return apiError("You already have an active bike reservation", 409);
+      }
+
+      // Check waiver status
+      const waiverDoc = await tx.query.documents.findFirst({
+        columns: { id: true },
+        where: and(eq(documents.documentType, "bike_waiver"), eq(documents.isActive, true), eq(documents.orgId, orgId)),
+      });
+
+      let waiverSigned = false;
+      let waiverDocId: string | null = null;
+
+      if (waiverDoc) {
+        const signature = await tx.query.documentSignatures.findFirst({
+          columns: { id: true },
+          where: and(eq(documentSignatures.documentId, waiverDoc.id), eq(documentSignatures.userId, user.id)),
+        });
+
+        waiverSigned = !!signature;
+        waiverDocId = waiverDoc.id;
+      }
+
+      // Create rental
+      const [rental] = await tx
+        .insert(bikeRentals)
+        .values({
+          memberId: user.id,
+          typeId: bikeTypeId,
+          year,
+          status: waiverSigned ? "pending_payment" : "pending_waiver",
+          depositAmount: bikeType.depositAmount,
+          waiverSignedAt: waiverSigned ? new Date().toISOString() : null,
+          waiverDocumentId: waiverSigned ? waiverDocId : null,
+          orgId,
+        })
+        .returning({ id: bikeRentals.id, status: bikeRentals.status });
+
+      return apiSuccess(
+        {
+          id: rental.id,
+          status: rental.status,
+          depositAmount: bikeType.depositAmount,
+          waiverSigned,
+        },
+        201,
+      );
+    });
   } catch (error) {
     logError(error, { action: "member/bikes" });
     return apiError("Failed to reserve bike", 500);
