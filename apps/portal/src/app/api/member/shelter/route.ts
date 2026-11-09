@@ -36,7 +36,7 @@ import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, count, eq, inArray, isNull, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
-import { getMemberApiEventScope } from "@/lib/member-api-scope";
+import { getMemberApiEventScope, isRefusedForArchivedEvent } from "@/lib/member-api-scope";
 import { apiEventScopeError, type RenderableEventScope } from "@/lib/request-event-scope";
 
 /** Shelters in the request's scope: the event's own, or the configured year's event-less rows. */
@@ -44,6 +44,29 @@ function sheltersInScope(scope: RenderableEventScope): SQL | undefined {
   return scope.kind === "event"
     ? eq(shelters.eventId, scope.event.id)
     : and(isNull(shelters.eventId), eq(shelters.year, scope.year));
+}
+
+/**
+ * The scope a PATCH or DELETE may write in, or the error response (playa-0i3qp.11.29). The shelter
+ * lookup is filtered by this scope, so a shelter of another event, or a legacy row with no event
+ * and no year, is "not found" before ownership is checked and its existence is not leaked. The
+ * member Server Actions refuse the same rows.
+ */
+async function writeScopeOrError(
+  user: Parameters<typeof getMemberApiEventScope>[0],
+  operation: "mutate_confirmed_own" | "mutate_own",
+  failure: string,
+): Promise<RenderableEventScope | Response> {
+  const scope = await getMemberApiEventScope(user, operation);
+  if (scope.kind === "year_required" && scope.reason === "no_active_year") {
+    return apiError("No active camp year", 400);
+  }
+  if (scope.kind !== "event" && scope.kind !== "annual") {
+    // An archived event answers 403 read-only, as a write that reached assertEventWritable does.
+    if (await isRefusedForArchivedEvent(user, scope)) return apiError(EventReadOnlyError.MESSAGE, 403);
+    return apiEventScopeError(scope) ?? apiError(failure, 500);
+  }
+  return scope;
 }
 
 const createShelterSchema = z.object({
@@ -369,6 +392,8 @@ export async function PATCH(request: NextRequest) {
 
     const { shelterId, ...updateFields } = validated.data;
     const orgId = user.orgId;
+    const scope = await writeScopeOrError(user, "mutate_confirmed_own", "Failed to update shelter");
+    if (scope instanceof Response) return scope;
 
     // The shelter row, then its event FOR SHARE, are held to commit, so an archive of the event waits
     // for this edit and an edit started during an archive is refused (ADR-132, playa-0i3qp.11.2.33).
@@ -387,7 +412,7 @@ export async function PATCH(request: NextRequest) {
           year: shelters.year,
         })
         .from(shelters)
-        .where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)))
+        .where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId), sheltersInScope(scope)))
         .for("update")
         .limit(1);
 
@@ -420,7 +445,7 @@ export async function PATCH(request: NextRequest) {
         if (updateFields.rvAmperage) {
           // The fee is written on this transaction, so it commits or rolls back with the shelter update.
           // It is billed where the shelter belongs: its event, or its annual year (playa-0i3qp.11.3.17).
-          // A legacy annual row with no year has no scope, so the change is refused, not clock-billed.
+          // The scoped lookup never returns a legacy row with no year, so this is never clock-billed.
           const scope: FeeScope = { year: shelter.year, eventId: shelter.eventId };
           // Fee lookups read on tx: a second dbAdmin checkout while this transaction holds its
           // connection and row locks can exhaust the small pool.
@@ -498,6 +523,9 @@ export async function DELETE(request: NextRequest) {
 
     const { shelterId } = validated.data;
     const orgId = user.orgId;
+    // Deleting is cleanup: ownership is still checked below, but not confirmed participation.
+    const scope = await writeScopeOrError(user, "mutate_own", "Failed to delete shelter");
+    if (scope instanceof Response) return scope;
 
     // Deleting also removes an add-on fee, a ledger change: an archived event refuses it like any write.
     const shelter = await dbAdmin.transaction(async (tx) => {
@@ -511,7 +539,7 @@ export async function DELETE(request: NextRequest) {
           year: shelters.year,
         })
         .from(shelters)
-        .where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)))
+        .where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId), sheltersInScope(scope)))
         .for("update")
         .limit(1);
 
@@ -520,8 +548,8 @@ export async function DELETE(request: NextRequest) {
       await assertEventWritable(tx, orgId, shelter.eventId);
 
       // Clean up the RV/trailer addon fee where the shelter's own scope keeps it: its event, or its
-      // annual year. Never the server clock's year. A legacy annual row with no year has no fee
-      // scope, so there is nothing safe to clean up.
+      // annual year. Never the server clock's year. The scoped lookup never returns a legacy row with
+      // no year; the guard stays so such a row could never reach a fee cleanup without a scope.
       if (isRvType(shelter.shelterType as ShelterType) && (shelter.eventId !== null || shelter.year !== null)) {
         await tx
           .delete(feeAssignments)
