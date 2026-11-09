@@ -508,7 +508,8 @@ describe("writeParticipation — year scope", () => {
     expect(writesTo("member_camp_years")).toHaveLength(1);
   });
 
-  it("keeps an explicit annual date the event dropped for its date check", async () => {
+  it("refuses an annual date that would end up after the main event's departure (playa-0i3qp.11.2.36)", async () => {
+    // Before, the annual row stored the inverted pair and the event dropped the date with a warning.
     calls.selectResults = [
       [],
       [{ eventId: EVENT_A }],
@@ -517,17 +518,40 @@ describe("writeParticipation — year scope", () => {
       [],
       participationRow({ departureDate: "2030-08-25" }),
     ];
+    await expect(
+      writeParticipation(
+        tx,
+        { orgId: ORG, profileId: PROFILE, scope },
+        { arrivalDate: "2030-08-28" },
+        { create: false },
+      ),
+    ).rejects.toMatchObject({ code: "VALIDATION", message: "Arrival date must be on or before departure date" });
+    expect(writesTo("member_camp_years")).toEqual([]);
+  });
+
+  it("refuses a pair that would invert the annual row when the year has no main event", async () => {
+    calls.selectResults = [[{ departureDate: "2030-08-25", updatedAt: "2030-06-01T00:00:00Z" }], []];
+    await expect(
+      writeParticipation(
+        tx,
+        { orgId: ORG, profileId: PROFILE, scope },
+        { arrivalDate: "2030-08-28" },
+        { create: false },
+      ),
+    ).rejects.toBeInstanceOf(ValidationError);
+    expect(writesTo("member_camp_years")).toEqual([]);
+  });
+
+  it("writes a pair in order as calendar days, which a text compare would have refused", async () => {
+    // "2030-10-05" > "2030-10-10" is false as text too; this pins the parsed compare on a month change.
+    calls.selectResults = [[{ departureDate: "2030-10-01", updatedAt: "2030-06-01T00:00:00Z" }], []];
     await writeParticipation(
       tx,
       { orgId: ORG, profileId: PROFILE, scope },
-      { arrivalDate: "2030-08-28" },
+      { arrivalDate: "2030-09-30" },
       { create: false },
     );
-    expect(writesTo("event_participations")).toEqual([]);
-    expect(writesTo("member_camp_years")[0]?.conflictSet).toMatchObject({
-      arrivalDate: "2030-08-28",
-      departureDate: "2030-08-25",
-    });
+    expect(writesTo("member_camp_years")[0]?.conflictSet).toMatchObject({ arrivalDate: "2030-09-30" });
   });
 
   it("writes member_camp_years and mirrors to the single mapped main event", async () => {
@@ -690,6 +714,23 @@ describe("writeParticipation — year scope", () => {
     const values = writesTo("camp_participation_details")[0]?.values;
     expect(values).toMatchObject({ ticketNotes: "x" });
     expect(values).not.toHaveProperty("shelterWizardDone");
+  });
+
+  it.each([
+    ["event", { eventId: EVENT_B }],
+    ["year", { year: 2030 }],
+  ] as const)("refuses a non-ISO date in the %s scope before taking any lock", async (_label, target) => {
+    await expect(
+      writeParticipation(
+        tx,
+        { orgId: ORG, profileId: PROFILE, scope: target },
+        { arrivalDate: "2030-9-30", departureDate: "2030-09-01" },
+        { create: "approved" },
+      ),
+    ).rejects.toMatchObject({ code: "VALIDATION", fields: { arrivalDate: "Must be a date (YYYY-MM-DD)" } });
+    expect(calls.rowLocks).toEqual([]);
+    expect(calls.selects).toEqual([]);
+    expect(calls.writes).toEqual([]);
   });
 
   it("rejects a year outside 2000-2100 before any query", async () => {

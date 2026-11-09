@@ -1047,6 +1047,37 @@ describe("updateProfileFull", () => {
     expect(invalidate.memberProfile).toHaveBeenCalled();
   });
 
+  it.each([
+    ["a non-ISO date", { arrival_date: "2026-9-30" }, "Use a date in YYYY-MM-DD form"],
+    [
+      "an inverted pair",
+      { arrival_date: "2026-09-01", departure_date: "2026-08-25" },
+      "Arrival date must be on or before departure date",
+    ],
+  ])("refuses %s before reading or writing anything (playa-0i3qp.11.2.36)", async (_label, dates, message) => {
+    const result = await updateProfileFull("profile-1", { first_name: "New", last_name: "Name", ...dates } as never);
+
+    expect(result).toEqual({ success: false, error: message });
+    expect(mockFindFirst).not.toHaveBeenCalled();
+    expect(upsertCampYear).not.toHaveBeenCalled();
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it("accepts cleared (null) dates, which the admin save never parsed before", async () => {
+    mockFindFirst.mockResolvedValue({ firstName: "Old", lastName: "Name" });
+    mockUpdate.mockReturnValue({ set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }) });
+    mockInsert.mockReturnValue({ values: vi.fn().mockResolvedValue(undefined) });
+
+    const result = await updateProfileFull("profile-1", {
+      first_name: "New",
+      last_name: "",
+      arrival_date: null,
+      departure_date: "",
+    } as never);
+
+    expect(result).toMatchObject({ success: true });
+  });
+
   it("keys camp-year fields to the org's active camp year, not the server clock", async () => {
     vi.mocked(getActiveCampYear).mockResolvedValueOnce(2025);
     mockFindFirst.mockResolvedValue({ firstName: "Old", lastName: "Name" });

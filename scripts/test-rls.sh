@@ -60,6 +60,7 @@ export DATABASE_URL_RLS="postgresql://rls_client:CHANGE_ME_LOCAL_DEV@127.0.0.1:$
 export REQUIRE_RLS_TESTS=1
 export REQUIRE_SHIFT_SIGNUP_LOCK_TESTS=1
 export REQUIRE_EVENT_ARCHIVE_WRITE_TESTS=1
+export REQUIRE_PARTICIPATION_WRITER_TESTS=1
 export REQUIRE_EVENT_FINANCIAL_BACKFILL_TESTS=1
 export REQUIRE_EVENT_DUES_PAYMENT_QUERY_TESTS=1
 export REQUIRE_EVENT_QUERY_TESTS=1
@@ -173,6 +174,8 @@ pnpm --filter @playa-os/db exec vitest run \
 # is refused on an archived event; a create racing an archive waits and is refused.
 # playa-0i3qp.11.2.34: an application transition reaches the org before the event's archived check,
 # so participation confirmation (org, then event) never deadlocks an approval or a waitlisting.
+# playa-0i3qp.11.2.36: the shared participation writer against real rows, including refused
+# noncanonical and inverted dates in both scopes. It was gated but never registered here.
 # playa-0i3qp.11.2.33 PR3a: admin application writers lock profiles before the application, so a
 # profile-then-application writer and a workflow phase never deadlock a transition. An invite retry
 # of an already-delivered invitation is recorded on an archived event without sending again.
@@ -180,6 +183,7 @@ pnpm --filter @playa-os/db exec vitest run \
 # playa-0i3qp.11.2.40: SAP writes check the event inside their transaction; an assignment create
 # locks the member's profile before the event, so it never deadlocks the member's registration.
 pnpm --filter @playa-os/portal-data exec vitest run \
+  src/participation/write.integration.test.ts \
   src/email/retry-executor.integration.test.ts \
   src/members/event-registration.integration.test.ts \
   src/shifts/signup-locks.integration.test.ts \

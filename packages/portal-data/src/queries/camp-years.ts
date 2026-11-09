@@ -5,6 +5,7 @@ import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, eq, inArray } from "drizzle-orm";
 
 import type { AttendanceResponse as ContractAttendanceResponse } from "../contracts/attendance";
+import { assertParticipationDates } from "../participation/dates";
 
 export type AttendanceResponse = ContractAttendanceResponse;
 
@@ -68,6 +69,9 @@ export async function upsertCampYear(
   fields: Record<string, unknown> = {},
   tx?: Tx,
 ) {
+  // Callers that write the annual row directly (not through writeParticipation) get the same date
+  // check: `member_camp_years` has no constraint, and Postgres accepts noncanonical date text.
+  assertParticipationDates(fields);
   const client = tx ?? dbAdmin;
   const values = {
     userId,

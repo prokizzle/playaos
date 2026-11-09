@@ -8,6 +8,7 @@ import {
 } from "@playa-os/db/schema";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 
+import { datesInOrder } from "./dates";
 import {
   ANNUAL_CAMP_DETAILS_FIELDS,
   ANNUAL_PARTICIPATION_FIELDS,
@@ -109,14 +110,14 @@ export function detailsValuesOf(patch: ParticipationPatch): DetailsValues {
   );
 }
 
-/** The pair the row would hold after `patch`. ISO dates compare correctly as strings. */
+/** The pair the row would hold after `patch`, compared as calendar days, not text. */
 export function datePairValid(
   patch: ParticipationFields,
   row: Pick<ParticipationRow, "arrivalDate" | "departureDate">,
 ) {
   const arrival = "arrivalDate" in patch ? (patch.arrivalDate ?? null) : row.arrivalDate;
   const departure = "departureDate" in patch ? (patch.departureDate ?? null) : row.departureDate;
-  return arrival === null || departure === null || arrival <= departure;
+  return datesInOrder(arrival, departure);
 }
 
 const participationColumns = {
