@@ -114,6 +114,22 @@ describe("public booking capability", () => {
     // Busy data was fetched before the transaction; the locked revalidation never calls Google.
     expect(m.busy).toHaveBeenCalledTimes(1);
   });
+  it("throws EventReadOnlyError when an archived event refuses the booking (playa-0i3qp.11.2.39)", async () => {
+    const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors/errors");
+    m.create.mockResolvedValueOnce({
+      success: false,
+      error: "This event is archived and read-only",
+      status: 403,
+      code: "EVENT_READ_ONLY",
+    });
+    await expect(
+      bookPublicInterview(
+        "token",
+        { slotStart: "2027-01-01T12:00:00.000Z", interviewerId: PERSON, candidateTimezone: "UTC" },
+        "org-a",
+      ),
+    ).rejects.toBeInstanceOf(EventReadOnlyError);
+  });
   it("fails the locked revalidation closed when the pre-transaction busy fetch failed", async () => {
     m.busy.mockRejectedValue(new Error("offline"));
     m.generate.mockReturnValue([

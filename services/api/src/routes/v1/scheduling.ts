@@ -10,8 +10,10 @@ import {
 } from "@playa-os/portal-data/scheduling/oauth";
 import { createBookingToken, getBookingToken } from "@playa-os/portal-data/scheduling/tokens";
 
+import { withWritableApplicationEvent } from "../../lib/application-event-writable";
 import { ApiError, NotFoundError, ValidationError } from "../../lib/errors";
 import { requireApiScope } from "../../middleware/api-key-auth";
+import { isEventReadOnlyError } from "../../middleware/event-read-only";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
@@ -299,9 +301,16 @@ schedulingRouter.openapi(disconnectCalendarRoute, async (c) => {
 schedulingRouter.openapi(createTokenRoute, async (c) => {
   const { orgId } = requireApiScope(c, "applications:write");
   requireAdminMember(c);
+  const body = c.req.valid("json");
   try {
-    return c.json(await createBookingToken(dbAdmin, orgId, c.req.valid("json")), 201);
+    // An archived event takes no new booking links (playa-0i3qp.11.2.39, ADR-132): the error
+    // handler answers 403 EVENT_READ_ONLY.
+    const token = await withWritableApplicationEvent(orgId, body.applicationId, (tx) =>
+      createBookingToken(tx, orgId, body),
+    );
+    return c.json(token, 201);
   } catch (err) {
+    if (isEventReadOnlyError(err)) throw err;
     const message = err instanceof Error ? err.message : "Failed to create booking token";
     if (message.includes("not found")) throw new NotFoundError("Resource");
     throw new ValidationError(message);

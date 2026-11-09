@@ -1,3 +1,4 @@
+import type { Tx } from "@playa-os/db";
 import type { DbSchema } from "@playa-os/db/client";
 import { applications, bookingLinks, interviewBookingTokens } from "@playa-os/db/schema";
 import { and, eq } from "drizzle-orm";
@@ -12,8 +13,13 @@ export interface CreateBookingTokenInput {
   expiresAt?: string;
 }
 
+/**
+ * Insert a booking token. Takes no lock and checks no event: a caller that must refuse an archived
+ * event runs this inside its own event-writable transaction (ADR-132), and the invitation path
+ * (`getInvitationBookingUrl`) is exempt because it records a link that was already delivered.
+ */
 export async function createBookingToken(
-  client: PostgresJsDatabase<DbSchema>,
+  client: PostgresJsDatabase<DbSchema> | Tx,
   orgId: string,
   input: CreateBookingTokenInput,
 ): Promise<BookingToken> {

@@ -9,6 +9,7 @@ import {
   getPublicBookingSlots,
   PublicBookingError,
 } from "@playa-os/portal-data/scheduling/public-booking";
+import { EventReadOnlyError } from "@playa-os/portal-infra/errors/errors";
 
 export const metadata = { title: "Schedule your interview", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -36,17 +37,17 @@ export default async function SchedulePage({
   async function book(form: FormData) {
     "use server";
     const choice = String(form.get("slot") ?? "").split("|");
-    let failed = false;
+    let failed: "booking" | "event_read_only" | null = null;
     try {
       await bookPublicInterview(
         token,
         { slotStart: choice[0], interviewerId: choice[1], candidateTimezone: String(form.get("timezone") ?? "UTC") },
         await orgId(),
       );
-    } catch {
-      failed = true;
+    } catch (error) {
+      failed = error instanceof EventReadOnlyError ? "event_read_only" : "booking";
     }
-    redirect(`/schedule/${encodeURIComponent(token)}${failed ? "?error=booking" : ""}`);
+    redirect(`/schedule/${encodeURIComponent(token)}${failed ? `?error=${failed}` : ""}`);
   }
   async function cancel(form: FormData) {
     "use server";
@@ -65,7 +66,11 @@ export default async function SchedulePage({
       <p>
         {details.durationMinutes} minutes · {details.candidateName}
       </p>
-      {error && <p role="alert">We could not complete that request. Please refresh and try again.</p>}
+      {error === "event_read_only" ? (
+        <p role="alert">This event is archived, so new interviews can no longer be booked.</p>
+      ) : (
+        error && <p role="alert">We could not complete that request. Please refresh and try again.</p>
+      )}
       {details.booking ? (
         <section className="space-y-4">
           <h2 className="font-semibold">Your interview is confirmed</h2>

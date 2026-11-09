@@ -10,7 +10,7 @@ import {
   organizations,
   profiles,
 } from "@playa-os/db/schema";
-import { NotFoundError } from "@playa-os/portal-infra/errors/errors";
+import { EventReadOnlyError, NotFoundError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { orgOrigin } from "@playa-os/shared";
 import { and, eq } from "drizzle-orm";
@@ -243,6 +243,9 @@ export async function bookPublicInterview(
       );
     },
   });
+  // An archived event is refused inside the booking transaction (ADR-132): the API adapters map
+  // EventReadOnlyError to 403 EVENT_READ_ONLY.
+  if (!result.success && result.code === "EVENT_READ_ONLY") throw new EventReadOnlyError();
   if (!result.success) throw new PublicBookingError(result.status === 409 ? 409 : 503, result.error);
   return {
     booking: {

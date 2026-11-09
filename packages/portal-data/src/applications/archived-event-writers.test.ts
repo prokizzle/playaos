@@ -12,7 +12,8 @@ import { fileURLToPath } from "node:url";
  * This guard lists every function in the application domain files and the portal application
  * surfaces that issues an insert, update or delete. Each one is guarded (the named check comes
  * before its first write), or exempt with a reason. A new writer fails here until it is listed.
- * The interview booking writers and the applicant create paths are PR3b (playa-0i3qp.11.2.39).
+ * The interview booking writers joined in PR3b-A (playa-0i3qp.11.2.39); the applicant create paths
+ * are PR3b-B.
  */
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
@@ -20,6 +21,7 @@ const WRITE = /\.(insert|update|delete)\(/;
 
 const D = "packages/portal-data/src/applications";
 const P = "apps/portal/src/app/admin/applications";
+const S = "packages/portal-data/src/scheduling";
 const SCANNED = [
   `${D}/transition.ts`,
   `${D}/workflow.ts`,
@@ -30,6 +32,10 @@ const SCANNED = [
   `${P}/invite-actions.ts`,
   `${P}/decision-actions.ts`,
   "apps/portal/src/app/api/admin/applications/[id]/route.ts",
+  `${S}/booking.ts`,
+  `${S}/bookings.ts`,
+  `${S}/public-booking.ts`,
+  `${S}/tokens.ts`,
 ];
 
 /** `file:function` → the archived-event check that must come before the function's first write. */
@@ -48,7 +54,18 @@ const GUARDED: Record<string, string> = {
   [`${P}/interview-actions.ts:addInterviewNote`]: "writeUnlessArchived(",
   [`${P}/invite-actions.ts:sendInterviewInvite`]: "lockApplicationProfilesForWrite(",
   "apps/portal/src/app/api/admin/applications/[id]/route.ts:POST": "lockApplicationProfilesForWrite(",
+  // A reschedule cancels the old booking in the same tx, after the check, so a refused one keeps it.
+  [`${S}/booking.ts:createInterviewBooking`]: "lockApplicationProfilesForWrite(",
+  [`${S}/bookings.ts:bookInTx`]: "lockApplicationProfilesForWrite(",
+  // Its audit row follows the booking, which refused an archived event.
+  [`${P}/interview-actions.ts:scheduleInterviewManually`]: "createInterviewBooking(",
 };
+
+/**
+ * Cancelling an interview stays allowed on an archived event: interviewer time is an org-wide
+ * resource shared across events, so freeing a slot must not wait on the event that booked it.
+ */
+const CANCEL_EXEMPT = "a cancel frees interviewer time, an org-wide resource shared across events";
 
 /** Writers with no check of their own, and why that is safe. */
 const EXEMPT: Record<string, string> = {
@@ -60,8 +77,14 @@ const EXEMPT: Record<string, string> = {
   [`${D}/annotations.ts:setTags`]: "runs on the caller's tx inside withWritableApplicationEvent (services/api)",
   [`${D}/annotations.ts:setScore`]: "runs on the caller's tx inside withWritableApplicationEvent (services/api)",
   [`${D}/receive-reply.ts:receiveApplicationReply`]: "records an inbound reply the applicant already sent",
-  [`${P}/interview-actions.ts:scheduleInterviewManually`]:
-    "booking writes are PR3b (playa-0i3qp.11.2.39); its audit row follows a booking",
+  [`${S}/booking.ts:cancelReplacedBooking`]: "runs on createInterviewBooking's tx, after its event check",
+  [`${S}/bookings.ts:cancelBookingRow`]: "runs on bookInTx's tx after its event check, or on cancelBooking's",
+  [`${S}/bookings.ts:cancelBooking`]: CANCEL_EXEMPT,
+  [`${S}/public-booking.ts:cancelPublicInterview`]: CANCEL_EXEMPT,
+  [`${S}/bookings.ts:syncBookingToCalendar`]:
+    "stores the Google event id of a booking that already committed, after its own event check",
+  [`${S}/tokens.ts:createBookingToken`]:
+    "runs inside withWritableApplicationEvent (services/api), or records an invitation link already delivered (getInvitationBookingUrl)",
 };
 
 interface Fn {
@@ -171,9 +194,10 @@ describe("application writers on archived events (playa-0i3qp.11.2.33)", () => {
   });
 
   it.each([
-    ["packages/portal-data/src/members/accounts-promote-to-active.ts", "lockShelterProfiles("],
-    ["packages/portal-data/src/scheduling/booking.ts", "lockApplicationProfiles("],
-    ["packages/portal-data/src/scheduling/public-booking.ts", "lockApplicationProfiles("],
+    ["packages/portal-data/src/members/accounts-promote-to-active.ts", /lockShelterProfiles\(/],
+    // The booking writer takes the event check with the locks (PR3b-A); the cancel does not.
+    ["packages/portal-data/src/scheduling/booking.ts", /lockApplicationProfilesForWrite\(/],
+    ["packages/portal-data/src/scheduling/public-booking.ts", /lockApplicationProfiles\(/],
   ])("locks profiles before the application in %s", (file, profileLock) => {
     // PR3a review: these took the application FOR UPDATE first, the inverse of a transition (40P01).
     const source = readFileSync(join(REPO_ROOT, file), "utf8");
@@ -181,7 +205,7 @@ describe("application writers on archived events (playa-0i3qp.11.2.33)", () => {
     const writers = transactions.filter((tx) => tx.includes(".update(profiles)"));
     expect(writers.length, `${file} has a transaction that updates a profile`).toBeGreaterThan(0);
     for (const tx of writers) {
-      const lock = tx.indexOf(profileLock);
+      const lock = tx.search(profileLock);
       expect(lock, `${file} must call ${profileLock}`).toBeGreaterThan(-1);
       expect(tx.slice(0, lock), `${file} locks a row before its profiles`).not.toMatch(/\.for\(/);
     }

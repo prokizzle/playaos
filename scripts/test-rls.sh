@@ -186,6 +186,8 @@ pnpm --filter @playa-os/db exec vitest run \
 # playa-0i3qp.11.2.40: SAP writes check the event inside their transaction; an assignment create
 # locks the member's profile before the event, so it never deadlocks the member's registration.
 # Kitchen and shopping writes do the same, and an archive in flight makes them wait, then refuses.
+# playa-0i3qp.11.2.39 PR3b-A: an interview booking racing an archive waits and is refused, a refused
+# reschedule keeps the old booking, and a cancel stays allowed on an archived event.
 # playa-0i3qp.11.2.41: interviewer auto-assignment works as the privileged role, with no JWT claims.
 pnpm --filter @playa-os/portal-data exec vitest run \
   src/participation/write.integration.test.ts \
@@ -208,6 +210,7 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/applications/invite-recovery.integration.test.ts \
   src/applications/application-writer-lock-order.integration.test.ts \
   src/queries/archived-sap-write.integration.test.ts \
+  src/scheduling/archived-booking.integration.test.ts \
   src/applications/next-interviewer.integration.test.ts \
   --pool=forks --maxWorkers=1
 

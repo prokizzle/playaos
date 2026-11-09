@@ -132,6 +132,12 @@ An archived event can still be read on every surface. A write to it is refused.
   - The events are those the record reaches through its collection and through its `dues_payments` lines; Givebutter and Crowded records often have lines and no collection. If any is archived, a billing edit is refused.
   - Lock order: the payment FOR NO KEY UPDATE, its collection FOR KEY SHARE, then the events FOR SHARE in id order (`assertEventsWritable`), only for a billing edit.
   - Status transitions are not enforced here (playa-0i3qp.11.2.52), and `refunded` through PATCH does not mark the lines refunded (playa-0i3qp.11.2.53).
+- **Interview bookings (playa-0i3qp.11.2.39).** Booking an interview is a new write, so it is refused on an archived event on every surface: the admin manual schedule, the public `/schedule/{token}` page, `POST /api/v1/public/booking/{token}/book`, and the embed `/schedule/{token}` book and reschedule.
+  - The check runs inside the booking's transaction, after the interviewer's slot advisory lock and the profile and application locks.
+  - A reschedule cancels the old booking in the same transaction, after every check, so a refused reschedule keeps it.
+  - Creating a booking token (`POST /api/v1/booking-tokens`, `POST /api/embed/v1/admin/booking-tokens`) is refused too.
+  - The invitation's booking link (`getInvitationBookingUrl`) stays exempt, because it records a link that was already delivered.
+  - **Cancels stay allowed.** Interviewer time is an org-wide resource shared across events, so freeing a slot does not wait on the event that booked it. This covers the public cancel, the embed cancel and the cancel inside a reschedule.
 
 
 ## Rationale
