@@ -1,10 +1,8 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import {
-  getMemberDirectoryOptions,
-  MissingDirectoryCampYearError,
-} from "@playa-os/portal-data/members/directory-options";
+import { getMemberDirectoryOptions } from "@playa-os/portal-data/members/directory-options";
 
-import { ConflictError } from "../../lib/errors";
+import { ConflictError, ValidationError } from "../../lib/errors";
+import { requireConfiguredCampYear } from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireMember } from "../../middleware/member-auth";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
@@ -35,10 +33,14 @@ memberDirectoryOptionsRouter.use("*", ...withApiKeyAndMember());
 memberDirectoryOptionsRouter.openapi(route, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
   const { profileId } = requireMember(c);
+  // No scope params yet (11.3.6 adds eventId): the configured camp year, never the clock. A missing
+  // year stays the documented 409 rather than requireConfiguredCampYear's 400 (playa-0i3qp.11.4.9).
+  let year: number;
   try {
-    return c.json(responseSchema.parse(await getMemberDirectoryOptions({ orgId, profileId })), 200);
+    year = await requireConfiguredCampYear(orgId);
   } catch (error) {
-    if (error instanceof MissingDirectoryCampYearError) throw new ConflictError(error.message);
+    if (error instanceof ValidationError) throw new ConflictError("No active camp year configured");
     throw error;
   }
+  return c.json(responseSchema.parse(await getMemberDirectoryOptions({ orgId, profileId }, { year })), 200);
 });

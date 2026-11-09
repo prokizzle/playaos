@@ -3,14 +3,22 @@ import { shelterAssignments, shelters } from "@playa-os/db/schema/shelters";
 import { shiftTypes } from "@playa-os/db/schema/shifts";
 import { and, asc, eq } from "drizzle-orm";
 
-import { getActiveYear } from "../queries/active-year";
+import type { PaymentReadScope } from "../payments/read-scope";
 import type { MemberReadContext } from "./bootstrap";
 
-export class MissingDirectoryCampYearError extends Error {}
-
-export async function getMemberDirectoryOptions({ orgId, profileId }: MemberReadContext) {
-  const active = await getActiveYear(orgId);
-  if (!active) throw new MissingDirectoryCampYearError("No active camp year configured");
+/**
+ * The member-safe directory filter options (playa-0i3qp.11.4.9). The caller resolves `scope`, so
+ * this never reads the active camp year itself (ADR-132).
+ *
+ * - With `scope.eventId`, the self shelter is the confirmed assignment in that event's shelters, so
+ *   a shelter in another event of the same year never counts.
+ * - Without it, the self shelter is matched by `scope.year` alone, as before: a shelter that also
+ *   belongs to an event of that year still counts.
+ *
+ * Shift types are organization-wide in either scope.
+ */
+export async function getMemberDirectoryOptions({ orgId, profileId }: MemberReadContext, scope: PaymentReadScope) {
+  const shelterScope = scope.eventId ? eq(shelters.eventId, scope.eventId) : eq(shelters.year, scope.year);
   const [assignments, types] = await Promise.all([
     dbAdmin
       .select({ shelterId: shelters.id })
@@ -21,7 +29,7 @@ export async function getMemberDirectoryOptions({ orgId, profileId }: MemberRead
           eq(shelterAssignments.orgId, orgId),
           eq(shelterAssignments.userId, profileId),
           eq(shelterAssignments.status, "confirmed"),
-          eq(shelters.year, active.year),
+          shelterScope,
         ),
       )
       .orderBy(asc(shelters.id))
@@ -32,5 +40,5 @@ export async function getMemberDirectoryOptions({ orgId, profileId }: MemberRead
       .where(eq(shiftTypes.orgId, orgId))
       .orderBy(asc(shiftTypes.name), asc(shiftTypes.id)),
   ]);
-  return { year: active.year, myShelterId: assignments[0]?.shelterId ?? null, shiftTypes: types };
+  return { year: scope.year, myShelterId: assignments[0]?.shelterId ?? null, shiftTypes: types };
 }
