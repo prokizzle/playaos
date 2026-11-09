@@ -232,6 +232,29 @@ multiple events; campaign/item mappings attribute those lines. Missing or
 ambiguous mappings are reconciled without guessing from year or attendance.
 See [event-scoped dues decision](../decisions/066-event-scoped-dues-selection.md).
 
+The member dues API reads and writes in the request's event scope
+(playa-0i3qp.11.2.25, ADR-132): `?eventId=` (forwarded by portal middleware,
+Bearer requests included), else the configured active camp year, never the
+server clock. Only published events count for members.
+
+- `POST /api/member/dues` selects through `selectMemberDuesTier`
+  (`packages/portal-data/src/dues/select-member-tier.ts`). On an event it
+  matches the tier by `event_id`, checks eligibility against that event's
+  commitments, add-ons and transport, and upserts `event_dues_preferences`.
+  On the annual path it matches `event_id IS NULL` tiers of the scope year and
+  writes `profiles.selected_dues_tier`. Lock order: org KEY SHARE, the profile
+  (FOR UPDATE annual, KEY SHARE event), the event SHARE, then (event) the
+  member's active participation SHARE: a member who is not a confirmed
+  participant, or answered `not_attending`, gets 400 "You are not taking part
+  in this event". An archived event is 403; scope errors use `apiEventScopeError` (409 `details.candidates`, 400 with
+  no configured year, 404 for a foreign or unpublished event).
+- `GET /api/member/payments` reads `getMemberDuesBalance` in the scope. With no
+  configured camp year the status is null and the history still answers. A
+  year with several events keeps the `/api/v1/dues` 409 shape
+  (`details: { year, candidateEventIds }`). The history stays org-wide.
+- The pay-dues page action (`saveDuesTier`) still takes its annual year from
+  the clock. Follow-up: playa-0i3qp.11.45.
+
 
 Application, payment configuration, webhook and database failures remain visible to operators. Third-party issue triage preserves escalation detection and does not weaken application error reporting.
 
