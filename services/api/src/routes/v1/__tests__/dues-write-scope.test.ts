@@ -4,8 +4,9 @@
  * writer runs that check under its locks, so the routes pass the scope to `createDuesRecord`.
  *
  * A new record is a charge, not reconciliation (playa-0i3qp.11.2.46): a sent archived event is
- * refused by the write scope, and an archived collection's event by the writer. PATCH stays on the
- * reconciliation path (playa-0i3qp.11.2.47).
+ * refused by the write scope, and an archived collection's event by the writer. PATCH takes no scope:
+ * the writer refuses only billing edits on an archived event under its locks (playa-0i3qp.11.2.47), so
+ * the routes pass the patch through and map the refusal.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -19,8 +20,8 @@ const m = vi.hoisted(() => ({
   embedAuth: vi.fn(),
   writable: vi.fn(),
 }));
-// Dues updates are reconciliation and never consult the archived-event check (ADR-128/132); the
-// archive tests below arm it to refuse, so a call from PATCH would fail them.
+// A PATCH route never consults the archived-event check itself (the writer does, under its locks);
+// the archive tests below arm it to refuse, so a call from a PATCH route would fail them.
 vi.mock("@playa-os/portal-data/org/event-writable", () => ({ assertEventWritable: m.writable }));
 
 vi.mock("@playa-os/db", async () => ({
@@ -56,7 +57,9 @@ const { duesRouter } = await import("../dues");
 const { embedAdminDues } = await import("../../embed/admin/dues");
 const { errorHandler } = await import("../../../middleware/error-handler");
 const { asAdmin, MEMBER_HEADER } = await import("./member-token-helpers");
-const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors");
+const { ConflictError, EventReadOnlyError } = await import("@playa-os/portal-infra/errors");
+const MISSING_DUES_COLLECTION = "Dues collection reference is missing; repair it before changing billing";
+const { ContractError } = await import("@playa-os/portal-data/contracts");
 duesRouter.onError(errorHandler);
 
 const ORG_ID = "11111111-1111-1111-1111-111111111111";
@@ -218,41 +221,69 @@ describe.each(readOnlySurfaces)("$name on an archived event (playa-0i3qp.11.2.46
   });
 });
 
-describe("dues updates while an event is archived (ADR-128/132)", () => {
-  const patch = { amount: 120, paymentStatus: "paid" };
+describe("dues updates on an archived event (ADR-132, playa-0i3qp.11.2.47)", () => {
+  const patchSurfaces = [
+    {
+      name: "PATCH /api/v1/dues/{id}",
+      code: "EVENT_READ_ONLY",
+      send: (body: unknown) =>
+        duesRouter.request(`/dues/${PAYMENT_ID}`, {
+          method: "PATCH",
+          headers: { Authorization: "Bearer pk_live_test", ...MEMBER_HEADER, "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+    },
+    {
+      name: "PATCH /api/embed/v1/admin/dues/{id}",
+      code: "event_read_only",
+      send: (body: unknown) =>
+        embedAdminDues.request(`/${PAYMENT_ID}`, {
+          method: "PATCH",
+          headers: { authorization: "Bearer t", "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+    },
+  ] as const;
 
-  it("still updates a dues record on PATCH /api/v1/dues/{id}", async () => {
+  it.each(patchSurfaces)("$name passes a reconciliation edit to the writer", async ({ send }) => {
     // Arrange
     archive();
+    const patch = { paymentStatus: "succeeded", paymentMethod: "venmo" };
 
     // Act
-    const res = await duesRouter.request(`/dues/${PAYMENT_ID}`, {
-      method: "PATCH",
-      headers: { Authorization: "Bearer pk_live_test", ...MEMBER_HEADER, "Content-Type": "application/json" },
-      body: JSON.stringify(patch),
-    });
+    const res = await send(patch);
 
-    // Assert
+    // Assert: the route takes no scope; the writer decides under its locks.
     expect(res.status).toBe(200);
     expect(m.writable).not.toHaveBeenCalled();
     expect(m.update).toHaveBeenCalledWith({}, ORG_ID, PAYMENT_ID, patch);
   });
 
-  it("still updates a dues record on PATCH /api/embed/v1/admin/dues/{id}", async () => {
+  it.each(patchSurfaces)("$name answers 403 when the writer refuses a billing edit", async ({ send, code }) => {
     // Arrange
-    archive();
+    m.update.mockRejectedValue(new EventReadOnlyError(EVENT_ID));
 
     // Act
-    const res = await embedAdminDues.request(`/${PAYMENT_ID}`, {
-      method: "PATCH",
-      headers: { authorization: "Bearer t", "Content-Type": "application/json" },
-      body: JSON.stringify(patch),
-    });
+    const res = await send({ amount: 150 });
 
     // Assert
-    expect(res.status).toBe(200);
-    expect(m.writable).not.toHaveBeenCalled();
-    expect(m.update).toHaveBeenCalledWith({}, ORG_ID, PAYMENT_ID, patch);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code, details: { eventId: EVENT_ID } });
+  });
+
+  it.each(patchSurfaces)("$name answers 400 for an invalid status", async ({ send }) => {
+    m.update.mockRejectedValue(new ContractError("Invalid payment status: waived", "precondition"));
+
+    expect((await send({ paymentStatus: "waived" })).status).toBe(400);
+  });
+
+  it.each(patchSurfaces)("$name answers 409 when the record's collection reference is missing", async ({ send }) => {
+    m.update.mockRejectedValue(new ConflictError(MISSING_DUES_COLLECTION));
+
+    const res = await send({ amount: 150 });
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: MISSING_DUES_COLLECTION });
   });
 });
 

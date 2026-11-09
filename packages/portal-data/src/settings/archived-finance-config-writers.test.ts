@@ -104,3 +104,22 @@ describe("manual dues create (dues/admin.ts createDuesRecord, playa-0i3qp.11.2.4
     expect(fn).not.toMatch(/\.for\("(update|no key update|share)"\)/);
   });
 });
+
+describe("dues update (dues/admin.ts updateDuesRecord, playa-0i3qp.11.2.47)", () => {
+  const fn = body(read("../dues/admin.ts"), "updateDuesRecord");
+  const check = body(read("../dues/admin.ts"), "assertBilledEventsWritable");
+
+  it("locks the payment NO KEY UPDATE, then checks billed events, before the update", () => {
+    expectInOrder(fn, [
+      "client.transaction(",
+      '.for("no key update")',
+      "duesPatch(",
+      "assertBilledEventsWritable(tx, orgId, existing)",
+      ".update(payments)",
+    ]);
+  });
+
+  it("takes the collection KEY SHARE, then every event of the collection and the lines in one call", () => {
+    expectInOrder(check, ['.for("key share")', ".from(duesPayments)", "assertEventsWritable(tx, orgId, eventIds)"]);
+  });
+});
