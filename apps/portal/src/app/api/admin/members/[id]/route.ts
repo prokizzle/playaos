@@ -2,11 +2,13 @@ import type { NextRequest } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
 import { formatAdminTeamLabel, getAdminTeamNamesByProfile } from "@playa-os/db/queries";
-import { applications, profiles, shiftSignups } from "@playa-os/db/schema";
+import { profiles } from "@playa-os/db/schema";
 import { isAdminRole } from "@playa-os/portal-data/contracts";
+import { deleteOrgProfile } from "@playa-os/portal-data/members/delete-profile";
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { getCampYear, getYearsAttended, upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
+import { ConflictError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -287,15 +289,14 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     });
     if (!member) return apiError("Member not found", 404);
 
-    // Delete related records
-    await dbAdmin.delete(applications).where(and(eq(applications.userId, id), eq(applications.orgId, orgId)));
-    await dbAdmin.delete(shiftSignups).where(and(eq(shiftSignups.userId, id), eq(shiftSignups.orgId, orgId)));
-
-    // Delete the profile
-    await dbAdmin.delete(profiles).where(and(eq(profiles.id, id), eq(profiles.orgId, orgId)));
+    // One transaction: the profile and its referees in id order, then its applications, shift
+    // signups and the profile (portal-data `deleteOrgProfile`).
+    await deleteOrgProfile(dbAdmin, orgId, id);
 
     return apiSuccess({ success: true });
   } catch (err) {
+    // A referral to this member landed mid-delete; nothing was deleted, so the client can retry.
+    if (err instanceof ConflictError) return apiError(err.message, 409);
     logError(err, { action: "admin/members/[id]" });
     const message = err instanceof Error ? err.message : "Failed to delete member";
     return apiError(message, 500);

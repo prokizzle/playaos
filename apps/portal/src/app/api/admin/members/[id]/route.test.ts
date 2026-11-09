@@ -58,11 +58,14 @@ vi.mock("@playa-os/portal-data/queries/camp-years", () => ({
   upsertCampYear: (...args: unknown[]) => mockUpsertCampYear(...args),
 }));
 
+const { mockDeleteOrgProfile } = vi.hoisted(() => ({ mockDeleteOrgProfile: vi.fn() }));
+vi.mock("@playa-os/portal-data/members/delete-profile", () => ({ deleteOrgProfile: mockDeleteOrgProfile }));
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({
   getActiveCampYear: vi.fn(async () => 2026),
 }));
 
 const { getAuthenticatedUser } = await import("@playa-os/portal-infra/api/auth");
+const { ConflictError } = await import("@playa-os/portal-infra/errors/errors");
 const { GET, PATCH, DELETE } = await import("./route");
 
 const MEMBER_ID = "00000000-0000-4000-8000-000000000001";
@@ -612,7 +615,10 @@ describe("PATCH /api/admin/members/:id", () => {
 // =============================================================================
 
 describe("DELETE /api/admin/members/:id", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockDeleteOrgProfile.mockReset().mockResolvedValue(undefined);
+  });
 
   it("returns 401 if not authenticated", async () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({
@@ -640,13 +646,22 @@ describe("DELETE /api/admin/members/:id", () => {
     mockAdminAuth();
     mockQueryProfilesFindFirst.mockResolvedValue({ id: MEMBER_ID });
 
-    const whereMock = vi.fn().mockResolvedValue([]);
-    mockDelete.mockReturnValue({ where: whereMock });
-
     const res = await DELETE(makeRequest("DELETE"), { params: promiseParams });
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.success).toBe(true);
+    // One locked transaction in portal-data, not three unlocked deletes here.
+    expect(mockDeleteOrgProfile).toHaveBeenCalledWith(expect.anything(), "org-1", MEMBER_ID);
+    expect(mockDelete).not.toHaveBeenCalled();
+  });
+
+  it("answers 409 when a referral to the member lands mid-delete", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindFirst.mockResolvedValue({ id: MEMBER_ID });
+    mockDeleteOrgProfile.mockRejectedValueOnce(new ConflictError("A member was referred by this profile"));
+
+    const res = await DELETE(makeRequest("DELETE"), { params: promiseParams });
+    expect(res.status).toBe(409);
   });
 
   it("returns 403 if not admin", async () => {

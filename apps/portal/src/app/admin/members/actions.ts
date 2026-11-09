@@ -2,7 +2,7 @@
 
 import { dbAdmin } from "@playa-os/db/client";
 import { escapeLikePattern, memberNameSearch } from "@playa-os/db/queries";
-import { applications, profileEditLogs, profiles, shiftSignups } from "@playa-os/db/schema";
+import { profileEditLogs, profiles } from "@playa-os/db/schema";
 import { requireAdminContext, requireFullAdminContext } from "@playa-os/portal-auth/context";
 import { normalizeAdminRoles } from "@playa-os/portal-auth/roles";
 import { EVENTS, identifyFromDb, track } from "@playa-os/portal-data/analytics";
@@ -21,6 +21,7 @@ import {
   statusCountsAgainstMemberCap,
 } from "@playa-os/portal-data/gates/plan-limits";
 import { writeAdminFullProfile } from "@playa-os/portal-data/members/admin-full-profile-write";
+import { deleteOrgProfile } from "@playa-os/portal-data/members/delete-profile";
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { getCampYear, getYearsAttended, upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 import { invalidate } from "@playa-os/portal-infra/cache";
@@ -686,11 +687,8 @@ export async function deleteProfile(profileId: string) {
         columns: { supabaseUserId: true, email: true },
       });
 
-      await dbAdmin.transaction(async (tx) => {
-        await tx.delete(applications).where(and(eq(applications.userId, profileId), eq(applications.orgId, orgId)));
-        await tx.delete(shiftSignups).where(and(eq(shiftSignups.userId, profileId), eq(shiftSignups.orgId, orgId)));
-        await tx.delete(profiles).where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
-      });
+      // Locks the profile and its referees in id order before its applications (portal-data).
+      await deleteOrgProfile(dbAdmin, orgId, profileId);
 
       if (profile?.supabaseUserId) {
         try {

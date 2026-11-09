@@ -21,7 +21,7 @@ const {
   const mockTx = {
     execute: vi.fn().mockResolvedValue(undefined),
     select: vi.fn(() => ({
-      from: vi.fn(() => ({ where: vi.fn(() => ({ for: vi.fn().mockResolvedValue([{ status: "invite_sent" }]) })) })),
+      from: vi.fn(() => ({ where: vi.fn().mockResolvedValue([{ status: "invite_sent" }]) })),
     })),
     query: {
       interviewBookings: {
@@ -138,6 +138,18 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logError: vi.fn(),
 }));
 
+// The org, profile and application locks run against real rows in the RLS run; here they echo the
+// applicant the booking passed first.
+const lock = vi.hoisted(() => ({
+  lockApplicationProfiles: vi.fn(
+    async (_tx: unknown, _orgId: string, _applicationId: string, ids: readonly (string | null | undefined)[]) => {
+      const present = ids.filter((id): id is string => typeof id === "string");
+      return { userId: present[0], eventId: null, profiles: new Set(present) };
+    },
+  ),
+}));
+vi.mock("../applications/profile-write-lock", () => lock);
+
 vi.mock("../contracts/application-profile-sync", () => ({
   assertApplicationProfileSync: vi.fn(),
 }));
@@ -194,5 +206,46 @@ describe("createInterviewBooking", () => {
     expect(mockApplicationUpdates[0]).not.toMatchObject({
       assignedInterviewerId: INTERVIEWER_ROW_ID,
     });
+  });
+  const bookingInput = {
+    applicationId: "app-1",
+    orgId: "org-1",
+    bookingLinkId: "link-1",
+    interviewerId: INTERVIEWER_ROW_ID,
+    candidateName: "Applicant",
+    candidateEmail: "applicant@example.com",
+    candidateTimezone: "America/Los_Angeles",
+    startsAt: new Date("2026-08-20T15:00:00.000Z"),
+    endsAt: new Date("2026-08-20T15:30:00.000Z"),
+  };
+
+  it("takes the slot lock, then the applicant's and interviewer's profiles, before the application", async () => {
+    expect((await createInterviewBooking(bookingInput)).success).toBe(true);
+
+    expect(lock.lockApplicationProfiles).toHaveBeenCalledWith(expect.anything(), "org-1", "app-1", [
+      "applicant-profile",
+      PROFILE_ID,
+    ]);
+    expect(mockTx.execute.mock.invocationCallOrder[0]).toBeLessThan(
+      lock.lockApplicationProfiles.mock.invocationCallOrder[0],
+    );
+    expect(lock.lockApplicationProfiles.mock.invocationCallOrder[0]).toBeLessThan(
+      mockTx.select.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("refuses the slot when the applicant changed between the read and the lock", async () => {
+    lock.lockApplicationProfiles.mockResolvedValueOnce({ userId: "someone-else", eventId: null, profiles: new Set() });
+
+    expect(await createInterviewBooking(bookingInput)).toMatchObject({ success: false, status: 409 });
+    expect(mockApplicationUpdates).toHaveLength(0);
+  });
+
+  it("refuses the slot when the application was deleted before the lock", async () => {
+    const { NotFoundError } = await import("@playa-os/portal-infra/errors/errors");
+    lock.lockApplicationProfiles.mockRejectedValueOnce(new NotFoundError("Application"));
+
+    expect(await createInterviewBooking(bookingInput)).toMatchObject({ success: false, status: 409 });
+    expect(mockApplicationUpdates).toHaveLength(0);
   });
 });

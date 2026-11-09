@@ -3,6 +3,28 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
 
+// The profile and application locks (profile-write-lock.ts) run against real rows; here they echo
+// the fixture the test bound to `tx.lockFixture`, or the applicant id the transition passed first.
+const lockMock = vi.hoisted(() => ({
+  lockApplicationProfiles: vi.fn(
+    async (
+      tx: { writes?: string[]; lockFixture?: { userId?: string; eventId?: string | null } },
+      _orgId: string,
+      _applicationId: string,
+      ids: readonly (string | null | undefined)[],
+    ) => {
+      tx.writes?.push("lock");
+      const present = ids.filter((id): id is string => typeof id === "string");
+      return {
+        userId: tx.lockFixture?.userId ?? present[0],
+        eventId: tx.lockFixture?.eventId ?? null,
+        profiles: new Set(present),
+      };
+    },
+  ),
+}));
+vi.mock("./profile-write-lock", () => lockMock);
+
 const h = vi.hoisted(() => ({ assertEventWritable: vi.fn(), checkPlanLimit: vi.fn() }));
 vi.mock("../org/event-writable", () => ({
   assertEventWritable: (...a: unknown[]) => h.assertEventWritable(...a),
@@ -26,6 +48,7 @@ function makeTx(application: Record<string, unknown>) {
   const tx = {
     /** Every lock and write in call order; the event check records "event" (see beforeEach). */
     writes,
+    lockFixture: application as { userId?: string; eventId?: string | null },
     select: () => ({
       from: () => ({
         where: () => {
@@ -93,26 +116,27 @@ describe("transitionApplicationForOrg on an archived event (ADR-128/132)", () =>
     // Act
     const result = await transitionApplicationForOrg({ db: db as never, ...base, to: "approved" });
 
-    // Assert: the two status updates before the check roll back with the transaction.
+    // Assert: the refusal comes after the profile and application locks, before any write.
     expect(result).toEqual({ ok: false, code: "event_read_only", error: EventReadOnlyError.MESSAGE });
     expect(h.assertEventWritable).toHaveBeenCalledWith(tx, ORG_ID, EVENT_ID);
-    expect(writes).toEqual(["execute", "update", "update", "event"]);
+    expect(writes).toEqual(["execute", "lock", "event"]);
   });
 
   it.each([
     ["an approval", "approved", "interviewed"],
     ["a waitlisting", "waitlisted", "interviewed"],
-  ] as const)("locks org, then profile, then event, then participation on %s", async (_label, to, from) => {
+  ] as const)("locks org, then profiles and application, then event, then writes on %s", async (_label, to, from) => {
     // Arrange
     const { writes, db } = makeTx({ ...interviewed, status: from });
 
     // Act
     const result = await transitionApplicationForOrg({ db: db as never, ...base, to });
 
-    // Assert: org lock (FOR UPDATE or KEY SHARE), application, profile, event, then inserts.
+    // Assert: org lock (FOR UPDATE or KEY SHARE), profiles then application, event, the two status
+    // updates, then inserts.
     expect(result.ok).toBe(true);
-    expect(writes.slice(0, 4)).toEqual(["execute", "update", "update", "event"]);
-    expect(writes.slice(4).every((write) => write === "insert")).toBe(true);
+    expect(writes.slice(0, 5)).toEqual(["execute", "lock", "event", "update", "update"]);
+    expect(writes.slice(5).every((write) => write === "insert")).toBe(true);
   });
 
   it("still approves an application on a published event", async () => {
@@ -137,5 +161,40 @@ describe("transitionApplicationForOrg on an archived event (ADR-128/132)", () =>
     // Assert
     expect(result.ok).toBe(true);
     expect(h.assertEventWritable).toHaveBeenCalledWith(tx, ORG_ID, null);
+  });
+});
+
+describe("transitionApplicationForOrg lock set and re-check (playa-0i3qp.11.2.33)", () => {
+  it("locks the applicant, the actor and the interviewer it sets, before the event check", async () => {
+    // Arrange
+    const { tx, db } = makeTx({ ...interviewed, assignedInterviewerId: "interviewer-1" });
+
+    // Act
+    const result = await transitionApplicationForOrg({ db: db as never, ...base, to: "approved" });
+
+    // Assert
+    expect(result.ok).toBe(true);
+    const [, orgId, applicationId, ids] = lockMock.lockApplicationProfiles.mock.calls.at(-1) ?? [];
+    expect([orgId, applicationId]).toEqual([ORG_ID, APPLICATION_ID]);
+    expect(ids).toEqual(expect.arrayContaining(["applicant-1", ACTOR_ID]));
+    expect(tx.writes.indexOf("lock")).toBeLessThan(tx.writes.indexOf("event"));
+  });
+
+  it.each([
+    ["the applicant", { userId: "someone-else" }],
+    ["the event", { eventId: "4f1a9b5c-7d8e-4f0a-8b3c-4d5e6f7a8b9c" }],
+  ])("returns conflict, with no write, when %s changed before the lock", async (_label, changed) => {
+    // Arrange
+    const { tx, writes, db } = makeTx(interviewed);
+    tx.lockFixture = { ...interviewed, ...changed };
+
+    // Act
+    const result = await transitionApplicationForOrg({ db: db as never, ...base, to: "approved" });
+
+    // Assert: no retry inside the transaction; the caller decides.
+    expect(result).toMatchObject({ ok: false, code: "conflict" });
+    expect(writes).not.toContain("update");
+    expect(writes).not.toContain("insert");
+    expect(h.assertEventWritable).not.toHaveBeenCalled();
   });
 });

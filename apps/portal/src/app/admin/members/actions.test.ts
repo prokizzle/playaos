@@ -119,6 +119,8 @@ const { mockSyncMainEvent, mockLockRow } = vi.hoisted(() => ({
 const mockLockOrgKeyShare = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 vi.mock("@playa-os/portal-data/participation/org-lock", () => ({ lockOrgKeyShare: mockLockOrgKeyShare }));
 
+const { mockDeleteOrgProfile } = vi.hoisted(() => ({ mockDeleteOrgProfile: vi.fn() }));
+vi.mock("@playa-os/portal-data/members/delete-profile", () => ({ deleteOrgProfile: mockDeleteOrgProfile }));
 vi.mock("@playa-os/portal-data/members/main-event-sync", () => ({
   syncMainEventParticipation: (...args: unknown[]) => mockSyncMainEvent(...args),
   lockAnnualYearRow: (...args: unknown[]) => mockLockRow(...args),
@@ -178,6 +180,7 @@ const { mockFindFirst, mockFindMany, mockUpdate, mockDelete, mockInsert, mockTx 
     update: (...args: unknown[]) => mockUpdate(...args),
     delete: (...args: unknown[]) => mockDelete(...args),
     insert: (...args: unknown[]) => mockInsert(...args),
+    select: () => ({ from: () => ({ where: () => ({ for: async (_strength: string) => [] }) }) }),
   };
 
   return { mockFindFirst, mockFindMany, mockUpdate, mockDelete, mockInsert, mockTx };
@@ -213,6 +216,7 @@ vi.mock("@playa-os/portal-infra/supabase/server", () => ({
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 import { invalidate } from "@playa-os/portal-infra/cache";
+import { ConflictError } from "@playa-os/portal-infra/errors/errors";
 
 import {
   deleteProfile,
@@ -1646,6 +1650,17 @@ describe("deleteProfile", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     setupOrgContext();
+    mockDeleteOrgProfile.mockReset().mockResolvedValue(undefined);
+  });
+
+  it("returns the conflict when a referral lands while the profile is being deleted", async () => {
+    mockFindFirst.mockResolvedValue({ email: "test@example.com", supabaseUserId: "supabase-user-1" });
+    mockDeleteOrgProfile.mockRejectedValueOnce(new ConflictError("A member was referred by this profile"));
+
+    const result = await deleteProfile("profile-1");
+
+    expect(result.success).toBe(false);
+    expect(mockDeleteUser).not.toHaveBeenCalled();
   });
 
   it("deletes profile and related records successfully", async () => {
@@ -1660,6 +1675,8 @@ describe("deleteProfile", () => {
     expect(result.success).toBe(true);
     expect(mockDeleteUser).toHaveBeenCalledWith("supabase-user-1");
     expect(invalidate.adminProfiles).toHaveBeenCalled();
+    // The row work (locks, then applications, shift signups, profile) is portal-data's.
+    expect(mockDeleteOrgProfile).toHaveBeenCalledWith(expect.anything(), "org-1", "profile-1");
   });
 
   it("logs Supabase user deletion failure after deleting profile rows", async () => {
@@ -1672,7 +1689,7 @@ describe("deleteProfile", () => {
     const result = await deleteProfile("profile-1");
 
     expect(result.success).toBe(true);
-    expect(mockDelete).toHaveBeenCalledTimes(3);
+    expect(mockDeleteOrgProfile).toHaveBeenCalledTimes(1);
     expect(invalidate.adminProfiles).toHaveBeenCalled();
   });
 
@@ -1686,7 +1703,7 @@ describe("deleteProfile", () => {
     const result = await deleteProfile("profile-1");
 
     expect(result.success).toBe(true);
-    expect(mockDelete).toHaveBeenCalledTimes(3);
+    expect(mockDeleteOrgProfile).toHaveBeenCalledTimes(1);
     expect(invalidate.adminProfiles).toHaveBeenCalled();
   });
 
@@ -1700,8 +1717,7 @@ describe("deleteProfile", () => {
 
     expect(result.success).toBe(true);
     expect(mockDeleteUser).not.toHaveBeenCalled();
-    // delete called 3 times: applications, shiftSignups, profiles
-    expect(mockDelete).toHaveBeenCalledTimes(3);
+    expect(mockDeleteOrgProfile).toHaveBeenCalledTimes(1);
     expect(invalidate.adminProfiles).toHaveBeenCalled();
   });
 

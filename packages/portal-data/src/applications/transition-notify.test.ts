@@ -6,6 +6,28 @@ const getOrgBrandingExtras = vi.hoisted(() => vi.fn());
 const applicationStatusEmail = vi.hoisted(() => vi.fn(() => "email-node"));
 
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
+
+// The profile and application locks (profile-write-lock.ts) run against real rows; here they echo
+// the fixture the test bound to `tx.lockFixture`, or the applicant id the transition passed first.
+const lockMock = vi.hoisted(() => ({
+  lockApplicationProfiles: vi.fn(
+    async (
+      tx: { writes?: string[]; lockFixture?: { userId?: string; eventId?: string | null } },
+      _orgId: string,
+      _applicationId: string,
+      ids: readonly (string | null | undefined)[],
+    ) => {
+      tx.writes?.push("lock");
+      const present = ids.filter((id): id is string => typeof id === "string");
+      return {
+        userId: tx.lockFixture?.userId ?? present[0],
+        eventId: tx.lockFixture?.eventId ?? null,
+        profiles: new Set(present),
+      };
+    },
+  ),
+}));
+vi.mock("./profile-write-lock", () => lockMock);
 vi.mock("../email/client", () => ({ sendEmail: (...a: unknown[]) => sendEmail(...a) }));
 vi.mock("../config/org-branding", () => ({ getOrgName: (...a: unknown[]) => getOrgName(...a) }));
 vi.mock("../config/org-branding-extras", () => ({

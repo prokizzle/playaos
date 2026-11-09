@@ -4,6 +4,8 @@ import { ValidationError } from "@playa-os/portal-infra/errors";
 import { and, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 
 import { resolveApplicationScope } from "../applications/application-scope";
+import { lockOrgKeyShare } from "../participation/org-lock";
+import { lockShelterProfiles } from "../shelters/profile-lock";
 
 /**
  * Promotes one or more stuck profiles to active membership:
@@ -42,6 +44,11 @@ export async function promoteToActive(orgId: string, profileIds: string[]): Prom
   }
 
   const promoted = await dbAdmin.transaction(async (tx) => {
+    // Lock order (context/knowledge/patterns/event-row-lock-order.md): org, the profiles in id
+    // order, then their applications. Taking the applications first deadlocked with a transition,
+    // which holds the applicant's profile and then reaches the application (40P01).
+    await lockOrgKeyShare(tx, orgId);
+    await lockShelterProfiles(tx, orgId, uniqueIds);
     // Approve the active-year application before changing profile status: the
     // database's application/profile sync trigger validates this ordering.
     await approveActiveYearApplications(tx, orgId, uniqueIds, scope);

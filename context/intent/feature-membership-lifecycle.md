@@ -64,6 +64,7 @@ details is the only approach that scales.
 - [x] Application lists and capacity can be read for one event; two events in the same year never mix applications or share an approval cap (ADR-132, playa-0i3qp.11.3.7)
 - [x] New applications (embed, portal, promote) record their event, so event-scoped lists and capacity include them; the year is the active camp year, never the clock (ADR-132, playa-0i3qp.11.3.7)
 - [x] Admins edit, read and export a member's participation for one event; an edit never creates a participation, and two events in the same year never mix (ADR-132, playa-0i3qp.11.3.7)
+- [x] An archived event's applications are read-only for admins too: transitions, interviewer assignment, invites, red flags, interview notes, referrer edits, messages and the legacy admin application route refuse with `EVENT_READ_ONLY` before they write or send. Recording an invitation or a message that was already delivered still succeeds (ADR-132, playa-0i3qp.11.2.33)
 - [x] Deleting a camp profile cannot break at runtime because a new profile FK was added. A schema-driven test fails when a restricting FK to `profiles` is not handled by `deleteCampProfile`.
 - [ ] Members can verify a phone number by SMS OTP — domain + provider landed (PLA-1272); `/api/v1` endpoints + member UI still to come
 - [x] A member's arrival, departure and attendance answer on their profile belong to the selected event. Attendance shows and saves only when an event is selected; a "not attending" answer releases future shifts in the same save as the profile update, so both happen or neither does. Arrival after departure is refused on every path (ADR-132, playa-0i3qp.11.2.23)
@@ -167,4 +168,5 @@ and [BRC identity decision](../decisions/047-brc-api-identity.md).
 - **Updated**: 2026-10-09 (WAF-380 nondestructive attendance history)
 - **Updated**: 2026-11-07 (member profile saves attendance and travel to the selected event)
 - **Updated**: 2026-11-05 (application lists and capacity are event-scoped; the approval cap counts per event; admin member edits, detail and export are event-scoped through the shared participation writer)
+- **Updated**: 2026-11-08 (admin application writers refuse an archived event and lock profiles before the application)
 - **Status**: Active (already implemented)

@@ -20,7 +20,7 @@ import {
   type ProfileStatus,
 } from "@playa-os/portal-data/contracts";
 import { checkPlanLimit, PlanLimitError, type Tx } from "@playa-os/portal-data/gates/plan-limits";
-import { EventReadOnlyError } from "@playa-os/portal-infra/errors/errors";
+import { ConflictError, EventReadOnlyError, NotFoundError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
@@ -32,6 +32,7 @@ import { getEmailBaseDefaults } from "../email/email-content";
 import { ApplicationStatusEmail, applicationStatusSubject } from "../email/templates/application-status";
 import { assertEventWritable } from "../org/event-writable";
 import { getApplicationCapacity, getApprovedApplicationCount, getCampCapacity } from "./capacity";
+import { lockApplicationProfiles } from "./profile-write-lock";
 
 /** Soft env-configured CAMP_CAPACITY was reached; distinct from the plan limit. */
 class CampCapacityError extends Error {}
@@ -44,12 +45,15 @@ const NOTIFIABLE_STATUSES = new Set<ApplicationStatus>(["invite_sent", "approved
 /**
  * `event_read_only`: the application belongs to an archived event (ADR-128/132: archived events
  * are read-only). Returned before any write; each adapter maps it to its read-only refusal.
+ * `conflict`: the application's applicant or event changed between the unlocked read and the row
+ * lock, so the profiles locked first are the wrong ones. Nothing was written; the caller may retry.
  */
 export type TransitionApplicationErrorCode =
   | "not_found"
   | "invalid_transition"
   | "capacity"
   | "event_read_only"
+  | "conflict"
   | "internal";
 
 export type TransitionApplicationSuccess = {
@@ -178,6 +182,8 @@ export async function transitionApplicationForOrg(input: {
           throw new ContractError(canInvite.reason ?? "Cannot send interview invite", "precondition");
         }
         if (!resolvedInterviewerId) {
+          // get_next_interviewer() takes no row locks, so it can run before the profile locks below.
+          // It filters on current_org_id(), a JWT claim that is unset under dbAdmin (playa-0i3qp.11.2.41).
           const assigned = await tx.execute<{ interviewer_id: string }>(
             sql`SELECT get_next_interviewer() AS interviewer_id`,
           );
@@ -193,6 +199,32 @@ export async function transitionApplicationForOrg(input: {
           throw new ContractError(canComplete.reason ?? "Cannot mark interview complete", "precondition");
         }
       }
+
+      // Profiles before the application row (context/knowledge/patterns/event-row-lock-order.md).
+      // The applicant's profile is updated below, and the CAS sets `decision_made_by_user_id` or
+      // `assigned_interviewer_id`, whose foreign keys take those profiles FOR KEY SHARE. Writers that
+      // hold the applicant's profile and then reach the application (the member application routes,
+      // a profile delete cascading to its applications, and promote-to-active, the interview booking
+      // and the public cancellation, which lock the profiles first too) would deadlock with a
+      // transition that took the application first. The profile lock dedupes and sorts, so a
+      // self-review or self-assignment locks one row.
+      const locked = await lockApplicationProfiles(tx, orgId, applicationId, [
+        application.userId,
+        actorProfileId,
+        resolvedInterviewerId,
+      ]);
+      if (!locked.profiles.has(application.userId)) {
+        throw new ContractError("Application not found", "precondition");
+      }
+      // The applicant was read unlocked above. If it changed, the wrong profile is locked: refuse
+      // and let the caller retry rather than re-locking inside this transaction.
+      if (locked.userId !== application.userId || locked.eventId !== (application.eventId ?? null)) {
+        throw new ConflictError("Application changed while it was being updated");
+      }
+      // Archived events are read-only (ADR-128/132). The event row is read FOR SHARE here, in the
+      // lattice order: after the org, the profiles and the application row, before any write. An
+      // annual application (`event_id` null) is always writable.
+      await assertEventWritable(tx, orgId, application.eventId ?? null);
 
       // Validate the mirrored profile transition (profile + application stay in sync).
       const [currentProfile] = await tx
@@ -250,12 +282,6 @@ export async function transitionApplicationForOrg(input: {
         .update(profiles)
         .set(profileUpdate)
         .where(and(eq(profiles.id, application.userId), eq(profiles.orgId, orgId)));
-
-      // Archived events are read-only (ADR-128/132). The event row is read FOR SHARE here, in the
-      // lattice order: after the org and the profile row (the UPDATE above), before the member-year
-      // and audit writes. A refusal rolls back the two status updates with the transaction. An
-      // annual application (`event_id` null) is always writable.
-      await assertEventWritable(tx, orgId, application.eventId ?? null);
 
       // On approval, ensure the member passes the attendance gate for this year.
       if (to === "approved") {
@@ -332,6 +358,13 @@ export async function transitionApplicationForOrg(input: {
   } catch (err) {
     if (err instanceof EventReadOnlyError) {
       return { ok: false, code: "event_read_only", error: err.message };
+    }
+    if (err instanceof ConflictError) {
+      return { ok: false, code: "conflict", error: err.message };
+    }
+    if (err instanceof NotFoundError) {
+      // The application was deleted between the unlocked read and the profile-first lock.
+      return { ok: false, code: "not_found", error: "Application not found" };
     }
     if (err instanceof PlanLimitError || err instanceof CampCapacityError) {
       return { ok: false, code: "capacity", error: err.message };

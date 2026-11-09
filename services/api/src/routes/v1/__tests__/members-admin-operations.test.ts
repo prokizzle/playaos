@@ -152,6 +152,16 @@ describe("event scope (ADR-132)", () => {
     expect(await res.json()).toMatchObject({ code: "PARTICIPATION_NOT_FOUND" });
   });
 
+  it("maps a delete that raced a new referral to 409 CONFLICT", async () => {
+    const { AdminMemberError } = await import("@playa-os/portal-data/members/admin-member-permissions");
+    run.mockRejectedValue(
+      new AdminMemberError("conflict", "A member was referred by this profile while it was being deleted; try again"),
+    );
+    const res = await post({ action: "delete", profileId: OTHER_PROFILE_ID });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "CONFLICT" });
+  });
+
   it("reads detail and export for an event, and keeps the year for the annual path", async () => {
     resolveScope.mockResolvedValue({ status: "event", event });
     expect(

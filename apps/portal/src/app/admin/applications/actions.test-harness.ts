@@ -92,6 +92,34 @@ vi.mock("@playa-os/portal-data/applications/transition", () => ({
   transitionApplicationForOrg: (...args: unknown[]) => mockTransition(...args),
 }));
 
+// playa-0i3qp.11.2.33: the row locks are SQL; unit tests stub them. Each returns the ids it was
+// asked to lock as present, and an active event. Make one reject to model an archived event.
+export const mockLockApplicationProfilesForWrite = vi.fn(
+  async (_tx: unknown, _orgId: string, _applicationId: string, ids: readonly (string | null | undefined)[]) => ({
+    eventId: null,
+    userId: ids.find((id): id is string => typeof id === "string") ?? "user-1",
+    profiles: new Set(ids.filter((id): id is string => typeof id === "string")),
+  }),
+);
+vi.mock("@playa-os/portal-data/applications/profile-write-lock", () => ({
+  lockApplicationProfilesForWrite: (...args: Parameters<typeof mockLockApplicationProfilesForWrite>) =>
+    mockLockApplicationProfilesForWrite(...args),
+}));
+export const mockLockApplicationForEventWrite = vi.fn(
+  async () =>
+    ({ eventId: null, userId: "user-1" }) as {
+      eventId: string | null;
+      userId: string;
+    } | null,
+);
+vi.mock("@playa-os/portal-data/applications/event-write-lock", () => ({
+  lockApplicationForEventWrite: () => mockLockApplicationForEventWrite(),
+}));
+export const mockAssertEventWritable = vi.fn(async () => undefined);
+vi.mock("@playa-os/portal-data/org/event-writable", () => ({
+  assertEventWritable: () => mockAssertEventWritable(),
+}));
+
 export const mockCrowdedSync = vi.fn().mockResolvedValue(undefined);
 vi.mock("@playa-os/portal-data/crowded/sync", () => ({
   syncMembersToContacts: (...args: unknown[]) => mockCrowdedSync(...args),
@@ -181,7 +209,8 @@ export function seedSuccessfulInvite(
 ) {
   drizzleExecuteQueue.push([{ interviewer_id: "auto-i" }]);
   drizzleSelectQueue.push(
-    [{ userId: "user-1", status: "pending", assignedInterviewerId: null }],
+    [{ userId: "user-1", status: "pending", assignedInterviewerId: null }], // unlocked read
+    [{ userId: "user-1", status: "pending", assignedInterviewerId: null }], // re-read under the lock
     [{ status: "pending" }],
     [{ schedulingType: "default", externalSchedulingUrl: null }],
     [emailProfile],

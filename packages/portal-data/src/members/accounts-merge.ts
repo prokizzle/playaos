@@ -5,6 +5,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 
 // These references identify the subject/beneficiary, rather than a historical actor.
 import { getProfileReferences } from "./account-profile-references";
+import { lockProfilesForDelete } from "./profile-delete-lock";
 
 const TRANSFERABLE = new Set([
   "applications.user_id",
@@ -19,11 +20,14 @@ export async function mergeCampProfiles(orgId: string, actorId: string, primaryI
   if (actorId === duplicateId) throw new ConflictError("You cannot merge away your own profile");
   try {
     return await dbAdmin.transaction(async (tx) => {
+      // One id-ordered pass over the duplicate, its referees (the delete sets their
+      // referred_by_user_id to NULL) and the survivor. The survivor takes FOR UPDATE because the
+      // auth transfer below may change its supabase_user_id, a unique-key column.
+      await lockProfilesForDelete(tx, orgId, [duplicateId], { alsoLock: [primaryId], alsoLockMode: "update" });
       const rows = await tx
         .select()
         .from(profiles)
-        .where(and(eq(profiles.orgId, orgId), inArray(profiles.id, [primaryId, duplicateId])))
-        .for("update");
+        .where(and(eq(profiles.orgId, orgId), inArray(profiles.id, [primaryId, duplicateId])));
       const primary = rows.find((row) => row.id === primaryId);
       const duplicate = rows.find((row) => row.id === duplicateId);
       if (!primary || !duplicate) throw new NotFoundError("Profile");

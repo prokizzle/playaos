@@ -173,6 +173,10 @@ pnpm --filter @playa-os/db exec vitest run \
 # is refused on an archived event; a create racing an archive waits and is refused.
 # playa-0i3qp.11.2.34: an application transition reaches the org before the event's archived check,
 # so participation confirmation (org, then event) never deadlocks an approval or a waitlisting.
+# playa-0i3qp.11.2.33 PR3a: admin application writers lock profiles before the application, so a
+# profile-then-application writer and a workflow phase never deadlock a transition. An invite retry
+# of an already-delivered invitation is recorded on an archived event without sending again.
+# Promote-to-active and the interview booking also lock profiles before the application.
 pnpm --filter @playa-os/portal-data exec vitest run \
   src/email/retry-executor.integration.test.ts \
   src/members/event-registration.integration.test.ts \
@@ -186,6 +190,9 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/participation/org-and-event-lock-order.integration.test.ts \
   src/shelters/archived-shelter-write.integration.test.ts \
   src/applications/transition-lock-order.integration.test.ts \
+  src/applications/profile-lock-order.integration.test.ts \
+  src/applications/invite-recovery.integration.test.ts \
+  src/applications/application-writer-lock-order.integration.test.ts \
   --pool=forks --maxWorkers=1
 
 green "Runtime RLS suites passed."

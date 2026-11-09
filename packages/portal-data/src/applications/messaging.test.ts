@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   send: vi.fn(),
   log: vi.fn(),
   domain: vi.fn(),
+  eventWritable: vi.fn(),
 }));
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
@@ -21,6 +22,7 @@ vi.mock("../email/reply-routing", () => ({
   getOrgApplicationReplyAddress: async (_orgId: string, id: string) =>
     mocks.domain() ? `reply-${id}@${mocks.domain()}` : null,
 }));
+vi.mock("../org/event-writable", () => ({ assertEventWritable: mocks.eventWritable }));
 vi.mock("../contracts/emails", () => ({ getDefaultEmailFrom: () => "camp@example.com" }));
 vi.mock("../email/client", () => ({ sendEmail: mocks.send }));
 vi.mock("../email/email-content", () => ({ fetchEmailBaseContent: vi.fn().mockResolvedValue({}) }));
@@ -49,6 +51,16 @@ beforeEach(() => {
 });
 
 describe("application messaging", () => {
+  it("refuses an archived event's application before the send (playa-0i3qp.11.2.33)", async () => {
+    const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors/errors");
+    mocks.application.mockResolvedValue({ id: "app-a", userId: "member-a", eventId: "event-a" });
+    mocks.eventWritable.mockRejectedValueOnce(new EventReadOnlyError("event-a"));
+
+    await expect(sendApplicationMessageForOrg(input)).rejects.toBeInstanceOf(EventReadOnlyError);
+    expect(mocks.eventWritable).toHaveBeenCalledWith(expect.anything(), "org-a", "event-a");
+    expect(mocks.send).not.toHaveBeenCalled();
+    expect(mocks.insert).not.toHaveBeenCalled();
+  });
   it("scopes applicant lookup and sends a threaded org email before storing message and audit", async () => {
     await expect(sendApplicationMessageForOrg(input)).resolves.toEqual({ success: true });
     expect(mocks.application).toHaveBeenCalledWith(

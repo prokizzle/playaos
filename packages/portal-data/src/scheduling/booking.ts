@@ -1,11 +1,13 @@
 import type { Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { applications, interviewBookings, interviewers, profiles } from "@playa-os/db/schema";
+import { NotFoundError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { format } from "date-fns";
 import { toZonedTime } from "date-fns-tz";
 import { and, eq, gt, lt, sql } from "drizzle-orm";
 
+import { lockApplicationProfiles } from "../applications/profile-write-lock";
 import { getOrgName } from "../config/org-branding";
 import { assertApplicationProfileSync } from "../contracts/application-profile-sync";
 import { sendEmail } from "../email/client";
@@ -114,11 +116,24 @@ export async function createInterviewBooking(
   try {
     const result = await dbAdmin.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`${orgId}:${interviewer.id}`}))`);
+      // Lock order after the slot lock (context/knowledge/patterns/event-row-lock-order.md): org, the
+      // applicant's and the interviewer's profiles in id order, then the application. The booking
+      // updates the applicant's profile and points `assigned_interviewer_id` at the interviewer's, so
+      // taking the application first deadlocked with a transition holding those profiles (40P01).
+      // Archived-event refusal for bookings is PR3b (playa-0i3qp.11.2.39), so no event check here.
+      const locked = await lockApplicationProfiles(tx, orgId, applicationId, [
+        application.userId,
+        interviewer.userId,
+      ]).catch((error: unknown) => {
+        if (error instanceof NotFoundError) return null;
+        throw error;
+      });
+      // The applicant was read unlocked above: if it changed, the wrong profile is locked.
+      if (!locked || locked.userId !== application.userId) return { conflict: true as const };
       const [lockedApplication] = await tx
         .select({ status: applications.status })
         .from(applications)
-        .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)))
-        .for("update");
+        .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
       if (!lockedApplication || (input.validateAvailability && lockedApplication.status !== "invite_sent"))
         return { conflict: true as const };
       const existingApplicationBooking = await tx.query.interviewBookings.findFirst({

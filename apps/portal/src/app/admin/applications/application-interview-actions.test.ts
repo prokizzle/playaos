@@ -8,7 +8,12 @@ import { sendEmail } from "@playa-os/portal-data/email/client";
 import { sendPush } from "@playa-os/portal-data/notifications/push";
 
 import { addInterviewNote, addRedFlag, assignInterviewer } from "./actions";
-import { drizzleFindFirstQueue, drizzleSelectQueue, resetDrizzleMock } from "./actions.test-harness";
+import {
+  drizzleFindFirstQueue,
+  drizzleSelectQueue,
+  mockLockApplicationForEventWrite,
+  resetDrizzleMock,
+} from "./actions.test-harness";
 
 /**
  * Walks a Drizzle `SQL` condition's queryChunks for a referenced column name.
@@ -34,7 +39,7 @@ describe("addRedFlag", () => {
   });
 
   it("returns error if application not found", async () => {
-    drizzleFindFirstQueue.push(null);
+    mockLockApplicationForEventWrite.mockResolvedValueOnce(null);
 
     const result = await addRedFlag("app-1", "Concerning behavior");
 
@@ -87,10 +92,8 @@ describe("addInterviewNote", () => {
   });
 
   it("returns error if application not found", async () => {
-    drizzleFindFirstQueue.push(
-      { id: "admin-user", name: "Admin User" }, // actor profile
-      null, // application not found
-    );
+    drizzleFindFirstQueue.push({ id: "admin-user", name: "Admin User" }); // actor profile
+    mockLockApplicationForEventWrite.mockResolvedValueOnce(null);
 
     const result = await addInterviewNote("app-1", "note");
 

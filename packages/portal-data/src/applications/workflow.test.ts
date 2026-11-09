@@ -14,7 +14,11 @@ const mocks = vi.hoisted(() => ({
   openTransactions: 0,
   sendOpenTransactions: [] as number[],
   bookingUrl: vi.fn(),
+  lock: vi.fn(),
+  writable: vi.fn(),
+  receipt: vi.fn(),
 }));
+vi.mock("../org/event-writable", () => ({ assertEventWritable: mocks.writable }));
 vi.mock("./invitation-booking", () => ({
   getInvitationBookingUrl: async () => {
     mocks.bookingUrl(mocks.openTransactions);
@@ -23,10 +27,13 @@ vi.mock("./invitation-booking", () => ({
 }));
 vi.mock("./delivery-receipt", () => ({
   invitationOperationKey: () => "operation",
-  getInvitationDeliverySelection: async () => undefined,
+  getInvitationDeliverySelection: async () => mocks.receipt(),
   DeliveryRecoveryRequired: class extends Error {},
   DeliveryNotSent: class extends Error {},
+  // Mirrors deliverInvitationOnce: an accepted operation returns without sending
+  // (pinned against the real helper in delivery-receipt.test.ts).
   deliverInvitationOnce: async (input: { send: () => Promise<{ success: boolean; error?: string }> }) => {
+    if ((await mocks.receipt())?.status === "accepted") return;
     mocks.sendOpenTransactions.push(mocks.openTransactions);
     const result = await input.send();
     if (!result.success) throw new Error(result.error);
@@ -82,6 +89,11 @@ vi.mock("../email/email-content", async () => ({
 }));
 vi.mock("../email/client", () => ({ sendEmail: mocks.email }));
 vi.mock("./transition", () => ({ transitionApplicationForOrg: mocks.transition }));
+// The profile, application and event locks (profile-write-lock.ts) are covered by their own tests
+// and the RLS run; here they report the fixture applicant as locked.
+vi.mock("./profile-write-lock", () => ({
+  lockApplicationWithApplicant: mocks.lock,
+}));
 
 import { applications, interviewBookings, profiles } from "@playa-os/db/schema";
 
@@ -107,6 +119,11 @@ beforeEach(() => {
   });
   mocks.interviewer.mockResolvedValue({ userId: "interviewer", schedulingType: "manual" });
   mocks.email.mockResolvedValue({ success: true });
+  mocks.lock.mockImplementation(async (_tx: unknown, _orgId: string, _id: string, ids: (string | null)[]) => ({
+    userId: "applicant",
+    eventId: null,
+    profiles: new Set(["applicant", ...ids.filter((id): id is string => id !== null)]),
+  }));
 });
 
 describe("admin application workflow", () => {
@@ -268,5 +285,93 @@ describe("admin application workflow", () => {
     });
     expect(mocks.email).not.toHaveBeenCalled();
     expect(sendPush).not.toHaveBeenCalled();
+  });
+  it("refuses any phase-1 operation on an archived event before a write or a send", async () => {
+    // playa-0i3qp.11.2.33: phase 1 locks the profiles, the application and the event first.
+    const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors/errors");
+    mocks.lock.mockRejectedValueOnce(new EventReadOnlyError());
+
+    await expect(
+      runApplicationWorkflow({ ...base, operation: { action: "red_flag", flag: "Concern" } }),
+    ).rejects.toMatchObject({ code: "event_read_only", message: EventReadOnlyError.MESSAGE });
+    expect(mocks.lock).toHaveBeenCalledWith(expect.anything(), "org", "app", expect.any(Array), {
+      eventWritable: true,
+    });
+    expect(mocks.updates).not.toHaveBeenCalled();
+    expect(mocks.inserts).not.toHaveBeenCalled();
+    expect(mocks.email).not.toHaveBeenCalled();
+  });
+  it("checks an invite's event after the lock, and refuses a fresh invite on an archived event", async () => {
+    const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors/errors");
+    mocks.lock.mockResolvedValueOnce({ userId: "applicant", eventId: "event-1", profiles: new Set(["applicant"]) });
+    mocks.writable.mockRejectedValueOnce(new EventReadOnlyError());
+
+    await expect(runApplicationWorkflow({ ...base, operation: { action: "invite" } })).rejects.toMatchObject({
+      code: "event_read_only",
+      message: EventReadOnlyError.MESSAGE,
+    });
+    expect(mocks.lock).toHaveBeenCalledWith(expect.anything(), "org", "app", expect.any(Array), {
+      eventWritable: false,
+    });
+    expect(mocks.writable).toHaveBeenCalledWith(expect.anything(), "org", "event-1");
+    expect(mocks.email).not.toHaveBeenCalled();
+    expect(mocks.updates).not.toHaveBeenCalled();
+    expect(mocks.inserts).not.toHaveBeenCalled();
+  });
+  it("records an accepted, unrecorded invitation on an archived event without sending it again", async () => {
+    // The provider accepted the invitation, the record step failed, then the event was archived.
+    mocks.receipt.mockResolvedValue({ interviewerId: "interviewer", status: "accepted" });
+    mocks.writable.mockRejectedValue(new Error("the event check must not run for an accepted invitation"));
+    mocks.rows.push([{ id: "interviewer" }], [app], [applicant]);
+
+    await runApplicationWorkflow({ ...base, operation: { action: "invite" } });
+
+    expect(mocks.writable).not.toHaveBeenCalled();
+    expect(mocks.email).not.toHaveBeenCalled();
+    expect(mocks.updates).toHaveBeenCalledWith(profiles, { status: "invite_sent" });
+    expect(mocks.inserts).toHaveBeenCalledWith(expect.objectContaining({ action: "interview_invite_sent" }));
+  });
+  it.each([
+    ["no receipt", null],
+    ["a pending receipt", { interviewerId: "other-admin", status: "pending" }],
+    ["a failed receipt", { interviewerId: "other-admin", status: "failed" }],
+  ])("refuses an interviewer reassignment with %s on an archived event after the lock", async (_label, receipt) => {
+    // playa-0i3qp.11.2.33 PR3a review: only an accepted (delivered) rebook invitation is recovered.
+    const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors/errors");
+    mocks.lock.mockResolvedValueOnce({ userId: "applicant", eventId: "event-1", profiles: new Set(["applicant"]) });
+    mocks.receipt.mockResolvedValue(receipt);
+    mocks.writable.mockRejectedValueOnce(new EventReadOnlyError());
+
+    await expect(
+      runApplicationWorkflow({ ...base, operation: { action: "assign_interviewer", interviewerId: "other-admin" } }),
+    ).rejects.toMatchObject({ code: "event_read_only" });
+    expect(mocks.lock).toHaveBeenCalledWith(expect.anything(), "org", "app", expect.any(Array), {
+      eventWritable: false,
+    });
+    expect(mocks.writable).toHaveBeenCalledWith(expect.anything(), "org", "event-1");
+    expect(mocks.email).not.toHaveBeenCalled();
+    expect(mocks.updates).not.toHaveBeenCalled();
+    expect(mocks.inserts).not.toHaveBeenCalled();
+  });
+  it("skips the event check for a reassignment whose rebook invitation was already accepted", async () => {
+    mocks.receipt.mockResolvedValue({ interviewerId: "other-admin", status: "accepted" });
+    mocks.writable.mockRejectedValue(new Error("the event check must not run for an accepted invitation"));
+
+    await runApplicationWorkflow({
+      ...base,
+      operation: { action: "assign_interviewer", interviewerId: "other-admin" },
+    }).catch(() => undefined);
+
+    expect(mocks.writable).not.toHaveBeenCalled();
+    expect(mocks.email).not.toHaveBeenCalled();
+  });
+  it("reports a conflict when the applicant changed before the phase-1 lock", async () => {
+    const { ConflictError } = await import("@playa-os/portal-infra/errors/errors");
+    mocks.lock.mockRejectedValueOnce(new ConflictError("changed"));
+
+    await expect(
+      runApplicationWorkflow({ ...base, operation: { action: "red_flag", flag: "Concern" } }),
+    ).rejects.toMatchObject({ code: "conflict" });
+    expect(mocks.updates).not.toHaveBeenCalled();
   });
 });

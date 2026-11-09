@@ -33,6 +33,7 @@ const TRANSITION_STATUS = {
   capacity: 409,
   event_read_only: 403,
   invalid_transition: 400,
+  conflict: 409,
   internal: 500,
 } as const satisfies Record<TransitionApplicationErrorCode, number>;
 

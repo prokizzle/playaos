@@ -4,6 +4,28 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
 
+// The profile and application locks (profile-write-lock.ts) run against real rows; here they echo
+// the fixture the test bound to `tx.lockFixture`, or the applicant id the transition passed first.
+const lockMock = vi.hoisted(() => ({
+  lockApplicationProfiles: vi.fn(
+    async (
+      tx: { writes?: string[]; lockFixture?: { userId?: string; eventId?: string | null } },
+      _orgId: string,
+      _applicationId: string,
+      ids: readonly (string | null | undefined)[],
+    ) => {
+      tx.writes?.push("lock");
+      const present = ids.filter((id): id is string => typeof id === "string");
+      return {
+        userId: tx.lockFixture?.userId ?? present[0],
+        eventId: tx.lockFixture?.eventId ?? null,
+        profiles: new Set(present),
+      };
+    },
+  ),
+}));
+vi.mock("./profile-write-lock", () => lockMock);
+
 const planLimit = vi.hoisted(() => ({ check: vi.fn() }));
 vi.mock("@playa-os/portal-data/gates/plan-limits", () => {
   class PlanLimitError extends Error {}
@@ -11,6 +33,8 @@ vi.mock("@playa-os/portal-data/gates/plan-limits", () => {
 });
 
 import { PlanLimitError } from "@playa-os/portal-data/gates/plan-limits";
+import { NotFoundError } from "@playa-os/portal-infra/errors/errors";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 
 import { transitionApplicationForOrg } from "./transition";
 
@@ -98,6 +122,21 @@ describe("transitionApplicationForOrg", () => {
     const res = await transitionApplicationForOrg({ db: makeDb(tx) as never, ...base, to: "approved" });
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.code).toBe("not_found");
+  });
+
+  it("returns not_found, not internal, when the application is deleted before the lock", async () => {
+    planLimit.check.mockResolvedValue(undefined);
+    const tx = makeTx({
+      application: { userId: "u1", status: "interviewed", agreesToPrinciples: true, assignedInterviewerId: "int-1" },
+      profileStatus: "interviewed",
+    });
+    vi.mocked(logError).mockClear();
+    lockMock.lockApplicationProfiles.mockRejectedValueOnce(new NotFoundError("Application"));
+
+    const res = await transitionApplicationForOrg({ db: makeDb(tx) as never, ...base, to: "approved" });
+
+    expect(res).toEqual({ ok: false, code: "not_found", error: "Application not found" });
+    expect(vi.mocked(logError)).not.toHaveBeenCalled();
   });
 
   it("returns invalid_transition for an illegal state change", async () => {
