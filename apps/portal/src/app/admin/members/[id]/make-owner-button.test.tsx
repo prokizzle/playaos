@@ -37,7 +37,9 @@ describe("MakeOwnerButton", () => {
     await waitFor(() => expect(screen.getByText(FEE_MESSAGE)).toBeInTheDocument());
     // No refresh yet: it would re-render the member as owner and unmount the warning unread.
     expect(mockRefresh).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: /make owner/i })).toBeDisabled();
+    // The warning can render while the transition is still pending ("Saving…"); wait for the
+    // settled label before checking it stays disabled.
+    expect(await screen.findByRole("button", { name: /make owner/i })).toBeDisabled();
 
     fireEvent.click(screen.getByRole("button", { name: /dismiss/i }));
 
