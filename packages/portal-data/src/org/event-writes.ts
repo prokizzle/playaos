@@ -132,6 +132,13 @@ export async function archiveOrgEvent(ctx: OrgEventWriteContext, eventId: string
   return transitionOrgEvent(ctx, eventId, "archived");
 }
 
+/**
+ * Publish or archive one event. The transaction locks exactly one row, the event itself (FOR UPDATE
+ * in `lockOrgEvent`), and touches no other table. Writers that refuse archived events hold that row
+ * FOR SHARE after locking their own row (shelter, assignment, rental, profile), so the only shared
+ * lock is the event row and no lock cycle can form (playa-0i3qp.11.2.33). Keep it that way:
+ * `event-writes-lock-scope.test.ts` fails if this function reaches another table.
+ */
 async function transitionOrgEvent(
   ctx: OrgEventWriteContext,
   eventId: string,

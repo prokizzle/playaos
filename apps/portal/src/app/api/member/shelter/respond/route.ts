@@ -11,6 +11,7 @@ const respondSchema = z.object({ assignmentId: z.string().uuid(), accept: z.bool
 const SHELTER_ERROR_STATUS: Record<ShelterMembershipErrorCode, number> = {
   not_found: 404,
   forbidden: 403,
+  read_only: 403,
   conflict: 409,
   internal: 500,
 };

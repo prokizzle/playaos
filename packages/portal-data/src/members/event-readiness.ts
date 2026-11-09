@@ -11,6 +11,8 @@ import {
 import { ConflictError, ForbiddenError, NotFoundError } from "@playa-os/portal-infra/errors";
 import { and, eq } from "drizzle-orm";
 
+import { assertEventWritable } from "../org/event-writable";
+import { lockOrgKeyShare } from "../participation/org-lock";
 import { releaseEventShiftSeats } from "../shifts/release-event-seats";
 import {
   isEventCampLogisticsEnabled,
@@ -156,28 +158,36 @@ export async function updateMemberCampParticipationDetails(input: {
     >
   >;
 }) {
-  const participation = await dbAdmin.query.eventParticipations.findFirst({
-    where: and(
-      eq(eventParticipations.orgId, input.orgId),
-      eq(eventParticipations.eventId, input.eventId),
-      eq(eventParticipations.profileId, input.profileId),
-    ),
-    columns: { id: true },
-  });
-  if (!participation) throw new NotFoundError("Event participation");
-
   const { orgId, eventId, details } = input;
-  await dbAdmin
-    .insert(campParticipationDetails)
-    .values({ orgId, eventId, participationId: participation.id, ...details })
-    .onConflictDoUpdate({
-      target: [
-        campParticipationDetails.orgId,
-        campParticipationDetails.eventId,
-        campParticipationDetails.participationId,
-      ],
-      set: { ...details, updatedAt: new Date().toISOString() },
+  // ADR-132: an archived event is read-only, so the write runs with the event held FOR SHARE to
+  // commit and refuses an archived one (`EventReadOnlyError`). Lock order
+  // (context/knowledge/patterns/event-row-lock-order.md): the org, then the event, then the
+  // participation. The upsert takes the org and the participation through its foreign keys.
+  await dbAdmin.transaction(async (tx) => {
+    await lockOrgKeyShare(tx, orgId);
+    await assertEventWritable(tx, orgId, eventId);
+    const participation = await tx.query.eventParticipations.findFirst({
+      where: and(
+        eq(eventParticipations.orgId, orgId),
+        eq(eventParticipations.eventId, eventId),
+        eq(eventParticipations.profileId, input.profileId),
+      ),
+      columns: { id: true },
     });
+    if (!participation) throw new NotFoundError("Event participation");
+
+    await tx
+      .insert(campParticipationDetails)
+      .values({ orgId, eventId, participationId: participation.id, ...details })
+      .onConflictDoUpdate({
+        target: [
+          campParticipationDetails.orgId,
+          campParticipationDetails.eventId,
+          campParticipationDetails.participationId,
+        ],
+        set: { ...details, updatedAt: new Date().toISOString() },
+      });
+  });
 }
 
 export async function updateMemberEventAttendanceWindow(input: {

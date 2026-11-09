@@ -88,6 +88,7 @@ down, the list has to say "unavailable". An empty list would look like nobody bo
 - [ ] Camp-owned inventory can be tracked across years
 - [ ] Camps can define named services and link shift types, inventory items, and tasks to them
 - [x] Members can cancel their own in-house fleet rental before checkout (PLA-1232)
+- [x] Once an event is archived, members can no longer change its shelters or bike rentals: joining, inviting, responding, leaving, editing or deleting a shelter and cancelling a rental are all refused, checked inside the write's transaction so an archive cannot slip in between (ADR-132, playa-0i3qp.11.2.33)
 - [x] Vendor bike rentals can be switched on for one camp alone. A camp without them is refused, and never sees another camp's bikes or bookings (PLA-1180)
 - [x] The vendor's bookable bikes are served with price, deposit, delivery fee, estimated total, and how many are ready (PLA-1180)
 - [x] The vendor's rental agreement, waiver checkboxes and waiver version are served word for word, and a request is refused unless the member's acceptance of the agreement is asserted (PLA-1180)
@@ -125,6 +126,7 @@ Live source reconciliation and application-path storage checks remain cutover ga
 ## Related
 
 - [Planned event operations](feature-event-operations.md) — approved target; existing annual behavior remains until migration and cutover
+- [Anti-pattern: archive check outside the write transaction](../knowledge/anti-patterns/pre-transaction-archive-check.md)
 
 - [Project Intent](project-intent.md)
 - [Feature: Reporting and Audit](feature-reporting-and-audit.md)

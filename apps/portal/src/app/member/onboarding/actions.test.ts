@@ -217,10 +217,30 @@ vi.mock("@playa-os/portal-data/shelters/social", () => ({
   ShelterSocialError: MockShelterSocialError,
 }));
 
+// The shelter creates take the org, then the profiles, then the event (event-row-lock-order.md).
+const { mockLockOrgKeyShare, mockLockShelterProfiles, mockAssertEventWritable } = vi.hoisted(() => ({
+  mockLockOrgKeyShare: vi.fn().mockResolvedValue(undefined),
+  mockLockShelterProfiles: vi.fn().mockResolvedValue(undefined),
+  mockAssertEventWritable: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock("@playa-os/portal-data/participation/org-lock", () => ({
+  lockOrgKeyShare: (...args: unknown[]) => mockLockOrgKeyShare(...args),
+}));
+vi.mock("@playa-os/portal-data/shelters/profile-lock", () => ({
+  lockShelterProfiles: (...args: unknown[]) => mockLockShelterProfiles(...args),
+}));
+vi.mock("@playa-os/portal-data/org/event-writable", () => ({
+  assertEventWritable: (...args: unknown[]) => mockAssertEventWritable(...args),
+}));
+
+import { EventReadOnlyError } from "@playa-os/portal-infra/errors";
+import { logError } from "@playa-os/portal-infra/errors/logger";
+
 import {
   createRvShelterAndMarkWizardDone,
   createShelterAndMarkWizardDone,
   markShelterWizardDone,
+  type RvShelterData,
   requestShelterJoin,
   setAttendanceResponse,
   setPasswordAndMarkDone,
@@ -630,6 +650,71 @@ describe("createShelterAndMarkWizardDone", () => {
     expect(result.success).toBe(false);
     expect(result.error).toContain("not found");
   });
+
+  it("locks the org, then the owner's profile, then the event, before any insert", async () => {
+    const result = await createShelterAndMarkWizardDone("event-1", {
+      shelterType: "tent",
+      name: "Camp Cozy",
+      maxOccupants: 3,
+    });
+
+    expect(result.success).toBe(true);
+    expect(mockLockShelterProfiles).toHaveBeenCalledWith(mockDb, "org-1", ["user-123"]);
+    expect(mockAssertEventWritable).toHaveBeenCalledWith(mockDb, "org-1", "event-1");
+    const org = mockLockOrgKeyShare.mock.invocationCallOrder[0] ?? Infinity;
+    const profiles = mockLockShelterProfiles.mock.invocationCallOrder[0] ?? Infinity;
+    const event = mockAssertEventWritable.mock.invocationCallOrder[0] ?? Infinity;
+    const insert = mockInsertValues.mock.invocationCallOrder[0] ?? -Infinity;
+    expect(org).toBeLessThan(profiles);
+    expect(profiles).toBeLessThan(event);
+    expect(event).toBeLessThan(insert);
+  });
+
+  it("refuses an archived event before any insert", async () => {
+    mockAssertEventWritable.mockRejectedValueOnce(new EventReadOnlyError("event-1"));
+
+    const result = await createShelterAndMarkWizardDone("event-1", {
+      shelterType: "tent",
+      name: "Camp Cozy",
+      maxOccupants: 3,
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toBe(EventReadOnlyError.MESSAGE);
+    expect(mockInsertValues).not.toHaveBeenCalled();
+    expect(mockEventDetails).not.toHaveBeenCalled();
+  });
+
+  it("still succeeds, unlogged, when the wizard flag is refused as EVENT_READ_ONLY", async () => {
+    mockEventDetails.mockRejectedValueOnce(new EventReadOnlyError("event-1"));
+
+    const result = await createShelterAndMarkWizardDone("event-1", {
+      shelterType: "tent",
+      name: "Camp Cozy",
+      maxOccupants: 3,
+    });
+
+    expect(result.success).toBe(true);
+    expect(mockInsertValues).toHaveBeenCalledTimes(2);
+    expect(logError).not.toHaveBeenCalled();
+  });
+
+  it("logs a wizard-flag failure that is not EVENT_READ_ONLY and still succeeds", async () => {
+    const failure = new Error("connection reset");
+    mockEventDetails.mockRejectedValueOnce(failure);
+
+    const result = await createShelterAndMarkWizardDone("event-1", {
+      shelterType: "tent",
+      name: "Camp Cozy",
+      maxOccupants: 3,
+    });
+
+    expect(result.success).toBe(true);
+    expect(logError).toHaveBeenCalledWith(
+      failure,
+      expect.objectContaining({ action: "createShelterAndMarkWizardDone.wizardDone" }),
+    );
+  });
 });
 
 describe("createRvShelterAndMarkWizardDone", () => {
@@ -796,6 +881,53 @@ describe("createRvShelterAndMarkWizardDone", () => {
 
     expect(result.success).toBe(false);
     expect(result.error).toContain("not found");
+  });
+
+  const rvData: RvShelterData = {
+    shelterType: "rv",
+    name: "Big Blue",
+    rvLengthFt: 25,
+    rvAmperage: 30,
+    maxOccupants: 2,
+    rvDuesPayerUserId: null,
+    mateUserIds: [],
+  };
+
+  it("locks the org, then the owner and payer profiles, then the event, before any insert", async () => {
+    const result = await createRvShelterAndMarkWizardDone("event-1", rvData);
+
+    expect(result.success).toBe(true);
+    // The self-paying owner is passed twice; lockShelterProfiles dedupes and sorts.
+    expect(mockLockShelterProfiles).toHaveBeenCalledWith(mockDb, "org-1", ["user-123", "user-123"]);
+    expect(mockAssertEventWritable).toHaveBeenCalledWith(mockDb, "org-1", "event-1");
+    const org = mockLockOrgKeyShare.mock.invocationCallOrder[0] ?? Infinity;
+    const profiles = mockLockShelterProfiles.mock.invocationCallOrder[0] ?? Infinity;
+    const event = mockAssertEventWritable.mock.invocationCallOrder[0] ?? Infinity;
+    const insert = mockInsertValues.mock.invocationCallOrder[0] ?? -Infinity;
+    expect(org).toBeLessThan(profiles);
+    expect(profiles).toBeLessThan(event);
+    expect(event).toBeLessThan(insert);
+  });
+
+  it("refuses an archived event before any insert", async () => {
+    mockAssertEventWritable.mockRejectedValueOnce(new EventReadOnlyError("event-1"));
+
+    const result = await createRvShelterAndMarkWizardDone("event-1", rvData);
+
+    expect(result.success).toBe(false);
+    expect(result.error).toBe(EventReadOnlyError.MESSAGE);
+    expect(mockInsertValues).not.toHaveBeenCalled();
+    expect(mockEventDetails).not.toHaveBeenCalled();
+  });
+
+  it("still succeeds, unlogged, when the wizard flag is refused as EVENT_READ_ONLY", async () => {
+    mockEventDetails.mockRejectedValueOnce(new EventReadOnlyError("event-1"));
+
+    const result = await createRvShelterAndMarkWizardDone("event-1", rvData);
+
+    expect(result.success).toBe(true);
+    expect(mockInsertValues).toHaveBeenCalledTimes(3);
+    expect(logError).not.toHaveBeenCalled();
   });
 });
 

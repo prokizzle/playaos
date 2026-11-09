@@ -18,11 +18,24 @@ vi.mock("../queries/camp-years", () => ({ upsertCampYear: mocks.upsert }));
 vi.mock("../participation/org-lock", () => ({ lockOrgKeyShare: mocks.lockOrg }));
 vi.mock("../email/client", () => ({ sendEmail: mocks.email }));
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
-const { eligible, eligibleIds } = vi.hoisted(() => ({ eligible: vi.fn(), eligibleIds: vi.fn() }));
+const { eligible, eligibleIds, assertWritable } = vi.hoisted(() => ({
+  eligible: vi.fn(),
+  eligibleIds: vi.fn(),
+  assertWritable: vi.fn(),
+}));
+vi.mock("../org/event-writable", () => ({ assertEventWritable: assertWritable }));
 vi.mock("./event-eligibility", () => ({
   hasEventShelterEligibility: eligible,
   eligibleEventShelterProfileIds: eligibleIds,
 }));
+const profileLocks = vi.hoisted(() => ({
+  lockShelterProfiles: vi.fn(async (_tx: unknown, _orgId: string, ids: readonly string[]) => new Set(ids)),
+  shelterRvPayer: vi.fn(async (): Promise<string | null> => null),
+  payerRequestRequesterIds: vi.fn(async () => ["joiner", "declined", "invitee"]),
+}));
+vi.mock("./profile-lock", () => profileLocks);
+
+import { EventReadOnlyError } from "@playa-os/portal-infra/errors";
 
 import { requestPayerShelter, resolvePayerRequests } from "./payer-requests";
 
@@ -212,5 +225,79 @@ describe("pre-shelter payer requests", () => {
       profileIds: ["invitee"],
     });
     expect(mocks.insert).not.toHaveBeenCalled();
+  });
+});
+
+describe("payer request decisions on an archived event (playa-0i3qp.11.2.33)", () => {
+  const eventShelter = { id: "shelter", ownerUserId: actor.userId, eventId: "event-a", year: null, maxOccupants: 2 };
+
+  it.each([true, false])("refuses approved=%s with read_only before any write", async (approved) => {
+    assertWritable.mockRejectedValueOnce(new EventReadOnlyError());
+    selections = [[eventShelter], [{ id: "request", requesterId: "joiner" }], [{ userId: actor.userId }]];
+
+    const result = await resolvePayerRequests({
+      ...actor,
+      shelterId: "shelter",
+      decisions: [{ assignmentId: "request", approved }],
+    });
+
+    expect(result).toEqual({ ok: false, code: "read_only", error: "This event is archived and read-only" });
+    expect(assertWritable).toHaveBeenCalledWith(tx, actor.orgId, "event-a");
+    expect(mocks.insert).not.toHaveBeenCalled();
+    expect(mocks.remove).not.toHaveBeenCalled();
+  });
+
+  it("checks only after ownership, so a non-owner still gets forbidden", async () => {
+    selections = [[{ ...eventShelter, ownerUserId: "other" }]];
+    const result = await resolvePayerRequests({
+      ...actor,
+      shelterId: "shelter",
+      decisions: [{ assignmentId: "request", approved: false }],
+    });
+    expect(result).toMatchObject({ ok: false, code: "forbidden" });
+    expect(assertWritable).not.toHaveBeenCalled();
+  });
+
+  it("rethrows an unexpected failure from the check instead of hiding it", async () => {
+    const boom = new Error("connection lost");
+    assertWritable.mockRejectedValueOnce(boom);
+    selections = [[eventShelter]];
+    await expect(
+      resolvePayerRequests({ ...actor, shelterId: "shelter", decisions: [{ assignmentId: "r", approved: true }] }),
+    ).rejects.toBe(boom);
+  });
+});
+
+describe("event payer requests: event lock before eligibility (playa-0i3qp.11.2.33)", () => {
+  const request = () => requestPayerShelter({ ...actor, payerUserId: "payer", eventId: "event-a" });
+  beforeEach(() => {
+    selections = [
+      [
+        { id: actor.userId, name: "Owner" },
+        { id: "payer", email: "payer@example.com", name: "Payer" },
+      ],
+    ];
+  });
+
+  it("returns read_only for an archived event before the eligibility query or any write", async () => {
+    assertWritable.mockRejectedValueOnce(new EventReadOnlyError());
+    expect(await request()).toMatchObject({ ok: false, code: "read_only" });
+    expect(assertWritable).toHaveBeenCalledWith(tx, actor.orgId, "event-a");
+    expect(eligible).not.toHaveBeenCalled();
+    expect(mocks.insert).not.toHaveBeenCalled();
+  });
+
+  it("rethrows any other error from the event check", async () => {
+    const boom = new Error("boom");
+    assertWritable.mockRejectedValueOnce(boom);
+    await expect(request()).rejects.toBe(boom);
+  });
+
+  it("locks the event before the eligibility query", async () => {
+    eligible.mockResolvedValue(false);
+    expect(await request()).toMatchObject({ ok: false, code: "forbidden" });
+    const [lock] = assertWritable.mock.invocationCallOrder;
+    const [eligibility] = eligible.mock.invocationCallOrder;
+    expect(lock).toBeLessThan(eligibility as number);
   });
 });

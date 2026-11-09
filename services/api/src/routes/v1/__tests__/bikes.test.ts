@@ -31,13 +31,14 @@ vi.mock("@playa-os/db", async () => {
     assignBike: assignBikeMock,
     registerBikeInterest: registerBikeInterestMock,
     getMemberBikeStatus: getMemberBikeStatusMock,
-    cancelBikeRental: cancelBikeRentalMock,
     getProfileById: getProfileByIdMock,
     listAdminBikeInventory: listAdminBikeInventoryMock,
     listActiveBikeTypes: listActiveBikeTypesMock,
     listAdminBikeRentals: listAdminBikeRentalsMock,
   };
 });
+
+vi.mock("@playa-os/portal-data/bikes/cancel-rental", () => ({ cancelMemberBikeRental: cancelBikeRentalMock }));
 
 // Member token (PLA-1195): route the JWT verify + profile lookup through the
 // shared helpers so `asMember()` / `asAdmin()` can prime them per test.
@@ -576,5 +577,20 @@ describe("DELETE /members/bikes/{rentalId} (PLA-1232)", () => {
       headers: { ...ORG_KEY_ONLY, ...asMember() },
     });
     expect(res.status).toBe(404);
+  });
+
+  it("403s EVENT_READ_ONLY when the rental's event is archived (playa-0i3qp.11.2.33)", async () => {
+    const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors");
+    cancelBikeRentalMock.mockRejectedValueOnce(new EventReadOnlyError("abababab-abab-4bab-8bab-abababababab"));
+    const res = await bikesRouter.request(`/members/bikes/${RENTAL_ID}`, {
+      method: "DELETE",
+      headers: { ...ORG_KEY_ONLY, ...asMember() },
+    });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({
+      code: "EVENT_READ_ONLY",
+      error: "This event is archived and read-only",
+      details: { eventId: "abababab-abab-4bab-8bab-abababababab" },
+    });
   });
 });

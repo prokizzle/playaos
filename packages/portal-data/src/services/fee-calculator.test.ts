@@ -44,6 +44,59 @@ afterEach(() => {
 });
 
 describe("calculateMemberFees", () => {
+  it("reads every lookup on a caller's transaction client, never the global client (playa-0i3qp.11.2.33)", async () => {
+    // Arrange: a missing tier so the event-name lookup runs too.
+    const tx = {
+      query: {
+        feeTiers: { findFirst: vi.fn().mockResolvedValue(undefined) },
+        pricingWindows: { findFirst: vi.fn() },
+        discountCodes: { findFirst: vi.fn() },
+        events: { findFirst: vi.fn().mockResolvedValue({ name: "Burn 2026" }) },
+      },
+    };
+    const client = tx as unknown as NonNullable<Parameters<typeof calculateMemberFees>[5]["client"]>;
+
+    // Act
+    const error = await calculateMemberFees("user-1", "rv", 30, null, undefined, {
+      orgId: ORG_ID,
+      scope: { year: 2026, eventId: EVENT_A },
+      client,
+    }).catch((e: unknown) => e);
+
+    // Assert
+    expect(isFeeTierNotFoundError(error)).toBe(true);
+    expect(tx.query.feeTiers.findFirst).toHaveBeenCalledOnce();
+    expect(tx.query.events.findFirst).toHaveBeenCalledOnce();
+    expect(m.tier).not.toHaveBeenCalled();
+    expect(m.event).not.toHaveBeenCalled();
+  });
+
+  it("reads the pricing window and discount on the caller's client too", async () => {
+    // Arrange
+    const tx = {
+      query: {
+        feeTiers: { findFirst: vi.fn().mockResolvedValue({ id: "tier-30", displayName: "RV 30A", amount: "150" }) },
+        pricingWindows: { findFirst: vi.fn().mockResolvedValue(undefined) },
+        discountCodes: { findFirst: vi.fn().mockResolvedValue(undefined) },
+        events: { findFirst: vi.fn() },
+      },
+    };
+    const client = tx as unknown as NonNullable<Parameters<typeof calculateMemberFees>[5]["client"]>;
+
+    // Act
+    await calculateMemberFees("user-1", "rv", 30, "SAVE10", undefined, {
+      orgId: ORG_ID,
+      scope: { year: 2026 },
+      client,
+    });
+
+    // Assert
+    expect(tx.query.pricingWindows.findFirst).toHaveBeenCalledOnce();
+    expect(tx.query.discountCodes.findFirst).toHaveBeenCalledOnce();
+    expect(m.window).not.toHaveBeenCalled();
+    expect(m.discount).not.toHaveBeenCalled();
+  });
+
   it("selects an event tier by event_id with no year predicate", async () => {
     // Act
     const fees = await calculateMemberFees("user-1", "rv", 30, null, undefined, {

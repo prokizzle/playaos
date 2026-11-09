@@ -144,6 +144,29 @@ describe("payer request event scope (ADR-132)", () => {
       eventId: EVENT_ID,
     });
   });
+  it("answers 403 EVENT_READ_ONLY when the request's event is archived (playa-0i3qp.11.2.33)", async () => {
+    asMember();
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    updateMock.mockResolvedValue({ ok: false, code: "read_only", error: "This event is archived and read-only" });
+    const response = await onboardingRouter.request("/shelters/payer-requests", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ payerUserId: id, eventId: EVENT_ID }),
+    });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: EVENT_ID } });
+  });
+  it("answers 403 EVENT_READ_ONLY when a resolution's event is archived (playa-0i3qp.11.2.33)", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    resolveMock.mockResolvedValue({ ok: false, code: "read_only", error: "This event is archived and read-only" });
+    const response = await onboardingRouter.request("/shelters/payer-requests/resolve", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ shelterId: id, eventId: EVENT_ID, decisions: [{ assignmentId: id, approved: true }] }),
+    });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: EVENT_ID } });
+  });
   it("lists an unambiguous year's event requests", async () => {
     resolveEventScopeMock.mockResolvedValue({ status: "event", event });
     listMock.mockResolvedValue([]);

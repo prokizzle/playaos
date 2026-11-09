@@ -14,12 +14,22 @@ const mocks = vi.hoisted(() => ({
   log: vi.fn(),
   eligibleIds: vi.fn(),
   event: vi.fn(),
+  assertWritable: vi.fn(),
 }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: { transaction: mocks.transaction } }));
 vi.mock("../notifications/logistics", () => ({ notifyAdminsOfMemberChange: mocks.notify }));
 vi.mock("./share-listing", () => ({ createShelterShareListing: mocks.share }));
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: mocks.log }));
 vi.mock("./event-eligibility", () => ({ eligibleEventShelterProfileIds: mocks.eligibleIds }));
+vi.mock("../org/event-writable", () => ({ assertEventWritable: mocks.assertWritable }));
+const lockOrg = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+vi.mock("../participation/org-lock", () => ({ lockOrgKeyShare: lockOrg }));
+const profileLocks = vi.hoisted(() => ({
+  lockShelterProfiles: vi.fn(async (_tx: unknown, _orgId: string, ids: readonly string[]) => new Set(ids)),
+  shelterRvPayer: vi.fn(async (): Promise<string | null> => null),
+  payerRequestRequesterIds: vi.fn(async () => ["joiner", "declined", "invitee"]),
+}));
+vi.mock("./profile-lock", () => profileLocks);
 const { createOwnedShelter, updateOwnedShelter, deleteOwnedShelter } = await import("./owner");
 const actor = { orgId: "org-a", userId: "self", supabaseUserId: "auth-self" };
 const tx = {
@@ -63,6 +73,7 @@ beforeEach(() => {
   mocks.update.mockReturnValue({ set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }) });
   mocks.remove.mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) });
   mocks.share.mockResolvedValue("https://camp-list.example.com/housing/listing");
+  mocks.assertWritable.mockReset().mockResolvedValue(undefined);
 });
 describe("shelter owner writes", () => {
   it("creates shelter, owner assignment and wizard completion together for the given year", async () => {
@@ -179,6 +190,7 @@ describe("shelter owner writes", () => {
 });
 
 it("removes the explicit payer's year-scoped addon when RV amperage is cleared", async () => {
+  profileLocks.shelterRvPayer.mockResolvedValueOnce("payer");
   mocks.select.mockReturnValueOnce(query([{ id: "self" }])).mockReturnValueOnce(
     query([
       {
@@ -203,6 +215,7 @@ it("removes the explicit payer's year-scoped addon when RV amperage is cleared",
   expect(mocks.insert).not.toHaveBeenCalled();
 });
 it("recalculates the explicit payer's addon when amperage changes", async () => {
+  profileLocks.shelterRvPayer.mockResolvedValueOnce("payer");
   mocks.select.mockReturnValueOnce(query([{ id: "self" }])).mockReturnValueOnce(
     query([
       {
@@ -222,7 +235,26 @@ it("recalculates the explicit payer's addon when amperage changes", async () => 
   });
   expect(values).toHaveBeenCalledWith(
     expect.objectContaining({ orgId: "org-a", userId: "payer", year: 2024, feeType: "addon" }),
+  ); // The separate payer is locked with the owner, before the shelter (playa-0i3qp.11.2.33).
+  expect(profileLocks.lockShelterProfiles).toHaveBeenCalledWith(expect.anything(), "org-a", ["self", "payer"]);
+});
+it("refuses an update when the shelter's payer changed between the read and the lock (playa-0i3qp.11.2.33)", async () => {
+  profileLocks.shelterRvPayer.mockResolvedValueOnce("old-payer");
+  mocks.select.mockReturnValueOnce(query([{ id: "self" }])).mockReturnValueOnce(
+    query([
+      {
+        id: "shelter",
+        ownerUserId: "self",
+        rvDuesPayerUserId: "payer",
+        shelterType: "rv",
+        rvAmperage: 30,
+        year: 2024,
+        eventId: null,
+      },
+    ]),
   );
+  await expect(updateOwnedShelter(actor, "shelter", { rvAmperage: 50 })).rejects.toMatchObject({ code: "conflict" });
+  expect(mocks.insert).not.toHaveBeenCalled();
 });
 function rvShelter(overrides: Record<string, unknown> = {}) {
   return {
@@ -282,4 +314,66 @@ it("aborts an event amperage change when the event has no RV tier, naming the ti
   const eventWhere = new PgDialect().sqlToQuery(mocks.event.mock.calls[0][0].where);
   expect(eventWhere.params).toEqual(expect.arrayContaining(["event-a", "org-a"]));
   expect(mocks.insert).not.toHaveBeenCalled();
+});
+
+describe("owner shelter writes on an archived event (playa-0i3qp.11.2.33)", () => {
+  const readOnly = Object.assign(new Error("This event is archived and read-only"), { code: "EVENT_READ_ONLY" });
+  const eventShelter = { id: "shelter", ownerUserId: "self", shelterType: "rv", year: null, eventId: "event-1" };
+  beforeEach(() => {
+    mocks.select.mockReturnValueOnce(query([{ id: "self" }])).mockReturnValueOnce(query([eventShelter]));
+  });
+
+  it("refuses an update before any write, checking the shelter's event inside the transaction", async () => {
+    mocks.assertWritable.mockRejectedValueOnce(readOnly);
+    await expect(updateOwnedShelter(actor, "shelter", { name: "Late" }, "event-1")).rejects.toBe(readOnly);
+    expect(mocks.assertWritable).toHaveBeenCalledWith(tx, "org-a", "event-1");
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.insert).not.toHaveBeenCalled();
+  });
+
+  it("refuses a delete before removing the shelter or its add-on fee", async () => {
+    mocks.assertWritable.mockRejectedValueOnce(readOnly);
+    await expect(deleteOwnedShelter(actor, "shelter", "event-1")).rejects.toBe(readOnly);
+    expect(mocks.remove).not.toHaveBeenCalled();
+  });
+
+  it("checks only after ownership, so a non-owner still gets forbidden", async () => {
+    mocks.select.mockReset();
+    mocks.select
+      .mockReturnValueOnce(query([{ id: "self" }]))
+      .mockReturnValueOnce(query([{ ...eventShelter, ownerUserId: "other" }]));
+    await expect(deleteOwnedShelter(actor, "shelter", "event-1")).rejects.toMatchObject({ code: "forbidden" });
+    expect(mocks.assertWritable).not.toHaveBeenCalled();
+  });
+});
+
+describe("owner shelter create on an event: event lock before eligibility (playa-0i3qp.11.2.33)", () => {
+  const readOnly = Object.assign(new Error("This event is archived and read-only"), { code: "EVENT_READ_ONLY" });
+  const create = () =>
+    createOwnedShelter(actor, {
+      eventId: "event-1",
+      shelterType: "tent",
+      maxOccupants: 2,
+      mateUserIds: ["mate-a"],
+      completeWizard: true,
+    });
+
+  it("refuses an archived event before querying anyone's eligibility or writing", async () => {
+    mocks.assertWritable.mockRejectedValueOnce(readOnly);
+    await expect(create()).rejects.toBe(readOnly);
+    expect(mocks.assertWritable).toHaveBeenCalledWith(tx, "org-a", "event-1");
+    expect(mocks.eligibleIds).not.toHaveBeenCalled();
+    expect(mocks.insert).not.toHaveBeenCalled();
+  });
+
+  it("locks the event before the eligibility query locks the invitees' participations", async () => {
+    mocks.eligibleIds.mockResolvedValue(new Set());
+    await expect(create()).rejects.toMatchObject({ code: "forbidden" });
+    const [lock] = mocks.assertWritable.mock.invocationCallOrder;
+    const [eligibility] = mocks.eligibleIds.mock.invocationCallOrder;
+    expect(lock).toBeLessThan(eligibility as number);
+    // The org first, before the owner's profile lock and the event (lock lattice).
+    const [org] = lockOrg.mock.invocationCallOrder;
+    expect(org).toBeLessThan(lock as number);
+  });
 });

@@ -4,13 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const cancelBikeRentalMock = vi.fn();
 
-vi.mock("@playa-os/db", async () => {
-  const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
-  return {
-    ...actual,
-    cancelBikeRental: cancelBikeRentalMock,
-  };
-});
+vi.mock("@playa-os/portal-data/bikes/cancel-rental", () => ({ cancelMemberBikeRental: cancelBikeRentalMock }));
 
 vi.mock("@playa-os/portal-infra/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
@@ -94,6 +88,16 @@ describe("DELETE /api/member/bikes/:id", () => {
 
     const res = await DELETE(makeDeleteRequest(), { params });
     expect(res.status).toBe(404);
+  });
+
+  it("returns 403 when the rental's event is archived (playa-0i3qp.11.2.33)", async () => {
+    mockMemberAuth();
+    const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors");
+    cancelBikeRentalMock.mockRejectedValueOnce(new EventReadOnlyError());
+
+    const res = await DELETE(makeDeleteRequest(), { params });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "This event is archived and read-only" });
   });
 
   it("returns 500 when cancel fails unexpectedly", async () => {

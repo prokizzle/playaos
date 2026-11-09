@@ -564,6 +564,17 @@ describe("shelter social flow (PLA-1260)", () => {
     expect(res.status).toBe(409);
   });
 
+  it("POST /shelters/{id}/join answers 403 EVENT_READ_ONLY when the event is archived (playa-0i3qp.11.2.33)", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    joinShelterMock.mockResolvedValue({ ok: false, code: "read_only", error: "This event is archived and read-only" });
+    const res = await sheltersRouter.request(`/shelters/${SHELTER_ID}/join?eventId=${EVENT_ID}`, {
+      method: "POST",
+      headers: { Authorization: "Bearer pk_live_test", ...asMember() },
+    });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: EVENT_ID } });
+  });
+
   it("POST /shelters/{id}/invites invites a member", async () => {
     const res = await sheltersRouter.request(`/shelters/${SHELTER_ID}/invites`, {
       method: "POST",

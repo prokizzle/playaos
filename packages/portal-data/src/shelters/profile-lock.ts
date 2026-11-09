@@ -1,6 +1,6 @@
 import type { Tx } from "@playa-os/db";
-import { profiles } from "@playa-os/db/schema";
-import { and, eq } from "drizzle-orm";
+import { profiles, shelterPayerRequests, shelters } from "@playa-os/db/schema";
+import { and, asc, eq, inArray } from "drizzle-orm";
 
 /** Anything that can run a drizzle select inside a transaction (a `Tx`, or a nested savepoint). */
 type ProfileLockTx = Pick<Tx, "select">;
@@ -27,4 +27,64 @@ export async function lockShelterFeeProfile(
     .where(and(eq(profiles.orgId, orgId), eq(profiles.id, profileId)))
     .for("no key update");
   return row?.id;
+}
+
+/**
+ * Lock every profile a shelter write will reference, in id order, before the shelter, request or
+ * event rows (context/knowledge/patterns/event-row-lock-order.md). The assignment, request and fee
+ * inserts take these profiles FOR KEY SHARE through their foreign keys, late. A registration holds
+ * its member's profile FOR UPDATE and then waits for the event, so a writer that held the event and
+ * only reached the profile at its insert could deadlock with it (40P01).
+ *
+ * FOR NO KEY UPDATE, as in `lockShelterFeeProfile`: it conflicts with the registration's FOR UPDATE
+ * and with another shelter writer's lock, so both serialize in id order, but it does not block
+ * another writer's foreign-key FOR KEY SHARE.
+ *
+ * Returns the ids that exist in the org. The caller decides what a missing one means.
+ */
+export async function lockShelterProfiles(
+  tx: ProfileLockTx,
+  orgId: string,
+  profileIds: readonly string[],
+): Promise<Set<string>> {
+  const ids = [...new Set(profileIds)];
+  if (ids.length === 0) return new Set();
+  const rows = await tx
+    .select({ id: profiles.id })
+    .from(profiles)
+    .where(and(eq(profiles.orgId, orgId), inArray(profiles.id, ids)))
+    .orderBy(asc(profiles.id))
+    .for("no key update");
+  return new Set(rows.map((row) => row.id));
+}
+
+/** The shelter's separate RV dues payer, read without a lock: the caller locks that profile next. */
+export async function shelterRvPayer(tx: ProfileLockTx, orgId: string, id: string): Promise<string | null> {
+  const [row] = await tx
+    .select({ payer: shelters.rvDuesPayerUserId })
+    .from(shelters)
+    .where(and(eq(shelters.id, id), eq(shelters.orgId, orgId)))
+    .limit(1);
+  return row?.payer ?? null;
+}
+
+/** The requesters behind `requestIds`, read without a lock: the caller locks their profiles next. */
+export async function payerRequestRequesterIds(
+  tx: ProfileLockTx,
+  orgId: string,
+  payerId: string,
+  requestIds: string[],
+): Promise<string[]> {
+  if (requestIds.length === 0) return [];
+  const rows = await tx
+    .select({ requesterId: shelterPayerRequests.requesterId })
+    .from(shelterPayerRequests)
+    .where(
+      and(
+        eq(shelterPayerRequests.orgId, orgId),
+        eq(shelterPayerRequests.payerId, payerId),
+        inArray(shelterPayerRequests.id, requestIds),
+      ),
+    );
+  return [...new Set(rows.map((row) => row.requesterId))];
 }

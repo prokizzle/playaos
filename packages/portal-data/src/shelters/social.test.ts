@@ -15,6 +15,9 @@ const mocks = vi.hoisted(() => ({
   verify: vi.fn(),
   sign: vi.fn(),
   eligible: vi.fn(),
+  writable: vi.fn(),
+  event: vi.fn(),
+  participation: vi.fn(),
 }));
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
@@ -28,7 +31,16 @@ vi.mock("../email/client", () => ({ sendEmail: mocks.email }));
 vi.mock("../queries/camp-years", () => ({ upsertCampYear: mocks.upsert }));
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
 vi.mock("./event-eligibility", () => ({ hasEventShelterEligibility: mocks.eligible }));
+vi.mock("../org/event-writable", () => ({ assertEventWritable: mocks.writable }));
 vi.mock("./join-token", () => ({ verifyShelterJoinToken: mocks.verify, signShelterJoinToken: mocks.sign }));
+const profileLocks = vi.hoisted(() => ({
+  lockShelterProfiles: vi.fn(async (_tx: unknown, _orgId: string, ids: readonly string[]) => new Set(ids)),
+  shelterRvPayer: vi.fn(async (): Promise<string | null> => null),
+  payerRequestRequesterIds: vi.fn(async () => ["joiner", "declined", "invitee"]),
+}));
+vi.mock("./profile-lock", () => profileLocks);
+const orgLock = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+vi.mock("../participation/org-lock", () => ({ lockOrgKeyShare: orgLock }));
 
 import { decideShelterJoin, listShelterInviteCandidates, previewShelterJoin, requestShelterJoin } from "./social";
 
@@ -49,6 +61,8 @@ const tx = {
     profiles: { findFirst: mocks.profile },
     organizations: { findFirst: mocks.org },
     shelterAssignments: { findFirst: mocks.assignment },
+    events: { findFirst: mocks.event },
+    eventParticipations: { findFirst: mocks.participation },
   },
   insert: mocks.insert,
   update: mocks.update,
@@ -192,6 +206,86 @@ describe("shelter social workflows", () => {
       status: "declined",
     });
     expect(mocks.remove).toHaveBeenCalledTimes(1);
+  });
+  it.each([true, false])(
+    "refuses deciding a request on an archived event inside the transaction (approved: %s, playa-0i3qp.11.2.33)",
+    async (approved) => {
+      const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors/errors");
+      mocks.verify.mockReturnValue({
+        orgId: actor.orgId,
+        assignmentId: "assignment-1",
+        shelterId: actor.shelterId,
+        ownerUserId: "owner-1",
+        eventId: "event-1",
+      });
+      selections = [[{ ...shelter, eventId: "event-1" }]];
+      mocks.writable.mockRejectedValue(new EventReadOnlyError());
+      await expect(decideShelterJoin({ orgId: actor.orgId, token: "token", approved })).rejects.toBeInstanceOf(
+        EventReadOnlyError,
+      );
+      expect(mocks.writable).toHaveBeenCalledWith(tx, actor.orgId, "event-1");
+      expect(mocks.assignment).not.toHaveBeenCalled();
+      expect(mocks.update).not.toHaveBeenCalled();
+      expect(mocks.remove).not.toHaveBeenCalled();
+    },
+  );
+  it("refuses a join request on an archived event before reading its status or reserving (playa-0i3qp.11.2.33)", async () => {
+    const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors/errors");
+    const eventShelter = { ...shelter, eventId: "event-1", year: null };
+    mocks.shelter.mockResolvedValue(eventShelter);
+    selections = [[eventShelter]];
+    mocks.writable.mockRejectedValueOnce(new EventReadOnlyError());
+    await expect(requestShelterJoin({ ...actor, eventId: "event-1" })).rejects.toBeInstanceOf(EventReadOnlyError);
+    expect(mocks.writable).toHaveBeenCalledWith(tx, actor.orgId, "event-1");
+    expect(mocks.insert).not.toHaveBeenCalled();
+    expect(mocks.email).not.toHaveBeenCalled();
+  });
+  it("releases an unsent event join request in a fresh transaction that locks the shelter, then checks the event", async () => {
+    // Arrange: the reservation passes, then the email fails.
+    const eventShelter = { ...shelter, eventId: "event-1", year: null };
+    mocks.shelter.mockResolvedValue(eventShelter);
+    selections = [[eventShelter], [{ userId: "owner-1" }], [{ id: eventShelter.id }]];
+    mocks.event.mockResolvedValue({ status: "published" });
+    mocks.participation.mockResolvedValue({ id: "participation-1" });
+    mocks.email.mockResolvedValue({ success: false });
+
+    // Act
+    await expect(requestShelterJoin({ ...actor, eventId: "event-1" })).rejects.toThrow("Failed to send");
+
+    // Assert: two transactions, and the release checks the event (after its shelter lock) before deleting.
+    expect(mocks.transaction).toHaveBeenCalledTimes(2);
+    expect(mocks.writable).toHaveBeenCalledTimes(2);
+    expect(mocks.writable).toHaveBeenLastCalledWith(tx, actor.orgId, "event-1");
+    expect(mocks.select.mock.invocationCallOrder[2]).toBeLessThan(mocks.writable.mock.invocationCallOrder[1]);
+    expect(mocks.remove).toHaveBeenCalledTimes(1);
+    expect(mocks.writable.mock.invocationCallOrder[1]).toBeLessThan(mocks.remove.mock.invocationCallOrder[0]);
+  });
+  it("keeps an unsent request when its event was archived during the email, and still reports the failure (playa-0i3qp.11.2.33)", async () => {
+    // Arrange: the archive commits while the email is sending.
+    const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors");
+    const { logError } = await import("@playa-os/portal-infra/errors/logger");
+    const eventShelter = { ...shelter, eventId: "event-1", year: null };
+    mocks.shelter.mockResolvedValue(eventShelter);
+    selections = [[eventShelter], [{ userId: "owner-1" }], [{ id: eventShelter.id }]];
+    mocks.event.mockResolvedValue({ status: "published" });
+    mocks.participation.mockResolvedValue({ id: "participation-1" });
+    mocks.email.mockResolvedValue({ success: false });
+    mocks.writable.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new EventReadOnlyError("event-1"));
+
+    // Act
+    await expect(requestShelterJoin({ ...actor, eventId: "event-1" })).rejects.toThrow("Failed to send");
+
+    // Assert
+    expect(mocks.remove).not.toHaveBeenCalled();
+    expect(vi.mocked(logError)).toHaveBeenCalledWith(
+      expect.any(EventReadOnlyError),
+      expect.objectContaining({ action: "requestShelterJoin.releaseUnsent" }),
+    );
+  });
+  it("skips the event check for an annual join request", async () => {
+    selections = [[shelter], [{ userId: "owner-1" }]];
+    expect(await requestShelterJoin(actor)).toEqual({ id: "assignment-1" });
+    expect(mocks.writable).not.toHaveBeenCalled();
   });
   it("does not expose invitation candidate emails to non-owner", async () => {
     mocks.shelter.mockResolvedValue(shelter);
