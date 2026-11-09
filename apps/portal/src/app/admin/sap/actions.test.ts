@@ -22,6 +22,7 @@ const h = vi.hoisted(() => ({
   txWheres: [] as unknown[],
   txExecute: vi.fn(),
   txDeleteReturning: vi.fn(),
+  assertEventWritable: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
@@ -50,6 +51,8 @@ function txSelectChain() {
   chain.then = (resolve: (value: unknown[]) => unknown) => Promise.resolve(rows).then(resolve);
   return chain;
 }
+
+vi.mock("@playa-os/portal-data/org/event-writable", () => ({ assertEventWritable: h.assertEventWritable }));
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
@@ -107,6 +110,7 @@ const assignForm = () =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  h.assertEventWritable.mockReset().mockResolvedValue(undefined);
   h.txRows.length = 0;
   h.txWheres.length = 0;
   h.requireOperationsScope.mockReset().mockResolvedValue(ANNUAL);
@@ -249,6 +253,39 @@ describe("deleteDayAllocation (local, scoped)", () => {
     expect(deleteWhere.sql).toContain('"event_id" is null');
     expect(deleteWhere.params).toContain(2026);
     expect(h.invalidateAdminSap).toHaveBeenCalled();
+  });
+
+  it("checks event A inside the transaction, after the day key and before the delete (ADR-132)", async () => {
+    h.requireOperationsScope.mockResolvedValue(EVENT_A_SCOPE);
+    h.txRows.push([{ id: DAY_ID, accessDate: "2026-08-25" }], [{ id: DAY_ID }], [{ assigned: 0 }]);
+
+    const result = await deleteDayAllocation(EVENT_A, form({ allocationId: DAY_ID }));
+
+    expect(result.success).toBe(true);
+    expect(h.assertEventWritable).toHaveBeenCalledWith(expect.anything(), "org-1", EVENT_A);
+    expect(h.txExecute.mock.invocationCallOrder[0]).toBeLessThan(h.assertEventWritable.mock.invocationCallOrder[0]);
+    expect(h.assertEventWritable.mock.invocationCallOrder[0]).toBeLessThan(
+      h.txDeleteReturning.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("refuses an archived event's day without deleting", async () => {
+    h.requireOperationsScope.mockResolvedValue(EVENT_A_SCOPE);
+    h.txRows.push([{ id: DAY_ID, accessDate: "2026-08-25" }]);
+    h.assertEventWritable.mockRejectedValueOnce(new Error("read only"));
+
+    const result = await deleteDayAllocation(EVENT_A, form({ allocationId: DAY_ID }));
+
+    expect(result.success).toBe(false);
+    expect(h.txDeleteReturning).not.toHaveBeenCalled();
+  });
+
+  it("checks an annual day's null event, which passes", async () => {
+    h.txRows.push([{ id: DAY_ID, accessDate: "2026-08-25" }], [{ id: DAY_ID }], [{ assigned: 0 }]);
+
+    await deleteDayAllocation("annual:2026", form({ allocationId: DAY_ID }));
+
+    expect(h.assertEventWritable).toHaveBeenCalledWith(expect.anything(), "org-1", null);
   });
 
   it("reports another scope's day as not found, without locking", async () => {

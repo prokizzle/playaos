@@ -13,6 +13,9 @@ import { isUniqueViolation } from "@playa-os/portal-infra/db/errors";
 import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
 import { and, eq, isNull, type SQL, sql } from "drizzle-orm";
 
+import { assertEventWritable } from "../org/event-writable";
+import { lockOrgKeyShare } from "../participation/org-lock";
+import { lockShelterProfiles } from "../shelters/profile-lock";
 import { getActiveYear } from "./active-year";
 
 /**
@@ -131,8 +134,8 @@ async function lockSapDayKey(tx: Tx, orgId: string, scope: SapDayLockScope, acce
  * row read and advisory lock both include the organization.
  */
 async function assertSapDayCapacity(tx: Tx, orgId: string, scope: ResolvedSapScope, accessDate: string): Promise<void> {
-  await lockSapDayKey(tx, orgId, dayLockScope(scope), accessDate);
-
+  // The caller already holds `lockSapDayKey` for this day: it takes the key before the event SHARE
+  // and this row lock after it (context/knowledge/patterns/event-row-lock-order.md).
   const [day] = await tx
     .select({
       id: sapDayAllocations.id,
@@ -213,34 +216,44 @@ export async function updateSapAllocation(
   const scope = await resolveSapScope(orgId, { year: input.year, eventId: input.eventId });
   const { year } = scope;
 
-  const existing = await dbAdmin.query.sapAllocations.findFirst({
-    where: and(inScope(sapAllocations, scope), eq(sapAllocations.orgId, orgId)),
-    columns: { totalAllocated: true, notes: true },
-  });
+  // The archived check runs here, inside the write's transaction (ADR-132): the route's write-mode
+  // resolve is only a pre-check, so an archive could commit between it and the write. Lock order:
+  // org KEY SHARE (the insert's org foreign key), then the event SHARE, then the write.
+  const assigned = await dbAdmin.transaction(async (tx) => {
+    await lockOrgKeyShare(tx, orgId);
+    await assertEventWritable(tx, orgId, scope.eventId ?? null);
 
-  try {
-    if (existing) {
-      await dbAdmin
-        .update(sapAllocations)
-        .set({ totalAllocated: input.totalAllocated, notes: input.notes || null })
-        .where(and(inScope(sapAllocations, scope), eq(sapAllocations.orgId, orgId)));
-    } else {
-      await dbAdmin.insert(sapAllocations).values({
-        ...scopeColumns(scope),
-        totalAllocated: input.totalAllocated,
-        notes: input.notes || null,
-        orgId,
-      });
+    const [existing] = await tx
+      .select({ id: sapAllocations.id })
+      .from(sapAllocations)
+      .where(and(inScope(sapAllocations, scope), eq(sapAllocations.orgId, orgId)))
+      .limit(1);
+
+    try {
+      if (existing) {
+        await tx
+          .update(sapAllocations)
+          .set({ totalAllocated: input.totalAllocated, notes: input.notes || null })
+          .where(and(inScope(sapAllocations, scope), eq(sapAllocations.orgId, orgId)));
+      } else {
+        await tx.insert(sapAllocations).values({
+          ...scopeColumns(scope),
+          totalAllocated: input.totalAllocated,
+          notes: input.notes || null,
+          orgId,
+        });
+      }
+    } catch (err) {
+      if (isUniqueViolation(err)) throw new ConflictError("Allocation for this year already exists");
+      throw err;
     }
-  } catch (err) {
-    if (isUniqueViolation(err)) throw new ConflictError("Allocation for this year already exists");
-    throw err;
-  }
 
-  const [{ assigned }] = await dbAdmin
-    .select({ assigned: sql<number>`count(*)::int` })
-    .from(sapAssignments)
-    .where(and(inScope(sapAssignments, scope), eq(sapAssignments.orgId, orgId)));
+    const [{ assigned: total }] = await tx
+      .select({ assigned: sql<number>`count(*)::int` })
+      .from(sapAssignments)
+      .where(and(inScope(sapAssignments, scope), eq(sapAssignments.orgId, orgId)));
+    return total;
+  });
 
   return {
     year,
@@ -321,8 +334,11 @@ export async function upsertSapDayAllocation(
     // Serialize with assignment creation on a not-yet-created day row, then lock
     // the row through the count + update below so a concurrent assignment insert
     // cannot slip in between them (PLA-1233) — `createSapAssignment` takes the
-    // same advisory key and row lock before it inserts.
+    // same advisory key and row lock before it inserts. The archived check sits between the two
+    // (ADR-132): org KEY SHARE, day key, event SHARE, day row.
+    await lockOrgKeyShare(tx, orgId);
     await lockSapDayKey(tx, orgId, dayLockScope(scope), input.accessDate);
+    await assertEventWritable(tx, orgId, scope.eventId ?? null);
     const [existing] = await tx
       .select({ id: sapDayAllocations.id })
       .from(sapDayAllocations)
@@ -474,28 +490,42 @@ export interface CreateSapAssignmentInput extends SapScope {
 export async function createSapAssignment(orgId: string, input: CreateSapAssignmentInput): Promise<SapAssignmentRow> {
   const scope = await resolveSapScope(orgId, { year: input.year, eventId: input.eventId });
 
-  const member = await dbAdmin.query.profiles.findFirst({
-    where: and(eq(profiles.id, input.userId), eq(profiles.orgId, orgId)),
-    columns: { id: true },
-  });
-  if (!member) throw new NotFoundError("Member");
-  if (scope.eventId) {
-    const participation = await dbAdmin.query.eventParticipations.findFirst({
-      where: and(
-        eq(eventParticipations.orgId, orgId),
-        eq(eventParticipations.eventId, scope.eventId),
-        eq(eventParticipations.profileId, input.userId),
-      ),
-      columns: { id: true },
-    });
-    if (!participation) throw new NotFoundError("Event participant");
-  }
-
   return dbAdmin.transaction(async (tx) => {
+    // Lock order (context/knowledge/patterns/event-row-lock-order.md): org KEY SHARE, the member's
+    // profile, the day key, the event SHARE (ADR-132: the archived check, inside this transaction),
+    // the participation, then the day row. The insert takes the profile and the participation
+    // FOR KEY SHARE through its foreign keys; a registration holds the profile FOR UPDATE and then
+    // waits for the event, so reaching the profile only at the insert, after the event, could
+    // deadlock with it (40P01).
+    // Postgres returns ids lowercase, while the REST schema accepts an uppercase UUID: normalize
+    // once, so the lock result, the participation lookup and the insert all use one id.
+    const userId = input.userId.toLowerCase();
+    await lockOrgKeyShare(tx, orgId);
+    const locked = await lockShelterProfiles(tx, orgId, [userId]);
+    if (!locked.has(userId)) throw new NotFoundError("Member");
+    if (input.arrivalDate) await lockSapDayKey(tx, orgId, dayLockScope(scope), input.arrivalDate);
+    await assertEventWritable(tx, orgId, scope.eventId ?? null);
+    if (scope.eventId) {
+      // FOR KEY SHARE, the lock the insert's participant foreign key takes anyway: it keeps the row
+      // from being deleted before the insert. Status is not checked, so nothing stronger is needed.
+      const [participation] = await tx
+        .select({ id: eventParticipations.id })
+        .from(eventParticipations)
+        .where(
+          and(
+            eq(eventParticipations.orgId, orgId),
+            eq(eventParticipations.eventId, scope.eventId),
+            eq(eventParticipations.profileId, userId),
+          ),
+        )
+        .limit(1)
+        .for("key share");
+      if (!participation) throw new NotFoundError("Event participant");
+    }
     // Serialize against a concurrent slot reduction for the same access day and
     // refuse an over-capacity insert (PLA-1233): `upsertSapDayAllocation` holds
-    // this lock across its count + update, so it either sees this insert or runs
-    // entirely before it, and the lock makes this count authoritative.
+    // the day key across its count + update, so it either sees this insert or runs
+    // entirely before it, and the key makes this count authoritative.
     if (input.arrivalDate) {
       await assertSapDayCapacity(tx, orgId, scope, input.arrivalDate);
     }
@@ -505,7 +535,7 @@ export async function createSapAssignment(orgId: string, input: CreateSapAssignm
       [row] = await tx
         .insert(sapAssignments)
         .values({
-          userId: input.userId,
+          userId,
           ...scopeColumns(scope),
           sapNumber: input.sapNumber || null,
           vehicleDescription: input.vehicleDescription || null,
@@ -563,20 +593,29 @@ export async function updateSapAssignment(
     // moving it onto a different day can capacity-check that day under the same
     // lock the day-allocation writes take (PLA-1233).
     const [current] = await tx
-      .select({ id: sapAssignments.id, year: sapAssignments.year, arrivalDate: sapAssignments.arrivalDate })
+      .select({
+        id: sapAssignments.id,
+        year: sapAssignments.year,
+        eventId: sapAssignments.eventId,
+        arrivalDate: sapAssignments.arrivalDate,
+      })
       .from(sapAssignments)
       .where(and(rowScope(sapAssignments, input), eq(sapAssignments.id, assignmentId), eq(sapAssignments.orgId, orgId)))
       .for("update")
       .limit(1);
     if (!current) throw new NotFoundError("Assignment", assignmentId);
 
+    // Row first, then the day key, then the event SHARE (ADR-132: the archived check, inside this
+    // transaction), then the day row. The update changes no foreign-key column, so it needs no org
+    // or profile lock (context/knowledge/patterns/event-row-lock-order.md).
     const nextArrival = updates.arrivalDate;
-    if (nextArrival && nextArrival !== current.arrivalDate) {
-      const scope = input.eventId
-        ? { year: requireLegacyYear(current.year, input.year), eventId: input.eventId }
-        : { year: requireLegacyYear(current.year) };
-      await assertSapDayCapacity(tx, orgId, scope, nextArrival);
-    }
+    const movesDay = Boolean(nextArrival && nextArrival !== current.arrivalDate);
+    const scope = input.eventId
+      ? { year: requireLegacyYear(current.year, input.year), eventId: input.eventId }
+      : { year: requireLegacyYear(current.year) };
+    if (movesDay && nextArrival) await lockSapDayKey(tx, orgId, dayLockScope(scope), nextArrival);
+    await assertEventWritable(tx, orgId, current.eventId ?? null);
+    if (movesDay && nextArrival) await assertSapDayCapacity(tx, orgId, scope, nextArrival);
 
     let row: typeof sapAssignments.$inferSelect | undefined;
     try {
@@ -598,12 +637,24 @@ export async function updateSapAssignment(
 }
 
 export async function deleteSapAssignment(orgId: string, assignmentId: string, scope: SapScope = {}): Promise<void> {
-  const deleted = await dbAdmin
-    .delete(sapAssignments)
-    .where(and(rowScope(sapAssignments, scope), eq(sapAssignments.id, assignmentId), eq(sapAssignments.orgId, orgId)))
-    .returning({ id: sapAssignments.id });
-
-  if (deleted.length === 0) throw new NotFoundError("Assignment", assignmentId);
+  const where = and(
+    rowScope(sapAssignments, scope),
+    eq(sapAssignments.id, assignmentId),
+    eq(sapAssignments.orgId, orgId),
+  );
+  await dbAdmin.transaction(async (tx) => {
+    // The row, then its event SHARE (ADR-132: the archived check, inside this transaction), then the
+    // delete. A delete makes no foreign-key check, so no org or profile lock comes first.
+    const [row] = await tx
+      .select({ eventId: sapAssignments.eventId })
+      .from(sapAssignments)
+      .where(where)
+      .limit(1)
+      .for("update");
+    if (!row) throw new NotFoundError("Assignment", assignmentId);
+    await assertEventWritable(tx, orgId, row.eventId ?? null);
+    await tx.delete(sapAssignments).where(where);
+  });
 }
 
 /**
@@ -637,12 +688,15 @@ export async function deleteSapDayAllocation(orgId: string, id: string, scope: S
   await dbAdmin.transaction(async (tx) => {
     const row = await tx.query.sapDayAllocations.findFirst({
       where: and(rowScope(sapDayAllocations, scope), eq(sapDayAllocations.id, id), eq(sapDayAllocations.orgId, orgId)),
-      columns: { year: true, accessDate: true },
+      columns: { year: true, eventId: true, accessDate: true },
     });
     if (!row) throw new NotFoundError("Day allocation", id);
-    // An event day locks on the event key, matching its writers.
+    // An event day locks on the event key, matching its writers. Then the event SHARE (ADR-132: the
+    // archived check, inside this transaction), then the delete. A delete makes no foreign-key
+    // check, so no org lock comes first.
     const lockScope = eventId ? { eventId } : { year: requireLegacyYear(row.year) };
     await lockSapDayKey(tx, orgId, lockScope, row.accessDate);
+    await assertEventWritable(tx, orgId, row.eventId ?? null);
     const deleted = await tx
       .delete(sapDayAllocations)
       .where(and(rowScope(sapDayAllocations, scope), eq(sapDayAllocations.id, id), eq(sapDayAllocations.orgId, orgId)))
