@@ -9,7 +9,12 @@ const m = vi.hoisted(() => ({
   updateSet: vi.fn(),
   updateWhere: vi.fn(),
   returning: vi.fn(),
+  lockFor: vi.fn(),
+  orgLock: vi.fn(),
+  writable: vi.fn(),
 }));
+vi.mock("../participation/org-lock", () => ({ lockOrgKeyShare: m.orgLock }));
+vi.mock("../org/event-writable", () => ({ assertEventWritable: m.writable }));
 /** Record a builder call, then hand back the next link of the chain. */
 function tap<T>(spy: (...args: unknown[]) => unknown, next: T) {
   return (...args: unknown[]) => {
@@ -17,14 +22,17 @@ function tap<T>(spy: (...args: unknown[]) => unknown, next: T) {
     return next;
   };
 }
-vi.mock("@playa-os/db/client", () => ({
-  dbAdmin: {
-    select: () => ({ from: () => ({ where: tap(m.selectWhere, { orderBy: m.orderBy }) }) }),
+vi.mock("@playa-os/db/client", () => {
+  const db = {
+    select: () => ({
+      from: () => ({ where: tap(m.selectWhere, { orderBy: m.orderBy, limit: () => ({ for: m.lockFor }) }) }),
+    }),
     insert: () => ({ values: tap(m.values, { onConflictDoUpdate: m.upsert }) }),
     delete: () => ({ where: tap(m.deleteWhere, { returning: m.returning }) }),
     update: () => ({ set: tap(m.updateSet, { where: tap(m.updateWhere, { returning: m.returning }) }) }),
-  },
-}));
+  };
+  return { dbAdmin: { ...db, transaction: (fn: (tx: typeof db) => unknown) => fn(db) } };
+});
 vi.mock("drizzle-orm", () => ({
   and: (...c: unknown[]) => ({ and: c }),
   asc: (c: unknown) => ({ asc: c }),
@@ -43,6 +51,7 @@ beforeEach(() => {
   m.orderBy.mockResolvedValue([{ id: "w1", category: "dues", tierKey: "base" }]);
   m.upsert.mockResolvedValue(undefined);
   m.returning.mockResolvedValue([{ id: "w1" }]);
+  m.lockFor.mockResolvedValue([{ eventId: "event-1" }]);
 });
 
 describe("widgetOperationSchema", () => {
@@ -146,9 +155,58 @@ describe("updateAdminWidget", () => {
       and: [{ eq: ["givebutterWidgets.orgId", "org-1"] }, { eq: ["givebutterWidgets.id", id] }],
     });
 
-    m.returning.mockResolvedValue([]);
+    m.lockFor.mockResolvedValue([]);
+    m.updateSet.mockClear();
     await expect(updateAdminWidget("org-2", { action: "toggle", id, isActive: true })).rejects.toMatchObject({
       code: "not_found",
+    });
+    // Not found without a write: an unlocked UPDATE could reach a widget committed after the lock.
+    expect(m.updateSet).not.toHaveBeenCalled();
+  });
+
+  describe("archived events (playa-0i3qp.11.2.42)", () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+
+    it("upserts after the org KEY SHARE and the event check, on one transaction", async () => {
+      await updateAdminWidget("org-1", upsert, { year: 2030, eventId: "event-1" });
+      expect(m.writable).toHaveBeenCalledWith(expect.anything(), "org-1", "event-1");
+      const [org] = m.orgLock.mock.invocationCallOrder;
+      const [event] = m.writable.mock.invocationCallOrder;
+      const [insert] = m.values.mock.invocationCallOrder;
+      expect(org).toBeLessThan(event ?? 0);
+      expect(event).toBeLessThan(insert ?? 0);
+    });
+
+    it("checks an annual upsert's null event, which passes", async () => {
+      await updateAdminWidget("org-1", upsert, { year: 2030 });
+      expect(m.writable).toHaveBeenCalledWith(expect.anything(), "org-1", null);
+    });
+
+    it.each([
+      ["delete", { action: "delete" as const, id }],
+      ["toggle", { action: "toggle" as const, id, isActive: false }],
+    ])("locks the widget FOR NO KEY UPDATE, then checks its event, before a %s", async (_name, operation) => {
+      await updateAdminWidget("org-1", operation);
+      expect(m.lockFor).toHaveBeenCalledWith("no key update");
+      expect(m.writable).toHaveBeenCalledWith(expect.anything(), "org-1", "event-1");
+      const [lock] = m.lockFor.mock.invocationCallOrder;
+      const [event] = m.writable.mock.invocationCallOrder;
+      const [write] = (operation.action === "delete" ? m.deleteWhere : m.updateSet).mock.invocationCallOrder;
+      expect(lock).toBeLessThan(event ?? 0);
+      expect(event).toBeLessThan(write ?? 0);
+    });
+
+    it.each([
+      ["upsert", upsert, { year: 2030, eventId: "event-1" }],
+      ["delete", { action: "delete" as const, id }, undefined],
+      ["toggle", { action: "toggle" as const, id, isActive: true }, undefined],
+    ])("refuses a %s on an archived event without writing", async (_name, operation, scope) => {
+      const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors/errors");
+      m.writable.mockRejectedValue(new EventReadOnlyError("event-1"));
+      await expect(updateAdminWidget("org-1", operation, scope)).rejects.toBeInstanceOf(EventReadOnlyError);
+      expect(m.values).not.toHaveBeenCalled();
+      expect(m.deleteWhere).not.toHaveBeenCalled();
+      expect(m.updateSet).not.toHaveBeenCalled();
     });
   });
 });

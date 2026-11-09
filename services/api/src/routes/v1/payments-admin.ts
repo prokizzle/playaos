@@ -210,7 +210,7 @@ paymentsAdminRouter.openapi(operation, async (c) => {
   const { orgId, actorId } = await paymentOperation(() => authorize(c, true));
   const body = c.req.valid("json");
   const scope = await operationScope(orgId, body);
-  await assertOperationWritable(orgId, body, scope);
+  await assertOperationWritable(orgId, body);
   return c.json(await paymentOperation(() => applyAdminPaymentOperation(orgId, actorId, body, scope)), 200);
 });
 
@@ -219,25 +219,26 @@ paymentsAdminRouter.openapi(operation, async (c) => {
  * configured active year when none is sent); a fee assignment only checks one that was sent.
  */
 async function operationScope(orgId: string, body: z.infer<typeof AdminPaymentOperationSchema>) {
-  if (body.action === "manual_payment" || body.action === "nudge") return resolvePaymentWriteScope(orgId, body);
+  // A reminder is not reconciliation: write access refuses an archived event (ADR-128/132). It sends
+  // email rather than holding one database write, so this fast-fail is its only archived check.
+  if (body.action === "nudge") return resolvePaymentWriteScope(orgId, body, { access: "write" });
+  if (body.action === "manual_payment") return resolvePaymentWriteScope(orgId, body);
   if (body.action === "assign_fee" && (body.year !== undefined || body.eventId !== undefined))
     return resolvePaymentWriteScope(orgId, body);
   return undefined;
 }
 
 /**
- * Refuse an operation that is not reconciliation on an archived event (ADR-128/132). The payment
- * resolver never refuses one, so this checks here: a reminder its resolved event, a fee assignment
- * (a new charge) its fee tier's event, since the tier owns that scope. A manual payment, refund and
- * refund link stay allowed. A missing tier passes and stays the operation's own 404. A pre-check on
- * `dbAdmin`, not a lock.
+ * Refuse a fee assignment (a new charge, not reconciliation) on an archived event (ADR-128/132),
+ * checking its fee tier's event, since the tier owns that scope. A reminder is refused by its
+ * write-access scope instead (`operationScope`). A manual payment, refund and refund link stay
+ * allowed. A missing tier passes and stays the operation's own 404. A pre-check on `dbAdmin`, not a
+ * lock.
  */
 async function assertOperationWritable(
   orgId: string,
   body: z.infer<typeof AdminPaymentOperationSchema>,
-  scope: Awaited<ReturnType<typeof operationScope>>,
 ): Promise<void> {
-  if (body.action === "nudge") return assertRowEventWritable(dbAdmin, orgId, scope?.eventId ?? null);
   if (body.action !== "assign_fee") return;
   const [tier] = await dbAdmin
     .select({ eventId: feeTiers.eventId })

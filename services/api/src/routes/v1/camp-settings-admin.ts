@@ -1,5 +1,4 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { dbAdmin } from "@playa-os/db/client";
 import { requireFinanceProfile } from "@playa-os/portal-data/payments/admin";
 import {
   getAdminCampSettings,
@@ -18,7 +17,6 @@ import {
   resolvePaymentScope,
   resolvePaymentWriteScope,
 } from "../../lib/event-scope";
-import { assertRowEventWritable } from "../../lib/event-writable";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
@@ -106,10 +104,10 @@ campSettingsAdminRouter.openapi(post, async (c) => {
   if (operation.action === "fee_tier") await paymentOperation(() => requireFinanceProfile(orgId, actor.profileId));
   if ((operation.action === "contract" || operation.action === "reminder") && actor.role !== "super_admin")
     throw new ForbiddenError("Super admin access required");
-  const scope = operation.action === "fee_tier" ? await resolvePaymentWriteScope(orgId, operation) : undefined;
-  // The payment resolver never refuses an archived event (reconciliation stays open), but a fee tier
-  // edit is configuration: refuse it on an archived event (ADR-128/132). A pre-check on `dbAdmin`.
-  if (scope) await assertRowEventWritable(dbAdmin, orgId, scope.eventId ?? null);
+  // A fee tier edit is configuration, not reconciliation: write access refuses an archived event
+  // (ADR-128/132). A fast-fail; `updateAdminCampSettings` checks again inside its transaction.
+  const scope =
+    operation.action === "fee_tier" ? await resolvePaymentWriteScope(orgId, operation, { access: "write" }) : undefined;
   try {
     return c.json(await updateAdminCampSettings(orgId, actor.profileId, operation, scope), 200);
   } catch (error) {

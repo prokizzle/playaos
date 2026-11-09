@@ -366,15 +366,16 @@ export async function resolveOptionalListScope(
  * `resolveYearedEventScope` as the `{ year, eventId? }` finance scope `@playa-os/portal-data` takes.
  * Call it after authorization, so an unauthorized caller learns nothing about events.
  *
- * Always read access, also behind `resolvePaymentWriteScope`: dues and payment reconciliation stays
- * allowed on an archived event. A finance write that is not reconciliation (a new charge, a reminder,
- * a config change) checks the event itself.
+ * Read access by default: dues and payment reconciliation stays allowed on an archived event.
+ * `resolvePaymentWriteScope` passes `{ access: "write" }` for a finance write that is not
+ * reconciliation (a config change, a reminder); see there.
  */
 export async function resolvePaymentScope(
   orgId: string,
   params: { year?: number; eventId?: string },
+  options: EventScopeOptions = {},
 ): Promise<{ year: number; eventId?: string }> {
-  const scope = await resolveYearedEventScope(orgId, params);
+  const scope = await resolveYearedEventScope(orgId, params, options);
   return scope.kind === "event" ? { year: scope.year, eventId: scope.event.id } : { year: scope.year };
 }
 
@@ -384,13 +385,20 @@ export async function resolvePaymentScope(
  * has no start date: on the event path `year` is only a label, so it falls back to the event's start
  * year, then the configured active camp year, and is 400 only when neither exists. Everything else
  * resolves like `resolvePaymentScope`.
+ *
+ * Read access by default, so reconciliation (manual payments, dues lines, fee assignments) keeps
+ * working on an archived event. A configuration write or reminder passes `{ access: "write" }`
+ * (playa-0i3qp.11.2.42): an archived event, or a year whose events are all archived, is 403
+ * EVENT_READ_ONLY, and a year with archived and writable events is 409 EVENT_REQUIRED listing only
+ * the writable ones. This is a fast-fail; a transactional write also checks inside its transaction.
  */
 export async function resolvePaymentWriteScope(
   orgId: string,
   params: { year?: number; eventId?: string },
+  options: EventScopeOptions = {},
 ): Promise<{ year: number; eventId?: string }> {
-  if (!params.eventId || params.year !== undefined) return resolvePaymentScope(orgId, params);
-  const scope = await resolveRequestEventScope(orgId, { eventId: params.eventId });
+  if (!params.eventId || params.year !== undefined) return resolvePaymentScope(orgId, params, options);
+  const scope = await resolveRequestEventScope(orgId, { eventId: params.eventId }, options);
   if (scope.kind === "annual") return { year: scope.year };
   const startYear = scope.event.startDate ? Number(scope.event.startDate.slice(0, 4)) : undefined;
   const label = startYear ?? (await getActiveYear(orgId))?.year;
