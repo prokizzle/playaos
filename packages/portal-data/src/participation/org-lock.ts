@@ -1,6 +1,6 @@
 import type { Tx } from "@playa-os/db";
 import { organizations } from "@playa-os/db/schema";
-import { NotFoundError } from "@playa-os/portal-infra/errors";
+import { NotFoundError } from "@playa-os/portal-infra/errors/errors";
 import { eq } from "drizzle-orm";
 
 /**

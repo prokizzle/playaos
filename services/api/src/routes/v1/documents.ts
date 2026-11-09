@@ -1,7 +1,6 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import {
   countDocumentSignatures,
-  createDocument,
   getDocumentById,
   getPublishedDocumentById,
   listDocumentSignatures,
@@ -19,6 +18,7 @@ import {
   validateDocumentFilePath,
 } from "@playa-os/portal-data/documents/admin";
 import { signContractDocument } from "@playa-os/portal-data/documents/contract-signing";
+import { createDocumentChecked } from "@playa-os/portal-data/documents/create-checked";
 import { getMemberDocumentDownloadUrl, signMemberDocument } from "@playa-os/portal-data/documents/member-signing";
 import { and, eq } from "drizzle-orm";
 
@@ -35,7 +35,7 @@ import {
   resolveYearedEventScope,
   sharedRowsYear,
 } from "../../lib/event-scope";
-import { assertRowEventsWritable, assertRowEventWritable } from "../../lib/event-writable";
+import { assertRowEventsWritable, assertRowEventWritable, withDomainNotFound } from "../../lib/event-writable";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { isAdminMember, requireMember } from "../../middleware/member-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
@@ -572,21 +572,24 @@ documentsRouter.openapi(
       throw error;
     }
     if (filePath && externalUrl) throw new ValidationError("A document cannot have both a file and external URL");
+    // Fast-fail with the 409/403 wire contract; createDocumentChecked re-checks the event in-transaction.
     const scope = await resolveYearedEventScope(orgId, { year, eventId }, { access: "write" });
-    const row = await createDocument({
-      orgId,
-      name: title,
-      documentType: type,
-      content: body,
-      description,
-      requiresEsignature: requiresSignature,
-      year: scope.year,
-      eventId: scope.kind === "event" ? scope.event.id : null,
-      filePath,
-      externalUrl,
-      deadline,
-      isActive,
-    });
+    const row = await withDomainNotFound(() =>
+      createDocumentChecked({
+        orgId,
+        name: title,
+        documentType: type,
+        content: body,
+        description,
+        requiresEsignature: requiresSignature,
+        year: scope.year,
+        eventId: scope.kind === "event" ? scope.event.id : null,
+        filePath,
+        externalUrl,
+        deadline,
+        isActive,
+      }),
+    );
     return c.json(serialize(row), 201);
   },
   rejectInvalidScopeParams,

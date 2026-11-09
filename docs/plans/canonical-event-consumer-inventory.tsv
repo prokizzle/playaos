@@ -2013,6 +2013,8 @@ packages/portal-data/src/documents/admin.ts	packages/portal-data	source-candidat
 packages/portal-data/src/documents/contract-html.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/documents/contract-signing.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/documents/contract-signing.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/documents/create-checked.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/documents/create-checked.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/documents/member-event-access.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/documents/member-event-access.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/documents/member-page.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
@@ -2188,6 +2190,7 @@ packages/portal-data/src/onboarding/progress.test.ts	packages/portal-data	tests	
 packages/portal-data/src/onboarding/progress.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.8	playa-0i3qp.11.4.8	onboarding progress takes explicit event scope
 packages/portal-data/src/ops/cron-alerts.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/ops/cron-alerts.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/org/archived-create-writers.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/org/event-dashboard.integration.test.ts	packages/portal-data	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 packages/portal-data/src/org/event-dashboard.test.ts	packages/portal-data	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 packages/portal-data/src/org/event-dashboard.ts	packages/portal-data	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
@@ -2327,6 +2330,8 @@ packages/portal-data/src/shelters/api-writes.test.ts	packages/portal-data	tests	
 packages/portal-data/src/shelters/api-writes.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.5	playa-0i3qp.11.5.5	shelter wizard and owner-shelter writers move to the shared participation writer
 packages/portal-data/src/shelters/archived-event-writers.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.5	playa-0i3qp.11.5.5	shelter wizard and owner-shelter writers move to the shared participation writer
 packages/portal-data/src/shelters/archived-shelter-write.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.5	playa-0i3qp.11.5.5	shelter wizard and owner-shelter writers move to the shared participation writer
+packages/portal-data/src/shelters/create-checked.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.5	playa-0i3qp.11.5.5	shelter wizard and owner-shelter writers move to the shared participation writer
+packages/portal-data/src/shelters/create-checked.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.5	playa-0i3qp.11.5.5	shelter wizard and owner-shelter writers move to the shared participation writer
 packages/portal-data/src/shelters/event-eligibility.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.5	playa-0i3qp.11.5.5	shelter wizard and owner-shelter writers move to the shared participation writer
 packages/portal-data/src/shelters/event-eligibility.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.5	playa-0i3qp.11.5.5	shelter wizard and owner-shelter writers move to the shared participation writer
 packages/portal-data/src/shelters/join-token.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.5	playa-0i3qp.11.5.5	shelter wizard and owner-shelter writers move to the shared participation writer

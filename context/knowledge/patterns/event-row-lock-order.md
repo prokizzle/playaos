@@ -52,6 +52,8 @@ Two transactions deadlock when each holds a row the other wants next. Postgres t
 | Givebutter widget upsert (`upsertWidget`) | org KEY SHARE, event SHARE, insert or update |
 | Givebutter widget delete and toggle (`changeWidget`) | widget NO KEY UPDATE, event SHARE, the delete or update. No table references `givebutter_widgets`, so the delete needs no FOR UPDATE |
 | Manual dues create (`createDuesRecord`, REST `POST /dues`, embed admin dues) | org KEY SHARE, member profile NO KEY UPDATE, collection FOR KEY SHARE (referenced-row key share, before event), the collection's event SHARE, payment insert. No collection: no collection or event lock |
+| REST and MCP document create (`createDocumentChecked`) | org KEY SHARE, event SHARE, insert. A document references no profile, so there is no profile step |
+| REST and MCP shelter create (`createShelterChecked`) | org KEY SHARE, owner profile NO KEY UPDATE (`lockShelterProfiles`), event SHARE (the row's event, or `writableEventId` for MCP's year-only annual row), insert |
 
 Rows that only one writer family locks, such as a shelter or a bike rental, may come before the event, but after the profiles. Shelter writers take their profiles, then the shelter row, then the event SHARE, then participation SHARE.
 

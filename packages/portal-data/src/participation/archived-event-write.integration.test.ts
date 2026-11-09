@@ -41,6 +41,7 @@ const db = client ? drizzle(client, { schema }) : null;
 
 const { writeParticipation } = await import("./write");
 const { registerForEvent } = await import("../members/event-registration");
+const { createDocumentChecked } = await import("../documents/create-checked");
 
 const ids = { org: randomUUID(), event: randomUUID(), member: randomUUID() };
 
@@ -112,6 +113,7 @@ describe.skipIf(!enabled)("event-scope participation writes against an archive (
   afterAll(async () => {
     if (!client) return;
     await client.begin(async (tx) => {
+      await tx`DELETE FROM public.documents WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.camp_participation_details WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.event_participations WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.events WHERE org_id = ${ids.org}`;
@@ -196,5 +198,34 @@ describe.skipIf(!enabled)("event-scope participation writes against an archive (
       expect(written, `round ${round}`).toMatchObject({ status: "fulfilled" });
     }
     expect(await attendance()).toBe("attending");
+  });
+
+  /**
+   * playa-0i3qp.11.2.43: the REST and MCP document create takes the event FOR SHARE inside its insert's
+   * transaction. Started during an archive, it waits for the archive, then reads `archived` and
+   * inserts nothing. The write-mode scope resolve before it is a fast-fail only.
+   */
+  it("makes a document create started during an archive wait, then refuses it and inserts nothing", async () => {
+    let create: Promise<unknown> | undefined;
+    await sql().begin(async (tx) => {
+      const [{ pid }] = await tx<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+      await tx`UPDATE public.events SET status = 'archived' WHERE org_id = ${ids.org} AND id = ${ids.event}`;
+      create = createDocumentChecked({
+        orgId: ids.org,
+        name: "Archive race waiver",
+        documentType: "waiver",
+        year: 2099,
+        eventId: ids.event,
+      });
+      // Observe the rejection now, so it is not unhandled while the archive commits.
+      create.catch(() => undefined);
+      // Under Vitest's 5s test timeout, so a create that never waits fails with the helper's message.
+      await waitForBlockedBy(pid, 3_000);
+    });
+
+    await expect(create).rejects.toBeInstanceOf(EventReadOnlyError);
+    const [row] = await sql()<{ count: number }[]>`
+      SELECT count(*)::int AS count FROM public.documents WHERE org_id = ${ids.org}`;
+    expect(row?.count).toBe(0);
   });
 });
