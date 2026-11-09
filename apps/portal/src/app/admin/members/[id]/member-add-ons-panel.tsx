@@ -148,7 +148,7 @@ export async function MemberAddOnsPanel({ memberId, orgId }: MemberAddOnsPanelPr
   }
 
   return (
-    <div className="card mb-8 bg-base-100 shadow">
+    <div key={eventScopeToken(scope)} className="card mb-8 bg-base-100 shadow">
       <div className="card-body">
         <h2 className="card-title">Add-ons</h2>
         <p className="text-base-content/60 text-sm">

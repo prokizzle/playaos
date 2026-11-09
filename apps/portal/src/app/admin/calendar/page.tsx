@@ -126,7 +126,7 @@ export default async function AdminCalendarPage() {
         <Card title="Sync">
           {/* Sync pushes one scope's people (ADR-132): the selected event's, or the annual year's. */}
           {scope.kind === "event" || scope.kind === "annual" ? (
-            <SyncPanel calendarId={calendarId} scopeToken={eventScopeToken(scope)} />
+            <SyncPanel key={eventScopeToken(scope)} calendarId={calendarId} scopeToken={eventScopeToken(scope)} />
           ) : (
             <AdminScopeUnavailable scope={scope} action="/admin/calendar" feature="member sync" />
           )}

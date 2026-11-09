@@ -64,7 +64,7 @@ export async function AdminMemberShelterPanel({ memberId, orgId }: AdminMemberSh
   if (!assignment) return null;
 
   return (
-    <div className="card mb-8 bg-base-100 shadow">
+    <div key={eventScopeToken(scope)} className="card mb-8 bg-base-100 shadow">
       <div className="card-body">
         <h2 className="card-title">Shelter</h2>
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-base-300 bg-base-200 p-3">

@@ -14,7 +14,7 @@ Instances found so far:
 
 ## Use Instead
 
-Key the subtree that holds scope-bound forms by the scope token. See [Pattern: Scope-keyed form boundary](../patterns/scope-keyed-form-boundary.md).
+Key the subtree that holds scope-bound forms by the scope token. See [Pattern: Scope-keyed form boundary](../patterns/scope-keyed-form-boundary.md). `src/__tests__/scope-keyed-forms.test.ts` fails the build on a new unkeyed instance.
 
 Do not clear drafts with an effect that watches the token. It runs after the render that already shows A's draft beside B's action, and it misses uncontrolled DOM values.
 

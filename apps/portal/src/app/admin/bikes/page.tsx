@@ -120,7 +120,7 @@ export default async function AdminBikesPage() {
   const inventoryIdToBikeId = new Map(inventory.map((b) => [b.id, b.bikeId]));
 
   return (
-    <div className="space-y-6">
+    <div key={scopeToken} className="space-y-6">
       <BikesHeader scopeLabel={scopeLabel} />
 
       {/* Stats */}

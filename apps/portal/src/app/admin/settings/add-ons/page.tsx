@@ -96,7 +96,7 @@ export default async function AdminAddOnsPage() {
   const addOnRows = await loadAddOnRows(orgId, scope);
 
   return (
-    <div className="space-y-6">
+    <div key={scopeToken} className="space-y-6">
       <AddOnsHeader />
       {scope.kind === "event" && <p className="text-base-content/60 text-sm">Add-ons for {scope.event.name}</p>}
 
