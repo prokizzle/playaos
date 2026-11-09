@@ -1208,8 +1208,9 @@ export class PlayaOSClient {
     markRead: (notificationIds: string[], opts?: { signal?: AbortSignal }): Promise<{ success: true }> =>
       sendV1("PUT", buildUrl(this.baseUrl, "/notifications/inbox/read"), this.auth, { notificationIds }, opts?.signal),
 
+    /** `eventId` pushes to that event's participants only; omitted, the whole camp. A year is not accepted. */
     dispatch: (
-      payload: { audience: "all" | "member" | "admin"; title: string; body: string },
+      payload: { audience: "all" | "member" | "admin"; title: string; body: string; eventId?: string },
       opts?: { signal?: AbortSignal },
     ): Promise<{ queued: true; recipientCount: number }> =>
       post(buildUrl(this.baseUrl, "/notifications/dispatch"), this.auth, payload, opts?.signal),
