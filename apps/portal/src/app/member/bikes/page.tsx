@@ -1,6 +1,7 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { bikeInventory, bikeRentals, bikeTypes } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
+import { loadBikeWaiverStatus } from "@playa-os/portal-data/bikes/waiver-scope";
 import { bikeRentalScopeCondition } from "@playa-os/portal-data/members/bike-rental-scope";
 import { Button, Card } from "@playaos/ui-kit";
 import { and, eq, notInArray } from "drizzle-orm";
@@ -13,7 +14,6 @@ import { eventScopeToken, getRequestEventScope } from "@/lib/request-event-scope
 
 import { reserveBike } from "./actions";
 import { BikeTypeCard } from "./bike-type-card";
-import { loadBikeWaiverStatus } from "./waiver-scope";
 
 function BikesHeader() {
   return (

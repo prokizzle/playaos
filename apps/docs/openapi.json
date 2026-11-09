@@ -3254,6 +3254,11 @@
           "year": {
             "type": "integer"
           },
+          "eventId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
           "status": {
             "type": "string"
           },
@@ -3358,6 +3363,7 @@
           "bikeId",
           "typeId",
           "year",
+          "eventId",
           "status",
           "waiverSignedAt",
           "waiverDocumentId",
@@ -23649,7 +23655,7 @@
       "get": {
         "tags": ["Bikes"],
         "summary": "List active in-house bike rentals for administrators",
-        "description": "Returns non-terminal rentals for the requested camp year, newest first. Requires admin role and members:read.",
+        "description": "Returns non-terminal rentals for one event (`eventId`) or camp year (`year`), newest first. One is required. An event includes event-less rentals of the camp year it was migrated from; a year that matches several events fails with EVENT_REQUIRED. Requires admin role and members:read.",
         "security": [
           {
             "apiKey": [],
@@ -23661,10 +23667,23 @@
             "schema": {
               "type": "integer",
               "minimum": 2000,
-              "maximum": 2200
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
-            "required": true,
+            "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           }
         ],
@@ -23678,6 +23697,16 @@
                   "items": {
                     "$ref": "#/components/schemas/AdminBikeRental"
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No scope, or year and eventId disagree",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeError"
                 }
               }
             }
@@ -23698,6 +23727,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BikeError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Event not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -23893,7 +23942,7 @@
       "post": {
         "tags": ["Bikes"],
         "summary": "Assign a bike to a member",
-        "description": "Marks the bike as rented and assigns it to a member. Advances the member's reserved rental of this type to checked_out, or creates a checked_out rental. Returns 409 if the bike is not available.",
+        "description": "Marks the bike as rented and assigns it to a member, for one event (`eventId`) or camp year (`year`); with neither, the configured active camp year. On the annual path it advances the member's reserved rental of this type to checked_out, or creates a checked_out rental. In an event, only an admin may assign (403 FORBIDDEN otherwise), and it does the same on the event: it advances the member's reserved rental of this type in the event, or creates a checked_out rental on the event, which needs the member's confirmed, attending participation (400 NOT_TAKING_PART). Like the annual assign it checks neither the waiver nor the deposit. Returns 409 BIKE_NOT_AVAILABLE if the bike is not available, 409 ACTIVE_RENTAL_EXISTS when the member already has another active rental in the event, or 409 EVENT_REQUIRED when a year matches several events.",
         "security": [
           {
             "apiKey": [],
@@ -23923,6 +23972,17 @@
                     "type": "string",
                     "format": "uuid",
                     "description": "Member profile id (defaults to the acting member; required for admin callers)"
+                  },
+                  "year": {
+                    "type": "integer",
+                    "minimum": 2000,
+                    "maximum": 2100,
+                    "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+                  },
+                  "eventId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
                   }
                 }
               }
@@ -23950,7 +24010,7 @@
             }
           },
           "400": {
-            "description": "Admin caller omitted memberId",
+            "description": "Admin caller omitted memberId, invalid scope, the member does not take part in the event (NOT_TAKING_PART), or the event has no dates or timezone (EVENT_WINDOW_REQUIRED)",
             "content": {
               "application/json": {
                 "schema": {
@@ -23970,17 +24030,24 @@
             }
           },
           "403": {
-            "description": "Insufficient scope",
+            "description": "Insufficient scope; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BikeError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BikeError"
+                    }
+                  ]
                 }
               }
             }
           },
           "404": {
-            "description": "Bike not found",
+            "description": "Bike, member or event not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -23990,11 +24057,18 @@
             }
           },
           "409": {
-            "description": "Bike not available",
+            "description": "Bike not available (BIKE_NOT_AVAILABLE), or the member has another active rental (ACTIVE_RENTAL_EXISTS); or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BikeError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BikeError"
+                    }
+                  ]
                 }
               }
             }
@@ -24016,7 +24090,7 @@
       "post": {
         "tags": ["Bikes"],
         "summary": "Register a member's bike interest",
-        "description": "Creates a pending bike rental (queue entry) for the member and bike type. Returns 409 if the member already has an active rental.",
+        "description": "Creates a pending bike rental (queue entry) for the member and bike type, for one event (`eventId`) or camp year (`year`); with neither, the configured active camp year. An event rental needs the member's confirmed, attending participation and takes the event's bike waiver into account; an archived event is refused with EVENT_READ_ONLY. Returns 409 if the member already has an active rental in the scope, or when a year matches several events (EVENT_REQUIRED).",
         "security": [
           {
             "apiKey": [],
@@ -24041,8 +24115,14 @@
                   },
                   "year": {
                     "type": "integer",
-                    "nullable": true,
-                    "description": "Camp year (defaults to current year)"
+                    "minimum": 2000,
+                    "maximum": 2100,
+                    "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+                  },
+                  "eventId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
                   }
                 },
                 "required": ["typeId"]
@@ -24068,7 +24148,7 @@
             }
           },
           "400": {
-            "description": "Admin caller omitted memberId",
+            "description": "Admin caller omitted memberId, invalid scope, or the member is not taking part in the event",
             "content": {
               "application/json": {
                 "schema": {
@@ -24088,11 +24168,18 @@
             }
           },
           "403": {
-            "description": "Insufficient scope",
+            "description": "Insufficient scope; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BikeError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BikeError"
+                    }
+                  ]
                 }
               }
             }
@@ -24108,11 +24195,18 @@
             }
           },
           "409": {
-            "description": "Member already has an active rental",
+            "description": "Member already has an active rental; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BikeError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BikeError"
+                    }
+                  ]
                 }
               }
             }
@@ -41632,6 +41726,7 @@
       "get": {
         "tags": ["Bikes"],
         "summary": "Read acting member's fleet bike choices, rental and waiver state",
+        "description": "For one event (`eventId`) or camp year (`year`). With neither, uses the camp's configured active camp year. A year that matches several events fails with EVENT_REQUIRED. On an event, the rental and waiver are that event's.",
         "security": [
           {
             "apiKey": [],
@@ -41642,10 +41737,24 @@
           {
             "schema": {
               "type": "integer",
-              "nullable": true
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
             "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           }
         ],
@@ -41705,9 +41814,15 @@
                     },
                     "year": {
                       "type": "number"
+                    },
+                    "eventId": {
+                      "type": "string",
+                      "nullable": true,
+                      "format": "uuid",
+                      "description": "The event read, or null on the annual path"
                     }
                   },
-                  "required": ["bikeTypes", "rental", "hasSignedWaiver", "year"]
+                  "required": ["bikeTypes", "rental", "hasSignedWaiver", "year", "eventId"]
                 }
               }
             }
@@ -41789,20 +41904,27 @@
             }
           },
           "409": {
-            "description": "Active reservation exists",
+            "description": "Active reservation exists; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }
@@ -41831,6 +41953,7 @@
       "post": {
         "tags": ["Bikes"],
         "summary": "Reserve a camp fleet bike for the acting member",
+        "description": "For one event (`eventId`) or camp year (`year`). With neither, uses the camp's configured active camp year. A year that matches several events fails with EVENT_REQUIRED. An event reservation needs the member's confirmed, attending participation; an archived event is refused with EVENT_READ_ONLY.",
         "security": [
           {
             "apiKey": [],
@@ -41849,7 +41972,15 @@
                     "format": "uuid"
                   },
                   "year": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 2000,
+                    "maximum": 2100,
+                    "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+                  },
+                  "eventId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
                   }
                 },
                 "required": ["bikeTypeId"],
@@ -41924,20 +42055,27 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Forbidden; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }
@@ -41962,20 +42100,27 @@
             }
           },
           "409": {
-            "description": "Active reservation exists",
+            "description": "Active reservation exists; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }

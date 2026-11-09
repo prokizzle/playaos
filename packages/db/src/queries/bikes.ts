@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNull, notInArray } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, notInArray, type SQL } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
 import { bikeInventory, bikeRentals, bikeTypes, profiles } from "../schema/schema";
@@ -57,15 +57,15 @@ export async function listActiveBikeTypes(orgId: string) {
   });
 }
 
-/** List a camp year's open rentals for the admin bike page. */
-export async function listAdminBikeRentals(orgId: string, year: number) {
+/**
+ * List the open rentals in one scope for the admin bike page. `inScope` picks the event or camp
+ * year (`bikeRentalScopeCondition` in `@playa-os/portal-data`, ADR-132); this adds the org and the
+ * open statuses. `scopeYear` is the resolved scope's year label: an event rental may store no year
+ * (`bike_rentals_legacy_year_required` needs one only on the annual path), and takes this label.
+ */
+export async function listAdminBikeRentals(orgId: string, inScope: SQL, scopeYear: number) {
   const rows = await dbAdmin.query.bikeRentals.findMany({
-    where: and(
-      eq(bikeRentals.orgId, orgId),
-      isNull(bikeRentals.eventId),
-      eq(bikeRentals.year, year),
-      notInArray(bikeRentals.status, ["returned", "cancelled"]),
-    ),
+    where: and(eq(bikeRentals.orgId, orgId), inScope, notInArray(bikeRentals.status, ["returned", "cancelled"])),
     orderBy: [desc(bikeRentals.createdAt)],
     with: {
       profile_memberId: { columns: { name: true, email: true }, where: eq(profiles.orgId, orgId) },
@@ -73,10 +73,7 @@ export async function listAdminBikeRentals(orgId: string, year: number) {
       bikeInventory: { columns: { bikeId: true }, where: eq(bikeInventory.orgId, orgId) },
     },
   });
-  return rows.map((rental) => {
-    if (rental.year === null) throw new Error("Legacy bike rental is missing its year");
-    return { ...rental, year: rental.year };
-  });
+  return rows.map((rental) => ({ ...rental, year: rental.year ?? scopeYear }));
 }
 
 /** Get a single bike by ID, scoped to the org. */

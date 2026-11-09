@@ -286,6 +286,34 @@ export async function resolveEmbedYearedEventScope(
 }
 
 /**
+ * The scope a member-facing `/api/v1` route resolves for its caller (ADR-128: drafts are admin-only).
+ * An active admin resolves every event, as on admin routes. Anyone else gets the embed rule: a
+ * draft is 404, and a 409 EVENT_REQUIRED lists published events only.
+ */
+export function resolveCallerYearedEventScope(
+  orgId: string,
+  params: { year?: number; eventId?: string },
+  seesDrafts: boolean,
+  options: EventScopeOptions = {},
+): Promise<YearedEventScope> {
+  return seesDrafts
+    ? resolveYearedEventScope(orgId, params, options)
+    : resolveEmbedYearedEventScope(orgId, params, options);
+}
+
+/** {@link resolveCallerYearedEventScope} for a route that keeps its annual behavior with no scope: neither param is `{}`. */
+export async function resolveOptionalCallerEventScope(
+  orgId: string,
+  params: { year?: number; eventId?: string },
+  seesDrafts: boolean,
+  options: EventScopeOptions = {},
+): Promise<{ eventId?: string; year?: number }> {
+  if (params.year === undefined && !params.eventId) return {};
+  const scope = await resolveCallerYearedEventScope(orgId, params, seesDrafts, options);
+  return scope.kind === "event" ? { eventId: scope.event.id, year: scope.year } : { year: scope.year };
+}
+
+/**
  * Scope for an operation that keeps its annual behavior when no scope is sent, such as an id-keyed
  * write or a documented organization-wide read: neither param returns `{}`. Otherwise it resolves
  * like `resolveYearedEventScope`, returning the event (with its year label) or the annual year.

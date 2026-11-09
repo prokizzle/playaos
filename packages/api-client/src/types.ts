@@ -899,6 +899,8 @@ export interface AdminBikeRental {
   bikeId: string | null;
   typeId: string;
   year: number;
+  /** The rental's event, or null for an annual or legacy rental. */
+  eventId: string | null;
   status: string;
   waiverSignedAt: string | null;
   waiverDocumentId: string | null;
@@ -2073,6 +2075,8 @@ export interface MemberBikeStatus {
   rental: { id: string; status: string; bikeType: string; bikeNumber: string | null } | null;
   hasSignedWaiver: boolean;
   year: number;
+  /** The event read, or null on the annual path. */
+  eventId: string | null;
 }
 
 export interface MemberProfileUpdate {

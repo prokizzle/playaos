@@ -1748,10 +1748,12 @@ export class PlayaOSClient {
       request(buildUrl(this.baseUrl, "/admin/bikes/interest", params), this.auth, opts?.signal),
     adminOperation: (payload: AdminBikeOperation, opts?: { signal?: AbortSignal }): Promise<AdminBikeOperationResult> =>
       post(buildUrl(this.baseUrl, "/admin/bikes/operations"), this.auth, payload, opts?.signal),
-    memberStatus: (params?: { year?: number }, opts?: { signal?: AbortSignal }): Promise<MemberBikeStatus> =>
+    /** The acting member's fleet bike state for one event or camp year; neither is the active camp year. */
+    memberStatus: (params?: EventScopeParams, opts?: { signal?: AbortSignal }): Promise<MemberBikeStatus> =>
       request(buildUrl(this.baseUrl, "/members/me/bikes", params), this.auth, opts?.signal),
+    /** Reserve a fleet bike for the acting member in one event or camp year; neither is the active camp year. */
     reserveForMember: (
-      payload: { bikeTypeId: string; year?: number },
+      payload: { bikeTypeId: string } & EventScopeParams,
       opts?: { signal?: AbortSignal },
     ): Promise<{ id: string; status: string; depositAmount: number | null; waiverSigned: boolean }> =>
       post(buildUrl(this.baseUrl, "/members/me/bikes"), this.auth, payload, opts?.signal),
@@ -1769,8 +1771,14 @@ export class PlayaOSClient {
     adminTypes: (opts?: { signal?: AbortSignal }): Promise<AdminBikeType[]> =>
       request(buildUrl(this.baseUrl, "/admin/bikes/types"), this.auth, opts?.signal),
 
-    /** Admin-only open rentals for one camp year; requires members:read and a member token. */
-    adminRentals: (params: { year: number }, opts?: { signal?: AbortSignal }): Promise<AdminBikeRental[]> =>
+    /**
+     * Admin-only open rentals for one event or camp year (one is required); requires members:read and
+     * a member token. A year that matches several events is 409 `EVENT_REQUIRED`.
+     */
+    adminRentals: (
+      params: { year: number; eventId?: string } | { year?: number; eventId: string },
+      opts?: { signal?: AbortSignal },
+    ): Promise<AdminBikeRental[]> =>
       request(buildUrl(this.baseUrl, "/admin/bikes/rentals", params), this.auth, opts?.signal),
 
     /**

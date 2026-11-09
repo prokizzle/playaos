@@ -16,6 +16,7 @@ vi.mock("@playa-os/portal-data/members/admin-bikes", () => ({
     constructor(
       public code: string,
       message: string,
+      public reason?: string,
     ) {
       super(message);
     }
@@ -90,6 +91,18 @@ describe("admin bike operations", () => {
     const response = await request();
     expect(response.status).toBe(status);
     expect(await response.json()).toMatchObject({ code: wire, error: "The deposit isn't marked paid yet." });
+  });
+  it("keeps a writer's reason code, such as a checkout in an undated event", async () => {
+    const { AdminBikeError } = await import("@playa-os/portal-data/members/admin-bikes");
+    mocks.run.mockRejectedValueOnce(
+      new AdminBikeError("validation", "Set the event's dates and timezone first.", "EVENT_WINDOW_REQUIRED"),
+    );
+    const response = await request();
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      code: "EVENT_WINDOW_REQUIRED",
+      error: "Set the event's dates and timezone first.",
+    });
   });
   it("returns an archived event's refusal as 403 EVENT_READ_ONLY", async () => {
     const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors");

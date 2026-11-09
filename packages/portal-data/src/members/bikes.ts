@@ -7,12 +7,27 @@ import { profiles } from "@playa-os/db/schema/profiles";
 import { and, eq, isNotNull, notInArray } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
+import { loadBikeWaiverStatus } from "../bikes/waiver-scope";
+import { reserveEventBike } from "../bikes/writers";
 import { lockOrgShare } from "../participation/org-lock";
+import { bikeRentalScopeCondition } from "./bike-rental-scope";
 
 interface Actor {
   orgId: string;
   profileId: string;
   year?: number;
+  /**
+   * The event the caller resolved (ADR-132), with `year` as its label. Unset is the annual path:
+   * `year`, or the configured active camp year.
+   */
+  eventId?: string;
+}
+
+/** The event scope an actor names, or null on the annual path. Requires `year` with `eventId`. */
+function eventScopeOf(input: Actor): { kind: "event"; event: { id: string }; year: number } | null {
+  if (!input.eventId) return null;
+  if (input.year === undefined) throw new MemberBikeError("validation", "An event scope needs its year");
+  return { kind: "event", event: { id: input.eventId }, year: input.year };
 }
 export class MemberBikeError extends Error {
   constructor(
@@ -78,7 +93,8 @@ async function waiverStatus(db: PostgresJsDatabase<DbSchema>, input: Actor, year
   return { signed: !!signature, documentId: document?.id ?? null };
 }
 export async function getMemberFleetStatus(input: Actor) {
-  const year = await resolveYear(dbAdmin, input);
+  const event = eventScopeOf(input);
+  const year = event ? event.year : await resolveYear(dbAdmin, input);
   const [types, inventory, rentals, waiver] = await Promise.all([
     dbAdmin.query.bikeTypes.findMany({
       columns: { id: true, name: true, description: true },
@@ -107,13 +123,13 @@ export async function getMemberFleetStatus(input: Actor) {
         and(
           eq(bikeRentals.orgId, input.orgId),
           eq(bikeRentals.memberId, input.profileId),
-          eq(bikeRentals.year, year),
+          bikeRentalScopeCondition(input.orgId, event ?? { kind: "annual", year }),
           notInArray(bikeRentals.status, ["returned", "cancelled"]),
         ),
       )
       .orderBy(bikeRentals.createdAt, bikeRentals.id)
       .limit(1),
-    waiverStatus(dbAdmin, input, year),
+    event ? loadBikeWaiverStatus(input.orgId, input.profileId, event) : waiverStatus(dbAdmin, input, year),
   ]);
   const counts = new Map<string, number>();
   for (const row of inventory) counts.set(row.typeId, (counts.get(row.typeId) ?? 0) + 1);
@@ -122,9 +138,12 @@ export async function getMemberFleetStatus(input: Actor) {
     rental: rentals[0] ?? null,
     hasSignedWaiver: waiver.signed,
     year,
+    eventId: event?.event.id ?? null,
   };
 }
 export async function reserveMemberFleetBike(input: Actor & { bikeTypeId: string }) {
+  const event = eventScopeOf(input);
+  if (event) return reserveMemberEventFleetBike(input, event);
   return dbAdmin.transaction(async (tx) => {
     // The org first, FOR SHARE: the canonical-event backfill holds it FOR NO KEY UPDATE while it
     // moves a year to an event, so the legacy-year read below waits for that backfill and sees its rows.
@@ -172,4 +191,26 @@ export async function reserveMemberFleetBike(input: Actor & { bikeTypeId: string
       waiverSigned: waiver.signed,
     };
   });
+}
+
+/**
+ * The event path of {@link reserveMemberFleetBike}: the writer the portal uses (ADR-132), so the
+ * member must take part in the event and an archived event is refused inside the transaction.
+ */
+async function reserveMemberEventFleetBike(
+  input: Actor & { bikeTypeId: string },
+  event: { kind: "event"; event: { id: string }; year: number },
+) {
+  const type = await dbAdmin.query.bikeTypes.findFirst({
+    columns: { id: true },
+    where: and(eq(bikeTypes.id, input.bikeTypeId), eq(bikeTypes.orgId, input.orgId), eq(bikeTypes.isActive, true)),
+  });
+  if (!type) throw new MemberBikeError("not_found", "Bike type not found");
+  const waiver = await loadBikeWaiverStatus(input.orgId, input.profileId, event);
+  const row = await reserveEventBike(input.orgId, event, input.profileId, input.bikeTypeId, waiver);
+  return {
+    ...row,
+    depositAmount: row.depositAmount === null ? null : Number(row.depositAmount),
+    waiverSigned: waiver.signed,
+  };
 }

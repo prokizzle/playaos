@@ -603,7 +603,7 @@ apps/portal/src/app/member/bikes/actions.test.ts	apps/portal	tests	migrated	-	us
 apps/portal/src/app/member/bikes/actions.ts	apps/portal	source-candidate	removed	-	file deleted or no longer matches a discovery signal
 apps/portal/src/app/member/bikes/page-scope.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/bikes/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
-apps/portal/src/app/member/bikes/waiver-scope.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.22	playa-0i3qp.11.2.22	member bikes, packing, group and meetings pages use event scope
+apps/portal/src/app/member/bikes/waiver-scope.ts	apps/portal	source-candidate	removed	-	file deleted or no longer matches a discovery signal
 apps/portal/src/app/member/checklist/actions.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/checklist/actions.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/checklist/checklist-scope.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
@@ -2022,6 +2022,8 @@ packages/portal-data/src/bikes/archived-bike-writers.test.ts	packages/portal-dat
 packages/portal-data/src/bikes/cancel-rental-callers.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/bikes/cancel-rental.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/bikes/cancel-rental.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/bikes/same-year-bike-events.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/bikes/waiver-scope.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/bikes/writers.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/bikes/writers.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/calendar/ical.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
@@ -2755,7 +2757,7 @@ services/api/src/routes/v1/applications.ts	services/api	source-candidate	owned:p
 services/api/src/routes/v1/bike-interest-admin.test.ts	services/api	tests	owned:playa-0i3qp.11.3.10	playa-0i3qp.11.3.10	event-keyed bikes and camp packing (v1)
 services/api/src/routes/v1/bike-interest-admin.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.10	playa-0i3qp.11.3.10	event-keyed bikes and camp packing (v1)
 services/api/src/routes/v1/bike-rentals.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
-services/api/src/routes/v1/bikes.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.10	playa-0i3qp.11.3.10	event-keyed bikes and camp packing (v1)
+services/api/src/routes/v1/bikes.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/bookkeeping-admin.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.8	playa-0i3qp.11.3.8	event-aware logistics, reports, bookkeeping summary and sheet sync (v1)
 services/api/src/routes/v1/bookkeeping.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/budget.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
@@ -2774,7 +2776,7 @@ services/api/src/routes/v1/inventory.ts	services/api	source-candidate	annual-exc
 services/api/src/routes/v1/kitchen.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/logistics.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.8	playa-0i3qp.11.3.8	event-aware logistics, reports, bookkeeping summary and sheet sync (v1)
 services/api/src/routes/v1/meetings.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.11	playa-0i3qp.11.3.11	event-aware documents, meetings, dates, vendors, email and scheduling feed (v1)
-services/api/src/routes/v1/member-bikes.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.10	playa-0i3qp.11.3.10	event-keyed bikes and camp packing (v1)
+services/api/src/routes/v1/member-bikes.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/member-bootstrap.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.6	playa-0i3qp.11.3.6	event-aware member self surfaces and attending list (v1)
 services/api/src/routes/v1/member-directory-options.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.6	playa-0i3qp.11.3.6	event-aware member self surfaces and attending list (v1)
 services/api/src/routes/v1/member-mobile-dashboard.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.6	playa-0i3qp.11.3.6	event-aware member self surfaces and attending list (v1)
