@@ -6,13 +6,7 @@ import { and, eq, gte, isNull, lte, type SQL } from "drizzle-orm";
 import { applyUserFeeAssignment, EVENT_DISCOUNT_REFUSED, updateUserFees } from "./fee-assignment-updater";
 import type { CalculatedMemberFees } from "./fee-calculator-types";
 import { calculateDiscountAmount, isDiscountCurrentlyValid, selectFeeTierName } from "./fee-calculator-utils";
-import {
-  FEE_TIER_NOT_FOUND,
-  type FeeScope,
-  FeeTierNotFoundError,
-  isFeeTierNotFoundError,
-  legacyUnscopedClockYearScope,
-} from "./fee-scope";
+import { FEE_TIER_NOT_FOUND, type FeeScope, FeeTierNotFoundError, isFeeTierNotFoundError } from "./fee-scope";
 
 export {
   applyUserFeeAssignment,
@@ -43,8 +37,7 @@ async function eventName(client: FeeReadClient, orgId: string, eventId: string):
 
 /**
  * Fee for a member in `options.scope` (ADR-132): an event's tier by `event_id`, or the annual
- * year's tier. `paymentDate` only picks the pricing window. A call without `scope` takes the legacy
- * clock-year path (`legacyUnscopedClockYearScope`), kept only for api/member/shelter. A missing tier
+ * year's tier. `paymentDate` only picks the pricing window; it never picks the year. A missing tier
  * throws `FeeTierNotFoundError` (match it with `isFeeTierNotFoundError`). A caller inside a
  * transaction passes it as `options.client`, so the lookups do not check out a second connection
  * (context/knowledge/anti-patterns/global-client-inside-transaction.md).
@@ -55,10 +48,9 @@ export async function calculateMemberFees(
   rvAmperage: number | null,
   discountCode: string | null,
   paymentDate: Date = new Date(),
-  options: { orgId: string; scope?: FeeScope; client?: FeeReadClient },
+  options: { orgId: string; scope: FeeScope; client?: FeeReadClient },
 ): Promise<CalculatedMemberFees> {
-  const { orgId, client = dbAdmin } = options;
-  const scope = options.scope ?? legacyUnscopedClockYearScope(paymentDate);
+  const { orgId, scope, client = dbAdmin } = options;
   if (scope.eventId && discountCode) throw new ValidationError(EVENT_DISCOUNT_REFUSED);
 
   const tierName = selectFeeTierName(shelterType, rvAmperage);

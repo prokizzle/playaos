@@ -41,6 +41,24 @@ vi.mock("../email/templates/payment-reminder", () => ({
   PaymentReminderEmail: (props: Record<string, unknown>) => ({ props }),
 }));
 vi.mock("./dues-scope", () => ({ isDuesPaid: m.paid, mayChangeProfileLifecycle: m.lifecycle }));
+const locks = vi.hoisted(() => ({ log: [] as string[], member: vi.fn() }));
+vi.mock("../participation/org-lock", () => ({
+  lockOrgKeyShare: async (_tx: unknown, orgId: string) => {
+    locks.log.push(`org ${orgId}`);
+  },
+}));
+vi.mock("../shelters/profile-lock", async () => {
+  const { ProfileIdSet } = await import("../shared/profile-id-set");
+  return {
+    // One statement locks every id in id order (lockShelterProfiles); the mock returns the ids found.
+    lockShelterProfiles: async (_tx: unknown, orgId: string, profileIds: readonly string[]) => {
+      const ids = [...new ProfileIdSet(profileIds)].sort();
+      locks.log.push(`profiles ${orgId} ${ids.join(",")}`);
+      const found = await Promise.all(ids.map((id) => locks.member(id)));
+      return new ProfileIdSet(found.filter((id): id is string => Boolean(id)));
+    },
+  };
+});
 const { applyAdminPaymentOperation, requireFinanceProfile } = await import("./admin");
 const { duesPayments, eventParticipations, feeAssignments, profiles, scholarships } = await import(
   "@playa-os/db/schema"
@@ -64,6 +82,8 @@ beforeEach(() => {
   m.lifecycle.mockResolvedValue(true);
   m.profile.mockResolvedValue({ id: "member", role: "member", adminRoles: ["finance"], status: "active" });
   m.event.mockResolvedValue({ status: "published" });
+  locks.log.length = 0;
+  locks.member.mockImplementation(async (id: string) => id);
   m.transaction.mockImplementation((callback) =>
     callback({
       select: m.select,
@@ -369,6 +389,37 @@ it("assigns an event fee tier as an event assignment on the event unique index",
     feeAssignments.userId,
     feeAssignments.feeType,
   ]);
+});
+
+it("locks the org, then the admin's and member's profiles together in id order, before the tier or fee", async () => {
+  m.tier.mockImplementation(async () => {
+    locks.log.push("tier");
+    return { id: "tier", year: 2027, eventId: null };
+  });
+  const inserts = recordInserts();
+  await applyAdminPaymentOperation("org", "admin", {
+    action: "assign_fee",
+    memberId: "member",
+    feeTierId: "tier",
+    feeType: "addon",
+  });
+  expect(locks.log).toEqual(["org org", "profiles org admin,member", "tier"]);
+  expect(inserts.find((row) => row.table === feeAssignments)).toBeDefined();
+});
+
+it("refuses a member outside the org before writing", async () => {
+  m.tier.mockResolvedValue({ id: "tier", year: 2027, eventId: null });
+  locks.member.mockImplementation(async (id: string) => (id === "admin" ? id : undefined));
+  const inserts = recordInserts();
+  await expect(
+    applyAdminPaymentOperation("org", "admin", {
+      action: "assign_fee",
+      memberId: "member",
+      feeTierId: "tier",
+      feeType: "base",
+    }),
+  ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  expect(inserts).toEqual([]);
 });
 
 it("refuses an event fee tier for a member who does not participate in its event", async () => {

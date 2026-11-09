@@ -244,17 +244,4 @@ describe("updateUserFees", () => {
       expect.objectContaining({ orgId: ORG_ID, feeType: "addon", eventId: EVENT_A, year: null }),
     );
   });
-
-  it("legacy unscoped call (api/member/shelter only) still bills the clock year's annual row", async () => {
-    // Arrange
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.setSystemTime(new Date("2031-03-01T12:00:00Z"));
-
-    // Act
-    await updateUserFees(USER_ID, FEE_TIER_ID, null, "addon", { orgId: ORG_ID });
-
-    // Assert
-    expect(mockFeeInsertValues).toHaveBeenCalledWith(expect.objectContaining({ orgId: ORG_ID, year: 2031 }));
-    expect(mockFeeInsertValues.mock.calls[0][0]).not.toHaveProperty("eventId");
-  });
 });

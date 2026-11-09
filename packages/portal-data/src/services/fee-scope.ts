@@ -57,13 +57,3 @@ export function isFeeTierNotFoundError(error: unknown): error is FeeTierNotFound
     (error as { code: unknown }).code === FEE_TIER_NOT_FOUND
   );
 }
-
-/**
- * legacy unscoped path: only api/member/shelter (.11.2.33 / .11.34) — do not add callers.
- *
- * The one place the fee writer and calculator still read the server clock: a call that passes no
- * `scope` bills the clock year's annual rows, exactly as before playa-0i3qp.11.3.17.
- */
-export function legacyUnscopedClockYearScope(now: Date = new Date()): FeeScope {
-  return { year: now.getFullYear(), eventId: null };
-}

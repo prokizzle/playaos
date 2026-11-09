@@ -219,10 +219,10 @@ Fee writes and tier lookups name their scope (playa-0i3qp.11.3.17, ADR-132):
 - A missing tier is an error (`FeeTierNotFoundError`, checked with
   `isFeeTierNotFoundError`), and the message names the tier and the event or
   year to add it to.
-- The only unscoped caller is `api/member/shelter`, through
-  `legacyUnscopedClockYearScope`, until playa-0i3qp.11.2.33 / .11.34.
-  `src/__tests__/legacy-fee-scope-callers.test.ts` fails when any other file
-  calls a fee function without a scope.
+- No caller bills the clock year any more: `api/member/shelter` POST, the
+  last one, passes the request's event scope since playa-0i3qp.11.2.25. The
+  fee functions take `scope` as a required argument, so the type checker
+  refuses a call without one.
 
 Event dues selection belongs to the `(org, event, profile)` participation, not
 the organization-wide `profiles.selected_dues_tier` field. Event checkout,

@@ -13,20 +13,38 @@ import {
 import { notifyAdminsOfMemberChange } from "@playa-os/portal-data/notifications/logistics";
 import { assertEventWritable } from "@playa-os/portal-data/org/event-writable";
 import { lockOrgKeyShare } from "@playa-os/portal-data/participation/org-lock";
+import { insertEventFeeAssignmentIfAbsent } from "@playa-os/portal-data/services/fee-assignment-updater";
 import {
   applyUserFeeAssignment,
   calculateMemberFees,
   type FeeScope,
   isFeeTierNotFoundError,
-  updateMemberFees,
 } from "@playa-os/portal-data/services/fee-calculator";
+import { createShelterChecked } from "@playa-os/portal-data/shelters/create-checked";
+import { hasEventShelterEligibility } from "@playa-os/portal-data/shelters/event-eligibility";
 import { addonFeeWhere } from "@playa-os/portal-data/shelters/owner";
 import { lockShelterProfiles } from "@playa-os/portal-data/shelters/profile-lock";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
-import { contractPreconditionMessage, EventReadOnlyError, ValidationError } from "@playa-os/portal-infra/errors";
+import {
+  ConflictError,
+  contractPreconditionMessage,
+  EventReadOnlyError,
+  NotFoundError,
+  ValidationError,
+} from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { and, count, eq, inArray } from "drizzle-orm";
+import { and, count, eq, inArray, isNull, type SQL } from "drizzle-orm";
 import { z } from "zod";
+
+import { getMemberApiEventScope } from "@/lib/member-api-scope";
+import { apiEventScopeError, type RenderableEventScope } from "@/lib/request-event-scope";
+
+/** Shelters in the request's scope: the event's own, or the configured year's event-less rows. */
+function sheltersInScope(scope: RenderableEventScope): SQL | undefined {
+  return scope.kind === "event"
+    ? eq(shelters.eventId, scope.event.id)
+    : and(isNull(shelters.eventId), eq(shelters.year, scope.year));
+}
 
 const createShelterSchema = z.object({
   shelterType: z.enum(SHELTER_TYPES),
@@ -62,24 +80,32 @@ const deleteShelterSchema = z.object({
 
 /**
  * GET /api/member/shelter
- * Returns the current year's shelters and the authenticated member's assignment.
+ * Returns the scope's shelters and the authenticated member's assignments in them.
+ * Query: eventId (forwarded by middleware) selects the event; without it, the configured active
+ * camp year's event, or its event-less shelters. No configured year: empty lists. Never the clock.
  */
 export async function GET(request: NextRequest) {
   const { user, error, status: authStatus } = await getAuthenticatedUser(request);
   if (error || !user) return apiError(error || "Unauthorized", authStatus ?? 401);
 
   try {
+    const scope = await getMemberApiEventScope(user);
+    if (scope.kind === "year_required" && scope.reason === "no_active_year") {
+      return apiSuccess({ shelters: [], myAssignments: [] });
+    }
+    if (scope.kind !== "event" && scope.kind !== "annual") {
+      return apiEventScopeError(scope) ?? apiError("Failed to fetch shelters", 500);
+    }
     const orgId = user.orgId;
-    const year = new Date().getFullYear();
+    const inScope = sheltersInScope(scope);
 
-    // Get user's shelter assignments with shelter details via explicit join
+    // The member's assignments to shelters in scope, with shelter details
     const assignmentRows = await dbAdmin
       .select({
         assignmentId: shelterAssignments.id,
         shelterId: shelterAssignments.shelterId,
         isOwner: shelterAssignments.isOwner,
         status: shelterAssignments.status,
-        shelterYear: shelters.year,
         shelterId2: shelters.id,
         shelterName: shelters.name,
         shelterType: shelters.shelterType,
@@ -94,13 +120,10 @@ export async function GET(request: NextRequest) {
         shelterDescription: shelters.shelterDescription,
       })
       .from(shelterAssignments)
-      .leftJoin(shelters, eq(shelterAssignments.shelterId, shelters.id))
+      .innerJoin(shelters, and(eq(shelterAssignments.shelterId, shelters.id), eq(shelters.orgId, orgId), inScope))
       .where(and(eq(shelterAssignments.userId, user.id), eq(shelterAssignments.orgId, orgId)));
 
-    // Filter to current year assignments
-    const currentYearAssignmentRows = assignmentRows.filter((a) => a.shelterYear === year);
-
-    // Get all shelters for the year (for browsing/joining)
+    // Every shelter in scope (for browsing/joining)
     const allShelterRows = await dbAdmin
       .select({
         id: shelters.id,
@@ -110,7 +133,7 @@ export async function GET(request: NextRequest) {
         ownerUserId: shelters.ownerUserId,
       })
       .from(shelters)
-      .where(and(eq(shelters.year, year), eq(shelters.orgId, orgId)))
+      .where(and(inScope, eq(shelters.orgId, orgId)))
       .orderBy(shelters.name);
 
     // Get occupant counts for all shelters
@@ -134,7 +157,7 @@ export async function GET(request: NextRequest) {
       isOwner: s.ownerUserId === user.id,
     }));
 
-    const myAssignments = currentYearAssignmentRows.map((a) => ({
+    const myAssignments = assignmentRows.map((a) => ({
       assignmentId: a.assignmentId,
       shelterId: a.shelterId,
       isOwner: a.isOwner,
@@ -206,56 +229,101 @@ export async function POST(request: NextRequest) {
       shelter_description: shelterDescription ?? null,
     });
 
-    const orgId = user.orgId;
-    const year = new Date().getFullYear();
-
-    // Check if user already owns a shelter this year
-    const existingShelter = await dbAdmin.query.shelters.findFirst({
-      columns: { id: true },
-      where: and(eq(shelters.ownerUserId, user.id), eq(shelters.year, year), eq(shelters.orgId, orgId)),
-    });
-
-    if (existingShelter) {
-      return apiError("You already have a shelter registered for this year", 409);
+    const scope = await getMemberApiEventScope(user, "mutate_confirmed_own");
+    if (scope.kind === "year_required" && scope.reason === "no_active_year") {
+      return apiError("No active camp year", 400);
     }
+    if (scope.kind !== "event" && scope.kind !== "annual") {
+      return apiEventScopeError(scope) ?? apiError("Failed to create shelter", 500);
+    }
+    const orgId = user.orgId;
+    const userId = user.id.toLowerCase();
+    const eventId = scope.kind === "event" ? scope.event.id.toLowerCase() : null;
+    // An event's fee row stores no year; an annual one bills the configured year (ADR-132).
+    const feeScope: FeeScope = eventId ? { year: null, eventId } : { year: scope.year, eventId: null };
+    const billsRv = isRvType(shelterType) && !!rvAmperage;
+    let rvFee: { feeTierId: string; discountCodeId: string | null } | null = null;
 
-    // Create shelter
-    const [shelter] = await dbAdmin
-      .insert(shelters)
-      .values({
-        ownerUserId: user.id,
+    // One transaction (createShelterChecked): the org, the owner's profile, the event FOR SHARE, then
+    // these checks and writes. The duplicate, the event's participation and the fee tier are read
+    // under the same locks as the insert (event-row-lock-order.md).
+    const shelter = await createShelterChecked(
+      orgId,
+      {
+        ownerUserId: userId,
         name: name || null,
         shelterType,
         rvLengthFt: rvLengthFt ?? null,
         rvAmperage: rvAmperage ?? null,
-        shelterLengthFt: shelterLengthFt ? String(shelterLengthFt) : null,
-        shelterWidthFt: shelterWidthFt ? String(shelterWidthFt) : null,
-        shelterHeightFt: shelterHeightFt ? String(shelterHeightFt) : null,
+        shelterLengthFt: shelterLengthFt ?? null,
+        shelterWidthFt: shelterWidthFt ?? null,
+        shelterHeightFt: shelterHeightFt ?? null,
         needsPower,
         needsPumping,
         shelterDescription: shelterDescription || null,
         maxOccupants,
-        year,
-        orgId,
-      })
-      .returning();
-
-    if (!shelter) throw new Error("Failed to create shelter");
-
-    // Create owner assignment
-    await dbAdmin.insert(shelterAssignments).values({
-      shelterId: shelter.id,
-      userId: user.id,
-      isOwner: true,
-      status: "confirmed",
-      orgId,
-    });
-
-    // Recalculate fees if RV/trailer
-    if (isRvType(shelterType) && rvAmperage) {
-      const fees = await calculateMemberFees(user.id, shelterType, rvAmperage, null, undefined, { orgId });
-      await updateMemberFees(user.id, fees.feeTierId, fees.discountCodeId, "addon", { orgId });
-    }
+        year: scope.year,
+        eventId,
+      },
+      {
+        beforeInsert: async (tx) => {
+          if (eventId && !(await hasEventShelterEligibility(tx, { orgId, eventId, profileId: userId }))) {
+            throw new NotFoundError("Selected event");
+          }
+          const [existing] = await tx
+            .select({ id: shelters.id })
+            .from(shelters)
+            .where(and(eq(shelters.orgId, orgId), eq(shelters.ownerUserId, userId), sheltersInScope(scope)))
+            .limit(1);
+          if (existing) {
+            throw new ConflictError(`You already have a shelter registered for this ${eventId ? "event" : "year"}`);
+          }
+          if (!billsRv) return;
+          const fees = await calculateMemberFees(userId, shelterType, rvAmperage ?? null, null, undefined, {
+            orgId,
+            scope: feeScope,
+            client: tx,
+          });
+          if (eventId) {
+            const [addon] = await tx
+              .select({ feeTierId: feeAssignments.feeTierId })
+              .from(feeAssignments)
+              .where(addonFeeWhere(orgId, userId, { year: null, eventId }))
+              .limit(1);
+            if (addon && addon.feeTierId !== fees.feeTierId) {
+              throw new ConflictError("An RV add-on fee is already assigned for this event");
+            }
+          }
+          rvFee = { feeTierId: fees.feeTierId, discountCodeId: fees.discountCodeId };
+        },
+        afterInsert: async (tx, created) => {
+          await tx.insert(shelterAssignments).values({
+            shelterId: created.id,
+            eventId,
+            userId,
+            isOwner: true,
+            status: "confirmed",
+            orgId,
+          });
+          const fee = rvFee as { feeTierId: string; discountCodeId: string | null } | null;
+          if (!fee) return;
+          if (!eventId) {
+            await applyUserFeeAssignment(tx, userId, fee.feeTierId, fee.discountCodeId, "addon", orgId, feeScope);
+            return;
+          }
+          // Never overwrite an event add-on another writer (admin assign_fee) committed after the
+          // check in beforeInsert: refuse, and the shelter rolls back with it.
+          const held = await insertEventFeeAssignmentIfAbsent(tx, {
+            userId,
+            feeTierId: fee.feeTierId,
+            feeType: "addon",
+            orgId,
+            eventId,
+          });
+          if (held !== fee.feeTierId) throw new ConflictError("An RV add-on fee is already assigned for this event");
+        },
+      },
+    );
 
     // Fire-and-forget admin notification
     const profile = await dbAdmin.query.profiles.findFirst({
@@ -276,6 +344,10 @@ export async function POST(request: NextRequest) {
     // a 400, not a 500 — mirror the server action's ValidationError mapping.
     const contractMessage = contractPreconditionMessage(err);
     if (contractMessage) return apiError(contractMessage, 400);
+    if (err instanceof ConflictError) return apiError(err.message, 409);
+    if (err instanceof NotFoundError) return apiError(err.message, 404);
+    if (err instanceof EventReadOnlyError) return apiError(err.message, 403);
+    if (err instanceof ValidationError || isFeeTierNotFoundError(err)) return apiError(err.message, 400);
     logError(err, { action: "member/shelter" });
     const message = err instanceof Error ? err.message : "Failed to create shelter";
     return apiError(message, 500);

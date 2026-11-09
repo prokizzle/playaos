@@ -30,7 +30,9 @@ import { getGivebutterSecrets } from "../givebutter/credentials";
 import { requireVerifiedGivebutterRefund } from "../givebutter/verify-refund";
 import { notifyAdminsOfMemberChange } from "../notifications/logistics";
 import { sendPush } from "../notifications/push";
+import { lockOrgKeyShare } from "../participation/org-lock";
 import { getActiveYear } from "../queries/active-year";
+import { lockShelterProfiles } from "../shelters/profile-lock";
 import { isDuesPaid, mayChangeProfileLifecycle } from "./dues-scope";
 import type { PaymentReadScope } from "./read-scope";
 export type AdminPaymentOperation =
@@ -450,10 +452,14 @@ export async function applyAdminPaymentOperation(
   }
   if (input.action === "assign_fee") {
     await dbAdmin.transaction(async (tx) => {
-      const member = await tx.query.profiles.findFirst({
-        where: and(eq(profiles.orgId, orgId), eq(profiles.id, input.memberId)),
-        columns: { id: true },
-      });
+      // The org, then the acting admin's and the member's profiles together in id order, before the
+      // fee row (event-row-lock-order.md). The row references both (assigned_by, user_id), so a
+      // profile delete of the two cannot lock them in the other order. A member's own shelter create
+      // holds that profile NO KEY UPDATE across its add-on check and write, so the two serialize
+      // instead of this assignment landing between them.
+      await lockOrgKeyShare(tx, orgId);
+      const locked = await lockShelterProfiles(tx, orgId, [actorId, input.memberId]);
+      const member = locked.has(input.memberId);
       const tier = await tx.query.feeTiers.findFirst({
         where: and(eq(feeTiers.orgId, orgId), eq(feeTiers.id, input.feeTierId)),
         columns: { id: true, year: true, eventId: true },
