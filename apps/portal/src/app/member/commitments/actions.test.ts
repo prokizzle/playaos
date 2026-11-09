@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logError: vi.fn(),
@@ -23,15 +23,37 @@ vi.mock("@playa-os/portal-infra/cache", () => ({
   },
 }));
 
-// The save re-authorizes the scope the page bound (ADR-129) through the real
-// authorizeSubmittedDuesScope; only the event access resolver is mocked.
-const { mockResolveEventContextSelection, mockGetRequestEventContext } = vi.hoisted(() => ({
+// The save re-authorizes the token the page bound (ADR-129) through the real
+// resolveRenderedEventScope; only its data lookups are mocked.
+const {
+  mockResolveEventContextSelection,
+  mockReadRequestEventSelection,
+  mockActiveYear,
+  mockYearScope,
+  mockComparisonYear,
+} = vi.hoisted(() => ({
   mockResolveEventContextSelection: vi.fn(),
-  mockGetRequestEventContext: vi.fn(),
+  mockReadRequestEventSelection: vi.fn(),
+  mockActiveYear: vi.fn(),
+  mockYearScope: vi.fn(),
+  mockComparisonYear: vi.fn(),
 }));
 vi.mock("@playa-os/portal-auth", () => ({ resolveEventContextSelection: mockResolveEventContextSelection }));
-// The event preference cookie (via the request event context) must never decide a save's scope.
-vi.mock("@/lib/request-event-context", () => ({ getRequestEventContext: mockGetRequestEventContext }));
+// The request's event selection (another tab's choice) must never decide a save's scope.
+vi.mock("@/lib/request-event-context", () => ({
+  MEMBER_EVENT_OPTIONS: { allowEvent: () => true },
+  readRequestEventSelection: mockReadRequestEventSelection,
+}));
+// The annual token's year must still be the configured camp year, with no event (ADR-132).
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: mockActiveYear }));
+vi.mock("@playa-os/portal-data/org/event-scope", () => ({
+  MIN_EVENT_SCOPE_YEAR: 2000,
+  MAX_EVENT_SCOPE_YEAR: 2100,
+  resolveEventScope: mockYearScope,
+}));
+vi.mock("@playa-os/portal-data/members/event-requirement-status", () => ({
+  loadEventComparisonYear: mockComparisonYear,
+}));
 
 // Drizzle mock helpers. The action chains:
 //   db.select({...}).from(commitments).where(...) — one lookup of every active
@@ -122,8 +144,10 @@ import { logError } from "@playa-os/portal-infra/errors/logger";
 
 import * as commitmentActions from "./actions";
 import { saveMemberCommitments } from "./actions";
+import { SAVE_COMMITMENTS_FAILED, STALE_COMMITMENTS_SCOPE } from "./save-commitments-messages";
 
-const ANNUAL = "annual";
+/** The pay-dues and commitments pages bind `eventScopeToken(scope)`: the rendered camp year. */
+const ANNUAL = "annual:2026";
 
 function integerDef(
   id: string,
@@ -147,10 +171,24 @@ describe("saveMemberCommitments", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockResolveEventContextSelection.mockReset();
+    mockReadRequestEventSelection.mockReset();
+    mockActiveYear.mockReset();
+    mockActiveYear.mockResolvedValue({ year: 2026 });
+    mockYearScope.mockReset();
+    mockYearScope.mockResolvedValue({ status: "annual", year: 2026 });
+    mockComparisonYear.mockReset();
+    mockComparisonYear.mockResolvedValue(2027);
     setDefRows([]);
   });
 
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("upserts every commitment value inside a transaction and invalidates cache", async () => {
+    // The configured camp year (2026) decides the row, whatever the clock says.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2031-01-15T12:00:00Z"));
     setDefRows([integerDef("commitment-int", { minValue: 0, maxValue: 10 }), booleanDef("commitment-bool")]);
 
     const result = await saveMemberCommitments(ANNUAL, {
@@ -168,7 +206,7 @@ describe("saveMemberCommitments", () => {
         memberId: "member-1",
         commitmentId: "commitment-int",
         value: 5,
-        year: new Date().getFullYear(),
+        year: 2026,
       }),
     );
     expect(mockInsertValues).toHaveBeenNthCalledWith(
@@ -257,6 +295,8 @@ describe("saveMemberCommitments", () => {
   });
 
   it("validates against one SELECT of the in-scope definitions, scoped to orgId + year", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2031-01-15T12:00:00Z"));
     setDefRows([integerDef("commitment-int", { minValue: 0, maxValue: 10 }), booleanDef("commitment-bool")]);
 
     await saveMemberCommitments(ANNUAL, { "commitment-int": 5, "commitment-bool": true });
@@ -272,17 +312,24 @@ describe("saveMemberCommitments", () => {
 
     expect(eqValues).toContain("org-1");
     expect(eqValues).toContain(true); // isActive
-    expect(annualScope.map((c) => c.__eq?.[1])).toContain(new Date().getFullYear());
+    expect(annualScope.map((c) => c.__eq?.[1])).toContain(2026);
     expect(annualScope.some((c) => "__isNull" in c)).toBe(true);
 
     expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ orgId: "org-1", memberId: "member-1" }));
   });
 
   it("scopes the lookup and the saved rows to the selected event instead of the year", async () => {
-    mockResolveEventContextSelection.mockResolvedValueOnce({ id: "event-1", status: "published" });
+    mockResolveEventContextSelection.mockResolvedValueOnce({
+      id: "event-1",
+      status: "published",
+      startDate: "2027-08-25",
+    });
     setDefRows([integerDef("commitment-int", { minValue: 0, maxValue: 10 })]);
 
     await saveMemberCommitments("event-1", { "commitment-int": 5 });
+
+    expect(mockComparisonYear).toHaveBeenCalledWith("org-1", "event-1", "2027-08-25");
+    expect(mockActiveYear).not.toHaveBeenCalled();
 
     type Cond = { __eq?: [unknown, unknown]; __isNull?: unknown; __and?: Cond[]; __or?: Cond[] };
     const lookupWhere = mockSelectWhere.mock.calls[0]?.[0] as { __and: Cond[] };
@@ -291,7 +338,7 @@ describe("saveMemberCommitments", () => {
     expect(eventScope[0]?.__eq?.[1]).toBe("event-1");
     expect(eventScope[1]?.__and?.filter((c) => "__isNull" in c)).toHaveLength(2);
     const topLevelEq = lookupWhere.__and.filter((c) => c.__eq).map((c) => c.__eq?.[1]);
-    expect(topLevelEq).not.toContain(new Date().getFullYear());
+    expect(topLevelEq).not.toContain(2027);
     expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ eventId: "event-1", year: null }));
     // member_commitments_event_key is partial (WHERE event_id IS NOT NULL); ON CONFLICT must name it.
     expect(mockOnConflictDoUpdate).toHaveBeenCalledWith(
@@ -301,7 +348,10 @@ describe("saveMemberCommitments", () => {
 
   it("writes to the scope the form was rendered for, even when the preference cookie now says another event", async () => {
     // Another tab switched the preference to event B after this form rendered for event A.
-    mockGetRequestEventContext.mockResolvedValue({ id: "event-B", status: "published" });
+    mockReadRequestEventSelection.mockResolvedValue({
+      status: "selected",
+      event: { id: "event-B", status: "published" },
+    });
     mockResolveEventContextSelection.mockImplementation(async (_actor, selection: { eventId: string }) => ({
       id: selection.eventId,
       status: "published",
@@ -316,7 +366,7 @@ describe("saveMemberCommitments", () => {
       { eventId: "event-A", source: "url" },
       "read_member_event",
     );
-    expect(mockGetRequestEventContext).not.toHaveBeenCalled();
+    expect(mockReadRequestEventSelection).not.toHaveBeenCalled();
     expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ eventId: "event-A", year: null }));
     expect(mockInsertValues).not.toHaveBeenCalledWith(expect.objectContaining({ eventId: "event-B" }));
   });
@@ -327,7 +377,7 @@ describe("saveMemberCommitments", () => {
 
     const result = await saveMemberCommitments("event-A", { "commitment-int": 5 });
 
-    expect(result).toEqual({ success: false, error: "This event is no longer available for commitments." });
+    expect(result).toEqual({ success: false, error: STALE_COMMITMENTS_SCOPE });
     // An expected, user-driven rejection is not logged as an operational error.
     expect(logError).not.toHaveBeenCalled();
     expect(mockSelectWhere).not.toHaveBeenCalled();
@@ -358,8 +408,70 @@ describe("saveMemberCommitments", () => {
 
     const result = await saveMemberCommitments(ANNUAL, { "commitment-int": 5 });
 
-    expect(result).toEqual({ success: false, error: "Failed to save commitments" });
+    expect(result).toEqual({ success: false, error: SAVE_COMMITMENTS_FAILED });
     expect(logError).toHaveBeenCalledWith(expect.any(Error), { action: "saveMemberCommitments" });
+  });
+
+  it("keeps an annual form valid after another tab picks an event", async () => {
+    mockReadRequestEventSelection.mockResolvedValue({
+      status: "selected",
+      event: { id: "event-B", status: "published" },
+    });
+    setDefRows([integerDef("commitment-int")]);
+
+    const result = await saveMemberCommitments(ANNUAL, { "commitment-int": 5 });
+
+    expect(result).toEqual({ success: true });
+    expect(mockReadRequestEventSelection).not.toHaveBeenCalled();
+    expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ year: 2026, eventId: undefined }));
+  });
+
+  it.each([
+    ["the camp year changed after render", () => mockActiveYear.mockResolvedValue({ year: 2027 })],
+    ["the camp year was unset", () => mockActiveYear.mockResolvedValue(null)],
+    ["the year now has an event", () => mockYearScope.mockResolvedValue({ status: "event", event: { id: "event-1" } })],
+  ])("refuses an annual save when %s, writing nothing", async (_label, arrange) => {
+    arrange();
+    setDefRows([integerDef("commitment-int")]);
+
+    const result = await saveMemberCommitments(ANNUAL, { "commitment-int": 5 });
+
+    expect(result).toEqual({ success: false, error: STALE_COMMITMENTS_SCOPE });
+    expect(mockSelectWhere).not.toHaveBeenCalled();
+    expect(mockInsertValues).not.toHaveBeenCalled();
+    expect(logError).not.toHaveBeenCalled();
+  });
+
+  it("refuses the legacy bare annual token, writing nothing", async () => {
+    setDefRows([integerDef("commitment-int")]);
+
+    const result = await saveMemberCommitments("annual", { "commitment-int": 5 });
+
+    expect(result).toEqual({ success: false, error: STALE_COMMITMENTS_SCOPE });
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("refuses an event with no year to compare, writing nothing", async () => {
+    mockResolveEventContextSelection.mockResolvedValueOnce({ id: "event-1", status: "published", startDate: null });
+    mockComparisonYear.mockResolvedValue(null);
+    setDefRows([integerDef("commitment-int")]);
+
+    const result = await saveMemberCommitments("event-1", { "commitment-int": 5 });
+
+    expect(result).toEqual({ success: false, error: STALE_COMMITMENTS_SCOPE });
+    expect(mockSelectWhere).not.toHaveBeenCalled();
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("logs a scope lookup failure and returns the generic error, writing nothing", async () => {
+    const failure = new Error("db down");
+    mockActiveYear.mockRejectedValue(failure);
+
+    const result = await saveMemberCommitments(ANNUAL, { "commitment-int": 5 });
+
+    expect(result).toEqual({ success: false, error: SAVE_COMMITMENTS_FAILED });
+    expect(logError).toHaveBeenCalledWith(failure, { action: "saveMemberCommitments" });
+    expect(mockInsertValues).not.toHaveBeenCalled();
   });
 });
 
