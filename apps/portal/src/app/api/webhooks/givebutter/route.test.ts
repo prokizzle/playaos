@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockStoreRefund = vi.hoisted(() => vi.fn());
 vi.mock("@playa-os/portal-data/payments/refund-inbox", () => ({ storeVerifiedRefundEvent: mockStoreRefund }));
@@ -143,6 +143,14 @@ const refundCreatedBody = {
 };
 
 describe("POST /api/webhooks/givebutter", () => {
+  // playa-0i3qp.11.5.3: provisionMembership refuses a member-tier profile with no event scope. The
+  // webhook has none to give, so every profile it provisions must stay invite_sent with no scope.
+  afterEach(() => {
+    for (const [, input] of mockProvisionMembership.mock.calls as Array<[unknown, Record<string, unknown>]>) {
+      expect(input).toMatchObject({ status: "invite_sent" });
+      expect(input.scope).toBeUndefined();
+    }
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     mockStoreRefund.mockReset().mockResolvedValue({ stored: true });

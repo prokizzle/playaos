@@ -1,11 +1,24 @@
+import { requireAdminContext } from "@playa-os/portal-auth/context";
+
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
+import { eventScopeToken, getRequestEventScope } from "@/lib/request-event-scope";
+
 import { AccountsTabs } from "./accounts-tabs";
 import { getAccountCounts } from "./actions";
 import { detectDuplicates } from "./detect-duplicates";
 import { getNeedsAttention } from "./get-needs-attention";
 import { getOrphans } from "./get-orphans";
+import { promoteToActive } from "./promote-to-active";
 import { sendOrphanInvite } from "./send-orphan-invite";
 
 export default async function AdminAccountsPage() {
+  const { orgId, profileId, role } = await requireAdminContext();
+  // ADR-132: promote into the selected event, the year's single event, or the annual year; never the clock.
+  // gate: requireAdminContext() above admitted the caller, delegates included.
+  const scope = await getRequestEventScope(delegatedScopeActor({ orgId, profileId, role }, true), "manage");
+  const promote =
+    scope.kind === "event" || scope.kind === "annual" ? promoteToActive.bind(null, eventScopeToken(scope)) : null;
+
   const [countsResult, duplicateGroups, attentionProfiles, orphans] = await Promise.all([
     getAccountCounts(),
     detectDuplicates(),
@@ -38,7 +51,7 @@ export default async function AdminAccountsPage() {
         duplicateGroups={duplicateGroups}
         attentionProfiles={attentionProfiles}
         orphans={orphans}
-        actions={{ sendOrphanInvite }}
+        actions={{ sendOrphanInvite, promoteToActive: promote }}
       />
     </div>
   );

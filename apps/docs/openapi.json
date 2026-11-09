@@ -39201,6 +39201,17 @@
                         },
                         "minItems": 1,
                         "maxItems": 100
+                      },
+                      "year": {
+                        "type": "integer",
+                        "minimum": 2000,
+                        "maximum": 2100,
+                        "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+                      },
+                      "eventId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
                       }
                     },
                     "required": ["action", "profileIds"],
@@ -39326,20 +39337,27 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Forbidden; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }
@@ -39364,20 +39382,27 @@
             }
           },
           "409": {
-            "description": "Conflicting account state",
+            "description": "Conflicting account state; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }

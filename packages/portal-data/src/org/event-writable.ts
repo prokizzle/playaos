@@ -59,13 +59,20 @@ export async function assertEventWritable(
  * `EventReadOnlyError`: `extra.eventId` is the first by id and `extra.eventIds` lists every archived
  * one, so a batch refusal can name them all. A missing, malformed or other-org event is
  * `NotFoundError`.
+ *
+ * `lock: "update"` reads them FOR UPDATE, for a batch that then confirms seats under the capacity
+ * rule (`assertEventSeats`). `alsoLock` adds events locked in the same statement but never refused
+ * when archived: a main event an annual write only mirrors onto, which the mirror skips when it is
+ * archived.
  */
 export async function assertEventsWritable(
   executor: EventWritableExecutor,
   orgId: string,
   eventIds: readonly (string | null)[],
+  options: { lock?: "share" | "update"; alsoLock?: readonly string[] } = {},
 ): Promise<void> {
-  const ids = [...new Set(eventIds.filter((id): id is string => id !== null))].sort();
+  const checked = new Set(eventIds.filter((id): id is string => id !== null));
+  const ids = [...new Set([...checked, ...(options.alsoLock ?? [])])].sort();
   if (ids.length === 0) return;
   const malformed = ids.find((id) => !eventIdSchema.safeParse(id).success);
   if (malformed) throw new NotFoundError("Event", malformed);
@@ -74,11 +81,11 @@ export async function assertEventsWritable(
     .from(events)
     .where(and(eq(events.orgId, orgId), inArray(events.id, ids)))
     .orderBy(asc(events.id))
-    .for("share");
+    .for(options.lock ?? "share");
   const found = new Set(rows.map((row) => row.id));
   const missing = ids.find((id) => !found.has(id));
   if (missing) throw new NotFoundError("Event", missing);
-  const archived = rows.filter((row) => row.status === "archived").map((row) => row.id);
+  const archived = rows.filter((row) => row.status === "archived" && checked.has(row.id)).map((row) => row.id);
   const [first] = archived;
   if (!first) return;
   const error = new EventReadOnlyError(first);

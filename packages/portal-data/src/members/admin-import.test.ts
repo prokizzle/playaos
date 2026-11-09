@@ -22,7 +22,7 @@ vi.mock("./account-by-email", () => ({ matchGlobalAccountByEmail: account }));
 vi.mock("@playa-os/portal-infra/supabase/server", () => ({
   createServiceClient: () => ({ auth: { admin: { createUser: authCreate } } }),
 }));
-vi.mock("../queries/camp-years", () => ({ upsertCampYear: yearWrite }));
+vi.mock("../participation/write", () => ({ writeParticipation: yearWrite }));
 vi.mock("../email/client", () => ({ sendEmail: vi.fn() }));
 const { createAdminMember } = await import("./admin-import");
 const actor = { orgId: "org-a", profileId: "admin-a" };
@@ -72,5 +72,10 @@ it("rejects importing elevated roles before auth work", async () => {
 });
 it("writes explicit attendance year in the same transaction", async () => {
   const id = await createAdminMember(actor, input, { year: 2024, attendingThisYear: false });
-  expect(yearWrite).toHaveBeenCalledWith(id, 2024, "org-a", { attendanceResponse: "not_attending" }, tx);
+  expect(yearWrite).toHaveBeenCalledWith(
+    tx,
+    { orgId: "org-a", profileId: id, scope: { year: 2024 } },
+    { attendanceResponse: "not_attending" },
+    { create: false },
+  );
 });

@@ -113,38 +113,76 @@ export async function readMemberEventParticipationFields(
 ): Promise<MemberParticipationFields | null> {
   return dbAdmin.transaction(async (rawTx) => {
     const tx = rawTx as unknown as Tx;
-    const [participation] = await tx
-      .select(participationColumns)
-      .from(eventParticipations)
-      .where(
-        and(
-          eq(eventParticipations.orgId, ids.orgId),
-          eq(eventParticipations.eventId, ids.eventId),
-          eq(eventParticipations.profileId, ids.profileId),
-        ),
-      )
-      .limit(1);
+    const participation = await selectParticipation(tx, ids);
     if (!participation) return null;
-
-    const [details] = await tx
-      .select(detailsColumns)
-      .from(campParticipationDetails)
-      .where(
-        and(
-          eq(campParticipationDetails.orgId, ids.orgId),
-          eq(campParticipationDetails.eventId, ids.eventId),
-          eq(campParticipationDetails.participationId, participation.id),
-        ),
-      )
-      .limit(1);
-
     const mainYear = await mainEventYear(tx, ids.orgId, ids.eventId);
     const before =
       mainYear !== null && mainYear === year
         ? await selectAnnualRow(tx, { orgId: ids.orgId, profileId: ids.profileId, year })
         : undefined;
-    return withCarriedAnnualValues(participation, details as DetailsRow | undefined, before);
+    return withCarriedAnnualValues(participation, await selectDetails(tx, ids, participation.id), before);
   });
+}
+
+/**
+ * The values the event will hold once the writer has carried the annual row onto it, read on the
+ * caller's transaction (playa-0i3qp.11.5.3). For the year's main event that is the annual values
+ * the mirror carries (all of them when the member has no participation yet); for any other event,
+ * its own values. A member with neither reads as an empty record.
+ *
+ * Call it under the member's profile lock, which every participation writer takes first, so the
+ * values cannot change before the caller's write.
+ */
+export async function readReconciledEventParticipationFields(
+  tx: Tx,
+  ids: { orgId: string; eventId: string; profileId: string },
+): Promise<Partial<MemberParticipationFields>> {
+  const mainYear = await mainEventYear(tx, ids.orgId, ids.eventId);
+  const before =
+    mainYear === null
+      ? undefined
+      : await selectAnnualRow(tx, { orgId: ids.orgId, profileId: ids.profileId, year: mainYear });
+  const participation = await selectParticipation(tx, ids);
+  if (!participation) {
+    if (!before) return {};
+    const { updatedAt: _updatedAt, ...annual } = before;
+    return annual as Partial<MemberParticipationFields>;
+  }
+  return withCarriedAnnualValues(participation, await selectDetails(tx, ids, participation.id), before);
+}
+
+async function selectParticipation(tx: Tx, ids: { orgId: string; eventId: string; profileId: string }) {
+  const [participation] = await tx
+    .select(participationColumns)
+    .from(eventParticipations)
+    .where(
+      and(
+        eq(eventParticipations.orgId, ids.orgId),
+        eq(eventParticipations.eventId, ids.eventId),
+        eq(eventParticipations.profileId, ids.profileId),
+      ),
+    )
+    .limit(1);
+  return participation;
+}
+
+async function selectDetails(
+  tx: Tx,
+  ids: { orgId: string; eventId: string },
+  participationId: string,
+): Promise<DetailsRow | undefined> {
+  const [details] = await tx
+    .select(detailsColumns)
+    .from(campParticipationDetails)
+    .where(
+      and(
+        eq(campParticipationDetails.orgId, ids.orgId),
+        eq(campParticipationDetails.eventId, ids.eventId),
+        eq(campParticipationDetails.participationId, participationId),
+      ),
+    )
+    .limit(1);
+  return details as DetailsRow | undefined;
 }
 
 /**

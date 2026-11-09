@@ -20,7 +20,8 @@ function getCategoryLabel(category: string): string {
 }
 
 interface NeedsAttentionTabActions {
-  promoteToActive: (profileIds: string[]) => Promise<{ promoted: number }>;
+  /** Null when the page has no event or camp year to promote into. */
+  promoteToActive: ((profileIds: string[]) => Promise<{ promoted: number }>) | null;
 }
 
 interface NeedsAttentionTabProps {
@@ -78,13 +79,15 @@ export function NeedsAttentionTab({ profiles, actions }: NeedsAttentionTabProps)
   }
 
   async function handlePromote() {
+    const promote = actions.promoteToActive;
+    if (!promote) return;
     setPromoting(true);
     setPromoteError(null);
     try {
       // Filter selected IDs against current profiles to avoid stale references
       const validIds = [...selected].filter((id) => profiles.some((p) => p.id === id));
       if (validIds.length === 0) return;
-      await actions.promoteToActive(validIds);
+      await promote(validIds);
       confirmRef.current?.close();
       setSelected(new Set());
       router.refresh();
@@ -100,7 +103,10 @@ export function NeedsAttentionTab({ profiles, actions }: NeedsAttentionTabProps)
     <>
       <div className="mb-3 flex items-center gap-3">
         <span className="text-base-content/60 text-sm">{profiles.length} profiles need attention</span>
-        {someSelected && (
+        {someSelected && !actions.promoteToActive && (
+          <span className="text-sm text-warning">Choose an event to promote profiles into.</span>
+        )}
+        {someSelected && actions.promoteToActive && (
           <Button
             variant="primary"
             size="sm"

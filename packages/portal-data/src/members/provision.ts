@@ -1,9 +1,9 @@
-import type { DbSchema } from "@playa-os/db/client";
-import { memberCampYears, profiles } from "@playa-os/db/schema";
+import type { Tx } from "@playa-os/db";
+import { profiles } from "@playa-os/db/schema";
+import { ValidationError } from "@playa-os/portal-infra/errors";
 import { and, eq } from "drizzle-orm";
-import type { PgDatabase } from "drizzle-orm/pg-core";
-import type { PostgresJsQueryResultHKT } from "drizzle-orm/postgres-js";
 
+import { type ParticipationScope, writeParticipation } from "../participation/write";
 import crypto from "node:crypto";
 
 export interface ProvisionMembershipInput {
@@ -16,25 +16,30 @@ export interface ProvisionMembershipInput {
   status: string;
   orgId: string;
   phone?: string | null;
-  /** When provided and role/status is member-tier, creates the camp year row atomically. */
-  activeYear?: number | null;
+  /**
+   * The event or camp year a member-tier profile joins (ADR-132). Required when the role and status
+   * are member-tier (see {@link requiresParticipationScope}); ignored otherwise. The caller resolves
+   * it from the request; this module never reads the active camp year or the clock.
+   */
+  scope?: ParticipationScope | null;
 }
 
 /**
- * Insert a profile row and, when appropriate, a matching member_camp_years row.
- * Accepts either the root db or a transaction — callers choose the isolation level.
+ * Insert a profile row and, for a member-tier profile, its participation in the given scope.
+ * Runs in the caller's transaction, which chooses the isolation level.
  *
- * Camp year is created when `activeYear` is set and the role is member/admin/super_admin
- * with an active/registered status. Applicants, invite_sent, and orgs without an active
- * year get no camp year (gates handle first-time setup).
+ * A member/admin/super_admin with an active or registered status joins `scope` through the shared
+ * participation writer (playa-0i3qp.11.5.3), and is a ValidationError without one. Applicants and
+ * invite_sent profiles get no participation (gates handle first-time setup).
  */
-export async function provisionMembership(
-  db: PgDatabase<PostgresJsQueryResultHKT, DbSchema>,
-  input: ProvisionMembershipInput,
-): Promise<{ profileId: string }> {
+export async function provisionMembership(tx: Tx, input: ProvisionMembershipInput): Promise<{ profileId: string }> {
+  const needsScope = requiresParticipationScope(input.role, input.status);
+  if (needsScope && !input.scope) {
+    throw new ValidationError("Choose the event or camp year this member joins");
+  }
   const profileId = crypto.randomUUID();
 
-  const [inserted] = await db
+  const [inserted] = await tx
     .insert(profiles)
     .values({
       id: profileId,
@@ -57,7 +62,7 @@ export async function provisionMembership(
   // referralCode collision) — throw rather than silently use a phantom id.
   let resolvedId = inserted?.id;
   if (!resolvedId) {
-    const existing = await db.query.profiles.findFirst({
+    const existing = await tx.query.profiles.findFirst({
       columns: { id: true },
       where: and(eq(profiles.supabaseUserId, input.supabaseUserId), eq(profiles.orgId, input.orgId)),
     });
@@ -69,22 +74,21 @@ export async function provisionMembership(
     resolvedId = existing.id;
   }
 
-  if (shouldCreateMemberCampYear(input.role, input.status, input.activeYear)) {
-    await db
-      .insert(memberCampYears)
-      .values({ userId: resolvedId, year: input.activeYear!, orgId: input.orgId })
-      .onConflictDoNothing();
+  if (needsScope && input.scope) {
+    await writeParticipation(
+      tx,
+      { orgId: input.orgId, profileId: resolvedId, scope: input.scope },
+      {},
+      {
+        create: "approved",
+      },
+    );
   }
 
   return { profileId: resolvedId };
 }
 
-/** Whether a camp-year row should be created alongside the profile insert. */
-export function shouldCreateMemberCampYear(
-  role: string,
-  status: string,
-  activeYear: number | null | undefined,
-): boolean {
-  if (activeYear == null) return false;
+/** Whether the profile joins an event or camp year as it is provisioned: a member-tier role and status. */
+export function requiresParticipationScope(role: string, status: string): boolean {
   return ["member", "admin", "super_admin"].includes(role) && ["active", "registered"].includes(status);
 }

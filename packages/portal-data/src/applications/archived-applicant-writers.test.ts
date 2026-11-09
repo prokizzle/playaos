@@ -34,7 +34,7 @@ const WRITERS: Writer[] = [
   { file: "services/api/src/routes/embed/applications.ts", start: ".transaction(", check: "assertEventWritable(" },
   {
     file: "packages/portal-data/src/members/accounts-promote-to-active.ts",
-    start: "async function approveActiveYearApplications(",
+    start: "async function approveScopeApplications(",
     check: "assertEventsWritable(",
   },
 ];
