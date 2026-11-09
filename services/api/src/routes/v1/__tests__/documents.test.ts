@@ -75,6 +75,11 @@ vi.mock("@playa-os/portal-data/documents/member-signing", () => ({
 
 // No-scope reads and writes use the configured active camp year, never the clock (ADR-132).
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: getActiveYearMock }));
+// The REST create goes through the in-transaction checked writer (playa-0i3qp.11.2.43); its lock
+// order is pinned in portal-data. Here it stands in for the db insert.
+vi.mock("@playa-os/portal-data/documents/create-checked", () => ({
+  createDocumentChecked: (...args: unknown[]) => createDocumentMock(...args),
+}));
 vi.mock("@playa-os/portal-data/org/event-scope", () => ({
   resolveEventScope: resolveEventScopeMock,
   MIN_EVENT_SCOPE_YEAR: 2000,
@@ -844,6 +849,22 @@ describe("archived events are read-only on document writes (ADR-128/132)", () =>
     // Assert
     expect(res.status).toBe(201);
     expect(createDocumentMock).toHaveBeenCalledWith(expect.objectContaining({ eventId: EVENT }));
+  });
+
+  it("answers 404 NOT_FOUND, not 500, when the event is gone by the in-transaction check (playa-0i3qp.11.2.43)", async () => {
+    // Arrange
+    resolveEventScopeMock.mockResolvedValueOnce({ status: "event", event: { ...event, status: "published" } });
+    const { NotFoundError: DomainNotFoundError } = await import("@playa-os/portal-infra/errors/errors");
+    createDocumentMock.mockRejectedValueOnce(new DomainNotFoundError("Event", EVENT));
+    // Act
+    const res = await documentsRouter.request("/documents", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ title: "Waiver", type: "waiver", eventId: EVENT }),
+    });
+    // Assert
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: `Event not found: ${EVENT}`, code: "NOT_FOUND" });
   });
 
   for (const route of idWrites) {

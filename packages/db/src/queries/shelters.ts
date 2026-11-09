@@ -313,7 +313,8 @@ export async function listShelterAssignments(orgId: string, filters: ShelterAssi
 /**
  * Create a new shelter (org-scoped). Returns the inserted row. With `eventId` the shelter belongs
  * to that event, stores no year, and `year` only labels the result; the owner must participate in
- * the event.
+ * the event. Pass a transaction as `executor` to insert inside it, after the caller has locked the
+ * owner profile and checked the event (ADR-132).
  */
 export async function createShelter(
   orgId: string,
@@ -337,8 +338,9 @@ export async function createShelter(
     needsPumping?: boolean | null;
     shelterDescription?: string | null;
   },
+  executor: Pick<Tx, "insert"> = dbAdmin,
 ) {
-  const [row] = await dbAdmin
+  const [row] = await executor
     .insert(shelters)
     .values({
       orgId,

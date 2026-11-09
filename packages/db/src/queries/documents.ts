@@ -1,6 +1,7 @@
 import { and, count, desc, eq, inArray, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
+import type { Tx } from "../plan-limits";
 import { bikeRentals, documentReminders, documentSignatures, documents, profiles } from "../schema/schema";
 import { eventOrSharedYearRows } from "./event-scope-rows";
 
@@ -120,9 +121,12 @@ export async function listDocumentSignatures(
     .offset(options.offset);
 }
 
-/** Create a camp document. Returns the inserted row. */
-export async function createDocument(input: CreateDocumentInput) {
-  const [row] = await dbAdmin
+/**
+ * Create a camp document. Returns the inserted row. Pass a transaction as `executor` to insert inside
+ * it, after the caller has checked the event (ADR-132).
+ */
+export async function createDocument(input: CreateDocumentInput, executor: Pick<Tx, "insert"> = dbAdmin) {
+  const [row] = await executor
     .insert(documents)
     .values({
       orgId: input.orgId,

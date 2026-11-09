@@ -66,6 +66,11 @@ const joinShelterMock = vi.fn();
 const inviteToShelterMock = vi.fn();
 const leaveShelterMock = vi.fn();
 const respondToInviteMock = vi.fn();
+// The REST create goes through the in-transaction checked writer (playa-0i3qp.11.2.43); its lock
+// order is pinned in portal-data. Here it stands in for the db insert.
+vi.mock("@playa-os/portal-data/shelters/create-checked", () => ({
+  createShelterChecked: (...args: unknown[]) => createShelterMock(...args),
+}));
 vi.mock("@playa-os/portal-data/shelters/membership", () => ({
   joinShelter: (...a: unknown[]) => joinShelterMock(...a),
   inviteToShelter: (...a: unknown[]) => inviteToShelterMock(...a),
@@ -292,6 +297,18 @@ describe("POST /shelters", () => {
     });
     expect(res.status).toBe(404);
     expect(createShelterMock).not.toHaveBeenCalled();
+  });
+
+  it("answers 404 NOT_FOUND, not 500, when the owner is gone by the in-transaction lock (playa-0i3qp.11.2.43)", async () => {
+    const { NotFoundError: DomainNotFoundError } = await import("@playa-os/portal-infra/errors/errors");
+    createShelterMock.mockRejectedValueOnce(new DomainNotFoundError("Owner", MEMBER_ID));
+    const res = await sheltersRouter.request("/shelters", {
+      method: "POST",
+      headers: AUTH_HEADER,
+      body: JSON.stringify({ ownerUserId: MEMBER_ID, shelterType: "tent", year: 2026 }),
+    });
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: `Owner not found: ${MEMBER_ID}`, code: "NOT_FOUND" });
   });
 
   it("returns 403 when the key lacks members:write", async () => {

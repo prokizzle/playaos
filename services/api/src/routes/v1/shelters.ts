@@ -1,6 +1,5 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import {
-  createShelter,
   getProfileById,
   getShelterAssignment,
   getShelterById,
@@ -14,6 +13,7 @@ import {
   updateMemberShelterStatusChecked,
   updateShelterFields,
 } from "@playa-os/portal-data/shelters/api-writes";
+import { createShelterChecked } from "@playa-os/portal-data/shelters/create-checked";
 import { inviteToShelter, joinShelter, leaveShelter, respondToInvite } from "@playa-os/portal-data/shelters/membership";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
@@ -35,6 +35,7 @@ import {
   resolveOptionalEventScope,
   resolveYearedEventScope,
 } from "../../lib/event-scope";
+import { withDomainNotFound } from "../../lib/event-writable";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireMember, resolveMemberTarget } from "../../middleware/member-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
@@ -621,7 +622,7 @@ sheltersRouter.openapi(
     const { orgId } = requireApiScope(c, "members:write");
     const { year, eventId, ...body } = c.req.valid("json");
     requireScopeParam({ year, eventId });
-    // Fast-fail only: the in-transaction archived check for creates is playa-0i3qp.11.2.43.
+    // Fast-fail with the 409/403 wire contract; createShelterChecked re-checks the event in-transaction.
     const scope = await resolveYearedEventScope(orgId, { year, eventId }, { access: "write" });
     // Validate the owner profile belongs to this org before FK-referencing it
     // from the shelter row (PLA-764).
@@ -632,11 +633,13 @@ sheltersRouter.openapi(
     if (scope.kind === "event" && !(await isEventShelterEligible(orgId, scope.event.id, body.ownerUserId))) {
       return c.json({ error: "Owner is not a confirmed, attending participant of this event", code: "NOT_FOUND" }, 404);
     }
-    const shelter = await createShelter(orgId, {
-      ...body,
-      year: scope.year,
-      eventId: scope.kind === "event" ? scope.event.id : undefined,
-    });
+    const shelter = await withDomainNotFound(() =>
+      createShelterChecked(orgId, {
+        ...body,
+        year: scope.year,
+        eventId: scope.kind === "event" ? scope.event.id : undefined,
+      }),
+    );
     return c.json(mapShelter(shelter), 201);
   },
   rejectInvalidScopeParams,
