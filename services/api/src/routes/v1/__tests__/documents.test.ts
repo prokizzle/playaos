@@ -68,7 +68,11 @@ vi.mock("@playa-os/auth", async () => ({
 }));
 
 const signMemberDocumentMock = vi.fn();
+const signContractDocumentMock = vi.fn();
 const getMemberDocumentDownloadUrlMock = vi.fn();
+vi.mock("@playa-os/portal-data/documents/contract-signing", () => ({
+  signContractDocument: (...args: unknown[]) => signContractDocumentMock(...args),
+}));
 vi.mock("@playa-os/portal-data/documents/member-signing", () => ({
   signMemberDocument: (...args: unknown[]) => signMemberDocumentMock(...args),
   getMemberDocumentDownloadUrl: (...args: unknown[]) => getMemberDocumentDownloadUrlMock(...args),
@@ -443,6 +447,89 @@ describe("member document signing (PLA-1258)", () => {
     });
     expect(res.status).toBe(200);
     expect(signMemberDocumentMock).toHaveBeenCalledWith(expect.objectContaining({ orgId: ORG_ID, documentId: DOC_ID }));
+    // No scope sent: the annual path, as for every id-keyed write (ADR-132).
+    expect(resolveEventScopeMock).not.toHaveBeenCalled();
+    expect(signMemberDocumentMock).toHaveBeenCalledWith(expect.objectContaining({ renderedEventId: null }));
+  });
+
+  describe("request event scope (playa-0i3qp.11.55)", () => {
+    const SIGN_EVENT = "99999999-9999-4999-8999-999999999999";
+    const signEvent = { id: SIGN_EVENT, name: "Regional", slug: "regional", startDate: "2027-03-01", endDate: null };
+    const sign = (body: Record<string, unknown>) =>
+      documentsRouter.request(`/members/documents/${DOC_ID}/sign`, {
+        method: "POST",
+        headers: { ...AUTH_HEADER, ...asMember() },
+        body: JSON.stringify(body),
+      });
+
+    it("signs for the request's event when eventId is sent", async () => {
+      resolveEventScopeMock.mockResolvedValueOnce({ status: "event", event: signEvent });
+      signMemberDocumentMock.mockResolvedValue({
+        ok: true,
+        value: { id: "sig-2", signedAt: "2027-03-01T00:00:00.000Z", signedPdfPath: null },
+      });
+      const res = await sign({ eventId: SIGN_EVENT });
+      expect(res.status).toBe(200);
+      expect(signMemberDocumentMock).toHaveBeenCalledWith(expect.objectContaining({ renderedEventId: SIGN_EVENT }));
+    });
+
+    it("passes the request's event to strict signing too (#2358 review)", async () => {
+      resolveEventScopeMock.mockResolvedValueOnce({ status: "event", event: signEvent });
+      signContractDocumentMock.mockResolvedValue({
+        ok: true,
+        value: { id: "sig-4", signedAt: "2027-03-01T00:00:00.000Z", signedPdfPath: "p.pdf" },
+      });
+      const res = await sign({ eventId: SIGN_EVENT, strict: true });
+      expect(res.status).toBe(200);
+      expect(signContractDocumentMock).toHaveBeenCalledWith(expect.objectContaining({ renderedEventId: SIGN_EVENT }));
+      expect(signMemberDocumentMock).not.toHaveBeenCalled();
+    });
+
+    it("signs on the annual path for a year with no event", async () => {
+      signMemberDocumentMock.mockResolvedValue({
+        ok: true,
+        value: { id: "sig-3", signedAt: "2026-01-01T00:00:00.000Z", signedPdfPath: null },
+      });
+      expect((await sign({ year: 2026 })).status).toBe(200);
+      expect(signMemberDocumentMock).toHaveBeenCalledWith(expect.objectContaining({ renderedEventId: null }));
+    });
+
+    it("returns 409 EVENT_REQUIRED for an ambiguous year, signing nothing", async () => {
+      resolveEventScopeMock.mockResolvedValue({ status: "event_required", year: 2027, candidates: [signEvent] });
+      const res = await sign({ year: 2027 });
+      expect(res.status).toBe(409);
+      expect(((await res.json()) as { code: string }).code).toBe("EVENT_REQUIRED");
+      expect(signMemberDocumentMock).not.toHaveBeenCalled();
+    });
+
+    it("returns 404 for an event outside the organization, signing nothing", async () => {
+      resolveEventScopeMock.mockResolvedValue({ status: "event_not_found", eventId: SIGN_EVENT });
+      expect((await sign({ eventId: SIGN_EVENT })).status).toBe(404);
+      expect(signMemberDocumentMock).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["eventId", { eventId: "not-a-uuid" }],
+      ["year", { year: 1 }],
+    ])("answers a bad %s with the validation envelope, signing nothing (#2358 review)", async (field, body) => {
+      const res = await sign(body);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({
+        code: "VALIDATION",
+        details: { fields: { [field]: expect.any(String) } },
+      });
+      expect(signMemberDocumentMock).not.toHaveBeenCalled();
+    });
+
+    it("returns 400 when the member has no application to the event", async () => {
+      resolveEventScopeMock.mockResolvedValueOnce({ status: "event", event: signEvent });
+      signMemberDocumentMock.mockResolvedValue({
+        ok: false,
+        code: "validation",
+        error: "Apply to this event before signing its waiver",
+      });
+      expect((await sign({ eventId: SIGN_EVENT })).status).toBe(400);
+    });
   });
 
   it("returns 404 when the signing helper says not_found", async () => {
@@ -463,6 +550,18 @@ describe("member document signing (PLA-1258)", () => {
       body: JSON.stringify({}),
     });
     expect(res.status).toBe(409);
+  });
+
+  it("returns the helper's conflict message, so a changed application reads as retry, not already signed", async () => {
+    const error = "The application changed while the document was being signed. Try again.";
+    signMemberDocumentMock.mockResolvedValue({ ok: false, code: "conflict", error });
+    const res = await documentsRouter.request(`/members/documents/${DOC_ID}/sign`, {
+      method: "POST",
+      headers: { ...AUTH_HEADER, ...asMember() },
+      body: JSON.stringify({}),
+    });
+    expect(res.status).toBe(409);
+    expect(JSON.stringify(await res.json())).toContain(error);
   });
 
   it("returns 403 EVENT_READ_ONLY when the document's event is archived", async () => {
@@ -492,6 +591,53 @@ describe("member document signing (PLA-1258)", () => {
     });
     expect(res.status).toBe(200);
     expect(((await res.json()) as { signed: boolean }).signed).toBe(true);
+  });
+
+  it("passes no scope for a legacy download with no params (#2358 review)", async () => {
+    getMemberDocumentDownloadUrlMock.mockResolvedValue({ ok: true, value: { url: "https://signed", signed: true } });
+    await documentsRouter.request(`/members/documents/${DOC_ID}/download-url`, {
+      headers: { ...AUTH_HEADER, ...asMember() },
+    });
+    expect(resolveEventScopeMock).not.toHaveBeenCalled();
+    // A legacy call with no scope: undefined, so the loader keeps any signed copy.
+    expect(getMemberDocumentDownloadUrlMock.mock.calls[0][0]).toHaveProperty("renderedEventId", undefined);
+  });
+
+  it("downloads the copy for the request's event when eventId is sent (#2358 review)", async () => {
+    const DOWNLOAD_EVENT = "99999999-9999-4999-8999-999999999999";
+    resolveEventScopeMock.mockResolvedValueOnce({
+      status: "event",
+      event: { id: DOWNLOAD_EVENT, name: "Regional", slug: "regional", startDate: "2027-03-01", endDate: null },
+    });
+    getMemberDocumentDownloadUrlMock.mockResolvedValue({ ok: true, value: { url: "https://signed", signed: true } });
+    const res = await documentsRouter.request(`/members/documents/${DOC_ID}/download-url?eventId=${DOWNLOAD_EVENT}`, {
+      headers: { ...AUTH_HEADER, ...asMember() },
+    });
+    expect(res.status).toBe(200);
+    expect(getMemberDocumentDownloadUrlMock).toHaveBeenCalledWith(
+      expect.objectContaining({ renderedEventId: DOWNLOAD_EVENT }),
+    );
+  });
+
+  it("selects strictly on the annual path when a year with no event is sent (#2358 review)", async () => {
+    getMemberDocumentDownloadUrlMock.mockResolvedValue({ ok: true, value: { url: "https://src", signed: false } });
+    const res = await documentsRouter.request(`/members/documents/${DOC_ID}/download-url?year=2026`, {
+      headers: { ...AUTH_HEADER, ...asMember() },
+    });
+    expect(res.status).toBe(200);
+    expect(getMemberDocumentDownloadUrlMock).toHaveBeenCalledWith(expect.objectContaining({ renderedEventId: null }));
+  });
+
+  it("answers a bad download eventId with the validation envelope (#2358 review)", async () => {
+    const res = await documentsRouter.request(`/members/documents/${DOC_ID}/download-url?eventId=nope`, {
+      headers: { ...AUTH_HEADER, ...asMember() },
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({
+      code: "VALIDATION",
+      details: { fields: { eventId: expect.any(String) } },
+    });
+    expect(getMemberDocumentDownloadUrlMock).not.toHaveBeenCalled();
   });
 
   it("returns 404 when the download helper says not_found", async () => {

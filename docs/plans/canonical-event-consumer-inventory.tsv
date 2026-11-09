@@ -554,6 +554,7 @@ apps/portal/src/app/api/member/bikes/route.ts	apps/portal	source-candidate	owned
 apps/portal/src/app/api/member/dashboard/route.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.24	playa-0i3qp.11.2.24	member onboarding API routes accept eventId
 apps/portal/src/app/api/member/directory/route.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.25	playa-0i3qp.11.2.25	member operational API routes accept eventId
 apps/portal/src/app/api/member/directory/route.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.25	playa-0i3qp.11.2.25	member operational API routes accept eventId
+apps/portal/src/app/api/member/documents/route.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.24	playa-0i3qp.11.2.24	member onboarding API routes accept eventId
 apps/portal/src/app/api/member/documents/route.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.24	playa-0i3qp.11.2.24	member onboarding API routes accept eventId
 apps/portal/src/app/api/member/documents/sign/route.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.24	playa-0i3qp.11.2.24	member onboarding API routes accept eventId
 apps/portal/src/app/api/member/documents/sign/route.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.24	playa-0i3qp.11.2.24	member onboarding API routes accept eventId
@@ -2098,6 +2099,9 @@ packages/portal-data/src/documents/signed-pdf-sources.test.ts	packages/portal-da
 packages/portal-data/src/documents/signed-pdf-sources.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/documents/signed-pdf-types.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/documents/signed-pdf.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/documents/signing-lock-order.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/documents/signing-lock.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/documents/signing-lock.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/dues/admin.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/dues/admin.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/dues/create-archived.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory

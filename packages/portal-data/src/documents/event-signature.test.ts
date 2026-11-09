@@ -14,19 +14,36 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type SqlArg = Parameters<PgDialect["sqlToQuery"]>[0];
 
-const h = vi.hoisted(() => ({ application: vi.fn() }));
+const h = vi.hoisted(() => ({ application: vi.fn(), participationWhere: vi.fn(), participation: vi.fn() }));
 
 vi.mock("@playa-os/db/client", () => ({
-  dbAdmin: { query: { applications: { findFirst: h.application } } },
+  dbAdmin: {
+    query: { applications: { findFirst: h.application } },
+    select: () => ({
+      from: () => ({
+        innerJoin: () => ({
+          where: (where: unknown) => {
+            h.participationWhere(where);
+            return { limit: h.participation };
+          },
+        }),
+      }),
+    }),
+  },
 }));
 
-const { existingSignatureWhere, memberOwnsSignature, resolveSigningTarget } = await import("./event-signature");
+const { existingSignatureWhere, memberOwnsSignature, resolveMemberSigningTarget, resolveSigningTarget } = await import(
+  "./event-signature"
+);
 
 const toQuery = (condition: unknown) => new PgDialect().sqlToQuery(condition as SqlArg);
 
 beforeEach(() => {
   h.application.mockReset();
   h.application.mockResolvedValue(undefined);
+  h.participationWhere.mockReset();
+  h.participation.mockReset();
+  h.participation.mockResolvedValue([]);
 });
 
 describe("resolveSigningTarget", () => {
@@ -61,6 +78,83 @@ describe("resolveSigningTarget", () => {
     const target = await resolveSigningTarget("org-1", "member-1", null, "event-a");
 
     expect(target).toEqual({ kind: "needs_event_waiver" });
+  });
+});
+
+describe("resolveMemberSigningTarget (#2358 review)", () => {
+  it("accepts an application target only for a published event the member takes part in", async () => {
+    h.application.mockResolvedValue({ id: "app-a" });
+    h.participation.mockResolvedValue([{ id: "ep-1" }]);
+
+    const target = await resolveMemberSigningTarget("org-1", "member-1", null, "event-a");
+
+    expect(target).toEqual({ kind: "event_application", eventId: "event-a", applicationId: "app-a" });
+    const { sql, params } = toQuery(h.participationWhere.mock.calls[0]?.[0]);
+    expect(sql).toContain('"event_participations"."status" in (');
+    expect(sql).toContain('"events"."status" = $');
+    expect(params).toEqual(expect.arrayContaining(["org-1", "event-a", "member-1", "published", "confirmed"]));
+    expect(params).not.toContain("cancelled");
+  });
+
+  it("refuses a retained application on a published event with no participation row", async () => {
+    h.application.mockResolvedValue({ id: "app-a" });
+    h.participation.mockResolvedValue([]);
+
+    await expect(resolveMemberSigningTarget("org-1", "member-1", null, "event-a")).resolves.toEqual({
+      kind: "event_unavailable",
+    });
+    // The member's own participation row is required, not any row in the event.
+    const { params } = toQuery(h.participationWhere.mock.calls[0]?.[0]);
+    expect(params).toContain("member-1");
+  });
+
+  it("refuses a retained application on a draft event, or with a cancelled participation", async () => {
+    h.application.mockResolvedValue({ id: "app-a" });
+    h.participation.mockResolvedValue([]);
+
+    await expect(resolveMemberSigningTarget("org-1", "member-1", null, "event-a")).resolves.toEqual({
+      kind: "event_unavailable",
+    });
+  });
+
+  it("reads the application and participation through the caller's transaction (#2358 review)", async () => {
+    const txApplication = vi.fn().mockResolvedValue({ id: "app-a" });
+    const txParticipation = vi.fn().mockResolvedValue([{ id: "ep-1" }]);
+    const tx = {
+      query: { applications: { findFirst: txApplication } },
+      select: () => ({ from: () => ({ innerJoin: () => ({ where: () => ({ limit: txParticipation }) }) }) }),
+    };
+
+    const target = await resolveMemberSigningTarget("org-1", "member-1", null, "event-a", {
+      db: tx as never,
+    });
+
+    expect(target).toEqual({ kind: "event_application", eventId: "event-a", applicationId: "app-a" });
+    expect(txApplication).toHaveBeenCalledOnce();
+    expect(txParticipation).toHaveBeenCalledOnce();
+    expect(h.application).not.toHaveBeenCalled();
+    expect(h.participation).not.toHaveBeenCalled();
+  });
+
+  it("exempts a verified admin, as the member document page does", async () => {
+    h.application.mockResolvedValue({ id: "app-a" });
+
+    const target = await resolveMemberSigningTarget("org-1", "admin-1", null, "event-a", { admin: true });
+
+    expect(target).toMatchObject({ kind: "event_application" });
+    expect(h.participationWhere).not.toHaveBeenCalled();
+  });
+
+  it("adds no check where the document's own read rule already applies", async () => {
+    await expect(resolveMemberSigningTarget("org-1", "member-1", "event-a", "event-a")).resolves.toEqual({
+      kind: "event_document",
+      eventId: "event-a",
+    });
+    await expect(resolveMemberSigningTarget("org-1", "member-1", null, null)).resolves.toEqual({ kind: "annual" });
+    await expect(resolveMemberSigningTarget("org-1", "member-1", null, "event-a")).resolves.toEqual({
+      kind: "needs_event_waiver",
+    });
+    expect(h.participationWhere).not.toHaveBeenCalled();
   });
 });
 

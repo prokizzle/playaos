@@ -12,235 +12,180 @@ vi.mock("@playa-os/portal-infra/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
 }));
 
-const findFirstDocument = vi.fn();
-const findFirstSignature = vi.fn();
-const insertReturning = vi.fn();
-const insertValues = vi.fn(() => ({ returning: insertReturning }));
-const insert = vi.fn(() => ({ values: insertValues }));
-const updateWhere = vi.fn();
-const updateSet = vi.fn(() => ({ where: updateWhere }));
-const update = vi.fn(() => ({ set: updateSet }));
-
-const assertEventWritable = vi.fn();
-vi.mock("@playa-os/portal-data/org/event-writable", () => ({
-  assertEventWritable: (...a: unknown[]) => assertEventWritable(...a),
+const mocks = vi.hoisted(() => ({
+  getMemberApiEventScope: vi.fn(),
+  isRefusedForArchivedEvent: vi.fn(),
+  signMemberDocument: vi.fn(),
 }));
 
-const tx = { insert: (...a: unknown[]) => insert(...a) };
-vi.mock("@playa-os/db/client", () => ({
-  dbAdmin: {
-    transaction: (run: (t: typeof tx) => unknown) => run(tx),
-    query: {
-      documents: { findFirst: (...a: unknown[]) => findFirstDocument(...a) },
-      documentSignatures: { findFirst: (...a: unknown[]) => findFirstSignature(...a) },
-    },
-    insert: (...a: unknown[]) => insert(...a),
-    update: (...a: unknown[]) => update(...a),
-  },
+vi.mock("@/lib/member-api-scope", () => ({
+  getMemberApiEventScope: (...a: unknown[]) => mocks.getMemberApiEventScope(...a),
+  isRefusedForArchivedEvent: (...a: unknown[]) => mocks.isRefusedForArchivedEvent(...a),
 }));
-
-vi.mock("@playa-os/portal-data/documents/signed-pdf", () => ({
-  buildSignedPdf: vi.fn(),
+vi.mock("@playa-os/portal-data/documents/member-signing", () => ({
+  signMemberDocument: (...a: unknown[]) => mocks.signMemberDocument(...a),
 }));
-
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
 
 import type { NextRequest } from "next/server";
 
-import { buildSignedPdf } from "@playa-os/portal-data/documents/signed-pdf";
 import { getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { EventReadOnlyError } from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 
 import { POST } from "./route";
 
+const EVENT_A = "00000000-0000-4000-8000-0000000000aa";
+
 function makeRequest(body: unknown = { documentId: "doc-1" }) {
   return new Request("https://test.playaos.app/api/member/documents/sign", {
     method: "POST",
-    headers: { authorization: "Bearer good", "content-type": "application/json", "x-forwarded-for": "1.2.3.4" },
+    headers: {
+      authorization: "Bearer good",
+      "content-type": "application/json",
+      "x-forwarded-for": "1.2.3.4, 5.6.7.8",
+    },
     body: JSON.stringify(body),
   }) as unknown as NextRequest;
 }
 
-beforeEach(() => {
-  vi.clearAllMocks();
-  // mockReset clears leftover mockResolvedValueOnce queues from prior tests.
-  // clearAllMocks alone does not — under --sequence.shuffle a previous test that
-  // only consumed the first Once (e.g. 409) leaves the full-document Once at the
-  // head of the queue, so the next test's first findFirst returns a row without
-  // isActive and the route 400s as "inactive" (PLA-1201).
-  findFirstDocument.mockReset();
-  findFirstSignature.mockReset();
-  insert.mockReset().mockImplementation(() => ({ values: insertValues }));
-  insertValues.mockReset().mockImplementation(() => ({ returning: insertReturning }));
-  insertReturning.mockReset();
-  update.mockReset().mockImplementation(() => ({ set: updateSet }));
-  updateSet.mockReset().mockImplementation(() => ({ where: updateWhere }));
-  updateWhere.mockReset();
-  assertEventWritable.mockReset().mockResolvedValue(undefined);
-
+function authAs(role = "member") {
   vi.mocked(getAuthenticatedUser).mockResolvedValue({
-    user: { id: "user-1", orgId: "org-1", role: "member", email: "a@example.com" } as never,
+    user: { id: "user-1", orgId: "org-1", email: "m@example.com", role },
     error: null,
-  });
-  // Duplicate-check loads id/type/isActive only
-  findFirstDocument.mockResolvedValueOnce({ id: "doc-1", documentType: "waiver", isActive: true });
-  // Full-document load (after insert) returns the source/filePath/content needed by buildSignedPdf
-  findFirstDocument.mockResolvedValueOnce({
-    id: "doc-1",
-    orgId: "org-1",
-    source: "uploaded",
-    filePath: "org-1/doc-1.pdf",
-    content: null,
-  });
-  findFirstSignature.mockResolvedValue(null);
-  insertReturning.mockResolvedValue([{ id: "sig-1", signedAt: "2026-05-19T12:00:00Z" }]);
-  updateWhere.mockResolvedValue(undefined);
-  vi.mocked(buildSignedPdf).mockResolvedValue({ pdfPath: "org-1/doc-1/sig-1.pdf" });
-});
+  } as never);
+}
 
 describe("POST /api/member/documents/sign", () => {
-  it("checks the document's event inside the signing transaction", async () => {
-    findFirstDocument.mockReset();
-    findFirstDocument.mockResolvedValueOnce({
-      id: "doc-1",
-      documentType: "waiver",
-      isActive: true,
-      eventId: "event-a",
-    });
-    findFirstDocument.mockResolvedValueOnce(null);
-
-    const res = await POST(makeRequest());
-
-    expect(res.status).toBe(201);
-    expect(assertEventWritable).toHaveBeenCalledWith(tx, "org-1", "event-a");
+  beforeEach(() => {
+    vi.clearAllMocks();
+    authAs();
+    mocks.getMemberApiEventScope.mockReset().mockResolvedValue({ kind: "annual", year: 2026 });
+    mocks.isRefusedForArchivedEvent.mockReset().mockResolvedValue(false);
+    mocks.signMemberDocument.mockReset().mockResolvedValue({ ok: true, value: { id: "sig-1" } });
   });
 
-  it("403s an archived event's document and records no signature", async () => {
-    findFirstDocument.mockReset();
-    findFirstDocument.mockResolvedValueOnce({
-      id: "doc-1",
-      documentType: "waiver",
-      isActive: true,
-      eventId: "event-a",
-    });
-    assertEventWritable.mockRejectedValue(new EventReadOnlyError("event-a"));
-
+  it("returns 401 without signing when unauthenticated", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: "Unauthorized", status: 401 } as never);
     const res = await POST(makeRequest());
+    expect(res.status).toBe(401);
+    expect(mocks.signMemberDocument).not.toHaveBeenCalled();
+  });
 
+  it("returns 400 when documentId is missing", async () => {
+    const res = await POST(makeRequest({}));
+    expect(res.status).toBe(400);
+    expect(mocks.getMemberApiEventScope).not.toHaveBeenCalled();
+    expect(mocks.signMemberDocument).not.toHaveBeenCalled();
+  });
+
+  it("returns 409 EVENT_REQUIRED when the configured year has several events, signing nothing", async () => {
+    mocks.getMemberApiEventScope.mockResolvedValue({
+      kind: "event_required",
+      year: 2026,
+      candidates: [{ id: EVENT_A }, { id: "evt-b" }],
+    });
+    const res = await POST(makeRequest());
+    expect(res.status).toBe(409);
+    expect(JSON.stringify(await res.json())).toContain("EVENT_REQUIRED");
+    expect(mocks.signMemberDocument).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 when the requested event is not found", async () => {
+    mocks.getMemberApiEventScope.mockResolvedValue({ kind: "event_not_found" });
+    const res = await POST(makeRequest());
+    expect(res.status).toBe(404);
+    expect(mocks.signMemberDocument).not.toHaveBeenCalled();
+  });
+
+  it("returns 403 EVENT_READ_ONLY, not 404, when the scope was refused for an archived event (#2358 review)", async () => {
+    const scope = { kind: "event_not_found" };
+    mocks.getMemberApiEventScope.mockResolvedValue(scope);
+    mocks.isRefusedForArchivedEvent.mockResolvedValue(true);
+    const res = await POST(makeRequest());
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: EventReadOnlyError.MESSAGE, code: "EVENT_READ_ONLY" });
-    expect(insert).not.toHaveBeenCalled();
+    expect(mocks.isRefusedForArchivedEvent).toHaveBeenCalledWith(expect.objectContaining({ id: "user-1" }), scope);
+    expect(mocks.signMemberDocument).not.toHaveBeenCalled();
+    expect(logError).not.toHaveBeenCalled();
   });
 
-  it("inserts signature, calls buildSignedPdf, UPDATEs signed_pdf_path", async () => {
-    const res = await POST(makeRequest());
-
-    expect(res.status).toBe(201);
-    expect(insertValues).toHaveBeenCalledWith(
-      expect.objectContaining({ documentId: "doc-1", userId: "user-1", orgId: "org-1", ipAddress: "1.2.3.4" }),
-    );
-    expect(buildSignedPdf).toHaveBeenCalledWith(
-      expect.objectContaining({
-        document: expect.objectContaining({ id: "doc-1", source: "uploaded", filePath: "org-1/doc-1.pdf" }),
-        signature: expect.objectContaining({ id: "sig-1", signerName: "a@example.com", signatureType: "checkbox" }),
-      }),
-    );
-    expect(updateSet).toHaveBeenCalledWith({ signedPdfPath: "org-1/doc-1/sig-1.pdf" });
-
-    const body = await res.json();
-    expect(body).toEqual({ success: true, signatureId: "sig-1" });
-  });
-
-  it("forwards an event document's event, so a waiver without a stamped year renders its PDF", async () => {
-    findFirstDocument.mockReset();
-    findFirstDocument.mockResolvedValueOnce({ id: "doc-1", documentType: "waiver", isActive: true });
-    findFirstDocument.mockResolvedValueOnce({
-      id: "doc-1",
-      orgId: "org-1",
-      source: "generated",
-      filePath: null,
-      content: { title: "Waiver", sections: [] },
-      eventId: "event-1",
-      year: null,
-    });
-
-    const res = await POST(makeRequest());
-
-    expect(res.status).toBe(201);
-    const [, fullLoad] = findFirstDocument.mock.calls as [unknown, [{ columns: Record<string, boolean> }]];
-    expect(fullLoad[0].columns).toMatchObject({ eventId: true, year: true });
-    expect(buildSignedPdf).toHaveBeenCalledWith(
-      expect.objectContaining({ document: expect.objectContaining({ eventId: "event-1", year: null }) }),
-    );
-    expect(updateSet).toHaveBeenCalledWith({ signedPdfPath: "org-1/doc-1/sig-1.pdf" });
-  });
-
-  it("still returns 201 when buildSignedPdf throws (signature inserted, error logged, no UPDATE)", async () => {
-    vi.mocked(buildSignedPdf).mockRejectedValueOnce(new Error("PDF render failed"));
-
-    const res = await POST(makeRequest());
-
-    expect(res.status).toBe(201);
-    expect(insertValues).toHaveBeenCalled();
-    expect(updateSet).not.toHaveBeenCalled();
-    expect(logError).toHaveBeenCalledWith(
-      expect.any(Error),
-      expect.objectContaining({
-        action: "member/documents/sign/buildSignedPdf",
-        extra: expect.objectContaining({ signatureId: "sig-1" }),
-      }),
-    );
-  });
-
-  it("returns 409 when signature already exists (no insert, no PDF call)", async () => {
-    findFirstSignature.mockReset().mockResolvedValueOnce({ id: "existing" });
-
-    const res = await POST(makeRequest());
-
-    expect(res.status).toBe(409);
-    expect(insertValues).not.toHaveBeenCalled();
-    expect(buildSignedPdf).not.toHaveBeenCalled();
-  });
-
-  it("returns 404 when document not found (no insert, no PDF call)", async () => {
-    findFirstDocument.mockReset().mockResolvedValueOnce(null);
-
-    const res = await POST(makeRequest());
-
-    expect(res.status).toBe(404);
-    expect(insertValues).not.toHaveBeenCalled();
-    expect(buildSignedPdf).not.toHaveBeenCalled();
-  });
-
-  it("returns 400 when document is inactive", async () => {
-    findFirstDocument.mockReset().mockResolvedValueOnce({ id: "doc-1", documentType: "waiver", isActive: false });
-
-    const res = await POST(makeRequest());
-
-    expect(res.status).toBe(400);
-    expect(insertValues).not.toHaveBeenCalled();
-  });
-
-  it("returns 401 when unauthenticated", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValueOnce({ user: null, error: "Unauthorized" } as never);
-
-    const res = await POST(makeRequest());
-
-    expect(res.status).toBe(401);
-    expect(findFirstDocument).not.toHaveBeenCalled();
-  });
-
-  it("uses 'Member' as signer name when user has no email", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValueOnce({
-      user: { id: "user-1", orgId: "org-1", role: "member", email: null } as never,
-      error: null,
-    });
-
+  it("does not ask about an archived event when the scope resolved", async () => {
     await POST(makeRequest());
+    expect(mocks.isRefusedForArchivedEvent).not.toHaveBeenCalled();
+  });
 
-    expect(buildSignedPdf).toHaveBeenCalledWith(
-      expect.objectContaining({ signature: expect.objectContaining({ signerName: "Member" }) }),
-    );
+  it("signs for the request's event: renderedEventId is event A", async () => {
+    mocks.getMemberApiEventScope.mockResolvedValue({ kind: "event", event: { id: EVENT_A, year: 2026 } });
+    const res = await POST(makeRequest());
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ success: true, signatureId: "sig-1" });
+    expect(mocks.signMemberDocument).toHaveBeenCalledWith({
+      orgId: "org-1",
+      profileId: "user-1",
+      email: "m@example.com",
+      documentId: "doc-1",
+      ipAddress: "1.2.3.4",
+      admin: false,
+      renderedEventId: EVENT_A,
+    });
+  });
+
+  it("signs on the annual path with renderedEventId null", async () => {
+    await POST(makeRequest());
+    expect(mocks.signMemberDocument).toHaveBeenCalledWith(expect.objectContaining({ renderedEventId: null }));
+  });
+
+  it("passes admin: true for an admin role", async () => {
+    authAs("admin");
+    await POST(makeRequest());
+    expect(mocks.signMemberDocument).toHaveBeenCalledWith(expect.objectContaining({ admin: true }));
+  });
+
+  it.each([
+    ["not_found", 404, "Document not found"],
+    ["internal", 500, "Failed to sign document"],
+  ])("maps a %s refusal to %i", async (code, status, error) => {
+    mocks.signMemberDocument.mockResolvedValue({ ok: false, code, error: "x" });
+    const res = await POST(makeRequest());
+    expect(res.status).toBe(status);
+    expect(await res.json()).toEqual({ error });
+  });
+
+  it.each(["Document is already signed", "The application changed while the document was being signed. Try again."])(
+    "returns the helper's conflict message as 409: %s",
+    async (error) => {
+      mocks.signMemberDocument.mockResolvedValue({ ok: false, code: "conflict", error });
+      const res = await POST(makeRequest());
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({ error });
+    },
+  );
+
+  it("returns 400 with the message when the member has no application to the event", async () => {
+    mocks.getMemberApiEventScope.mockResolvedValue({ kind: "event", event: { id: EVENT_A, year: 2026 } });
+    mocks.signMemberDocument.mockResolvedValue({
+      ok: false,
+      code: "validation",
+      error: "Apply to this event before signing its waiver",
+    });
+    const res = await POST(makeRequest());
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "Apply to this event before signing its waiver" });
+  });
+
+  it("returns 403 EVENT_READ_ONLY when the event is archived, without logging an error", async () => {
+    mocks.signMemberDocument.mockRejectedValue(new EventReadOnlyError());
+    const res = await POST(makeRequest());
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY" });
+    expect(logError).not.toHaveBeenCalled();
+  });
+
+  it("returns 500 and logs an unexpected error", async () => {
+    mocks.signMemberDocument.mockRejectedValue(new Error("boom"));
+    const res = await POST(makeRequest());
+    expect(res.status).toBe(500);
+    expect(logError).toHaveBeenCalled();
   });
 });

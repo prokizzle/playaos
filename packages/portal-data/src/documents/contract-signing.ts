@@ -1,13 +1,16 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { documentSignatures, documents } from "@playa-os/db/schema";
+import { ConflictError, EventReadOnlyError } from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { deleteFile, getSignedDownloadUrl, uploadFile } from "@playa-os/portal-infra/storage/client";
 import { and, eq, isNotNull } from "drizzle-orm";
 
 import { renderDocumentContract } from "./admin";
 import { buildContractSignedPdf } from "./contract-pdf";
+import { existingSignatureWhere, NEEDS_EVENT_WAIVER, resolveMemberSigningTarget } from "./event-signature";
 import { documentReadableByMember } from "./member-event-access";
 import type { MemberSigningErrorCode, SignMemberDocumentSignature } from "./member-signing";
+import { lockSigner, lockSigningTarget } from "./signing-lock";
 import { randomUUID } from "node:crypto";
 
 /** Strict contract signing keeps the source snapshot, signature and completed PDF together. */
@@ -20,6 +23,8 @@ export async function signContractDocument(input: {
   signature?: SignMemberDocumentSignature;
   /** Verified org admin: exempt from the event-participation gate, like the member document page. */
   admin?: boolean;
+  /** The request's resolved event, or null on the annual path (ADR-132). */
+  renderedEventId: string | null;
 }): Promise<
   | { ok: true; value: { id: string; signedAt: string; signedPdfPath: string } }
   | { ok: false; code: MemberSigningErrorCode; error: string }
@@ -36,6 +41,8 @@ export async function signContractDocument(input: {
   const uploaded: Array<[string, string]> = [];
   try {
     const value = await dbAdmin.transaction(async (tx) => {
+      // The org and the signer's profile come before every other lock (signing-lock.ts, #2358 review).
+      await lockSigner(tx, input.orgId, input.profileId);
       // Serialize signatures with edits/unpublishing of this document so the snapshot is exact.
       const [document] = await tx
         .select()
@@ -51,12 +58,27 @@ export async function signContractDocument(input: {
         )
         .for("share");
       if (!document) return { ok: false as const, code: "not_found" as const, error: "Document not found" };
+      // The same target rule as non-strict signing (playa-0i3qp.11.55 review): an event-less document
+      // signed for event A carries the member's application to A, and only a signature for A is a
+      // duplicate there.
+      const target = await resolveMemberSigningTarget(
+        input.orgId,
+        input.profileId,
+        document.eventId,
+        input.renderedEventId,
+        // Read inside the tx: the FOR SHARE lock above is held here, so a pooled read could deadlock.
+        { admin: input.admin, db: tx },
+      );
+      if (target.kind === "needs_event_waiver")
+        return { ok: false as const, code: "validation" as const, error: NEEDS_EVENT_WAIVER };
+      if (target.kind === "event_unavailable")
+        return { ok: false as const, code: "not_found" as const, error: "Event not found" };
+      // ADR-132: an archived event is read-only; hold its row FOR SHARE until commit, after the
+      // application the signature carries, re-checked under its lock.
+      await lockSigningTarget(tx, input.orgId, input.profileId, target);
       const existing = await tx.query.documentSignatures.findFirst({
-        where: and(
-          eq(documentSignatures.documentId, input.documentId),
-          eq(documentSignatures.userId, input.profileId),
-          eq(documentSignatures.orgId, input.orgId),
-        ),
+        columns: { id: true },
+        where: existingSignatureWhere(input.orgId, input.profileId, input.documentId, target),
       });
       if (existing) return { ok: false as const, code: "conflict" as const, error: "Document is already signed" };
       const html = document.content ? (await renderDocumentContract(input.orgId, input.documentId)).html : null;
@@ -94,6 +116,8 @@ export async function signContractDocument(input: {
         signedAt,
         signatureImagePath: imagePath,
         signedPdfPath: pdfPath,
+        // The application gives an event-less document's signature its event (the sync trigger).
+        ...(target.kind === "event_application" ? { applicationId: target.applicationId } : {}),
       });
       return { ok: true as const, value: { id, signedAt, signedPdfPath: pdfPath } };
     });
@@ -104,6 +128,9 @@ export async function signContractDocument(input: {
         deleteFile(bucket, path).catch((cleanupError) => logError(cleanupError, { action: "contractSigning.cleanup" })),
       ),
     );
+    // An archived event is the caller's read-only refusal (403 EVENT_READ_ONLY), not a 500.
+    if (error instanceof EventReadOnlyError) throw error;
+    if (error instanceof ConflictError) return { ok: false, code: "conflict", error: error.message };
     const code =
       error && typeof error === "object" && "code" in error
         ? error.code
