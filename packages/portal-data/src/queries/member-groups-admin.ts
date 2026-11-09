@@ -1,7 +1,7 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { memberGroupMembers, memberGroups, profiles } from "@playa-os/db/schema";
 import { isUniqueViolation } from "@playa-os/portal-infra/db/errors";
-import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
+import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { and, asc, count, eq, ne } from "drizzle-orm";
 
 /**

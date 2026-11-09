@@ -16,7 +16,7 @@
   },
   "files": ["dist", "README.md"],
   "scripts": {
-    "build": "rm -rf dist && tsdown",
+    "build": "rm -rf dist && tsdown && node scripts/check-dist-imports.ts",
     "dev": "rm -rf dist && tsdown --watch",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"

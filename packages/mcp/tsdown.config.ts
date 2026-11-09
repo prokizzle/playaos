@@ -1,19 +1,9 @@
 import { defineConfig } from "tsdown";
 
+import { PORTAL_DATA_BUNDLED as BUNDLED_PATHS } from "./src/portal-data-bundled.ts";
+
 /** portal-data modules the MCP tools need on every install, bundled despite the rule below. */
-const PORTAL_DATA_BUNDLED = [
-  "applications/event-write-lock",
-  "org/event-scope",
-  "org/event-writable",
-  "queries/active-year",
-  "payments/event-dues-status",
-  // The checked document and shelter creates (playa-0i3qp.11.2.43) and the two lock helpers they
-  // call. Without them the npm CLI's create tools fail to resolve their lazy import.
-  "documents/create-checked",
-  "shelters/create-checked",
-  "shelters/profile-lock",
-  "participation/org-lock",
-]
+const PORTAL_DATA_BUNDLED = BUNDLED_PATHS
   // Escaped so each entry matches as a literal module path inside the regexes below.
   .map((path) => path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
   .join("|");
@@ -36,8 +26,9 @@ const shared = {
   // event-scope resolver, active camp year and event dues status (ADR-132) back
   // playaos_get_org and every event-scoped read/write tool, and the archived-event write
   // check (org/event-writable, ADR-128/132) backs playaos_update_application, and the checked
-  // creates back playaos_create_document and playaos_create_shelter, so the npm stdio CLI must
-  // carry them. They import @playa-os/db, drizzle-orm and zod, plus (for
+  // creates back playaos_create_document and playaos_create_shelter, and the shift signup and
+  // group modules back playaos_signup_shift and the group tools, so the npm stdio CLI must carry
+  // them. The list, and the modules left external on purpose, live in src/portal-data-bundled.ts. They import @playa-os/db, drizzle-orm and zod, plus (for
   // org/event-writable, the shelter create and org-lock) the pure error classes in
   // @playa-os/portal-infra/errors/errors (never the barrel, which pulls in the logger),
   // which pull in nothing beyond @playa-os/db. All of these are bundled. The bundled error
