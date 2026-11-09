@@ -26,11 +26,17 @@ const eventIdSchema = z.string().uuid();
  * The event row is read FOR SHARE. Inside a transaction that holds the lock until commit, so an
  * archive of the event waits for this write (and a write waits for an archive in flight). Outside
  * one the lock ends with the statement: a pre-check only, which the caller should say.
+ *
+ * `lock: "update"` reads it FOR UPDATE instead, for a writer whose statement then fires a trigger
+ * that locks the event FOR UPDATE (`bike_rentals_event_window_guard`). Two writers that both held
+ * FOR SHARE would each wait for the other to upgrade, and deadlock. Taking the trigger's mode up
+ * front makes the second one wait here instead.
  */
 export async function assertEventWritable(
   executor: EventWritableExecutor,
   orgId: string,
   eventId: string | null,
+  options: { lock?: "share" | "update" } = {},
 ): Promise<void> {
   if (eventId === null) return;
   if (!eventIdSchema.safeParse(eventId).success) throw new NotFoundError("Event", eventId);
@@ -39,7 +45,7 @@ export async function assertEventWritable(
     .from(events)
     .where(and(eq(events.orgId, orgId), eq(events.id, eventId)))
     .limit(1)
-    .for("share");
+    .for(options.lock ?? "share");
   if (!event) throw new NotFoundError("Event", eventId);
   if (event.status === "archived") throw new EventReadOnlyError(eventId);
 }

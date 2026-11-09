@@ -4,9 +4,12 @@ import { dbAdmin } from "@playa-os/db/client";
 import { bikeInventory, bikeRentals } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
+import { checkoutBikeRental } from "@playa-os/portal-data/bikes/writers";
+import { requireUUID } from "@playa-os/portal-data/contracts";
+import { AdminBikeError } from "@playa-os/portal-data/members/admin-bike-error";
 import { bikeRentalScopeCondition } from "@playa-os/portal-data/members/bike-rental-scope";
 import { invalidate } from "@playa-os/portal-infra/cache";
-import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
+import { ActionError, ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -23,6 +26,14 @@ const addBikeSchema = z.object({
   notes: z.string().trim().optional().nullable(),
 });
 
+/** The bike writer's errors as the portal's, so `withErrorHandling` returns their message. */
+function toPortalError(err: unknown): unknown {
+  if (!(err instanceof AdminBikeError)) return err;
+  if (err.code === "not_found") return new ActionError(err.message, "NOT_FOUND");
+  if (err.code === "conflict") return new ConflictError(err.message);
+  return new ValidationError(err.message);
+}
+
 const updateBikeStatusSchema = z.object({
   status: bikeStatusSchema,
   notes: z.string().trim().optional().nullable(),
@@ -31,7 +42,8 @@ const updateBikeStatusSchema = z.object({
 /**
  * Check a reserved rental out to a bike. `scopeToken` is the scope the page rendered (ADR-132): the
  * rental must belong to it, so a token for event A cannot check out event B's rental by id. Default
- * write access refuses an archived event.
+ * write access refuses an archived event, and `checkoutBikeRental` checks the event again inside its
+ * transaction.
  */
 export async function checkoutBike(scopeToken: unknown, rentalId: string, bikeInventoryId: string) {
   return withErrorHandling(
@@ -43,65 +55,13 @@ export async function checkoutBike(scopeToken: unknown, rentalId: string, bikeIn
         scopeToken,
         "manage",
       );
-      const inScope = bikeRentalScopeCondition(orgId, scope);
-
-      // Wrap coupled writes in a transaction with state guards so a partial
-      // failure (or a concurrent checkout claiming the same bike) cannot
-      // leave the bike + rental in inconsistent states.
-      await dbAdmin.transaction(async (tx) => {
-        const rental = await tx.query.bikeRentals.findFirst({
-          where: and(eq(bikeRentals.id, rentalId), eq(bikeRentals.orgId, orgId), inScope),
-          columns: { memberId: true, status: true },
-        });
-        if (!rental) throw new NotFoundError("Rental");
-        if (rental.status !== "reserved") {
-          throw new ConflictError(`Rental is ${rental.status}, cannot check out`);
-        }
-
-        // Guard inventory state — only flip to rented if currently available.
-        const inventoryUpdate = await tx
-          .update(bikeInventory)
-          .set({
-            status: "rented",
-            currentRenterId: rental.memberId,
-            updatedAt: new Date().toISOString(),
-          })
-          .where(
-            and(
-              eq(bikeInventory.id, bikeInventoryId),
-              eq(bikeInventory.orgId, orgId),
-              eq(bikeInventory.status, "available"),
-            ),
-          )
-          .returning({ id: bikeInventory.id });
-        if (inventoryUpdate.length === 0) {
-          throw new ConflictError("Bike is not available for checkout");
-        }
-
-        const rentalUpdate = await tx
-          .update(bikeRentals)
-          .set({
-            bikeId: bikeInventoryId,
-            status: "checked_out",
-            checkedOutAt: new Date().toISOString(),
-            checkedOutBy: profileId,
-            updatedAt: new Date().toISOString(),
-          })
-          .where(
-            and(
-              eq(bikeRentals.id, rentalId),
-              eq(bikeRentals.orgId, orgId),
-              inScope,
-              // Concurrent member cancel can flip reserved → cancelled; require
-              // reserved so we don't resurrect a cancel as checked_out.
-              eq(bikeRentals.status, "reserved"),
-            ),
-          )
-          .returning({ id: bikeRentals.id });
-        if (rentalUpdate.length === 0) {
-          throw new ConflictError("Rental is no longer reserved for checkout");
-        }
-      });
+      requireUUID(rentalId, "rentalId");
+      requireUUID(bikeInventoryId, "bikeInventoryId");
+      try {
+        await checkoutBikeRental(orgId, { actorId: profileId, rentalId, bikeInventoryId, scope });
+      } catch (err) {
+        throw toPortalError(err);
+      }
 
       invalidate.adminBikes();
       track(profileId, EVENTS.BIKE_CHECKED_OUT, { rentalId, bikeInventoryId }).catch(() => undefined);
@@ -131,10 +91,14 @@ export async function returnBike(
       const inScope = bikeRentalScopeCondition(orgId, scope);
 
       await dbAdmin.transaction(async (tx) => {
-        const rental = await tx.query.bikeRentals.findFirst({
-          where: and(eq(bikeRentals.id, rentalId), eq(bikeRentals.orgId, orgId), inScope),
-          columns: { bikeId: true, status: true },
-        });
+        // The rental first, then the bike: checkout locks in that order, so a return that updated the bike
+        // first would deadlock with a checkout of the same rental (event-row-lock-order.md).
+        const [rental] = await tx
+          .select({ bikeId: bikeRentals.bikeId, status: bikeRentals.status })
+          .from(bikeRentals)
+          .where(and(eq(bikeRentals.id, rentalId), eq(bikeRentals.orgId, orgId), inScope))
+          .limit(1)
+          .for("no key update");
         if (!rental?.bikeId) throw new NotFoundError("Rental or bike");
         if (rental.status !== "checked_out") {
           throw new ConflictError(`Rental is ${rental.status}, cannot return`);

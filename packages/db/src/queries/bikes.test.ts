@@ -20,6 +20,8 @@ const {
   mockTxProfilesFindFirst,
   mockTxUpdateReturning,
   mockTxUpdateWhereArgs,
+  mockTxRentalLock,
+  txCalls,
 } = vi.hoisted(() => ({
   mockBikeInventoryFindFirst: vi.fn(),
   mockBikeInventoryFindMany: vi.fn(),
@@ -40,6 +42,8 @@ const {
   mockTxProfilesFindFirst: vi.fn(),
   mockTxUpdateReturning: vi.fn(),
   mockTxUpdateWhereArgs: [] as unknown[],
+  mockTxRentalLock: vi.fn(),
+  txCalls: [] as string[],
 }));
 
 vi.mock("../client", () => ({
@@ -74,9 +78,22 @@ vi.mock("../client", () => ({
           bikeTypes: { findFirst: mockTxBikeTypesFindFirst },
           profiles: { findFirst: mockTxProfilesFindFirst },
         },
-        update: () => ({
+        select: () => ({
+          from: () => ({
+            where: (condition: unknown) => ({
+              limit: () => ({
+                for: (mode: string) => {
+                  txCalls.push(`lock rental ${mode}`);
+                  return mockTxRentalLock(condition, mode);
+                },
+              }),
+            }),
+          }),
+        }),
+        update: (table: unknown) => ({
           set: () => ({
             where: (condition: unknown) => {
+              txCalls.push(table === bikeRentals ? "update rental" : "update bike");
               mockTxUpdateWhereArgs.push(condition);
               return {
                 returning: () => mockTxUpdateReturning(),
@@ -122,6 +139,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockDbUpdateWhereArgs.length = 0;
   mockTxUpdateWhereArgs.length = 0;
+  txCalls.length = 0;
+  mockTxRentalLock.mockResolvedValue([]);
   mockBikeTypesFindFirst.mockResolvedValue({ id: TYPE_ID });
   mockProfilesFindFirst.mockResolvedValue({ id: MEMBER_ID });
   mockDbInsertReturning.mockResolvedValue([{ id: BIKE_ID }]);
@@ -240,7 +259,7 @@ describe("assignBike", () => {
 
   it("conflicts when a reserved rental was cancelled before checkout commits", async () => {
     const { BikeConflictError } = await import("./bikes");
-    mockTxBikeRentalsFindFirst.mockResolvedValueOnce({ id: RENTAL_ID });
+    mockTxRentalLock.mockResolvedValueOnce([{ id: RENTAL_ID }]);
     // inventory update succeeds, then rental update matches zero rows
     mockTxUpdateReturning.mockResolvedValueOnce([{ id: BIKE_ID }]).mockResolvedValueOnce([]);
 
@@ -251,6 +270,29 @@ describe("assignBike", () => {
     expect(mockTxUpdateWhereArgs).toHaveLength(2);
     expect(mockTxUpdateWhereArgs[1]).toEqual(
       and(eq(bikeRentals.id, RENTAL_ID), eq(bikeRentals.orgId, ORG_ID), eq(bikeRentals.status, "reserved")),
+    );
+  });
+
+  it("locks the reserved rental before it rents the bike, the order checkout takes", async () => {
+    // Arrange
+    mockTxRentalLock.mockResolvedValueOnce([{ id: RENTAL_ID }]);
+    mockTxUpdateReturning.mockResolvedValueOnce([{ id: BIKE_ID }]).mockResolvedValueOnce([{ id: RENTAL_ID }]);
+
+    // Act
+    await assignBike({ orgId: ORG_ID, bikeId: BIKE_ID, memberId: MEMBER_ID, year: 2026 });
+
+    // Assert
+    expect(txCalls).toEqual(["lock rental no key update", "update bike", "update rental"]);
+    expect(mockTxRentalLock).toHaveBeenCalledWith(
+      and(
+        eq(bikeRentals.memberId, MEMBER_ID),
+        isNull(bikeRentals.eventId),
+        eq(bikeRentals.year, 2026),
+        eq(bikeRentals.typeId, TYPE_ID),
+        eq(bikeRentals.status, "reserved"),
+        eq(bikeRentals.orgId, ORG_ID),
+      ),
+      "no key update",
     );
   });
 });

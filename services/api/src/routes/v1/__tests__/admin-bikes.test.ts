@@ -80,4 +80,22 @@ describe("admin bike operations", () => {
     expect(response.status).toBe(403);
     expect(mocks.run).not.toHaveBeenCalled();
   });
+  it.each([
+    ["validation", 400, "VALIDATION"],
+    ["conflict", 400, "VALIDATION"],
+    ["not_found", 404, "NOT_FOUND"],
+  ] as const)("maps a writer %s refusal to %i %s with its message", async (code, status, wire) => {
+    const { AdminBikeError } = await import("@playa-os/portal-data/members/admin-bikes");
+    mocks.run.mockRejectedValueOnce(new AdminBikeError(code, "The deposit isn't marked paid yet."));
+    const response = await request();
+    expect(response.status).toBe(status);
+    expect(await response.json()).toMatchObject({ code: wire, error: "The deposit isn't marked paid yet." });
+  });
+  it("returns an archived event's refusal as 403 EVENT_READ_ONLY", async () => {
+    const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors");
+    mocks.run.mockRejectedValueOnce(new EventReadOnlyError("event-a"));
+    const response = await request();
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ code: "EVENT_READ_ONLY" });
+  });
 });

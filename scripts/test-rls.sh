@@ -190,6 +190,7 @@ pnpm --filter @playa-os/db exec vitest run \
 # playa-0i3qp.11.2.39 PR3b-A: an interview booking racing an archive waits and is refused, a refused
 # reschedule keeps the old booking, and a cancel stays allowed on an archived event.
 # playa-0i3qp.11.2.41: interviewer auto-assignment works as the privileged role, with no JWT claims.
+# playa-0i3qp.11.2.49: bike reserve and checkout check the event in-tx; returns and manual payments stay open.
 pnpm --filter @playa-os/portal-data exec vitest run \
   src/participation/write.integration.test.ts \
   src/email/retry-executor.integration.test.ts \
@@ -209,6 +210,7 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/shelters/archived-shelter-write.integration.test.ts \
   src/members/annual-bike-year.integration.test.ts \
   src/kitchen/archived-kitchen-shopping-write.integration.test.ts \
+  src/bikes/archived-bike-write.integration.test.ts \
   src/applications/transition-lock-order.integration.test.ts \
   src/applications/profile-lock-order.integration.test.ts \
   src/applications/invite-recovery.integration.test.ts \

@@ -72,6 +72,7 @@ adminBikesRouter.openapi(route, async (c) => {
     return c.json(await runAdminBikeOperation(orgId, actor.profileId, input), 200);
   } catch (err) {
     if (err instanceof ContractError) throw new ApiError(err.message, "VALIDATION", 400);
+    // A conflict (rental not reserved, bike not available) stays the 400 VALIDATION this route has always returned.
     if (err instanceof AdminBikeError)
       throw new ApiError(
         err.message,
