@@ -6,6 +6,7 @@ import { createSignedUploadUrl, deleteFile, getSignedDownloadUrl } from "@playa-
 import { and, countDistinct, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
+import { documentWaiverScope } from "../waivers/document-scope";
 import { interpolateWaiverContent, interpolateWaiverString } from "../waivers/interpolate";
 import { parseWaiverContent, type WaiverContent } from "../waivers/types";
 import { getWaiverVars } from "../waivers/vars";
@@ -116,7 +117,12 @@ export async function renderDocumentContract(orgId: string, id: string) {
   });
   if (!document) throw new DocumentOperationError("not_found", "Document not found");
   if (typeof document.content === "string") {
-    return { html: interpolateWaiverString(document.content, await getWaiverVars(orgId, document.year ?? undefined)) };
+    return {
+      html: interpolateWaiverString(
+        document.content,
+        await getWaiverVars(orgId, await documentWaiverScope(orgId, document)),
+      ),
+    };
   }
   const org = await dbAdmin.query.organizations.findFirst({ where: eq(organizations.id, orgId) });
   const settings = z
@@ -139,7 +145,7 @@ export async function renderDocumentContract(orgId: string, id: string) {
   }
   const sections = parsed.success
     ? contractSectionsFromContent(
-        interpolateWaiverContent(parsed.data, await getWaiverVars(orgId, document.year ?? undefined)),
+        interpolateWaiverContent(parsed.data, await getWaiverVars(orgId, await documentWaiverScope(orgId, document))),
       )
     : [];
   return {

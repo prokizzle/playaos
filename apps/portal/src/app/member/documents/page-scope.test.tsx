@@ -107,7 +107,7 @@ describe("member documents page scope", () => {
     expect(h.mockGetScope).toHaveBeenCalledWith(ACTOR, "read_member_event", h.memberOptions);
     expect(h.mockFeatureGuard).toHaveBeenCalledWith("DocumentManagement", "org-1", "event-a");
     expect(h.mockLoad).toHaveBeenCalledWith("org-1", "member-1", EVENT_A);
-    expect(h.mockWaiverVars).toHaveBeenCalledWith("org-1", 2026);
+    expect(h.mockWaiverVars).toHaveBeenCalledWith("org-1", { kind: "event", eventId: "event-a", year: 2026 });
     expect(h.listProps[0]?.signerName).toBe("Member");
   });
 
@@ -124,8 +124,7 @@ describe("member documents page scope", () => {
     // Assert
     expect(h.mockFeatureGuard).toHaveBeenCalledWith("DocumentManagement", "org-1", null);
     expect(h.mockLoad).toHaveBeenCalledWith("org-1", "member-1", annual);
-    expect(h.mockWaiverVars).toHaveBeenCalledWith("org-1", 2026);
-    expect(h.mockWaiverVars).not.toHaveBeenCalledWith("org-1", 2031);
+    expect(h.mockWaiverVars).toHaveBeenCalledWith("org-1", { kind: "annual", year: 2026 });
   });
 
   it("keys the page root by the scope token, so switching events remounts the signing forms", async () => {

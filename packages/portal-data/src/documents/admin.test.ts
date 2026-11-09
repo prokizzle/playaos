@@ -91,6 +91,7 @@ describe("document tenant and ownership boundaries", () => {
   it("renders migrated legal letterhead settings", async () => {
     mocks.document.mockResolvedValue({
       name: "Terms",
+      year: 2027,
       content: { title: "Terms", sections: [{ id: "a", heading: "Terms", body: "Content" }] },
     });
     mocks.org.mockResolvedValue({
@@ -121,7 +122,7 @@ it.each([
   expect(html).toContain("Canonical Camp");
   expect(html).toContain("2027");
   expect(html).not.toContain("{{");
-  expect(mocks.vars).toHaveBeenCalledWith("org", 2027);
+  expect(mocks.vars).toHaveBeenCalledWith("org", { kind: "annual", year: 2027 });
 });
 
 it("preserves template placeholders when loading editable contract sections", async () => {

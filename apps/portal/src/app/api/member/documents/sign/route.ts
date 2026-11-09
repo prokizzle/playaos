@@ -1,10 +1,12 @@
-import type { NextRequest } from "next/server";
+import { type NextRequest, NextResponse } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
 import { documentSignatures, documents } from "@playa-os/db/schema";
 import { buildSignedPdf } from "@playa-os/portal-data/documents/signed-pdf";
+import { assertEventWritable } from "@playa-os/portal-data/org/event-writable";
 import type { WaiverContent } from "@playa-os/portal-data/waivers/types";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
+import { EventReadOnlyError } from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -43,7 +45,7 @@ export async function POST(request: NextRequest) {
 
     // Verify the document exists and is active
     const document = await dbAdmin.query.documents.findFirst({
-      columns: { id: true, documentType: true, isActive: true },
+      columns: { id: true, documentType: true, isActive: true, eventId: true },
       where: and(eq(documents.id, documentId), eq(documents.orgId, orgId)),
     });
 
@@ -69,19 +71,26 @@ export async function POST(request: NextRequest) {
     const ipAddress = forwardedFor?.split(",")[0]?.trim() || request.headers.get("x-real-ip");
 
     // Insert signature (returning fields needed downstream)
-    const [inserted] = await dbAdmin
-      .insert(documentSignatures)
-      .values({
-        documentId,
-        userId: user.id,
-        ipAddress,
-        orgId,
-      })
-      .returning({ id: documentSignatures.id, signedAt: documentSignatures.signedAt });
+    // ADR-132: an archived event is read-only, and a signature is a write to it. The signature takes
+    // the document's event (sync_document_signature_event_id); check it FOR SHARE until commit so an
+    // archive in flight waits. A legacy event-less document is not checked.
+    const inserted = await dbAdmin.transaction(async (tx) => {
+      await assertEventWritable(tx, orgId, document.eventId);
+      const [row] = await tx
+        .insert(documentSignatures)
+        .values({
+          documentId,
+          userId: user.id,
+          ipAddress,
+          orgId,
+        })
+        .returning({ id: documentSignatures.id, signedAt: documentSignatures.signedAt });
+      return row;
+    });
 
     // Fetch the fields buildSignedPdf needs (the duplicate-check above only loaded id/type/isActive).
     const fullDocument = await dbAdmin.query.documents.findFirst({
-      columns: { id: true, orgId: true, source: true, filePath: true, content: true, year: true },
+      columns: { id: true, orgId: true, source: true, filePath: true, content: true, eventId: true, year: true },
       where: and(eq(documents.id, documentId), eq(documents.orgId, orgId)),
     });
 
@@ -94,6 +103,7 @@ export async function POST(request: NextRequest) {
             source: (fullDocument.source ?? "uploaded") as "generated" | "uploaded",
             filePath: fullDocument.filePath ?? null,
             content: (fullDocument.content ?? null) as WaiverContent | null,
+            eventId: fullDocument.eventId,
             year: fullDocument.year,
           },
           signature: {
@@ -121,6 +131,10 @@ export async function POST(request: NextRequest) {
 
     return apiSuccess({ success: true, signatureId: inserted.id }, 201);
   } catch (error) {
+    // The portal's read-only shape (member/application route): the code survives, not just the message.
+    if (error instanceof EventReadOnlyError) {
+      return NextResponse.json({ error: error.message, code: "EVENT_READ_ONLY" }, { status: 403 });
+    }
     logError(error, { action: "member/documents/sign" });
     return apiError("Failed to sign document", 500);
   }

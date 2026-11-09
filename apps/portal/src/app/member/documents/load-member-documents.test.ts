@@ -177,4 +177,21 @@ describe("getMemberDocumentsData", () => {
     const profileQuery = toQuery(h.profile.mock.calls[0]?.[0]?.where, "profiles");
     expect(profileQuery.params).toEqual(expect.arrayContaining(["member-1", "org-1"]));
   });
+
+  it("renders each document in its own waiver year: a stamped year, else the event's comparison year", async () => {
+    // Arrange: event A compares as 2026; one of its waivers is stamped 2030, one has no year.
+    h.docs.mockResolvedValue([
+      { ...docRow("stamped", "waiver"), eventId: "event-a", year: 2030 },
+      { ...docRow("unstamped", "waiver"), eventId: "event-a", year: null },
+    ]);
+
+    // Act
+    const data = await getMemberDocumentsData("org-1", "member-1", EVENT_A);
+
+    // Assert: the dialog shows the year its signed PDF will (documentWaiverScope).
+    expect(Object.fromEntries(data.requiredDocuments.map((d) => [d.id, d.waiver_year]))).toEqual({
+      stamped: 2030,
+      unstamped: 2026,
+    });
+  });
 });

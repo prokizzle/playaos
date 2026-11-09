@@ -227,6 +227,8 @@ apps/portal/src/app/admin/dashboard/sections/dashboard-stats.test.tsx	apps/porta
 apps/portal/src/app/admin/dashboard/sections/dashboard-stats.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
 apps/portal/src/app/admin/dashboard/sections/needs-attention.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
 apps/portal/src/app/admin/dashboard/sections/needs-attention.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
+apps/portal/src/app/admin/dashboard/sections/onboarding-section.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
+apps/portal/src/app/admin/dashboard/sections/onboarding-section.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
 apps/portal/src/app/admin/documents/[id]/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
 apps/portal/src/app/admin/documents/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
 apps/portal/src/app/admin/documents/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
@@ -240,7 +242,7 @@ apps/portal/src/app/admin/documents/upload-document-dialog.tsx	apps/portal	sourc
 apps/portal/src/app/admin/documents/waiver-builder/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
 apps/portal/src/app/admin/documents/waiver-builder/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
 apps/portal/src/app/admin/documents/waiver-builder/page.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
-apps/portal/src/app/admin/documents/waiver-builder/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
+apps/portal/src/app/admin/documents/waiver-builder/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/documents/waiver-builder/preview-pane.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
 apps/portal/src/app/admin/documents/waiver-builder/use-waiver-draft.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
 apps/portal/src/app/admin/documents/waiver-builder/waiver-chat.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
@@ -367,7 +369,7 @@ apps/portal/src/app/admin/reports/meals/meal-rows.test.ts	apps/portal	tests	migr
 apps/portal/src/app/admin/reports/meals/meal-rows.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/reports/meals/page-scope.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/reports/meals/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
-apps/portal/src/app/admin/reports/page-auth.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/admin/reports/page-auth.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2.8	playa-0i3qp.11.2.8	admin reports read the selected event
 apps/portal/src/app/admin/reports/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.8	playa-0i3qp.11.2.8	admin reports read the selected event
 apps/portal/src/app/admin/reports/readiness/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.8	playa-0i3qp.11.2.8	admin reports read the selected event
 apps/portal/src/app/admin/roster/build-week/page-scope.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
@@ -713,6 +715,7 @@ apps/portal/src/app/member/referrals/page.tsx	apps/portal	source-candidate	owned
 apps/portal/src/app/member/settings/preferences/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
 apps/portal/src/app/member/shelter/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
 apps/portal/src/app/member/shelter/actions.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/member/shelter/page-scope.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/shelter/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/shifts/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
 apps/portal/src/app/member/shifts/actions.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
@@ -787,6 +790,7 @@ apps/portal/src/lib/request-event-context.test.ts	apps/portal	tests	migrated	-	u
 apps/portal/src/lib/request-event-context.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/lib/request-event-scope.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
 apps/portal/src/lib/request-event-scope.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
+apps/portal/src/lib/resolved-read-scope.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
 apps/portal/src/lib/row-event-writable.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
 apps/portal/src/lib/row-event-writable.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
 apps/portal/src/lib/status-badge.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
@@ -2116,6 +2120,7 @@ packages/portal-data/src/email/templates/travel-date-nudge.tsx	packages/portal-d
 packages/portal-data/src/gates/bulk.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.8	playa-0i3qp.11.4.8	gates readiness and waiver vars take explicit event scope
 packages/portal-data/src/gates/bulk.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.8	playa-0i3qp.11.4.8	gates readiness and waiver vars take explicit event scope
 packages/portal-data/src/gates/index.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.8	playa-0i3qp.11.4.8	gates readiness and waiver vars take explicit event scope
+packages/portal-data/src/gates/server.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.8	playa-0i3qp.11.4.8	gates readiness and waiver vars take explicit event scope
 packages/portal-data/src/gates/server.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.8	playa-0i3qp.11.4.8	gates readiness and waiver vars take explicit event scope
 packages/portal-data/src/givebutter/campaigns.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.12	playa-0i3qp.11.4.12	Givebutter campaign, discount and dues attribution follow the event
 packages/portal-data/src/givebutter/campaigns.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.12	playa-0i3qp.11.4.12	Givebutter campaign, discount and dues attribution follow the event
@@ -2259,6 +2264,8 @@ packages/portal-data/src/org/event-writable.ts	packages/portal-data	source-candi
 packages/portal-data/src/org/event-writes.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/org/event-writes.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/org/events.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/org/explicit-read-scope-guard.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/org/resolved-read-scope.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/participation/active-participation-lock.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/archived-event-write.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/dates.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
@@ -2442,6 +2449,9 @@ packages/portal-data/src/summer-camp/rsvp.test.ts	packages/portal-data	tests	own
 packages/portal-data/src/summer-camp/rsvp.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/tasks/task-status-contract.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/tasks/task-status-contract.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/waivers/document-scope.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/waivers/document-scope.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/waivers/vars.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/waivers/vars.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/webhooks/emit.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/webhooks/emit.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory

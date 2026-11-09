@@ -21,8 +21,15 @@ const updateWhere = vi.fn();
 const updateSet = vi.fn(() => ({ where: updateWhere }));
 const update = vi.fn(() => ({ set: updateSet }));
 
+const assertEventWritable = vi.fn();
+vi.mock("@playa-os/portal-data/org/event-writable", () => ({
+  assertEventWritable: (...a: unknown[]) => assertEventWritable(...a),
+}));
+
+const tx = { insert: (...a: unknown[]) => insert(...a) };
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
+    transaction: (run: (t: typeof tx) => unknown) => run(tx),
     query: {
       documents: { findFirst: (...a: unknown[]) => findFirstDocument(...a) },
       documentSignatures: { findFirst: (...a: unknown[]) => findFirstSignature(...a) },
@@ -42,6 +49,7 @@ import type { NextRequest } from "next/server";
 
 import { buildSignedPdf } from "@playa-os/portal-data/documents/signed-pdf";
 import { getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
+import { EventReadOnlyError } from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 
 import { POST } from "./route";
@@ -69,6 +77,7 @@ beforeEach(() => {
   update.mockReset().mockImplementation(() => ({ set: updateSet }));
   updateSet.mockReset().mockImplementation(() => ({ where: updateWhere }));
   updateWhere.mockReset();
+  assertEventWritable.mockReset().mockResolvedValue(undefined);
 
   vi.mocked(getAuthenticatedUser).mockResolvedValue({
     user: { id: "user-1", orgId: "org-1", role: "member", email: "a@example.com" } as never,
@@ -91,6 +100,39 @@ beforeEach(() => {
 });
 
 describe("POST /api/member/documents/sign", () => {
+  it("checks the document's event inside the signing transaction", async () => {
+    findFirstDocument.mockReset();
+    findFirstDocument.mockResolvedValueOnce({
+      id: "doc-1",
+      documentType: "waiver",
+      isActive: true,
+      eventId: "event-a",
+    });
+    findFirstDocument.mockResolvedValueOnce(null);
+
+    const res = await POST(makeRequest());
+
+    expect(res.status).toBe(201);
+    expect(assertEventWritable).toHaveBeenCalledWith(tx, "org-1", "event-a");
+  });
+
+  it("403s an archived event's document and records no signature", async () => {
+    findFirstDocument.mockReset();
+    findFirstDocument.mockResolvedValueOnce({
+      id: "doc-1",
+      documentType: "waiver",
+      isActive: true,
+      eventId: "event-a",
+    });
+    assertEventWritable.mockRejectedValue(new EventReadOnlyError("event-a"));
+
+    const res = await POST(makeRequest());
+
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: EventReadOnlyError.MESSAGE, code: "EVENT_READ_ONLY" });
+    expect(insert).not.toHaveBeenCalled();
+  });
+
   it("inserts signature, calls buildSignedPdf, UPDATEs signed_pdf_path", async () => {
     const res = await POST(makeRequest());
 
@@ -108,6 +150,30 @@ describe("POST /api/member/documents/sign", () => {
 
     const body = await res.json();
     expect(body).toEqual({ success: true, signatureId: "sig-1" });
+  });
+
+  it("forwards an event document's event, so a waiver without a stamped year renders its PDF", async () => {
+    findFirstDocument.mockReset();
+    findFirstDocument.mockResolvedValueOnce({ id: "doc-1", documentType: "waiver", isActive: true });
+    findFirstDocument.mockResolvedValueOnce({
+      id: "doc-1",
+      orgId: "org-1",
+      source: "generated",
+      filePath: null,
+      content: { title: "Waiver", sections: [] },
+      eventId: "event-1",
+      year: null,
+    });
+
+    const res = await POST(makeRequest());
+
+    expect(res.status).toBe(201);
+    const [, fullLoad] = findFirstDocument.mock.calls as [unknown, [{ columns: Record<string, boolean> }]];
+    expect(fullLoad[0].columns).toMatchObject({ eventId: true, year: true });
+    expect(buildSignedPdf).toHaveBeenCalledWith(
+      expect.objectContaining({ document: expect.objectContaining({ eventId: "event-1", year: null }) }),
+    );
+    expect(updateSet).toHaveBeenCalledWith({ signedPdfPath: "org-1/doc-1/sig-1.pdf" });
   });
 
   it("still returns 201 when buildSignedPdf throws (signature inserted, error logged, no UPDATE)", async () => {

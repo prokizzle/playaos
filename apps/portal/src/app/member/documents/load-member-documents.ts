@@ -75,7 +75,14 @@ export async function getMemberDocumentsData(
         })
       : [];
 
-  const transformedDocuments = toMemberDocuments(activeDocuments, signedDocsRaw);
+  // Render each document's placeholders in its own year, as documentWaiverScope does for the signed
+  // PDF: its stamped year, else its event's comparison year. Every event document here belongs to the
+  // scope's event, whose comparison year is scope.year.
+  const waiverYears = new Map(activeDocuments.map((d) => [d.id, d.year ?? scope.year]));
+  const transformedDocuments = toMemberDocuments(activeDocuments, signedDocsRaw).map((d) => ({
+    ...d,
+    waiver_year: waiverYears.get(d.id) ?? scope.year,
+  }));
   const requiredDocuments = selectRequiredDocuments(transformedDocuments);
   const resourceDocuments = selectResourceDocuments(transformedDocuments);
   const pastYearGroups = groupPastDocumentsByYear(pastDocsRaw);

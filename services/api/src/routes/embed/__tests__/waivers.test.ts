@@ -14,6 +14,7 @@ const dbMock = vi.hoisted(() => ({
   },
   insert: vi.fn(),
   update: vi.fn(),
+  transaction: vi.fn(),
 }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: dbMock }));
 vi.mock("@playa-os/db/schema", () => ({
@@ -28,6 +29,12 @@ vi.mock("@playa-os/portal-infra/storage/client", () => ({
   getSignedDownloadUrl: vi.fn(),
 }));
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
+const writable = vi.hoisted(() => ({ assert: vi.fn() }));
+vi.mock("@playa-os/portal-data/org/event-writable", () => ({
+  assertEventWritable: (...a: unknown[]) => writable.assert(...a),
+}));
+
+import { EventReadOnlyError } from "@playa-os/portal-infra/errors";
 
 import { embedWaivers } from "../waivers";
 
@@ -104,6 +111,38 @@ describe("POST /sign", () => {
       values: () => ({ returning: () => Promise.resolve([{ id: "sig-1" }]) }),
     });
     dbMock.update.mockReturnValue({ set: () => ({ where: () => Promise.resolve() }) });
+    dbMock.transaction.mockImplementation((run: (tx: typeof dbMock) => unknown) => run(dbMock));
+    writable.assert.mockResolvedValue(undefined);
+  });
+
+  it("checks the waiver's event inside the signing transaction", async () => {
+    dbMock.query.documents.findFirst.mockResolvedValue({ id: body.waiverId, orgId: "org-1", eventId: "event-a" });
+    dbMock.query.applications.findFirst.mockResolvedValue({ id: body.applicationId, eventId: "event-b" });
+
+    const res = await signReq();
+
+    expect(res.status).toBe(201);
+    expect(writable.assert).toHaveBeenCalledWith(dbMock, "org-1", "event-a");
+  });
+
+  it("checks the application's event for an event-less waiver, as the signature trigger stamps it", async () => {
+    dbMock.query.documents.findFirst.mockResolvedValue({ id: body.waiverId, orgId: "org-1", eventId: null });
+    dbMock.query.applications.findFirst.mockResolvedValue({ id: body.applicationId, eventId: "event-b" });
+
+    await signReq();
+
+    expect(writable.assert).toHaveBeenCalledWith(dbMock, "org-1", "event-b");
+  });
+
+  it("403s event_read_only for an archived event and records no signature", async () => {
+    dbMock.query.documents.findFirst.mockResolvedValue({ id: body.waiverId, orgId: "org-1", eventId: "event-a" });
+    writable.assert.mockRejectedValue(new EventReadOnlyError("event-a"));
+
+    const res = await signReq();
+
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "event_read_only" });
+    expect(dbMock.insert).not.toHaveBeenCalled();
   });
 
   it("records the signature and returns 201", async () => {
@@ -115,6 +154,29 @@ describe("POST /sign", () => {
     const res = await signReq();
     expect(res.status).toBe(201);
     expect(await res.json()).toEqual({ signatureId: "sig-1" });
+  });
+
+  it("loads and forwards the waiver's event and year, so a scoped generated waiver gets its PDF", async () => {
+    dbMock.query.documents.findFirst.mockResolvedValue({
+      id: body.waiverId,
+      orgId: "org-1",
+      source: "generated",
+      filePath: null,
+      content: { title: "t", sections: [] },
+      eventId: "event-1",
+      year: 2030,
+    });
+    const { buildSignedPdf } = await import("@playa-os/portal-data/documents/signed-pdf");
+    vi.mocked(buildSignedPdf).mockResolvedValue({ pdfPath: "org-1/w/sig-1.pdf" } as never);
+
+    const res = await signReq();
+
+    expect(res.status).toBe(201);
+    const [lookup] = dbMock.query.documents.findFirst.mock.calls.at(0) as [{ columns: Record<string, boolean> }];
+    expect(lookup.columns).toMatchObject({ eventId: true, year: true });
+    expect(buildSignedPdf).toHaveBeenCalledWith(
+      expect.objectContaining({ document: expect.objectContaining({ eventId: "event-1", year: 2030 }) }),
+    );
   });
 
   it("400s on invalid body", async () => {

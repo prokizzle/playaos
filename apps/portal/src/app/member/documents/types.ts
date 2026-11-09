@@ -13,6 +13,8 @@ export interface MemberDocument {
   signed_at: string | null;
   requires_esignature: boolean;
   signed_pdf_path: string | null;
+  /** The year the document's waiver placeholders render in, as on its signed PDF. */
+  waiver_year?: number;
 }
 
 /** Past-year resource documents grouped by year (read-only, no signatures). */

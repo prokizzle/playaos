@@ -336,6 +336,9 @@ const ACTIVE_YEAR_READERS: readonly string[] = [
   "apps/portal/src/app/admin/meetings/page.tsx",
   "apps/portal/src/app/admin/members/[id]/member-add-ons-panel.tsx",
   "apps/portal/src/app/admin/members/actions.ts",
+  // playa-0i3qp.11.4.8: the org-wide readiness report still passes the active year to
+  // fetchAllMemberReadiness (no rows without one) until it takes an event scope.
+  "apps/portal/src/app/admin/reports/readiness/page.tsx",
   "apps/portal/src/app/admin/scholarships/actions.ts",
   "apps/portal/src/app/admin/scholarships/page.tsx",
   "apps/portal/src/app/admin/settings/add-ons/actions.ts",
@@ -376,8 +379,6 @@ const ACTIVE_YEAR_READERS: readonly string[] = [
   "packages/portal-data/src/email/admin-marketing.ts",
   "packages/portal-data/src/email/admin-recipients.ts",
   "packages/portal-data/src/email/resend-contacts.ts",
-  "packages/portal-data/src/gates/bulk.ts",
-  "packages/portal-data/src/gates/server.ts",
   "packages/portal-data/src/meetings/write.ts",
   "packages/portal-data/src/members/accounts-promote-to-active.ts",
   "packages/portal-data/src/members/bootstrap.ts",
@@ -404,7 +405,6 @@ const ACTIVE_YEAR_READERS: readonly string[] = [
   "packages/portal-data/src/shifts/member-view.ts",
   "packages/portal-data/src/shifts/planner.ts",
   "packages/portal-data/src/shifts/signup-guards.ts",
-  "packages/portal-data/src/waivers/vars.ts",
   "services/api/src/lib/event-scope.ts",
   "services/api/src/routes/embed/applications.ts",
   "services/api/src/routes/embed/dues.ts",

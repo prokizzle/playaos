@@ -82,6 +82,20 @@ const mockInsertValues = vi.fn();
 const mockInsertReturning = vi.fn();
 const mockUpdateSet = vi.fn();
 const mockUpdateWhere = vi.fn();
+const mockAssertEventWritable = vi.fn();
+
+vi.mock("@playa-os/portal-data/org/event-writable", () => ({
+  assertEventWritable: (...args: unknown[]) => mockAssertEventWritable(...args),
+}));
+
+const mockInsert = () => ({
+  values: (...args: unknown[]) => {
+    mockInsertValues(...args);
+    return {
+      returning: (...returnArgs: unknown[]) => mockInsertReturning(...returnArgs),
+    };
+  },
+});
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
@@ -93,14 +107,8 @@ vi.mock("@playa-os/db/client", () => ({
         findFirst: (...args: unknown[]) => mockDocumentsFindFirst(...args),
       },
     },
-    insert: () => ({
-      values: (...args: unknown[]) => {
-        mockInsertValues(...args);
-        return {
-          returning: (...returnArgs: unknown[]) => mockInsertReturning(...returnArgs),
-        };
-      },
-    }),
+    insert: () => mockInsert(),
+    transaction: (run: (tx: unknown) => unknown) => run({ insert: () => mockInsert() }),
     update: () => ({
       set: (...args: unknown[]) => {
         mockUpdateSet(...args);
@@ -116,6 +124,7 @@ import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { sourceDocumentDownloadUrl } from "@playa-os/portal-data/documents/admin";
 import { buildSignedPdf } from "@playa-os/portal-data/documents/signed-pdf";
 import { invalidate } from "@playa-os/portal-infra/cache";
+import { EventReadOnlyError } from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 
 import { getDocumentDownloadUrl, signDocument } from "./actions";
@@ -140,6 +149,23 @@ describe("signDocument", () => {
       content: { title: "Waiver", sections: [{ id: "s1", heading: "Rules", body: "Be cool", required: true }] },
     });
     vi.mocked(buildSignedPdf).mockResolvedValue({ pdfPath: "org-1/doc-1/sig-abc.pdf" });
+    mockAssertEventWritable.mockReset().mockResolvedValue(undefined);
+  });
+
+  it("checks the document's event inside the signing transaction", async () => {
+    mockDocumentsFindFirst.mockResolvedValue({ id: "doc-1", orgId: "org-1", source: "uploaded", eventId: "event-a" });
+    await signDocument("doc-1");
+    expect(mockAssertEventWritable).toHaveBeenCalledWith(expect.anything(), "org-1", "event-a");
+  });
+
+  it("refuses an archived event's document with EVENT_READ_ONLY and records no signature", async () => {
+    mockDocumentsFindFirst.mockResolvedValue({ id: "doc-1", orgId: "org-1", source: "uploaded", eventId: "event-a" });
+    mockAssertEventWritable.mockRejectedValue(new EventReadOnlyError("event-a"));
+
+    const result = await signDocument("doc-1");
+
+    expect(result).toMatchObject({ success: false, code: "EVENT_READ_ONLY" });
+    expect(mockInsertValues).not.toHaveBeenCalled();
   });
 
   it("signs document successfully (no signature data)", async () => {

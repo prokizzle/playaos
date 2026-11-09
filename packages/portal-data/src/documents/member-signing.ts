@@ -1,9 +1,11 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { documentSignatures, documents } from "@playa-os/db/schema";
+import { EventReadOnlyError } from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { getSignedDownloadUrl, uploadFile } from "@playa-os/portal-infra/storage/client";
 import { and, eq, isNotNull } from "drizzle-orm";
 
+import { assertEventWritable } from "../org/event-writable";
 import type { SignatureType, WaiverContent } from "../waivers/types";
 import { documentReadableByMember } from "./member-event-access";
 import { buildSignedPdf } from "./signed-pdf";
@@ -29,6 +31,9 @@ export interface SignMemberDocumentSignature {
  * Sign a camp document for the acting member (PLA-1258). Records the signature,
  * best-effort renders a signed PDF, and returns the signature id. Ported from
  * the portal `member/documents` action so both surfaces share one flow.
+ *
+ * A document of an archived event throws `EventReadOnlyError` (ADR-132), never a result code, so
+ * the caller answers it as its read-only refusal (403 EVENT_READ_ONLY on the API).
  */
 export async function signMemberDocument(input: {
   orgId: string;
@@ -45,7 +50,7 @@ export async function signMemberDocument(input: {
 > {
   try {
     const document = await dbAdmin.query.documents.findFirst({
-      columns: { id: true, orgId: true, source: true, filePath: true, content: true, year: true },
+      columns: { id: true, orgId: true, source: true, filePath: true, content: true, eventId: true, year: true },
       // Members may only sign published (member-visible) documents of an event they may read.
       where: and(
         eq(documents.id, input.documentId),
@@ -84,18 +89,25 @@ export async function signMemberDocument(input: {
 
     const signerName = input.signature?.signerName?.trim() || input.email || "Member";
     const signatureType = input.signature?.type ?? "checkbox";
-    const [row] = await dbAdmin
-      .insert(documentSignatures)
-      .values({
-        documentId: input.documentId,
-        userId: input.profileId,
-        ipAddress: input.ipAddress ?? null,
-        orgId: input.orgId,
-        signatureImagePath: signatureImagePath ?? null,
-        signatureType,
-        signerName,
-      })
-      .returning({ id: documentSignatures.id, signedAt: documentSignatures.signedAt });
+    // ADR-132: an archived event is read-only, and a signature is a write to it. The signature takes
+    // the document's event (sync_document_signature_event_id); check it FOR SHARE until commit so an
+    // archive in flight waits. A legacy event-less document is not checked.
+    const row = await dbAdmin.transaction(async (tx) => {
+      await assertEventWritable(tx, input.orgId, document.eventId);
+      const [inserted] = await tx
+        .insert(documentSignatures)
+        .values({
+          documentId: input.documentId,
+          userId: input.profileId,
+          ipAddress: input.ipAddress ?? null,
+          orgId: input.orgId,
+          signatureImagePath: signatureImagePath ?? null,
+          signatureType,
+          signerName,
+        })
+        .returning({ id: documentSignatures.id, signedAt: documentSignatures.signedAt });
+      return inserted;
+    });
     if (!row) return { ok: false, code: "internal", error: "Failed to record signature" };
 
     // A PDF-render failure must not lose the signature row.
@@ -108,6 +120,7 @@ export async function signMemberDocument(input: {
           source: (document.source ?? "uploaded") as "generated" | "uploaded",
           filePath: document.filePath ?? null,
           content: (document.content ?? null) as WaiverContent | null,
+          eventId: document.eventId,
           year: document.year,
         },
         signature: {
@@ -134,6 +147,7 @@ export async function signMemberDocument(input: {
 
     return { ok: true, value: { id: row.id, signedAt: row.signedAt ?? null, signedPdfPath } };
   } catch (err) {
+    if (err instanceof EventReadOnlyError) throw err;
     // The unique index (document_id, user_id) is the real guard against the
     // check-then-insert race; surface it as a conflict, not a 500.
     if ((err as { code?: string }).code === "23505") {

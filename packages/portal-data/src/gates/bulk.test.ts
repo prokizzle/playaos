@@ -35,7 +35,7 @@ beforeEach(() => {
 });
 
 it("bulk waiver readiness excludes signatures on unpublished waivers in the same camp year", async () => {
-  await fetchAllMemberReadiness("org-1");
+  await fetchAllMemberReadiness("org-1", 2026);
   const { sql, params } = new PgDialect().sqlToQuery(execute.mock.calls[0][0]);
   const waiverExists = sql.slice(sql.indexOf("EXISTS ("), sql.indexOf("AS has_signed_waiver"));
   expect(waiverExists).toContain("doc.published_at IS NOT NULL");
@@ -44,6 +44,14 @@ it("bulk waiver readiness excludes signatures on unpublished waivers in the same
   expect(waiverExists).toContain("doc.org_id =");
   expect(waiverExists).toContain("doc.year =");
   expect(params).toEqual(expect.arrayContaining(["org-1", 2026]));
+});
+
+it("annual readiness reads the year it is given, never the active camp year (playa-0i3qp.11.4.8)", async () => {
+  await fetchAllMemberReadiness("org-1", 2031);
+  expect(getActiveYear).not.toHaveBeenCalled();
+  const { params } = new PgDialect().sqlToQuery(execute.mock.calls[0][0]);
+  expect(params).toContain(2031);
+  expect(params).not.toContain(2026);
 });
 
 it("event readiness scopes every source to the org and event, with no year selection", async () => {
@@ -252,7 +260,7 @@ describe("event shelter setup", () => {
 
   it("never applies to annual readiness", async () => {
     execute.mockResolvedValueOnce([blocked]);
-    const [member] = await fetchAllMemberReadiness("org-1");
+    const [member] = await fetchAllMemberReadiness("org-1", 2026);
     expect(member?.shelterSetupPending).toBe(false);
   });
 });
@@ -273,7 +281,7 @@ it("still requires transport when the event has camp logistics enabled", async (
 
 it("keeps the annual transport requirement unchanged", async () => {
   execute.mockResolvedValueOnce([{ ...completeMember, transport_mode: null }]);
-  const [member] = await fetchAllMemberReadiness("org-1");
+  const [member] = await fetchAllMemberReadiness("org-1", 2026);
   expect(member?.outstandingItems).toContain("Transport Mode");
   expect(member?.eventRequirements).toEqual([]);
   expect(status.loadEventCapabilityContext).not.toHaveBeenCalled();
@@ -311,7 +319,7 @@ describe("event dietary and shirt-size requirements", () => {
 
   it("keeps both annual requirements unchanged", async () => {
     execute.mockResolvedValueOnce([unanswered]);
-    const [member] = await fetchAllMemberReadiness("org-1");
+    const [member] = await fetchAllMemberReadiness("org-1", 2026);
     expect(member?.outstandingItems).toEqual(
       expect.arrayContaining(["Dietary Restrictions (or None)", "T-Shirt Size"]),
     );
@@ -443,7 +451,7 @@ it("still requires dues and waiver when the event has them", async () => {
 
 it("keeps annual dues and waiver requirements unchanged", async () => {
   execute.mockResolvedValueOnce([{ ...completeMember, has_paid_base_dues: false, has_signed_waiver: false }]);
-  const [member] = await fetchAllMemberReadiness("org-1");
+  const [member] = await fetchAllMemberReadiness("org-1", 2026);
   expect(member?.gateResults.active.requirements.map((r) => r.id)).toEqual(["dues", "waiver"]);
 });
 
@@ -467,7 +475,7 @@ it("still requires arrival and departure when the event has camp logistics enabl
 
 it("keeps annual arrival and departure requirements unchanged", async () => {
   execute.mockResolvedValueOnce([{ ...completeMember, arrival_date: null, departure_date: null }]);
-  const [member] = await fetchAllMemberReadiness("org-1");
+  const [member] = await fetchAllMemberReadiness("org-1", 2026);
   expect(member?.gateResults.shift.requirements.map((r) => r.id)).toEqual(["arrival", "departure"]);
 });
 
