@@ -7066,6 +7066,7 @@ export type Database = {
           departure_date: string | null;
           dietary_restrictions: string[] | null;
           event_id: string;
+          fields_updated_at: string;
           id: string;
           org_id: string;
           profile_id: string;
@@ -7081,6 +7082,7 @@ export type Database = {
           departure_date?: string | null;
           dietary_restrictions?: string[] | null;
           event_id: string;
+          fields_updated_at?: string;
           id?: string;
           org_id: string;
           profile_id: string;
@@ -7095,6 +7097,7 @@ export type Database = {
           departure_date?: string | null;
           dietary_restrictions?: string[] | null;
           event_id?: string;
+          fields_updated_at?: string;
           id?: string;
           org_id?: string;
           profile_id?: string;

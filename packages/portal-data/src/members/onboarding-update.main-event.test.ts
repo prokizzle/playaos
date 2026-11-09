@@ -87,7 +87,15 @@ describe("onboarding attendance reaches the main event", () => {
       ],
       [{ eventId: EVENT }],
       [{ status: "published" }],
-      [{ id: PARTICIPATION, attendanceResponse: "undecided", arrivalDate: null, departureDate: null, updatedAt: NEW }],
+      [
+        {
+          id: PARTICIPATION,
+          attendanceResponse: "undecided",
+          arrivalDate: null,
+          departureDate: null,
+          fieldsUpdatedAt: NEW,
+        },
+      ],
     );
 
     const result = await updateMemberOnboarding({
@@ -109,7 +117,15 @@ describe("onboarding attendance reaches the main event", () => {
       [{ attendanceResponse: "undecided", updatedAt: OLD }],
       [{ eventId: EVENT }],
       [{ status: "published" }],
-      [{ id: PARTICIPATION, attendanceResponse: "undecided", arrivalDate: null, departureDate: null, updatedAt: NEW }],
+      [
+        {
+          id: PARTICIPATION,
+          attendanceResponse: "undecided",
+          arrivalDate: null,
+          departureDate: null,
+          fieldsUpdatedAt: NEW,
+        },
+      ],
       [{ transportMode: "car", updatedAt: NEW }],
     );
 

@@ -40,7 +40,7 @@ export interface ParticipationRow {
   attendanceResponse: string | null;
   arrivalDate: string | null;
   departureDate: string | null;
-  updatedAt: string;
+  fieldsUpdatedAt: string;
 }
 
 /**
@@ -125,7 +125,8 @@ const participationColumns = {
   attendanceResponse: eventParticipations.attendanceResponse,
   arrivalDate: eventParticipations.arrivalDate,
   departureDate: eventParticipations.departureDate,
-  updatedAt: eventParticipations.updatedAt,
+  // ADR-128 carry stamp: moves only when a carried field changes, never on a status update (playa-0i3qp.11.60).
+  fieldsUpdatedAt: eventParticipations.fieldsUpdatedAt,
 };
 
 /**
@@ -441,7 +442,7 @@ function yearValueWins(
  */
 export function legacyParticipationFill(
   before: PreEditYearRow | undefined,
-  row: Pick<ParticipationRow, "attendanceResponse" | "arrivalDate" | "departureDate" | "updatedAt">,
+  row: Pick<ParticipationRow, "attendanceResponse" | "arrivalDate" | "departureDate" | "fieldsUpdatedAt">,
 ): ParticipationFields {
   if (!before) return {};
   const fill: ParticipationFields = {};
@@ -449,14 +450,14 @@ export function legacyParticipationFill(
   if (
     typeof attendance === "string" &&
     ATTENDANCE.has(attendance) &&
-    yearValueWins(attendance, row.attendanceResponse, before.updatedAt, row.updatedAt)
+    yearValueWins(attendance, row.attendanceResponse, before.updatedAt, row.fieldsUpdatedAt)
   ) {
     fill.attendanceResponse = attendance as AttendanceResponse;
   }
-  if (yearValueWins(before.arrivalDate, row.arrivalDate, before.updatedAt, row.updatedAt)) {
+  if (yearValueWins(before.arrivalDate, row.arrivalDate, before.updatedAt, row.fieldsUpdatedAt)) {
     fill.arrivalDate = before.arrivalDate as string;
   }
-  if (yearValueWins(before.departureDate, row.departureDate, before.updatedAt, row.updatedAt)) {
+  if (yearValueWins(before.departureDate, row.departureDate, before.updatedAt, row.fieldsUpdatedAt)) {
     fill.departureDate = before.departureDate as string;
   }
   return fill;

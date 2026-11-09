@@ -166,6 +166,7 @@ src/__tests__/kitchen-allergy-alerts-year.integration.test.ts \
   src/__tests__/refund-events-rls.integration.test.ts \
   src/__tests__/shelter-payer-requests-rls.integration.test.ts \
   src/__tests__/member-inbox.integration.test.ts \
+  src/__tests__/event-participation-fields-updated-at.integration.test.ts \
   src/__tests__/rls-snapshot-current.integration.test.ts \
   --pool=forks --maxWorkers=1
 
@@ -207,10 +208,13 @@ src/__tests__/kitchen-allergy-alerts-year.integration.test.ts \
 # playa-0i3qp.11.2.25: assign_fee locks the acting admin with the member, so deleting the admin waits.
 # playa-0i3qp.11.55: a member signature locks the org, profile and application before the event, so
 # it never deadlocks an approval of the same application.
+# playa-0i3qp.11.60: an organizer decision or a registration status change leaves a newer annual
+# answer carried onto the main event, because the carry compares fields_updated_at.
 pnpm --filter @playa-os/portal-data exec vitest run \
   src/participation/write.integration.test.ts \
   src/email/retry-executor.integration.test.ts \
   src/members/event-registration.integration.test.ts \
+  src/participation/status-change-carry.integration.test.ts \
   src/shifts/signup-locks.integration.test.ts \
   src/members/self-profile-seat-locks.integration.test.ts \
   src/members/archived-promote.integration.test.ts \
