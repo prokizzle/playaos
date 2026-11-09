@@ -31,6 +31,14 @@ have never met, and putting names to faces before arrival makes the camp cohere 
 - [x] Camp members can search real/playa names, filter attendance or location, and open shared
   campmate details without accessing private contact or administrative information.
 
+- [x] The portal member API `GET /api/member/directory` (mobile) reads attendance for the request's
+  event (`?eventId=`, forwarded by portal middleware for Bearer requests too): attending means a
+  confirmed participation answered "attending". No `eventId` uses the configured camp year's single
+  event, else that year's `member_camp_years` rows, never the server clock. Admin team labels use the
+  scope's camp year; years attended stay the annual history. Several published events in the year
+  return 409 `EVENT_REQUIRED`; an unknown or foreign event returns 404. With no configured year,
+  members are still listed and nobody is marked attending (playa-0i3qp.11.2.25).
+
 - [ ] Members can browse a directory of their campmates
 - [ ] Members can post listings visible to their camp
 - [ ] Members can search and filter listings
@@ -61,5 +69,6 @@ and [BRC identity decision](../decisions/047-brc-api-identity.md).
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
+- **Updated**: 2026-11-09 (member directory API reads the request's event — playa-0i3qp.11.2.25)
 - **Updated**: 2026-09-25 (PLAYA-OS-15 — pool-rejection resilience on public browse)
 - **Status**: Active (already implemented)

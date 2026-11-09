@@ -778,6 +778,7 @@ apps/portal/src/lib/event-row-scope.ts	apps/portal	source-candidate	owned:playa-
 apps/portal/src/lib/finance-event-scope.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
 apps/portal/src/lib/finance-payments-scope.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/lib/finance-payments-scope.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/lib/member-api-scope.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/lib/member-document-scope.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
 apps/portal/src/lib/member-document-scope.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
 apps/portal/src/lib/operations-event-scope.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left

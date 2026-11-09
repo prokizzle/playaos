@@ -53,6 +53,7 @@ Shift reads and writes in `/api/v1` take an event (ADR-132, playa-0i3qp.11.3.5).
 
 - [x] Shift lists, planner, member view and mobile, date-keyed admin operations and publish accept `eventId` or `year`; ambiguous years return 409 `EVENT_REQUIRED` (playa-0i3qp.11.3.5).
 - [ ] Portal batch `clear_day` / `copy_day` are scoped to the selected event (still org-wide).
+- [x] The portal member API `GET`/`POST /api/member/shifts` (mobile) takes `?eventId=`, forwarded by portal middleware for Bearer requests too. An event lists only its own shifts and the member's signups on them, and eligibility needs a confirmed participation not answered "not attending", with its travel dates. No `eventId` uses the configured camp year: its single event, else its annual shifts, never the clock. Several published events in that year return 409 `EVENT_REQUIRED` with the candidates; an unknown, foreign or unpublished event returns 404. No configured year keeps `{ shifts: [] }` on GET and 422 "No active camp year" on POST (playa-0i3qp.11.2.25). `DELETE` is unchanged.
 
 ## Related
 
@@ -80,6 +81,7 @@ Shift reads and writes in `/api/v1` take an event (ADR-132, playa-0i3qp.11.3.5).
 
 ## Status
 - **Status**: Active
+- **Updated**: 2026-11-09 (portal member shifts API takes an event — playa-0i3qp.11.2.25)
 - **Updated**: 2026-11-05 (shift reads and writes take an event; planner/publish with no configured year return 400, not 409 — playa-0i3qp.11.3.5)
 - **Updated**: 2026-10-24 (shared member schedules, self-service controls and occupancy guards)
 - **Updated**: 2026-10-13 (safe repeat copies with immediate portal publication)

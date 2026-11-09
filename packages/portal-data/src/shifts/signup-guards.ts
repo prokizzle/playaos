@@ -87,6 +87,51 @@ export interface SignUpForShiftInput {
   role?: string;
 }
 
+type FeatureOrg = Pick<typeof organizations.$inferSelect, "features" | "preset">;
+type FeatureEvent = Pick<typeof events.$inferSelect, "preset" | "featureOverrides">;
+
+/**
+ * Whether a shift signup for this event needs the member's arrival and departure dates: the
+ * event's effective ShelterManagement feature. The annual path (no event) never requires them.
+ * The signup guard enforces it, and the member shifts list reports it as eligibility, so both
+ * read this one rule.
+ */
+export function requiresEventAttendanceWindow(
+  org: FeatureOrg | null | undefined,
+  event: FeatureEvent | null | undefined,
+): boolean {
+  if (!org || !event) return false;
+  return isEventFeatureEnabled({
+    orgFeatures: org.features as Record<string, unknown> | null,
+    orgPreset: org.preset,
+    eventPreset: event.preset,
+    eventOverrides: event.featureOverrides,
+    feature: "ShelterManagement",
+  });
+}
+
+/** Both travel dates are set. */
+export function hasAttendanceWindow(
+  window: { arrivalDate: string | null; departureDate: string | null } | null | undefined,
+): boolean {
+  return !!window?.arrivalDate && !!window.departureDate;
+}
+
+/** `requiresEventAttendanceWindow` for an event in this org, loaded by id. */
+export async function loadEventAttendanceWindowRequirement(orgId: string, eventId: string): Promise<boolean> {
+  const [event, org] = await Promise.all([
+    dbAdmin.query.events.findFirst({
+      columns: { preset: true, featureOverrides: true },
+      where: and(eq(events.id, eventId), eq(events.orgId, orgId)),
+    }),
+    dbAdmin.query.organizations.findFirst({
+      columns: { features: true, preset: true },
+      where: eq(organizations.id, orgId),
+    }),
+  ]);
+  return requiresEventAttendanceWindow(org, event);
+}
+
 /**
  * Sign a member up for a shift, enforcing every guard against the TARGET member.
  *
@@ -160,17 +205,7 @@ export async function signUpMemberForShift(input: SignUpForShiftInput): Promise<
   )
     throw new ForbiddenError("Shift scheduling is disabled for this event");
 
-  const requiresCampAttendanceWindow =
-    !!event &&
-    !!org &&
-    isEventFeatureEnabled({
-      orgFeatures: org.features as Record<string, unknown> | null,
-      orgPreset: org.preset,
-      eventPreset: event.preset,
-      eventOverrides: event.featureOverrides,
-      feature: "ShelterManagement",
-    });
-  if (requiresCampAttendanceWindow && (!eventParticipation?.arrivalDate || !eventParticipation.departureDate)) {
+  if (requiresEventAttendanceWindow(org, event) && !hasAttendanceWindow(eventParticipation)) {
     throw new ValidationError("Add your event arrival and departure dates before signing up for shifts");
   }
 

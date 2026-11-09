@@ -149,6 +149,24 @@ describe("portal middleware", () => {
     expect(res.cookies.get("playaos-event-context")?.domain).toBeUndefined();
   });
 
+  it.each(["/api/member/directory", "/api/member/shifts"])(
+    "forwards ?eventId= on a Bearer %s request, so the route reads that event",
+    async (path) => {
+      // playa-0i3qp.11.2.25: mobile clients select an event only through this query parameter.
+      mockValidSupabaseClaims();
+      const eventId = "00000000-0000-4000-8000-000000000099";
+      const req = makeRequest(`${path}?eventId=${eventId}`, "my-camp.playaos.app", {
+        authorization: "Bearer supabase-token",
+        "x-playaos-event-id": "spoofed-event",
+      });
+
+      const res = await middleware(req);
+
+      expect(res.headers.get("x-middleware-request-x-playaos-event-id")).toBe(eventId);
+      expect(res.headers.get("x-middleware-request-x-playaos-event-context-source")).toBe("url");
+    },
+  );
+
   it("uses a remembered event preference when the URL has no event id", async () => {
     mockValidSupabaseClaims();
     const eventId = "00000000-0000-4000-8000-000000000077";

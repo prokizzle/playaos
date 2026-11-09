@@ -117,7 +117,9 @@ validation order can produce different error precedence for edge cases:
 5. The shift date is not in the past, using the `America/Los_Angeles` date.
 6. The caller is not already signed up for the shift.
 7. The shift date is within the caller's arrival/departure window, when those dates
-   are set.
+   are set. For an event whose effective `ShelterManagement` feature is on, both dates
+   are required. `GET /api/member/shifts` reports `isEligible: false` in that case, so
+   the list does not offer a signup that POST refuses. Annual dates stay optional.
 8. Capacity is available unless `maxSlots` is `null`. Capacity checks and inserts
    are serialized per shift to prevent concurrent overbooking.
 
@@ -144,6 +146,12 @@ curl -X DELETE \
   -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
   "https://camp.playaos.app/api/member/shifts?signupId=00000000-0000-0000-0000-000000000000"
 ```
+
+The member API reads the request's event: pass `?eventId=` (portal middleware
+forwards it, Bearer requests included). Without it, the route uses the
+configured camp year's single event, or that year's annual shifts. A year with
+several published events returns 409 `EVENT_REQUIRED` with the candidates, and an
+unknown event returns 404.
 
 The member API is a portal-internal route. Public API-key integrations should use
 the v1 API in `services/api`.
