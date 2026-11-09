@@ -131,6 +131,19 @@ describe("event scope (ADR-132)", () => {
     expect(mocks.sync).toHaveBeenCalledWith("camp-a", { year: 2027, eventId: EVENT });
   });
 
+  it("still syncs an archived event: a sheets sync is reconciliation and stays open (ADR-128/132)", async () => {
+    // Arrange
+    mocks.resolve.mockResolvedValue({ status: "event", event: { ...event(EVENT), status: "archived" } });
+    mocks.sync.mockResolvedValue({ year: 2027, eventId: EVENT, tabs: [] });
+
+    // Act
+    const res = await request(true, `?eventId=${EVENT}`);
+
+    // Assert
+    expect(res.status).toBe(200);
+    expect(mocks.sync).toHaveBeenCalledWith("camp-a", { year: 2027, eventId: EVENT });
+  });
+
   it("exports the single event a year-only request matches", async () => {
     mocks.resolve.mockResolvedValue({ status: "event", event: event(EVENT) });
     expect((await request(true, "?year=2027")).status).toBe(200);

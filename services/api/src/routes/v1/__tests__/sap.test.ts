@@ -534,3 +534,158 @@ describe("SAP event scope (ADR-132)", () => {
     expect(getSapRosterMock).toHaveBeenCalledWith(ORG, { year: 2027, eventId: EVENT });
   });
 });
+
+describe("SAP archived events (ADR-128/132)", () => {
+  const archived = { ...event, status: "archived" };
+  const published = { ...event, status: "published" };
+  const json = { "Content-Type": "application/json" };
+  const assignmentRow = {
+    id: ASSIGNMENT_ID,
+    userId: USER_ID,
+    year: 2027,
+    eventId: EVENT,
+    sapNumber: null,
+    vehicleDescription: null,
+    licensePlate: null,
+    arrivalDate: null,
+    notes: null,
+  };
+
+  // Every SAP write that can target an event, with its domain writer and a success value.
+  const writes = [
+    {
+      name: "PUT /sap/allocation",
+      path: "/sap/allocation",
+      init: { method: "PUT", body: JSON.stringify({ eventId: EVENT, totalAllocated: 5 }) },
+      writer: updateSapAllocationMock,
+      result: { year: 2027, eventId: EVENT, totalAllocated: 5, notes: null, totalAssigned: 0 },
+    },
+    {
+      name: "PUT /sap/day-allocations",
+      path: "/sap/day-allocations",
+      init: { method: "PUT", body: JSON.stringify({ eventId: EVENT, accessDate: "2027-08-20", slotsAvailable: 4 }) },
+      writer: upsertSapDayAllocationMock,
+      result: { id: DAY_ID, year: 2027, eventId: EVENT, accessDate: "2027-08-20", slotsAvailable: 4, notes: null },
+    },
+    {
+      name: "POST /sap/assignments",
+      path: "/sap/assignments",
+      init: { method: "POST", body: JSON.stringify({ eventId: EVENT, userId: USER_ID }) },
+      writer: createSapAssignmentMock,
+      result: assignmentRow,
+    },
+    {
+      name: "PATCH /sap/assignments",
+      path: "/sap/assignments",
+      init: {
+        method: "PATCH",
+        body: JSON.stringify({ eventId: EVENT, assignmentId: ASSIGNMENT_ID, sapNumber: "S-1" }),
+      },
+      writer: updateSapAssignmentMock,
+      result: assignmentRow,
+    },
+    {
+      name: "DELETE /sap/assignments",
+      path: "/sap/assignments",
+      init: { method: "DELETE", body: JSON.stringify({ eventId: EVENT, assignmentId: ASSIGNMENT_ID }) },
+      writer: deleteSapAssignmentMock,
+      result: undefined,
+    },
+    {
+      name: "PATCH /sap/day-allocations/{id}",
+      path: `/sap/day-allocations/${DAY_ID}`,
+      init: { method: "PATCH", body: JSON.stringify({ eventId: EVENT, slotsAvailable: 4 }) },
+      writer: updateSapDayAllocationMock,
+      result: undefined,
+    },
+    {
+      name: "DELETE /sap/day-allocations/{id}",
+      path: `/sap/day-allocations/${DAY_ID}?eventId=${EVENT}`,
+      init: { method: "DELETE" },
+      writer: deleteSapDayAllocationMock,
+      result: undefined,
+    },
+  ];
+
+  it.each(writes)("$name returns 403 EVENT_READ_ONLY for an archived event, before any write", async (write) => {
+    // Arrange
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: archived });
+
+    // Act
+    const res = await sapRouter.request(write.path, { ...write.init, headers: { ...adminAuthed(), ...json } });
+
+    // Assert
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: EVENT } });
+    expect(write.writer).not.toHaveBeenCalled();
+  });
+
+  it.each(writes)("$name still writes a published event", async (write) => {
+    // Arrange
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: published });
+    write.writer.mockResolvedValue(write.result);
+
+    // Act
+    const res = await sapRouter.request(write.path, { ...write.init, headers: { ...adminAuthed(), ...json } });
+
+    // Assert
+    expect(res.status).toBeLessThan(300);
+    const [orgId, ...rest] = write.writer.mock.calls[0] ?? [];
+    expect(orgId).toBe(ORG);
+    expect(rest).toContainEqual(expect.objectContaining({ eventId: EVENT }));
+  });
+
+  it("refuses a year-only write whose every candidate event is archived", async () => {
+    // Arrange
+    const second = { ...archived, id: "cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd", slug: "regional-2027" };
+    resolveEventScopeMock.mockResolvedValue({ status: "event_required", year: 2027, candidates: [archived, second] });
+
+    // Act
+    const res = await sapRouter.request("/sap/allocation", {
+      method: "PUT",
+      headers: { ...adminAuthed(), ...json },
+      body: JSON.stringify({ year: 2027, totalAllocated: 5 }),
+    });
+
+    // Assert
+    expect(res.status).toBe(403);
+    expect((await res.json()).code).toBe("EVENT_READ_ONLY");
+    expect(updateSapAllocationMock).not.toHaveBeenCalled();
+  });
+
+  it("still reads an archived event's allocation", async () => {
+    // Arrange
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: archived });
+    getSapAllocationMock.mockResolvedValue({
+      year: 2027,
+      eventId: EVENT,
+      totalAllocated: 5,
+      notes: null,
+      totalAssigned: 1,
+    });
+
+    // Act
+    const res = await sapRouter.request(`/sap/allocation?eventId=${EVENT}`, { headers: adminAuthed() });
+
+    // Assert
+    expect(res.status).toBe(200);
+    expect(getSapAllocationMock).toHaveBeenCalledWith(ORG, { year: 2027, eventId: EVENT });
+  });
+
+  it("leaves an unscoped id-keyed write on the annual path without resolving an event", async () => {
+    // Arrange
+    deleteSapAssignmentMock.mockResolvedValue(undefined);
+
+    // Act
+    const res = await sapRouter.request("/sap/assignments", {
+      method: "DELETE",
+      headers: { ...adminAuthed(), ...json },
+      body: JSON.stringify({ assignmentId: ASSIGNMENT_ID }),
+    });
+
+    // Assert
+    expect(res.status).toBe(200);
+    expect(resolveEventScopeMock).not.toHaveBeenCalled();
+    expect(deleteSapAssignmentMock).toHaveBeenCalledWith(ORG, ASSIGNMENT_ID, {});
+  });
+});

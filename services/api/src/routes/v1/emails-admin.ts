@@ -27,6 +27,8 @@ import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 
 import { ConflictError, EventRequiredError, ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors";
 import {
+  type EventScopeOptions,
+  eventReadOnlyOrForbidden403,
   eventRequired409,
   eventScopeBody,
   eventScopeQuery,
@@ -69,12 +71,16 @@ const scopedResponse = <T extends z.ZodType>(schema: T) => ({ ...response(schema
 const scopeDescription =
   "Payment, attendance and build-week filters and the year-dependent segment counts follow `eventId` or `year` (ADR-132): an event reads its own participants, and an `eventId` always limits recipients to them; a year with no event reads that year's members. With neither, the configured active camp year. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.";
 
-/** Resolve a scope that must exist (ADR-132): with neither param, the configured camp year (400 when none). */
+/**
+ * Resolve a scope that must exist (ADR-132): with neither param, the configured camp year (400 when
+ * none). A send passes `access: "write"`, so an archived event's audience is 403 EVENT_READ_ONLY.
+ */
 async function requiredAudienceScope(
   orgId: string,
   params: { year?: number; eventId?: string },
+  options: EventScopeOptions = {},
 ): Promise<EmailAudienceScope> {
-  const scope = await resolveYearedEventScope(orgId, params);
+  const scope = await resolveYearedEventScope(orgId, params, options);
   return scope.kind === "event" ? { year: scope.year, eventId: scope.event.id } : { year: scope.year };
 }
 /**
@@ -178,17 +184,20 @@ emailsAdminRouter.openapi(
           ),
       ),
     },
-    description: `${scopeDescription} A provider segment is camp-wide: it takes no eventId, and its year only labels the broadcast.`,
-    responses: scopedResponse(
-      z.object({
-        success: z.literal(true),
-        status: z.enum(["queued", "sent"]),
-        broadcastId: z.string().uuid(),
-        sent: z.number(),
-        failed: z.number(),
-        total: z.number(),
-      }),
-    ),
+    description: `${scopeDescription} A provider segment is camp-wide: it takes no eventId, and its year only labels the broadcast. A broadcast whose audience is an archived event is 403 EVENT_READ_ONLY (ADR-128); a camp-wide audience is never refused.`,
+    responses: {
+      ...scopedResponse(
+        z.object({
+          success: z.literal(true),
+          status: z.enum(["queued", "sent"]),
+          broadcastId: z.string().uuid(),
+          sent: z.number(),
+          failed: z.number(),
+          total: z.number(),
+        }),
+      ),
+      403: eventReadOnlyOrForbidden403(errorSchema, "Forbidden"),
+    },
   }),
   async (c) => {
     const { orgId } = requireApiScope(c, "emails:write");
@@ -199,7 +208,7 @@ emailsAdminRouter.openapi(
     const campWide = input.segmentKey || (!eventId && !filterNeedsAudienceScope(input.filter ?? {}));
     const scope = campWide
       ? { year: year ?? (await requireConfiguredCampYear(orgId)) }
-      : await requiredAudienceScope(orgId, { year, eventId });
+      : await requiredAudienceScope(orgId, { year, eventId }, { access: "write" });
     return c.json(await operation(() => sendCampBroadcast(orgId, actor.profileId, input, scope)), 200);
   },
   rejectInvalidScopeParams,

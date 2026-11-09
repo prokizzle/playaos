@@ -25,6 +25,19 @@ const management = vi.hoisted(() => ({
   page: vi.fn(),
   upload: vi.fn(),
   eventCounts: vi.fn(),
+  deleteSignature: vi.fn(),
+}));
+// Archived-event checks on id-keyed writes (ADR-128/132): the event lookup and the signature row.
+const writable = vi.hoisted(() => ({ assert: vi.fn(), findSignature: vi.fn(), findSignatures: vi.fn() }));
+vi.mock("@playa-os/portal-data/org/event-writable", () => ({
+  assertEventWritable: writable.assert,
+  // The multi-event check defers to the single-event mock per id, so one archive stub drives both.
+  assertEventsWritable: async (executor: unknown, orgId: string, ids: (string | null)[]) => {
+    for (const id of ids) if (id) await writable.assert(executor, orgId, id);
+  },
+}));
+vi.mock("@playa-os/db/client", () => ({
+  dbAdmin: { query: { documentSignatures: { findFirst: writable.findSignature, findMany: writable.findSignatures } } },
 }));
 
 vi.mock("@playa-os/db", async () => {
@@ -78,12 +91,15 @@ vi.mock("@playa-os/portal-data/documents/admin", async () => ({
   saveContractSections: management.save,
   memberDocumentPage: management.page,
   createDocumentUploadUrl: management.upload,
+  deleteDocumentSignature: management.deleteSignature,
   deleteDocumentWithStorage: (orgId: string, id: string) => deleteDocumentMock(id, orgId),
 }));
 const { documentsRouter } = await import("../documents");
 const { v1Router } = await import("../index");
 const { errorHandler } = await import("../../../middleware/error-handler");
 const { asAdmin, MEMBER_HEADER } = await import("./member-token-helpers");
+const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors/errors");
+const { DocumentOperationError } = await import("@playa-os/portal-data/documents/admin");
 
 documentsRouter.onError(errorHandler);
 v1Router.onError(errorHandler);
@@ -119,6 +135,9 @@ beforeEach(() => {
   resolveEventScopeMock.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
   listMemberEventsMock.mockResolvedValue([]);
   getDocumentByIdMock.mockResolvedValue(makeDoc());
+  writable.assert.mockResolvedValue(undefined);
+  writable.findSignature.mockResolvedValue(undefined);
+  writable.findSignatures.mockReset().mockResolvedValue([]);
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG_ID,
     keyId: "22222222-2222-2222-2222-222222222222",
@@ -745,5 +764,183 @@ describe("documents with an event scope (ADR-132)", () => {
     const res = await documentsRouter.request(`/members/documents/page?eventId=${EVENT}`, { headers });
     expect(res.status).toBe(404);
     expect(management.page).not.toHaveBeenCalled();
+  });
+});
+
+describe("archived events are read-only on document writes (ADR-128/132)", () => {
+  const EVENT = "77777777-7777-4777-8777-777777777777";
+  const SIG_ID = "44444444-4444-4444-8444-444444444444";
+  const event = { id: EVENT, name: "Regional", slug: "regional", startDate: "2027-03-01", endDate: null };
+  const headers = { ...AUTH_HEADER, ...MEMBER_HEADER };
+  const archiveEvent = () =>
+    writable.assert.mockImplementation(async (_executor: unknown, _orgId: string, eventId: string | null) => {
+      if (eventId === EVENT) throw new EventReadOnlyError(EVENT);
+    });
+  const expectReadOnly = async (res: Response) => {
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: EVENT } });
+  };
+  const idWrites = [
+    {
+      name: "PATCH /documents/{id}",
+      send: () =>
+        documentsRouter.request(`/documents/${DOC_ID}`, {
+          method: "PATCH",
+          headers,
+          body: JSON.stringify({ title: "Renamed" }),
+        }),
+      write: updateDocumentMock,
+      result: makeDoc({ eventId: EVENT, name: "Renamed" }),
+    },
+    {
+      name: "DELETE /documents/{id}",
+      send: () => documentsRouter.request(`/documents/${DOC_ID}`, { method: "DELETE", headers }),
+      write: deleteDocumentMock,
+      result: true,
+    },
+    {
+      name: "POST /documents/{id}/publish",
+      send: () => documentsRouter.request(`/documents/${DOC_ID}/publish`, { method: "POST", headers }),
+      write: publishDocumentMock,
+      result: makeDoc({ eventId: EVENT, publishedAt: "2027-03-01T00:00:00.000Z" }),
+    },
+    {
+      name: "PUT /documents/{id}/sections",
+      send: () =>
+        documentsRouter.request(`/documents/${DOC_ID}/sections`, {
+          method: "PUT",
+          headers,
+          body: JSON.stringify({ sections: [{ title: "Terms", bodyHtml: "<p>Terms</p>", sortOrder: 0 }] }),
+        }),
+      write: management.save,
+      result: [],
+    },
+  ];
+
+  it("refuses POST /documents for an archived event", async () => {
+    // Arrange
+    resolveEventScopeMock.mockResolvedValueOnce({ status: "event", event: { ...event, status: "archived" } });
+    // Act
+    const res = await documentsRouter.request("/documents", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ title: "Waiver", type: "waiver", eventId: EVENT }),
+    });
+    // Assert
+    await expectReadOnly(res);
+    expect(createDocumentMock).not.toHaveBeenCalled();
+  });
+
+  it("creates a document for a published event", async () => {
+    // Arrange
+    resolveEventScopeMock.mockResolvedValueOnce({ status: "event", event: { ...event, status: "published" } });
+    createDocumentMock.mockResolvedValue(makeDoc({ eventId: EVENT, year: 2027 }));
+    // Act
+    const res = await documentsRouter.request("/documents", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ title: "Waiver", type: "waiver", eventId: EVENT }),
+    });
+    // Assert
+    expect(res.status).toBe(201);
+    expect(createDocumentMock).toHaveBeenCalledWith(expect.objectContaining({ eventId: EVENT }));
+  });
+
+  for (const route of idWrites) {
+    it(`refuses ${route.name} on an archived event's document before writing`, async () => {
+      // Arrange
+      getDocumentByIdMock.mockResolvedValue(makeDoc({ eventId: EVENT }));
+      archiveEvent();
+      // Act
+      const res = await route.send();
+      // Assert
+      await expectReadOnly(res);
+      expect(writable.assert).toHaveBeenCalledWith(expect.anything(), ORG_ID, EVENT);
+      expect(route.write).not.toHaveBeenCalled();
+    });
+
+    it(`allows ${route.name} on a published event's document`, async () => {
+      // Arrange
+      getDocumentByIdMock.mockResolvedValue(makeDoc({ eventId: EVENT }));
+      route.write.mockResolvedValue(route.result);
+      // Act
+      const res = await route.send();
+      // Assert
+      expect(res.status).toBe(200);
+      expect(writable.assert).toHaveBeenCalledWith(expect.anything(), ORG_ID, EVENT);
+      expect(route.write).toHaveBeenCalled();
+    });
+  }
+
+  it("refuses DELETE /documents/{id} for a shared document that holds an archived event's signatures", async () => {
+    // Arrange: the document itself is annual; one of its signatures belongs to the archived event.
+    getDocumentByIdMock.mockResolvedValue(makeDoc({ eventId: null }));
+    writable.findSignatures.mockResolvedValue([{ eventId: null }, { eventId: EVENT }]);
+    archiveEvent();
+    // Act
+    const res = await documentsRouter.request(`/documents/${DOC_ID}`, { method: "DELETE", headers });
+    // Assert
+    await expectReadOnly(res);
+    expect(deleteDocumentMock).not.toHaveBeenCalled();
+  });
+
+  it("deletes a shared document whose signatures are all annual", async () => {
+    // Arrange
+    getDocumentByIdMock.mockResolvedValue(makeDoc({ eventId: null }));
+    writable.findSignatures.mockResolvedValue([{ eventId: null }]);
+    deleteDocumentMock.mockResolvedValue(true);
+    // Act
+    const res = await documentsRouter.request(`/documents/${DOC_ID}`, { method: "DELETE", headers });
+    // Assert
+    expect(res.status).toBe(200);
+    expect(writable.assert).not.toHaveBeenCalled();
+  });
+
+  it("refuses DELETE /documents/signatures/{id} when the signature's document is an archived event's", async () => {
+    // Arrange
+    writable.findSignature.mockResolvedValue({ documentId: DOC_ID, eventId: EVENT });
+    getDocumentByIdMock.mockResolvedValue(makeDoc({ eventId: EVENT }));
+    archiveEvent();
+    // Act
+    const res = await documentsRouter.request(`/documents/signatures/${SIG_ID}`, { method: "DELETE", headers });
+    // Assert
+    await expectReadOnly(res);
+    expect(getDocumentByIdMock).toHaveBeenCalledWith(DOC_ID, ORG_ID);
+    expect(management.deleteSignature).not.toHaveBeenCalled();
+  });
+
+  it("refuses DELETE /documents/signatures/{id} for an archived event's signature of a shared document", async () => {
+    // Arrange
+    writable.findSignature.mockResolvedValue({ documentId: DOC_ID, eventId: EVENT });
+    getDocumentByIdMock.mockResolvedValue(makeDoc({ eventId: null }));
+    archiveEvent();
+    // Act
+    const res = await documentsRouter.request(`/documents/signatures/${SIG_ID}`, { method: "DELETE", headers });
+    // Assert
+    await expectReadOnly(res);
+    expect(management.deleteSignature).not.toHaveBeenCalled();
+  });
+
+  it("deletes a signature of a published event's document", async () => {
+    // Arrange
+    writable.findSignature.mockResolvedValue({ documentId: DOC_ID, eventId: EVENT });
+    getDocumentByIdMock.mockResolvedValue(makeDoc({ eventId: EVENT }));
+    management.deleteSignature.mockResolvedValue({ id: SIG_ID, deleted: true });
+    // Act
+    const res = await documentsRouter.request(`/documents/signatures/${SIG_ID}`, { method: "DELETE", headers });
+    // Assert
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ id: SIG_ID, deleted: true });
+    expect(management.deleteSignature).toHaveBeenCalledWith(ORG_ID, SIG_ID);
+  });
+
+  it("answers 404 for a missing signature without an event check", async () => {
+    // Arrange
+    management.deleteSignature.mockRejectedValue(new DocumentOperationError("not_found", "Signature not found"));
+    // Act
+    const res = await documentsRouter.request(`/documents/signatures/${SIG_ID}`, { method: "DELETE", headers });
+    // Assert
+    expect(res.status).toBe(404);
+    expect(writable.assert).not.toHaveBeenCalled();
   });
 });

@@ -20,6 +20,8 @@ const {
   getShiftByIdMock,
   loadParticipationMock,
   eventWindowMock,
+  eventWritableMock,
+  orgLockMock,
 } = vi.hoisted(() => ({
   activeYearMock: vi.fn(),
   resolveScopeMock: vi.fn(),
@@ -33,6 +35,8 @@ const {
   getShiftByIdMock: vi.fn(),
   loadParticipationMock: vi.fn(),
   eventWindowMock: vi.fn(),
+  eventWritableMock: vi.fn(),
+  orgLockMock: vi.fn(),
 }));
 
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: activeYearMock }));
@@ -75,6 +79,10 @@ vi.mock("@playa-os/portal-data/shifts/event-participation", async (original) => 
   ...(await original<typeof import("@playa-os/portal-data/shifts/event-participation")>()),
   loadShiftEventParticipation: loadParticipationMock,
 }));
+// The row-level archived-event check (ADR-128/132) on id-keyed writes; writable unless a test says not.
+vi.mock("@playa-os/portal-data/org/event-writable", () => ({ assertEventWritable: eventWritableMock }));
+// The org FOR KEY SHARE lock a shift PATCH takes first (lock lattice: org, then event, then row).
+vi.mock("@playa-os/portal-data/participation/org-lock", () => ({ lockOrgKeyShare: orgLockMock }));
 vi.mock("@playa-os/portal-data/shifts/event-window", async (original) => ({
   ...(await original<typeof import("@playa-os/portal-data/shifts/event-window")>()),
   loadEventShiftWindow: eventWindowMock,
@@ -85,6 +93,7 @@ vi.mock("@playa-os/auth", async () => ({
 
 const { shiftsRouter } = await import("../shifts");
 const { errorHandler } = await import("../../../middleware/error-handler");
+const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors");
 const { asAdmin, asMember, MEMBER_HEADER, SELF_PROFILE_ID } = await import("./member-token-helpers");
 shiftsRouter.onError(errorHandler);
 
@@ -149,6 +158,8 @@ beforeEach(() => {
   getShiftByIdMock.mockResolvedValue(shiftRow());
   loadParticipationMock.mockReset();
   loadParticipationMock.mockResolvedValue({ arrivalDate: null, departureDate: null, participates: true });
+  eventWritableMock.mockReset().mockResolvedValue(undefined);
+  orgLockMock.mockReset().mockResolvedValue(undefined);
 });
 
 const LISTS = [
@@ -379,12 +390,18 @@ describe("PATCH /shifts/{id} event guard", () => {
     expect(await response.json()).toMatchObject({ eventId: EVENT_ID });
   });
 
-  it("answers 404 when the locked shift belongs to another event", async () => {
+  it("answers 404 when the shift belongs to another event, without writing", async () => {
     resolveScopeMock.mockResolvedValue({ status: "event", event: otherEvent });
-    updateShiftMock.mockResolvedValue(undefined);
     expect((await patch({ notes: "x", eventId: OTHER_EVENT_ID })).status).toBe(404);
+    expect(updateShiftMock).not.toHaveBeenCalled();
+  });
+
+  it("answers 404 when the shift moved event between the read and the write lock", async () => {
+    resolveScopeMock.mockResolvedValue({ status: "event", event });
+    updateShiftMock.mockResolvedValue(undefined);
+    expect((await patch({ notes: "x", eventId: EVENT_ID })).status).toBe(404);
     expect(updateShiftMock).toHaveBeenCalledWith(SHIFT_ID, ORG_ID, { notes: "x" }, WRITE_TX, {
-      expectedEventId: OTHER_EVENT_ID,
+      expectedEventId: EVENT_ID,
     });
   });
 
@@ -405,6 +422,134 @@ describe("PATCH /shifts/{id} event guard", () => {
     withScopes(["shifts:read"]);
     expect((await patch({ notes: "x", eventId: EVENT_ID })).status).toBe(403);
     expect(resolveScopeMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("archived-event shift writes by scope answer 403 EVENT_READ_ONLY (ADR-128/132)", () => {
+  const base = { shiftTypeId: SHIFT_TYPE_ID, shiftDate: "2027-08-30", year: 2027 };
+  const archived = { ...event, status: "archived" };
+
+  it.each([
+    ["an explicit archived event", { ...base, eventId: EVENT_ID }],
+    ["a year whose only event is archived", base],
+  ])("refuses POST /shifts into %s without writing", async (_label, body) => {
+    // Arrange
+    resolveScopeMock.mockResolvedValue({ status: "event", event: archived });
+
+    // Act
+    const response = await send("POST", "/shifts", body);
+
+    // Assert
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: EVENT_ID } });
+    expect(createShiftMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses POST /shifts for a year whose candidates are all archived", async () => {
+    // Arrange
+    resolveScopeMock.mockResolvedValue({
+      status: "event_required",
+      year: 2027,
+      candidates: [archived, { ...otherEvent, status: "archived" }],
+    });
+
+    // Act
+    const response = await send("POST", "/shifts", base);
+
+    // Assert
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ code: "EVENT_READ_ONLY" });
+    expect(createShiftMock).not.toHaveBeenCalled();
+  });
+
+  it("creates a shift in a published event", async () => {
+    // Arrange
+    resolveScopeMock.mockResolvedValue({ status: "event", event: { ...event, status: "published" } });
+
+    // Act
+    const response = await send("POST", "/shifts", { ...base, eventId: EVENT_ID });
+
+    // Assert
+    expect(response.status).toBe(201);
+    expect(createShiftMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ eventId: EVENT_ID }), WRITE_TX);
+  });
+
+  it("refuses a PATCH guarded by an archived event without writing", async () => {
+    // Arrange
+    resolveScopeMock.mockResolvedValue({ status: "event", event: archived });
+    eventWritableMock.mockRejectedValue(new EventReadOnlyError(EVENT_ID));
+
+    // Act
+    const response = await send("PATCH", `/shifts/${SHIFT_ID}`, { maxSlots: 8, eventId: EVENT_ID });
+
+    // Assert
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: EVENT_ID } });
+    expect(updateShiftMock).not.toHaveBeenCalled();
+  });
+
+  it("checks a guarded PATCH's own shift row in the write transaction", async () => {
+    // Arrange
+    resolveScopeMock.mockResolvedValue({ status: "event", event: { ...event, status: "published" } });
+
+    // Act
+    const response = await send("PATCH", `/shifts/${SHIFT_ID}`, { maxSlots: 8, eventId: EVENT_ID });
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(eventWritableMock).toHaveBeenCalledWith(WRITE_TX, ORG_ID, EVENT_ID);
+  });
+
+  it.each([
+    ["a missing shift", undefined],
+    ["a shift in another event", shiftRow({ eventId: OTHER_EVENT_ID })],
+  ])("answers 404, not 403, for %s under an archived guard", async (_label, row) => {
+    // Arrange
+    resolveScopeMock.mockResolvedValue({ status: "event", event: archived });
+    getShiftByIdMock.mockResolvedValue(row);
+    eventWritableMock.mockRejectedValue(new EventReadOnlyError(EVENT_ID));
+
+    // Act
+    const response = await send("PATCH", `/shifts/${SHIFT_ID}`, { maxSlots: 8, eventId: EVENT_ID });
+
+    // Assert
+    expect(response.status).toBe(404);
+    expect(eventWritableMock).not.toHaveBeenCalled();
+    expect(updateShiftMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["an unguarded", { maxSlots: 8 }],
+    ["a guarded", { maxSlots: 8, eventId: EVENT_ID }],
+  ])("locks the org before the event and the event before the shift on %s PATCH", async (_label, body) => {
+    // Arrange
+    resolveScopeMock.mockResolvedValue({ status: "event", event: { ...event, status: "published" } });
+
+    // Act
+    const response = await send("PATCH", `/shifts/${SHIFT_ID}`, body);
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(orgLockMock).toHaveBeenCalledWith(WRITE_TX, ORG_ID);
+    const [orgLock] = orgLockMock.mock.invocationCallOrder;
+    const [eventLock] = eventWritableMock.mock.invocationCallOrder;
+    const [shiftLock] = updateShiftMock.mock.invocationCallOrder;
+    expect(orgLock).toBeLessThan(eventLock);
+    expect(eventLock).toBeLessThan(shiftLock);
+  });
+
+  it("refuses an admin assignment on an archived event before the participation check", async () => {
+    // Arrange
+    eventWritableMock.mockRejectedValue(new EventReadOnlyError(EVENT_ID));
+
+    // Act
+    const response = await send("POST", `/shifts/${SHIFT_ID}/assign`, { memberId: MEMBER_ID });
+
+    // Assert
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: EVENT_ID } });
+    expect(loadParticipationMock).not.toHaveBeenCalled();
+    expect(assignMemberToShiftMock).not.toHaveBeenCalled();
   });
 });
 

@@ -2511,6 +2511,7 @@ services/ai/src/handlers/kitchen-briefing.ts	services/ai	source-candidate	owned:
 services/ai/src/handlers/shift-recommendations.ts	services/ai	source-candidate	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	AI service jobs carry event context
 services/ai/src/types.ts	services/ai	source-candidate	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	AI service jobs carry event context
 services/api/app/mcp/burning-man-coverage.test.ts	services/api	tests	annual-exception	ADR-132	ADR-132 annual-only: Burning Man reference catalog (public dataset years)
+services/api/src/__tests__/archived-event-write-route-coverage.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/__tests__/event-read-only-not-forbidden.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/__tests__/index-wiring.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/index.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
@@ -2666,6 +2667,7 @@ services/api/src/routes/v1/scholarships-admin.ts	services/api	source-candidate	m
 services/api/src/routes/v1/scholarships.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/shared/annual-shelter-scope.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/shared/event-ticket-fields.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
+services/api/src/routes/v1/shared/shift-event-writable.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/shared/shift-operation-error.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/sheetdb.test.ts	services/api	tests	owned:playa-0i3qp.11.3.8	playa-0i3qp.11.3.8	event-aware logistics, reports, bookkeeping summary and sheet sync (v1)
 services/api/src/routes/v1/sheetdb.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.8	playa-0i3qp.11.3.8	event-aware logistics, reports, bookkeeping summary and sheet sync (v1)

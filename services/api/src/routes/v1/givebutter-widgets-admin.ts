@@ -1,4 +1,6 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
+import { dbAdmin } from "@playa-os/db/client";
+import { givebutterWidgets } from "@playa-os/db/schema";
 import { requireFinanceProfile } from "@playa-os/portal-data/payments/admin";
 import { SettingsError } from "@playa-os/portal-data/settings/admin";
 import {
@@ -6,15 +8,18 @@ import {
   updateAdminWidget,
   widgetOperationSchema,
 } from "@playa-os/portal-data/settings/givebutter-widgets-admin";
+import { and, eq } from "drizzle-orm";
 
 import { ConflictError, NotFoundError } from "../../lib/errors";
 import {
+  eventReadOnlyOrForbidden403,
   eventRequiredOrConflict409,
   eventScopeQuery,
   rejectInvalidScopeParams,
   resolvePaymentScope,
   resolvePaymentWriteScope,
 } from "../../lib/event-scope";
+import { assertRowEventWritable } from "../../lib/event-writable";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
@@ -57,14 +62,33 @@ const post = createRoute({
   path: "/admin/givebutter-widgets",
   tags: ["Givebutter widgets"],
   summary: "Create, delete, or toggle a payment widget",
-  description: `\`upsert\` writes into the scope sent as \`eventId\` or \`year\`. ${SCOPE_NOTE} \`delete\` and \`toggle\` act on one widget by id.`,
+  description: `\`upsert\` writes into the scope sent as \`eventId\` or \`year\`. ${SCOPE_NOTE} \`delete\` and \`toggle\` act on one widget by id. An archived event's widgets are read-only: 403 EVENT_READ_ONLY.`,
   security: [{ apiKey: [], memberToken: [] }],
   request: { body: { required: true, content: { "application/json": { schema: widgetOperationSchema } } } },
   responses: {
     200: { description: "Saved", content: { "application/json": { schema: z.object({ success: z.literal(true) }) } } },
     ...scopedErrors,
+    403: eventReadOnlyOrForbidden403(error, "Request rejected"),
   },
 });
+type WidgetOperation = Parameters<typeof updateAdminWidget>[1];
+type WidgetScope = Parameters<typeof updateAdminWidget>[2];
+
+/**
+ * Refuse a widget write on an archived event (ADR-128/132), as the portal does (.11.2.32). The
+ * payment resolver never refuses one, so an upsert checks its resolved scope here; delete and toggle
+ * check the widget's own event. A missing widget passes and stays the operation's own 404. A
+ * pre-check on `dbAdmin`, not a lock.
+ */
+async function assertWidgetWritable(orgId: string, operation: WidgetOperation, scope: WidgetScope): Promise<void> {
+  if (operation.action === "upsert") return assertRowEventWritable(dbAdmin, orgId, scope?.eventId ?? null);
+  const [widget] = await dbAdmin
+    .select({ eventId: givebutterWidgets.eventId })
+    .from(givebutterWidgets)
+    .where(and(eq(givebutterWidgets.orgId, orgId), eq(givebutterWidgets.id, operation.id)))
+    .limit(1);
+  if (widget) await assertRowEventWritable(dbAdmin, orgId, widget.eventId);
+}
 function reject(error: unknown): never {
   if (error instanceof SettingsError) {
     if (error.code === "not_found") throw new NotFoundError(error.message);
@@ -95,6 +119,7 @@ givebutterWidgetsAdminRouter.openapi(post, async (c) => {
   await paymentOperation(() => requireFinanceProfile(orgId, actor.profileId));
   const operation = c.req.valid("json");
   const scope = operation.action === "upsert" ? await resolvePaymentWriteScope(orgId, operation) : undefined;
+  await assertWidgetWritable(orgId, operation, scope);
   try {
     return c.json(await updateAdminWidget(orgId, operation, scope), 200);
   } catch (error) {

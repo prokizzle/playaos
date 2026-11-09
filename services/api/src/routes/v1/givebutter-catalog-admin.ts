@@ -1,4 +1,5 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
+import { dbAdmin } from "@playa-os/db/client";
 import { requireFinanceProfile } from "@playa-os/portal-data/payments/admin";
 import { SettingsError } from "@playa-os/portal-data/settings/admin";
 import {
@@ -9,12 +10,14 @@ import {
 
 import { ConflictError, NotFoundError } from "../../lib/errors";
 import {
+  eventReadOnlyOrForbidden403,
   eventRequiredOrConflict409,
   eventScopeQuery,
   rejectInvalidScopeParams,
   resolvePaymentScope,
   resolvePaymentWriteScope,
 } from "../../lib/event-scope";
+import { assertRowEventWritable } from "../../lib/event-writable";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
@@ -49,7 +52,7 @@ const post = createRoute({
   path: "/admin/givebutter-catalog",
   tags: ["Givebutter catalog"],
   summary: "Sync the catalog or select the Base Dues provider item",
-  description: `\`set_active_tier\` maps the item onto the Base Dues tier in the scope sent as \`eventId\` or \`year\`. ${SCOPE_NOTE} \`sync\` takes no scope.`,
+  description: `\`set_active_tier\` maps the item onto the Base Dues tier in the scope sent as \`eventId\` or \`year\`; an archived event is read-only (403 EVENT_READ_ONLY). ${SCOPE_NOTE} \`sync\` takes no scope.`,
   security: [{ apiKey: [], memberToken: [] }],
   request: { body: { required: true, content: { "application/json": { schema: catalogOperationSchema } } } },
   responses: {
@@ -66,6 +69,7 @@ const post = createRoute({
       },
     },
     ...scopedErrors,
+    403: eventReadOnlyOrForbidden403(error, "Request rejected"),
   },
 });
 function reject(error: unknown): never {
@@ -98,6 +102,9 @@ givebutterCatalogAdminRouter.openapi(post, async (c) => {
   await paymentOperation(() => requireFinanceProfile(orgId, actor.profileId));
   const operation = c.req.valid("json");
   const scope = operation.action === "set_active_tier" ? await resolvePaymentWriteScope(orgId, operation) : undefined;
+  // The payment resolver never refuses an archived event; a tier mapping is configuration, so refuse
+  // it here (ADR-128/132). A pre-check on `dbAdmin`.
+  if (scope) await assertRowEventWritable(dbAdmin, orgId, scope.eventId ?? null);
   try {
     return c.json(await updateAdminGivebutterCatalog(orgId, operation, scope), 200);
   } catch (error) {

@@ -11,8 +11,13 @@ const m = vi.hoisted(() => ({
   activeYear: vi.fn(),
   check: vi.fn(),
   create: vi.fn(),
+  update: vi.fn(),
   embedAuth: vi.fn(),
+  writable: vi.fn(),
 }));
+// Dues writes are reconciliation and never consult the archived-event check (ADR-128/132); the
+// archive tests below arm it to refuse, so a call would fail them.
+vi.mock("@playa-os/portal-data/org/event-writable", () => ({ assertEventWritable: m.writable }));
 
 vi.mock("@playa-os/db", async () => ({
   validateApiKey: m.key,
@@ -40,7 +45,7 @@ vi.mock("@playa-os/portal-data/payments/event-dues-status", () => ({ listEventDu
 vi.mock("@playa-os/portal-data/dues/admin", () => ({
   checkDuesCollectionScope: m.check,
   createDuesRecord: m.create,
-  updateDuesRecord: vi.fn(),
+  updateDuesRecord: m.update,
 }));
 vi.mock("@playa-os/portal-infra/embed/auth", () => ({ authenticateEmbedAdminRequest: m.embedAuth }));
 
@@ -48,6 +53,7 @@ const { duesRouter } = await import("../dues");
 const { embedAdminDues } = await import("../../embed/admin/dues");
 const { errorHandler } = await import("../../../middleware/error-handler");
 const { asAdmin, MEMBER_HEADER } = await import("./member-token-helpers");
+const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors");
 duesRouter.onError(errorHandler);
 
 const ORG_ID = "11111111-1111-1111-1111-111111111111";
@@ -57,6 +63,7 @@ const EVENT_ID = "22222222-2222-4222-8222-222222222222";
 const OTHER_EVENT_ID = "33333333-3333-4333-8333-333333333333";
 const event = { id: EVENT_ID, name: "Burn 2030", slug: "burn-2030", startDate: "2030-08-25", endDate: null };
 const base = { userId: USER_ID, amount: 100, duesCollectionId: COLLECTION_ID };
+const PAYMENT_ID = "77777777-7777-4777-8777-777777777777";
 
 const v1 = (body: unknown) =>
   duesRouter.request("/dues", {
@@ -82,6 +89,8 @@ beforeEach(() => {
   m.check.mockResolvedValue("ok");
   m.create.mockResolvedValue({ paymentId: "pay-1" });
   m.embedAuth.mockResolvedValue({ orgId: ORG_ID, profileId: "admin-1", role: "admin", error: null });
+  m.update.mockResolvedValue({ paymentId: PAYMENT_ID });
+  m.writable.mockReset().mockResolvedValue(undefined);
 });
 
 /** v1 reads `eventId`; embed reads `eventId` (what `admin.dues.create` sends) and legacy `event_id`. */
@@ -155,6 +164,65 @@ describe.each(surfaces)("$name scope (ADR-132)", ({ send, eventKey }) => {
     m.resolve.mockResolvedValueOnce({ status: "year_mismatch", eventId: EVENT_ID, year: 2029 });
     expect((await send({ ...base, [eventKey]: EVENT_ID, year: 2029 })).status).toBe(400);
     expect(m.create).not.toHaveBeenCalled();
+  });
+});
+
+/** An archived event: the scope resolves (reconciliation reads it) and the row check would refuse. */
+function archive() {
+  m.resolve.mockResolvedValue({ status: "event", event: { ...event, status: "archived" } });
+  m.writable.mockRejectedValue(new EventReadOnlyError(EVENT_ID));
+}
+
+describe.each(surfaces)("$name on an archived event (ADR-128/132)", ({ send, eventKey }) => {
+  it("still creates a dues record: dues are reconciliation and stay open", async () => {
+    // Arrange
+    archive();
+
+    // Act
+    const res = await send({ ...base, [eventKey]: EVENT_ID });
+
+    // Assert
+    expect(res.status).toBe(201);
+    expect(m.writable).not.toHaveBeenCalled();
+    expect(m.create).toHaveBeenCalledWith({}, ORG_ID, expect.objectContaining({ duesCollectionId: COLLECTION_ID }));
+  });
+});
+
+describe("dues updates while an event is archived (ADR-128/132)", () => {
+  const patch = { amount: 120, paymentStatus: "paid" };
+
+  it("still updates a dues record on PATCH /api/v1/dues/{id}", async () => {
+    // Arrange
+    archive();
+
+    // Act
+    const res = await duesRouter.request(`/dues/${PAYMENT_ID}`, {
+      method: "PATCH",
+      headers: { Authorization: "Bearer pk_live_test", ...MEMBER_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    });
+
+    // Assert
+    expect(res.status).toBe(200);
+    expect(m.writable).not.toHaveBeenCalled();
+    expect(m.update).toHaveBeenCalledWith({}, ORG_ID, PAYMENT_ID, patch);
+  });
+
+  it("still updates a dues record on PATCH /api/embed/v1/admin/dues/{id}", async () => {
+    // Arrange
+    archive();
+
+    // Act
+    const res = await embedAdminDues.request(`/${PAYMENT_ID}`, {
+      method: "PATCH",
+      headers: { authorization: "Bearer t", "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    });
+
+    // Assert
+    expect(res.status).toBe(200);
+    expect(m.writable).not.toHaveBeenCalled();
+    expect(m.update).toHaveBeenCalledWith({}, ORG_ID, PAYMENT_ID, patch);
   });
 });
 

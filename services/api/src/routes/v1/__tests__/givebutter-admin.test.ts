@@ -8,6 +8,13 @@ const getWidgets = vi.fn();
 const updateWidget = vi.fn();
 const activeYear = vi.fn();
 const resolveScope = vi.fn();
+const assertWritable = vi.fn();
+const widgetRows = vi.fn();
+// The archived-event check (ADR-128/132): delete/toggle read the widget's event_id from dbAdmin.
+vi.mock("@playa-os/portal-data/org/event-writable", () => ({ assertEventWritable: assertWritable }));
+vi.mock("@playa-os/db/client", () => ({
+  dbAdmin: { select: () => ({ from: () => ({ where: () => ({ limit: widgetRows }) }) }) },
+}));
 vi.mock("@playa-os/db", async () => ({
   ...(await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db")),
   validateApiKey: validate,
@@ -46,7 +53,7 @@ const { givebutterCatalogAdminRouter } = await import("../givebutter-catalog-adm
 const { givebutterWidgetsAdminRouter } = await import("../givebutter-widgets-admin");
 const { errorHandler } = await import("../../../middleware/error-handler");
 const { SettingsError } = await import("@playa-os/portal-data/settings/admin");
-const { ForbiddenError } = await import("@playa-os/portal-infra/errors");
+const { EventReadOnlyError, ForbiddenError } = await import("@playa-os/portal-infra/errors");
 const { asAdmin, asMember, MEMBER_HEADER, SELF_PROFILE_ID } = await import("./member-token-helpers");
 givebutterCatalogAdminRouter.onError(errorHandler);
 givebutterWidgetsAdminRouter.onError(errorHandler);
@@ -74,6 +81,8 @@ beforeEach(() => {
   updateCatalog.mockResolvedValue({ campaigns: 1, items: 2 });
   getWidgets.mockResolvedValue({ year: 2030, widgets: [] });
   updateWidget.mockResolvedValue({ success: true });
+  assertWritable.mockReset().mockResolvedValue(undefined);
+  widgetRows.mockReset().mockResolvedValue([{ eventId: null }]);
 });
 
 describe("Givebutter catalog admin routes", () => {
@@ -161,5 +170,118 @@ describe("Givebutter widgets admin routes", () => {
       id: WIDGET_ID,
     });
     expect(res.status).toBe(404);
+  });
+});
+
+describe("archived events are read-only on finance config (ADR-128/132)", () => {
+  const EVENT_ID = "33333333-3333-4333-8333-333333333333";
+  const event = { id: EVENT_ID, name: "Burn 2030", slug: "burn-2030", startDate: "2030-08-25", endDate: null };
+  const upsert = { action: "upsert", category: "dues", tierKey: "base", widgetId: "abc123", label: null };
+  const setTier = { action: "set_active_tier", tier: "base_dues", campaignId: 1, itemId: 2 };
+
+  /** The event resolves (the payment resolver never refuses it) and its row check refuses. */
+  function archive() {
+    resolveScope.mockResolvedValue({ status: "event", event: { ...event, status: "archived" } });
+    assertWritable.mockRejectedValue(new EventReadOnlyError(EVENT_ID));
+  }
+
+  it("refuses a widget upsert into an archived event with 403 EVENT_READ_ONLY", async () => {
+    // Arrange
+    archive();
+    const body = { ...upsert, eventId: EVENT_ID };
+
+    // Act
+    const res = await call(givebutterWidgetsAdminRouter, "/admin/givebutter-widgets", body);
+
+    // Assert
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY" });
+    expect(assertWritable).toHaveBeenCalledWith(expect.anything(), ORG, EVENT_ID);
+    expect(updateWidget).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { action: "delete", id: WIDGET_ID },
+    { action: "toggle", id: WIDGET_ID, isActive: false },
+  ])("refuses a widget $action on an archived event's widget with 403 EVENT_READ_ONLY", async (body) => {
+    // Arrange
+    widgetRows.mockResolvedValue([{ eventId: EVENT_ID }]);
+    assertWritable.mockRejectedValue(new EventReadOnlyError(EVENT_ID));
+
+    // Act
+    const res = await call(givebutterWidgetsAdminRouter, "/admin/givebutter-widgets", body);
+
+    // Assert
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY" });
+    expect(assertWritable).toHaveBeenCalledWith(expect.anything(), ORG, EVENT_ID);
+    expect(updateWidget).not.toHaveBeenCalled();
+  });
+
+  it("toggles a published event's widget", async () => {
+    // Arrange
+    widgetRows.mockResolvedValue([{ eventId: EVENT_ID }]);
+    const body = { action: "toggle", id: WIDGET_ID, isActive: true };
+
+    // Act
+    const res = await call(givebutterWidgetsAdminRouter, "/admin/givebutter-widgets", body);
+
+    // Assert
+    expect(res.status).toBe(200);
+    expect(updateWidget).toHaveBeenCalledWith(ORG, body, undefined);
+  });
+
+  it("leaves a missing widget to the operation's own 404", async () => {
+    // Arrange
+    widgetRows.mockResolvedValue([]);
+    updateWidget.mockRejectedValueOnce(new SettingsError("not_found", "Widget not found"));
+
+    const body = { action: "delete", id: WIDGET_ID };
+
+    // Act
+    const res = await call(givebutterWidgetsAdminRouter, "/admin/givebutter-widgets", body);
+
+    // Assert
+    expect(res.status).toBe(404);
+    expect(assertWritable).not.toHaveBeenCalled();
+  });
+
+  it("refuses set_active_tier on an archived event with 403 EVENT_READ_ONLY", async () => {
+    // Arrange
+    archive();
+    const body = { ...setTier, eventId: EVENT_ID };
+
+    // Act
+    const res = await call(givebutterCatalogAdminRouter, "/admin/givebutter-catalog", body);
+
+    // Assert
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY" });
+    expect(updateCatalog).not.toHaveBeenCalled();
+  });
+
+  it("maps the Base Dues tier on a published event", async () => {
+    // Arrange
+    resolveScope.mockResolvedValue({ status: "event", event: { ...event, status: "published" } });
+    const body = { ...setTier, eventId: EVENT_ID };
+
+    // Act
+    const res = await call(givebutterCatalogAdminRouter, "/admin/givebutter-catalog", body);
+
+    // Assert
+    expect(res.status).toBe(200);
+    expect(updateCatalog).toHaveBeenCalledWith(ORG, body, { year: 2030, eventId: EVENT_ID });
+  });
+
+  it("keeps the org-wide catalog sync open: it has no event to check", async () => {
+    // Arrange
+    assertWritable.mockRejectedValue(new EventReadOnlyError(EVENT_ID));
+
+    // Act
+    const res = await call(givebutterCatalogAdminRouter, "/admin/givebutter-catalog", { action: "sync" });
+
+    // Assert
+    expect(res.status).toBe(200);
+    expect(assertWritable).not.toHaveBeenCalled();
   });
 });

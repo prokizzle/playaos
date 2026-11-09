@@ -2,12 +2,21 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const validateApiKeyMock = vi.fn();
 const updateMock = vi.fn();
-const { summaryMock, exportMock, pageMock, activeYearMock, resolveScopeMock } = vi.hoisted(() => ({
-  summaryMock: vi.fn(),
-  exportMock: vi.fn(),
-  pageMock: vi.fn(),
-  activeYearMock: vi.fn(),
-  resolveScopeMock: vi.fn(),
+const { summaryMock, exportMock, pageMock, activeYearMock, resolveScopeMock, writableMock, tierRowsMock } = vi.hoisted(
+  () => ({
+    summaryMock: vi.fn(),
+    exportMock: vi.fn(),
+    pageMock: vi.fn(),
+    activeYearMock: vi.fn(),
+    resolveScopeMock: vi.fn(),
+    writableMock: vi.fn(),
+    tierRowsMock: vi.fn(),
+  }),
+);
+// The archived-event check (ADR-128/132): assign_fee reads its fee tier's event_id from dbAdmin.
+vi.mock("@playa-os/portal-data/org/event-writable", () => ({ assertEventWritable: writableMock }));
+vi.mock("@playa-os/db/client", () => ({
+  dbAdmin: { select: () => ({ from: () => ({ where: () => ({ limit: tierRowsMock }) }) }) },
 }));
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: activeYearMock }));
 vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
@@ -45,7 +54,7 @@ vi.mock("@playa-os/portal-data/payments/admin", () => ({
 const { paymentsAdminRouter: router } = await import("../payments-admin");
 const { errorHandler } = await import("../../../middleware/error-handler");
 const { asMember, MEMBER_HEADER, SELF_PROFILE_ID } = await import("./member-token-helpers");
-const { ForbiddenError } = await import("@playa-os/portal-infra/errors");
+const { EventReadOnlyError, ForbiddenError } = await import("@playa-os/portal-infra/errors");
 router.onError(errorHandler);
 const orgId = "11111111-1111-4111-8111-111111111111";
 const headers = { Authorization: "Bearer pk_live_test", ...MEMBER_HEADER, "Content-Type": "application/json" };
@@ -64,6 +73,8 @@ beforeEach(() => {
   activeYearMock.mockResolvedValue({ year: 2027 });
   resolveScopeMock.mockReset();
   resolveScopeMock.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
+  writableMock.mockReset().mockResolvedValue(undefined);
+  tierRowsMock.mockReset().mockResolvedValue([{ eventId: null }]);
 });
 describe("finance operations", () => {
   it("permits a finance-capable member using their acting identity", async () => {
@@ -167,6 +178,103 @@ describe("event-scoped finance operations (ADR-132)", () => {
   it("rejects a scope on a refund", async () => {
     expect((await request({ action: "refund", paymentId: member, eventId: EVENT_ID })).status).toBe(400);
     expect(updateMock).not.toHaveBeenCalled();
+  });
+});
+describe("finance operations on an archived event (ADR-128/132)", () => {
+  const member = "33333333-3333-4333-8333-333333333333";
+  const tier = "44444444-4444-4444-8444-444444444444";
+  const payment = "55555555-5555-4555-8555-555555555555";
+  const refundEvent = "66666666-6666-4666-8666-666666666666";
+
+  /** The event resolves (the payment resolver never refuses it) and its row check refuses. */
+  function archive() {
+    resolveScopeMock.mockResolvedValue({ status: "event", event: { ...event, status: "archived" } });
+    writableMock.mockRejectedValue(new EventReadOnlyError(EVENT_ID));
+  }
+
+  it("refuses assign_fee for an archived event's fee tier with 403 EVENT_READ_ONLY, before any write", async () => {
+    // Arrange
+    archive();
+    tierRowsMock.mockResolvedValue([{ eventId: EVENT_ID }]);
+
+    // Act
+    const res = await request({ action: "assign_fee", memberId: member, feeTierId: tier, feeType: "base" });
+
+    // Assert
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY" });
+    expect(writableMock).toHaveBeenCalledWith(expect.anything(), orgId, EVENT_ID);
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+
+  it("assigns a published event's fee tier", async () => {
+    // Arrange
+    tierRowsMock.mockResolvedValue([{ eventId: EVENT_ID }]);
+    const assign = { action: "assign_fee", memberId: member, feeTierId: tier, feeType: "base" };
+
+    // Act
+    const res = await request(assign);
+
+    // Assert
+    expect(res.status).toBe(200);
+    expect(writableMock).toHaveBeenCalledWith(expect.anything(), orgId, EVENT_ID);
+    expect(updateMock).toHaveBeenCalledWith(orgId, SELF_PROFILE_ID, assign, undefined);
+  });
+
+  it("refuses a nudge to an archived event with 403 EVENT_READ_ONLY, before any send", async () => {
+    // Arrange
+    archive();
+
+    // Act
+    const res = await request({ action: "nudge", memberIds: [member], eventId: EVENT_ID });
+
+    // Assert
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY" });
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+
+  it("nudges a published event's participants", async () => {
+    // Arrange
+    resolveScopeMock.mockResolvedValue({ status: "event", event: { ...event, status: "published" } });
+    const nudge = { action: "nudge", memberIds: [member], eventId: EVENT_ID };
+
+    // Act
+    const res = await request(nudge);
+
+    // Assert
+    expect(res.status).toBe(200);
+    expect(updateMock).toHaveBeenCalledWith(orgId, SELF_PROFILE_ID, nudge, { year: 2027, eventId: EVENT_ID });
+  });
+
+  it("still records a manual payment against an archived event: reconciliation stays open", async () => {
+    // Arrange
+    archive();
+    const manual = { ...body, eventId: EVENT_ID };
+
+    // Act
+    const res = await request(manual);
+
+    // Assert
+    expect(res.status).toBe(200);
+    expect(writableMock).not.toHaveBeenCalled();
+    expect(updateMock).toHaveBeenCalledWith(orgId, SELF_PROFILE_ID, manual, { year: 2027, eventId: EVENT_ID });
+  });
+
+  it.each([
+    { action: "refund", paymentId: payment },
+    { action: "link_refund", refundEventId: refundEvent, paymentId: payment },
+  ])("still runs $action while an event is archived: reconciliation stays open", async (operation) => {
+    // Arrange
+    archive();
+
+    // Act
+    const res = await request(operation);
+
+    // Assert
+    expect(res.status).toBe(200);
+    expect(writableMock).not.toHaveBeenCalled();
+    expect(updateMock).toHaveBeenCalledWith(orgId, SELF_PROFILE_ID, operation, undefined);
   });
 });
 const get = (path: string) => router.request(path, { headers });

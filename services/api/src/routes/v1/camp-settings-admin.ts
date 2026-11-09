@@ -1,4 +1,5 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
+import { dbAdmin } from "@playa-os/db/client";
 import { requireFinanceProfile } from "@playa-os/portal-data/payments/admin";
 import {
   getAdminCampSettings,
@@ -10,12 +11,14 @@ import {
 
 import { ConflictError, ForbiddenError, NotFoundError } from "../../lib/errors";
 import {
+  eventReadOnlyOrForbidden403,
   eventRequiredOrConflict409,
   eventScopeQuery,
   rejectInvalidScopeParams,
   resolvePaymentScope,
   resolvePaymentWriteScope,
 } from "../../lib/event-scope";
+import { assertRowEventWritable } from "../../lib/event-writable";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
@@ -56,12 +59,13 @@ const post = createRoute({
   path: "/admin/camp-settings",
   tags: ["Organization"],
   summary: "Update scoped fee, shelter, reminder, or contract settings",
-  description: `A \`fee_tier\` edit takes \`eventId\` or \`year\` like the read, and the tier must be in that scope (404 otherwise). ${SCOPE_NOTE}`,
+  description: `A \`fee_tier\` edit takes \`eventId\` or \`year\` like the read, and the tier must be in that scope (404 otherwise). An archived event's fee tiers are read-only: 403 EVENT_READ_ONLY. ${SCOPE_NOTE}`,
   security: [{ apiKey: [], memberToken: [] }],
   request: { body: { required: true, content: { "application/json": { schema: settingsOperationSchema } } } },
   responses: {
     200: { description: "Saved", content: { "application/json": { schema: z.object({ success: z.literal(true) }) } } },
     ...scopedErrors,
+    403: eventReadOnlyOrForbidden403(error, "Request rejected"),
   },
 });
 function reject(error: unknown): never {
@@ -103,6 +107,9 @@ campSettingsAdminRouter.openapi(post, async (c) => {
   if ((operation.action === "contract" || operation.action === "reminder") && actor.role !== "super_admin")
     throw new ForbiddenError("Super admin access required");
   const scope = operation.action === "fee_tier" ? await resolvePaymentWriteScope(orgId, operation) : undefined;
+  // The payment resolver never refuses an archived event (reconciliation stays open), but a fee tier
+  // edit is configuration: refuse it on an archived event (ADR-128/132). A pre-check on `dbAdmin`.
+  if (scope) await assertRowEventWritable(dbAdmin, orgId, scope.eventId ?? null);
   try {
     return c.json(await updateAdminCampSettings(orgId, actor.profileId, operation, scope), 200);
   } catch (error) {
