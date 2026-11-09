@@ -16,8 +16,8 @@ export default async function AdminAccountsPage() {
   // ADR-132: promote into the selected event, the year's single event, or the annual year; never the clock.
   // gate: requireAdminContext() above admitted the caller, delegates included.
   const scope = await getRequestEventScope(delegatedScopeActor({ orgId, profileId, role }, true), "manage");
-  const promote =
-    scope.kind === "event" || scope.kind === "annual" ? promoteToActive.bind(null, eventScopeToken(scope)) : null;
+  const token = scope.kind === "event" || scope.kind === "annual" ? eventScopeToken(scope) : null;
+  const promote = token === null ? null : promoteToActive.bind(null, token);
 
   const [countsResult, duplicateGroups, attentionProfiles, orphans] = await Promise.all([
     getAccountCounts(),
@@ -44,7 +44,10 @@ export default async function AdminAccountsPage() {
         </div>
       )}
 
+      {/* Keyed by the scope, so a profile selection made for one event cannot be promoted into another
+          after the scope switches (playa-0i3qp.11.61). */}
       <AccountsTabs
+        key={token ?? "no-scope"}
         duplicateCount={duplicateCount}
         attentionCount={attentionCount}
         orphanCount={orphanCount}
