@@ -65,7 +65,14 @@ const OLD = "2030-01-01T00:00:00.000Z";
 const MID = "2030-06-01T00:00:00.000Z";
 const NEW = "2030-09-01T00:00:00.000Z";
 const epRow = (over: Record<string, unknown> = {}) => [
-  { id: PARTICIPATION, attendanceResponse: null, arrivalDate: null, departureDate: null, updatedAt: OLD, ...over },
+  {
+    id: PARTICIPATION,
+    attendanceResponse: null,
+    arrivalDate: null,
+    departureDate: null,
+    fieldsUpdatedAt: OLD,
+    ...over,
+  },
 ];
 const participation = epRow();
 const withDates = (arrivalDate: string | null, departureDate: string | null) => epRow({ arrivalDate, departureDate });
@@ -225,7 +232,7 @@ describe("syncMainEventParticipation (playa-0i3qp.24)", () => {
       calls.selectResults = [
         mainEvent,
         publishedEvent,
-        epRow({ arrivalDate: "2030-08-20", updatedAt: NEW }),
+        epRow({ arrivalDate: "2030-08-20", fieldsUpdatedAt: NEW }),
         [{ wantsBikeRental: false, updatedAt: NEW }],
       ];
       await syncMainEventParticipation(
@@ -347,9 +354,9 @@ describe("syncMainEventParticipation (playa-0i3qp.24)", () => {
     calls.selectResults = [
       mainEvent,
       publishedEvent,
-      epRow({ updatedAt: NEW }),
+      epRow({ fieldsUpdatedAt: NEW }),
       [{ transportMode: "bus", updatedAt: NEW }],
-      epRow({ attendanceResponse: "attending", updatedAt: NEW }),
+      epRow({ attendanceResponse: "attending", fieldsUpdatedAt: NEW }),
     ];
     await syncMainEventParticipation(
       tx,

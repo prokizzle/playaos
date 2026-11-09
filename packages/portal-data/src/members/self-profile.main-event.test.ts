@@ -100,7 +100,7 @@ beforeEach(() => {
       attendanceResponse: "attending",
       arrivalDate: null,
       departureDate: null,
-      updatedAt: NEWER,
+      fieldsUpdatedAt: NEWER,
     },
     details: { wantsBikeRental: true, bikeTypePreference: "ebike", updatedAt: NEWER },
     annual: [
@@ -147,7 +147,7 @@ describe("self-profile edit after an earlier main-event answer (playa-0i3qp.25)"
     state.annual = [{ ...state.annual[0], year: 2025, attendanceResponse: "undecided" }];
     const result = await updateMemberSelfProfile(ORG, MEMBER, { yearsAttended: [] });
     expect(result.ok).toBe(true);
-    expect(state.participation).toMatchObject({ attendanceResponse: "attending", updatedAt: NEWER });
+    expect(state.participation).toMatchObject({ attendanceResponse: "attending", fieldsUpdatedAt: NEWER });
   });
 
   // Copilot #4489974013: the final reconcile keeps every submitted annual field, not only the
@@ -182,6 +182,6 @@ describe("self-profile edit after an earlier main-event answer (playa-0i3qp.25)"
     state.annual = [{ ...state.annual[0], year: 2025 }];
     const result = await updateMemberSelfProfile(ORG, MEMBER, { yearsAttended: [2025] });
     expect(result.ok).toBe(true);
-    expect(state.participation).toMatchObject({ attendanceResponse: "not_attending", updatedAt: NEWER });
+    expect(state.participation).toMatchObject({ attendanceResponse: "not_attending", fieldsUpdatedAt: NEWER });
   });
 });

@@ -171,7 +171,7 @@ describe("updateMemberFull camp-year writes (playa-0i3qp.25)", () => {
           attendanceResponse: "attending",
           arrivalDate: "2030-08-20",
           departureDate: "2030-09-01",
-          updatedAt: NEW,
+          fieldsUpdatedAt: NEW,
         },
       ],
       [{ wantsBikeRental: false, updatedAt: NEW }],
@@ -203,7 +203,15 @@ describe("updateMemberFull camp-year writes (playa-0i3qp.25)", () => {
       [beforeRow],
       [{ eventId: EVENT }],
       [{ status: "published" }],
-      [{ id: PARTICIPATION, attendanceResponse: "attending", arrivalDate: null, departureDate: null, updatedAt: NEW }],
+      [
+        {
+          id: PARTICIPATION,
+          attendanceResponse: "attending",
+          arrivalDate: null,
+          departureDate: null,
+          fieldsUpdatedAt: NEW,
+        },
+      ],
       [{ transportMode: "car", updatedAt: NEW }],
     ];
 

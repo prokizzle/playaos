@@ -170,7 +170,7 @@ const participationRow = (over: Record<string, unknown> = {}) => [
     attendanceResponse: null,
     arrivalDate: null,
     departureDate: null,
-    updatedAt: "2030-01-01T00:00:00.000Z",
+    fieldsUpdatedAt: "2030-01-01T00:00:00.000Z",
     ...over,
   },
 ];
@@ -342,7 +342,7 @@ describe("writeParticipation — event scope", () => {
 
   it("writes the event's values to the annual row, so a stale annual date cannot win later", async () => {
     const before = { arrivalDate: "2030-08-20", updatedAt: "2030-06-01T00:00:00Z" };
-    const event = { arrivalDate: "2030-08-22", updatedAt: "2030-07-01T00:00:00Z" };
+    const event = { arrivalDate: "2030-08-22", fieldsUpdatedAt: "2030-07-01T00:00:00Z" };
     calls.selectResults = [
       [{ sourceYear: 2030 }],
       [{ eventId: EVENT_A }],
