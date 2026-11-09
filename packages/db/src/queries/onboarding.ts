@@ -1,6 +1,7 @@
 import { and, eq, type SQL, sql } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
+import type { Tx } from "../plan-limits";
 import {
   checklistCategories,
   checklistItems,
@@ -63,13 +64,14 @@ export async function listOnboardingProgress(orgId: string, filters: OnboardingP
 export async function listMemberCustomChecklistItems(
   orgId: string,
   filters: { userId?: string; year?: number; eventId?: string; limit?: number; offset?: number } = {},
+  tx?: Tx,
 ) {
   const conditions: SQL[] = [eq(memberCustomChecklistItems.orgId, orgId)];
   if (filters.userId !== undefined) conditions.push(eq(memberCustomChecklistItems.userId, filters.userId));
   if (filters.year !== undefined) conditions.push(eq(memberCustomChecklistItems.year, filters.year));
   if (filters.eventId !== undefined) conditions.push(eq(memberCustomChecklistItems.eventId, filters.eventId));
 
-  return dbAdmin.query.memberCustomChecklistItems.findMany({
+  return (tx ?? dbAdmin).query.memberCustomChecklistItems.findMany({
     where: and(...conditions),
     orderBy: [memberCustomChecklistItems.year, memberCustomChecklistItems.categoryId, memberCustomChecklistItems.id],
     limit: filters.limit,
@@ -90,15 +92,16 @@ export type UpsertOnboardingProgressInput = {
  * The item id is client-supplied, so it is
  * checked against the caller's org before writing (PLA-1259).
  */
-export async function upsertOnboardingProgress(input: UpsertOnboardingProgressInput) {
-  const item = await dbAdmin.query.checklistItems.findFirst({
+export async function upsertOnboardingProgress(input: UpsertOnboardingProgressInput, tx?: Tx) {
+  const db = tx ?? dbAdmin;
+  const item = await db.query.checklistItems.findFirst({
     columns: { id: true },
     where: and(eq(checklistItems.id, input.itemId), eq(checklistItems.orgId, input.orgId)),
   });
   if (!item) return { ok: false as const, code: "not_found" as const };
 
   const updatedAt = new Date().toISOString();
-  const [row] = await dbAdmin
+  const [row] = await db
     .insert(memberChecklistProgress)
     .values({
       userId: input.userId,
@@ -139,13 +142,15 @@ export async function createMemberCustomChecklistItem(
     categoryId: string;
     name: string;
   } & ({ eventId: string; year?: never } | { eventId?: null; year: number }),
+  tx?: Tx,
 ) {
-  const category = await dbAdmin.query.checklistCategories.findFirst({
+  const db = tx ?? dbAdmin;
+  const category = await db.query.checklistCategories.findFirst({
     columns: { id: true },
     where: and(eq(checklistCategories.id, input.categoryId), eq(checklistCategories.orgId, input.orgId)),
   });
   if (!category) return null;
-  const [row] = await dbAdmin
+  const [row] = await db
     .insert(memberCustomChecklistItems)
     .values({ ...input, eventId: input.eventId ?? null, year: input.eventId ? null : input.year, completed: false })
     .returning();
@@ -153,13 +158,16 @@ export async function createMemberCustomChecklistItem(
 }
 
 /** Ownership remains restricted to the acting member, including camp admins. */
-export async function updateMemberCustomChecklistItem(input: {
-  orgId: string;
-  userId: string;
-  itemId: string;
-  completed: boolean;
-}) {
-  const [row] = await dbAdmin
+export async function updateMemberCustomChecklistItem(
+  input: {
+    orgId: string;
+    userId: string;
+    itemId: string;
+    completed: boolean;
+  },
+  tx?: Tx,
+) {
+  const [row] = await (tx ?? dbAdmin)
     .update(memberCustomChecklistItems)
     .set({ completed: input.completed, updatedAt: new Date().toISOString() })
     .where(
@@ -173,8 +181,11 @@ export async function updateMemberCustomChecklistItem(input: {
   return row ?? null;
 }
 
-export async function deleteMemberCustomChecklistItem(input: { orgId: string; userId: string; itemId: string }) {
-  const [row] = await dbAdmin
+export async function deleteMemberCustomChecklistItem(
+  input: { orgId: string; userId: string; itemId: string },
+  tx?: Tx,
+) {
+  const [row] = await (tx ?? dbAdmin)
     .delete(memberCustomChecklistItems)
     .where(
       and(

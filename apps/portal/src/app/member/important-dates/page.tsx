@@ -8,6 +8,11 @@ import { Card } from "@playaos/ui-kit";
 import { and, asc, eq, isNull, or } from "drizzle-orm";
 import { Calendar, CalendarPlus, Download } from "lucide-react";
 
+import { dateScopeCondition } from "@/app/admin/settings/dates/dates-scope";
+import { MemberScopeUnavailable } from "@/components/member-scope-unavailable";
+import { MEMBER_EVENT_OPTIONS } from "@/lib/request-event-context";
+import { getRequestEventScope } from "@/lib/request-event-scope";
+
 interface ImportantDate {
   id: string;
   title: string;
@@ -77,8 +82,19 @@ function DateCard({ date }: { date: ImportantDate }) {
 }
 
 export default async function MemberImportantDatesPage() {
-  const { orgId } = await requireOrgContext();
-  const year = new Date().getFullYear();
+  const { orgId, profileId, role } = await requireOrgContext();
+
+  // ADR-132: the selected event's dates (or the year's single event, or the annual year), never the clock year.
+  const scope = await getRequestEventScope({ orgId, profileId, role }, "read_member_event", MEMBER_EVENT_OPTIONS);
+  if (scope.kind !== "event" && scope.kind !== "annual") {
+    return (
+      <div className="container space-y-6 py-6">
+        <h1 className="font-bold text-2xl">Important Dates</h1>
+        <MemberScopeUnavailable scope={scope} action="/member/important-dates" />
+      </div>
+    );
+  }
+  const scopeLabel = scope.kind === "event" ? scope.event.name : String(scope.year);
 
   const feedToken = await getOrCreateCalendarFeedToken(orgId);
   const headerStore = await headers();
@@ -99,8 +115,8 @@ export default async function MemberImportantDatesPage() {
     .from(importantDates)
     .where(
       and(
-        eq(importantDates.year, year),
         eq(importantDates.orgId, orgId),
+        dateScopeCondition(orgId, scope),
         or(eq(importantDates.isVisible, true), isNull(importantDates.isVisible)),
       ),
     )
@@ -117,7 +133,7 @@ export default async function MemberImportantDatesPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="font-bold text-2xl">Important Dates</h1>
-          <p className="mt-1 text-base-content/60">Key dates and deadlines for {year}</p>
+          <p className="mt-1 text-base-content/60">Key dates and deadlines for {scopeLabel}</p>
         </div>
         {host && (
           <div className="flex flex-wrap gap-2">

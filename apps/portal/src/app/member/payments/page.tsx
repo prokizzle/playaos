@@ -1,59 +1,55 @@
 import { redirect } from "next/navigation";
 
-import { dbAdmin } from "@playa-os/db/client";
-import { memberDuesStatus, payments } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
+import { getMemberPaymentsPage, MemberPaymentsUnavailableError } from "@playa-os/portal-data/payments/member-page";
 import { Button, Card } from "@playaos/ui-kit";
-import { and, desc, eq } from "drizzle-orm";
 
+import { MemberScopeUnavailable } from "@/components/member-scope-unavailable";
 import { PaymentHistory } from "@/components/payments/payment-history";
+import { MEMBER_EVENT_OPTIONS } from "@/lib/request-event-context";
+import { getRequestEventScope } from "@/lib/request-event-scope";
+
+/** The member's dues and payments for the rendered scope, through the loader the v1 API uses. */
+async function loadPayments(orgId: string, profileId: string, scope: { year: number; eventId?: string }) {
+  try {
+    return await getMemberPaymentsPage({ orgId, profileId, scope });
+  } catch (error) {
+    // No dues row in this scope: the member has not joined it yet, as before.
+    if (error instanceof MemberPaymentsUnavailableError) redirect("/apply");
+    throw error;
+  }
+}
 
 export default async function MemberPaymentsPage() {
-  const { profileId, orgId } = await requireOrgContext();
-  const currentYear = new Date().getFullYear();
+  const { profileId, orgId, role } = await requireOrgContext();
 
-  // Get dues status from the member_dues_status view
-  const duesStatusRow = await dbAdmin
-    .select({
-      hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues,
-      hasPaidRvDues: memberDuesStatus.hasPaidRvDues,
-      rvType: memberDuesStatus.rvType,
-      totalPaid: memberDuesStatus.totalPaid,
-      ownsRvShelter: memberDuesStatus.ownsRvShelter,
-      rvAmperage: memberDuesStatus.rvAmperage,
-    })
-    .from(memberDuesStatus)
-    .where(
-      and(
-        eq(memberDuesStatus.userId, profileId),
-        eq(memberDuesStatus.orgId, orgId),
-        eq(memberDuesStatus.year, currentYear),
-      ),
-    )
-    .limit(1)
-    .then((rows) => rows[0] ?? null);
+  // ADR-132: the selected event's dues (or the year's single event, or the annual year).
+  const scope = await getRequestEventScope({ orgId, profileId, role }, "read_member_event", MEMBER_EVENT_OPTIONS);
+  if (scope.kind !== "event" && scope.kind !== "annual") {
+    return (
+      <div className="container space-y-6 py-6">
+        <h1 className="font-bold text-2xl">Payments</h1>
+        <MemberScopeUnavailable scope={scope} action="/member/payments" />
+      </div>
+    );
+  }
 
-  if (!duesStatusRow) redirect("/apply");
+  const page = await loadPayments(orgId, profileId, {
+    year: scope.year,
+    eventId: scope.kind === "event" ? scope.event.id : undefined,
+  });
 
-  const paymentsRaw = await dbAdmin
-    .select({
-      id: payments.id,
-      amount: payments.amount,
-      paymentMethod: payments.paymentMethod,
-      paymentStatus: payments.paymentStatus,
-      paymentDate: payments.paymentDate,
-    })
-    .from(payments)
-    .where(and(eq(payments.userId, profileId), eq(payments.orgId, orgId)))
-    .orderBy(desc(payments.paymentDate));
+  // The payment pages read ?eventId=, so an inferred single event survives the click (#2361 review).
+  const payHref = (path: string) =>
+    scope.kind === "event" ? `${path}?eventId=${encodeURIComponent(scope.event.id)}` : path;
 
   const duesStatus = {
-    has_paid_base_dues: duesStatusRow.hasPaidBaseDues ?? false,
-    has_paid_rv_dues: duesStatusRow.hasPaidRvDues ?? false,
-    rv_type: duesStatusRow.rvType ?? null,
-    total_paid: duesStatusRow.totalPaid ? Number(duesStatusRow.totalPaid) : 0,
-    owns_rv_shelter: duesStatusRow.ownsRvShelter ?? false,
-    rv_amperage: duesStatusRow.rvAmperage ?? null,
+    has_paid_base_dues: page.duesStatus.hasPaidBaseDues,
+    has_paid_rv_dues: page.duesStatus.hasPaidRvDues,
+    rv_type: page.duesStatus.rvType,
+    total_paid: page.duesStatus.totalPaid,
+    owns_rv_shelter: page.duesStatus.ownsRvShelter,
+    rv_amperage: page.duesStatus.rvAmperage,
   };
 
   return (
@@ -88,12 +84,12 @@ export default async function MemberPaymentsPage() {
             <div className="mt-4 flex flex-wrap gap-2">
               {!duesStatus.has_paid_base_dues && (
                 <Button asChild variant="primary">
-                  <a href="/member/pay-dues">Pay Dues</a>
+                  <a href={payHref("/member/pay-dues")}>Pay Dues</a>
                 </Button>
               )}
               {duesStatus.owns_rv_shelter && !duesStatus.has_paid_rv_dues && (
                 <Button asChild variant="secondary">
-                  <a href="/member/pay-rv-fees">Pay RV Fee</a>
+                  <a href={payHref("/member/pay-rv-fees")}>Pay RV Fee</a>
                 </Button>
               )}
             </div>
@@ -102,12 +98,12 @@ export default async function MemberPaymentsPage() {
 
         {/* Payment History */}
         <PaymentHistory
-          payments={paymentsRaw.map((p) => ({
+          payments={page.payments.map((p) => ({
             id: p.id,
-            amount: Number(p.amount),
+            amount: p.amount,
             payment_method: p.paymentMethod ?? "unknown",
             payment_status: p.paymentStatus ?? "completed",
-            payment_date: p.paymentDate ?? new Date().toISOString(),
+            payment_date: p.paymentDate ?? null,
           }))}
         />
       </div>

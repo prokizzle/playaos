@@ -1,20 +1,25 @@
 import Image from "next/image";
 
+import { listMemberCustomChecklistItems, listOnboardingProgress } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import {
-  checklistCategories,
-  checklistItems,
-  memberChecklistProgress,
-  memberCustomChecklistItems,
-  profiles,
-} from "@playa-os/db/schema";
+import { checklistCategories, checklistItems, profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { Card } from "@playaos/ui-kit";
 import { and, asc, eq } from "drizzle-orm";
 
+import { MemberScopeUnavailable } from "@/components/member-scope-unavailable";
 import { getLogoProps } from "@/lib/branding/site-images";
+import { MEMBER_EVENT_OPTIONS } from "@/lib/request-event-context";
+import { eventScopeToken, getRequestEventScope } from "@/lib/request-event-scope";
 
+import {
+  addCustomChecklistItem,
+  deleteCustomChecklistItem,
+  toggleChecklistItem,
+  toggleCustomChecklistItem,
+} from "./actions";
 import { Checklist } from "./checklist";
+import { checklistScopeFilter } from "./checklist-scope";
 
 interface Category {
   id: string;
@@ -33,8 +38,26 @@ interface Item {
 
 export default async function MemberChecklistPage() {
   const logo = getLogoProps();
-  const { profileId, orgId } = await requireOrgContext();
-  const year = new Date().getFullYear();
+  const { profileId, orgId, role } = await requireOrgContext();
+
+  // ADR-132: progress belongs to the selected event (or the year's single event, or the annual year).
+  const scope = await getRequestEventScope({ orgId, profileId, role }, "read_member_event", MEMBER_EVENT_OPTIONS);
+  if (scope.kind !== "event" && scope.kind !== "annual") {
+    return (
+      <div className="container space-y-6 py-6">
+        <h1 className="font-bold text-2xl">Preparation Checklist</h1>
+        <MemberScopeUnavailable scope={scope} action="/member/checklist" />
+      </div>
+    );
+  }
+  const scopeToken = eventScopeToken(scope);
+  const filter = checklistScopeFilter(scope);
+  const actions = {
+    toggleItem: toggleChecklistItem.bind(null, scopeToken),
+    toggleCustomItem: toggleCustomChecklistItem.bind(null, scopeToken),
+    addCustomItem: addCustomChecklistItem.bind(null, scopeToken),
+    deleteCustomItem: deleteCustomChecklistItem.bind(null, scopeToken),
+  };
 
   // Check if member is a first-timer (never been to Burning Man before)
   const profile = await dbAdmin.query.profiles.findFirst({
@@ -83,25 +106,11 @@ export default async function MemberChecklistPage() {
   }));
 
   // Get member's progress
-  const progressData = await dbAdmin.query.memberChecklistProgress.findMany({
-    where: and(
-      eq(memberChecklistProgress.userId, profileId),
-      eq(memberChecklistProgress.year, year),
-      eq(memberChecklistProgress.orgId, orgId),
-    ),
-    columns: { itemId: true, completed: true },
-  });
+  const progressData = await listOnboardingProgress(orgId, { userId: profileId, ...filter });
   const progressMap = new Map(progressData.map((p) => [p.itemId, p.completed]));
 
   // Get custom items
-  const customItemsData = await dbAdmin.query.memberCustomChecklistItems.findMany({
-    where: and(
-      eq(memberCustomChecklistItems.userId, profileId),
-      eq(memberCustomChecklistItems.year, year),
-      eq(memberCustomChecklistItems.orgId, orgId),
-    ),
-    columns: { id: true, categoryId: true, name: true, completed: true },
-  });
+  const customItemsData = await listMemberCustomChecklistItems(orgId, { userId: profileId, ...filter });
 
   // Build combined items list
   const templateItems = items.map((item) => ({
@@ -143,7 +152,7 @@ export default async function MemberChecklistPage() {
       </div>
 
       <Card>
-        <Checklist categories={categories} items={allItems} />
+        <Checklist key={scopeToken} categories={categories} items={allItems} actions={actions} />
       </Card>
     </div>
   );

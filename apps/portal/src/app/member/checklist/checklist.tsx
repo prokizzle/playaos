@@ -2,16 +2,10 @@
 
 import { useState, useTransition } from "react";
 
+import type { Result } from "@playa-os/portal-infra/errors";
 import { useToast } from "@playa-os/portal-ui/ui/toast";
 import { Button } from "@playaos/ui-kit";
 import { ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
-
-import {
-  addCustomChecklistItem,
-  deleteCustomChecklistItem,
-  toggleChecklistItem,
-  toggleCustomChecklistItem,
-} from "./actions";
 
 interface Category {
   id: string;
@@ -28,12 +22,21 @@ interface ChecklistItem {
   isCustom: boolean;
 }
 
+/** Server Actions already bound to the rendered event scope token (ADR-132). */
+export interface ChecklistActions {
+  toggleItem: (itemId: string, completed: boolean) => Promise<Result<void>>;
+  toggleCustomItem: (itemId: string, completed: boolean) => Promise<Result<void>>;
+  addCustomItem: (formData: FormData) => Promise<Result<void>>;
+  deleteCustomItem: (itemId: string) => Promise<Result<void>>;
+}
+
 interface ChecklistProps {
   categories: Category[];
   items: ChecklistItem[];
+  actions: ChecklistActions;
 }
 
-export function Checklist({ categories, items }: ChecklistProps) {
+export function Checklist({ categories, items, actions }: ChecklistProps) {
   const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
   const [pendingItems, setPendingItems] = useState<Set<string>>(new Set());
@@ -63,8 +66,8 @@ export function Checklist({ categories, items }: ChecklistProps) {
     setPendingItems((prev) => new Set(prev).add(itemId));
     startTransition(async () => {
       const result = isCustom
-        ? await toggleCustomChecklistItem(itemId, completed)
-        : await toggleChecklistItem(itemId, completed);
+        ? await actions.toggleCustomItem(itemId, completed)
+        : await actions.toggleItem(itemId, completed);
       if (!result.success) toast(result.error ?? "Something went wrong. Please try again.", "error");
       setPendingItems((prev) => {
         const next = new Set(prev);
@@ -76,7 +79,7 @@ export function Checklist({ categories, items }: ChecklistProps) {
 
   async function handleAddCustomItem(formData: FormData) {
     startTransition(async () => {
-      const result = await addCustomChecklistItem(formData);
+      const result = await actions.addCustomItem(formData);
       if (!result.success) {
         toast(result.error ?? "Something went wrong. Please try again.", "error");
         return;
@@ -88,7 +91,7 @@ export function Checklist({ categories, items }: ChecklistProps) {
   async function handleDeleteCustomItem(itemId: string) {
     if (!confirm("Delete this item?")) return;
     startTransition(async () => {
-      const result = await deleteCustomChecklistItem(itemId);
+      const result = await actions.deleteCustomItem(itemId);
       if (!result.success) toast(result.error ?? "Something went wrong. Please try again.", "error");
     });
   }

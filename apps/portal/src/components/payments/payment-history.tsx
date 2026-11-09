@@ -5,7 +5,16 @@ interface Payment {
   amount: number;
   payment_method: string;
   payment_status: string;
-  payment_date: string;
+  /** Null when the provider recorded no date; rendered as a placeholder. */
+  payment_date: string | null;
+}
+
+const NO_DATE = "—";
+
+function formatPaymentDate(value: string | null): string {
+  if (!value) return NO_DATE;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? NO_DATE : date.toLocaleDateString();
 }
 
 interface PaymentHistoryProps {
@@ -36,7 +45,7 @@ export function PaymentHistory({ payments }: PaymentHistoryProps) {
           <tbody>
             {payments.map((payment) => (
               <tr key={payment.id}>
-                <td>{new Date(payment.payment_date).toLocaleDateString()}</td>
+                <td>{formatPaymentDate(payment.payment_date)}</td>
                 <td className="font-medium">${payment.amount.toFixed(2)}</td>
                 <td className="capitalize">{payment.payment_method?.replace("_", " ") || "N/A"}</td>
                 <td>
