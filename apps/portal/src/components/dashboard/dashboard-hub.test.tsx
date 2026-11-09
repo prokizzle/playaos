@@ -17,6 +17,7 @@ const STATS: DashboardHubStats = {
   totalHeadcount: 42,
   memberCount: 38,
   adminCount: 4,
+  attending: null,
   pendingApplications: 7,
   totalCollected: 12500,
   unpaidMembers: 9,
@@ -46,9 +47,9 @@ describe("DashboardHub", () => {
     expect(screen.getByText("Applications")).toBeInTheDocument();
     expect(screen.getByText("7")).toBeInTheDocument();
     // Dues collected — formatted with k suffix + unpaid sub
-    expect(screen.getByText("Dues collected")).toBeInTheDocument();
+    expect(screen.getByText("Dues collected (all payers)")).toBeInTheDocument();
     expect(screen.getByText("$12.5k")).toBeInTheDocument();
-    expect(screen.getByText("9 unpaid")).toBeInTheDocument();
+    expect(screen.getByText("9 members unpaid")).toBeInTheDocument();
     // Shifts / Shelters / Uninvited
     expect(screen.getByText("Shifts")).toBeInTheDocument();
     expect(screen.getByText("Shelters")).toBeInTheDocument();
@@ -89,6 +90,17 @@ describe("DashboardHub", () => {
     const firstTile = screen.getAllByRole("link")[0];
     expect(firstTile).toHaveClass("stagger-item");
     expect(firstTile.className).toContain("hover:-translate-y-0.5");
+  });
+
+  it("labels the headcount as the selected event's attending participants, with the org-wide count beside it", () => {
+    render(<DashboardHub stats={{ ...STATS, attending: { count: 17, eventName: "Burn 2027" } }} />);
+
+    expect(screen.getByText("Attending Burn 2027")).toBeInTheDocument();
+    expect(screen.getByText("17")).toBeInTheDocument();
+    expect(screen.getByText("Org-wide: 38 members · 4 admins")).toBeInTheDocument();
+    expect(screen.queryByText("Members")).not.toBeInTheDocument();
+    expect(linkByLabel("Attending Burn 2027")).toHaveAttribute("href", "/admin/members");
+    expect(screen.getAllByRole("link")).toHaveLength(9);
   });
 
   it("shows 'none upcoming' when there is no next-up date", () => {
