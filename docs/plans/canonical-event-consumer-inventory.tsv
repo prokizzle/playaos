@@ -2050,6 +2050,7 @@ packages/portal-data/src/dues/definition-scope.test.ts	packages/portal-data	test
 packages/portal-data/src/dues/definition-scope.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/dues/submitted-scope.test.ts	packages/portal-data	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 packages/portal-data/src/dues/submitted-scope.ts	packages/portal-data	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+packages/portal-data/src/dues/update-archived.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/dustjunkie/interest.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/dustjunkie/interest.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/dustjunkie/reservations.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory

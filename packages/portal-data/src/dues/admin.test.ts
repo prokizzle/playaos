@@ -1,4 +1,4 @@
-import { EventReadOnlyError } from "@playa-os/portal-infra/errors/errors";
+import { ConflictError, EventReadOnlyError } from "@playa-os/portal-infra/errors/errors";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const m = vi.hoisted(() => ({
@@ -6,12 +6,13 @@ const m = vi.hoisted(() => ({
   org: vi.fn(),
   profiles: vi.fn(),
   writable: vi.fn(),
+  writableMany: vi.fn(),
 }));
 vi.mock("../participation/org-lock", () => ({ lockOrgKeyShare: m.org }));
 vi.mock("../shelters/profile-lock", () => ({ lockShelterProfiles: m.profiles }));
-vi.mock("../org/event-writable", () => ({ assertEventWritable: m.writable }));
+vi.mock("../org/event-writable", () => ({ assertEventWritable: m.writable, assertEventsWritable: m.writableMany }));
 
-import { createDuesRecord } from "./admin";
+import { createDuesRecord, MISSING_DUES_COLLECTION, updateDuesRecord } from "./admin";
 
 type Collection = { eventId: string | null; campYear: number | null };
 
@@ -54,6 +55,9 @@ beforeEach(() => {
   });
   m.writable.mockReset().mockImplementation(async (_tx, _org, eventId: string | null) => {
     m.order.push(`event:${eventId}`);
+  });
+  m.writableMany.mockReset().mockImplementation(async (_tx, _org, eventIds: (string | null)[]) => {
+    m.order.push(`events:${eventIds.join(",")}`);
   });
 });
 
@@ -149,5 +153,223 @@ describe("createDuesRecord (playa-0i3qp.11.2.46, ADR-132)", () => {
 
     await expect(createDuesRecord(db, "org-1", { userId: "user-1", amount: -1 })).rejects.toThrow();
     expect((db as unknown as { transaction: ReturnType<typeof vi.fn> }).transaction).not.toHaveBeenCalled();
+  });
+});
+
+interface PaymentRow {
+  id: string;
+  amount: string;
+  paymentStatus: string | null;
+  paymentMethod: string | null;
+  duesCollectionId: string | null;
+}
+
+/**
+ * A client for `updateDuesRecord`: the payment and collection reads record their lock mode, the
+ * line read records `lines`, and the update records its values, all in `m.order`.
+ */
+function updateClient(
+  payment: PaymentRow | undefined,
+  collectionEventId: string | null | undefined,
+  lineEventIds: (string | null)[],
+) {
+  const set = vi.fn();
+  const locked = (label: string, rows: unknown[]) => ({
+    limit: () => ({
+      for: (mode: string) => {
+        m.order.push(`${label}:${mode}`);
+        return Promise.resolve(rows);
+      },
+    }),
+  });
+  let reads = 0;
+  const tx = {
+    select: () => ({
+      from: () => ({
+        where: () => {
+          reads += 1;
+          return reads === 1
+            ? locked("payment", payment ? [payment] : [])
+            : locked("collection", collectionEventId === undefined ? [] : [{ eventId: collectionEventId }]);
+        },
+      }),
+    }),
+    selectDistinct: () => ({
+      from: () => ({
+        where: () => {
+          m.order.push("lines");
+          return Promise.resolve(lineEventIds.map((eventId) => ({ eventId })));
+        },
+      }),
+    }),
+    update: () => ({
+      set: (values: unknown) => {
+        m.order.push("update");
+        set(values);
+        return { where: () => ({ returning: () => Promise.resolve([{ id: payment?.id ?? "pay-1" }]) }) };
+      },
+    }),
+  };
+  const transaction = vi.fn((fn: (t: typeof tx) => unknown) => fn(tx));
+  return { db: { transaction } as unknown as Parameters<typeof updateDuesRecord>[0], set, transaction };
+}
+
+const row = (over: Partial<PaymentRow> = {}): PaymentRow => ({
+  id: "pay-1",
+  amount: "100.00",
+  paymentStatus: "pending",
+  paymentMethod: "cash",
+  duesCollectionId: "col-1",
+  ...over,
+});
+
+describe("updateDuesRecord (playa-0i3qp.11.2.47, ADR-132)", () => {
+  it("locks the payment, its collection, then every event it reaches, before a billing edit", async () => {
+    const { db, set } = updateClient(row(), "ev-1", ["ev-2", null]);
+
+    expect(await updateDuesRecord(db, "org-1", "pay-1", { amount: 150 })).toEqual({ paymentId: "pay-1" });
+
+    expect(m.order).toEqual(["payment:no key update", "collection:key share", "lines", "events:ev-1,ev-2,", "update"]);
+    expect(set).toHaveBeenCalledWith({ amount: "150.00" });
+  });
+
+  it.each([
+    ["a new amount", { amount: 150 }, row()],
+    ["a status back to pending", { paymentStatus: "pending" }, row({ paymentStatus: "failed" })],
+  ])("refuses %s on an archived event and writes nothing", async (_label, input, current) => {
+    const { db, set } = updateClient(current, "ev-1", []);
+    m.writableMany.mockRejectedValueOnce(new EventReadOnlyError("ev-1"));
+
+    await expect(updateDuesRecord(db, "org-1", "pay-1", input)).rejects.toMatchObject({
+      code: "EVENT_READ_ONLY",
+      extra: { eventId: "ev-1" },
+    });
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it("refuses a billing edit when only one of its events is archived", async () => {
+    // The collection's event is published; a dues line sits on an archived event.
+    const { db, set } = updateClient(row(), "ev-published", ["ev-archived"]);
+    m.writableMany.mockImplementationOnce(async (_tx, _org, eventIds: (string | null)[]) => {
+      m.order.push(`events:${eventIds.join(",")}`);
+      throw new EventReadOnlyError("ev-archived");
+    });
+
+    await expect(updateDuesRecord(db, "org-1", "pay-1", { amount: 150 })).rejects.toMatchObject({
+      extra: { eventId: "ev-archived" },
+    });
+    expect(m.order).toContain("events:ev-published,ev-archived");
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it("checks the events a payment reaches through its lines alone (no collection)", async () => {
+    const { db } = updateClient(row({ duesCollectionId: null }), null, ["ev-1"]);
+
+    await updateDuesRecord(db, "org-1", "pay-1", { amount: 150 });
+
+    expect(m.order).toEqual(["payment:no key update", "lines", "events:ev-1", "update"]);
+  });
+
+  it.each([
+    ["marking it succeeded", { paymentStatus: "succeeded" }, row()],
+    ["marking it failed", { paymentStatus: "failed" }, row()],
+    ["marking it refunded", { paymentStatus: "refunded" }, row({ paymentStatus: "succeeded" })],
+    ["a new payment method", { paymentMethod: "venmo" }, row()],
+  ])("lets reconciliation through without an event check: %s", async (_label, input, current) => {
+    const { db, set } = updateClient(current, "ev-1", ["ev-1"]);
+
+    expect(await updateDuesRecord(db, "org-1", "pay-1", input)).toEqual({ paymentId: "pay-1" });
+
+    expect(m.writableMany).not.toHaveBeenCalled();
+    expect(m.order).toEqual(["payment:no key update", "update"]);
+    expect(set).toHaveBeenCalledWith(input);
+  });
+
+  it("treats a field sent with its current value as no edit, so a retry passes on an archived event", async () => {
+    const { db, set } = updateClient(row({ amount: "100.00", paymentStatus: "pending" }), "ev-1", []);
+    m.writableMany.mockRejectedValue(new EventReadOnlyError("ev-1"));
+
+    expect(await updateDuesRecord(db, "org-1", "pay-1", { amount: 100, paymentStatus: "pending" })).toEqual({
+      paymentId: "pay-1",
+    });
+
+    expect(m.writableMany).not.toHaveBeenCalled();
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it("compares amounts in cents, so a retry with float noise is no edit", async () => {
+    const { db, set } = updateClient(row({ amount: "100.10" }), "ev-1", []);
+    m.writableMany.mockRejectedValue(new EventReadOnlyError("ev-1"));
+
+    expect(await updateDuesRecord(db, "org-1", "pay-1", { amount: 100.1000000001 })).toEqual({ paymentId: "pay-1" });
+
+    expect(m.writableMany).not.toHaveBeenCalled();
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it("rounds a half cent away from zero, as numeric(10,2) does: 1.005 against a stored 1.00 is an edit", async () => {
+    const { db, set } = updateClient(row({ amount: "1.00" }), "ev-1", []);
+
+    await updateDuesRecord(db, "org-1", "pay-1", { amount: 1.005 });
+
+    expect(m.writableMany).toHaveBeenCalled();
+    expect(set).toHaveBeenCalledWith({ amount: "1.01" });
+  });
+
+  it("treats 1.005 against a stored 1.01 as no edit, so it passes on an archived event", async () => {
+    const { db, set } = updateClient(row({ amount: "1.01" }), "ev-1", []);
+    m.writableMany.mockRejectedValue(new EventReadOnlyError("ev-1"));
+
+    expect(await updateDuesRecord(db, "org-1", "pay-1", { amount: 1.005 })).toEqual({ paymentId: "pay-1" });
+
+    expect(m.writableMany).not.toHaveBeenCalled();
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it("refuses a billing edit when the payment's collection is missing, before the event check", async () => {
+    const { db, set } = updateClient(row(), undefined, ["ev-1"]);
+
+    await expect(updateDuesRecord(db, "org-1", "pay-1", { amount: 150 })).rejects.toThrow(
+      new ConflictError(MISSING_DUES_COLLECTION),
+    );
+
+    expect(m.writableMany).not.toHaveBeenCalled();
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it("lets reconciliation through when the payment's collection is missing", async () => {
+    const { db, set } = updateClient(row(), undefined, ["ev-1"]);
+
+    expect(await updateDuesRecord(db, "org-1", "pay-1", { paymentStatus: "succeeded" })).toEqual({
+      paymentId: "pay-1",
+    });
+
+    expect(set).toHaveBeenCalledWith({ paymentStatus: "succeeded" });
+  });
+
+  it("still applies reconciliation fields when sent with an unchanged amount", async () => {
+    const { db, set } = updateClient(row(), "ev-1", []);
+
+    await updateDuesRecord(db, "org-1", "pay-1", { amount: 100, paymentStatus: "succeeded" });
+
+    expect(m.writableMany).not.toHaveBeenCalled();
+    expect(set).toHaveBeenCalledWith({ paymentStatus: "succeeded" });
+  });
+
+  it("reports a payment outside the organization as not found", async () => {
+    const { db, set } = updateClient(undefined, null, []);
+
+    await expect(updateDuesRecord(db, "org-1", "pay-1", { amount: 150 })).rejects.toThrow("Dues record not found");
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it("validates the amount and the status before opening a transaction", async () => {
+    const { db, transaction } = updateClient(row(), null, []);
+
+    await expect(updateDuesRecord(db, "org-1", "pay-1", { amount: -1 })).rejects.toThrow();
+    await expect(updateDuesRecord(db, "org-1", "pay-1", { paymentStatus: "waived" })).rejects.toThrow(
+      "Invalid payment status",
+    );
+    expect(transaction).not.toHaveBeenCalled();
   });
 });

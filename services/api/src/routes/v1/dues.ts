@@ -13,9 +13,10 @@ import { duesType } from "@playa-os/db/schema";
 import { ContractError } from "@playa-os/portal-data/contracts";
 import { createDuesRecord, updateDuesRecord } from "@playa-os/portal-data/dues/admin";
 import { listEventDuesStatus } from "@playa-os/portal-data/payments/event-dues-status";
+import { ConflictError as PortalConflictError } from "@playa-os/portal-infra/errors";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
-import { ApiError, NotFoundError, ValidationError } from "../../lib/errors";
+import { ApiError, ConflictError, NotFoundError, ValidationError } from "../../lib/errors";
 import {
   eventRequired409,
   eventScopeBody,
@@ -56,6 +57,7 @@ function mapDuesWriteError(err: unknown, fallback: string): never {
   if (err instanceof ContractError) throw new ValidationError(err.message);
   // The error handler answers it as 403 EVENT_READ_ONLY (ADR-132).
   if (isEventReadOnlyError(err)) throw err;
+  if (err instanceof PortalConflictError) throw new ConflictError(err.message);
   const message = err instanceof Error ? err.message : fallback;
   if (message.includes("not found")) throw new NotFoundError("Dues record");
   throw new ApiError(message, "UNKNOWN", 500);
@@ -313,7 +315,7 @@ const patchRouteDef = createRoute({
   tags: ["Dues"],
   summary: "Update a dues record",
   description:
-    "Admin-only. Requires dues:write and a member token (ADR-087 / PLA-1203). Edits the organization-wide payment root (ADR-129) and takes no event or year.",
+    "Admin-only. Requires dues:write and a member token (ADR-087 / PLA-1203). Edits the organization-wide payment root (ADR-129) and takes no event or year. On an archived event (reached through the record's collection or its dues lines) a new `amount`, or `paymentStatus` back to `pending`, is new billing and is 403 EVENT_READ_ONLY (ADR-132); marking a record succeeded, failed or refunded and changing `paymentMethod` stay writable. A field sent with its current value is not an edit. A billing edit on a record whose collection reference is missing is 409 CONFLICT; reconciliation edits still pass.",
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     params: z.object({ id: z.string().uuid() }),
@@ -323,8 +325,15 @@ const patchRouteDef = createRoute({
     200: { content: { "application/json": { schema: z.unknown() } }, description: "Updated" },
     400: { content: { "application/json": { schema: ErrorSchema } }, description: "Validation error" },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
-    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Forbidden" },
+    403: {
+      content: { "application/json": { schema: ErrorSchema } },
+      description: "Forbidden, or EVENT_READ_ONLY: the edit bills an archived event",
+    },
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Not found" },
+    409: {
+      content: { "application/json": { schema: ErrorSchema } },
+      description: "CONFLICT: a billing edit on a record whose collection reference is missing",
+    },
     429: rateLimit429(ErrorSchema),
   },
 });
