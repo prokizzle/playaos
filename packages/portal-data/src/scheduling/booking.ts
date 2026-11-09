@@ -1,13 +1,13 @@
 import type { Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { applications, interviewBookings, interviewers, profiles } from "@playa-os/db/schema";
-import { NotFoundError } from "@playa-os/portal-infra/errors/errors";
+import { EventReadOnlyError, NotFoundError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { format } from "date-fns";
 import { toZonedTime } from "date-fns-tz";
-import { and, eq, gt, lt, sql } from "drizzle-orm";
+import { and, eq, gt, lt, ne, sql } from "drizzle-orm";
 
-import { lockApplicationProfiles } from "../applications/profile-write-lock";
+import { lockApplicationProfilesForWrite } from "../applications/profile-write-lock";
 import { getOrgName } from "../config/org-branding";
 import { assertApplicationProfileSync } from "../contracts/application-profile-sync";
 import { sendEmail } from "../email/client";
@@ -28,6 +28,11 @@ export interface CreateInterviewBookingInput {
   startsAt: Date;
   endsAt: Date;
   validateAvailability?: (tx: Tx) => Promise<boolean>;
+  /**
+   * A reschedule: the application's confirmed booking to cancel in the same transaction, so a
+   * refused new booking (archived event, taken slot) leaves the old one in place.
+   */
+  replaces?: { bookingId: string; cancelledBy: string; reason: string };
 }
 
 export interface CreateInterviewBookingSuccess {
@@ -40,7 +45,7 @@ export interface CreateInterviewBookingSuccess {
 
 export type CreateInterviewBookingResult =
   | { success: true; data: CreateInterviewBookingSuccess }
-  | { success: false; error: string; status: number };
+  | { success: false; error: string; status: number; code?: "EVENT_READ_ONLY" };
 
 const DEFAULT_INTERVIEWER_TIMEZONE = "America/Los_Angeles";
 
@@ -120,8 +125,9 @@ export async function createInterviewBooking(
       // applicant's and the interviewer's profiles in id order, then the application. The booking
       // updates the applicant's profile and points `assigned_interviewer_id` at the interviewer's, so
       // taking the application first deadlocked with a transition holding those profiles (40P01).
-      // Archived-event refusal for bookings is PR3b (playa-0i3qp.11.2.39), so no event check here.
-      const locked = await lockApplicationProfiles(tx, orgId, applicationId, [
+      // Then the application's event FOR SHARE: an archived event refuses the booking before any
+      // write (ADR-132, playa-0i3qp.11.2.39).
+      const locked = await lockApplicationProfilesForWrite(tx, orgId, applicationId, [
         application.userId,
         interviewer.userId,
       ]).catch((error: unknown) => {
@@ -141,6 +147,8 @@ export async function createInterviewBooking(
           eq(interviewBookings.orgId, orgId),
           eq(interviewBookings.applicationId, applicationId),
           eq(interviewBookings.status, "confirmed"),
+          // The booking a reschedule replaces is cancelled below, only once nothing can refuse.
+          input.replaces ? ne(interviewBookings.id, input.replaces.bookingId) : undefined,
         ),
       });
       if (existingApplicationBooking || (input.validateAvailability && !(await input.validateAvailability(tx))))
@@ -154,10 +162,14 @@ export async function createInterviewBooking(
           eq(interviewBookings.status, "confirmed"),
           lt(interviewBookings.startsAt, endsAtIso),
           gt(interviewBookings.endsAt, startsAtIso),
+          input.replaces ? ne(interviewBookings.id, input.replaces.bookingId) : undefined,
         ),
       });
 
       if (existingBooking) return { conflict: true as const };
+
+      // Every refusal above returns before this write, so a refused reschedule commits nothing.
+      const replaced = input.replaces ? await cancelReplacedBooking(tx, orgId, applicationId, input.replaces) : null;
 
       const [createdBooking] = await tx
         .insert(interviewBookings)
@@ -194,7 +206,7 @@ export async function createInterviewBooking(
         .set({ status: "interview_scheduled" })
         .where(and(eq(profiles.id, application.userId), eq(profiles.orgId, orgId)));
 
-      return { conflict: false as const, booking: createdBooking };
+      return { conflict: false as const, booking: createdBooking, replaced };
     });
 
     if (result.conflict) {
@@ -202,8 +214,14 @@ export async function createInterviewBooking(
     }
 
     booking = result.booking;
+    if (result.replaced?.googleEventId) {
+      await cancelBookingCalendarEvent(orgId, result.replaced.interviewerId, result.replaced.googleEventId);
+    }
     assertApplicationProfileSync("interview_scheduled", "interview_scheduled");
   } catch (error) {
+    if (error instanceof EventReadOnlyError) {
+      return { success: false, error: error.message, status: 403, code: "EVENT_READ_ONLY" };
+    }
     logError(error, {
       action: "createInterviewBooking.transaction",
       extra: {
@@ -348,56 +366,51 @@ export async function createInterviewBooking(
 }
 
 /**
- * Cancel a confirmed booking — used by the manual reschedule path
- * (admin schedules a new time when a booking already exists).
- * Cancels the booking row + the linked Google Calendar event (best-effort).
+ * Cancel the booking a reschedule replaces, inside the new booking's transaction (after the event
+ * check), so the old booking stays confirmed when the new one is refused. Returns what the
+ * calendar cleanup needs, or null when that booking is no longer confirmed for this application.
  */
-export async function cancelInterviewBooking(args: {
-  bookingId: string;
-  orgId: string;
-  cancelledBy: string;
-  reason?: string;
-}): Promise<{ success: true } | { success: false; error: string }> {
-  const { bookingId, orgId, cancelledBy, reason } = args;
-
-  const booking = await dbAdmin.query.interviewBookings.findFirst({
-    columns: { id: true, interviewerId: true, googleEventId: true, status: true },
-    where: and(eq(interviewBookings.id, bookingId), eq(interviewBookings.orgId, orgId)),
-  });
-
-  if (!booking) {
-    return { success: false, error: "Booking not found" };
-  }
-
-  if (booking.status !== "confirmed") {
-    return { success: true };
-  }
-
-  if (booking.googleEventId) {
-    try {
-      const interviewer = await dbAdmin.query.interviewers.findFirst({
-        columns: { userId: true, googleCalendarId: true },
-        where: and(eq(interviewers.id, booking.interviewerId), eq(interviewers.orgId, orgId)),
-      });
-      if (interviewer?.googleCalendarId) {
-        const accessToken = await getValidGoogleAccessToken(interviewer.userId);
-        await cancelCalendarEvent(accessToken, interviewer.googleCalendarId, booking.googleEventId);
-      }
-    } catch (error) {
-      logError(error, { action: "cancelInterviewBooking.calendarEvent", extra: { bookingId } });
-      // Continue — cancellation of the DB row is still valid.
-    }
-  }
-
-  await dbAdmin
+async function cancelReplacedBooking(
+  tx: Tx,
+  orgId: string,
+  applicationId: string,
+  replaces: NonNullable<CreateInterviewBookingInput["replaces"]>,
+): Promise<{ interviewerId: string; googleEventId: string | null } | null> {
+  const [row] = await tx
     .update(interviewBookings)
     .set({
       status: "cancelled",
       cancelledAt: new Date().toISOString(),
-      cancelledBy,
-      cancellationReason: reason ?? "Rescheduled",
+      cancelledBy: replaces.cancelledBy,
+      cancellationReason: replaces.reason,
     })
-    .where(and(eq(interviewBookings.id, bookingId), eq(interviewBookings.orgId, orgId)));
+    .where(
+      and(
+        eq(interviewBookings.id, replaces.bookingId),
+        eq(interviewBookings.orgId, orgId),
+        eq(interviewBookings.applicationId, applicationId),
+        eq(interviewBookings.status, "confirmed"),
+      ),
+    )
+    .returning({ interviewerId: interviewBookings.interviewerId, googleEventId: interviewBookings.googleEventId });
+  return row ?? null;
+}
 
-  return { success: true };
+/** Best-effort Google Calendar cleanup for a cancelled booking; the DB row is the source of truth. */
+async function cancelBookingCalendarEvent(orgId: string, interviewerId: string, googleEventId: string): Promise<void> {
+  try {
+    const interviewer = await dbAdmin.query.interviewers.findFirst({
+      columns: { userId: true, googleCalendarId: true },
+      where: and(eq(interviewers.id, interviewerId), eq(interviewers.orgId, orgId)),
+    });
+    if (interviewer?.googleCalendarId) {
+      const accessToken = await getValidGoogleAccessToken(interviewer.userId);
+      await cancelCalendarEvent(accessToken, interviewer.googleCalendarId, googleEventId);
+    }
+  } catch (error) {
+    logError(error, {
+      action: "createInterviewBooking.cancelReplacedCalendarEvent",
+      extra: { interviewerId, googleEventId },
+    });
+  }
 }

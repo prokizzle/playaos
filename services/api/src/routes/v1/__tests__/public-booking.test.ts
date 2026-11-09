@@ -1,3 +1,4 @@
+import { EventReadOnlyError } from "@playa-os/portal-infra/errors";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const validate = vi.fn();
@@ -65,6 +66,16 @@ it("rejects identity injection before mutation", async () => {
   });
   expect(response.status).toBe(400);
   expect(book).not.toHaveBeenCalled();
+});
+it("answers 403 EVENT_READ_ONLY when the application's event is archived (playa-0i3qp.11.2.39)", async () => {
+  book.mockRejectedValueOnce(new EventReadOnlyError());
+  const response = await publicBookingRouter.request(`/public/booking/${TOKEN}/book`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ slotStart: "2027-01-01T12:00:00.000Z", interviewerId: TOKEN, candidateTimezone: "UTC" }),
+  });
+  expect(response.status).toBe(403);
+  expect(await response.json()).toMatchObject({ code: "EVENT_READ_ONLY" });
 });
 it("passes token and API org into cancellation", async () => {
   const response = await publicBookingRouter.request(`/public/booking/${TOKEN}/cancel`, {

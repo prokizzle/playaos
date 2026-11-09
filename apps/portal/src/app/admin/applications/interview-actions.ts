@@ -16,7 +16,7 @@ import { lockApplicationProfilesForWrite } from "@playa-os/portal-data/applicati
 import type { ApplicationStatus } from "@playa-os/portal-data/contracts";
 import { pushNoop, sendPush } from "@playa-os/portal-data/notifications/push";
 import { assertEventWritable } from "@playa-os/portal-data/org/event-writable";
-import { cancelInterviewBooking, createInterviewBooking } from "@playa-os/portal-data/scheduling/booking";
+import { createInterviewBooking } from "@playa-os/portal-data/scheduling/booking";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { EventReadOnlyError, NotFoundError } from "@playa-os/portal-infra/errors/errors";
 import { logWarning } from "@playa-os/portal-infra/errors/logger";
@@ -262,8 +262,9 @@ export async function addInterviewNote(applicationId: string, note: string) {
  * Manually schedule an interview for an application (PLA-224).
  * Admin picks the interviewer + date/time directly, bypassing the
  * applicant self-book flow. If an interview is already scheduled, the
- * existing booking and its Google Calendar event are cancelled before
- * the new booking is created.
+ * existing booking is cancelled in the new booking's transaction, so a refused
+ * reschedule (archived event, taken slot) leaves it in place; its Google Calendar
+ * event is cancelled after commit.
  *
  * Allowed source statuses: `invite_sent`, `interview_scheduled` (reschedule).
  * For `pending` apps, admin must send invite first (matches existing flow).
@@ -276,7 +277,7 @@ export async function scheduleInterviewManually(
     endsAt: string;
     timezone: string;
   },
-): Promise<{ success: true; bookingId: string } | { error: string }> {
+): Promise<{ success: true; bookingId: string } | { error: string; code?: "EVENT_READ_ONLY" }> {
   const { orgId, userId: actorUserId } = await requireAdminContext();
 
   // Validate before any database work: booking creation cannot safely fail after
@@ -318,28 +319,18 @@ export async function scheduleInterviewManually(
     };
   }
 
-  // Reschedule: cancel any existing confirmed booking + its Google event.
-  if (currentStatus === "interview_scheduled") {
-    const existing = await dbAdmin.query.interviewBookings.findFirst({
-      columns: { id: true },
-      where: and(
-        eq(interviewBookings.applicationId, applicationId),
-        eq(interviewBookings.orgId, orgId),
-        eq(interviewBookings.status, "confirmed"),
-      ),
-    });
-    if (existing) {
-      const cancelResult = await cancelInterviewBooking({
-        bookingId: existing.id,
-        orgId,
-        cancelledBy: actorUserId,
-        reason: "Rescheduled by admin",
-      });
-      if (!cancelResult.success) {
-        return { error: cancelResult.error };
-      }
-    }
-  }
+  // Reschedule: the existing confirmed booking is replaced inside the new booking's transaction.
+  const existing =
+    currentStatus === "interview_scheduled"
+      ? await dbAdmin.query.interviewBookings.findFirst({
+          columns: { id: true },
+          where: and(
+            eq(interviewBookings.applicationId, applicationId),
+            eq(interviewBookings.orgId, orgId),
+            eq(interviewBookings.status, "confirmed"),
+          ),
+        })
+      : undefined;
 
   // Resolve a booking link for the org. Admin manual scheduling reuses
   // whatever active link exists (the row's durationMinutes is metadata —
@@ -383,10 +374,15 @@ export async function scheduleInterviewManually(
     candidateTimezone: timezone,
     startsAt,
     endsAt,
+    replaces: existing
+      ? { bookingId: existing.id, cancelledBy: actorUserId, reason: "Rescheduled by admin" }
+      : undefined,
   });
 
   if (!bookingResult.success) {
-    return { error: bookingResult.error };
+    return bookingResult.code
+      ? { error: bookingResult.error, code: bookingResult.code }
+      : { error: bookingResult.error };
   }
 
   await dbAdmin.insert(applicationAuditLogs).values({

@@ -7,7 +7,7 @@ import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasCampaignsIntegration } from "@playa-os/portal-data/email/providers/campaigns";
 import { ApplicationStatusEmail } from "@playa-os/portal-data/email/templates/application-status";
 import { sendPush } from "@playa-os/portal-data/notifications/push";
-import { cancelInterviewBooking, createInterviewBooking } from "@playa-os/portal-data/scheduling/booking";
+import { createInterviewBooking } from "@playa-os/portal-data/scheduling/booking";
 import { emitApplicationStatusChanged } from "@playa-os/portal-data/webhooks/emit";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -31,7 +31,6 @@ import {
 } from "./actions.test-harness";
 
 vi.mock("@playa-os/portal-data/scheduling/booking", () => ({
-  cancelInterviewBooking: vi.fn(),
   createInterviewBooking: vi.fn(),
 }));
 
@@ -44,7 +43,6 @@ beforeEach(() => {
       success: true,
       data: { bookingId: "booking-1", startsAt: input.startsAt, endsAt: input.endsAt },
     });
-  vi.mocked(cancelInterviewBooking).mockReset().mockResolvedValue({ success: true });
   mockTransition.mockReset().mockResolvedValue(okTransition());
 });
 
@@ -145,23 +143,25 @@ describe("manual interview scheduling", () => {
       { id: "interviewer-1", isActive: true },
     );
     expect(await scheduleInterviewManually("app-1", input)).toEqual({ success: true, bookingId: "booking-1" });
-    if (existing) {
-      expect(cancelInterviewBooking).toHaveBeenCalledWith({
-        bookingId: "old-booking",
-        orgId: "org-1",
-        cancelledBy: "admin-user",
-        reason: "Rescheduled by admin",
-      });
-      expect(vi.mocked(cancelInterviewBooking).mock.invocationCallOrder[0]).toBeLessThan(
-        vi.mocked(createInterviewBooking).mock.invocationCallOrder[0] ?? 0,
-      );
-    } else expect(cancelInterviewBooking).not.toHaveBeenCalled();
+    // The old booking is cancelled inside the booking's transaction, so a refused reschedule keeps
+    // it (playa-0i3qp.11.2.39).
+    expect(vi.mocked(createInterviewBooking).mock.calls[0]?.[0].replaces).toEqual(
+      existing ? { bookingId: "old-booking", cancelledBy: "admin-user", reason: "Rescheduled by admin" } : undefined,
+    );
   });
-  it("aborts rescheduling when cancellation fails", async () => {
-    drizzleFindFirstQueue.push({ id: "app-1", userId: "user-1", status: "interview_scheduled" }, { id: "old-booking" });
-    vi.mocked(cancelInterviewBooking).mockResolvedValueOnce({ success: false, error: "Cancellation failed" });
-    expect(await scheduleInterviewManually("app-1", input)).toEqual({ error: "Cancellation failed" });
-    expect(createInterviewBooking).not.toHaveBeenCalled();
+  it("passes an archived event's refusal through with its code", async () => {
+    seedSchedule();
+    vi.mocked(createInterviewBooking).mockResolvedValueOnce({
+      success: false,
+      error: "This event is archived and read-only",
+      status: 403,
+      code: "EVENT_READ_ONLY",
+    });
+    expect(await scheduleInterviewManually("app-1", input)).toEqual({
+      error: "This event is archived and read-only",
+      code: "EVENT_READ_ONLY",
+    });
+    expect(dbAdmin.insert).not.toHaveBeenCalled();
   });
   it("requires admin authorization before accessing data", async () => {
     vi.mocked(requireAdminContext).mockRejectedValueOnce(new Error("Forbidden"));

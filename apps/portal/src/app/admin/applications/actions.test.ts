@@ -73,7 +73,6 @@ const h = vi.hoisted(() => {
     mockHasCampaigns: vi.fn().mockResolvedValue(false),
     mockEmit: vi.fn().mockResolvedValue(undefined),
     mockTrack: vi.fn().mockResolvedValue(undefined),
-    mockCancelBooking: vi.fn(),
     mockCreateBooking: vi.fn(),
     mockInvalidateApps: vi.fn(),
     mockInvalidateDetail: vi.fn(),
@@ -168,7 +167,6 @@ vi.mock("@playa-os/portal-data/analytics", () => ({
 }));
 vi.mock("@playa-os/portal-data/notifications/push", () => ({ sendPush: h.mockSendPush, pushNoop: () => undefined }));
 vi.mock("@playa-os/portal-data/scheduling/booking", () => ({
-  cancelInterviewBooking: h.mockCancelBooking,
   createInterviewBooking: h.mockCreateBooking,
 }));
 vi.mock("@playa-os/portal-data/webhooks/emit", () => ({ emitApplicationStatusChanged: h.mockEmit }));
