@@ -137,7 +137,6 @@ describe.skipIf(!enabled)("admin application writers lock profiles first (playa-
           ${`${YEAR}-08-25`}, ${`${YEAR}-09-02`}, 'America/Denver', 'theme_camp')`;
       await tx`INSERT INTO public.applications (id, org_id, user_id, year, event_id, status, agrees_to_principles)
         VALUES (${ids.application}, ${ids.org}, ${ids.applicant}, ${YEAR}, ${ids.event}, 'interviewed', true)`;
-      await tx`INSERT INTO public.interviewers (user_id, org_id, is_active) VALUES (${ids.admin}, ${ids.org}, true)`;
     });
   });
 
@@ -154,7 +153,6 @@ describe.skipIf(!enabled)("admin application writers lock profiles first (playa-
     if (!client) return;
     await client.begin(async (tx) => {
       await tx`DELETE FROM public.application_audit_logs WHERE org_id = ${ids.org}`;
-      await tx`DELETE FROM public.interviewers WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.applications WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.events WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.profiles WHERE org_id = ${ids.org}`;
@@ -282,14 +280,5 @@ describe.skipIf(!enabled)("admin application writers lock profiles first (playa-
       await holder`ROLLBACK`.catch(() => undefined);
       holder.release();
     }
-  });
-
-  it("records what get_next_interviewer() returns without JWT claims (playa-0i3qp.11.2.41)", async () => {
-    // Report only: dbAdmin sets no org claim, and the function filters on current_org_id(). The
-    // result goes to playa-0i3qp.11.2.41; this case does not assert a fix.
-    const [row] = await sql()<{ interviewer_id: string | null }[]>`
-      SELECT get_next_interviewer() AS interviewer_id`;
-    process.stdout.write(`[11.2.41] get_next_interviewer() without claims: ${row?.interviewer_id ?? "null"}\n`);
-    expect(row).toBeDefined();
   });
 });

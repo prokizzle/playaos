@@ -28,6 +28,14 @@ const lockMock = vi.hoisted(() => ({
   ),
 }));
 vi.mock("./profile-write-lock", () => lockMock);
+// playa-0i3qp.11.2.41: the interviewer pick is a query (next-interviewer.ts, its own tests).
+type SelectNextInterviewerArgs = Parameters<typeof import("./next-interviewer").selectNextInterviewer>;
+const nextInterviewer = vi.hoisted(() => ({
+  select: vi.fn(async (..._args: SelectNextInterviewerArgs): Promise<string | null> => "int-1"),
+}));
+vi.mock("./next-interviewer", () => ({
+  selectNextInterviewer: (...a: SelectNextInterviewerArgs) => nextInterviewer.select(...a),
+}));
 vi.mock("../email/client", () => ({ sendEmail: (...a: unknown[]) => sendEmail(...a) }));
 vi.mock("../config/org-branding", () => ({ getOrgName: (...a: unknown[]) => getOrgName(...a) }));
 vi.mock("../config/org-branding-extras", () => ({

@@ -4,6 +4,7 @@ import { dbAdmin } from "@playa-os/db/client";
 import { applicationAuditLogs, applications, interviewers, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
+import { selectNextInterviewer } from "@playa-os/portal-data/applications/next-interviewer";
 import { lockApplicationProfilesForWrite } from "@playa-os/portal-data/applications/profile-write-lock";
 import { getOrgName } from "@playa-os/portal-data/config/org-branding";
 import {
@@ -21,7 +22,7 @@ import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, EventReadOnlyError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { orgOrigin } from "@playa-os/shared";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 import { sendApplicantStatusEmail } from "./notifications";
 
@@ -49,6 +50,8 @@ export async function sendInterviewInvite(applicationId: string) {
           userId: applications.userId,
           status: applications.status,
           assignedInterviewerId: applications.assignedInterviewerId,
+          eventId: applications.eventId,
+          year: applications.year,
         })
         .from(applications)
         .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
@@ -57,15 +60,11 @@ export async function sendInterviewInvite(applicationId: string) {
       const canInviteUnlocked = canSendInterviewInvite(unlocked.status as ApplicationStatus);
       if (!canInviteUnlocked.allowed) throw new Error(canInviteUnlocked.reason ?? "Cannot send vibe check invite");
 
-      // Get next interviewer if not already assigned. get_next_interviewer() takes no row locks, so
-      // it runs before the profile locks. It filters on current_org_id(), a JWT claim unset under
-      // dbAdmin (playa-0i3qp.11.2.41).
+      // Get next interviewer if not already assigned. The selection takes no row locks, so it runs
+      // before the profile locks.
       interviewerId = unlocked.assignedInterviewerId;
       if (!interviewerId) {
-        const execResult = await tx.execute<{ interviewer_id: string }>(
-          sql`SELECT get_next_interviewer() AS interviewer_id`,
-        );
-        interviewerId = execResult[0]?.interviewer_id ?? null;
+        interviewerId = await selectNextInterviewer(tx, orgId, { eventId: unlocked.eventId, year: unlocked.year });
       }
 
       // PLA-300 AC: "pending → invite_sent requires interviewer". If
@@ -113,9 +112,9 @@ export async function sendInterviewInvite(applicationId: string) {
       let bookingUrl: string | null = `${orgOrigin(orgSlug)}/book/interview?applicationId=${applicationId}`;
       let isManualScheduling = false;
       let emailReplyTo: string | null = null;
-      // interviewerId is a profiles.id (both application.assignedInterviewerId and
-      // get_next_interviewer() resolve to profiles.id, not interviewers.id) — match
-      // on interviewers.userId, the unique FK back to that profile.
+      // interviewerId is a profiles.id, not an interviewers.id: application.assignedInterviewerId
+      // holds one and selectNextInterviewer() returns one. Match on interviewers.userId, the unique
+      // FK back to that profile.
       const [interviewer] = await tx
         .select({
           schedulingType: interviewers.schedulingType,

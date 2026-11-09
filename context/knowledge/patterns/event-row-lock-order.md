@@ -73,7 +73,7 @@ Rows that only one writer family locks, such as a shelter or a bike rental, may 
 
 **A profile delete locks its referees with it.** `profiles_referred_by_user_id_fkey` is ON DELETE SET NULL, the only profile-to-profile foreign key, so deleting a profile updates every profile it referred, after the profile itself. `lockProfilesForDelete` reads the referees, locks them and the deleted profiles in one id-ordered pass, and re-reads them. A referee that appeared in that gap fails the delete with a conflict, without a retry.
 
-A writer that learns the applicant from the application reads it unlocked, locks the profiles and the row, and re-checks it. If it changed, the writer refuses with a conflict and does not retry inside the transaction. `get_next_interviewer()` takes no row locks, so an auto-assigning writer calls it before the profile locks.
+A writer that learns the applicant from the application reads it unlocked, locks the profiles and the row, and re-checks it. If it changed, the writer refuses with a conflict and does not retry inside the transaction. `selectNextInterviewer` (`applications/next-interviewer.ts`) takes no row locks, so an auto-assigning writer calls it before the profile locks.
 
 **A shelter's row before its add-on fee.** Every writer that changes both a shelter and its owner's or payer's add-on `fee_assignments` row locks the shelter first (`FOR UPDATE`), then writes or deletes the fee. That includes the admin delete (`adminDeleteShelter`), which takes the shelter lock even though it deletes the fee before the shelter.
 
