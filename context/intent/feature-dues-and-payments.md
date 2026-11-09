@@ -237,6 +237,12 @@ The member dues API reads and writes in the request's event scope
 Bearer requests included), else the configured active camp year, never the
 server clock. Only published events count for members.
 
+- The `/member/pay-dues` page and its `saveDuesTier` action use the same
+  request scope (`getRequestEventScope`, published events only) and choose
+  through `selectMemberDuesTier` (playa-0i3qp.11.45). The annual year is the
+  configured camp year; with none configured the page shows the camp-setup
+  notice and the save writes nothing. A non-participant's event choice is a
+  form error, not a 500.
 - `POST /api/member/dues` selects through `selectMemberDuesTier`
   (`packages/portal-data/src/dues/select-member-tier.ts`). On an event it
   matches the tier by `event_id`, checks eligibility against that event's

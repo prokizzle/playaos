@@ -1,12 +1,13 @@
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { isDemoMode } from "@playa-os/portal-data/demo-mode";
 import { duesScopeToken } from "@playa-os/portal-data/dues/submitted-scope";
-import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 
 import { saveMemberCommitments } from "@/app/member/commitments/actions";
+import { MemberScopeUnavailable } from "@/components/member-scope-unavailable";
 import type { DuesTier } from "@/lib/content";
-import { requireEventFeature } from "@/lib/event-features";
-import { getRequestEventContext } from "@/lib/request-event-context";
+import { requireEventFeatureInScope } from "@/lib/event-features";
+import { MEMBER_EVENT_OPTIONS } from "@/lib/request-event-context";
+import { eventScopeToken, getRequestEventScope } from "@/lib/request-event-scope";
 
 import { saveDuesTier } from "./actions";
 import { chooseTierIntroHtml, chooseTierTitle, completePaymentTitle, nonprofitNoteHtml, pageTitle } from "./copy";
@@ -27,16 +28,28 @@ interface PageProps {
 
 export default async function PayDuesPage({ searchParams: _searchParams }: PageProps) {
   const { orgId, userId, profileId, role } = await requireOrgContext();
-  await requireEventFeature("DuesPayments", "member");
-  const selectedEvent = await getRequestEventContext({ orgId, profileId, role }, "read_member_event", {
-    allowEvent: (event) => event.status === "published",
-  });
-
-  const year = selectedEvent?.startDate ? Number(selectedEvent.startDate.slice(0, 4)) : await getActiveCampYear(orgId);
+  // The scope this page renders (ADR-132): a published event, or the configured camp year. Never the
+  // server clock. It can be the year's sole event with nothing selected, so the feature guard checks
+  // the event actually loaded (the org's own features on the annual path), before any dues read.
+  const scope = await getRequestEventScope({ orgId, profileId, role }, "read_member_event", MEMBER_EVENT_OPTIONS);
+  await requireEventFeatureInScope("DuesPayments", orgId, scope.kind === "event" ? scope.event.id : null);
+  if (scope.kind !== "event" && scope.kind !== "annual") {
+    return (
+      <div className="mx-auto max-w-3xl space-y-8">
+        <h1 className="font-bold text-3xl">{pageTitle}</h1>
+        <MemberScopeUnavailable scope={scope} action="/member/pay-dues" />
+      </div>
+    );
+  }
+  const selectedEvent = scope.kind === "event" ? scope.event : undefined;
+  const year = scope.year;
   const data = await loadPayDuesData({ orgId, userId, year, eventId: selectedEvent?.id });
 
   // Bind the scope this page rendered so saves can't follow a later event switch in another tab.
-  const scope = duesScopeToken(selectedEvent?.id);
+  // The dues token carries the rendered year, so a camp-year change mid-form is refused as stale.
+  // The commitments action keeps its own token contract (an event id or "annual").
+  const duesToken = eventScopeToken(scope);
+  const commitmentsToken = duesScopeToken(selectedEvent?.id);
 
   const {
     duesPerks,
@@ -81,7 +94,7 @@ export default async function PayDuesPage({ searchParams: _searchParams }: PageP
       ) : (
         <PayDuesClient
           // Keyed by scope: an event switch on this route remounts the client form state.
-          key={scope}
+          key={duesToken}
           initialTier={(effectiveSelectedTier as DuesTier | null) ?? null}
           widgets={isDemoMode() ? [] : widgets}
           givebutterAccountId={givebutterAccountId}
@@ -89,8 +102,8 @@ export default async function PayDuesPage({ searchParams: _searchParams }: PageP
           blockedTiers={blockedTiers}
           commitments={commitmentDefs}
           commitmentValues={memberCommitmentValues}
-          saveDuesTierAction={saveDuesTier.bind(null, scope)}
-          saveCommitmentsAction={saveMemberCommitments.bind(null, scope)}
+          saveDuesTierAction={saveDuesTier.bind(null, duesToken)}
+          saveCommitmentsAction={saveMemberCommitments.bind(null, commitmentsToken)}
           nonprofitNoteHtml={nonprofitNoteHtml}
           chooseTierTitle={chooseTierTitle}
           chooseTierIntroHtml={chooseTierIntroHtml}

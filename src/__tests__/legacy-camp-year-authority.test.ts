@@ -366,7 +366,6 @@ const ACTIVE_YEAR_READERS: readonly string[] = [
   "apps/portal/src/app/api/member/shifts/route.ts",
   "apps/portal/src/app/member/directory/[id]/page.tsx",
   "apps/portal/src/app/member/directory/page.tsx",
-  "apps/portal/src/app/member/pay-dues/page.tsx",
   "apps/portal/src/lib/request-event-scope.ts",
   "packages/db/src/index.ts",
   "packages/db/src/queries/index.ts",
