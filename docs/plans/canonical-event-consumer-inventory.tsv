@@ -584,7 +584,7 @@ apps/portal/src/app/confirm/shelter/[token]/page.tsx	apps/portal	source-candidat
 apps/portal/src/app/global-error.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/app/global-error.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/app/member/bikes/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.22	playa-0i3qp.11.2.22	member bikes, packing, group and meetings pages use event scope
-apps/portal/src/app/member/bikes/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.22	playa-0i3qp.11.2.22	member bikes, packing, group and meetings pages use event scope
+apps/portal/src/app/member/bikes/actions.ts	apps/portal	source-candidate	removed	-	file deleted or no longer matches a discovery signal
 apps/portal/src/app/member/bikes/page-scope.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/bikes/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/bikes/waiver-scope.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.22	playa-0i3qp.11.2.22	member bikes, packing, group and meetings pages use event scope
@@ -1979,9 +1979,13 @@ packages/portal-data/src/applications/workflow-options.test.ts	packages/portal-d
 packages/portal-data/src/applications/workflow-options.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.3	playa-0i3qp.11.5.3	membership-lifecycle writers move to the shared participation writer
 packages/portal-data/src/applications/workflow.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.3	playa-0i3qp.11.5.3	membership-lifecycle writers move to the shared participation writer
 packages/portal-data/src/applications/workflow.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.3	playa-0i3qp.11.5.3	membership-lifecycle writers move to the shared participation writer
+packages/portal-data/src/bikes/archived-bike-write.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/bikes/archived-bike-writers.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/bikes/cancel-rental-callers.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/bikes/cancel-rental.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/bikes/cancel-rental.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/bikes/writers.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/bikes/writers.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/calendar/ical.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/camp-services/index.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/config/camp-branding-consumers-guard.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
@@ -2159,6 +2163,7 @@ packages/portal-data/src/members/accounts-promote-to-active.test.ts	packages/por
 packages/portal-data/src/members/accounts-promote-to-active.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
 packages/portal-data/src/members/admin-bike-notifications.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
 packages/portal-data/src/members/admin-bike-notifications.tsx	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
+packages/portal-data/src/members/admin-bikes.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
 packages/portal-data/src/members/admin-bikes.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
 packages/portal-data/src/members/admin-detail.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
 packages/portal-data/src/members/admin-event-scope.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
@@ -2249,6 +2254,7 @@ packages/portal-data/src/org/event-writable.ts	packages/portal-data	source-candi
 packages/portal-data/src/org/event-writes.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/org/event-writes.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/org/events.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/participation/active-participation-lock.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/archived-event-write.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/dates.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/dates.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror

@@ -126,7 +126,11 @@ describe("kitchen and shopping writers on archived events (playa-0i3qp.11.2.40)"
 
   it("holds the assignee's participation FOR SHARE, so an attendance answer in flight blocks it", () => {
     // KEY SHARE does not conflict with the NO KEY UPDATE setMemberEventAttendance takes.
-    expect(body(`${S}:lockActiveParticipation`)).toMatch(/\.for\("share"\)/);
+    const helper = readFileSync(
+      join(REPO_ROOT, "packages/portal-data/src/participation/active-participation-lock.ts"),
+      "utf8",
+    );
+    expect(helper).toMatch(/\.for\("share"\)/);
   });
 
   it("locks a row FOR UPDATE only to delete it", () => {

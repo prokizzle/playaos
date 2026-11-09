@@ -7,8 +7,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * not assumed — a partial run would leave inventory + rentals inconsistent.
  *
  * Event scope (ADR-132, playa-0i3qp.11.2.13): checkout and return re-authorize the
- * rendered scope token and add the rental scope condition to the rental lookup AND
- * the rental update, so an event-A token cannot touch event B's rental by id.
+ * rendered scope token. Return adds the rental scope condition to the rental lookup AND
+ * the rental update, so an event-A token cannot touch event B's rental by id; checkout
+ * passes the scope to `checkoutBikeRental` (playa-0i3qp.11.2.40), which does the same.
  * Checkout uses default write access (archived refused); return is reconciliation
  * and resolves with `{ access: "read" }`.
  */
@@ -33,19 +34,30 @@ const h = vi.hoisted(() => {
     rentalWheres: [] as unknown[],
     insertValues: vi.fn(),
     rentalFindFirst: vi.fn(),
+    /** The order of the return's rental lock and its updates. */
+    steps: [] as string[],
   };
 
   const tx = {
-    query: {
-      bikeRentals: {
-        findFirst: (args: { where: unknown }) => {
-          state.rentalWheres.push(args.where);
-          return state.rentalFindFirst(args);
+    select: () => ({
+      from: () => ({
+        where: (where: unknown) => {
+          state.rentalWheres.push(where);
+          return {
+            limit: () => ({
+              for: async (mode: string) => {
+                state.steps.push(`lock rental ${mode}`);
+                const row = await state.rentalFindFirst();
+                return row ? [row] : [];
+              },
+            }),
+          };
         },
-      },
-    },
-    update: () => ({
+      }),
+    }),
+    update: (table: { __table?: string }) => ({
       set: (values: unknown) => {
+        state.steps.push(`update ${table.__table}`);
         state.updateSets.push(values);
         return {
           where: (cond: unknown) => {
@@ -69,6 +81,7 @@ const h = vi.hoisted(() => {
     mockResolveScope: vi.fn(),
     mockTrack: vi.fn().mockResolvedValue(undefined),
     mockAdminBikes: vi.fn(),
+    mockCheckoutBikeRental: vi.fn(),
   };
 });
 
@@ -113,6 +126,7 @@ vi.mock("@/lib/request-event-scope", () => ({ resolveRenderedEventScope: h.mockR
 vi.mock("@playa-os/portal-data/members/bike-rental-scope", () => ({
   bikeRentalScopeCondition: (orgId: string, scope: unknown): Condition => ({ type: "scope", orgId, scope }),
 }));
+vi.mock("@playa-os/portal-data/bikes/writers", () => ({ checkoutBikeRental: h.mockCheckoutBikeRental }));
 vi.mock("@playa-os/portal-infra/cache", () => ({ invalidate: { adminBikes: h.mockAdminBikes } }));
 vi.mock("@playa-os/portal-data/analytics", () => ({
   track: h.mockTrack,
@@ -124,6 +138,7 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logInfo: vi.fn(),
 }));
 
+import { AdminBikeError } from "@playa-os/portal-data/members/admin-bike-error";
 import { EventReadOnlyError, ForbiddenError } from "@playa-os/portal-infra/errors/errors";
 
 import { addBikeToInventory, checkoutBike, returnBike, updateBikeStatus } from "./actions";
@@ -163,141 +178,114 @@ beforeEach(() => {
   h.state.updateWheres.length = 0;
   h.state.updateSets.length = 0;
   h.state.rentalWheres.length = 0;
+  h.state.steps.length = 0;
   h.mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "admin-1", role: "admin" });
   h.mockUpdateSet.mockReturnValue({ where: h.mockUpdateWhere });
   h.mockUpdateWhere.mockResolvedValue(undefined);
+  h.mockCheckoutBikeRental.mockReset().mockResolvedValue(undefined);
 });
 
 describe("checkoutBike", () => {
-  it("pins the reserved→checked_out transition and scopes every query to the org", async () => {
-    h.state.rentalFindFirst.mockResolvedValue({ memberId: "m-1", status: "reserved" });
-    h.state.returningQueue.push([{ id: "inv-1" }], [{ id: "r-1" }]);
+  // The writer's locks, rules and archived-event check are pinned in
+  // packages/portal-data/src/bikes/writers.test.ts; this is the adapter.
+  const RENTAL = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const BIKE = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 
-    const result = await checkoutBike(TOKEN, "r-1", "inv-1");
+  it("passes the rendered scope and the admin as actor to the writer, then invalidates", async () => {
+    const result = await checkoutBike(TOKEN, RENTAL, BIKE);
 
     expect(result.success).toBe(true);
-    // Pre-read is scoped by id + org.
-    expect(hasEq(h.state.rentalWheres[0], "bikeRentals.id", "r-1")).toBe(true);
-    expect(hasEq(h.state.rentalWheres[0], "bikeRentals.orgId", "org-1")).toBe(true);
-    // Inventory guard: id + org + available; rental guard: id + org + reserved.
-    expect(hasEq(h.state.updateWheres[0], "bikeInventory.id", "inv-1")).toBe(true);
-    expect(hasEq(h.state.updateWheres[0], "bikeInventory.orgId", "org-1")).toBe(true);
-    expect(hasEq(h.state.updateWheres[0], "bikeInventory.status", "available")).toBe(true);
-    expect(hasEq(h.state.updateWheres[1], "bikeRentals.id", "r-1")).toBe(true);
-    expect(hasEq(h.state.updateWheres[1], "bikeRentals.orgId", "org-1")).toBe(true);
-    expect(hasEq(h.state.updateWheres[1], "bikeRentals.status", "reserved")).toBe(true);
-    expect(h.state.updateSets[0]).toEqual(expect.objectContaining({ status: "rented", currentRenterId: "m-1" }));
-    expect(h.state.updateSets[1]).toEqual(expect.objectContaining({ status: "checked_out", checkedOutBy: "admin-1" }));
+    expect(h.mockCheckoutBikeRental).toHaveBeenCalledWith("org-1", {
+      actorId: "admin-1",
+      rentalId: RENTAL,
+      bikeInventoryId: BIKE,
+      scope: EVENT_SCOPE,
+    });
     expect(h.mockAdminBikes).toHaveBeenCalledOnce();
+    expect(h.mockTransaction).not.toHaveBeenCalled();
   });
 
-  it("rejects a rental that is not reserved with CONFLICT", async () => {
-    h.state.rentalFindFirst.mockResolvedValue({ memberId: "m-1", status: "checked_out" });
+  it.each([
+    ["not_found", "Rental not found", "NOT_FOUND"],
+    ["conflict", "Rental is checked_out, cannot check out", "CONFLICT"],
+    ["validation", "The deposit isn't marked paid yet. Mark the rental paid, then check the bike out.", "VALIDATION"],
+  ] as const)("maps the writer's %s to %s with its message", async (code, message, expected) => {
+    h.mockCheckoutBikeRental.mockRejectedValueOnce(new AdminBikeError(code, message));
 
-    const result = await checkoutBike(TOKEN, "r-1", "inv-1");
+    const result = await checkoutBike(TOKEN, RENTAL, BIKE);
 
     expect(result.success).toBe(false);
-    if (!result.success) expect(result.code).toBe("CONFLICT");
+    if (!result.success) {
+      expect(result.code).toBe(expected);
+      expect(result.error).toBe(message);
+    }
+    expect(h.mockAdminBikes).not.toHaveBeenCalled();
   });
 
-  it("rejects a rental outside the org with NOT_FOUND", async () => {
-    h.state.rentalFindFirst.mockResolvedValue(undefined);
+  it("passes the writer's archived-event refusal through as EVENT_READ_ONLY", async () => {
+    h.mockCheckoutBikeRental.mockRejectedValueOnce(new EventReadOnlyError("event-a"));
 
-    const result = await checkoutBike(TOKEN, "foreign", "inv-1");
+    const result = await checkoutBike(TOKEN, RENTAL, BIKE);
 
     expect(result.success).toBe(false);
-    if (!result.success) expect(result.code).toBe("NOT_FOUND");
+    if (!result.success) expect(result.code).toBe("EVENT_READ_ONLY");
+    expect(h.mockAdminBikes).not.toHaveBeenCalled();
   });
 
-  it("rejects when the bike is not available (first stock guard)", async () => {
-    h.state.rentalFindFirst.mockResolvedValue({ memberId: "m-1", status: "reserved" });
-    h.state.returningQueue.push([]); // inventory update matched nothing
-
-    const result = await checkoutBike(TOKEN, "r-1", "inv-1");
+  it("rejects a malformed id before the writer", async () => {
+    const result = await checkoutBike(TOKEN, "r-1", BIKE);
 
     expect(result.success).toBe(false);
-    if (!result.success) expect(result.code).toBe("CONFLICT");
-  });
-
-  it("rejects when the rental is no longer reserved (second stock guard)", async () => {
-    h.state.rentalFindFirst.mockResolvedValue({ memberId: "m-1", status: "reserved" });
-    h.state.returningQueue.push([{ id: "inv-1" }], []); // rental update matched nothing (cancel raced)
-
-    const result = await checkoutBike(TOKEN, "r-1", "inv-1");
-
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.code).toBe("CONFLICT");
+    expect(h.mockCheckoutBikeRental).not.toHaveBeenCalled();
   });
 
   it("is admin-gated", async () => {
     h.mockRequireAdminContext.mockRejectedValueOnce(new ForbiddenError());
-    const result = await checkoutBike(TOKEN, "r-1", "inv-1");
+    const result = await checkoutBike(TOKEN, RENTAL, BIKE);
     expect(result.success).toBe(false);
     expect(h.mockResolveScope).not.toHaveBeenCalled();
-    expect(h.mockTransaction).not.toHaveBeenCalled();
+    expect(h.mockCheckoutBikeRental).not.toHaveBeenCalled();
   });
 
-  it("resolves the rendered token with default write access and scopes the lookup and the rental update", async () => {
-    h.state.rentalFindFirst.mockResolvedValue({ memberId: "m-1", status: "reserved" });
-    h.state.returningQueue.push([{ id: "inv-1" }], [{ id: "r-1" }]);
+  it("resolves the rendered token with default write access", async () => {
+    await checkoutBike(TOKEN, RENTAL, BIKE);
 
-    const result = await checkoutBike(TOKEN, "r-1", "inv-1");
-
-    expect(result.success).toBe(true);
     // Exactly three arguments: no options object, so an archived event is refused.
     expect(h.mockResolveScope.mock.calls[0]).toEqual([
       { orgId: "org-1", profileId: "admin-1", role: "admin" },
       TOKEN,
       "manage",
     ]);
-    expect(hasScope(h.state.rentalWheres[0], "org-1", EVENT_SCOPE)).toBe(true);
-    expect(hasScope(h.state.updateWheres[1], "org-1", EVENT_SCOPE)).toBe(true);
-    // Inventory is org-level stock: its guard carries no rental scope.
-    expect(hasScope(h.state.updateWheres[0], "org-1", EVENT_SCOPE)).toBe(false);
   });
 
   it("scopes a delegate who passed the admin gate as an organizer of their own org", async () => {
     h.mockRequireAdminContext.mockResolvedValueOnce({ orgId: "org-1", profileId: "delegate-1", role: "member" });
-    h.state.rentalFindFirst.mockResolvedValue({ memberId: "m-1", status: "reserved" });
-    h.state.returningQueue.push([{ id: "inv-1" }], [{ id: "r-1" }]);
 
-    await checkoutBike(TOKEN, "r-1", "inv-1");
+    await checkoutBike(TOKEN, RENTAL, BIKE);
 
     expect(h.mockResolveScope.mock.calls[0]?.[0]).toEqual({ orgId: "org-1", profileId: "delegate-1", role: "admin" });
+    expect(h.mockCheckoutBikeRental.mock.calls[0]?.[1]).toEqual(expect.objectContaining({ actorId: "delegate-1" }));
   });
 
-  it("returns NOT_FOUND with no write when the rental is outside the rendered scope", async () => {
-    h.state.rentalFindFirst.mockResolvedValue(undefined);
-
-    const result = await checkoutBike(TOKEN, "rental-of-event-b", "inv-1");
-
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.code).toBe("NOT_FOUND");
-    expect(hasScope(h.state.rentalWheres[0], "org-1", EVENT_SCOPE)).toBe(true);
-    expect(h.state.updateSets).toHaveLength(0);
-    expect(h.mockAdminBikes).not.toHaveBeenCalled();
-  });
-
-  it("refuses an archived event with EVENT_READ_ONLY before any read or write", async () => {
+  it("refuses an archived event with EVENT_READ_ONLY before the writer", async () => {
     h.mockResolveScope.mockRejectedValue(new EventReadOnlyError());
 
-    const result = await checkoutBike(TOKEN, "r-1", "inv-1");
+    const result = await checkoutBike(TOKEN, RENTAL, BIKE);
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.code).toBe("EVENT_READ_ONLY");
     expect(h.mockResolveScope.mock.calls[0]).toHaveLength(3);
-    expect(h.mockTransaction).not.toHaveBeenCalled();
-    expect(h.state.updateSets).toHaveLength(0);
+    expect(h.mockCheckoutBikeRental).not.toHaveBeenCalled();
   });
 
   it("refuses a token that no longer resolves to an accessible scope", async () => {
     h.mockResolveScope.mockRejectedValue(new ForbiddenError("Event is not available"));
 
-    const result = await checkoutBike("event-gone", "r-1", "inv-1");
+    const result = await checkoutBike("event-gone", RENTAL, BIKE);
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.code).toBe("FORBIDDEN");
-    expect(h.mockTransaction).not.toHaveBeenCalled();
+    expect(h.mockCheckoutBikeRental).not.toHaveBeenCalled();
   });
 });
 
@@ -317,6 +305,8 @@ describe("returnBike", () => {
     expect(hasEq(h.state.updateWheres[1], "bikeRentals.id", "r-1")).toBe(true);
     expect(hasEq(h.state.updateWheres[1], "bikeRentals.orgId", "org-1")).toBe(true);
     expect(h.state.updateSets[1]).toEqual(expect.objectContaining({ status: "returned", depositStatus: "refunded" }));
+    // The rental is locked before the bike is touched, the order checkout uses.
+    expect(h.state.steps).toEqual(["lock rental no key update", "update bikeInventory", "update bikeRentals"]);
   });
 
   it("rejects a rental that is not checked out", async () => {
