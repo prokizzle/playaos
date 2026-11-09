@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, isNull, type SQL } from "drizzle-orm";
 import { QueryBuilder } from "drizzle-orm/pg-core";
 
 import { dbAdmin } from "../client";
+import type { Tx } from "../plan-limits";
 import {
   eventParticipations,
   events,
@@ -364,6 +365,54 @@ export async function createShelter(
 }
 
 /**
+ * Lock a shelter in `scope` FOR NO KEY UPDATE and return its `event_id`, or undefined when no
+ * shelter with that id is in the scope. NO KEY UPDATE, not FOR UPDATE: assignment and fee inserts
+ * take the shelter FOR KEY SHARE through their foreign keys, and only a delete needs to block them
+ * (context/knowledge/patterns/event-row-lock-order.md). Callers check the event after this.
+ */
+export async function lockShelterInScope(
+  tx: Pick<Tx, "select">,
+  orgId: string,
+  id: string,
+  scope: ShelterScope = {},
+): Promise<{ eventId: string | null } | undefined> {
+  const [row] = await tx
+    .select({ eventId: shelters.eventId })
+    .from(shelters)
+    .where(and(shelterInYearedScope(scope), eq(shelters.id, id), eq(shelters.orgId, orgId)))
+    .limit(1)
+    .for("no key update");
+  return row ? { eventId: row.eventId ?? null } : undefined;
+}
+
+/**
+ * Lock a member's assignment to one shelter in `scope` FOR NO KEY UPDATE and return its
+ * `event_id`, or undefined when there is none. Same mode rule as `lockShelterInScope`.
+ */
+export async function lockMemberAssignmentInScope(
+  tx: Pick<Tx, "select">,
+  orgId: string,
+  memberId: string,
+  shelterId: string,
+  scope: ShelterScope = {},
+): Promise<{ eventId: string | null } | undefined> {
+  const [row] = await tx
+    .select({ eventId: shelterAssignments.eventId })
+    .from(shelterAssignments)
+    .where(
+      and(
+        eq(shelterAssignments.userId, memberId),
+        eq(shelterAssignments.shelterId, shelterId),
+        eq(shelterAssignments.orgId, orgId),
+        assignmentInYearedScope(orgId, scope),
+      ),
+    )
+    .limit(1)
+    .for("no key update");
+  return row ? { eventId: row.eventId ?? null } : undefined;
+}
+
+/**
  * Update an existing shelter (org-scoped). Returns the updated row, or
  * undefined if no shelter with that id exists in the org.
  */
@@ -383,6 +432,7 @@ export async function updateShelterById(
     shelterDescription?: string | null;
   },
   scope: ShelterScope = {},
+  executor: Pick<Tx, "query" | "update"> = dbAdmin,
 ) {
   const updates: Partial<typeof shelters.$inferInsert> = {};
   if (data.name !== undefined) updates.name = data.name;
@@ -402,13 +452,13 @@ export async function updateShelterById(
   // No fields to update → an empty `.set()` generates invalid SQL. Return the
   // existing row unchanged instead (route also rejects empty bodies at 400).
   if (Object.keys(updates).length === 0) {
-    const shelter = await dbAdmin.query.shelters.findFirst({
+    const shelter = await executor.query.shelters.findFirst({
       where: and(shelterInYearedScope(scope), eq(shelters.id, id), eq(shelters.orgId, orgId)),
     });
     return shelter ? { ...shelter, year: requireLegacyYear(shelter.year, scope.year) } : undefined;
   }
 
-  const [row] = await dbAdmin
+  const [row] = await executor
     .update(shelters)
     .set(updates)
     .where(and(shelterInYearedScope(scope), eq(shelters.id, id), eq(shelters.orgId, orgId)))
@@ -432,9 +482,11 @@ export async function assignMemberToShelter(
   shelterId: string,
   memberId: string,
   scope: ShelterScope = {},
+  executor?: Tx,
 ) {
   const { eventId } = scope;
-  return dbAdmin.transaction(async (tx) => {
+  // On the caller's transaction when given (it has already taken the locks), else on its own.
+  const run = async (tx: Tx) => {
     const shelter = await tx.query.shelters.findFirst({
       where: and(shelterInYearedScope(scope), eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
       columns: { id: true },
@@ -487,7 +539,8 @@ export async function assignMemberToShelter(
       .returning();
 
     return { conflict: false as const, notFound: false as const, memberNotFound: false as const, assignment };
-  });
+  };
+  return executor ? run(executor) : dbAdmin.transaction(run);
 }
 
 /**
@@ -505,8 +558,9 @@ export async function updateMemberShelterStatus(
   shelterId: string,
   status: "pending" | "confirmed" | "invited" | "declined",
   scope: ShelterScope = {},
+  executor: Pick<Tx, "update"> = dbAdmin,
 ) {
-  const [row] = await dbAdmin
+  const [row] = await executor
     .update(shelterAssignments)
     .set({ status })
     .where(

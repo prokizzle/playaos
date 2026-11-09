@@ -196,6 +196,60 @@ describe("shelter writers on archived events (playa-0i3qp.11.2.33)", () => {
     expect(forUpdate).toEqual([`${file}:adminDeleteShelter`]);
   });
 
+  // The /api/v1/shelters writes that call @playa-os/db directly (playa-0i3qp.11.2.34 B2). Each runs
+  // org, then any referenced profile, then its row FOR NO KEY UPDATE, then the event, then the write.
+  describe("REST shelter writes (shelters/api-writes.ts)", () => {
+    const API = functions(`${M}/api-writes.ts`);
+    const DB = functions("packages/db/src/queries/shelters.ts");
+    const body = (fns: Fn[], name: string) => fns.find((fn) => fn.key.endsWith(`:${name}`))?.body ?? "";
+
+    it.each([
+      ["updateShelterFields", "lockShelterInScope(", "updateShelterById("],
+      ["assignMemberToShelterChecked", "lockShelterInScope(", "assignMemberToShelter("],
+      ["updateMemberShelterStatusChecked", "lockMemberAssignmentInScope(", "updateMemberShelterStatus("],
+    ])("%s locks the org, its row, then the event, before the write on the same tx", (name, rowLock, write) => {
+      const fn = body(API, name);
+      const org = fn.indexOf("lockOrgKeyShare(tx, orgId)");
+      const row = fn.indexOf(rowLock);
+      const event = fn.indexOf("assertEventWritable(tx, orgId,");
+      const written = fn.indexOf(write);
+      expect(org, `${name} must take the org first`).toBeGreaterThan(-1);
+      expect(row).toBeGreaterThan(org);
+      expect(event).toBeGreaterThan(row);
+      expect(written).toBeGreaterThan(event);
+      expect(fn.slice(written), `${name} must write on its tx`).toMatch(/^\w+\([^)]*\btx\)/);
+    });
+
+    it("locks the member's profile before the shelter for an assignment insert", () => {
+      const fn = body(API, "assignMemberToShelterChecked");
+      const profile = fn.indexOf("lockShelterProfiles(tx, orgId, [memberId])");
+      expect(profile).toBeGreaterThan(fn.indexOf("lockOrgKeyShare("));
+      expect(fn.indexOf("lockShelterInScope(")).toBeGreaterThan(profile);
+    });
+
+    // updateShelterFields and updateMemberShelterStatusChecked start at the row, with no profile
+    // lock. That is safe only while their writes set no profile foreign key.
+    it("keeps the row-first writes off every profile foreign key", () => {
+      for (const name of ["updateShelterFields", "updateMemberShelterStatusChecked"]) {
+        expect(body(API, name)).not.toMatch(/lockShelterProfiles\(/);
+      }
+      for (const name of ["updateShelterById", "updateMemberShelterStatus"]) {
+        const fn = body(DB, name);
+        expect(fn, `${name} inserts`).not.toMatch(/\.insert\(/);
+        expect(fn, `${name} sets a profile column`).not.toMatch(
+          /\bupdates\.(userId|ownerUserId|rvDuesPayerUserId)\b|\.set\(\{[^}]*\b(userId|ownerUserId|rvDuesPayerUserId)\b/,
+        );
+      }
+    });
+
+    it("locks the shelter and the assignment FOR NO KEY UPDATE, never FOR UPDATE", () => {
+      for (const name of ["lockShelterInScope", "lockMemberAssignmentInScope"]) {
+        expect(body(DB, name)).toMatch(/\.for\("no key update"\)/);
+        expect(body(DB, name)).not.toMatch(/\.for\("update"\)/);
+      }
+    });
+  });
+
   it("takes the event lock before every eligibility query", () => {
     const ELIGIBILITY = /\b(hasEventShelterEligibility|eligibleEventShelterProfileIds)\(/;
     for (const fn of all.filter((candidate) => ELIGIBILITY.test(candidate.body))) {

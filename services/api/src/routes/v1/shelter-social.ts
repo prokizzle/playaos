@@ -150,7 +150,7 @@ shelterSocialRouter.openapi(
     const { orgId } = requireApiScope(c, "members:write");
     const member = requireMember(c);
     const shelterId = c.req.valid("param").id;
-    const scope = await resolveOptionalEventIdentity(orgId, c.req.valid("query"));
+    const scope = await resolveOptionalEventIdentity(orgId, c.req.valid("query"), { access: "write" });
     await requireShelterInAnnualScope(orgId, shelterId, scope);
     const { eventId } = scope;
     return c.json(await run(() => requestShelterJoin({ orgId, userId: member.profileId, shelterId, eventId })), 200);
