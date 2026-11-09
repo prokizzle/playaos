@@ -91,6 +91,9 @@ describe("discovery", () => {
     expect(scanSource("src/x.ts", "await resolveEventScope(o, q); shifts", SYMBOLS)?.eventAware).toBe(true);
     expect(scanSource("src/x.ts", "await getRequestEventContext(a, b); shifts", SYMBOLS)?.eventAware).toBe(true);
     expect(scanSource("src/x.ts", "listEventDuesPayments(o, e); shifts", SYMBOLS)?.eventAware).toBe(true);
+    // Server Actions re-authorize the rendered scope token with either resolver (playa-0i3qp.11.54).
+    expect(scanSource("src/x.ts", "await resolveRenderedEvent(a, id, op); shifts", SYMBOLS)?.eventAware).toBe(true);
+    expect(scanSource("src/x.ts", "await resolveRenderedEventScope(a, t, op); shifts", SYMBOLS)?.eventAware).toBe(true);
     expect(scanSource("src/x.ts", "getEventMarkers(dates); shifts", SYMBOLS)?.eventAware).toBe(false);
     expect(scanSource("src/x.ts", "getEventMock(); shifts", SYMBOLS)?.eventAware).toBe(false);
   });
