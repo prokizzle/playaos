@@ -20,6 +20,15 @@ vi.mock("@playa-os/db", async () => ({
 vi.mock("@playa-os/auth", async () => ({
   verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
 }));
+// The id-keyed archived-event check (ADR-128/132) finds no row here, so it falls through to the writer.
+vi.mock("@playa-os/db/client", () => ({
+  dbAdmin: {
+    query: {
+      shifts: { findFirst: vi.fn().mockResolvedValue(undefined) },
+      shiftSignups: { findFirst: vi.fn().mockResolvedValue(undefined) },
+    },
+  },
+}));
 vi.mock("@playa-os/portal-data/shifts/admin-operations", () => ({
   runShiftAdminOperation: mocks.operation,
   ShiftAdminOperationError: class extends Error {

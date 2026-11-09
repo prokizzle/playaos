@@ -27,6 +27,11 @@ vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
   ...(await original<typeof import("@playa-os/portal-data/org/event-scope")>()),
   resolveEventScope: resolveScopeMock,
 }));
+// The archived-event check for id-keyed shift writes (ADR-128/132); writable unless a test says not.
+const { assertEventWritableMock } = vi.hoisted(() => ({ assertEventWritableMock: vi.fn() }));
+vi.mock("@playa-os/portal-data/org/event-writable", () => ({ assertEventWritable: assertEventWritableMock }));
+// The org FOR KEY SHARE lock a shift PATCH takes first; the tx is a sentinel, so stub the lock.
+vi.mock("@playa-os/portal-data/participation/org-lock", () => ({ lockOrgKeyShare: vi.fn() }));
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
@@ -69,6 +74,7 @@ const { asAdmin, asInactiveAdmin, asMember, MEMBER_HEADER, OTHER_PROFILE_ID, SEL
 );
 const { encodeCursor, decodeCursor } = await import("../../../lib/cursor");
 const { cancelShiftSignup } = await import("@playa-os/portal-data/shifts/signup");
+const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors");
 
 /** A db whose only signup belongs to another member, on a shift of a draft event. */
 function draftEventForeignSignupDb() {
@@ -99,6 +105,7 @@ const SHIFT_ID = "33333333-3333-4333-8333-333333333333";
 const SHIFT_TYPE_ID = "44444444-4444-4444-8444-444444444444";
 const MEMBER_ID = "55555555-5555-4555-8555-555555555555";
 const SIGNUP_ID = "66666666-6666-6666-6666-666666666666";
+const EVENT_ID = "77777777-7777-4777-8777-777777777777";
 
 // Existing tests call as a camp admin (org key + admin member token); the
 // org-key-only and non-admin cases live in the "member scoping" block below.
@@ -136,6 +143,7 @@ beforeEach(() => {
   getProfileByIdMock.mockResolvedValue({ id: MEMBER_ID, orgId: ORG_ID });
   activeYearMock.mockResolvedValue({ year: 2026 });
   resolveScopeMock.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
+  assertEventWritableMock.mockReset().mockResolvedValue(undefined);
 });
 
 describe("GET /shifts/admin", () => {
@@ -705,6 +713,82 @@ describe("archived-event shift writes answer 403 EVENT_READ_ONLY (ADR-128/132)",
     // Assert
     expect(res.status).toBe(403);
     expect(await res.json()).toMatchObject({ code: "FORBIDDEN" });
+  });
+});
+
+describe("archived-event admin shift writes by id answer 403 EVENT_READ_ONLY (ADR-128/132)", () => {
+  /** The shift belongs to an event that assertEventWritable reports archived. */
+  function archivedShift() {
+    getShiftByIdMock.mockResolvedValueOnce(shiftRow({ eventId: EVENT_ID }));
+    assertEventWritableMock.mockRejectedValue(new EventReadOnlyError(EVENT_ID));
+  }
+
+  it.each([
+    { name: "publish", path: `/shifts/${SHIFT_ID}/publish`, method: "POST", write: setShiftPublishedMock },
+    { name: "unpublish", path: `/shifts/${SHIFT_ID}/unpublish`, method: "POST", write: setShiftPublishedMock },
+    { name: "delete", path: `/shifts/${SHIFT_ID}`, method: "DELETE", write: deleteShiftMock },
+  ])("refuses $name on an archived event's shift before writing", async ({ path, method, write }) => {
+    // Arrange
+    archivedShift();
+
+    // Act
+    const res = await shiftsRouter.request(path, { method, headers: AUTH_HEADER });
+
+    // Assert
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: EVENT_ID } });
+    expect(assertEventWritableMock).toHaveBeenCalledWith(expect.anything(), ORG_ID, EVENT_ID);
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("publishes a published event's shift", async () => {
+    // Arrange
+    getShiftByIdMock.mockResolvedValueOnce(shiftRow({ eventId: EVENT_ID }));
+    setShiftPublishedMock.mockResolvedValue(shiftRow({ eventId: EVENT_ID, isPublished: true }));
+
+    // Act
+    const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}/publish`, { method: "POST", headers: AUTH_HEADER });
+
+    // Assert
+    expect(res.status).toBe(200);
+    expect(assertEventWritableMock).toHaveBeenCalledWith(expect.anything(), ORG_ID, EVENT_ID);
+    expect(setShiftPublishedMock).toHaveBeenCalledWith(SHIFT_ID, ORG_ID, true);
+  });
+
+  it("refuses a PATCH of an archived event's shift inside the write transaction", async () => {
+    // Arrange
+    archivedShift();
+
+    // Act
+    const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}`, {
+      method: "PATCH",
+      headers: AUTH_HEADER,
+      body: JSON.stringify({ maxSlots: 10 }),
+    });
+
+    // Assert
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: EVENT_ID } });
+    expect(getShiftByIdMock).toHaveBeenCalledWith(SHIFT_ID, ORG_ID, WRITE_TX);
+    expect(assertEventWritableMock).toHaveBeenCalledWith(WRITE_TX, ORG_ID, EVENT_ID);
+    expect(updateShiftMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses an admin assignment on an archived event with EVENT_READ_ONLY, not the catch-all 409", async () => {
+    // Arrange
+    archivedShift();
+
+    // Act
+    const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}/assign`, {
+      method: "POST",
+      headers: AUTH_HEADER,
+      body: JSON.stringify({ memberId: MEMBER_ID }),
+    });
+
+    // Assert
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: EVENT_ID } });
+    expect(assignMemberToShiftMock).not.toHaveBeenCalled();
   });
 });
 

@@ -16,6 +16,13 @@ const m = vi.hoisted(() => ({
   widgetsWrite: vi.fn(),
   catalogRead: vi.fn(),
   catalogWrite: vi.fn(),
+  writable: vi.fn(),
+  widgetRows: vi.fn(),
+}));
+// The archived-event check (ADR-128/132) is covered in givebutter-admin and camp-settings-admin tests.
+vi.mock("@playa-os/portal-data/org/event-writable", () => ({ assertEventWritable: m.writable }));
+vi.mock("@playa-os/db/client", () => ({
+  dbAdmin: { select: () => ({ from: () => ({ where: () => ({ limit: m.widgetRows }) }) }) },
 }));
 vi.mock("@playa-os/db", async () => ({
   validateApiKey: m.key,
@@ -117,6 +124,8 @@ beforeEach(() => {
   m.resolve.mockReset();
   m.resolve.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
   m.finance.mockResolvedValue(undefined);
+  m.writable.mockReset().mockResolvedValue(undefined);
+  m.widgetRows.mockReset().mockResolvedValue([{ eventId: null }]);
   for (const spy of [m.settingsRead, m.settingsWrite, m.widgetsRead, m.widgetsWrite, m.catalogRead, m.catalogWrite]) {
     spy.mockResolvedValue({ success: true });
   }

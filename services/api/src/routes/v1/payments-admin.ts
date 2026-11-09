@@ -1,4 +1,6 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
+import { dbAdmin } from "@playa-os/db/client";
+import { feeTiers } from "@playa-os/db/schema";
 import {
   applyAdminPaymentOperation,
   exportMonarchPayments,
@@ -8,10 +10,12 @@ import {
   requireFinanceProfile,
 } from "@playa-os/portal-data/payments/admin";
 import { getAdminPaymentsPage } from "@playa-os/portal-data/payments/admin-pages";
+import { and, eq } from "drizzle-orm";
 import type { Context } from "hono";
 
 import { ApiError } from "../../lib/errors";
 import {
+  eventReadOnlyOrForbidden403,
   eventRequiredOrConflict409,
   eventScopeBody,
   eventScopeQuery,
@@ -19,6 +23,7 @@ import {
   resolvePaymentScope,
   resolvePaymentWriteScope,
 } from "../../lib/event-scope";
+import { assertRowEventWritable } from "../../lib/event-writable";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireMember } from "../../middleware/member-auth";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
@@ -78,11 +83,12 @@ const operation = createRoute({
   method: "post",
   path: "/admin/payments/operations",
   summary: "Manage payments and payment reminders",
-  description: `\`manual_payment\` and \`nudge\` are scoped with \`eventId\` or \`year\` (ADR-132). With neither, the org's configured active camp year; 400 when none is configured. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED. On an event, a manual payment's dues line carries the event and its recipient must participate in it (400 otherwise); a reminder goes to the event's participants with a balance in \`event_user_payment_status\`. \`assign_fee\` takes its scope from the fee tier: an event tier is assigned for its event (the member must participate), an annual tier for its year; \`eventId\`/\`year\`, when sent, must agree with the tier (400). \`refund\` and \`link_refund\` act on an org-wide payment and take no scope.`,
+  description: `\`manual_payment\` and \`nudge\` are scoped with \`eventId\` or \`year\` (ADR-132). With neither, the org's configured active camp year; 400 when none is configured. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED. On an event, a manual payment's dues line carries the event and its recipient must participate in it (400 otherwise); a reminder goes to the event's participants with a balance in \`event_user_payment_status\`. \`assign_fee\` takes its scope from the fee tier: an event tier is assigned for its event (the member must participate), an annual tier for its year; \`eventId\`/\`year\`, when sent, must agree with the tier (400). \`refund\` and \`link_refund\` act on an org-wide payment and take no scope. On an archived event, \`assign_fee\` (a new charge) and \`nudge\` are refused with 403 EVENT_READ_ONLY; \`manual_payment\`, \`refund\` and \`link_refund\` are reconciliation and stay allowed.`,
   request: { body: { required: true, content: { "application/json": { schema: AdminPaymentOperationSchema } } } },
   responses: {
     200: { description: "Completed", content: { "application/json": { schema: result } } },
     ...scopedFailures,
+    403: eventReadOnlyOrForbidden403(error, "Finance access required"),
   },
 });
 const unmatched = createRoute({
@@ -204,6 +210,7 @@ paymentsAdminRouter.openapi(operation, async (c) => {
   const { orgId, actorId } = await paymentOperation(() => authorize(c, true));
   const body = c.req.valid("json");
   const scope = await operationScope(orgId, body);
+  await assertOperationWritable(orgId, body, scope);
   return c.json(await paymentOperation(() => applyAdminPaymentOperation(orgId, actorId, body, scope)), 200);
 });
 
@@ -216,6 +223,28 @@ async function operationScope(orgId: string, body: z.infer<typeof AdminPaymentOp
   if (body.action === "assign_fee" && (body.year !== undefined || body.eventId !== undefined))
     return resolvePaymentWriteScope(orgId, body);
   return undefined;
+}
+
+/**
+ * Refuse an operation that is not reconciliation on an archived event (ADR-128/132). The payment
+ * resolver never refuses one, so this checks here: a reminder its resolved event, a fee assignment
+ * (a new charge) its fee tier's event, since the tier owns that scope. A manual payment, refund and
+ * refund link stay allowed. A missing tier passes and stays the operation's own 404. A pre-check on
+ * `dbAdmin`, not a lock.
+ */
+async function assertOperationWritable(
+  orgId: string,
+  body: z.infer<typeof AdminPaymentOperationSchema>,
+  scope: Awaited<ReturnType<typeof operationScope>>,
+): Promise<void> {
+  if (body.action === "nudge") return assertRowEventWritable(dbAdmin, orgId, scope?.eventId ?? null);
+  if (body.action !== "assign_fee") return;
+  const [tier] = await dbAdmin
+    .select({ eventId: feeTiers.eventId })
+    .from(feeTiers)
+    .where(and(eq(feeTiers.orgId, orgId), eq(feeTiers.id, body.feeTierId)))
+    .limit(1);
+  if (tier) await assertRowEventWritable(dbAdmin, orgId, tier.eventId);
 }
 paymentsAdminRouter.openapi(unmatched, async (c) => {
   const { orgId } = await paymentOperation(() => authorize(c));

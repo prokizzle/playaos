@@ -24,6 +24,8 @@ import type { Context } from "hono";
 
 import { ApiError, ConflictError, ForbiddenError, ValidationError } from "../../lib/errors";
 import {
+  type EventScopeOptions,
+  eventReadOnlyOrForbidden403,
   eventRequired409,
   eventRequiredOrConflict409,
   eventScopeBody,
@@ -60,6 +62,11 @@ function mapPortalError(err: unknown): never {
  * EVENT_REQUIRED. A foreign event is 404. Id-keyed writes (PATCH/DELETE) reach an
  * annual row unless a scope is sent. Domain logic lives in
  * `@playa-os/portal-data/queries/sap` (ADR-054, PLA-903) — no org-scoped Drizzle here.
+ *
+ * Writes resolve their scope with `access: "write"` (ADR-128/132): an archived event is 403
+ * EVENT_READ_ONLY. An id-keyed write without a scope matches only annual (`event_id IS NULL`) rows,
+ * and with one it matches only the resolved event's rows, so the resolver check covers every row
+ * a write can reach.
  */
 
 const ErrorSchema = z.object({ error: z.string(), code: z.string() }).openapi("SapError");
@@ -74,6 +81,10 @@ const authResponses = {
   401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
   403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope or not an admin" },
   429: rateLimit429(ErrorSchema),
+};
+const writeAuthResponses = {
+  ...authResponses,
+  403: eventReadOnlyOrForbidden403(ErrorSchema, "Insufficient scope or not an admin"),
 };
 
 const dateSchema = z
@@ -132,8 +143,15 @@ const SapAssignmentListResponseSchema = z
   .object({ items: z.array(SapAssignmentSchema) })
   .openapi("SapAssignmentListResponse");
 
-/** Resolve a request's SAP scope. Neither param: the active camp year (409 when none), then the resolver. */
-async function resolveSapRequestScope(orgId: string, params: SapScope): Promise<{ year: number; eventId?: string }> {
+/**
+ * Resolve a request's SAP scope. Neither param: the active camp year (409 when none), then the resolver.
+ * Writes pass `{ access: "write" }` so an archived event is 403 EVENT_READ_ONLY.
+ */
+async function resolveSapRequestScope(
+  orgId: string,
+  params: SapScope,
+  options: EventScopeOptions = {},
+): Promise<{ year: number; eventId?: string }> {
   let year = params.year;
   if (year === undefined && !params.eventId) {
     try {
@@ -142,7 +160,7 @@ async function resolveSapRequestScope(orgId: string, params: SapScope): Promise<
       mapPortalError(err);
     }
   }
-  const scope = await resolveYearedEventScope(orgId, { year, eventId: params.eventId });
+  const scope = await resolveYearedEventScope(orgId, { year, eventId: params.eventId }, options);
   return scope.kind === "event" ? { year: scope.year, eventId: scope.event.id } : { year: scope.year };
 }
 
@@ -190,7 +208,7 @@ const updateAllocationRoute = createRoute({
     400: { content: { "application/json": { schema: ErrorSchema } }, description: "Validation error" },
     404: notFound404,
     409: eventRequiredOrConflict409(ErrorSchema, "No active camp year, or a concurrent allocation insert"),
-    ...authResponses,
+    ...writeAuthResponses,
   },
 });
 
@@ -244,7 +262,7 @@ const upsertDayAllocationRoute = createRoute({
     400: { content: { "application/json": { schema: ErrorSchema } }, description: "Validation error" },
     404: notFound404,
     409: eventRequiredOrConflict409(ErrorSchema, "No active camp year, or slots below assigned count"),
-    ...authResponses,
+    ...writeAuthResponses,
   },
 });
 
@@ -298,7 +316,7 @@ const createAssignmentRoute = createRoute({
       description: "Event not found, or member not found in this org or event",
     },
     409: eventRequiredOrConflict409(ErrorSchema, "No active camp year, day full, or duplicate assignment"),
-    ...authResponses,
+    ...writeAuthResponses,
   },
 });
 
@@ -332,7 +350,7 @@ const updateAssignmentRoute = createRoute({
     400: { content: { "application/json": { schema: ErrorSchema } }, description: "Validation error" },
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Event or assignment not found" },
     409: eventRequiredOrConflict409(ErrorSchema, "Day full or SAP number in use"),
-    ...authResponses,
+    ...writeAuthResponses,
   },
 });
 
@@ -356,7 +374,7 @@ const deleteAssignmentRoute = createRoute({
     400: { content: { "application/json": { schema: ErrorSchema } }, description: "Invalid scope" },
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Event or assignment not found" },
     409: eventRequired409,
-    ...authResponses,
+    ...writeAuthResponses,
   },
 });
 
@@ -397,7 +415,7 @@ sapRouter.openapi(
     const { orgId } = requireApiScope(c, "sap:write");
     assertAdmin(c);
     const { year, eventId, ...input } = c.req.valid("json");
-    const scope = await resolveSapRequestScope(orgId, { year, eventId });
+    const scope = await resolveSapRequestScope(orgId, { year, eventId }, { access: "write" });
     try {
       const allocation = await updateSapAllocation(orgId, { ...input, ...scope });
       return c.json(allocation, 200);
@@ -430,7 +448,7 @@ sapRouter.openapi(
     const { orgId } = requireApiScope(c, "sap:write");
     assertAdmin(c);
     const { year, eventId, ...input } = c.req.valid("json");
-    const scope = await resolveSapRequestScope(orgId, { year, eventId });
+    const scope = await resolveSapRequestScope(orgId, { year, eventId }, { access: "write" });
     try {
       const row = await upsertSapDayAllocation(orgId, { ...input, ...scope });
       return c.json(row, 200);
@@ -463,7 +481,7 @@ sapRouter.openapi(
     const { orgId } = requireApiScope(c, "sap:write");
     assertAdmin(c);
     const { year, eventId, ...input } = c.req.valid("json");
-    const scope = await resolveSapRequestScope(orgId, { year, eventId });
+    const scope = await resolveSapRequestScope(orgId, { year, eventId }, { access: "write" });
     try {
       const row = await createSapAssignment(orgId, { ...input, ...scope });
       return c.json(row, 201);
@@ -480,7 +498,7 @@ sapRouter.openapi(
     const { orgId } = requireApiScope(c, "sap:write");
     assertAdmin(c);
     const { assignmentId, year, eventId, ...input } = c.req.valid("json");
-    const scope = await resolveOptionalEventScope(orgId, { year, eventId });
+    const scope = await resolveOptionalEventScope(orgId, { year, eventId }, { access: "write" });
     try {
       const row = await updateSapAssignment(orgId, assignmentId, { ...input, ...scope });
       return c.json(row, 200);
@@ -497,7 +515,7 @@ sapRouter.openapi(
     const { orgId } = requireApiScope(c, "sap:write");
     assertAdmin(c);
     const { assignmentId, year, eventId } = c.req.valid("json");
-    const scope = await resolveOptionalEventIdentity(orgId, { year, eventId });
+    const scope = await resolveOptionalEventIdentity(orgId, { year, eventId }, { access: "write" });
     try {
       await deleteSapAssignment(orgId, assignmentId, scope);
       return c.json({ ok: true as const }, 200);
@@ -514,7 +532,7 @@ const dayMutationResponses = {
   400: { content: { "application/json": { schema: ErrorSchema } }, description: "Invalid input" },
   404: { content: { "application/json": { schema: ErrorSchema } }, description: "Event or day allocation not found" },
   409: eventRequiredOrConflict409(ErrorSchema, "Capacity conflict"),
-  ...authResponses,
+  ...writeAuthResponses,
 };
 sapRouter.openapi(
   createRoute({
@@ -544,7 +562,7 @@ sapRouter.openapi(
     const { orgId } = requireApiScope(c, "sap:write");
     assertAdmin(c);
     const { year, eventId, ...input } = c.req.valid("json");
-    const scope = await resolveOptionalEventScope(orgId, { year, eventId });
+    const scope = await resolveOptionalEventScope(orgId, { year, eventId }, { access: "write" });
     try {
       await updateSapDayAllocation(orgId, c.req.valid("param").id, { ...input, ...scope });
       return c.json({ ok: true as const }, 200);
@@ -569,7 +587,7 @@ sapRouter.openapi(
   async (c) => {
     const { orgId } = requireApiScope(c, "sap:write");
     assertAdmin(c);
-    const scope = await resolveOptionalEventIdentity(orgId, c.req.valid("query"));
+    const scope = await resolveOptionalEventIdentity(orgId, c.req.valid("query"), { access: "write" });
     try {
       await deleteSapDayAllocation(orgId, c.req.valid("param").id, scope);
       return c.json({ ok: true as const }, 200);

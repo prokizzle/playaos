@@ -8,6 +8,13 @@ const m = vi.hoisted(() => ({
   dateWrite: vi.fn(),
   resolveEventScope: vi.fn(),
   activeYear: vi.fn(),
+  finance: vi.fn(),
+  writable: vi.fn(),
+}));
+vi.mock("@playa-os/portal-data/org/event-writable", () => ({ assertEventWritable: m.writable }));
+vi.mock("@playa-os/portal-data/payments/admin", async () => ({
+  ...(await vi.importActual<object>("@playa-os/portal-data/payments/admin")),
+  requireFinanceProfile: m.finance,
 }));
 vi.mock("@playa-os/portal-data/org/event-scope", () => ({
   resolveEventScope: m.resolveEventScope,
@@ -37,6 +44,7 @@ vi.mock("@playa-os/portal-data/settings/important-dates-admin", async () => ({
 const { campSettingsAdminRouter } = await import("../camp-settings-admin");
 const { importantDatesAdminRouter } = await import("../important-dates-admin");
 const { errorHandler } = await import("../../../middleware/error-handler");
+const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors");
 const { asAdmin, asMember, asInactiveAdmin, MEMBER_HEADER, SELF_PROFILE_ID } = await import("./member-token-helpers");
 campSettingsAdminRouter.onError(errorHandler);
 importantDatesAdminRouter.onError(errorHandler);
@@ -55,6 +63,8 @@ beforeEach(() => {
   m.dates.mockResolvedValue([]);
   m.activeYear.mockResolvedValue({ year: 2026 });
   m.resolveEventScope.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
+  m.finance.mockResolvedValue(undefined);
+  m.writable.mockReset().mockResolvedValue(undefined);
 });
 it.each([asMember, asInactiveAdmin])("rejects nonadmin/inactive settings read", async (actor) => {
   actor();
@@ -191,5 +201,79 @@ describe("admin important dates with an event scope (ADR-132)", () => {
     m.resolveEventScope.mockResolvedValueOnce({ status: "event", event });
     expect((await create({ eventId: EVENT })).status).toBe(200);
     expect(m.dateWrite).toHaveBeenCalledWith("org-a", expect.objectContaining({ action: "create", eventId: EVENT }));
+  });
+
+  it("refuses a date for an archived event with 403 EVENT_READ_ONLY", async () => {
+    // Arrange
+    m.resolveEventScope.mockResolvedValueOnce({ status: "event", event: { ...event, status: "archived" } });
+
+    // Act
+    const res = await create({ eventId: EVENT });
+
+    // Assert
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: EVENT } });
+    expect(m.dateWrite).not.toHaveBeenCalled();
+  });
+
+  it("still creates a date for a published event", async () => {
+    // Arrange
+    m.resolveEventScope.mockResolvedValueOnce({ status: "event", event: { ...event, status: "published" } });
+
+    // Act
+    const res = await create({ eventId: EVENT });
+
+    // Assert
+    expect(res.status).toBe(200);
+    expect(m.dateWrite).toHaveBeenCalledWith("org-a", expect.objectContaining({ action: "create", eventId: EVENT }));
+  });
+});
+
+describe("fee tier edits on an archived event (ADR-128/132)", () => {
+  const EVENT = "77777777-7777-4777-8777-777777777777";
+  const TIER = "88888888-8888-4888-8888-888888888888";
+  const event = { id: EVENT, name: "Burn 2027", slug: "burn-2027", startDate: "2027-08-29", endDate: null };
+  const feeTier = { action: "fee_tier", id: TIER, displayName: "RV 30A", amount: 250, eventId: EVENT };
+  const post = (body: unknown) =>
+    campSettingsAdminRouter.request("/admin/camp-settings", { method: "POST", headers, body: JSON.stringify(body) });
+
+  it("refuses a fee tier edit on an archived event with 403 EVENT_READ_ONLY, before any write", async () => {
+    // Arrange
+    m.resolveEventScope.mockResolvedValue({ status: "event", event: { ...event, status: "archived" } });
+    m.writable.mockRejectedValue(new EventReadOnlyError(EVENT));
+
+    // Act
+    const res = await post(feeTier);
+
+    // Assert
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY" });
+    expect(m.writable).toHaveBeenCalledWith(expect.anything(), "org-a", EVENT);
+    expect(m.update).not.toHaveBeenCalled();
+  });
+
+  it("saves a fee tier edit on a published event", async () => {
+    // Arrange
+    m.resolveEventScope.mockResolvedValue({ status: "event", event: { ...event, status: "published" } });
+
+    // Act
+    const res = await post(feeTier);
+
+    // Assert
+    expect(res.status).toBe(200);
+    expect(m.update).toHaveBeenCalledWith("org-a", SELF_PROFILE_ID, feeTier, { year: 2027, eventId: EVENT });
+  });
+
+  it("passes an annual fee tier edit through the check with no event", async () => {
+    // Arrange
+    const annual = { action: "fee_tier", id: TIER, displayName: "RV 30A", amount: 250, year: 2026 };
+
+    // Act
+    const res = await post(annual);
+
+    // Assert
+    expect(res.status).toBe(200);
+    expect(m.writable).toHaveBeenCalledWith(expect.anything(), "org-a", null);
+    expect(m.update).toHaveBeenCalledWith("org-a", SELF_PROFILE_ID, annual, { year: 2026 });
   });
 });

@@ -17,6 +17,7 @@ import {
   updateShift,
 } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
+import { lockOrgKeyShare } from "@playa-os/portal-data/participation/org-lock";
 import { loadShiftEventParticipation } from "@playa-os/portal-data/shifts/event-participation";
 import {
   eventWindowMessage,
@@ -46,6 +47,7 @@ import {
   resolveRequestEventScope,
   resolveYearedEventScope,
 } from "../../lib/event-scope";
+import { assertRowEventWritable } from "../../lib/event-writable";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { isAdminMember, requireMember, resolveMemberTarget } from "../../middleware/member-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
@@ -239,9 +241,18 @@ const errorResponses = {
   429: rateLimit429(ErrorSchema),
 } as const;
 
-/** Responses for a route that accepts an event scope: adds the scope 400/404 and the 409 EVENT_REQUIRED body. */
-const scopedErrorResponses = {
+/** Responses for a shift write by id: adds 403 EVENT_READ_ONLY when the shift's event is archived. */
+const writeErrorResponses = {
   ...errorResponses,
+  403: eventReadOnlyOrForbidden403(ErrorSchema, "Insufficient scope"),
+} as const;
+
+/**
+ * Responses for a write that accepts an event scope: adds the scope 400/404, the 409 EVENT_REQUIRED
+ * body, and 403 EVENT_READ_ONLY for an archived event.
+ */
+const scopedErrorResponses = {
+  ...writeErrorResponses,
   400: { content: { "application/json": { schema: ErrorSchema } }, description: "Invalid body or event scope" },
   404: { content: { "application/json": { schema: ErrorSchema } }, description: "Shift or event not found" },
   409: {
@@ -329,7 +340,7 @@ const createRouteDef = createRoute({
   tags: ["Shifts"],
   summary: "Create a shift",
   description:
-    "Admin-only. Creates a shift for the org. Requires the shifts:write scope. The shift is tagged with the resolved event (ADR-132): eventId, or the single event matching year. A year with no event creates an annual (untagged) shift; a year matching several events fails with 409 EVENT_REQUIRED and writes nothing. On the event path a shiftDate outside the event year is 400.",
+    "Admin-only. Creates a shift for the org. Requires the shifts:write scope. The shift is tagged with the resolved event (ADR-132): eventId, or the single event matching year. A year with no event creates an annual (untagged) shift; a year matching several events fails with 409 EVENT_REQUIRED and writes nothing. On the event path a shiftDate outside the event year is 400. An archived event is 403 EVENT_READ_ONLY, and an EVENT_REQUIRED list omits archived events.",
   security: [{ apiKey: [] }],
   request: {
     body: { content: { "application/json": { schema: CreateShiftSchema } }, required: true },
@@ -346,7 +357,7 @@ const updateRouteDef = createRoute({
   tags: ["Shifts"],
   summary: "Update a shift",
   description:
-    "Admin-only. Updates a shift's mutable fields. Requires the shifts:write scope. `eventId` is a guard (ADR-132): a shift outside that event is 404, an unknown event is 404, and the shift's event is never changed. An event-tagged shift stays in its event's year: a shiftDate or year change that moves it out is 400, with or without eventId.",
+    "Admin-only. Updates a shift's mutable fields. Requires the shifts:write scope. `eventId` is a guard (ADR-132): a shift outside that event is 404, an unknown event is 404, and the shift's event is never changed. An event-tagged shift stays in its event's year: a shiftDate or year change that moves it out is 400, with or without eventId. A shift of an archived event is 403 EVENT_READ_ONLY.",
   security: [{ apiKey: [] }],
   request: {
     params: shiftIdParam,
@@ -363,12 +374,13 @@ const publishRouteDef = createRoute({
   path: "/shifts/{id}/publish",
   tags: ["Shifts"],
   summary: "Publish a shift",
-  description: "Admin-only. Sets isPublished=true. Requires the shifts:write scope.",
+  description:
+    "Admin-only. Sets isPublished=true. Requires the shifts:write scope. A shift of an archived event is 403 EVENT_READ_ONLY.",
   security: [{ apiKey: [] }],
   request: { params: shiftIdParam },
   responses: {
     200: { content: { "application/json": { schema: ShiftSchema } }, description: "Published shift" },
-    ...errorResponses,
+    ...writeErrorResponses,
   },
 });
 
@@ -377,12 +389,13 @@ const unpublishRouteDef = createRoute({
   path: "/shifts/{id}/unpublish",
   tags: ["Shifts"],
   summary: "Unpublish a shift",
-  description: "Admin-only. Sets isPublished=false. Requires the shifts:write scope.",
+  description:
+    "Admin-only. Sets isPublished=false. Requires the shifts:write scope. A shift of an archived event is 403 EVENT_READ_ONLY.",
   security: [{ apiKey: [] }],
   request: { params: shiftIdParam },
   responses: {
     200: { content: { "application/json": { schema: ShiftSchema } }, description: "Unpublished shift" },
-    ...errorResponses,
+    ...writeErrorResponses,
   },
 });
 
@@ -391,7 +404,8 @@ const deleteRouteDef = createRoute({
   path: "/shifts/{id}",
   tags: ["Shifts"],
   summary: "Delete a shift",
-  description: "Admin-only. Deletes a shift and its signups. Requires the shifts:write scope.",
+  description:
+    "Admin-only. Deletes a shift and its signups. Requires the shifts:write scope. A shift of an archived event is 403 EVENT_READ_ONLY.",
   security: [{ apiKey: [] }],
   request: { params: shiftIdParam },
   responses: {
@@ -399,7 +413,7 @@ const deleteRouteDef = createRoute({
       content: { "application/json": { schema: z.object({ id: z.string(), deleted: z.literal(true) }) } },
       description: "Deleted",
     },
-    ...errorResponses,
+    ...writeErrorResponses,
   },
 });
 
@@ -409,7 +423,7 @@ const assignRouteDef = createRoute({
   tags: ["Shifts"],
   summary: "Assign a member to a shift",
   description:
-    "Requires the shifts:write scope and a member token. An admin force-assigns any member (recorded as force_assigned). A non-admin member may only name themselves; that path mirrors embed `/shifts/signup` (waitlists when full, never force_assigned).",
+    "Requires the shifts:write scope and a member token. An admin force-assigns any member (recorded as force_assigned). A non-admin member may only name themselves; that path mirrors embed `/shifts/signup` (waitlists when full, never force_assigned). A shift of an archived event is 403 EVENT_READ_ONLY on both paths.",
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     params: shiftIdParam,
@@ -686,13 +700,25 @@ async function shiftEvent(tx: Tx, orgId: string, eventId: string): Promise<{ id:
   return event;
 }
 
+/**
+ * Refuse a write to a shift of an archived event (ADR-128/132); an annual shift passes, and a
+ * missing shift falls through to the write's own 404. Inside the write's transaction the event row
+ * stays FOR SHARE until commit; on `dbAdmin` (publish, unpublish, delete) it is a pre-check.
+ */
+async function assertShiftEventWritable(orgId: string, id: string, tx?: Tx): Promise<void> {
+  const shift = await getShiftById(id, orgId, tx);
+  if (shift) await assertRowEventWritable(tx ?? dbAdmin, orgId, shift.eventId);
+}
+
 shiftsRouter.openapi(
   createRouteDef,
   async (c) => {
     const { orgId } = requireApiScope(c, "shifts:write");
     const body = c.req.valid("json");
     // `year` is required, so this never falls back to the configured year (and never the clock).
-    const scope = toShiftScope(await resolveYearedEventScope(orgId, { year: body.year, eventId: body.eventId }));
+    const scope = toShiftScope(
+      await resolveYearedEventScope(orgId, { year: body.year, eventId: body.eventId }, { access: "write" }),
+    );
     // The window check and the insert share a transaction: events FOR SHARE, then the insert.
     const shift = await dbAdmin.transaction(async (tx) => {
       await assertShiftDateInScope(tx, orgId, body.shiftDate, scope);
@@ -711,9 +737,12 @@ shiftsRouter.openapi(
     const { id } = c.req.valid("param");
     const { eventId, ...input } = c.req.valid("json");
     if (eventId === undefined) {
-      // Window check (events FOR SHARE) before the shift lock taken by updateShift, in one transaction.
+      // Org FOR KEY SHARE first, then events FOR SHARE (archived check, window), then the shift lock
+      // in updateShift: the lattice order participation confirmation also follows (org, then event).
       const shift = await dbAdmin
         .transaction(async (tx) => {
+          await lockOrgKeyShare(tx, orgId);
+          await assertShiftEventWritable(orgId, id, tx);
           await assertUpdateStaysInEventYear(tx, orgId, id, input);
           return updateShift(id, orgId, input, tx);
         })
@@ -721,12 +750,18 @@ shiftsRouter.openapi(
       if (!shift) throw new NotFoundError("Shift", id);
       return c.json(serializeShift(shift), 200);
     }
-    // Guard only (Q4): an unknown event or a disagreeing year fails here; the locked row's
-    // event is then compared, so a shift in another event reads as not found. event_id is never written.
+    // Guard only (Q4), resolved for reading: an unknown event or a disagreeing year fails here. A
+    // missing shift, or one in another event, is a 404 before the archived check, so an archived
+    // guard never turns a 404 into a 403. The locked row's event is compared again in updateShift.
+    // event_id is never written.
     const scope = await resolveRequestEventScope(orgId, { eventId, year: input.year });
     const expectedEventId = scope.kind === "event" ? scope.event.id : eventId;
     const shift = await dbAdmin
       .transaction(async (tx) => {
+        await lockOrgKeyShare(tx, orgId);
+        const current = await getShiftById(id, orgId, tx);
+        if (!current || current.eventId !== expectedEventId) return null;
+        await assertRowEventWritable(tx, orgId, current.eventId);
         await assertUpdateStaysInEventYear(tx, orgId, id, input, scope.kind === "event" ? scope.event : undefined);
         return updateShift(id, orgId, input, tx, { expectedEventId });
       })
@@ -740,6 +775,7 @@ shiftsRouter.openapi(
 shiftsRouter.openapi(publishRouteDef, async (c) => {
   const { orgId } = requireApiScope(c, "shifts:write");
   const { id } = c.req.valid("param");
+  await assertShiftEventWritable(orgId, id);
   const shift = await setShiftPublished(id, orgId, true);
   if (!shift) throw new NotFoundError("Shift", id);
   return c.json(serializeShift(shift), 200);
@@ -748,6 +784,7 @@ shiftsRouter.openapi(publishRouteDef, async (c) => {
 shiftsRouter.openapi(unpublishRouteDef, async (c) => {
   const { orgId } = requireApiScope(c, "shifts:write");
   const { id } = c.req.valid("param");
+  await assertShiftEventWritable(orgId, id);
   const shift = await setShiftPublished(id, orgId, false);
   if (!shift) throw new NotFoundError("Shift", id);
   return c.json(serializeShift(shift), 200);
@@ -756,20 +793,23 @@ shiftsRouter.openapi(unpublishRouteDef, async (c) => {
 shiftsRouter.openapi(deleteRouteDef, async (c) => {
   const { orgId } = requireApiScope(c, "shifts:write");
   const { id } = c.req.valid("param");
+  await assertShiftEventWritable(orgId, id);
   const deleted = await deleteShift(id, orgId);
   if (!deleted) throw new NotFoundError("Shift", id);
   return c.json({ id, deleted: true as const }, 200);
 });
 
 /**
- * An admin assignment to an event-tagged shift needs a participating member (confirmed and not
- * `not_attending`), the same rule as runShiftAdminWorkflow assign_member. The participation FK
- * only proves a row exists, so a pending or declined participant would otherwise be assigned.
- * A missing shift falls through to assignMemberToShift, which reports it as 404.
+ * An admin assignment to an event-tagged shift needs a writable (not archived) event and a
+ * participating member (confirmed and not `not_attending`), the same rule as runShiftAdminWorkflow
+ * assign_member. The participation FK only proves a row exists, so a pending or declined
+ * participant would otherwise be assigned. A missing shift falls through to assignMemberToShift,
+ * which reports it as 404. Runs before the assign `try`, whose catch rewrites every error to 409.
  */
-async function assertAdminAssigneeParticipates(orgId: string, shiftId: string, memberId: string): Promise<void> {
+async function assertAdminAssignable(orgId: string, shiftId: string, memberId: string): Promise<void> {
   const shift = await getShiftById(shiftId, orgId);
   if (!shift?.eventId) return;
+  await assertRowEventWritable(dbAdmin, orgId, shift.eventId);
   const participation = await loadShiftEventParticipation(dbAdmin, orgId, shift.eventId, memberId);
   if (!participation.participates) throw new NotParticipantError();
 }
@@ -819,7 +859,7 @@ shiftsRouter.openapi(assignRouteDef, async (c) => {
   }
 
   requireAdminMember(c);
-  await assertAdminAssigneeParticipates(orgId, id, memberId);
+  await assertAdminAssignable(orgId, id, memberId);
 
   try {
     const { id: signupId } = await assignMemberToShift({

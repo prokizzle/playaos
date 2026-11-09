@@ -9,6 +9,7 @@ import {
 
 import { ConflictError, NotFoundError } from "../../lib/errors";
 import {
+  eventReadOnlyOrForbidden403,
   eventRequired409,
   eventScopeQuery,
   rejectInvalidScopeParams,
@@ -59,12 +60,13 @@ const post = createRoute({
   tags: ["Important dates"],
   summary: "Create, edit, or delete a custom camp date",
   description:
-    "A create may send `eventId` to attach the date to that event (ADR-132); an event outside the organization is 404. Without it the date is an annual camp date.",
+    "A create may send `eventId` to attach the date to that event (ADR-132); an event outside the organization is 404, and an archived event is 403 EVENT_READ_ONLY (ADR-128). Without it the date is an annual camp date.",
   security: [{ apiKey: [], memberToken: [] }],
   request: { body: { required: true, content: { "application/json": { schema: dateOperationSchema } } } },
   responses: {
     200: { description: "Saved", content: { "application/json": { schema: z.object({ success: z.literal(true) }) } } },
     ...errors,
+    403: eventReadOnlyOrForbidden403(error, "Request rejected"),
   },
 });
 function reject(error: unknown): never {
@@ -106,9 +108,9 @@ importantDatesAdminRouter.openapi(
     const { orgId } = requireApiScope(c, "members:write");
     requireAdminMember(c);
     const operation = c.req.valid("json");
-    // A date may only join an event the organization owns (404 otherwise).
+    // A date may only join an event the organization owns (404 otherwise) that is not archived (403).
     if (operation.action === "create" && operation.eventId)
-      await resolveRequestEventScope(orgId, { eventId: operation.eventId });
+      await resolveRequestEventScope(orgId, { eventId: operation.eventId }, { access: "write" });
     try {
       return c.json(await updateAdminImportantDates(orgId, operation), 200);
     } catch (error) {

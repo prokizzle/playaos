@@ -11,6 +11,7 @@ import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { NotFoundError } from "../../lib/errors";
 import {
+  eventReadOnlyOrForbidden403,
   eventRequired409,
   eventScopeQuery,
   rejectInvalidScopeParams,
@@ -144,7 +145,11 @@ const upsertVehiclePassRoute = createRoute({
     params: z.object({ memberId: z.string().uuid(), year: z.coerce.number().int().min(2000).max(2100) }),
     body: { content: { "application/json": { schema: UpdateVehiclePassBodySchema } }, required: true },
   },
-  responses: { ...updateVehiclePassRoute.responses, 409: eventRequired409 },
+  responses: {
+    ...updateVehiclePassRoute.responses,
+    403: eventReadOnlyOrForbidden403(ErrorSchema, "Forbidden"),
+    409: eventRequired409,
+  },
 });
 
 const upsertEventVehiclePassRoute = createRoute({
@@ -160,7 +165,7 @@ const upsertEventVehiclePassRoute = createRoute({
     query: z.object(eventPutQuery),
     body: { content: { "application/json": { schema: UpdateVehiclePassBodySchema } }, required: true },
   },
-  responses: updateVehiclePassRoute.responses,
+  responses: { ...updateVehiclePassRoute.responses, 403: eventReadOnlyOrForbidden403(ErrorSchema, "Forbidden") },
 });
 
 export const vehiclePassesRouter = new OpenAPIHono();
@@ -260,7 +265,7 @@ vehiclePassesRouter.openapi(upsertVehiclePassRoute, async (c) => {
   requireAdminMember(c);
   const { memberId, year } = c.req.valid("param");
   const fields = c.req.valid("json");
-  const scope = await resolveRequestEventScope(orgId, { year });
+  const scope = await resolveRequestEventScope(orgId, { year }, { access: "write" });
   if (scope.kind === "event") {
     return c.json(await writeEventVehiclePass(orgId, memberId, scope.event, year, fields), 200);
   }
@@ -279,7 +284,11 @@ vehiclePassesRouter.openapi(
     const { orgId } = requireApiScope(c, "vehicle-passes:write");
     requireAdminMember(c);
     const { memberId, eventId } = c.req.valid("param");
-    const scope = await resolveYearedEventScope(orgId, { eventId, year: c.req.valid("query").year });
+    const scope = await resolveYearedEventScope(
+      orgId,
+      { eventId, year: c.req.valid("query").year },
+      { access: "write" },
+    );
     if (scope.kind !== "event") throw new NotFoundError("Event", eventId);
     return c.json(await writeEventVehiclePass(orgId, memberId, scope.event, scope.year, c.req.valid("json")), 200);
   },

@@ -141,3 +141,51 @@ describe("admin shelter operations event scope (ADR-132)", () => {
     expect(updateMock).not.toHaveBeenCalled();
   });
 });
+
+describe("admin shelter operations on an archived event (ADR-128)", () => {
+  const archived = { ...event, status: "archived" };
+  const createPayload = {
+    action: "create",
+    ownerUserId: shelterId,
+    data: { shelterType: "tent", maxOccupants: 2, year: 2027 },
+  };
+
+  it("refuses a create whose year resolves to an archived event with 403 EVENT_READ_ONLY", async () => {
+    // Arrange
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: archived });
+
+    // Act
+    const res = await request(createPayload as never);
+
+    // Assert
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: EVENT_ID } });
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses an id-keyed action on an archived event with 403 EVENT_READ_ONLY", async () => {
+    // Arrange
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: archived });
+
+    // Act
+    const res = await request({ ...body, eventId: EVENT_ID } as never);
+
+    // Assert
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: EVENT_ID } });
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+
+  it("still dispatches an id-keyed action on a published event", async () => {
+    // Arrange
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: { ...event, status: "published" } });
+    const payload = { ...body, eventId: EVENT_ID };
+
+    // Act
+    const res = await request(payload as never);
+
+    // Assert
+    expect(res.status).toBe(200);
+    expect(updateMock).toHaveBeenCalledWith(orgId, payload, { eventId: EVENT_ID });
+  });
+});
