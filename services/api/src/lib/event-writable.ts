@@ -7,7 +7,11 @@
  * so an archive cannot land between this check and the write. With `dbAdmin` it is a pre-check.
  */
 
-import { assertEventWritable, type EventWritableExecutor } from "@playa-os/portal-data/org/event-writable";
+import {
+  assertEventsWritable,
+  assertEventWritable,
+  type EventWritableExecutor,
+} from "@playa-os/portal-data/org/event-writable";
 import { NotFoundError as DomainNotFoundError } from "@playa-os/portal-infra/errors/errors";
 
 import { NotFoundError } from "./errors";
@@ -22,6 +26,20 @@ export async function assertRowEventWritable(
   } catch (error) {
     // EventReadOnlyError passes through; errorHandler maps it to 403 EVENT_READ_ONLY.
     if (error instanceof DomainNotFoundError) throw new NotFoundError("Event", eventId ?? undefined);
+    throw error;
+  }
+}
+
+/** `assertRowEventWritable` for rows of several events: one ordered FOR SHARE read (portal-data). */
+export async function assertRowEventsWritable(
+  executor: EventWritableExecutor,
+  orgId: string,
+  eventIds: readonly (string | null)[],
+): Promise<void> {
+  try {
+    await assertEventsWritable(executor, orgId, eventIds);
+  } catch (error) {
+    if (error instanceof DomainNotFoundError) throw new NotFoundError("Event");
     throw error;
   }
 }

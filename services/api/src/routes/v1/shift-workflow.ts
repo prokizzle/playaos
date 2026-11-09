@@ -3,6 +3,7 @@ import { runShiftAdminWorkflow } from "@playa-os/portal-data/shifts/admin-workfl
 
 import {
   EventRequiredErrorSchema,
+  eventReadOnlyOrForbidden403,
   eventScopeBody,
   rejectInvalidScopeParams,
   resolveYearedEventScope,
@@ -11,6 +12,7 @@ import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
+import { assertShiftEventWritable } from "./shared/shift-event-writable";
 import { toShiftApiError } from "./shared/shift-operation-error";
 
 const id = z.string().uuid();
@@ -38,7 +40,7 @@ const route = createRoute({
     "event's shifts, or on the annual path only the year's untagged shifts. A year that matches several events is " +
     "409 EVENT_REQUIRED. `assign_member` and `assign_shelter` follow the shift's own event: on an event-tagged shift " +
     "the member's event participation dates apply, a shelter's non-participants are skipped, and a single " +
-    "non-participant is 403 NOT_PARTICIPANT.",
+    "non-participant is 403 NOT_PARTICIPANT. Publishing or assigning on an archived event is 403 EVENT_READ_ONLY.",
   security: [{ apiKey: [], memberToken: [] }],
   request: { body: { required: true, content: { "application/json": { schema: Body } } } },
   responses: {
@@ -58,7 +60,7 @@ const route = createRoute({
     },
     400: errorResponse,
     401: errorResponse,
-    403: { ...errorResponse, description: "Admin required, or NOT_PARTICIPANT for a non-participant member" },
+    403: eventReadOnlyOrForbidden403(ErrorSchema, "Admin required, or NOT_PARTICIPANT for a non-participant member"),
     404: errorResponse,
     409: {
       description: "Conflict, or EVENT_REQUIRED when the year matches more than one event (resend with eventId)",
@@ -70,8 +72,16 @@ const route = createRoute({
 type Workflow = z.infer<typeof Body>;
 
 async function runWorkflow(orgId: string, actorProfileId: string, operation: Workflow) {
-  if (operation.action !== "publish") return runShiftAdminWorkflow(orgId, actorProfileId, operation);
-  const resolved = await resolveYearedEventScope(orgId, { year: operation.year, eventId: operation.eventId });
+  if (operation.action !== "publish") {
+    // Assignment follows the shift's own event; an archived one is read-only (ADR-128/132).
+    await assertShiftEventWritable(orgId, operation.shiftId);
+    return runShiftAdminWorkflow(orgId, actorProfileId, operation);
+  }
+  const resolved = await resolveYearedEventScope(
+    orgId,
+    { year: operation.year, eventId: operation.eventId },
+    { access: "write" },
+  );
   const scope =
     resolved.kind === "event" ? { year: resolved.year, eventId: resolved.event.id } : { year: resolved.year };
   return runShiftAdminWorkflow(orgId, actorProfileId, { action: "publish" }, scope);

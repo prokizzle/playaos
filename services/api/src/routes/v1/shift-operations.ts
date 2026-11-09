@@ -5,6 +5,7 @@ import type { ShiftScope } from "@playa-os/portal-data/shifts/scope";
 import { ValidationError } from "../../lib/errors";
 import {
   EventRequiredErrorSchema,
+  eventReadOnlyOrForbidden403,
   eventScopeBody,
   rejectInvalidScopeParams,
   resolveYearedEventScope,
@@ -13,6 +14,7 @@ import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
+import { assertShiftEventWritable, assertSignupEventWritable } from "./shared/shift-event-writable";
 import { toShiftApiError } from "./shared/shift-operation-error";
 
 const SIGNUP_ROLES = [
@@ -100,7 +102,9 @@ const route = createRoute({
     "`targetDate`; `bulk_create` dates must share one year), never the server clock, and then resolves like a " +
     "year-only request. An event-scoped write tags new shifts with the event, rejects a date outside the event's " +
     "year, and clears or copies only that event's shifts; the annual path touches only untagged shifts. A year that " +
-    "matches several events is 409 EVENT_REQUIRED. Id-keyed actions are scoped by the row itself.",
+    "matches several events is 409 EVENT_REQUIRED. Id-keyed actions are scoped by the row itself. A write to an " +
+    "archived event (the target scope, or the shift or signup's own event) is 403 EVENT_READ_ONLY; `copy_day` may " +
+    "still copy from an archived source day.",
   security: [{ apiKey: [], memberToken: [] }],
   request: { body: { required: true, content: { "application/json": { schema: Body } } } },
   responses: {
@@ -120,7 +124,7 @@ const route = createRoute({
     },
     400: errorResponse,
     401: errorResponse,
-    403: errorResponse,
+    403: eventReadOnlyOrForbidden403(ErrorSchema, "Admin required"),
     404: errorResponse,
     409: {
       description: "Conflict, or EVENT_REQUIRED when the year matches more than one event (resend with eventId)",
@@ -153,15 +157,30 @@ function yearFromDates(operation: ScopedOperation): number {
   return years[0];
 }
 
-/** Resolve a scoped operation's event scope. Call only after authorization. */
+/**
+ * Resolve a scoped operation's target scope for a write: an archived event is 403 EVENT_READ_ONLY.
+ * `copy_day`'s source day is resolved by the domain in read mode, so an archived day can be copied.
+ * Call only after authorization.
+ */
 async function operationScope(orgId: string, operation: ScopedOperation): Promise<ShiftScope> {
   const year = operation.year ?? (operation.eventId ? undefined : yearFromDates(operation));
-  const scope = await resolveYearedEventScope(orgId, { year, eventId: operation.eventId });
+  const scope = await resolveYearedEventScope(orgId, { year, eventId: operation.eventId }, { access: "write" });
   return scope.kind === "event" ? { year: scope.year, eventId: scope.event.id } : { year: scope.year };
 }
 
+/** Refuse an id-keyed action on an archived event's shift or signup. Shift types are org-level. */
+async function assertIdActionWritable(orgId: string, operation: Exclude<Operation, ScopedOperation>): Promise<void> {
+  if (operation.action === "update_shift" || operation.action === "delete_shift")
+    await assertShiftEventWritable(orgId, operation.id);
+  if (operation.action === "remove_signup" || operation.action === "signup_role")
+    await assertSignupEventWritable(orgId, operation.id);
+}
+
 async function runOperation(orgId: string, operation: Operation) {
-  if (!isScoped(operation)) return runShiftAdminOperation(orgId, operation);
+  if (!isScoped(operation)) {
+    await assertIdActionWritable(orgId, operation);
+    return runShiftAdminOperation(orgId, operation);
+  }
   const scope = await operationScope(orgId, operation);
   const { year: _year, eventId: _eventId, ...domainOperation } = operation;
   return runShiftAdminOperation(orgId, domainOperation, scope);

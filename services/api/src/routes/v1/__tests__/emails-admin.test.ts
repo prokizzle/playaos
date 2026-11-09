@@ -276,6 +276,61 @@ describe("admin communications with an event scope (ADR-132)", () => {
     });
   });
 
+  it("refuses a broadcast whose audience is an archived event with 403 EVENT_READ_ONLY", async () => {
+    // Arrange
+    mocks.resolveEventScope.mockResolvedValueOnce({ status: "event", event: { ...event, status: "archived" } });
+
+    // Act
+    const r = await post("/email/broadcasts", {
+      subject: "Thanks",
+      body: "Content",
+      filter: { isAttending: true },
+      eventId: EVENT,
+    });
+
+    // Assert
+    expect(r.status).toBe(403);
+    expect(await r.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: EVENT } });
+    expect(mocks.broadcast).not.toHaveBeenCalled();
+  });
+
+  it("still sends a broadcast to a published event's audience", async () => {
+    // Arrange
+    mocks.resolveEventScope.mockResolvedValueOnce({ status: "event", event: { ...event, status: "published" } });
+    mocks.broadcast.mockResolvedValue({ success: true, sent: 1, failed: 0, total: 1 });
+
+    // Act
+    const r = await post("/email/broadcasts", {
+      subject: "Hi",
+      body: "Content",
+      filter: { isAttending: true },
+      eventId: EVENT,
+    });
+
+    // Assert
+    expect(r.status).toBe(200);
+    expect(mocks.broadcast).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, expect.anything(), {
+      year: 2027,
+      eventId: EVENT,
+    });
+  });
+
+  it("keeps reading an archived event's audience on recipients and history", async () => {
+    // Arrange
+    const archived = { status: "event", event: { ...event, status: "archived" } };
+    mocks.resolveEventScope.mockResolvedValue(archived);
+    mocks.recipients.mockResolvedValue([]);
+    mocks.history.mockResolvedValue({ broadcasts: [] });
+
+    // Act
+    const recipients = await post("/email/recipients", { isAttending: true, eventId: EVENT });
+    const history = await emailsAdminRouter.request(`/email/history?eventId=${EVENT}`, { headers });
+
+    // Assert
+    expect(recipients.status).toBe(200);
+    expect(history.status).toBe(200);
+  });
+
   it("loads the composer with unknown counts when the unscoped active year holds several events", async () => {
     mocks.resolveEventScope.mockResolvedValue({ status: "event_required", year: 2026, candidates: [event] });
     mocks.composer.mockResolvedValue({ tags: [], members: [], segmentCounts: {} });

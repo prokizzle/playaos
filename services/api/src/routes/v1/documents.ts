@@ -10,6 +10,8 @@ import {
   publishDocument,
   updateDocument,
 } from "@playa-os/db";
+import { dbAdmin } from "@playa-os/db/client";
+import { documentSignatures } from "@playa-os/db/schema";
 import {
   countEventDocumentSignatures,
   DocumentOperationError,
@@ -18,10 +20,12 @@ import {
 } from "@playa-os/portal-data/documents/admin";
 import { signContractDocument } from "@playa-os/portal-data/documents/contract-signing";
 import { getMemberDocumentDownloadUrl, signMemberDocument } from "@playa-os/portal-data/documents/member-signing";
+import { and, eq } from "drizzle-orm";
 
 import { decodeCursor, paginate, paginationQuery } from "../../lib/cursor";
 import { ApiError, ConflictError, NotFoundError, ValidationError } from "../../lib/errors";
 import {
+  eventReadOnlyOrForbidden403,
   eventRequired409,
   eventScopeBody,
   eventScopeQuery,
@@ -31,6 +35,7 @@ import {
   resolveYearedEventScope,
   sharedRowsYear,
 } from "../../lib/event-scope";
+import { assertRowEventsWritable, assertRowEventWritable } from "../../lib/event-writable";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { isAdminMember, requireMember } from "../../middleware/member-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
@@ -275,14 +280,14 @@ const createDocumentRoute = createRoute({
     },
   },
   description:
-    "Scope with `eventId` or `year` (ADR-132): an event creates that event's document; a year with no event creates an annual document. With neither, the configured active camp year (400 when none). An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
+    "Scope with `eventId` or `year` (ADR-132): an event creates that event's document; a year with no event creates an annual document. With neither, the configured active camp year (400 when none). An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED. An archived event is read-only: 403 EVENT_READ_ONLY.",
   responses: {
     201: { content: { "application/json": { schema: DocumentSchema } }, description: "Created document" },
     400: { content: { "application/json": { schema: ErrorSchema } }, description: "Validation failed" },
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Event not found" },
     409: eventRequired409,
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
-    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    403: eventReadOnlyOrForbidden403(ErrorSchema, "Insufficient scope"),
     429: rateLimit429(ErrorSchema),
   },
 });
@@ -326,7 +331,7 @@ const updateDocumentRoute = createRoute({
   responses: {
     200: { content: { "application/json": { schema: DocumentSchema } }, description: "Updated document" },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
-    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    403: eventReadOnlyOrForbidden403(ErrorSchema, "Insufficient scope"),
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Document not found" },
     429: rateLimit429(ErrorSchema),
   },
@@ -347,7 +352,7 @@ const deleteDocumentRoute = createRoute({
       description: "Document deleted",
     },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
-    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    403: eventReadOnlyOrForbidden403(ErrorSchema, "Insufficient scope"),
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Document not found" },
     429: rateLimit429(ErrorSchema),
   },
@@ -366,7 +371,7 @@ const publishDocumentRoute = createRoute({
   responses: {
     200: { content: { "application/json": { schema: DocumentSchema } }, description: "Published document" },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
-    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    403: eventReadOnlyOrForbidden403(ErrorSchema, "Insufficient scope"),
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Document not found" },
     429: rateLimit429(ErrorSchema),
   },
@@ -453,6 +458,30 @@ const memberDocumentDownloadUrlRoute = createRoute({
     429: rateLimit429(ErrorSchema),
   },
 });
+
+/**
+ * Refuse a write to an archived event's document (ADR-128/132) for a route keyed by id alone. A
+ * missing document passes, so the write itself still answers 404. A pre-check on `dbAdmin`.
+ */
+async function assertDocumentEventWritable(orgId: string, id: string): Promise<void> {
+  const document = await getDocumentById(id, orgId);
+  if (document) await assertRowEventWritable(dbAdmin, orgId, document.eventId);
+}
+
+/**
+ * Refuse deleting a document while it or any of its signatures belongs to an archived event: the
+ * delete cascades to every signature and signed PDF, so a shared (annual) document signed under an
+ * archived event is refused too. All events are read in one ordered statement. A pre-check on `dbAdmin`.
+ */
+async function assertDocumentDeleteWritable(orgId: string, id: string): Promise<void> {
+  const document = await getDocumentById(id, orgId);
+  if (!document) return;
+  const signatures = await dbAdmin.query.documentSignatures.findMany({
+    where: and(eq(documentSignatures.documentId, id), eq(documentSignatures.orgId, orgId)),
+    columns: { eventId: true },
+  });
+  await assertRowEventsWritable(dbAdmin, orgId, [document.eventId, ...signatures.map((row) => row.eventId)]);
+}
 
 export const documentsRouter = new OpenAPIHono();
 
@@ -543,7 +572,7 @@ documentsRouter.openapi(
       throw error;
     }
     if (filePath && externalUrl) throw new ValidationError("A document cannot have both a file and external URL");
-    const scope = await resolveYearedEventScope(orgId, { year, eventId });
+    const scope = await resolveYearedEventScope(orgId, { year, eventId }, { access: "write" });
     const row = await createDocument({
       orgId,
       name: title,
@@ -571,6 +600,8 @@ documentsRouter.openapi(updateDocumentRoute, async (c) => {
     c.req.valid("json");
   const current = await getDocumentById(id, orgId);
   if (!current) throw new NotFoundError("Document", id);
+  // An archived event's document is read-only (ADR-128/132); an annual document passes.
+  await assertRowEventWritable(dbAdmin, orgId, current.eventId);
   if (filePath !== current.filePath) {
     try {
       validateDocumentFilePath(filePath, orgId);
@@ -603,6 +634,7 @@ documentsRouter.openapi(deleteDocumentRoute, async (c) => {
   const { orgId } = requireApiScope(c, "documents:write");
   requireAdminMember(c);
   const { id } = c.req.valid("param");
+  await assertDocumentDeleteWritable(orgId, id);
   const deleted = await deleteDocumentWithStorage(orgId, id);
   if (!deleted) return c.json({ error: "Document not found", code: "NOT_FOUND" }, 404);
   return c.json({ id, deleted: true as const }, 200);
@@ -612,6 +644,7 @@ documentsRouter.openapi(publishDocumentRoute, async (c) => {
   const { orgId } = requireApiScope(c, "documents:write");
   requireAdminMember(c);
   const { id } = c.req.valid("param");
+  await assertDocumentEventWritable(orgId, id);
   const row = await publishDocument(id, orgId);
   if (!row) return c.json({ error: "Document not found", code: "NOT_FOUND" }, 404);
   return c.json(serialize(row), 200);

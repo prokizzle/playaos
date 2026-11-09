@@ -7,7 +7,15 @@ const mocks = vi.hoisted(() => ({
   workflow: vi.fn(),
   activeYear: vi.fn(),
   resolveScope: vi.fn(),
+  findShift: vi.fn(),
+  findSignup: vi.fn(),
+  eventWritable: vi.fn(),
 }));
+// Id-keyed actions load the row's event (ADR-128/132); the archive check itself is portal-data's.
+vi.mock("@playa-os/db/client", () => ({
+  dbAdmin: { query: { shifts: { findFirst: mocks.findShift }, shiftSignups: { findFirst: mocks.findSignup } } },
+}));
+vi.mock("@playa-os/portal-data/org/event-writable", () => ({ assertEventWritable: mocks.eventWritable }));
 vi.mock("@playa-os/db", async () => ({
   validateApiKey: mocks.key,
   checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
@@ -38,6 +46,7 @@ const { shiftOperationsRouter } = await import("../shift-operations");
 const { shiftWorkflowRouter } = await import("../shift-workflow");
 const { errorHandler } = await import("../../../middleware/error-handler");
 const { ShiftAdminOperationError } = await import("@playa-os/portal-data/shifts/admin-operations");
+const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors");
 const { asAdmin, asMember, MEMBER_HEADER, SELF_PROFILE_ID } = await import("./member-token-helpers");
 shiftOperationsRouter.onError(errorHandler);
 shiftWorkflowRouter.onError(errorHandler);
@@ -68,6 +77,9 @@ beforeEach(() => {
   mocks.activeYear.mockResolvedValue({ year: 2027 });
   mocks.resolveScope.mockReset();
   mocks.resolveScope.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
+  mocks.findShift.mockReset().mockResolvedValue(undefined);
+  mocks.findSignup.mockReset().mockResolvedValue(undefined);
+  mocks.eventWritable.mockReset().mockResolvedValue(undefined);
 });
 
 describe("POST /admin/shifts/operations event scope", () => {
@@ -279,5 +291,170 @@ describe("POST /admin/shifts/workflow event scope", () => {
     const response = await workflow({ action: "assign_member", shiftId: TYPE, memberId: TYPE, eventId: EVENT_A });
     expect(response.status).toBe(400);
     expect(mocks.workflow).not.toHaveBeenCalled();
+  });
+});
+
+describe("archived-event planner and workflow writes answer 403 EVENT_READ_ONLY (ADR-128/132)", () => {
+  const SHIFT = "44444444-4444-4444-8444-444444444444";
+  const SIGNUP = "55555555-5555-4555-8555-555555555555";
+  const archivedA = { ...eventA, status: "archived" };
+  const archivedRow = () => {
+    mocks.findShift.mockResolvedValue({ eventId: EVENT_A });
+    mocks.eventWritable.mockRejectedValue(new EventReadOnlyError(EVENT_A));
+  };
+
+  it.each([
+    createShift,
+    { action: "bulk_create", ...shiftFields, dates: ["2027-08-30"] },
+    { action: "clear_day", date: "2027-08-30" },
+    { action: "copy_day", sourceDate: "2027-08-29", targetDate: "2027-08-30" },
+  ])("refuses a scoped action whose target event is archived (%j)", async (body) => {
+    // Arrange
+    mocks.resolveScope.mockResolvedValue({ status: "event", event: archivedA });
+
+    // Act
+    const response = await operate({ ...body, eventId: EVENT_A });
+
+    // Assert
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: EVENT_A } });
+    expect(mocks.operation).not.toHaveBeenCalled();
+  });
+
+  it("drops archived candidates from a write's EVENT_REQUIRED list, and refuses when all are archived", async () => {
+    // Arrange
+    mocks.resolveScope.mockResolvedValueOnce({
+      status: "event_required",
+      year: 2027,
+      candidates: [archivedA, { ...eventB, status: "published" }],
+    });
+    mocks.resolveScope.mockResolvedValueOnce({
+      status: "event_required",
+      year: 2027,
+      candidates: [archivedA, { ...eventB, status: "archived" }],
+    });
+
+    // Act
+    const filtered = await operate({ ...createShift, year: 2027 });
+    const allArchived = await operate({ ...createShift, year: 2027 });
+
+    // Assert
+    expect(filtered.status).toBe(409);
+    expect((await filtered.json()).details.candidates).toEqual([expect.objectContaining({ id: EVENT_B })]);
+    expect(allArchived.status).toBe(403);
+    expect(await allArchived.json()).toMatchObject({ code: "EVENT_READ_ONLY" });
+    expect(mocks.operation).not.toHaveBeenCalled();
+  });
+
+  it("writes into a published event", async () => {
+    // Arrange
+    mocks.resolveScope.mockResolvedValue({ status: "event", event: { ...eventA, status: "published" } });
+
+    // Act
+    const response = await operate({ ...createShift, eventId: EVENT_A });
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(mocks.operation).toHaveBeenCalledWith(ORG, createShift, { year: 2027, eventId: EVENT_A });
+  });
+
+  it.each([
+    { action: "update_shift", id: SHIFT, notes: "Bring gloves" },
+    { action: "delete_shift", id: SHIFT },
+  ])("refuses $action on a shift of an archived event", async (body) => {
+    // Arrange
+    archivedRow();
+
+    // Act
+    const response = await operate(body);
+
+    // Assert
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: EVENT_A } });
+    expect(mocks.eventWritable).toHaveBeenCalledWith(expect.anything(), ORG, EVENT_A);
+    expect(mocks.operation).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { action: "remove_signup", id: SIGNUP },
+    { action: "signup_role", id: SIGNUP, role: "lead" },
+  ])("refuses $action on a signup whose shift's event is archived", async (body) => {
+    // Arrange
+    mocks.findSignup.mockResolvedValue({ shiftId: SHIFT });
+    archivedRow();
+
+    // Act
+    const response = await operate(body);
+
+    // Assert
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ code: "EVENT_READ_ONLY" });
+    expect(mocks.findShift).toHaveBeenCalledTimes(1);
+    expect(mocks.operation).not.toHaveBeenCalled();
+  });
+
+  it("runs an id-keyed action on a published event's shift", async () => {
+    // Arrange
+    mocks.findShift.mockResolvedValue({ eventId: EVENT_A });
+
+    // Act
+    const response = await operate({ action: "delete_shift", id: SHIFT });
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(mocks.eventWritable).toHaveBeenCalledWith(expect.anything(), ORG, EVENT_A);
+    expect(mocks.operation).toHaveBeenCalledWith(ORG, { action: "delete_shift", id: SHIFT });
+  });
+
+  it("does not look up an event for org-level shift type actions", async () => {
+    // Act
+    const response = await operate({ action: "delete_type", id: TYPE });
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(mocks.findShift).not.toHaveBeenCalled();
+    expect(mocks.findSignup).not.toHaveBeenCalled();
+  });
+
+  it("refuses publishing an archived event", async () => {
+    // Arrange
+    mocks.resolveScope.mockResolvedValue({ status: "event", event: archivedA });
+
+    // Act
+    const response = await workflow({ action: "publish", eventId: EVENT_A });
+
+    // Assert
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: EVENT_A } });
+    expect(mocks.workflow).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { action: "assign_member", shiftId: SHIFT, memberId: SELF_PROFILE_ID },
+    { action: "assign_shelter", shiftId: SHIFT, shelterId: TYPE },
+  ])("refuses $action on a shift of an archived event", async (body) => {
+    // Arrange
+    archivedRow();
+
+    // Act
+    const response = await workflow(body);
+
+    // Assert
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: EVENT_A } });
+    expect(mocks.workflow).not.toHaveBeenCalled();
+  });
+
+  it("assigns on a published event's shift", async () => {
+    // Arrange
+    mocks.findShift.mockResolvedValue({ eventId: EVENT_A });
+    const body = { action: "assign_member", shiftId: SHIFT, memberId: SELF_PROFILE_ID };
+
+    // Act
+    const response = await workflow(body);
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(mocks.workflow).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, body);
   });
 });

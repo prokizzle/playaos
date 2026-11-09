@@ -482,6 +482,54 @@ describe("event scope (ADR-132)", () => {
     expect((await put(`/members/${SELF_PROFILE_ID}/tickets/2027`)).status).toBe(409);
   });
 
+  describe("archived event writes (ADR-128)", () => {
+    const archived = { ...eventA, status: "archived" };
+
+    it("refuses the event PUT on an archived event with 403 EVENT_READ_ONLY before writing", async () => {
+      // Arrange
+      resolveEventScopeMock.mockResolvedValue({ status: "event", event: archived });
+
+      // Act
+      const res = await put(`/members/${SELF_PROFILE_ID}/events/${EVENT_A}/tickets`);
+
+      // Assert
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: EVENT_A } });
+      expect(writeParticipationMock).not.toHaveBeenCalled();
+    });
+
+    it("refuses a legacy year PUT whose year resolves to an archived event", async () => {
+      // Arrange
+      resolveEventScopeMock.mockResolvedValue({ status: "event", event: archived });
+
+      // Act
+      const res = await put(`/members/${SELF_PROFILE_ID}/tickets/2027`);
+
+      // Assert
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: EVENT_A } });
+      expect(writeParticipationMock).not.toHaveBeenCalled();
+      expect(upsertMemberTicketFieldsMock).not.toHaveBeenCalled();
+    });
+
+    it("still writes a published event's participation", async () => {
+      // Arrange
+      resolveEventScopeMock.mockResolvedValue({ status: "event", event: { ...eventA, status: "published" } });
+
+      // Act
+      const res = await put(`/members/${SELF_PROFILE_ID}/events/${EVENT_A}/tickets`);
+
+      // Assert
+      expect(res.status).toBe(200);
+      expect(writeParticipationMock).toHaveBeenCalledWith(
+        expect.anything(),
+        { orgId: ORG, profileId: SELF_PROFILE_ID, scope: { eventId: EVENT_A } },
+        { ticketStatus: "have_ticket" },
+        { create: false },
+      );
+    });
+  });
+
   describe("member visibility (ADR-128)", () => {
     const asMemberHeaders = () => ({ ...ORG_KEY_ONLY, ...asMember() });
 

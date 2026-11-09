@@ -6,7 +6,7 @@
 import type { Tx } from "@playa-os/db";
 import { events } from "@playa-os/db/schema";
 import { EventReadOnlyError, NotFoundError } from "@playa-os/portal-infra/errors/errors";
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
 /** A transaction or `dbAdmin`: only `select` is used. */
@@ -42,4 +42,34 @@ export async function assertEventWritable(
     .for("share");
   if (!event) throw new NotFoundError("Event", eventId);
   if (event.status === "archived") throw new EventReadOnlyError(eventId);
+}
+
+/**
+ * `assertEventWritable` for a write that reaches rows of several events at once (a shared document
+ * whose signatures span events). Null ids and duplicates are dropped. The remaining events are read
+ * FOR SHARE in ONE statement ordered by id, the multi-event rule of the lock lattice
+ * (context/knowledge/patterns/event-row-lock-order.md), so two such writers cannot lock the same
+ * events in opposite orders. Take any org lock before calling. The first archived event (by id) is
+ * refused; a missing, malformed or other-org event is `NotFoundError`.
+ */
+export async function assertEventsWritable(
+  executor: EventWritableExecutor,
+  orgId: string,
+  eventIds: readonly (string | null)[],
+): Promise<void> {
+  const ids = [...new Set(eventIds.filter((id): id is string => id !== null))].sort();
+  if (ids.length === 0) return;
+  const malformed = ids.find((id) => !eventIdSchema.safeParse(id).success);
+  if (malformed) throw new NotFoundError("Event", malformed);
+  const rows = await executor
+    .select({ id: events.id, status: events.status })
+    .from(events)
+    .where(and(eq(events.orgId, orgId), inArray(events.id, ids)))
+    .orderBy(asc(events.id))
+    .for("share");
+  const found = new Set(rows.map((row) => row.id));
+  const missing = ids.find((id) => !found.has(id));
+  if (missing) throw new NotFoundError("Event", missing);
+  const archived = rows.find((row) => row.status === "archived");
+  if (archived) throw new EventReadOnlyError(archived.id);
 }

@@ -1,5 +1,7 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { listMemberEvents } from "@playa-os/db";
+import { getDocumentById, listMemberEvents } from "@playa-os/db";
+import { dbAdmin } from "@playa-os/db/client";
+import { documentSignatures } from "@playa-os/db/schema";
 import {
   createDocumentUploadUrl,
   DocumentOperationError,
@@ -11,15 +13,18 @@ import {
   signatureDownloadUrl,
   sourceDocumentDownloadUrl,
 } from "@playa-os/portal-data/documents/admin";
+import { and, eq } from "drizzle-orm";
 
 import { EventRequiredError, NotFoundError, ValidationError } from "../../lib/errors";
 import {
+  eventReadOnlyOrForbidden403,
   eventRequired409,
   eventScopeQuery,
   rejectInvalidScopeParams,
   resolveYearedEventScope,
   type YearedEventScope,
 } from "../../lib/event-scope";
+import { assertRowEventWritable } from "../../lib/event-writable";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { isAdminMember, requireMember } from "../../middleware/member-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
@@ -52,6 +57,22 @@ async function documentOperation<T>(run: () => Promise<T>): Promise<T> {
     }
     throw error;
   }
+}
+/**
+ * Refuse deleting a signature of an archived event (ADR-128/132). The signature's document decides,
+ * and so does the signature's own event when it differs (a shared document signed per event). A
+ * missing signature passes, so the delete still answers 404. A pre-check on `dbAdmin`.
+ */
+async function assertSignatureEventWritable(orgId: string, id: string): Promise<void> {
+  const signature = await dbAdmin.query.documentSignatures.findFirst({
+    where: and(eq(documentSignatures.id, id), eq(documentSignatures.orgId, orgId)),
+    columns: { documentId: true, eventId: true },
+  });
+  if (!signature) return;
+  const documentEventId = (await getDocumentById(signature.documentId, orgId))?.eventId ?? null;
+  await assertRowEventWritable(dbAdmin, orgId, documentEventId);
+  if (signature.eventId && signature.eventId !== documentEventId)
+    await assertRowEventWritable(dbAdmin, orgId, signature.eventId);
 }
 export const documentManagementRouter = new OpenAPIHono();
 documentManagementRouter.use("*", ...withApiKeyAndMember());
@@ -161,11 +182,15 @@ for (const method of ["get", "put"] as const) {
         responses: {
           200: { content: { "application/json": { schema: z.array(section) } }, description: "Sections" },
           ...errors,
+          403: eventReadOnlyOrForbidden403(errorSchema, "Forbidden"),
         },
       }),
       async (c) => {
         const { orgId } = requireApiScope(c, "documents:write");
         requireAdminMember(c);
+        // An archived event's contract is read-only (ADR-128/132); a missing document still 404s below.
+        const document = await getDocumentById(c.req.valid("param").id, orgId);
+        if (document) await assertRowEventWritable(dbAdmin, orgId, document.eventId);
         return c.json(
           await documentOperation(() =>
             saveContractSections(orgId, c.req.valid("param").id, c.req.valid("json").sections),
@@ -238,12 +263,15 @@ documentManagementRouter.openapi(
         description: "Deleted",
       },
       ...errors,
+      403: eventReadOnlyOrForbidden403(errorSchema, "Forbidden"),
     },
   }),
   async (c) => {
     const { orgId } = requireApiScope(c, "documents:write");
     requireAdminMember(c);
-    return c.json(await documentOperation(() => deleteDocumentSignature(orgId, c.req.valid("param").id)), 200);
+    const { id } = c.req.valid("param");
+    await assertSignatureEventWritable(orgId, id);
+    return c.json(await documentOperation(() => deleteDocumentSignature(orgId, id)), 200);
   },
 );
 

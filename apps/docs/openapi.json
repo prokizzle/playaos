@@ -1527,6 +1527,29 @@
         },
         "required": ["status", "total"]
       },
+      "EventReadOnlyError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "enum": ["EVENT_READ_ONLY"]
+          },
+          "details": {
+            "type": "object",
+            "properties": {
+              "eventId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": ["eventId"]
+          }
+        },
+        "required": ["error", "code"]
+      },
       "GivebutterError": {
         "type": "object",
         "properties": {
@@ -2047,29 +2070,6 @@
             "description": "Guard only: update the shift only when it belongs to this event, else 404. Never moves the shift to another event. When year is also sent it must agree with the event."
           }
         }
-      },
-      "EventReadOnlyError": {
-        "type": "object",
-        "properties": {
-          "error": {
-            "type": "string"
-          },
-          "code": {
-            "type": "string",
-            "enum": ["EVENT_READ_ONLY"]
-          },
-          "details": {
-            "type": "object",
-            "properties": {
-              "eventId": {
-                "type": "string",
-                "format": "uuid"
-              }
-            },
-            "required": ["eventId"]
-          }
-        },
-        "required": ["error", "code"]
       },
       "AssignShift": {
         "type": "object",
@@ -14051,7 +14051,7 @@
             "memberToken": []
           }
         ],
-        "description": "Payment, attendance and build-week filters and the year-dependent segment counts follow `eventId` or `year` (ADR-132): an event reads its own participants, and an `eventId` always limits recipients to them; a year with no event reads that year's members. With neither, the configured active camp year. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED. A provider segment is camp-wide: it takes no eventId, and its year only labels the broadcast.",
+        "description": "Payment, attendance and build-week filters and the year-dependent segment counts follow `eventId` or `year` (ADR-132): an event reads its own participants, and an `eventId` always limits recipients to them; a year with no event reads that year's members. With neither, the configured active camp year. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED. A provider segment is camp-wide: it takes no eventId, and its year only labels the broadcast. A broadcast whose audience is an archived event is 403 EVENT_READ_ONLY (ADR-128); a camp-wide audience is never refused.",
         "requestBody": {
           "required": true,
           "content": {
@@ -14218,20 +14218,27 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Forbidden; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }
@@ -17297,7 +17304,7 @@
       "post": {
         "tags": ["Shifts"],
         "summary": "Create a shift",
-        "description": "Admin-only. Creates a shift for the org. Requires the shifts:write scope. The shift is tagged with the resolved event (ADR-132): eventId, or the single event matching year. A year with no event creates an annual (untagged) shift; a year matching several events fails with 409 EVENT_REQUIRED and writes nothing. On the event path a shiftDate outside the event year is 400.",
+        "description": "Admin-only. Creates a shift for the org. Requires the shifts:write scope. The shift is tagged with the resolved event (ADR-132): eventId, or the single event matching year. A year with no event creates an annual (untagged) shift; a year matching several events fails with 409 EVENT_REQUIRED and writes nothing. On the event path a shiftDate outside the event year is 400. An archived event is 403 EVENT_READ_ONLY, and an EVENT_REQUIRED list omits archived events.",
         "security": [
           {
             "apiKey": []
@@ -17345,11 +17352,18 @@
             }
           },
           "403": {
-            "description": "Insufficient scope",
+            "description": "Insufficient scope; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ShiftError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ShiftError"
+                    }
+                  ]
                 }
               }
             }
@@ -17589,7 +17603,7 @@
       "patch": {
         "tags": ["Shifts"],
         "summary": "Update a shift",
-        "description": "Admin-only. Updates a shift's mutable fields. Requires the shifts:write scope. `eventId` is a guard (ADR-132): a shift outside that event is 404, an unknown event is 404, and the shift's event is never changed. An event-tagged shift stays in its event's year: a shiftDate or year change that moves it out is 400, with or without eventId.",
+        "description": "Admin-only. Updates a shift's mutable fields. Requires the shifts:write scope. `eventId` is a guard (ADR-132): a shift outside that event is 404, an unknown event is 404, and the shift's event is never changed. An event-tagged shift stays in its event's year: a shiftDate or year change that moves it out is 400, with or without eventId. A shift of an archived event is 403 EVENT_READ_ONLY.",
         "security": [
           {
             "apiKey": []
@@ -17650,11 +17664,18 @@
             }
           },
           "403": {
-            "description": "Insufficient scope",
+            "description": "Insufficient scope; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ShiftError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ShiftError"
+                    }
+                  ]
                 }
               }
             }
@@ -17701,7 +17722,7 @@
       "delete": {
         "tags": ["Shifts"],
         "summary": "Delete a shift",
-        "description": "Admin-only. Deletes a shift and its signups. Requires the shifts:write scope.",
+        "description": "Admin-only. Deletes a shift and its signups. Requires the shifts:write scope. A shift of an archived event is 403 EVENT_READ_ONLY.",
         "security": [
           {
             "apiKey": []
@@ -17752,11 +17773,18 @@
             }
           },
           "403": {
-            "description": "Insufficient scope",
+            "description": "Insufficient scope; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ShiftError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ShiftError"
+                    }
+                  ]
                 }
               }
             }
@@ -17798,7 +17826,7 @@
       "post": {
         "tags": ["Shifts"],
         "summary": "Publish a shift",
-        "description": "Admin-only. Sets isPublished=true. Requires the shifts:write scope.",
+        "description": "Admin-only. Sets isPublished=true. Requires the shifts:write scope. A shift of an archived event is 403 EVENT_READ_ONLY.",
         "security": [
           {
             "apiKey": []
@@ -17839,11 +17867,18 @@
             }
           },
           "403": {
-            "description": "Insufficient scope",
+            "description": "Insufficient scope; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ShiftError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ShiftError"
+                    }
+                  ]
                 }
               }
             }
@@ -17885,7 +17920,7 @@
       "post": {
         "tags": ["Shifts"],
         "summary": "Unpublish a shift",
-        "description": "Admin-only. Sets isPublished=false. Requires the shifts:write scope.",
+        "description": "Admin-only. Sets isPublished=false. Requires the shifts:write scope. A shift of an archived event is 403 EVENT_READ_ONLY.",
         "security": [
           {
             "apiKey": []
@@ -17926,11 +17961,18 @@
             }
           },
           "403": {
-            "description": "Insufficient scope",
+            "description": "Insufficient scope; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ShiftError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ShiftError"
+                    }
+                  ]
                 }
               }
             }
@@ -17972,7 +18014,7 @@
       "post": {
         "tags": ["Shifts"],
         "summary": "Assign a member to a shift",
-        "description": "Requires the shifts:write scope and a member token. An admin force-assigns any member (recorded as force_assigned). A non-admin member may only name themselves; that path mirrors embed `/shifts/signup` (waitlists when full, never force_assigned).",
+        "description": "Requires the shifts:write scope and a member token. An admin force-assigns any member (recorded as force_assigned). A non-admin member may only name themselves; that path mirrors embed `/shifts/signup` (waitlists when full, never force_assigned). A shift of an archived event is 403 EVENT_READ_ONLY on both paths.",
         "security": [
           {
             "apiKey": [],
@@ -20077,20 +20119,27 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Forbidden; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }
@@ -20492,20 +20541,27 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Forbidden; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }
@@ -20953,7 +21009,7 @@
             "memberToken": []
           }
         ],
-        "description": "Scope with `eventId` or `year` (ADR-132): an event creates that event's document; a year with no event creates an annual document. With neither, the configured active camp year (400 when none). An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
+        "description": "Scope with `eventId` or `year` (ADR-132): an event creates that event's document; a year with no event creates an annual document. With neither, the configured active camp year (400 when none). An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED. An archived event is read-only: 403 EVENT_READ_ONLY.",
         "requestBody": {
           "required": true,
           "content": {
@@ -21050,11 +21106,18 @@
             }
           },
           "403": {
-            "description": "Insufficient scope",
+            "description": "Insufficient scope; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DocumentsError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DocumentsError"
+                    }
+                  ]
                 }
               }
             }
@@ -21354,11 +21417,18 @@
             }
           },
           "403": {
-            "description": "Insufficient scope",
+            "description": "Insufficient scope; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DocumentsError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DocumentsError"
+                    }
+                  ]
                 }
               }
             }
@@ -21439,11 +21509,18 @@
             }
           },
           "403": {
-            "description": "Insufficient scope",
+            "description": "Insufficient scope; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DocumentsError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DocumentsError"
+                    }
+                  ]
                 }
               }
             }
@@ -21517,11 +21594,18 @@
             }
           },
           "403": {
-            "description": "Insufficient scope",
+            "description": "Insufficient scope; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DocumentsError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DocumentsError"
+                    }
+                  ]
                 }
               }
             }
@@ -29731,11 +29815,18 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Forbidden; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/VehiclePassError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/VehiclePassError"
+                    }
+                  ]
                 }
               }
             }
@@ -29858,11 +29949,18 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Forbidden; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/VehiclePassError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/VehiclePassError"
+                    }
+                  ]
                 }
               }
             }
@@ -30657,11 +30755,18 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Forbidden; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TicketError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TicketError"
+                    }
+                  ]
                 }
               }
             }
@@ -30784,11 +30889,18 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Forbidden; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TicketError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TicketError"
+                    }
+                  ]
                 }
               }
             }
@@ -35734,11 +35846,18 @@
             }
           },
           "403": {
-            "description": "Insufficient scope or not an admin",
+            "description": "Insufficient scope or not an admin; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SapError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SapError"
+                    }
+                  ]
                 }
               }
             }
@@ -35977,11 +36096,18 @@
             }
           },
           "403": {
-            "description": "Insufficient scope or not an admin",
+            "description": "Insufficient scope or not an admin; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SapError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SapError"
+                    }
+                  ]
                 }
               }
             }
@@ -36232,11 +36358,18 @@
             }
           },
           "403": {
-            "description": "Insufficient scope or not an admin",
+            "description": "Insufficient scope or not an admin; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SapError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SapError"
+                    }
+                  ]
                 }
               }
             }
@@ -36370,11 +36503,18 @@
             }
           },
           "403": {
-            "description": "Insufficient scope or not an admin",
+            "description": "Insufficient scope or not an admin; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SapError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SapError"
+                    }
+                  ]
                 }
               }
             }
@@ -36494,11 +36634,18 @@
             }
           },
           "403": {
-            "description": "Insufficient scope or not an admin",
+            "description": "Insufficient scope or not an admin; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SapError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SapError"
+                    }
+                  ]
                 }
               }
             }
@@ -36628,11 +36775,18 @@
             }
           },
           "403": {
-            "description": "Insufficient scope or not an admin",
+            "description": "Insufficient scope or not an admin; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SapError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SapError"
+                    }
+                  ]
                 }
               }
             }
@@ -36759,11 +36913,18 @@
             }
           },
           "403": {
-            "description": "Insufficient scope or not an admin",
+            "description": "Insufficient scope or not an admin; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SapError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SapError"
+                    }
+                  ]
                 }
               }
             }
@@ -46043,7 +46204,7 @@
       "post": {
         "tags": ["Shifts"],
         "summary": "Update the camp shift planner",
-        "description": "`create_shift`, `bulk_create`, `clear_day` and `copy_day` are event-scoped (ADR-132): send `eventId`, or a legacy `year`. With neither, the year comes from the operation's own dates (`shiftDate`, `dates`, `date` or `targetDate`; `bulk_create` dates must share one year), never the server clock, and then resolves like a year-only request. An event-scoped write tags new shifts with the event, rejects a date outside the event's year, and clears or copies only that event's shifts; the annual path touches only untagged shifts. A year that matches several events is 409 EVENT_REQUIRED. Id-keyed actions are scoped by the row itself.",
+        "description": "`create_shift`, `bulk_create`, `clear_day` and `copy_day` are event-scoped (ADR-132): send `eventId`, or a legacy `year`. With neither, the year comes from the operation's own dates (`shiftDate`, `dates`, `date` or `targetDate`; `bulk_create` dates must share one year), never the server clock, and then resolves like a year-only request. An event-scoped write tags new shifts with the event, rejects a date outside the event's year, and clears or copies only that event's shifts; the annual path touches only untagged shifts. A year that matches several events is 409 EVENT_REQUIRED. Id-keyed actions are scoped by the row itself. A write to an archived event (the target scope, or the shift or signup's own event) is 403 EVENT_READ_ONLY; `copy_day` may still copy from an archived source day.",
         "security": [
           {
             "apiKey": [],
@@ -46127,20 +46288,27 @@
             }
           },
           "403": {
-            "description": "Operation rejected",
+            "description": "Admin required; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }
@@ -46371,7 +46539,7 @@
       "post": {
         "tags": ["Shifts"],
         "summary": "Assign members or publish shift notifications",
-        "description": "`publish` is event-scoped (ADR-132): send `eventId`, or a legacy `year`; with neither it uses the configured active camp year (400 when none is configured), never the server clock. It publishes and notifies only that event's shifts, or on the annual path only the year's untagged shifts. A year that matches several events is 409 EVENT_REQUIRED. `assign_member` and `assign_shelter` follow the shift's own event: on an event-tagged shift the member's event participation dates apply, a shelter's non-participants are skipped, and a single non-participant is 403 NOT_PARTICIPANT.",
+        "description": "`publish` is event-scoped (ADR-132): send `eventId`, or a legacy `year`; with neither it uses the configured active camp year (400 when none is configured), never the server clock. It publishes and notifies only that event's shifts, or on the annual path only the year's untagged shifts. A year that matches several events is 409 EVENT_REQUIRED. `assign_member` and `assign_shelter` follow the shift's own event: on an event-tagged shift the member's event participation dates apply, a shelter's non-participants are skipped, and a single non-participant is 403 NOT_PARTICIPANT. Publishing or assigning on an archived event is 403 EVENT_READ_ONLY.",
         "security": [
           {
             "apiKey": [],
@@ -46455,20 +46623,27 @@
             }
           },
           "403": {
-            "description": "Admin required, or NOT_PARTICIPANT for a non-participant member",
+            "description": "Admin required, or NOT_PARTICIPANT for a non-participant member; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }
@@ -48698,7 +48873,7 @@
           }
         ],
         "summary": "Manage shelter assignments, ownership, fees and placement as an administrator",
-        "description": "Send `eventId` (or a year that resolves to an event) to act on an event's shelters (ADR-132); without a scope only annual shelters are reachable, except `create`, which resolves the configured active camp year like any year-only request (400 when none is configured). Members placed in or handed an event shelter must be confirmed, attending participants of the published event.",
+        "description": "Send `eventId` (or a year that resolves to an event) to act on an event's shelters (ADR-132); without a scope only annual shelters are reachable, except `create`, which resolves the configured active camp year like any year-only request (400 when none is configured). Members placed in or handed an event shelter must be confirmed, attending participants of the published event. An archived event is read-only: 403 EVENT_READ_ONLY (ADR-128).",
         "requestBody": {
           "required": true,
           "content": {
@@ -48759,20 +48934,27 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Forbidden; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }
@@ -49813,7 +49995,7 @@
       "post": {
         "tags": ["Organization"],
         "summary": "Update scoped fee, shelter, reminder, or contract settings",
-        "description": "A `fee_tier` edit takes `eventId` or `year` like the read, and the tier must be in that scope (404 otherwise). Fee tiers are scoped with `eventId` or `year` (ADR-132). With neither, the org's configured active camp year; 400 when none is configured. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED. An event reads its own tiers; a year reads its annual tiers (no event). Slot limits, reminders and the contract letterhead are organization-wide.",
+        "description": "A `fee_tier` edit takes `eventId` or `year` like the read, and the tier must be in that scope (404 otherwise). An archived event's fee tiers are read-only: 403 EVENT_READ_ONLY. Fee tiers are scoped with `eventId` or `year` (ADR-132). With neither, the org's configured active camp year; 400 when none is configured. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED. An event reads its own tiers; a year reads its annual tiers (no event). Slot limits, reminders and the contract letterhead are organization-wide.",
         "security": [
           {
             "apiKey": [],
@@ -50032,20 +50214,27 @@
             }
           },
           "403": {
-            "description": "Request rejected",
+            "description": "Request rejected; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }
@@ -50445,7 +50634,7 @@
           }
         ],
         "summary": "Manage payments and payment reminders",
-        "description": "`manual_payment` and `nudge` are scoped with `eventId` or `year` (ADR-132). With neither, the org's configured active camp year; 400 when none is configured. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED. On an event, a manual payment's dues line carries the event and its recipient must participate in it (400 otherwise); a reminder goes to the event's participants with a balance in `event_user_payment_status`. `assign_fee` takes its scope from the fee tier: an event tier is assigned for its event (the member must participate), an annual tier for its year; `eventId`/`year`, when sent, must agree with the tier (400). `refund` and `link_refund` act on an org-wide payment and take no scope.",
+        "description": "`manual_payment` and `nudge` are scoped with `eventId` or `year` (ADR-132). With neither, the org's configured active camp year; 400 when none is configured. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED. On an event, a manual payment's dues line carries the event and its recipient must participate in it (400 otherwise); a reminder goes to the event's participants with a balance in `event_user_payment_status`. `assign_fee` takes its scope from the fee tier: an event tier is assigned for its event (the member must participate), an annual tier for its year; `eventId`/`year`, when sent, must agree with the tier (400). `refund` and `link_refund` act on an org-wide payment and take no scope. On an archived event, `assign_fee` (a new charge) and `nudge` are refused with 403 EVENT_READ_ONLY; `manual_payment`, `refund` and `link_refund` are reconciliation and stay allowed.",
         "requestBody": {
           "required": true,
           "content": {
@@ -50506,20 +50695,27 @@
             }
           },
           "403": {
-            "description": "Finance access required",
+            "description": "Finance access required; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }
@@ -52585,7 +52781,7 @@
       "post": {
         "tags": ["Important dates"],
         "summary": "Create, edit, or delete a custom camp date",
-        "description": "A create may send `eventId` to attach the date to that event (ADR-132); an event outside the organization is 404. Without it the date is an annual camp date.",
+        "description": "A create may send `eventId` to attach the date to that event (ADR-132); an event outside the organization is 404, and an archived event is 403 EVENT_READ_ONLY (ADR-128). Without it the date is an annual camp date.",
         "security": [
           {
             "apiKey": [],
@@ -52773,20 +52969,27 @@
             }
           },
           "403": {
-            "description": "Request rejected",
+            "description": "Request rejected; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }
@@ -53276,7 +53479,7 @@
       "post": {
         "tags": ["Givebutter widgets"],
         "summary": "Create, delete, or toggle a payment widget",
-        "description": "`upsert` writes into the scope sent as `eventId` or `year`. Scoped with `eventId` or `year` (ADR-132). With neither, the org's configured active camp year; 400 when none is configured. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED. An event has its own widgets (stored with no year); a year has its annual widgets (no event). `delete` and `toggle` act on one widget by id.",
+        "description": "`upsert` writes into the scope sent as `eventId` or `year`. Scoped with `eventId` or `year` (ADR-132). With neither, the org's configured active camp year; 400 when none is configured. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED. An event has its own widgets (stored with no year); a year has its annual widgets (no event). `delete` and `toggle` act on one widget by id. An archived event's widgets are read-only: 403 EVENT_READ_ONLY.",
         "security": [
           {
             "apiKey": [],
@@ -53419,20 +53622,27 @@
             }
           },
           "403": {
-            "description": "Request rejected",
+            "description": "Request rejected; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }
@@ -53742,7 +53952,7 @@
       "post": {
         "tags": ["Givebutter catalog"],
         "summary": "Sync the catalog or select the Base Dues provider item",
-        "description": "`set_active_tier` maps the item onto the Base Dues tier in the scope sent as `eventId` or `year`. The Base Dues tier is scoped with `eventId` or `year` (ADR-132). With neither, the org's configured active camp year; 400 when none is configured. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED. An event uses its own active `base_dues` tier; a year its annual one (no event). The cached campaigns and items are organization-wide. `sync` takes no scope.",
+        "description": "`set_active_tier` maps the item onto the Base Dues tier in the scope sent as `eventId` or `year`; an archived event is read-only (403 EVENT_READ_ONLY). The Base Dues tier is scoped with `eventId` or `year` (ADR-132). With neither, the org's configured active camp year; 400 when none is configured. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED. An event uses its own active `base_dues` tier; a year its annual one (no event). The cached campaigns and items are organization-wide. `sync` takes no scope.",
         "security": [
           {
             "apiKey": [],
@@ -53866,20 +54076,27 @@
             }
           },
           "403": {
-            "description": "Request rejected",
+            "description": "Request rejected; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
                     },
-                    "code": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["error", "code"]
                     }
-                  },
-                  "required": ["error", "code"]
+                  ]
                 }
               }
             }

@@ -4,6 +4,7 @@ import { OwnerShelterError } from "@playa-os/portal-data/shelters/owner";
 
 import { ApiError } from "../../lib/errors";
 import {
+  eventReadOnlyOrForbidden403,
   eventRequiredOrConflict409,
   eventScopeBody,
   rejectInvalidScopeParams,
@@ -75,13 +76,13 @@ const route = createRoute({
   security: [{ apiKey: [], memberToken: [] }],
   summary: "Manage shelter assignments, ownership, fees and placement as an administrator",
   description:
-    "Send `eventId` (or a year that resolves to an event) to act on an event's shelters (ADR-132); without a scope only annual shelters are reachable, except `create`, which resolves the configured active camp year like any year-only request (400 when none is configured). Members placed in or handed an event shelter must be confirmed, attending participants of the published event.",
+    "Send `eventId` (or a year that resolves to an event) to act on an event's shelters (ADR-132); without a scope only annual shelters are reachable, except `create`, which resolves the configured active camp year like any year-only request (400 when none is configured). Members placed in or handed an event shelter must be confirmed, attending participants of the published event. An archived event is read-only: 403 EVENT_READ_ONLY (ADR-128).",
   request: { body: { required: true, content: { "application/json": { schema: AdminShelterOperationSchema } } } },
   responses: {
     200: { description: "Operation complete", content: { "application/json": { schema: result } } },
     400: { description: "Invalid operation", content: { "application/json": { schema: error } } },
     401: { description: "Unauthorized", content: { "application/json": { schema: error } } },
-    403: { description: "Forbidden", content: { "application/json": { schema: error } } },
+    403: eventReadOnlyOrForbidden403(error, "Forbidden"),
     404: { description: "Event or record not found", content: { "application/json": { schema: error } } },
     409: eventRequiredOrConflict409(error, "Conflict"),
     429: rateLimit429(error),
@@ -91,19 +92,26 @@ const route = createRoute({
  * A create always lands in one scope, so it resolves like the member create: a legacy `data.year`
  * counts as the year, and with no scope at all the configured active camp year (never the clock)
  * is resolved to its event, or 400 when none is configured. Id-keyed actions without a scope stay
- * on annual shelters.
+ * on annual shelters. Every action resolves with write access, so an archived event is 403
+ * EVENT_READ_ONLY (ADR-128). That covers the id-keyed rows too: `applyAdminShelterOperation` reaches
+ * only shelters whose `event_id` is the resolved event (or null without one).
  */
 async function adminOperationScope(
   orgId: string,
   operation: z.infer<typeof AdminShelterOperationSchema>,
 ): Promise<{ eventId?: string; year?: number }> {
   if (operation.action !== "create") {
-    return resolveOptionalEventIdentity(orgId, { year: operation.year, eventId: operation.eventId });
+    return resolveOptionalEventIdentity(
+      orgId,
+      { year: operation.year, eventId: operation.eventId },
+      { access: "write" },
+    );
   }
-  const scope = await resolveYearedEventScope(orgId, {
-    year: operation.year ?? operation.data.year,
-    eventId: operation.eventId,
-  });
+  const scope = await resolveYearedEventScope(
+    orgId,
+    { year: operation.year ?? operation.data.year, eventId: operation.eventId },
+    { access: "write" },
+  );
   return scope.kind === "event" ? { eventId: scope.event.id, year: scope.year } : { year: scope.year };
 }
 export const sheltersAdminOperationsRouter = new OpenAPIHono();

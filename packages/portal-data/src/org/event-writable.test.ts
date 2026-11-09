@@ -2,7 +2,7 @@ import { EventReadOnlyError, ForbiddenError, NotFoundError } from "@playa-os/por
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { createFakeTx } from "../__test-support__/fake-tx";
-import { assertEventWritable, type EventWritableExecutor } from "./event-writable";
+import { assertEventsWritable, assertEventWritable, type EventWritableExecutor } from "./event-writable";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 const EVENT = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -56,6 +56,54 @@ describe("assertEventWritable", () => {
 
   it("lets an annual row (no event) be written without querying", async () => {
     await expect(assertEventWritable(executor, ORG, null)).resolves.toBeUndefined();
+    expect(fake.queries).toHaveLength(0);
+  });
+});
+
+describe("assertEventsWritable", () => {
+  const OTHER = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+
+  it("reads every event in one share-locked statement, ids deduplicated and sorted", async () => {
+    // Arrange
+    fake.queue("select", "events", [
+      { id: EVENT, status: "published" },
+      { id: OTHER, status: "draft" },
+    ]);
+
+    // Act
+    await expect(assertEventsWritable(executor, ORG, [OTHER, null, EVENT, OTHER])).resolves.toBeUndefined();
+
+    // Assert
+    expect(fake.log).toEqual(["lock:events:share"]);
+    expect(fake.queries).toHaveLength(1);
+    expect(fake.queries[0]?.where?.params).toEqual([ORG, EVENT, OTHER]);
+  });
+
+  it("refuses when any event is archived, naming it", async () => {
+    // Arrange
+    fake.queue("select", "events", [
+      { id: EVENT, status: "published" },
+      { id: OTHER, status: "archived" },
+    ]);
+
+    // Act
+    const error = await assertEventsWritable(executor, ORG, [EVENT, OTHER]).catch((e: unknown) => e);
+
+    // Assert
+    expect(error).toBeInstanceOf(EventReadOnlyError);
+    expect((error as EventReadOnlyError).extra).toEqual({ eventId: OTHER });
+  });
+
+  it("treats a missing or other-org event as not found", async () => {
+    // Arrange
+    fake.queue("select", "events", [{ id: EVENT, status: "published" }]);
+
+    // Act + Assert
+    await expect(assertEventsWritable(executor, ORG, [EVENT, OTHER])).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it("queries nothing when every id is null", async () => {
+    await expect(assertEventsWritable(executor, ORG, [null, null])).resolves.toBeUndefined();
     expect(fake.queries).toHaveLength(0);
   });
 });
