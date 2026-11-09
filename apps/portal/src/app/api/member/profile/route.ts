@@ -50,6 +50,17 @@ const updateProfileSchema = insertProfileSchema
     wantsBikeRental: z.boolean().optional(),
     bikeTypePreference: z.enum(["ebike", "pedal"]).optional().nullable(),
     cookOrCleanPreference: z.enum(["cook", "clean", "no_preference"]).optional().nullable(),
+  })
+  // A pair sent together must be in order (playa-0i3qp.11.2.36). Both are canonical ISO dates by
+  // now, so they compare as text. One date checked against the stored other is not covered here.
+  .superRefine((data, ctx) => {
+    if (data.arrivalDate && data.departureDate && data.arrivalDate > data.departureDate) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Arrival date must be on or before departure date",
+        path: ["arrivalDate"],
+      });
+    }
   });
 
 /**

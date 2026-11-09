@@ -124,7 +124,19 @@ export const memberSelfProfilePatchSchema = z
     {
       message: "At least one profile, camp-year, or attendance-history field is required",
     },
-  );
+  )
+  // A pair sent together must be in order (playa-0i3qp.11.2.36): this writes member_camp_years
+  // directly, which has no date constraint. Both are ISO dates here, so they compare as text.
+  .superRefine((value, ctx) => {
+    const { arrivalDate, departureDate } = value.campYear ?? {};
+    if (arrivalDate && departureDate && arrivalDate > departureDate) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Arrival date must be on or before departure date",
+        path: ["campYear", "arrivalDate"],
+      });
+    }
+  });
 export type MemberSelfProfilePatch = z.infer<typeof memberSelfProfilePatchSchema>;
 export const memberSelfProfileFieldsSchema = z
   .object({

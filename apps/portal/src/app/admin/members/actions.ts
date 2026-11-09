@@ -38,7 +38,7 @@ import { buildSupabaseUserMetadata, isDuplicateSupabaseUserError } from "@playa-
 import { createServiceClient } from "@playa-os/portal-infra/supabase/server";
 import { and, count, desc, eq, ilike, inArray, or, type SQL, sql } from "drizzle-orm";
 
-import type { ProfileFormData } from "@/app/member/profile/actions";
+import { type ProfileFormData, profileDatesSchema } from "@/app/member/profile/profile-schema";
 import { mergeProfileWithCampYear } from "@/app/member/profile/profile-transforms";
 import { delegatedScopeActor } from "@/lib/delegated-event-scope";
 import { writeRenderedScopeFields } from "@/lib/write-rendered-scope";
@@ -483,6 +483,11 @@ export async function updateProfileFull(profileId: string, data: ProfileFormData
   return withErrorHandling(
     async () => {
       const { orgId, userId } = await requireFullAdminContext();
+
+      // The client sends these dates; parse them as the member's own save does, so a crafted date
+      // or an inverted pair is refused before anything is written (playa-0i3qp.11.2.36).
+      const dates = profileDatesSchema.safeParse(data);
+      if (!dates.success) throw new ValidationError(dates.error.issues[0]?.message ?? "Invalid date");
 
       // Fetch current profile for diff computation
       const before = await dbAdmin.query.profiles.findFirst({

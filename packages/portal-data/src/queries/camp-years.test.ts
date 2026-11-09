@@ -70,6 +70,15 @@ describe("camp-years queries", () => {
     expect(mockInsertValues).toHaveBeenCalled();
   });
 
+  it("upsertCampYear refuses a non-ISO date before writing, for callers that bypass the writer", async () => {
+    // playa-0i3qp.11.2.36: Postgres would store "2026-9-30", and member_camp_years has no date check.
+    await expect(upsertCampYear("u1", 2026, "org-1", { departureDate: "2026-9-30" })).rejects.toMatchObject({
+      code: "VALIDATION",
+      fields: { departureDate: "Must be a date (YYYY-MM-DD)" },
+    });
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
   it("getCampYear uses findFirst", async () => {
     mockFindFirst.mockResolvedValue({ userId: "u1", year: 2026 });
     await expect(getCampYear("u1", 2026, "org-1")).resolves.toEqual({ userId: "u1", year: 2026 });
