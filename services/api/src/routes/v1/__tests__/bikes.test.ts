@@ -396,7 +396,14 @@ describe("POST /bikes/:id/assign", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { rentalId: string };
     expect(body.rentalId).toBe("rental-1");
-    expect(assignBikeMock).toHaveBeenCalledWith({ orgId: ORG, bikeId: BIKE_ID, memberId: MEMBER_ID, year: 2026 });
+    // The acting admin is recorded as the one who checked the bike out (playa-0i3qp.11.65).
+    expect(assignBikeMock).toHaveBeenCalledWith({
+      orgId: ORG,
+      bikeId: BIKE_ID,
+      memberId: MEMBER_ID,
+      year: 2026,
+      assignedByProfileId: SELF_PROFILE_ID,
+    });
   });
 
   it("returns 409 when the bike is not available", async () => {
@@ -606,6 +613,18 @@ describe("omitted memberId on member-target endpoints (PLA-1195)", () => {
       body: JSON.stringify({}),
     });
     expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: "VALIDATION" });
+    expect(assignBikeMock).not.toHaveBeenCalled();
+  });
+
+  it("403s a non-admin member before the body is validated, so a missing memberId is never a 400", async () => {
+    const res = await bikesRouter.request(`/bikes/${BIKE_ID}/assign`, {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({ year: "not-a-year" }),
+    });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "FORBIDDEN" });
     expect(assignBikeMock).not.toHaveBeenCalled();
   });
 });
@@ -711,16 +730,21 @@ describe("event-scoped bike writes (playa-0i3qp.11.3.10)", () => {
     expect(assignEventBikeMock).not.toHaveBeenCalled();
   });
 
-  it("still lets a non-admin member assign themselves on the annual path", async () => {
+  it.each([
+    ["themselves", {}],
+    ["another member", { memberId: OTHER_PROFILE_ID }],
+  ])("403s a non-admin member assigning %s on the annual path, writing nothing", async (_label, target) => {
     resolveEventScopeMock.mockResolvedValue({ status: "annual", year: 2026 });
-    assignBikeMock.mockResolvedValueOnce({ rentalId: "rental-self" });
     const res = await bikesRouter.request(`/bikes/${BIKE_ID}/assign`, {
       method: "POST",
       headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
-      body: JSON.stringify({ year: 2026 }),
+      body: JSON.stringify({ ...target, year: 2026 }),
     });
-    expect(res.status).toBe(200);
-    expect(assignBikeMock).toHaveBeenCalledWith(expect.objectContaining({ memberId: SELF_PROFILE_ID, year: 2026 }));
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "FORBIDDEN" });
+    expect(resolveEventScopeMock).not.toHaveBeenCalled();
+    expect(getProfileByIdMock).not.toHaveBeenCalled();
+    expect(assignBikeMock).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -792,7 +816,7 @@ describe("event-scoped bike writes (playa-0i3qp.11.3.10)", () => {
     expect(assignEventBikeMock).not.toHaveBeenCalled();
   });
 
-  it("403s a member whose year-only assign resolves to the year's sole published event, writing nothing", async () => {
+  it("403s a member's year-only assign before the year is resolved, writing nothing", async () => {
     resolveEventScopeMock.mockResolvedValue({ status: "event", event });
     const res = await bikesRouter.request(`/bikes/${BIKE_ID}/assign`, {
       method: "POST",
@@ -801,7 +825,7 @@ describe("event-scoped bike writes (playa-0i3qp.11.3.10)", () => {
     });
     expect(res.status).toBe(403);
     expect(await res.json()).toMatchObject({ code: "FORBIDDEN" });
-    expect(resolveEventScopeMock).toHaveBeenCalled();
+    expect(resolveEventScopeMock).not.toHaveBeenCalled();
     expect(assignEventBikeMock).not.toHaveBeenCalled();
     expect(assignBikeMock).not.toHaveBeenCalled();
   });
@@ -821,7 +845,7 @@ describe("event-scoped bike writes (playa-0i3qp.11.3.10)", () => {
     expect((await interest({ memberId: MEMBER_ID, typeId: TYPE_ID, eventId: EVENT_ID })).status).toBe(201);
   });
 
-  it("lists only published events in a member's EVENT_REQUIRED on assign and interest", async () => {
+  it("lists only published events in a member's EVENT_REQUIRED on interest", async () => {
     const draft = { ...event, id: "44444444-4444-4444-8444-444444444444", status: "draft", endDate: null };
     resolveEventScopeMock.mockResolvedValue({
       status: "event_required",
@@ -834,21 +858,22 @@ describe("event-scoped bike writes (playa-0i3qp.11.3.10)", () => {
         headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-    for (const res of [
-      await memberRequest(`/bikes/${BIKE_ID}/assign`, { year: 2027 }),
-      await memberRequest("/members/bikes/interest", { typeId: TYPE_ID, year: 2027 }),
-    ]) {
-      expect(res.status).toBe(409);
-      const body = (await res.json()) as { details: { candidates: { id: string }[] } };
-      expect(body.details.candidates.map((candidate) => candidate.id)).toEqual([EVENT_ID]);
-    }
-    expect(assignBikeMock).not.toHaveBeenCalled();
+    const res = await memberRequest("/members/bikes/interest", { typeId: TYPE_ID, year: 2027 });
+    expect(res.status).toBe(409);
+    const body = (await res.json()) as { details: { candidates: { id: string }[] } };
+    expect(body.details.candidates.map((candidate) => candidate.id)).toEqual([EVENT_ID]);
     expect(registerBikeInterestMock).not.toHaveBeenCalled();
   });
 
   it("keeps the annual path for a year with no event", async () => {
     assignBikeMock.mockResolvedValueOnce({ rentalId: "rental-a" });
     expect((await assign({ memberId: MEMBER_ID, year: 2025 })).status).toBe(200);
-    expect(assignBikeMock).toHaveBeenCalledWith({ orgId: ORG, bikeId: BIKE_ID, memberId: MEMBER_ID, year: 2025 });
+    expect(assignBikeMock).toHaveBeenCalledWith({
+      orgId: ORG,
+      bikeId: BIKE_ID,
+      memberId: MEMBER_ID,
+      year: 2025,
+      assignedByProfileId: SELF_PROFILE_ID,
+    });
   });
 });

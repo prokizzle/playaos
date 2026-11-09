@@ -23942,7 +23942,7 @@
       "post": {
         "tags": ["Bikes"],
         "summary": "Assign a bike to a member",
-        "description": "Marks the bike as rented and assigns it to a member, for one event (`eventId`) or camp year (`year`); with neither, the configured active camp year. On the annual path it advances the member's reserved rental of this type to checked_out, or creates a checked_out rental. In an event, only an admin may assign (403 FORBIDDEN otherwise), and it does the same on the event: it advances the member's reserved rental of this type in the event, or creates a checked_out rental on the event, which needs the member's confirmed, attending participation (400 NOT_TAKING_PART). Like the annual assign it checks neither the waiver nor the deposit. Returns 409 BIKE_NOT_AVAILABLE if the bike is not available, 409 ACTIVE_RENTAL_EXISTS when the member already has another active rental in the event, or 409 EVENT_REQUIRED when a year matches several events.",
+        "description": "Admin-only: marks the bike as rented and assigns it to the named member, for one event (`eventId`) or camp year (`year`); with neither, the configured active camp year. A non-admin member is 403 FORBIDDEN on both paths and takes a bike with POST /members/me/bikes instead. On the annual path it advances the member's reserved rental of this type to checked_out, or creates a checked_out rental. In an event it does the same on the event: it advances the member's reserved rental of this type in the event, or creates a checked_out rental on the event, which needs the member's confirmed, attending participation (400 NOT_TAKING_PART). Neither path checks the waiver or the deposit, and both record the admin who assigned it. Returns 409 BIKE_NOT_AVAILABLE if the bike is not available, 409 ACTIVE_RENTAL_EXISTS when the member already has another active rental in the event, or 409 EVENT_REQUIRED when a year matches several events.",
         "security": [
           {
             "apiKey": [],
@@ -23971,7 +23971,7 @@
                   "memberId": {
                     "type": "string",
                     "format": "uuid",
-                    "description": "Member profile id (defaults to the acting member; required for admin callers)"
+                    "description": "Member profile id to assign the bike to"
                   },
                   "year": {
                     "type": "integer",
@@ -23984,7 +23984,8 @@
                     "format": "uuid",
                     "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
                   }
-                }
+                },
+                "required": ["memberId"]
               }
             }
           }
@@ -24010,7 +24011,7 @@
             }
           },
           "400": {
-            "description": "Admin caller omitted memberId, invalid scope, the member does not take part in the event (NOT_TAKING_PART), or the event has no dates or timezone (EVENT_WINDOW_REQUIRED)",
+            "description": "memberId missing or invalid, invalid scope, the member does not take part in the event (NOT_TAKING_PART), or the event has no dates or timezone (EVENT_WINDOW_REQUIRED)",
             "content": {
               "application/json": {
                 "schema": {
@@ -24030,7 +24031,7 @@
             }
           },
           "403": {
-            "description": "Insufficient scope; or the event is archived and read-only (EVENT_READ_ONLY)",
+            "description": "Insufficient scope; the caller is not an admin (FORBIDDEN); or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {

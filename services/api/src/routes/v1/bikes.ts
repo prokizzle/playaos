@@ -36,6 +36,7 @@ import {
   rejectInvalidScopeParams,
   resolveCallerYearedEventScope,
   resolveRequiredYearedEventScope,
+  resolveYearedEventScope,
 } from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { isActiveAdminMember, requireMember, resolveMemberTarget } from "../../middleware/member-auth";
@@ -294,10 +295,19 @@ const updateBikeRoute = createRoute({
 const assignRoute = createRoute({
   method: "post",
   path: "/bikes/{id}/assign",
+  // Admin-only (playa-0i3qp.11.65). Route middleware runs before the body validator, so a non-admin
+  // is 403 even when the body is invalid, never 400 for a missing memberId.
+  middleware: [
+    async (c, next) => {
+      requireApiScope(c, "members:write");
+      requireAdminMember(c);
+      await next();
+    },
+  ] as const,
   tags: ["Bikes"],
   summary: "Assign a bike to a member",
   description:
-    "Marks the bike as rented and assigns it to a member, for one event (`eventId`) or camp year (`year`); with neither, the configured active camp year. On the annual path it advances the member's reserved rental of this type to checked_out, or creates a checked_out rental. In an event, only an admin may assign (403 FORBIDDEN otherwise), and it does the same on the event: it advances the member's reserved rental of this type in the event, or creates a checked_out rental on the event, which needs the member's confirmed, attending participation (400 NOT_TAKING_PART). Like the annual assign it checks neither the waiver nor the deposit. Returns 409 BIKE_NOT_AVAILABLE if the bike is not available, 409 ACTIVE_RENTAL_EXISTS when the member already has another active rental in the event, or 409 EVENT_REQUIRED when a year matches several events.",
+    "Admin-only: marks the bike as rented and assigns it to the named member, for one event (`eventId`) or camp year (`year`); with neither, the configured active camp year. A non-admin member is 403 FORBIDDEN on both paths and takes a bike with POST /members/me/bikes instead. On the annual path it advances the member's reserved rental of this type to checked_out, or creates a checked_out rental. In an event it does the same on the event: it advances the member's reserved rental of this type in the event, or creates a checked_out rental on the event, which needs the member's confirmed, attending participation (400 NOT_TAKING_PART). Neither path checks the waiver or the deposit, and both record the admin who assigned it. Returns 409 BIKE_NOT_AVAILABLE if the bike is not available, 409 ACTIVE_RENTAL_EXISTS when the member already has another active rental in the event, or 409 EVENT_REQUIRED when a year matches several events.",
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     params: z.object({ id: z.string().uuid().openapi({ description: "Bike id" }) }),
@@ -305,9 +315,7 @@ const assignRoute = createRoute({
       content: {
         "application/json": {
           schema: z.object({
-            memberId: z.string().uuid().optional().openapi({
-              description: "Member profile id (defaults to the acting member; required for admin callers)",
-            }),
+            memberId: z.string().uuid().openapi({ description: "Member profile id to assign the bike to" }),
             ...eventScopeBody,
           }),
         },
@@ -322,7 +330,7 @@ const assignRoute = createRoute({
     400: {
       content: { "application/json": { schema: ErrorSchema } },
       description:
-        "Admin caller omitted memberId, invalid scope, the member does not take part in the event (NOT_TAKING_PART), or the event has no dates or timezone (EVENT_WINDOW_REQUIRED)",
+        "memberId missing or invalid, invalid scope, the member does not take part in the event (NOT_TAKING_PART), or the event has no dates or timezone (EVENT_WINDOW_REQUIRED)",
     },
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Bike, member or event not found" },
     409: eventRequiredOrConflict409(
@@ -332,7 +340,8 @@ const assignRoute = createRoute({
     ...errorResponses,
     403: {
       content: { "application/json": { schema: z.union([EventReadOnlyErrorSchema, ErrorSchema]) } },
-      description: "Insufficient scope; or the event is archived and read-only (EVENT_READ_ONLY)",
+      description:
+        "Insufficient scope; the caller is not an admin (FORBIDDEN); or the event is archived and read-only (EVENT_READ_ONLY)",
     },
   },
 });
@@ -438,7 +447,8 @@ const cancelRentalRoute = createRoute({
 
 export const bikesRouter = new OpenAPIHono();
 
-// Fleet CRUD stays org-level; assign / interest / status act on a member and are member-scoped.
+// Fleet CRUD stays org-level; interest and status act on a member and are member-scoped. Assign is
+// admin-only (playa-0i3qp.11.65).
 bikesRouter.use("*", ...withApiKeyAndMember());
 
 bikesRouter.openapi(listRoute, async (c) => {
@@ -538,31 +548,26 @@ bikesRouter.openapi(
     const { orgId } = requireApiScope(c, "members:write");
     const { id } = c.req.valid("param");
     const { memberId: requestedMemberId, ...params } = c.req.valid("json");
-    // An event assign is admin-only (below), so a named event is refused before it is resolved.
-    if (params.eventId) requireAdminMember(c);
-    // Member-scoped (PLA-1195): a member may only take a bike for themselves.
+    // Admin-only on both paths (playa-0i3qp.11.65): an assign skips the waiver and the deposit, so a
+    // member takes a bike through a reservation and an admin checkout. The route middleware has
+    // already refused a non-admin; this reads the acting admin.
+    const actor = requireAdminMember(c);
     const memberId = resolveMemberTarget(c, requestedMemberId);
     // Validate the member belongs to this org before linking rentals /
     // currentRenterId to the profile (PLA-764).
     const member = await getProfileById(memberId, orgId);
     if (!member) return c.json({ error: "Member not found", code: "NOT_FOUND" }, 404);
-    // A year-only request from a member resolves member-visible events only (ADR-128).
-    const scope = await resolveCallerYearedEventScope(orgId, params, isActiveAdminMember(requireMember(c)), {
-      access: "write",
-    });
+    const scope = await resolveYearedEventScope(orgId, params, { access: "write" });
     try {
       const { rentalId } =
         scope.kind === "event"
           ? await assignEventBike(orgId, {
-              // An event assign skips the waiver and the deposit, so only an admin may make it. A
-              // member takes an event bike through a reservation and an admin checkout. The annual
-              // path still lets members assign themselves (PLA-1195; playa-0i3qp.11.65).
-              actorId: requireAdminMember(c).profileId,
+              actorId: actor.profileId,
               memberId,
               bikeInventoryId: id,
               scope: { kind: "event", event: scope.event, year: scope.year },
             })
-          : await assignBike({ orgId, bikeId: id, memberId, year: scope.year });
+          : await assignBike({ orgId, bikeId: id, memberId, year: scope.year, assignedByProfileId: actor.profileId });
       const bike = await getBikeById(id, orgId);
       if (!bike) return c.json({ error: "Bike not found", code: "NOT_FOUND" }, 404);
       return c.json({ rentalId, bike: serializeBike(bike) }, 200);
