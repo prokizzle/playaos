@@ -89,6 +89,7 @@ down, the list has to say "unavailable". An empty list would look like nobody bo
 - [ ] Camps can define named services and link shift types, inventory items, and tasks to them
 - [x] Members can cancel their own in-house fleet rental before checkout (PLA-1232)
 - [x] Once an event is archived, members can no longer change its shelters or bike rentals: joining, inviting, responding, leaving, editing or deleting a shelter and cancelling a rental are all refused, checked inside the write's transaction so an archive cannot slip in between (ADR-132, playa-0i3qp.11.2.33)
+- [x] Admins cannot change an archived event's shelters either: approving, removing or assigning members, placing or clearing a shelter on the map, editing it and deleting it are refused inside the write's transaction (ADR-132, playa-0i3qp.11.2.33)
 - [x] Vendor bike rentals can be switched on for one camp alone. A camp without them is refused, and never sees another camp's bikes or bookings (PLA-1180)
 - [x] The vendor's bookable bikes are served with price, deposit, delivery fee, estimated total, and how many are ready (PLA-1180)
 - [x] The vendor's rental agreement, waiver checkboxes and waiver version are served word for word, and a request is refused unless the member's acceptance of the agreement is asserted (PLA-1180)

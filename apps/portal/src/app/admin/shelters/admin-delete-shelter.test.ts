@@ -102,6 +102,9 @@ vi.mock("@playa-os/portal-data/shelters/admin-operations", () => ({
 }));
 vi.mock("@playa-os/portal-data/shelters/owner", () => ({ OwnerShelterError: MockOwnerShelterError }));
 vi.mock("@playa-os/portal-data/shelters/event-eligibility", () => ({ hasEventShelterEligibility: vi.fn() }));
+// playa-0i3qp.11.2.33 PR3 lock helpers: org KEY SHARE, the event's archived check.
+vi.mock("@playa-os/portal-data/participation/org-lock", () => ({ lockOrgKeyShare: vi.fn() }));
+vi.mock("@playa-os/portal-data/org/event-writable", () => ({ assertEventWritable: vi.fn() }));
 
 vi.mock("@playa-os/portal-infra/cache", () => ({ invalidate: mockInvalidate }));
 
@@ -125,6 +128,8 @@ vi.mock("@playa-os/portal-infra/errors/handler", () => ({
     }
   },
 }));
+
+import { assertEventWritable } from "@playa-os/portal-data/org/event-writable";
 
 import { adminDeleteShelter } from "./actions";
 
@@ -170,5 +175,17 @@ describe("adminDeleteShelter lock order (playa-0i3qp.11.2.33)", () => {
 
     // Assert
     expect(txCalls).toEqual(["select shelters for update", "delete shelters"]);
+  });
+
+  it("refuses an event archived after the scope check, after the shelter lock and before any delete", async () => {
+    // Arrange: the archive commits between requireOperationsScope and the transaction.
+    vi.mocked(assertEventWritable).mockRejectedValueOnce(new Error("This event is archived and read-only"));
+
+    // Act
+    const result = await adminDeleteShelter("annual:2026", "shelter-1");
+
+    // Assert: FOR UPDATE on the shelter (a delete), the event check, and no delete at all.
+    expect(result).toEqual({ success: false, error: "This event is archived and read-only" });
+    expect(txCalls).toEqual(["select shelters for update"]);
   });
 });
