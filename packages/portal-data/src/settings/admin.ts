@@ -5,6 +5,7 @@ import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { eventScopeFields } from "../org/event-scope-fields";
+import { assertEventWritable } from "../org/event-writable";
 import type { PaymentReadScope } from "../payments/read-scope";
 import { REMINDER_TYPES } from "./reminder-settings";
 export const letterheadSchema = z.object({
@@ -124,12 +125,7 @@ export async function updateAdminCampSettings(
       });
   } else if (operation.action === "fee_tier") {
     if (!scope) throw new ValidationError("A fee tier edit needs a resolved event or year");
-    const rows = await dbAdmin
-      .update(feeTiers)
-      .set({ displayName: operation.displayName, amount: operation.amount.toFixed(2), updatedAt: now })
-      .where(and(eq(feeTiers.orgId, orgId), eq(feeTiers.id, operation.id), feeTierScope(scope)))
-      .returning({ id: feeTiers.id });
-    if (!rows.length) throw new SettingsError("not_found", "Fee tier not found");
+    await updateFeeTier(orgId, operation, scope, now);
   } else if (operation.action === "reminder") {
     await dbAdmin
       .insert(reminderSettings)
@@ -150,4 +146,36 @@ export async function updateAdminCampSettings(
     if (!rows.length) throw new SettingsError("not_found", "Camp not found");
   }
   return { success: true as const };
+}
+
+/**
+ * A fee tier's display name and amount, refused on an archived event inside one transaction
+ * (ADR-132, playa-0i3qp.11.2.42). Lock order (event-row-lock-order.md): the tier FOR NO KEY UPDATE,
+ * then the event FOR SHARE, then the update. The update changes no foreign-key column, so it runs no
+ * RI check and needs no org or profile lock first; NO KEY UPDATE also leaves the FOR KEY SHARE that a
+ * fee assignment or Givebutter mapping insert takes on the tier unblocked. A tier missing from the
+ * scope is not found without an update: an unlocked UPDATE could match a tier committed after the
+ * lock's SELECT and skip the event check.
+ */
+async function updateFeeTier(
+  orgId: string,
+  operation: Extract<SettingsOperation, { action: "fee_tier" }>,
+  scope: PaymentReadScope,
+  now: string,
+) {
+  await dbAdmin.transaction(async (tx) => {
+    const where = and(eq(feeTiers.orgId, orgId), eq(feeTiers.id, operation.id), feeTierScope(scope));
+    const [tier] = await tx
+      .select({ eventId: feeTiers.eventId })
+      .from(feeTiers)
+      .where(where)
+      .limit(1)
+      .for("no key update");
+    if (!tier) throw new SettingsError("not_found", "Fee tier not found");
+    await assertEventWritable(tx, orgId, tier.eventId);
+    await tx
+      .update(feeTiers)
+      .set({ displayName: operation.displayName, amount: operation.amount.toFixed(2), updatedAt: now })
+      .where(where);
+  });
 }

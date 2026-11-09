@@ -234,6 +234,43 @@ describe("finance operations on an archived event (ADR-128/132)", () => {
     expect(updateMock).not.toHaveBeenCalled();
   });
 
+  it("refuses a nudge for a year whose events are all archived with 403, not 409 (playa-0i3qp.11.2.42)", async () => {
+    // Arrange
+    const other = { ...event, id: "99999999-9999-4999-8999-999999999999", status: "archived" };
+    resolveScopeMock.mockResolvedValue({
+      status: "event_required",
+      year: 2027,
+      candidates: [{ ...event, status: "archived" }, other],
+    });
+
+    // Act
+    const res = await request({ action: "nudge", memberIds: [member], year: 2027 });
+
+    // Assert
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY" });
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps a manual payment's year resolution on read access: archived events stay candidates", async () => {
+    // Arrange
+    const other = { ...event, id: "99999999-9999-4999-8999-999999999999", status: "archived" };
+    resolveScopeMock.mockResolvedValue({
+      status: "event_required",
+      year: 2027,
+      candidates: [{ ...event, status: "archived" }, other],
+    });
+
+    // Act
+    const res = await request({ ...body, year: 2027 });
+
+    // Assert: reconciliation asks which event, archived ones included, as before.
+    expect(res.status).toBe(409);
+    const json = (await res.json()) as { code: string; details: { candidates: { id: string }[] } };
+    expect(json.code).toBe("EVENT_REQUIRED");
+    expect(json.details.candidates.map((c) => c.id)).toEqual([EVENT_ID, other.id]);
+  });
+
   it("nudges a published event's participants", async () => {
     // Arrange
     resolveScopeMock.mockResolvedValue({ status: "event", event: { ...event, status: "published" } });

@@ -1,5 +1,4 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { dbAdmin } from "@playa-os/db/client";
 import { requireFinanceProfile } from "@playa-os/portal-data/payments/admin";
 import { SettingsError } from "@playa-os/portal-data/settings/admin";
 import {
@@ -17,7 +16,6 @@ import {
   resolvePaymentScope,
   resolvePaymentWriteScope,
 } from "../../lib/event-scope";
-import { assertRowEventWritable } from "../../lib/event-writable";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
@@ -101,10 +99,12 @@ givebutterCatalogAdminRouter.openapi(post, async (c) => {
   const actor = requireAdminMember(c);
   await paymentOperation(() => requireFinanceProfile(orgId, actor.profileId));
   const operation = c.req.valid("json");
-  const scope = operation.action === "set_active_tier" ? await resolvePaymentWriteScope(orgId, operation) : undefined;
-  // The payment resolver never refuses an archived event; a tier mapping is configuration, so refuse
-  // it here (ADR-128/132). A pre-check on `dbAdmin`.
-  if (scope) await assertRowEventWritable(dbAdmin, orgId, scope.eventId ?? null);
+  // A tier mapping is configuration: write access refuses an archived event (ADR-128/132). A
+  // fast-fail; `updateAdminGivebutterCatalog` checks the tier's event inside its transaction.
+  const scope =
+    operation.action === "set_active_tier"
+      ? await resolvePaymentWriteScope(orgId, operation, { access: "write" })
+      : undefined;
   try {
     return c.json(await updateAdminGivebutterCatalog(orgId, operation, scope), 200);
   } catch (error) {

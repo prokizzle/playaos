@@ -11,7 +11,11 @@ const m = vi.hoisted(() => ({
   upsert: vi.fn(),
   mapped: vi.fn(),
   execute: vi.fn(),
+  orgLock: vi.fn(),
+  writable: vi.fn(),
 }));
+vi.mock("../participation/org-lock", () => ({ lockOrgKeyShare: m.orgLock }));
+vi.mock("../org/event-writable", () => ({ assertEventWritable: m.writable }));
 vi.mock("@playa-os/db/client", () => {
   const db = {
     select: () => ({ from: () => ({ where: m.where, innerJoin: () => ({ where: m.mapped }) }) }),
@@ -37,6 +41,35 @@ beforeEach(() => {
   m.mapped.mockResolvedValue([]);
   m.insert.mockReturnValue({ values: m.values });
   m.values.mockReturnValue({ onConflictDoUpdate: m.upsert });
+});
+it("locks the org, then the campaign, then checks the tier's event before mapping (playa-0i3qp.11.2.42)", async () => {
+  m.where.mockResolvedValue([{ id: "fee", eventId: "event-1" }]);
+  await updateAdminGivebutterCatalog(
+    "org",
+    { action: "set_active_tier", tier: "base_dues", campaignId: 1, itemId: 2 },
+    { year: 2030, eventId: "event-1" },
+  );
+  expect(m.writable).toHaveBeenCalledWith(expect.anything(), "org", "event-1");
+  const [org] = m.orgLock.mock.invocationCallOrder;
+  const [lock] = m.execute.mock.invocationCallOrder;
+  const [event] = m.writable.mock.invocationCallOrder;
+  const [insert] = m.insert.mock.invocationCallOrder;
+  expect(org).toBeLessThan(lock ?? 0);
+  expect(lock).toBeLessThan(event ?? 0);
+  expect(event).toBeLessThan(insert ?? 0);
+});
+it("refuses an archived event's tier mapping without inserting", async () => {
+  const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors/errors");
+  m.where.mockResolvedValue([{ id: "fee", eventId: "event-1" }]);
+  m.writable.mockRejectedValue(new EventReadOnlyError("event-1"));
+  await expect(
+    updateAdminGivebutterCatalog(
+      "org",
+      { action: "set_active_tier", tier: "base_dues", campaignId: 1, itemId: 2 },
+      { year: 2030, eventId: "event-1" },
+    ),
+  ).rejects.toBeInstanceOf(EventReadOnlyError);
+  expect(m.insert).not.toHaveBeenCalled();
 });
 it("preserves old cache if one provider page fails", async () => {
   m.items.mockRejectedValue(new Error("provider unavailable"));

@@ -7,6 +7,8 @@ import { z } from "zod";
 import { GivebutterClient } from "../givebutter/client";
 import { getGivebutterSecrets } from "../givebutter/credentials";
 import { eventScopeFields } from "../org/event-scope-fields";
+import { assertEventWritable } from "../org/event-writable";
+import { lockOrgKeyShare } from "../participation/org-lock";
 import type { PaymentReadScope } from "../payments/read-scope";
 import { feeTierScope, SettingsError } from "./admin";
 
@@ -110,6 +112,10 @@ export async function updateAdminGivebutterCatalog(
   if (!scope) throw new ValidationError("Selecting a tier needs a resolved event or year");
   const campaignId = String(operation.campaignId);
   await dbAdmin.transaction(async (tx) => {
+    // Lock order (event-row-lock-order.md): org KEY SHARE first, because the mapping insert's
+    // `org_id` foreign key takes it late otherwise; then the tier's event FOR SHARE before the insert,
+    // so an archive cannot land between the check and the mapping (ADR-132, playa-0i3qp.11.2.42).
+    await lockOrgKeyShare(tx, orgId);
     // Serialize mappings onto one campaign so two saves cannot both pass the check below.
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtextextended(${`givebutter-campaign:${orgId}:${campaignId}`}, 0))`,
@@ -133,6 +139,7 @@ export async function updateAdminGivebutterCatalog(
           ? "Configure exactly one active Base Dues fee tier for this event"
           : "Configure exactly one active Base Dues fee tier for this camp year",
       );
+    await assertEventWritable(tx, orgId, tier.eventId);
     await assertCampaignAttributable(tx, orgId, campaignId, tier);
     await tx
       .insert(givebutterTierMappings)

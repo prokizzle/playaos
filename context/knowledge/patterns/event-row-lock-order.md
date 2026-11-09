@@ -47,6 +47,10 @@ Two transactions deadlock when each holds a row the other wants next. Postgres t
 | Source-event edit (`lockEventAndSource`) | event and source FOR UPDATE, in id order |
 | Application transition (`transitionApplicationForOrg`) | org FOR UPDATE (approve) or KEY SHARE (other targets), application UPDATE, applicant profile UPDATE, event SHARE, member-year and audit inserts |
 | Application annotation (`withWritableApplicationEvent`: notes, tags, scores) and MCP `playaos_update_application` | org KEY SHARE, application FOR NO KEY UPDATE (`lockApplicationForEventWrite`), event SHARE, the write |
+| Fee tier edit (`updateFeeTier`, settings `fee_tier`) | fee tier NO KEY UPDATE, event SHARE, the update. No org or profile lock: the UPDATE changes no foreign-key column |
+| Givebutter tier mapping (catalog `set_active_tier`) | org KEY SHARE, campaign advisory lock, the tier's event SHARE, mapping insert |
+| Givebutter widget upsert (`upsertWidget`) | org KEY SHARE, event SHARE, insert or update |
+| Givebutter widget delete and toggle (`changeWidget`) | widget NO KEY UPDATE, event SHARE, the delete or update. No table references `givebutter_widgets`, so the delete needs no FOR UPDATE |
 
 Rows that only one writer family locks, such as a shelter or a bike rental, may come before the event, but after the profiles. Shelter writers take their profiles, then the shelter row, then the event SHARE, then participation SHARE.
 

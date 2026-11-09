@@ -147,6 +147,61 @@ describe("resolvePaymentWriteScope (ADR-132)", () => {
     portalData.resolveEventScope.mockResolvedValue({ status: "event_not_found", eventId: EVENT_ID });
     await expect(resolvePaymentWriteScope("org-1", { eventId: EVENT_ID })).rejects.toBeInstanceOf(NotFoundError);
   });
+
+  describe("write access (playa-0i3qp.11.2.42)", () => {
+    const archived = { ...main, status: "archived" };
+    const archivedOther = { ...main, id: "22222222-2222-4222-8222-222222222222", status: "archived" };
+    const writable = { ...main, id: "33333333-3333-4333-8333-333333333333" };
+    const WRITE = { access: "write" } as const;
+
+    it("keeps reconciliation open on an archived event by default", async () => {
+      portalData.resolveEventScope.mockResolvedValue({ status: "event", event: archived });
+      await expect(resolvePaymentWriteScope("org-1", { eventId: EVENT_ID })).resolves.toEqual({
+        year: 2027,
+        eventId: EVENT_ID,
+      });
+    });
+
+    it("refuses an archived event by id", async () => {
+      portalData.resolveEventScope.mockResolvedValue({ status: "event", event: archived });
+      await expect(resolvePaymentWriteScope("org-1", { eventId: EVENT_ID }, WRITE)).rejects.toBeInstanceOf(
+        DomainEventReadOnlyError,
+      );
+    });
+
+    it("refuses a year whose events are all archived instead of asking for an eventId", async () => {
+      portalData.resolveEventScope.mockResolvedValue({
+        status: "event_required",
+        year: 2027,
+        candidates: [archived, archivedOther],
+      });
+      await expect(resolvePaymentWriteScope("org-1", { year: 2027 }, WRITE)).rejects.toBeInstanceOf(
+        DomainEventReadOnlyError,
+      );
+    });
+
+    it("lists only the writable events when a year mixes archived and writable ones", async () => {
+      portalData.resolveEventScope.mockResolvedValue({
+        status: "event_required",
+        year: 2027,
+        candidates: [archived, writable, archivedOther, { ...writable, id: "44444444-4444-4444-8444-444444444444" }],
+      });
+
+      const error = await resolvePaymentWriteScope("org-1", { year: 2027 }, WRITE).catch((err: unknown) => err);
+
+      expect(error).toBeInstanceOf(EventRequiredError);
+      const { candidates } = (error as EventRequiredError).extra as { candidates: { id: string }[] };
+      expect(candidates.map((c) => c.id)).toEqual([writable.id, "44444444-4444-4444-8444-444444444444"]);
+    });
+
+    it("keeps the active-year label for an undated writable event", async () => {
+      portalData.resolveEventScope.mockResolvedValue({ status: "event", event: { ...main, startDate: null } });
+      await expect(resolvePaymentWriteScope("org-1", { eventId: EVENT_ID }, WRITE)).resolves.toEqual({
+        year: 2030,
+        eventId: EVENT_ID,
+      });
+    });
+  });
 });
 
 describe("resolveRequiredYearedEventScope (ADR-132)", () => {

@@ -9,11 +9,13 @@
 
 import { dbAdmin } from "@playa-os/db/client";
 import { shelters } from "@playa-os/db/schema";
+import { EventReadOnlyError } from "@playa-os/portal-infra/errors";
 import { and, eq } from "drizzle-orm";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { calculateMemberFees, isFeeTierNotFoundError, updateMemberFees } from "../services/fee-calculator";
+import { updateAdminCampSettings } from "../settings/admin";
 import { applyAdminShelterOperation } from "../shelters/admin-operations";
 import { lockShelterFeeProfile } from "../shelters/profile-lock";
 import { applyAdminPaymentOperation } from "./admin";
@@ -428,5 +430,85 @@ describe.skipIf(!lockClient)("admin shelter fee locks never deadlock a member's 
     const [shelter] = await lockClient`SELECT owner_user_id FROM public.shelters
       WHERE org_id = ${d.org} AND id = ${d.ownerShelter}`;
     expect(shelter).toEqual({ owner_user_id: d.payer });
+  });
+});
+
+/**
+ * playa-0i3qp.11.2.42: a fee tier edit locks the tier FOR NO KEY UPDATE, then holds its event FOR
+ * SHARE until commit (ADR-132). An archive in flight holds the event row, so an edit started during
+ * it waits, then reads `archived` and is refused. Without the in-transaction check the edit would not
+ * wait at all and would rewrite an archived event's tier. Own org and client: the blocks above end
+ * theirs.
+ */
+const archiveClient =
+  requested && databaseUrl && localDatabase ? postgres(databaseUrl, { max: 3, prepare: false }) : null;
+const a = { org: randomUUID(), admin: randomUUID(), event: randomUUID(), tier: randomUUID() };
+
+async function tierRow() {
+  if (!archiveClient) throw new Error("no client");
+  const [row] = await archiveClient<{ display_name: string; amount: string }[]>`
+    SELECT display_name, amount FROM public.fee_tiers WHERE org_id = ${a.org} AND id = ${a.tier}`;
+  return row;
+}
+
+/** Under Vitest's 5s test timeout, so a write that never waits fails with this message. */
+async function waitForArchiveBlocking(blockerPid: number, timeoutMs = 3_000) {
+  if (!archiveClient) throw new Error("no client");
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const [row] = await archiveClient<{ waiting: number }[]>`
+      SELECT count(*)::int AS waiting FROM pg_stat_activity
+      WHERE ${blockerPid}::int = ANY(pg_blocking_pids(pid))`;
+    if ((row?.waiting ?? 0) > 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error(`No backend became blocked by ${blockerPid} within ${timeoutMs}ms`);
+}
+
+describe.skipIf(!archiveClient)("fee tier edit during an event archive (integration)", () => {
+  beforeAll(async () => {
+    if (!archiveClient) return;
+    await archiveClient.begin(async (tx) => {
+      await tx`INSERT INTO public.organizations (id, name, slug)
+        VALUES (${a.org}, 'Fee tier archive', ${`fee-tier-archive-${a.org}`})`;
+      await tx`INSERT INTO public.profiles (id, org_id, referral_code, role, status)
+        VALUES (${a.admin}, ${a.org}, ${a.admin.slice(0, 12)}, 'admin', 'active')`;
+      await tx`INSERT INTO public.events (id, org_id, slug, name, start_date)
+        VALUES (${a.event}, ${a.org}, ${`burn-${a.event}`}, 'Burn', ${`${YEAR}-08-25`})`;
+      await tx`INSERT INTO public.fee_tiers (id, org_id, event_id, name, display_name, amount, year)
+        VALUES (${a.tier}, ${a.org}, ${a.event}, 'base_dues', 'Burn dues', 400, ${YEAR})`;
+    });
+  });
+
+  afterAll(async () => {
+    if (!archiveClient) return;
+    await archiveClient.begin(async (tx) => {
+      await tx`DELETE FROM public.fee_tiers WHERE org_id = ${a.org}`;
+      await tx`DELETE FROM public.events WHERE org_id = ${a.org}`;
+      await tx`DELETE FROM public.profiles WHERE org_id = ${a.org}`;
+      await tx`DELETE FROM public.organizations WHERE id = ${a.org}`;
+    });
+    await archiveClient.end();
+  });
+
+  it("makes an edit started during an archive wait, then refuses it and leaves the tier unchanged", async () => {
+    if (!archiveClient) return;
+    let edit: Promise<unknown> | undefined;
+    await archiveClient.begin(async (tx) => {
+      const [{ pid }] = await tx<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+      await tx`UPDATE public.events SET status = 'archived' WHERE org_id = ${a.org} AND id = ${a.event}`;
+      edit = updateAdminCampSettings(
+        a.org,
+        a.admin,
+        { action: "fee_tier", id: a.tier, displayName: "Renamed", amount: 999 },
+        { year: YEAR, eventId: a.event },
+      );
+      // Observe the rejection now, so it is not unhandled while the archive commits.
+      edit.catch(() => undefined);
+      await waitForArchiveBlocking(pid);
+    });
+
+    await expect(edit).rejects.toBeInstanceOf(EventReadOnlyError);
+    expect(await tierRow()).toEqual({ display_name: "Burn dues", amount: "400.00" });
   });
 });

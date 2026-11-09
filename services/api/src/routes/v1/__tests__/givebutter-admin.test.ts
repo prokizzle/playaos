@@ -10,7 +10,7 @@ const activeYear = vi.fn();
 const resolveScope = vi.fn();
 const assertWritable = vi.fn();
 const widgetRows = vi.fn();
-// The archived-event check (ADR-128/132): delete/toggle read the widget's event_id from dbAdmin.
+// The routes no longer pre-check archived events on dbAdmin (playa-0i3qp.11.2.42); these mocks keep any stray call inert.
 vi.mock("@playa-os/portal-data/org/event-writable", () => ({ assertEventWritable: assertWritable }));
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: { select: () => ({ from: () => ({ where: () => ({ limit: widgetRows }) }) }) },
@@ -178,49 +178,89 @@ describe("archived events are read-only on finance config (ADR-128/132)", () => 
   const event = { id: EVENT_ID, name: "Burn 2030", slug: "burn-2030", startDate: "2030-08-25", endDate: null };
   const upsert = { action: "upsert", category: "dues", tierKey: "base", widgetId: "abc123", label: null };
   const setTier = { action: "set_active_tier", tier: "base_dues", campaignId: 1, itemId: 2 };
+  const routes = [
+    ["widget upsert", () => givebutterWidgetsAdminRouter, "/admin/givebutter-widgets", upsert, updateWidget],
+    ["set_active_tier", () => givebutterCatalogAdminRouter, "/admin/givebutter-catalog", setTier, updateCatalog],
+  ] as const;
 
-  /** The event resolves (the payment resolver never refuses it) and its row check refuses. */
-  function archive() {
-    resolveScope.mockResolvedValue({ status: "event", event: { ...event, status: "archived" } });
-    assertWritable.mockRejectedValue(new EventReadOnlyError(EVENT_ID));
-  }
+  it.each(routes)(
+    "refuses a %s on an archived event with 403 EVENT_READ_ONLY, before the writer",
+    async (_name, router, path, operation, writer) => {
+      // Arrange: write access refuses it in the resolver (playa-0i3qp.11.2.42).
+      resolveScope.mockResolvedValue({ status: "event", event: { ...event, status: "archived" } });
 
-  it("refuses a widget upsert into an archived event with 403 EVENT_READ_ONLY", async () => {
-    // Arrange
-    archive();
-    const body = { ...upsert, eventId: EVENT_ID };
+      // Act
+      const res = await call(router(), path, { ...operation, eventId: EVENT_ID });
 
-    // Act
-    const res = await call(givebutterWidgetsAdminRouter, "/admin/givebutter-widgets", body);
+      // Assert
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: EVENT_ID } });
+      expect(writer).not.toHaveBeenCalled();
+    },
+  );
 
-    // Assert
-    expect(res.status).toBe(403);
-    expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY" });
-    expect(assertWritable).toHaveBeenCalledWith(expect.anything(), ORG, EVENT_ID);
-    expect(updateWidget).not.toHaveBeenCalled();
-  });
+  it.each(routes)(
+    "refuses a %s for a year whose events are all archived with 403, not 409",
+    async (_name, router, path, operation, writer) => {
+      // Arrange
+      const other = { ...event, id: "44444444-4444-4444-8444-444444444444", status: "archived" };
+      resolveScope.mockResolvedValue({
+        status: "event_required",
+        year: 2030,
+        candidates: [{ ...event, status: "archived" }, other],
+      });
+
+      // Act
+      const res = await call(router(), path, { ...operation, year: 2030 });
+
+      // Assert
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY" });
+      expect(writer).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(routes)(
+    "lists only writable events in the 409 for a %s in a mixed year",
+    async (_name, router, path, operation, writer) => {
+      // Arrange
+      const writableA = { ...event, id: "55555555-5555-4555-8555-555555555555", status: "published" };
+      const writableB = { ...event, id: "66666666-6666-4666-8666-666666666666", status: "draft" };
+      resolveScope.mockResolvedValue({
+        status: "event_required",
+        year: 2030,
+        candidates: [{ ...event, status: "archived" }, writableA, writableB],
+      });
+
+      // Act
+      const res = await call(router(), path, { ...operation, year: 2030 });
+
+      // Assert
+      expect(res.status).toBe(409);
+      const body = (await res.json()) as { code: string; details: { candidates: { id: string }[] } };
+      expect(body.code).toBe("EVENT_REQUIRED");
+      expect(body.details.candidates.map((c) => c.id)).toEqual([writableA.id, writableB.id]);
+      expect(writer).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([
     { action: "delete", id: WIDGET_ID },
     { action: "toggle", id: WIDGET_ID, isActive: false },
-  ])("refuses a widget $action on an archived event's widget with 403 EVENT_READ_ONLY", async (body) => {
-    // Arrange
-    widgetRows.mockResolvedValue([{ eventId: EVENT_ID }]);
-    assertWritable.mockRejectedValue(new EventReadOnlyError(EVENT_ID));
+  ])("maps the writer's in-transaction refusal of a widget $action to 403 EVENT_READ_ONLY", async (body) => {
+    // Arrange: delete and toggle check the widget's own event inside `updateAdminWidget`.
+    updateWidget.mockRejectedValueOnce(new EventReadOnlyError(EVENT_ID));
 
     // Act
     const res = await call(givebutterWidgetsAdminRouter, "/admin/givebutter-widgets", body);
 
     // Assert
     expect(res.status).toBe(403);
-    expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY" });
-    expect(assertWritable).toHaveBeenCalledWith(expect.anything(), ORG, EVENT_ID);
-    expect(updateWidget).not.toHaveBeenCalled();
+    expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: EVENT_ID } });
   });
 
   it("toggles a published event's widget", async () => {
     // Arrange
-    widgetRows.mockResolvedValue([{ eventId: EVENT_ID }]);
     const body = { action: "toggle", id: WIDGET_ID, isActive: true };
 
     // Act
@@ -231,33 +271,18 @@ describe("archived events are read-only on finance config (ADR-128/132)", () => 
     expect(updateWidget).toHaveBeenCalledWith(ORG, body, undefined);
   });
 
-  it("leaves a missing widget to the operation's own 404", async () => {
+  it("maps a missing widget to 404", async () => {
     // Arrange
-    widgetRows.mockResolvedValue([]);
     updateWidget.mockRejectedValueOnce(new SettingsError("not_found", "Widget not found"));
 
-    const body = { action: "delete", id: WIDGET_ID };
-
     // Act
-    const res = await call(givebutterWidgetsAdminRouter, "/admin/givebutter-widgets", body);
+    const res = await call(givebutterWidgetsAdminRouter, "/admin/givebutter-widgets", {
+      action: "delete",
+      id: WIDGET_ID,
+    });
 
     // Assert
     expect(res.status).toBe(404);
-    expect(assertWritable).not.toHaveBeenCalled();
-  });
-
-  it("refuses set_active_tier on an archived event with 403 EVENT_READ_ONLY", async () => {
-    // Arrange
-    archive();
-    const body = { ...setTier, eventId: EVENT_ID };
-
-    // Act
-    const res = await call(givebutterCatalogAdminRouter, "/admin/givebutter-catalog", body);
-
-    // Assert
-    expect(res.status).toBe(403);
-    expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY" });
-    expect(updateCatalog).not.toHaveBeenCalled();
   });
 
   it("maps the Base Dues tier on a published event", async () => {
@@ -273,15 +298,13 @@ describe("archived events are read-only on finance config (ADR-128/132)", () => 
     expect(updateCatalog).toHaveBeenCalledWith(ORG, body, { year: 2030, eventId: EVENT_ID });
   });
 
-  it("keeps the org-wide catalog sync open: it has no event to check", async () => {
-    // Arrange
-    assertWritable.mockRejectedValue(new EventReadOnlyError(EVENT_ID));
-
+  it("keeps the org-wide catalog sync open: it resolves no scope", async () => {
     // Act
     const res = await call(givebutterCatalogAdminRouter, "/admin/givebutter-catalog", { action: "sync" });
 
     // Assert
     expect(res.status).toBe(200);
-    expect(assertWritable).not.toHaveBeenCalled();
+    expect(resolveScope).not.toHaveBeenCalled();
+    expect(updateCatalog).toHaveBeenCalledWith(ORG, { action: "sync" }, undefined);
   });
 });
