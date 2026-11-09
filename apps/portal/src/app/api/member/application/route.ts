@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { findEligibleReferrerByCode } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { applications, profiles } from "@playa-os/db/schema";
+import { lockApplicantAndReferrer, REFERRAL_CHANGED } from "@playa-os/portal-data/applications/applicant-referrer-lock";
 import {
   applicationScopeCondition,
   type ResolvedApplicationScope,
@@ -15,8 +16,11 @@ import {
   ContractError,
   type ProfileStatus,
 } from "@playa-os/portal-data/contracts";
+import { assertEventWritable } from "@playa-os/portal-data/org/event-writable";
+import { lockOrgKeyShare } from "@playa-os/portal-data/participation/org-lock";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { contractPreconditionMessage } from "@playa-os/portal-infra/errors/contract-error";
+import { EventReadOnlyError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { isAdminRole } from "@playa-os/shared";
 import { and, eq } from "drizzle-orm";
@@ -79,7 +83,9 @@ const draftSchema = z.object({
  * none. Never the server clock. An ambiguous year needs `eventId`; a foreign one is 404.
  *
  * Non-admin callers get the applicant view (ADR-128): a draft is 404, an archived event is
- * readable but 403 on `write`, and an ambiguous year lists only published candidates.
+ * readable but 403 on `write`, and an ambiguous year lists only published candidates. A `write`
+ * gets the applicant view for admins too (playa-0i3qp.11.2.39): this route writes the caller's own
+ * application, so an admin applying is an applicant. Admin reads stay unrestricted.
  */
 async function resolveScope(
   orgId: string,
@@ -87,9 +93,10 @@ async function resolveScope(
   caller: { role: string | null | undefined; access: "read" | "write" },
 ): Promise<{ scope: ResolvedApplicationScope } | { response: NextResponse }> {
   const resolved = await resolveApplicationScope(orgId, eventId);
-  const resolution = isAdminRole(caller.role)
-    ? resolved
-    : restrictApplicationScopeForApplicant(resolved, caller.access);
+  const resolution =
+    caller.access === "read" && isAdminRole(caller.role)
+      ? resolved
+      : restrictApplicationScopeForApplicant(resolved, caller.access);
   switch (resolution.status) {
     case "resolved":
       return { scope: { year: resolution.year, eventId: resolution.eventId } };
@@ -98,7 +105,7 @@ async function resolveScope(
     case "event_not_found":
       return { response: apiError("Event not found", 404) };
     case "event_read_only":
-      return { response: apiError("This event is archived; its application is read-only", 403) };
+      return { response: eventReadOnly() };
     case "event_required":
       return {
         response: NextResponse.json(
@@ -120,6 +127,11 @@ async function resolveScope(
         ),
       };
   }
+}
+
+/** 403 for an archived event (ADR-132), with the code the other read-only refusals carry. */
+function eventReadOnly(): NextResponse {
+  return NextResponse.json({ error: EventReadOnlyError.MESSAGE, code: "EVENT_READ_ONLY" }, { status: 403 });
 }
 
 /**
@@ -241,15 +253,17 @@ export async function POST(request: NextRequest) {
     const resolved = await resolveScope(orgId, data.eventId, { role: user.role, access: "write" });
     if ("response" in resolved) return resolved.response;
     const { scope } = resolved;
+    // Resolved before the transaction so its profile is locked with the caller's, ahead of the event.
+    const referrer = data.referralCode ? await findEligibleReferrerByCode(orgId, data.referralCode) : null;
 
     return await dbAdmin.transaction(async (tx) => {
-      // Lock before validating so concurrent administrative changes cannot be overwritten.
-      const [profile] = await tx
-        .select({ status: profiles.status })
-        .from(profiles)
-        .where(and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)))
-        .for("update")
-        .limit(1);
+      // Lock order (context/knowledge/patterns/event-row-lock-order.md): org KEY SHARE, the caller's
+      // and the referrer's profiles in id order, then the event FOR SHARE before any write. Lock
+      // before validating so concurrent administrative changes cannot be overwritten. The referrer
+      // is locked here because the application's referred_by foreign key would otherwise take it
+      // late, after the event (playa-0i3qp.11.2.39 PR3b-B review).
+      await lockOrgKeyShare(tx, orgId);
+      const { applicant: profile } = await lockApplicantAndReferrer(tx, orgId, user.id, referrer?.id);
       if (!profile) return apiError("Member not found", 404);
 
       // Check for an existing application in this scope
@@ -261,14 +275,19 @@ export async function POST(request: NextRequest) {
       if (existing && existing.status !== "draft") {
         return apiError("You have already submitted an application for this year", 400);
       }
+      // The scope check above is a fast path; this one holds the event until commit, so an archive in
+      // flight is waited for and refuses the submission (ADR-132, playa-0i3qp.11.2.39).
+      await assertEventWritable(tx, orgId, scope.eventId);
 
       assertValidProfileTransition(profile.status as ProfileStatus | null, "pending");
 
-      // Look up referral code if provided
+      // Re-check the referral under the lock. A code that now names a different profile would be
+      // set without its lock, so refuse it; one that stopped being eligible is dropped, as before.
       let referredByUserId: string | null = null;
       if (data.referralCode) {
-        const referrer = await findEligibleReferrerByCode(orgId, data.referralCode, tx);
-        referredByUserId = referrer?.id || null;
+        const current = await findEligibleReferrerByCode(orgId, data.referralCode, tx);
+        if (current && current.id !== referrer?.id) return apiError(REFERRAL_CHANGED, 409);
+        referredByUserId = current?.id ?? null;
       }
 
       // Update profile name
@@ -336,6 +355,7 @@ export async function POST(request: NextRequest) {
       return apiSuccess({ success: true, applicationId: resultId });
     });
   } catch (error) {
+    if (error instanceof EventReadOnlyError) return eventReadOnly();
     const message = contractPreconditionMessage(error);
     if (message !== null) return apiError(message, 400);
     logError(error, { action: "member/application" });
@@ -390,7 +410,8 @@ export async function PATCH(request: NextRequest) {
     if (data.agreesToPrinciples !== undefined) updateData.agreesToPrinciples = data.agreesToPrinciples;
 
     return await dbAdmin.transaction(async (tx) => {
-      // Drafts and submissions share the same lock, so a stale draft cannot undo a submission.
+      // Drafts and submissions share the same locks, so a stale draft cannot undo a submission.
+      await lockOrgKeyShare(tx, orgId);
       const [profile] = await tx
         .select({ firstName: profiles.firstName, lastName: profiles.lastName })
         .from(profiles)
@@ -407,6 +428,7 @@ export async function PATCH(request: NextRequest) {
       if (existing && existing.status !== "draft") {
         return apiError("Cannot modify a submitted application", 400);
       }
+      await assertEventWritable(tx, orgId, scope.eventId);
 
       // Update profile name if provided
       if (data.firstName || data.lastName) {
@@ -450,6 +472,7 @@ export async function PATCH(request: NextRequest) {
       return apiSuccess({ success: true, applicationId: resultId });
     });
   } catch (error) {
+    if (error instanceof EventReadOnlyError) return eventReadOnly();
     const message = contractPreconditionMessage(error);
     if (message !== null) return apiError(message, 400);
     logError(error, { action: "member/application" });

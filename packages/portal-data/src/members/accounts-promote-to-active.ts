@@ -4,6 +4,7 @@ import { ValidationError } from "@playa-os/portal-infra/errors";
 import { and, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 
 import { resolveApplicationScope } from "../applications/application-scope";
+import { assertEventsWritable } from "../org/event-writable";
 import { lockOrgKeyShare } from "../participation/org-lock";
 import { lockShelterProfiles } from "../shelters/profile-lock";
 
@@ -14,6 +15,7 @@ import { lockShelterProfiles } from "../shelters/profile-lock";
  * - Upserts a member_camp_years row for the active year (no-op if already exists)
  * - Approves each profile's active-year application, keeping its event (ADR-132); a profile with
  *   none gets one in the year's event, or on the annual path when the year has no event
+ * - Refuses the whole batch with `EventReadOnlyError` when any of those events is archived
  *
  * All DB writes are wrapped in a transaction to ensure atomicity.
  */
@@ -45,7 +47,7 @@ export async function promoteToActive(orgId: string, profileIds: string[]): Prom
 
   const promoted = await dbAdmin.transaction(async (tx) => {
     // Lock order (context/knowledge/patterns/event-row-lock-order.md): org, the profiles in id
-    // order, then their applications. Taking the applications first deadlocked with a transition,
+    // order, their applications, then their events FOR SHARE. Taking the applications first deadlocked with a transition,
     // which holds the applicant's profile and then reaches the application (40P01).
     await lockOrgKeyShare(tx, orgId);
     await lockShelterProfiles(tx, orgId, uniqueIds);
@@ -90,10 +92,14 @@ type PromoteScope = Exclude<
  * An existing application keeps its own event_id: it is approved in place. Only a profile with no
  * application this year gets a new one, in the year's resolved scope. An ambiguous year cannot
  * pick an event for it, and a profile with applications to several events is ambiguous too.
+ *
+ * Every event the batch writes into (the existing applications' events, and the year's event for a
+ * new one) is read FOR SHARE in one statement, after the application locks. One archived event
+ * refuses the whole batch before any write (ADR-132), so an archive in flight waits for it or wins.
  */
 async function approveActiveYearApplications(tx: PromoteTx, orgId: string, userIds: string[], scope: PromoteScope) {
   const existing = await tx
-    .select({ id: applications.id, userId: applications.userId })
+    .select({ id: applications.id, userId: applications.userId, eventId: applications.eventId })
     .from(applications)
     .where(and(eq(applications.orgId, orgId), eq(applications.year, scope.year), inArray(applications.userId, userIds)))
     .for("update");
@@ -103,6 +109,15 @@ async function approveActiveYearApplications(tx: PromoteTx, orgId: string, userI
   if ([...countByUser.values()].some((count) => count > 1)) {
     throw new ValidationError("A profile has applications to several events this year; approve it in its event");
   }
+
+  const missing = userIds.filter((userId) => !countByUser.has(userId));
+  if (missing.length > 0 && scope.status === "event_required") {
+    throw new ValidationError(
+      "This camp has several events this year; approve each profile's application in its event",
+    );
+  }
+  const newEventId = missing.length > 0 && scope.status === "resolved" ? scope.eventId : null;
+  await assertEventsWritable(tx, orgId, [...existing.map((row) => row.eventId), newEventId]);
 
   if (existing.length > 0) {
     await tx
@@ -119,13 +134,7 @@ async function approveActiveYearApplications(tx: PromoteTx, orgId: string, userI
       );
   }
 
-  const missing = userIds.filter((userId) => !countByUser.has(userId));
-  if (missing.length === 0) return;
-  if (scope.status === "event_required") {
-    throw new ValidationError(
-      "This camp has several events this year; approve each profile's application in its event",
-    );
-  }
+  if (missing.length === 0 || scope.status === "event_required") return;
 
   const rows = missing.map((userId) => ({
     userId,

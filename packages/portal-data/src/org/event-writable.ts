@@ -49,8 +49,10 @@ export async function assertEventWritable(
  * whose signatures span events). Null ids and duplicates are dropped. The remaining events are read
  * FOR SHARE in ONE statement ordered by id, the multi-event rule of the lock lattice
  * (context/knowledge/patterns/event-row-lock-order.md), so two such writers cannot lock the same
- * events in opposite orders. Take any org lock before calling. The first archived event (by id) is
- * refused; a missing, malformed or other-org event is `NotFoundError`.
+ * events in opposite orders. Take any org lock before calling. An archived event is refused with
+ * `EventReadOnlyError`: `extra.eventId` is the first by id and `extra.eventIds` lists every archived
+ * one, so a batch refusal can name them all. A missing, malformed or other-org event is
+ * `NotFoundError`.
  */
 export async function assertEventsWritable(
   executor: EventWritableExecutor,
@@ -70,6 +72,10 @@ export async function assertEventsWritable(
   const found = new Set(rows.map((row) => row.id));
   const missing = ids.find((id) => !found.has(id));
   if (missing) throw new NotFoundError("Event", missing);
-  const archived = rows.find((row) => row.status === "archived");
-  if (archived) throw new EventReadOnlyError(archived.id);
+  const archived = rows.filter((row) => row.status === "archived").map((row) => row.id);
+  const [first] = archived;
+  if (!first) return;
+  const error = new EventReadOnlyError(first);
+  error.extra = { eventId: first, eventIds: archived };
+  throw error;
 }
