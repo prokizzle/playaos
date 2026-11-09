@@ -7,6 +7,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { ATTENDANCE_RESPONSES } from "../contracts/attendance";
+import { normalizeDietaryRestrictions } from "../contracts/dietary-restrictions";
 import { upsertCampYear } from "../queries/camp-years";
 import {
   lockAnnualYearRow,
@@ -22,7 +23,7 @@ export const memberOnboardingUpdateSchema = z
     phone: z.string().max(100).nullable().optional(),
     emergencyContactName: z.string().max(200).nullable().optional(),
     emergencyContactPhone: z.string().max(100).nullable().optional(),
-    dietaryRestrictions: z.array(z.string().max(200)).max(100).optional(),
+    dietaryRestrictions: z.array(z.string().max(200)).max(100).transform(normalizeDietaryRestrictions).optional(),
     tshirtSize: z.string().max(50).nullable().optional(),
     bikeRentalInterest: z.boolean().nullable().optional(),
     onboardingPasswordDone: z.literal(true).optional(),

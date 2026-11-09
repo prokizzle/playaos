@@ -19,7 +19,8 @@ vi.mock("./main-event-sync", () => ({
 }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: { transaction: mocks.transaction } }));
 
-import { updateMemberOnboarding } from "./onboarding-update";
+import { buildMemberGatePlan } from "./onboarding-gates";
+import { memberOnboardingUpdateSchema, updateMemberOnboarding } from "./onboarding-update";
 
 const base = { orgId: "camp-1", profileId: "member-1" };
 const tx = {
@@ -182,5 +183,44 @@ describe("member onboarding updates", () => {
         "sync failed",
       );
     });
+  });
+});
+
+describe("member onboarding dietary answers (playa-0i3qp.11.47)", () => {
+  it("drops 'none' beside a real answer, blanks and padding before storing", () => {
+    const update = memberOnboardingUpdateSchema.parse({ dietaryRestrictions: ["None", " NONE ", "  ", " Vegan"] });
+    expect(update.dietaryRestrictions).toEqual(["Vegan"]);
+  });
+});
+
+/** The required-profile gate with every field set except the dietary answer under test. */
+function dietaryGateComplete(dietaryRestrictions: string[] | undefined): boolean {
+  const plan = buildMemberGatePlan({
+    year: 2027,
+    profile: {
+      role: "member",
+      onboardingPasswordDone: true,
+      firstName: "Test",
+      lastName: "Camper",
+      phone: "555",
+      emergencyContactName: "Friend",
+      emergencyContactPhone: "556",
+      dietaryRestrictions: dietaryRestrictions ?? null,
+      tshirtSize: "M",
+    },
+    campYear: { attendanceResponse: "attending", transportMode: "car", shelterWizardDone: true },
+    documents: [],
+    signedDocumentIds: [],
+    hasConfirmedShelter: true,
+  });
+  const profile = plan.steps.find((step) => step.id === "profile");
+  return profile?.requirements.find((item) => item.id === "dietary_restrictions")?.complete === true;
+}
+
+describe("a member who answers 'None' in onboarding (PR #2349 review)", () => {
+  it.each([["None"], [" none "], ["NONE", "none"]])('stores %j as "None" and satisfies the gate', (...answer) => {
+    const update = memberOnboardingUpdateSchema.parse({ dietaryRestrictions: answer });
+    expect(update.dietaryRestrictions).toEqual(["None"]);
+    expect(dietaryGateComplete(update.dietaryRestrictions)).toBe(true);
   });
 });

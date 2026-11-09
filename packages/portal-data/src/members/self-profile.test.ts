@@ -38,6 +38,7 @@ vi.mock("./main-event-sync", () => ({
 
 import { profiles } from "@playa-os/db/schema/profiles";
 
+import { buildMemberGatePlan } from "./onboarding-gates";
 import { getMemberSelfProfile, memberSelfProfilePatchSchema, updateMemberSelfProfile } from "./self-profile";
 
 const org = "11111111-1111-4111-8111-111111111111";
@@ -124,6 +125,12 @@ describe("member self profile transaction", () => {
     const params = new PgDialect().sqlToQuery(mocks.profile.mock.calls[1][0].where).params;
     expect(params).toEqual([org, referrer, member, "member", "admin", "super_admin"]);
     expect(mocks.set).not.toHaveBeenCalled();
+  });
+  it("stores dietary answers trimmed, without blanks, duplicates or a 'none' beside a real answer (playa-0i3qp.11.47)", () => {
+    const patch = memberSelfProfilePatchSchema.parse({
+      profile: { dietaryRestrictions: ["None", " NONE ", "  ", "Peanuts ", "peanuts"] },
+    });
+    expect(patch.profile?.dietaryRestrictions).toEqual(["Peanuts"]);
   });
   it("supports a single-name member without inventing a surname", () => {
     expect(memberSelfProfilePatchSchema.parse({ profile: { firstName: "Cher", lastName: "" } }).profile).toEqual({
@@ -392,5 +399,37 @@ describe("member profile history read", () => {
     const sql = new PgDialect().sqlToQuery(condition as Parameters<PgDialect["sqlToQuery"]>[0]);
     expect(sql.params).toEqual([org, member, "attending", new Date().getUTCFullYear()]);
     expect(sql.sql).toContain("<=");
+  });
+});
+
+/** The required-profile gate with every field set except the dietary answer under test. */
+function dietaryGateComplete(dietaryRestrictions: string[] | undefined): boolean {
+  const plan = buildMemberGatePlan({
+    year: 2027,
+    profile: {
+      role: "member",
+      onboardingPasswordDone: true,
+      firstName: "Test",
+      lastName: "Camper",
+      phone: "555",
+      emergencyContactName: "Friend",
+      emergencyContactPhone: "556",
+      dietaryRestrictions: dietaryRestrictions ?? null,
+      tshirtSize: "M",
+    },
+    campYear: { attendanceResponse: "attending", transportMode: "car", shelterWizardDone: true },
+    documents: [],
+    signedDocumentIds: [],
+    hasConfirmedShelter: true,
+  });
+  const profile = plan.steps.find((step) => step.id === "profile");
+  return profile?.requirements.find((item) => item.id === "dietary_restrictions")?.complete === true;
+}
+
+describe("a member who answers 'None' (PR #2349 review)", () => {
+  it.each([["None"], [" none "], ["NONE", "none"]])('stores %j as "None" and satisfies the gate', (...answer) => {
+    const patch = memberSelfProfilePatchSchema.parse({ profile: { dietaryRestrictions: answer } });
+    expect(patch.profile?.dietaryRestrictions).toEqual(["None"]);
+    expect(dietaryGateComplete(patch.profile?.dietaryRestrictions)).toBe(true);
   });
 });
