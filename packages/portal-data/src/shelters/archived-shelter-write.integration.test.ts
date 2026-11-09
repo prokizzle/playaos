@@ -487,6 +487,64 @@ describe.skipIf(!enabled)("member shelter writes against an archive (playa-0i3qp
     expect(await creatorShelters()).toBe(0);
   });
 
+  async function creatorAssignments(): Promise<number> {
+    const [row] = await sql()<{ count: number }[]>`
+      SELECT count(*)::int AS count FROM public.shelter_assignments WHERE org_id = ${ids.org} AND user_id = ${ids.creator}`;
+    return row?.count ?? 0;
+  }
+
+  /** The portal member POST's hooks (playa-0i3qp.11.2.25): checks before the insert, the owner row after. */
+  const createWithOwnerRow = (afterOwnerRow?: () => void) => {
+    const ran: string[] = [];
+    const work = createShelterChecked(
+      ids.org,
+      { ownerUserId: ids.creator, shelterType: "tent", year: 2099, eventId: ids.event },
+      {
+        beforeInsert: async () => {
+          ran.push("before");
+        },
+        afterInsert: async (tx, shelter) => {
+          ran.push("after");
+          await tx.insert(schema.shelterAssignments).values({
+            orgId: ids.org,
+            eventId: ids.event,
+            shelterId: shelter.id,
+            userId: ids.creator,
+            isOwner: true,
+            status: "confirmed",
+          });
+          afterOwnerRow?.();
+        },
+      },
+    );
+    return { ran, work };
+  };
+
+  it("runs no hook and writes no shelter or owner row when an archive lands first", async () => {
+    let ran: string[] = [];
+    const create = await duringArchive(() => {
+      const started = createWithOwnerRow();
+      ran = started.ran;
+      return started.work;
+    });
+
+    await expect(create.work).rejects.toMatchObject({ code: "EVENT_READ_ONLY" });
+    expect(ran).toEqual([]);
+    expect(await creatorShelters()).toBe(0);
+    expect(await creatorAssignments()).toBe(0);
+  });
+
+  it("rolls the shelter back with its owner row when an after-insert hook throws", async () => {
+    const { ran, work } = createWithOwnerRow(() => {
+      throw new Error("fee refused");
+    });
+
+    await expect(work).rejects.toThrow("fee refused");
+    expect(ran).toEqual(["before", "after"]);
+    expect(await creatorShelters()).toBe(0);
+    expect(await creatorAssignments()).toBe(0);
+  });
+
   it("finds an owner sent as an uppercase id and creates the shelter", async () => {
     const row = await createShelterChecked(ids.org, {
       ownerUserId: ids.creator.toUpperCase(),

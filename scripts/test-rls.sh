@@ -195,6 +195,9 @@ src/__tests__/kitchen-allergy-alerts-year.integration.test.ts \
 # playa-0i3qp.11.2.49: bike reserve and checkout check the event in-tx; returns and manual payments stay open.
 # playa-0i3qp.11.2.25: a member's dues tier choice locks the profile before the event, and an
 # archive in flight makes it wait, then refuses.
+# playa-0i3qp.11.2.25: a member's shelter create never overwrites an event RV add-on an admin
+# assign_fee committed after its check; assign_fee locks the member's profile first.
+# playa-0i3qp.11.2.25: assign_fee locks the acting admin with the member, so deleting the admin waits.
 pnpm --filter @playa-os/portal-data exec vitest run \
   src/participation/write.integration.test.ts \
   src/email/retry-executor.integration.test.ts \
@@ -206,6 +209,8 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/org/event-dashboard.integration.test.ts \
   src/queries/event-daily-presence.integration.test.ts \
   src/payments/assign-fee-event.integration.test.ts \
+  src/payments/assign-fee-shelter-race.integration.test.ts \
+  src/payments/assign-fee-delete-race.integration.test.ts \
   src/dues/create-archived.integration.test.ts \
   src/dues/update-archived.integration.test.ts \
   src/members/directory-options-event.integration.test.ts \

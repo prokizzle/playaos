@@ -186,18 +186,4 @@ describe("calculateMemberFees", () => {
     const where = new PgDialect().sqlToQuery(m.discount.mock.calls[0][0].where);
     expect(where.params).toEqual(expect.arrayContaining(["SAVE10", 2026, ORG_ID]));
   });
-
-  it("legacy unscoped call (api/member/shelter only) still reads the clock year's annual tier", async () => {
-    // Arrange
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.setSystemTime(new Date("2031-03-01T12:00:00Z"));
-
-    // Act
-    await calculateMemberFees("user-1", "rv", 30, null, undefined, { orgId: ORG_ID });
-
-    // Assert
-    const where = tierWhere();
-    expect(where.params).toContain(2031);
-    expect(where.sql).toContain('"fee_tiers"."event_id" is null');
-  });
 });

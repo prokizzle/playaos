@@ -129,4 +129,61 @@ describe("createShelterChecked", () => {
     expect(m.profiles).toHaveBeenCalledWith(m.tx, ORG, [OWNER]);
     expect(m.create).toHaveBeenCalledWith(ORG, expect.objectContaining({ ownerUserId: OWNER }), m.tx);
   });
+
+  describe("in-transaction hooks (playa-0i3qp.11.2.25)", () => {
+    it("runs beforeInsert after the locks and the event check, and afterInsert after the insert, on the same tx", async () => {
+      // Arrange
+      const beforeInsert = vi.fn().mockResolvedValue(undefined);
+      const afterInsert = vi.fn().mockResolvedValue(undefined);
+
+      // Act
+      const row = await createShelterChecked(ORG, data, { beforeInsert, afterInsert });
+
+      // Assert
+      expect(row).toEqual({ id: "shelter-1" });
+      expect(m.transaction).toHaveBeenCalledTimes(1);
+      expect(beforeInsert).toHaveBeenCalledWith(m.tx);
+      expect(afterInsert).toHaveBeenCalledWith(m.tx, { id: "shelter-1" });
+      const [event] = m.writable.mock.invocationCallOrder;
+      const [before] = beforeInsert.mock.invocationCallOrder;
+      const [insert] = m.create.mock.invocationCallOrder;
+      const [after] = afterInsert.mock.invocationCallOrder;
+      expect(event).toBeLessThan(before);
+      expect(before).toBeLessThan(insert);
+      expect(insert).toBeLessThan(after);
+    });
+
+    it("writes nothing when beforeInsert refuses", async () => {
+      // Arrange
+      const afterInsert = vi.fn();
+      const refusal = new Error("duplicate");
+
+      // Act
+      const attempt = createShelterChecked(ORG, data, {
+        beforeInsert: vi.fn().mockRejectedValue(refusal),
+        afterInsert,
+      });
+
+      // Assert
+      await expect(attempt).rejects.toBe(refusal);
+      expect(m.create).not.toHaveBeenCalled();
+      expect(afterInsert).not.toHaveBeenCalled();
+    });
+
+    it("runs neither hook when the event is archived", async () => {
+      // Arrange
+      m.writable.mockRejectedValue(new EventReadOnlyError(EVENT));
+      const beforeInsert = vi.fn();
+      const afterInsert = vi.fn();
+
+      // Act
+      const attempt = createShelterChecked(ORG, data, { beforeInsert, afterInsert });
+
+      // Assert
+      await expect(attempt).rejects.toBeInstanceOf(EventReadOnlyError);
+      expect(beforeInsert).not.toHaveBeenCalled();
+      expect(afterInsert).not.toHaveBeenCalled();
+      expect(m.create).not.toHaveBeenCalled();
+    });
+  });
 });
