@@ -25,8 +25,31 @@ const h = vi.hoisted(() => ({
   mockInterestForYear: vi.fn(),
   rentalRows: [] as unknown[],
   rentalWheres: [] as unknown[],
+  featureLookups: [] as [string, string | null][],
+  featureOrg: { preset: null, features: {} } as { preset: string | null; features: unknown },
+  featureEvent: { preset: null, featureOverrides: {} } as {
+    preset: string | null;
+    featureOverrides: Record<string, boolean> | null;
+  },
 }));
 
+// The real guard and the real preset resolution run; only the org and event rows are faked, and each
+// lookup is recorded so a test can assert which event the guard checked (playa-0i3qp.11.21).
+vi.mock("@playa-os/portal-data/org/event-features", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@playa-os/portal-data/org/event-features")>();
+  return {
+    ...actual,
+    getEffectiveEventFeatures: vi.fn(async (orgId: string, eventId: string | null) => {
+      h.featureLookups.push([orgId, eventId]);
+      return actual.resolveEffectiveEventFeatures(h.featureOrg, eventId ? h.featureEvent : null);
+    }),
+  };
+});
+vi.mock("next/navigation", () => ({
+  notFound: vi.fn(() => {
+    throw new Error("NEXT_NOT_FOUND");
+  }),
+}));
 vi.mock("@playa-os/portal-auth/context", () => ({
   requireAdminContext: h.mockRequireAdminContext,
   requireOrgContext: h.mockRequireOrgContext,
@@ -129,6 +152,9 @@ beforeEach(() => {
   }
   h.rentalRows = [];
   h.rentalWheres.length = 0;
+  h.featureLookups.length = 0;
+  h.featureOrg = { preset: null, features: {} };
+  h.featureEvent = { preset: null, featureOverrides: {} };
   h.mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "admin-1", role: "admin" });
   h.mockGetScope.mockResolvedValue(EVENT_A);
   h.mockSelect.mockImplementation(() => rentalChain());
@@ -201,5 +227,64 @@ describe("admin bikes page scope", () => {
     expect(card.textContent).toContain("E-bike");
     expect(card.textContent).not.toContain("Name m-1");
     expect(card.textContent).not.toContain("Name m-3");
+  });
+});
+
+describe("admin bikes page BikeRentals guard (playa-0i3qp.11.21)", () => {
+  it("checks the resolved event, then reads its rentals when the feature is on", async () => {
+    render(await AdminBikesPage());
+
+    expect(h.featureLookups).toEqual([["org-1", "event-a"]]);
+    expect(h.mockSelect).toHaveBeenCalled();
+  });
+
+  it("checks the organization alone on the annual path", async () => {
+    h.mockGetScope.mockResolvedValue({ kind: "annual", year: 2026 });
+
+    render(await AdminBikesPage());
+
+    expect(h.featureLookups).toEqual([["org-1", null]]);
+  });
+
+  it.each([
+    [
+      "the org turns it off",
+      { preset: null, features: { BikeRentals: false } },
+      { preset: null, featureOverrides: {} },
+    ],
+    [
+      "the event's preset leaves it off",
+      { preset: "theme_camp", features: { BikeRentals: true } },
+      { preset: "theme_camp", featureOverrides: {} },
+    ],
+    [
+      "the event overrides it off",
+      { preset: null, features: {} },
+      { preset: null, featureOverrides: { BikeRentals: false } },
+    ],
+    [
+      "an event override cannot re-enable an org that turned it off",
+      { preset: null, features: { BikeRentals: false } },
+      { preset: null, featureOverrides: { BikeRentals: true } },
+    ],
+  ])("answers 404 and reads nothing when %s", async (_label, org, event) => {
+    h.featureOrg = org;
+    h.featureEvent = event;
+
+    await expect(AdminBikesPage()).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(h.featureLookups).toEqual([["org-1", "event-a"]]);
+    expect(h.mockSelect).not.toHaveBeenCalled();
+    expect(h.mockInventoryFindMany).not.toHaveBeenCalled();
+    expect(h.mockInterestForEvent).not.toHaveBeenCalled();
+  });
+
+  it("renders when the event's override turns on what its preset leaves off", async () => {
+    h.featureOrg = { preset: "theme_camp", features: { BikeRentals: true } };
+    h.featureEvent = { preset: "theme_camp", featureOverrides: { BikeRentals: true } };
+
+    render(await AdminBikesPage());
+
+    expect(h.featureLookups).toEqual([["org-1", "event-a"]]);
+    expect(h.mockSelect).toHaveBeenCalled();
   });
 });

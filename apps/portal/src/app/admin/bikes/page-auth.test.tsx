@@ -13,7 +13,10 @@ const h = vi.hoisted(() => ({
   mockRequireAdminContext: vi.fn(),
   mockRequireOrgContext: vi.fn(),
   mockGetScope: vi.fn(),
+  mockFeatureInScope: vi.fn(),
 }));
+
+vi.mock("@/lib/event-features", () => ({ requireEventFeatureInScope: h.mockFeatureInScope }));
 
 vi.mock("@playa-os/portal-auth/context", () => ({
   requireAdminContext: h.mockRequireAdminContext,
@@ -66,6 +69,7 @@ describe("admin bikes page gates", () => {
     h.mockRequireAdminContext.mockReset();
     h.mockRequireOrgContext.mockReset();
     h.mockGetScope.mockReset();
+    h.mockFeatureInScope.mockReset();
     h.mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "admin-1", role: "admin" });
     h.mockGetScope.mockResolvedValue({ kind: "year_required", reason: "no_active_year" });
   });
@@ -98,5 +102,25 @@ describe("admin bikes page gates", () => {
     render(await AdminBikesPage());
 
     expect(screen.getByText("No active camp year — set one in Bookkeeping to enable bike rentals.")).toBeTruthy();
+  });
+
+  it("checks BikeRentals for the resolved event and reads nothing when it is off (playa-0i3qp.11.21)", async () => {
+    h.mockGetScope.mockResolvedValue({ kind: "event", event: { id: "event-a" }, year: 2026 });
+    h.mockFeatureInScope.mockRejectedValue(new Error("NEXT_NOT_FOUND"));
+
+    // The db and interest mocks throw a different error, so a guard that let this through would fail here.
+    await expect(AdminBikesPage()).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(h.mockFeatureInScope).toHaveBeenCalledWith("BikeRentals", "org-1", "event-a");
+  });
+
+  it("checks the organization's own BikeRentals on a scope with no event", async () => {
+    render(await AdminBikesPage());
+    expect(h.mockFeatureInScope).toHaveBeenCalledWith("BikeRentals", "org-1", null);
+  });
+
+  it("answers 404 and reads nothing when BikeRentals is off", async () => {
+    h.mockFeatureInScope.mockRejectedValue(new Error("NEXT_NOT_FOUND"));
+    await expect(AdminBikesPage()).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(screen.queryByText(/No active camp year/)).toBeNull();
   });
 });
