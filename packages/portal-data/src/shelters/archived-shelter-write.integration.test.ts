@@ -41,6 +41,7 @@ const { joinShelter, leaveShelter } = await import("./membership");
 const { createOwnedShelter } = await import("./owner");
 const { requestPayerShelter } = await import("./payer-requests");
 const { registerForEvent } = await import("../members/event-registration");
+const { applyAdminShelterOperation } = await import("./admin-operations");
 
 const ids = {
   org: randomUUID(),
@@ -320,5 +321,59 @@ describe.skipIf(!enabled)("member shelter writes against an archive (playa-0i3qp
       requestPayerShelter({ orgId: ids.org, userId: ids.member, payerUserId: ids.creator, eventId: ids.event }),
     );
     await expect(request.work).resolves.toMatchObject({ ok: true, value: { existingShelterId: null } });
+  });
+  /**
+   * Admin shelter writers (PR3 of .11.2.33). An assignment status update leaves `user_id` unchanged,
+   * so Postgres runs no foreign-key check on it and takes no lock on the member's profile. Approving
+   * therefore needs no profile lock before the shelter and the event, even while that member's
+   * registration holds the profile FOR UPDATE (event-row-lock-order.md).
+   */
+  it("approves a member's assignment while their registration holds the profile, without waiting on it", async () => {
+    await sql()`INSERT INTO public.shelter_assignments (org_id, event_id, shelter_id, user_id, is_owner, status)
+      VALUES (${ids.org}, ${ids.event}, ${ids.shelter}, ${ids.member}, false, 'pending')`;
+    const assignment = await memberAssignment();
+    expect(assignment).toBeDefined();
+
+    await sql().begin(async (tx) => {
+      await tx`SET LOCAL lock_timeout = '3s'`;
+      // Registration's first locks for the member: the org, then the profile FOR UPDATE.
+      await tx`SELECT id FROM public.organizations WHERE id = ${ids.org} FOR KEY SHARE`;
+      await tx`SELECT id FROM public.profiles WHERE org_id = ${ids.org} AND id = ${ids.member} FOR UPDATE`;
+      // The approve runs on another connection. It must commit while the profile is held: a profile
+      // lock in its path would leave it waiting here until the timeout.
+      const approve = applyAdminShelterOperation(
+        ids.org,
+        { action: "approve", assignmentId: assignment?.id ?? "" },
+        { eventId: ids.event },
+      );
+      const timeout = new Promise((_resolve, reject) =>
+        setTimeout(() => reject(new Error("approve waited on the held profile")), 3_000),
+      );
+      await expect(Promise.race([approve, timeout])).resolves.toEqual({ success: true });
+      // Registration's next lock: granted at once, because the approve has committed.
+      await tx`SELECT id FROM public.events WHERE org_id = ${ids.org} AND id = ${ids.event} FOR UPDATE`;
+    });
+
+    expect(await memberAssignment()).toMatchObject({ status: "confirmed" });
+  });
+
+  it("makes an admin shelter placement started during an archive wait, then refuses it as read-only", async () => {
+    let placement: Promise<unknown> | undefined;
+    await sql().begin(async (tx) => {
+      const [{ pid }] = await tx<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+      await tx`UPDATE public.events SET status = 'archived' WHERE org_id = ${ids.org} AND id = ${ids.event}`;
+      placement = applyAdminShelterOperation(
+        ids.org,
+        { action: "placement", shelterId: ids.shelter, mapX: 3, mapY: 4 },
+        { eventId: ids.event },
+      );
+      placement.catch(() => undefined);
+      await waitForBlockedBy(pid);
+    });
+
+    await expect(placement).rejects.toMatchObject({ code: "EVENT_READ_ONLY" });
+    const [row] = await sql()<{ mapX: number | null }[]>`
+      SELECT map_x AS "mapX" FROM public.shelters WHERE org_id = ${ids.org} AND id = ${ids.shelter}`;
+    expect(row?.mapX).toBeNull();
   });
 });

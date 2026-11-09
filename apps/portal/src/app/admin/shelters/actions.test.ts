@@ -32,6 +32,8 @@ const h = vi.hoisted(() => {
     /** Every `where` condition handed to the db, tagged with the operation that used it. */
     wheres: [] as { op: string; condition: unknown }[],
     inserted: [] as unknown[],
+    /** Lock and write calls in the order they ran, to pin the lock order. */
+    calls: [] as string[],
   };
 
   const record = (op: string) => (condition: unknown) => {
@@ -45,6 +47,16 @@ const h = vi.hoisted(() => {
     mockTrack: vi.fn().mockResolvedValue(undefined),
     mockIdentifyFromDb: vi.fn(),
     mockInvalidateShelters: vi.fn(),
+    mockLockOrgKeyShare: vi.fn(async () => {
+      state.calls.push("org");
+    }),
+    mockLockShelterProfiles: vi.fn(async (_tx: unknown, _orgId: string, ids: string[]) => {
+      state.calls.push("profiles");
+      return new Set(ids);
+    }),
+    mockAssertEventWritable: vi.fn(async () => {
+      state.calls.push("event");
+    }),
   };
 });
 
@@ -76,6 +88,11 @@ vi.mock("drizzle-orm", () => ({
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
+    // The tx is the same fake, so reads and writes inside it are recorded the same way.
+    transaction: async (fn: (tx: unknown) => Promise<unknown>) => {
+      const { dbAdmin } = await import("@playa-os/db/client");
+      return fn(dbAdmin);
+    },
     query: {
       shelters: {
         findFirst: vi.fn(async (args: { where: unknown }) => {
@@ -96,23 +113,44 @@ vi.mock("@playa-os/db/client", () => ({
     },
     insert: () => ({
       values: async (row: unknown) => {
+        h.state.calls.push("insert");
         h.state.inserted.push(row);
       },
+    }),
+    // lockShelterForWrite: the shelter FOR UPDATE, then the event check.
+    select: () => ({
+      from: () => ({
+        where: () => ({
+          for: async (mode: string) => {
+            h.state.calls.push(`shelter ${mode}`);
+            return [{ id: "shelter-1", eventId: null }];
+          },
+        }),
+      }),
     }),
     update: () => ({
       set: () => ({
         where: async (condition: unknown) => {
+          h.state.calls.push("update");
           h.record("update")(condition);
         },
       }),
     }),
     delete: () => ({
       where: async (condition: unknown) => {
+        h.state.calls.push("delete");
         h.record("delete")(condition);
       },
     }),
   },
 }));
+
+vi.mock("@playa-os/portal-data/participation/org-lock", () => ({ lockOrgKeyShare: h.mockLockOrgKeyShare }));
+vi.mock("@playa-os/portal-data/shelters/profile-lock", () => ({
+  lockShelterFeeProfile: vi.fn(),
+  lockShelterProfiles: h.mockLockShelterProfiles,
+}));
+vi.mock("@playa-os/portal-data/org/event-writable", () => ({ assertEventWritable: h.mockAssertEventWritable }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/operations-event-scope", () => ({ requireOperationsScope: h.mockRequireOperationsScope }));
@@ -145,7 +183,15 @@ vi.mock("@playa-os/portal-infra/errors/handler", () => ({
   },
 }));
 
-import { adminAssignToShelter, approveShelterAssignment, removeShelterAssignment } from "./actions";
+import { EventReadOnlyError } from "@playa-os/portal-infra/errors/errors";
+
+import {
+  adminAssignToShelter,
+  approveShelterAssignment,
+  clearShelterPlacement,
+  removeShelterAssignment,
+  updateShelterPlacement,
+} from "./actions";
 
 const TOKEN = "annual:2026";
 const EVENT_A = "0b7c6a8e-1f2d-4c3b-9a8e-7d6c5b4a3f21";
@@ -179,6 +225,7 @@ describe("shelter admin actions", () => {
     h.state.existingAssignment = null;
     h.state.assignment = null;
     h.state.occupants = [];
+    h.state.calls.length = 0;
     h.mockRequireOperationsScope.mockResolvedValue(ANNUAL);
   });
 
@@ -350,6 +397,55 @@ describe("shelter admin actions", () => {
 
       expect(result.success).toBe(false);
       expect(h.state.wheres.some((w) => w.op === "delete")).toBe(false);
+    });
+  });
+  // ADR-132, playa-0i3qp.11.2.33 PR3: requireOperationsScope refuses an archived event before the
+  // write; an archive that commits after it is caught by the in-transaction check.
+  describe("archived event inside the transaction", () => {
+    it("assign locks the org, the member, the shelter, then the event, before the insert", async () => {
+      const result = await adminAssignToShelter(TOKEN, "shelter-1", "member-1");
+
+      expect(result.success).toBe(true);
+      expect(h.mockLockShelterProfiles).toHaveBeenCalledWith(expect.anything(), "org-1", ["member-1"]);
+      expect(h.state.calls).toEqual(["org", "profiles", "shelter no key update", "event", "insert"]);
+    });
+
+    it("assign refuses a member outside the org before the shelter lock", async () => {
+      h.mockLockShelterProfiles.mockImplementationOnce(async () => {
+        h.state.calls.push("profiles");
+        return new Set<string>();
+      });
+
+      const result = await adminAssignToShelter(TOKEN, "shelter-1", "member-elsewhere");
+
+      expect(result.success).toBe(false);
+      expect(h.state.calls).toEqual(["org", "profiles"]);
+      expect(h.state.inserted).toHaveLength(0);
+    });
+
+    it.each([
+      ["assign", false, () => adminAssignToShelter(TOKEN, "shelter-1", "member-1")],
+      ["approve", true, () => approveShelterAssignment(TOKEN, "assignment-1")],
+      ["remove", true, () => removeShelterAssignment(TOKEN, "assignment-1")],
+      ["placement", false, () => updateShelterPlacement(TOKEN, "shelter-1", 1, 1)],
+      ["clear placement", false, () => clearShelterPlacement(TOKEN, "shelter-1")],
+    ])("%s refuses an event archived after the scope check, before any write", async (_name, byAssignment, run) => {
+      // The fake's assignment lookup also answers the assign path's duplicate check, so only the
+      // assignment actions get one.
+      if (byAssignment)
+        h.state.assignment = { status: "pending", userId: "member-1", shelterId: "shelter-1", eventId: null };
+      h.mockAssertEventWritable.mockRejectedValueOnce(new EventReadOnlyError("event-1"));
+
+      const result = await run();
+
+      expect(result.success).toBe(false);
+      if (!result.success) expect(result.error).toBe(EventReadOnlyError.MESSAGE);
+      expect(h.state.calls).not.toContain("insert");
+      expect(h.state.calls).not.toContain("update");
+      expect(h.state.calls).not.toContain("delete");
+      // The event check runs right after the shelter lock and refuses before any write.
+      expect(h.state.calls.at(-1)).toBe("shelter no key update");
+      expect(h.mockAssertEventWritable).toHaveBeenCalledWith(expect.anything(), "org-1", null);
     });
   });
 });

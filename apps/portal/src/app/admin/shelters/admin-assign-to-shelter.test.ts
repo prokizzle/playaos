@@ -47,6 +47,10 @@ vi.mock("@playa-os/db/client", () => ({
     }),
     transaction: (fn: (tx: unknown) => Promise<unknown>) =>
       fn({
+        // lockShelterForWrite: the shelter FOR NO KEY UPDATE, then the event check.
+        select: () => ({
+          from: () => ({ where: () => ({ for: () => Promise.resolve([{ id: "shelter-1", eventId: null }]) }) }),
+        }),
         insert: () => ({
           values: (values: unknown) => {
             mockInsertValues(values);
@@ -58,6 +62,13 @@ vi.mock("@playa-os/db/client", () => ({
 }));
 
 vi.mock("@playa-os/portal-data/shelters/event-eligibility", () => ({ hasEventShelterEligibility: mockEligible }));
+// playa-0i3qp.11.2.33 PR3 lock helpers: org KEY SHARE, the event's archived check.
+vi.mock("@playa-os/portal-data/participation/org-lock", () => ({ lockOrgKeyShare: vi.fn() }));
+vi.mock("@playa-os/portal-data/org/event-writable", () => ({ assertEventWritable: vi.fn() }));
+vi.mock("@playa-os/portal-data/shelters/profile-lock", () => ({
+  lockShelterFeeProfile: vi.fn(),
+  lockShelterProfiles: vi.fn(async (_tx: unknown, _orgId: string, ids: string[]) => new Set(ids)),
+}));
 
 vi.mock("@playa-os/portal-data/analytics", () => ({
   EVENTS: { MEMBER_ASSIGNED_TO_SHELTER: "member_assigned_to_shelter" },

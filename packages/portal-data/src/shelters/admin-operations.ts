@@ -10,6 +10,8 @@ import {
   type ShelterType,
   shouldMigrateRvAddonFeeOnOwnershipTransfer,
 } from "../contracts/shelters";
+import { assertEventWritable } from "../org/event-writable";
+import { lockOrgKeyShare } from "../participation/org-lock";
 import { hasEventShelterEligibility } from "./event-eligibility";
 import {
   addonFeeWhere,
@@ -21,7 +23,7 @@ import {
   type OwnerShelterPatch,
   updateOwnedShelter,
 } from "./owner";
-import { lockShelterFeeProfile } from "./profile-lock";
+import { lockShelterProfiles } from "./profile-lock";
 
 export type AdminShelterOperation =
   | { action: "approve"; assignmentId: string }
@@ -104,10 +106,16 @@ export async function applyAdminShelterOperation(
   }
   return dbAdmin.transaction(async (tx) => {
     const userId = "userId" in input ? input.userId : "newOwnerUserId" in input ? input.newOwnerUserId : null;
+    // Lock order (event-row-lock-order.md): the org, then the member an insert will reference, then
+    // the shelters, then the event. The assignment and fee inserts take the org and the member
+    // FOR KEY SHARE through their foreign keys; taking them late, after the event, could deadlock
+    // with a registration (profile, then event) or an admin member edit (org, then profile).
+    await lockOrgKeyShare(tx, orgId);
     if (userId) {
       // NO KEY UPDATE, so a concurrent fee INSERT that references this member is not deadlocked.
-      if (!(await lockShelterFeeProfile(tx, orgId, userId)))
-        throw new OwnerShelterError("not_found", "Member not found");
+      // One id, filtered to the org: an empty result means the member is not in the tenant.
+      const locked = await lockShelterProfiles(tx, orgId, [userId]);
+      if (locked.size === 0) throw new OwnerShelterError("not_found", "Member not found");
     }
     const assignmentId = "assignmentId" in input ? input.assignmentId : null;
     const initial = assignmentId
@@ -127,6 +135,9 @@ export async function applyAdminShelterOperation(
       .for("update");
     const shelter = locked.find((row) => row.id === shelterId);
     if (!shelter || outsideAnnualYear(shelter, scope)) throw new OwnerShelterError("not_found", "Shelter not found");
+    // ADR-132: an archived event's shelters are read-only, for admins too. The event is held FOR SHARE
+    // until commit, after the shelters and before the eligibility query (which locks participations).
+    await assertEventWritable(tx, orgId, shelter.eventId);
     if (!eventId && shelter.year === null) invalid("Legacy shelter is missing its year");
     // Shelters that share this one's scope: the event's, or the annual shelters of its year.
     const peers = eventId ? locked : locked.filter((row) => row.year === shelter.year);

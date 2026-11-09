@@ -22,9 +22,11 @@ const SCANNED = [
   "packages/portal-data/src/shelters/social.ts",
   "packages/portal-data/src/shelters/payer-requests.ts",
   "packages/portal-data/src/shelters/owner.ts",
+  "packages/portal-data/src/shelters/admin-operations.ts",
   "apps/portal/src/app/member/shelter/actions.ts",
   "apps/portal/src/app/api/member/shelter/route.ts",
   "apps/portal/src/app/member/onboarding/actions.ts",
+  "apps/portal/src/app/admin/shelters/actions.ts",
 ];
 
 const M = "packages/portal-data/src/shelters";
@@ -51,6 +53,16 @@ const GUARDED: Record<string, string> = {
   "apps/portal/src/app/api/member/shelter/route.ts:DELETE": "assertEventWritable(",
   "apps/portal/src/app/member/onboarding/actions.ts:createShelterAndMarkWizardDone": "assertEventWritable(",
   "apps/portal/src/app/member/onboarding/actions.ts:createRvShelterAndMarkWizardDone": "assertEventWritable(",
+  // Admin writers (PR3 of .11.2.33). `requireOperationsScope` refuses an archived event before the
+  // write; these checks close the race with an archive that commits after it.
+  [`${M}/admin-operations.ts:applyAdminShelterOperation`]: "assertEventWritable(",
+  "apps/portal/src/app/admin/shelters/actions.ts:approveShelterAssignment": "lockShelterForWrite(",
+  "apps/portal/src/app/admin/shelters/actions.ts:removeShelterAssignment": "lockShelterForWrite(",
+  "apps/portal/src/app/admin/shelters/actions.ts:adminAssignToShelter": "lockShelterForWrite(",
+  "apps/portal/src/app/admin/shelters/actions.ts:updateShelterPlacement": "lockShelterForWrite(",
+  "apps/portal/src/app/admin/shelters/actions.ts:clearShelterPlacement": "lockShelterForWrite(",
+  "apps/portal/src/app/admin/shelters/actions.ts:updateShelter": "assertEventWritable(",
+  "apps/portal/src/app/admin/shelters/actions.ts:adminDeleteShelter": "lockShelterForWrite(",
 };
 
 /** Writers with no check of their own, and why that is safe. */
@@ -128,7 +140,9 @@ describe("shelter writers on archived events (playa-0i3qp.11.2.33)", () => {
     const REFERENCES_PROFILE =
       /\.insert\((shelters|shelterAssignments|shelterPayerRequests|feeAssignments)\)|\b(assignShelterAddon|applyUserFeeAssignment)\(/;
     const PROFILE_LOCK = /\blockShelterProfiles\(|\.from\(profiles\)[^;]*?\.for\("(update|no key update)"\)/;
-    const SHELTER_OR_EVENT = /\bassertEventWritable\(|\bownShelter\(|\.from\(shelters\)[^;]*?\.for\(/;
+    // lockShelterForWrite (admin/shelters/actions.ts) locks the shelter, then the event.
+    const SHELTER_OR_EVENT =
+      /\bassertEventWritable\(|\bownShelter\(|\blockShelterForWrite\(|\.from\(shelters\)[^;]*?\.for\(/;
     const referencing = all.filter((fn) => fn.key in GUARDED && REFERENCES_PROFILE.test(fn.body));
     expect(referencing.length).toBeGreaterThan(0);
     for (const fn of referencing) {
@@ -141,11 +155,56 @@ describe("shelter writers on archived events (playa-0i3qp.11.2.33)", () => {
     }
   });
 
+  it("keeps the admin shelter helper's event check after its shelter lock", () => {
+    const helper = all.find((fn) => fn.key === "apps/portal/src/app/admin/shelters/actions.ts:lockShelterForWrite");
+    const body = helper?.body ?? "";
+    const shelterLock = body.search(/\.from\(shelters\)[^;]*?\.for\(mode\)/);
+    const guard = body.indexOf("assertEventWritable(tx, orgId, locked.eventId)");
+    expect(shelterLock).toBeGreaterThan(-1);
+    expect(guard).toBeGreaterThan(shelterLock);
+  });
+
+  // lockShelterForWrite starts at the shelter, with no profile lock. That is safe only while the
+  // writer references no profile through a foreign key: an UPDATE that leaves its foreign-key
+  // columns unchanged runs no foreign-key check, and a DELETE never locks the row it references.
+  // An insert, or setting a profile column, takes that profile FOR KEY SHARE after the shelter, so
+  // such a writer has to lock the org and its profiles first (as adminAssignToShelter does).
+  // Caveat: Postgres skips the unchanged-key check only for a row that this transaction did not
+  // insert itself. Updating a row inserted earlier in the same transaction re-runs the check.
+  it("keeps shelter-first admin writers off every profile foreign key", () => {
+    const PROFILE_FK_SET = /\.set\(\{[^}]*\b(userId|ownerUserId|rvDuesPayerUserId)\b/;
+    const shelterFirst = all.filter(
+      (fn) => GUARDED[fn.key] === "lockShelterForWrite(" && !fn.body.includes("lockShelterProfiles("),
+    );
+    expect(shelterFirst.length).toBeGreaterThan(0);
+    for (const fn of shelterFirst) {
+      expect(fn.body, `${fn.key} inserts after a shelter-first lock`).not.toMatch(/\.insert\(/);
+      expect(fn.body, `${fn.key} sets a profile column after a shelter-first lock`).not.toMatch(PROFILE_FK_SET);
+    }
+  });
+
+  // FOR UPDATE on the shelter also blocks the FOR KEY SHARE that assignment and fee inserts take on
+  // it, so admin writers lock it FOR NO KEY UPDATE. Only a delete, or a change to shelters.id,
+  // needs FOR UPDATE.
+  it("locks the shelter FOR UPDATE only to delete it", () => {
+    const file = "apps/portal/src/app/admin/shelters/actions.ts";
+    const helper = all.find((fn) => fn.key === `${file}:lockShelterForWrite`)?.body ?? "";
+    expect(helper).toMatch(/mode: "no key update" \| "update" = "no key update"/);
+    const forUpdate = all
+      .filter((fn) => fn.key.startsWith(`${file}:`) && /lockShelterForWrite\([^)]*"update"\)/.test(fn.body))
+      .map((fn) => fn.key);
+    expect(forUpdate).toEqual([`${file}:adminDeleteShelter`]);
+  });
+
   it("takes the event lock before every eligibility query", () => {
     const ELIGIBILITY = /\b(hasEventShelterEligibility|eligibleEventShelterProfileIds)\(/;
     for (const fn of all.filter((candidate) => ELIGIBILITY.test(candidate.body))) {
       const eligibility = fn.body.search(ELIGIBILITY);
-      const lock = Math.max(fn.body.indexOf("assertEventWritable("), fn.body.indexOf("ownShelter("));
+      const lock = Math.max(
+        fn.body.indexOf("assertEventWritable("),
+        fn.body.indexOf("ownShelter("),
+        fn.body.indexOf("lockShelterForWrite("),
+      );
       expect(lock, `${fn.key} must lock the event before its eligibility query`).toBeGreaterThan(-1);
       expect(eligibility, `${fn.key} queries eligibility before locking the event`).toBeGreaterThan(lock);
     }
