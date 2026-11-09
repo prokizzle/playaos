@@ -5,6 +5,7 @@ import { profiles } from "@playa-os/db/schema/profiles";
 import { and, eq, ilike, inArray, lte, ne } from "drizzle-orm";
 import { z } from "zod";
 
+import { normalizeDietaryRestrictions } from "../contracts/dietary-restrictions";
 import { notifyAdminsOfMemberChange } from "../notifications/logistics";
 import { upsertCampYear } from "../queries/camp-years";
 import { releaseEventShiftSeats } from "../shifts/release-event-seats";
@@ -37,7 +38,7 @@ export const memberProfileFieldsSchema = z
     bio: text(500).optional(),
     homeCity: text(200).optional(),
     otherAllergies: text(2000).optional(),
-    dietaryRestrictions: z.array(z.string().max(200)).max(100).optional(),
+    dietaryRestrictions: z.array(z.string().max(200)).max(100).transform(normalizeDietaryRestrictions).optional(),
     teamInterests: z.array(z.string().max(200)).max(100).optional(),
     hasEpipen: z.boolean().optional(),
     tshirtSize: text(50).optional(),

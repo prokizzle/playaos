@@ -47,3 +47,33 @@ describe("kitchen_allergy_alerts has no clock (playa-0i3qp.11.16)", () => {
     expect(block).toMatch(/LEFT JOIN LATERAL unnest/);
   });
 });
+
+describe("kitchen allergy views ignore 'none' in any case or padding (playa-0i3qp.11.47)", () => {
+  const CASE_SENSITIVE_NONE = /restriction\.value <> 'none'/;
+  const NORMALIZED_NONE = /lower\(btrim\(restriction\.value\)\) <> 'none'/g;
+  const views = readFileSync(join(__dirname, "views.ts"), "utf8");
+  const migration = readFileSync(
+    join(__dirname, "../../../../supabase/migrations", "20261109140000_kitchen_allergy_alerts_none_normalized.sql"),
+    "utf8",
+  );
+
+  it.each([
+    ["event_kitchen_allergy_alerts", 'pgView("event_kitchen_allergy_alerts"'],
+    ["kitchen_allergy_alerts", 'pgView("kitchen_allergy_alerts"'],
+  ])("the drizzle %s compares the trimmed, lowercased value", (_name, start) => {
+    const block = between(views, start, "export const ");
+    expect(block).not.toMatch(CASE_SENSITIVE_NONE);
+    expect(block.match(NORMALIZED_NONE)).toHaveLength(3);
+    expect(block).toMatch(/array_agg\(DISTINCT btrim\(restriction\.value\)/);
+  });
+
+  it.each([
+    ["event_kitchen_allergy_alerts", "CREATE OR REPLACE VIEW public.event_kitchen_allergy_alerts"],
+    ["kitchen_allergy_alerts", 'CREATE OR REPLACE VIEW "public"."kitchen_allergy_alerts"'],
+  ])("the migration's %s compares the trimmed, lowercased value", (_name, start) => {
+    const body = between(migration, start, "GROUP BY");
+    expect(body).not.toMatch(CASE_SENSITIVE_NONE);
+    expect(body.match(NORMALIZED_NONE)).toHaveLength(3);
+    expect(body).toMatch(/array_agg\(DISTINCT btrim\(restriction\.value\)/);
+  });
+});

@@ -67,3 +67,29 @@ describe("event participation contracts", () => {
     expect(eventParticipationRoleSchema.safeParse("  ").success).toBe(false);
   });
 });
+
+describe("event participation dietary answers (playa-0i3qp.11.47)", () => {
+  it("drops a 'none' beside a real answer and trims real answers", () => {
+    const created = eventParticipationCreateSchema.parse({
+      eventId: "11111111-1111-4111-8111-111111111111",
+      dietaryRestrictions: ["None", " NONE ", " Shellfish ", "shellfish"],
+    });
+    expect(created.dietaryRestrictions).toEqual(["Shellfish"]);
+  });
+
+  it("stores an answer of only 'none' as the canonical \"None\"", () => {
+    const created = eventParticipationCreateSchema.parse({
+      eventId: "11111111-1111-4111-8111-111111111111",
+      dietaryRestrictions: [" none "],
+    });
+    expect(created.dietaryRestrictions).toEqual(["None"]);
+  });
+
+  it("still rejects a blank answer", () => {
+    const result = eventParticipationCreateSchema.safeParse({
+      eventId: "11111111-1111-4111-8111-111111111111",
+      dietaryRestrictions: ["  "],
+    });
+    expect(result.success).toBe(false);
+  });
+});
