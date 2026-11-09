@@ -128,6 +128,7 @@ pnpm --filter @playa-os/db exec vitest run \
   src/__tests__/event-participation-summary.integration.test.ts \
   src/__tests__/event-daily-headcount.integration.test.ts \
 src/__tests__/kitchen-allergy-alerts-year.integration.test.ts \
+  src/__tests__/kitchen-allergy-alerts-none.integration.test.ts \
   src/__tests__/event-logistics-reports.integration.test.ts \
   src/__tests__/event-liability-alerts.integration.test.ts \
   src/__tests__/event-task-reports.integration.test.ts \

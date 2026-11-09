@@ -1041,25 +1041,7 @@ export const eventKitchenAllergyAlerts = pgView("event_kitchen_allergy_alerts", 
 })
   .with({ securityInvoker: true })
   .as(
-    sql`SELECT p.org_id, p.event_id, p.arrival_date AS date,
-      COALESCE(
-        array_agg(DISTINCT restriction.value ORDER BY restriction.value)
-          FILTER (WHERE restriction.value IS NOT NULL AND btrim(restriction.value) <> '' AND restriction.value <> 'none'),
-        ARRAY[]::text[]
-      ) AS dietary_restrictions,
-      count(DISTINCT p.profile_id) FILTER (WHERE profile.has_epipen = true) AS epipen_count,
-      count(DISTINCT p.profile_id)
-        FILTER (WHERE restriction.value IS NOT NULL AND btrim(restriction.value) <> '' AND restriction.value <> 'none')
-        AS total_with_restrictions
-    FROM public.event_participations p
-    JOIN public.profiles profile ON profile.org_id = p.org_id AND profile.id = p.profile_id
-    LEFT JOIN LATERAL unnest(COALESCE(p.dietary_restrictions, profile.dietary_restrictions)) AS restriction(value) ON true
-    WHERE p.event_id IS NOT NULL AND p.status = 'confirmed' AND p.attendance_response = 'attending'
-      AND p.arrival_date IS NOT NULL
-      AND (profile.has_epipen = true OR (
-        restriction.value IS NOT NULL AND btrim(restriction.value) <> '' AND restriction.value <> 'none'
-      ))
-    GROUP BY p.org_id, p.event_id, p.arrival_date`,
+    sql`SELECT p.org_id, p.event_id, p.arrival_date AS date, COALESCE(array_agg(DISTINCT btrim(restriction.value) ORDER BY (btrim(restriction.value))) FILTER (WHERE btrim(restriction.value) <> ''::text AND lower(btrim(restriction.value)) <> 'none'::text), ARRAY[]::text[]) AS dietary_restrictions, count(DISTINCT p.profile_id) FILTER (WHERE profile.has_epipen = true) AS epipen_count, count(DISTINCT p.profile_id) FILTER (WHERE btrim(restriction.value) <> ''::text AND lower(btrim(restriction.value)) <> 'none'::text) AS total_with_restrictions FROM event_participations p JOIN profiles profile ON profile.org_id = p.org_id AND profile.id = p.profile_id LEFT JOIN LATERAL unnest(COALESCE(p.dietary_restrictions, profile.dietary_restrictions)) restriction(value) ON true WHERE p.event_id IS NOT NULL AND p.status = 'confirmed'::text AND p.attendance_response = 'attending'::text AND p.arrival_date IS NOT NULL AND (profile.has_epipen = true OR btrim(restriction.value) <> ''::text AND lower(btrim(restriction.value)) <> 'none'::text) GROUP BY p.org_id, p.event_id, p.arrival_date`,
   );
 
 /** Attendee shirt counts are grouped by event, while shirt size remains a reusable profile fact. */
@@ -1640,7 +1622,7 @@ export const kitchenAllergyAlerts = pgView("kitchen_allergy_alerts", {
 })
   .with({ securityInvoker: true })
   .as(
-    sql`SELECT p.org_id, cy.arrival_date AS date, cy.year, COALESCE(array_agg(DISTINCT restriction.value ORDER BY restriction.value) FILTER (WHERE restriction.value IS NOT NULL AND btrim(restriction.value) <> ''::text AND restriction.value <> 'none'::text), ARRAY[]::text[]) AS dietary_restrictions, count(DISTINCT p.id) FILTER (WHERE p.has_epipen = true) AS epipen_count, count(DISTINCT p.id) FILTER (WHERE restriction.value IS NOT NULL AND btrim(restriction.value) <> ''::text AND restriction.value <> 'none'::text) AS total_with_restrictions FROM profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.org_id = p.org_id LEFT JOIN LATERAL unnest(p.dietary_restrictions) restriction(value) ON true WHERE cy.arrival_date IS NOT NULL AND cy.attendance_response = 'attending'::text AND is_camp_headcount_profile_role(p.role) AND (p.has_epipen = true OR restriction.value IS NOT NULL AND btrim(restriction.value) <> ''::text AND restriction.value <> 'none'::text) GROUP BY p.org_id, cy.year, cy.arrival_date`,
+    sql`SELECT p.org_id, cy.arrival_date AS date, cy.year, COALESCE(array_agg(DISTINCT btrim(restriction.value) ORDER BY (btrim(restriction.value))) FILTER (WHERE btrim(restriction.value) <> ''::text AND lower(btrim(restriction.value)) <> 'none'::text), ARRAY[]::text[]) AS dietary_restrictions, count(DISTINCT p.id) FILTER (WHERE p.has_epipen = true) AS epipen_count, count(DISTINCT p.id) FILTER (WHERE btrim(restriction.value) <> ''::text AND lower(btrim(restriction.value)) <> 'none'::text) AS total_with_restrictions FROM profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.org_id = p.org_id LEFT JOIN LATERAL unnest(p.dietary_restrictions) restriction(value) ON true WHERE cy.arrival_date IS NOT NULL AND cy.attendance_response = 'attending'::text AND is_camp_headcount_profile_role(p.role) AND (p.has_epipen = true OR btrim(restriction.value) <> ''::text AND lower(btrim(restriction.value)) <> 'none'::text) GROUP BY p.org_id, cy.year, cy.arrival_date`,
   );
 
 export const buildWeekHeadcount = pgView("build_week_headcount", {

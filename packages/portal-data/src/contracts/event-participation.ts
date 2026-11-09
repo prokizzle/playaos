@@ -1,5 +1,10 @@
 import { z } from "zod";
 
+import { normalizeDietaryRestrictions } from "./dietary-restrictions";
+
+/** Trimmed, non-blank answers; a "none" placeholder and case-insensitive duplicates are dropped. */
+const dietaryRestrictionsSchema = z.array(z.string().trim().min(1).max(120)).transform(normalizeDietaryRestrictions);
+
 export const eventParticipationStatusSchema = z.enum([
   "pending",
   "confirmed",
@@ -18,7 +23,7 @@ export const eventParticipationSchema = z
     attendanceResponse: eventAttendanceResponseSchema.nullable(),
     arrivalDate: z.iso.date().nullable(),
     departureDate: z.iso.date().nullable(),
-    dietaryRestrictions: z.array(z.string().trim().min(1).max(120)).nullable(),
+    dietaryRestrictions: dietaryRestrictionsSchema.nullable(),
   })
   .superRefine((participation, ctx) => {
     if (
@@ -41,7 +46,7 @@ export const eventParticipationCreateSchema = z
     attendanceResponse: eventAttendanceResponseSchema.nullable().default("undecided"),
     arrivalDate: z.iso.date().nullable().default(null),
     departureDate: z.iso.date().nullable().default(null),
-    dietaryRestrictions: z.array(z.string().trim().min(1).max(120)).nullable().default(null),
+    dietaryRestrictions: dietaryRestrictionsSchema.nullable().default(null),
   })
   .superRefine((participation, ctx) => {
     if (
