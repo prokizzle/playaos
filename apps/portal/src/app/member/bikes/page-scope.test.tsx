@@ -27,6 +27,7 @@ const h = vi.hoisted(() => ({
   mockDocFindFirst: vi.fn(),
   mockSignatureFindFirst: vi.fn(),
   mockReserveBike: vi.fn(),
+  mockFeatureInScope: vi.fn(),
   rentalRows: [] as unknown[],
   rentalWheres: [] as unknown[],
   cardProps: [] as { hasSignedWaiver: boolean; reserve: (bikeTypeId: string) => Promise<unknown> }[],
@@ -42,6 +43,8 @@ vi.mock("@/lib/request-event-scope", () => ({
   eventScopeToken: (scope: { kind: string; event?: { id: string }; year?: number }) =>
     scope.kind === "event" ? scope.event?.id : `annual:${scope.year}`,
 }));
+// The capability guard has its own tests (lib/event-features.test.ts); keep it inert here.
+vi.mock("@/lib/event-features", () => ({ requireEventFeatureInScope: h.mockFeatureInScope }));
 vi.mock("@/lib/request-event-context", () => ({ MEMBER_EVENT_OPTIONS: h.memberOptions }));
 vi.mock("@/components/member-scope-unavailable", () => ({
   MemberScopeUnavailable: ({ scope, action }: { scope: { kind: string }; action: string }) => (
@@ -122,6 +125,7 @@ beforeEach(() => {
     h.mockDocFindFirst,
     h.mockSignatureFindFirst,
     h.mockReserveBike,
+    h.mockFeatureInScope,
   ]) {
     mock.mockReset();
   }
@@ -263,6 +267,17 @@ describe("member bikes page scope", () => {
     render(await MemberBikesPage());
 
     expect(screen.getByText("unavailable:year_required:/member/bikes")).toBeTruthy();
+    expectNoReads();
+  });
+
+  it("checks BikeRentals for the rendered event (playa-0i3qp.11.21)", async () => {
+    render(await MemberBikesPage());
+    expect(h.mockFeatureInScope).toHaveBeenCalledWith("BikeRentals", ACTOR.orgId, "event-a");
+  });
+
+  it("answers 404 and reads nothing when BikeRentals is off", async () => {
+    h.mockFeatureInScope.mockRejectedValue(new Error("NEXT_NOT_FOUND"));
+    await expect(MemberBikesPage()).rejects.toThrow("NEXT_NOT_FOUND");
     expectNoReads();
   });
 });

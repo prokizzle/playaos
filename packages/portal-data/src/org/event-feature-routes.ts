@@ -14,10 +14,10 @@ interface EventFeatureRoute {
  * generic to every organization, and email content belongs to no single capability.
  *
  * Tickets, early arrival, logistics and RV fees are camp logistics, so they follow
- * ShelterManagement. Two mappings are held back because production data contradicts them:
- * every production camp stores BikeRentals and VehicleRegistration as explicitly false while
- * using the bike and vehicle-pass pages, so gating them would hide pages camps rely on. They
- * stay ungated until those stored flags are corrected.
+ * ShelterManagement. Bike pages follow BikeRentals (playa-0i3qp.11.21): production checked
+ * 2026-11-09, only wafflecamp has bike data and it stores BikeRentals true. VehicleRegistration
+ * is still held back: camps store it as false while using the vehicle-pass pages, so gating it
+ * would hide pages they rely on. It stays ungated until that stored flag is corrected.
  *
  * Pure data with no database access, so the client nav components can import it.
  */
@@ -37,6 +37,7 @@ export const EVENT_FEATURE_ROUTES: readonly EventFeatureRoute[] = [
   { prefix: "/admin/tickets", feature: "ShelterManagement" },
   { prefix: "/admin/sap", feature: "ShelterManagement" },
   { prefix: "/admin/logistics", feature: "ShelterManagement" },
+  { prefix: "/admin/bikes", feature: "BikeRentals" },
   { prefix: "/member/shelter", feature: "ShelterManagement" },
   { prefix: "/member/shifts", feature: "ShiftScheduling" },
   { prefix: "/member/documents", feature: "DocumentManagement" },
@@ -44,6 +45,7 @@ export const EVENT_FEATURE_ROUTES: readonly EventFeatureRoute[] = [
   { prefix: "/member/packing", feature: "Packing" },
   { prefix: "/member/playa", feature: "PlayaResources" },
   { prefix: "/member/pay-rv-fees", feature: "ShelterManagement" },
+  { prefix: "/member/bikes", feature: "BikeRentals" },
 ];
 
 /** The capability a portal path belongs to, or null when the path is ungated. */

@@ -21,6 +21,8 @@ describe("eventFeatureForPath", () => {
     ["/admin/sap", "ShelterManagement"],
     ["/admin/logistics/unsure-dates", "ShelterManagement"],
     ["/member/pay-rv-fees", "ShelterManagement"],
+    ["/admin/bikes", "BikeRentals"],
+    ["/member/bikes", "BikeRentals"],
   ] as const)("maps %s to %s", (path, feature) => {
     expect(eventFeatureForPath(path)).toBe(feature);
   });
@@ -31,9 +33,7 @@ describe("eventFeatureForPath", () => {
     "/admin/dashboard",
     "/admin/kitchenette",
     "/admin/content",
-    // Stored BikeRentals/VehicleRegistration flags are false on camps that use these pages.
-    "/admin/bikes",
-    "/member/bikes",
+    // Stored VehicleRegistration flags are false on camps that use this page.
     "/admin/vehicle-passes",
   ])("leaves %s ungated", (path) => {
     expect(eventFeatureForPath(path)).toBeNull();

@@ -10,6 +10,7 @@ import { Bike, CheckCircle, Package, Users } from "lucide-react";
 
 import { AdminScopeUnavailable } from "@/components/admin-scope-unavailable";
 import { delegatedScopeActor } from "@/lib/delegated-event-scope";
+import { requireEventFeatureInScope } from "@/lib/event-features";
 import { eventScopeToken, getRequestEventScope, type RenderableEventScope } from "@/lib/request-event-scope";
 
 import { checkoutBike, returnBike } from "./actions";
@@ -70,6 +71,8 @@ export default async function AdminBikesPage() {
   const { orgId, profileId, role } = await requireAdminContext();
   // gate: requireAdminContext() above admitted the caller, delegates included: that is the gate result.
   const scope = await getRequestEventScope(delegatedScopeActor({ orgId, profileId, role }, true), "manage");
+  // The guard checks the scope the page reads, so the year's single event's policy applies too.
+  await requireEventFeatureInScope("BikeRentals", orgId, scope.kind === "event" ? scope.event.id : null);
   if (scope.kind !== "event" && scope.kind !== "annual") {
     return (
       <div className="space-y-6">

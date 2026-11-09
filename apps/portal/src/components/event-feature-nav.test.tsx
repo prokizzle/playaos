@@ -44,7 +44,14 @@ describe("AdminNav capability filtering", () => {
     for (const shown of ["Shelters", "Packing List", "Kitchen", "Inventory", "Check-In", "Shifts", "Meetings"]) {
       expect(link(shown), shown).not.toBeNull();
     }
-    // Bike pages are not capability-gated yet, so camps with BikeRentals off still see them.
+    // Bike pages follow BikeRentals (playa-0i3qp.11.21); this camp stores it off.
+    expect(link("Bike Fleet")).toBeNull();
+  });
+
+  it("shows Bike Fleet for a camp with BikeRentals on and an event with no preset", () => {
+    const event = { preset: null, featureOverrides: {} };
+    const features = resolveEffectiveEventFeatures({ preset: "theme_camp", features: { BikeRentals: true } }, event);
+    render(<AdminNav adminRoles={[]} isFullAdmin eventFeatures={features} />);
     expect(link("Bike Fleet")).not.toBeNull();
   });
 
@@ -69,5 +76,12 @@ describe("MemberNav capability filtering", () => {
     for (const shown of ["Shelter", "Packing List", "Playa Resources", "Shifts", "Meetings"]) {
       expect(link(shown), shown).not.toBeNull();
     }
+    expect(link("Bikes")).toBeNull();
+  });
+
+  it("shows Bikes when the camp turned bike rentals on", () => {
+    const features = resolveEffectiveEventFeatures({ preset: "theme_camp", features: { BikeRentals: true } }, null);
+    render(<MemberNav eventFeatures={features} />);
+    expect(link("Bikes")).not.toBeNull();
   });
 });
