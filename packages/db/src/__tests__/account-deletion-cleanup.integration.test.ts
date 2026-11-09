@@ -3,7 +3,6 @@ import postgres from "postgres";
 import { describe, expect, it, vi } from "vitest";
 
 import { backfillCanonicalEvents } from "../../../../scripts/backfill-canonical-events";
-import { dbAdmin } from "../client";
 import { randomUUID } from "node:crypto";
 
 const transport = vi.hoisted(() => ({
@@ -14,7 +13,9 @@ const transport = vi.hoisted(() => ({
   logError: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
-// The production domain's package import is mocked; the fixture uses ../client's real source DB.
+// The production domain's package import is mocked. `@playa-os/db/client` and `../client` resolve to
+// the same source file (playa-0i3qp.11.51), so the mock covers both; the fixture takes the real
+// client through importActual.
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: transport }));
 vi.mock("@playa-os/portal-infra/supabase/server", () => ({
   createServiceClient: () => ({
@@ -25,6 +26,8 @@ vi.mock("@playa-os/portal-infra/supabase/server", () => ({
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: transport.logError }));
 
 import { deleteOwnAccount } from "../../../portal-data/src/members/delete-account";
+
+const { dbAdmin } = await vi.importActual<typeof import("../client")>("../client");
 
 const localDb = (() => {
   try {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import config from "../../vitest.config";
+import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 
@@ -31,9 +32,18 @@ describe("vitest forceRerunTriggers", () => {
     "apps/wafflecamp-mobile/vitest.setup.ts",
     "src/test/setup.ts",
     "packages/ui/src/test/setup.ts",
+    "vitest/resolve-workspace-src.ts",
   ])("forces the full suite when %s changes", (file) => {
     expect(matches(file)).toBe(true);
   });
+
+  // Every shared helper in vitest/ is imported by the configs, so a new one must force the full suite too.
+  it.each(fs.readdirSync(path.resolve(__dirname, "../../vitest")).map((name) => [`vitest/${name}`]))(
+    "forces the full suite when shared config helper %s changes",
+    (file) => {
+      expect(matches(file)).toBe(true);
+    },
+  );
 
   it.each([
     "apps/portal/src/app/member/profile/actions.ts",

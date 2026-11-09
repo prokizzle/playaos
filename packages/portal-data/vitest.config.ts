@@ -1,10 +1,12 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
+import { resolveWorkspaceSrc } from "../../vitest/resolve-workspace-src";
 import path from "node:path";
 
 export default defineConfig({
-  plugins: [react()],
+  // Workspace imports resolve to src, never a stale dist (playa-0i3qp.11.51).
+  plugins: [resolveWorkspaceSrc(path.resolve(__dirname, "../..")), react()],
   test: {
     environment: "jsdom",
     globals: true,
