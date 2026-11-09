@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { EventReadOnlyError, ValidationError } from "@playa-os/portal-infra/errors";
+import { EventReadOnlyError } from "@playa-os/portal-infra/errors";
 import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const scopeMocks = vi.hoisted(() => ({
   requestHeaders: new Map<string, string>(),
   resolveEventContextSelection: vi.fn(),
+  resolveEventContextAccess: vi.fn(),
   resolveEventScope: vi.fn(),
   loadEventComparisonYear: vi.fn(),
   getActiveYear: vi.fn(),
@@ -20,7 +21,7 @@ const scopeMocks = vi.hoisted(() => ({
 vi.mock("next/headers", () => ({ headers: async () => new Headers([...scopeMocks.requestHeaders]) }));
 vi.mock("@playa-os/portal-auth", () => ({
   resolveEventContextSelection: (...args: unknown[]) => scopeMocks.resolveEventContextSelection(...args),
-  resolveEventContextAccess: vi.fn(),
+  resolveEventContextAccess: (...args: unknown[]) => scopeMocks.resolveEventContextAccess(...args),
 }));
 vi.mock("@playa-os/portal-data/org/event-scope", () => ({
   MIN_EVENT_SCOPE_YEAR: 2000,
@@ -101,14 +102,18 @@ vi.mock("@playa-os/db/client", () => {
     ...writes,
     select: () => ({
       from: () => ({
-        where: () => ({
-          for: () => ({
-            limit: () =>
-              mockFindFirstShelter().then((row: Record<string, unknown> | null) =>
-                row ? [{ eventId: null, ...row }] : [],
-              ),
-          }),
-        }),
+        where: (condition: unknown) => {
+          // The PATCH/DELETE lookup's scope filter (playa-0i3qp.11.29), compiled by `lookupScope()`.
+          capturedConditions.push(condition);
+          return {
+            for: () => ({
+              limit: () =>
+                mockFindFirstShelter().then((row: Record<string, unknown> | null) =>
+                  row ? [{ eventId: null, ...row }] : [],
+                ),
+            }),
+          };
+        },
       }),
     }),
   };
@@ -219,6 +224,7 @@ function setAnnualScope() {
   scopeMocks.getActiveYear.mockResolvedValue({ year: 2026, orgId: "org-1", status: "active" });
   scopeMocks.resolveEventScope.mockResolvedValue({ status: "annual", year: 2026 });
   scopeMocks.resolveEventContextSelection.mockResolvedValue(null);
+  scopeMocks.resolveEventContextAccess.mockResolvedValue({ status: "missing" });
   scopeMocks.loadEventComparisonYear.mockResolvedValue(2026);
 }
 
@@ -601,6 +607,24 @@ describe("POST /api/member/shelter", () => {
     expect(createMocks.eligible).not.toHaveBeenCalled();
   });
 
+  it("creates on Jan 1 in the configured previous year, not the new clock year (playa-0i3qp.11.34)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2027-01-01T00:30:00Z"));
+
+    const res = await POST(makeRequest("POST", { ...TENT, name: "My Tent" }));
+    vi.useRealTimers();
+
+    expect(res.status).toBe(201);
+    expect(createMocks.createShelterChecked).toHaveBeenCalledWith(
+      "org-1",
+      expect.objectContaining({ year: 2026, eventId: null }),
+      expect.anything(),
+    );
+    const duplicate = compiledConditions().find(({ sql }) => sql.includes('"shelters"."owner_user_id"'));
+    expect(duplicate?.params).toContain(2026);
+    expect(duplicate?.params).not.toContain(2027);
+  });
+
   it("returns 409 when the member already owns an annual shelter that year, writing nothing", async () => {
     createMocks.rows = [[{ id: "existing-shelter" }]];
 
@@ -913,28 +937,26 @@ describe("PATCH /api/member/shelter", () => {
     );
   });
 
-  it("refuses an amperage change on a legacy annual shelter with no year (400, no clock-year fee)", async () => {
+  it("returns 404 for a legacy shelter with no event and no year, billing nothing (playa-0i3qp.11.29)", async () => {
     mockAuth();
-    mockFindFirstShelter.mockResolvedValueOnce({
-      id: "shelter-1",
-      ownerUserId: "user-1",
-      shelterType: "rv",
-      year: null,
-    });
-    vi.mocked(calculateMemberFees).mockRejectedValueOnce(new ValidationError("Annual fee scope requires a year"));
+    setAnnualScope();
+    capturedConditions.length = 0;
+    // The scoped lookup cannot match a row with no year, as the member Server Action cannot either.
+    mockFindFirstShelter.mockResolvedValueOnce(null);
     vi.mocked(applyUserFeeAssignment).mockClear();
 
     const res = await PATCH(
       makeRequest("PATCH", { shelterId: "00000000-0000-4000-8000-000000000001", rvAmperage: 50 }),
     );
 
-    expect(res.status).toBe(400);
-    expect(vi.mocked(calculateMemberFees)).toHaveBeenCalledWith("user-1", "rv", 50, null, undefined, {
-      orgId: "org-1",
-      scope: { year: null, eventId: null },
-      client: expect.anything(),
-    });
+    expect(res.status).toBe(404);
+    const lookup = compiledConditions().at(-1);
+    expect(lookup?.sql).toContain('"shelters"."event_id" is null');
+    expect(lookup?.sql).toContain('"shelters"."year" =');
+    expect(lookup?.params).toContain(2026);
+    expect(vi.mocked(calculateMemberFees)).not.toHaveBeenCalled();
     expect(vi.mocked(applyUserFeeAssignment)).not.toHaveBeenCalled();
+    expect(mockUpdateChain).not.toHaveBeenCalled();
   });
 
   it("updates RV shelter rvLengthFt without amperage (no fee recalc)", async () => {
@@ -1389,7 +1411,9 @@ describe("DELETE /api/member/shelter", () => {
       expect(fee.params).toEqual(expect.arrayContaining(["org-1", "user-1", "addon", "event-1"]));
     });
 
-    it("removes a past-year shelter's fee for that year and not the current one", async () => {
+    it("removes an annual shelter's fee for the configured year, not the clock's", async () => {
+      scopeMocks.getActiveYear.mockResolvedValue({ year: 2024, orgId: "org-1", status: "active" });
+      scopeMocks.resolveEventScope.mockResolvedValue({ status: "annual", year: 2024 });
       const whereMock = await deleteRv({ eventId: null, year: 2024 });
       const fee = await sqlOf(whereMock.mock.calls[0][0]);
       expect(fee.sql).toContain('"fee_assignments"."event_id" is null');
@@ -1397,9 +1421,19 @@ describe("DELETE /api/member/shelter", () => {
       expect(fee.params).not.toContain(new Date().getFullYear());
     });
 
-    it("leaves fees alone for a legacy annual shelter with no year", async () => {
-      await deleteRv({ eventId: null, year: null });
-      expect(mockDeleteChain).toHaveBeenCalledTimes(1);
+    it("returns 404 for a legacy shelter with no event and no year, touching no fee (playa-0i3qp.11.29)", async () => {
+      mockAuth();
+      setAnnualScope();
+      capturedConditions.length = 0;
+      mockFindFirstShelter.mockResolvedValueOnce(null);
+
+      const res = await DELETE(makeRequest("DELETE", { shelterId: "00000000-0000-4000-8000-000000000001" }));
+
+      expect(res.status).toBe(404);
+      const lookup = compiledConditions().at(-1);
+      expect(lookup?.sql).toContain('"shelters"."event_id" is null');
+      expect(lookup?.params).toContain(2026);
+      expect(mockDeleteChain).not.toHaveBeenCalled();
     });
   });
 
@@ -1590,5 +1624,210 @@ describe("PATCH /api/member/shelter fee and shelter commit together (playa-0i3qp
     } finally {
       Object.assign(dbAdmin, { transaction: realTransaction });
     }
+  });
+});
+
+describe("PATCH and DELETE /api/member/shelter are scoped to the request (playa-0i3qp.11.29)", () => {
+  const shelterId = "00000000-0000-4000-8000-000000000001";
+  const send = {
+    PATCH: () => PATCH(makeRequest("PATCH", { shelterId, name: "Renamed" })),
+    DELETE: () => DELETE(makeRequest("DELETE", { shelterId })),
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockFindFirstShelter.mockReset();
+    mockAuth();
+    setAnnualScope();
+    capturedConditions.length = 0;
+    mockFindFirstProfile.mockResolvedValue({ name: "Test User" });
+    mockUpdateChain.mockReturnValue({ set: () => ({ where: vi.fn().mockResolvedValue(undefined) }) });
+    mockDeleteChain.mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) });
+  });
+
+  it.each(["PATCH", "DELETE"] as const)("%s looks the shelter up only in the selected event", async (method) => {
+    selectEvent(published(EVENT_A));
+    mockFindFirstShelter.mockResolvedValueOnce({
+      id: "shelter-1",
+      ownerUserId: "user-1",
+      shelterType: "tent",
+      eventId: "event-a",
+      year: null,
+    });
+
+    const res = await send[method]();
+
+    expect(res.status).toBe(200);
+    const lookup = compiledConditions().at(-1);
+    expect(lookup?.sql).toContain('"shelters"."event_id" =');
+    expect(lookup?.sql).not.toContain('"shelters"."year"');
+    expect(lookup?.params).toEqual(
+      expect.arrayContaining(["00000000-0000-4000-8000-000000000001", "org-1", "event-a"]),
+    );
+  });
+
+  it.each(["PATCH", "DELETE"] as const)(
+    "%s returns 404, not 403, for another member's shelter in another event",
+    async (method) => {
+      selectEvent(published(EVENT_A));
+      // The shelter belongs to event B and another member; the event-A lookup does not match it.
+      mockFindFirstShelter.mockResolvedValueOnce(null);
+
+      const res = await send[method]();
+
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ error: "Shelter not found" });
+      expect(compiledConditions().at(-1)?.params).toContain("event-a");
+      expect(mockUpdateChain).not.toHaveBeenCalled();
+      expect(mockDeleteChain).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["PATCH", "DELETE"] as const)("%s returns 404 for a legacy no-event row under an event", async (method) => {
+    selectEvent(published(EVENT_A));
+    mockFindFirstShelter.mockResolvedValueOnce(null);
+
+    const res = await send[method]();
+
+    expect(res.status).toBe(404);
+    expect(compiledConditions().at(-1)?.sql).not.toContain("is null");
+    expect(mockDeleteChain).not.toHaveBeenCalled();
+  });
+
+  it.each(["PATCH", "DELETE"] as const)("%s looks up only the configured year's event-less rows", async (method) => {
+    mockFindFirstShelter.mockResolvedValueOnce({
+      id: "shelter-1",
+      ownerUserId: "user-1",
+      shelterType: "tent",
+      eventId: null,
+      year: 2026,
+    });
+
+    const res = await send[method]();
+
+    expect(res.status).toBe(200);
+    const lookup = compiledConditions().at(-1);
+    expect(lookup?.sql).toContain('"shelters"."event_id" is null');
+    expect(lookup?.sql).toContain('"shelters"."year" =');
+    expect(lookup?.params).toContain(2026);
+  });
+
+  it.each(["PATCH", "DELETE"] as const)(
+    "%s returns 409 EVENT_REQUIRED without a lookup when ambiguous",
+    async (method) => {
+      scopeMocks.resolveEventScope.mockResolvedValue({
+        status: "event_required",
+        year: 2026,
+        candidates: [EVENT_A, EVENT_B],
+      });
+      scopeMocks.resolveEventContextSelection.mockImplementation(
+        async (_actor: unknown, selection: { eventId: string }) =>
+          selection.eventId === "event-a" ? published(EVENT_A) : published(EVENT_B),
+      );
+
+      const res = await send[method]();
+
+      expect(res.status).toBe(409);
+      expect(JSON.stringify(await res.json())).toContain("EVENT_REQUIRED");
+      expect(mockFindFirstShelter).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["PATCH", "DELETE"] as const)(
+    "%s returns 400 without a lookup when no camp year is configured",
+    async (method) => {
+      scopeMocks.getActiveYear.mockResolvedValue(null);
+      scopeMocks.resolveEventScope.mockResolvedValue({ status: "no_active_year" });
+
+      const res = await send[method]();
+
+      expect(res.status).toBe(400);
+      expect(mockFindFirstShelter).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe("PATCH and DELETE /api/member/shelter refused for an archived event (#2356 review)", () => {
+  const shelterId = "00000000-0000-4000-8000-000000000001";
+  const ARCHIVED = { ...published(EVENT_A), status: "archived" };
+  const send = {
+    PATCH: () => PATCH(makeRequest("PATCH", { shelterId, name: "Renamed" })),
+    DELETE: () => DELETE(makeRequest("DELETE", { shelterId })),
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockFindFirstShelter.mockReset();
+    mockAuth();
+    setAnnualScope();
+  });
+
+  /** The member takes part in the archived event, so read_own admits it. */
+  function participatesInArchived() {
+    scopeMocks.resolveEventContextAccess.mockImplementation(
+      async (_actor: unknown, selection: { eventId: string }, operation: string) =>
+        selection.eventId === "event-a" && operation === "read_own"
+          ? { status: "allowed", event: ARCHIVED }
+          : { status: "missing" },
+    );
+  }
+
+  it.each(["PATCH", "DELETE"] as const)(
+    "%s answers 403 read-only, not 404, for an explicitly selected archived event",
+    async (method) => {
+      // The write operations admit only published events, so the selection itself is refused.
+      selectEvent(null, "event-a");
+      participatesInArchived();
+
+      const res = await send[method]();
+
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ error: "This event is archived and read-only" });
+      expect(scopeMocks.resolveEventContextAccess).toHaveBeenCalledWith(
+        { orgId: "org-1", profileId: "user-1", role: "member" },
+        { eventId: "event-a", source: "url" },
+        "read_own",
+      );
+      expect(mockFindFirstShelter).not.toHaveBeenCalled();
+      expect(mockUpdateChain).not.toHaveBeenCalled();
+      expect(mockDeleteChain).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["PATCH", "DELETE"] as const)(
+    "%s answers 403 read-only, not 409, when the configured year's one event is archived",
+    async (method) => {
+      scopeMocks.resolveEventScope.mockResolvedValue({ status: "event", event: EVENT_A, year: 2026 });
+      participatesInArchived();
+
+      const res = await send[method]();
+
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ error: "This event is archived and read-only" });
+      expect(mockFindFirstShelter).not.toHaveBeenCalled();
+      expect(mockDeleteChain).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["PATCH", "DELETE"] as const)(
+    "%s keeps 404 for a selected event the member cannot use at all",
+    async (method) => {
+      selectEvent(null, "event-a");
+      scopeMocks.resolveEventContextAccess.mockResolvedValue({ status: "denied", eventStatus: "archived" });
+
+      const res = await send[method]();
+
+      expect(res.status).toBe(404);
+      expect(mockFindFirstShelter).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["PATCH", "DELETE"] as const)("%s keeps 404 for a published event refused for the write", async (method) => {
+    selectEvent(null, "event-a");
+    scopeMocks.resolveEventContextAccess.mockResolvedValue({ status: "allowed", event: published(EVENT_A) });
+
+    const res = await send[method]();
+
+    expect(res.status).toBe(404);
   });
 });
