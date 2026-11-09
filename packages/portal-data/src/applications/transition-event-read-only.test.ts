@@ -24,6 +24,14 @@ const lockMock = vi.hoisted(() => ({
   ),
 }));
 vi.mock("./profile-write-lock", () => lockMock);
+// The participation write has its own tests (approval-participation.test.ts and its integration test).
+vi.mock("../participation/event-seats", () => ({
+  seatEventOf: async () => null,
+  assertEventSeats: async () => undefined,
+}));
+vi.mock("./approval-participation", () => ({
+  writeApprovalParticipation: vi.fn(async () => ({ annualYear: null, event: { status: "skipped" } })),
+}));
 
 const h = vi.hoisted(() => ({ assertEventWritable: vi.fn(), checkPlanLimit: vi.fn() }));
 vi.mock("../org/event-writable", () => ({
@@ -118,7 +126,7 @@ describe("transitionApplicationForOrg on an archived event (ADR-128/132)", () =>
 
     // Assert: the refusal comes after the profile and application locks, before any write.
     expect(result).toEqual({ ok: false, code: "event_read_only", error: EventReadOnlyError.MESSAGE });
-    expect(h.assertEventWritable).toHaveBeenCalledWith(tx, ORG_ID, EVENT_ID);
+    expect(h.assertEventWritable).toHaveBeenCalledWith(tx, ORG_ID, EVENT_ID, { lock: "update" });
     expect(writes).toEqual(["execute", "lock", "event"]);
   });
 
@@ -160,7 +168,7 @@ describe("transitionApplicationForOrg on an archived event (ADR-128/132)", () =>
 
     // Assert
     expect(result.ok).toBe(true);
-    expect(h.assertEventWritable).toHaveBeenCalledWith(tx, ORG_ID, null);
+    expect(h.assertEventWritable).toHaveBeenCalledWith(tx, ORG_ID, null, { lock: "update" });
   });
 });
 

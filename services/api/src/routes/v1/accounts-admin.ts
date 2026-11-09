@@ -7,6 +7,12 @@ import {
 } from "@playa-os/portal-infra/errors";
 
 import { ConflictError, NotFoundError, ValidationError } from "../../lib/errors";
+import {
+  eventReadOnlyOrForbidden403,
+  eventRequiredOrConflict409,
+  eventScopeBody,
+  resolveYearedEventScope,
+} from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
@@ -20,6 +26,11 @@ const errors = {
   404: { description: "Not found", content: { "application/json": { schema: ErrorSchema } } },
   409: { description: "Conflicting account state", content: { "application/json": { schema: ErrorSchema } } },
   429: rateLimit429(ErrorSchema),
+};
+const operateErrors = {
+  ...errors,
+  403: eventReadOnlyOrForbidden403(ErrorSchema, "Forbidden"),
+  409: eventRequiredOrConflict409(ErrorSchema, "Conflicting account state"),
 };
 function apiError(error: unknown): never {
   if (error instanceof DomainConflictError) throw new ConflictError(error.message);
@@ -67,7 +78,7 @@ const PageSchema = z.object({
 });
 const ids = z.array(z.string().uuid()).min(1).max(100);
 const OperationSchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("promote"), profileIds: ids }).strict(),
+  z.object({ action: z.literal("promote"), profileIds: ids, ...eventScopeBody }).strict(),
   z.object({ action: z.literal("delete"), profileIds: ids }).strict(),
   z.object({ action: z.literal("dismiss"), profileIdA: z.string().uuid(), profileIdB: z.string().uuid() }).strict(),
   z.object({ action: z.literal("merge"), primaryId: z.string().uuid(), duplicateId: z.string().uuid() }).strict(),
@@ -95,7 +106,7 @@ const operateRoute = createRoute({
       description: "Operation complete",
       content: { "application/json": { schema: z.object({ success: z.literal(true) }) } },
     },
-    ...errors,
+    ...operateErrors,
   },
 });
 export const accountsAdminRouter = new OpenAPIHono();
@@ -109,5 +120,16 @@ accountsAdminRouter.openapi(getRoute, async (c) => {
 accountsAdminRouter.openapi(operateRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:write");
   const actor = requireAdminMember(c);
-  return c.json(await operateAdminAccounts(orgId, actor.profileId, c.req.valid("json")).catch(apiError), 200);
+  const body = c.req.valid("json");
+  if (body.action !== "promote") {
+    return c.json(await operateAdminAccounts(orgId, actor.profileId, body).catch(apiError), 200);
+  }
+  // ADR-132: the sent event or year, else the configured active year; ambiguous is 409 EVENT_REQUIRED.
+  const scope = await resolveYearedEventScope(orgId, { year: body.year, eventId: body.eventId }, { access: "write" });
+  const operation = {
+    action: "promote" as const,
+    profileIds: body.profileIds,
+    scope: scope.kind === "event" ? { eventId: scope.event.id, year: scope.year } : { year: scope.year },
+  };
+  return c.json(await operateAdminAccounts(orgId, actor.profileId, operation).catch(apiError), 200);
 });

@@ -156,8 +156,9 @@ apps/portal/src/app/admin/accounts/duplicates-tab.tsx	apps/portal	source-candida
 apps/portal/src/app/admin/accounts/get-needs-attention.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
 apps/portal/src/app/admin/accounts/merge-wizard.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
 apps/portal/src/app/admin/accounts/needs-attention-tab.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
-apps/portal/src/app/admin/accounts/promote-to-active.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
-apps/portal/src/app/admin/accounts/promote-to-active.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
+apps/portal/src/app/admin/accounts/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/admin/accounts/promote-to-active.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/admin/accounts/promote-to-active.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/applications/[id]/activity-feed-wrapper.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.20	playa-0i3qp.11.2.20	admin application approval writes event participation, not clock-year member_camp_years
 apps/portal/src/app/admin/applications/[id]/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.20	playa-0i3qp.11.2.20	admin application approval writes event participation, not clock-year member_camp_years
 apps/portal/src/app/admin/applications/action-coverage.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.20	playa-0i3qp.11.2.20	admin application approval writes event participation, not clock-year member_camp_years
@@ -1964,6 +1965,9 @@ packages/portal-data/src/applications/applicant-referrer-lock.ts	packages/portal
 packages/portal-data/src/applications/application-scope.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.3	playa-0i3qp.11.5.3	membership-lifecycle writers move to the shared participation writer
 packages/portal-data/src/applications/application-scope.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.3	playa-0i3qp.11.5.3	membership-lifecycle writers move to the shared participation writer
 packages/portal-data/src/applications/application-writer-lock-order.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.3	playa-0i3qp.11.5.3	membership-lifecycle writers move to the shared participation writer
+packages/portal-data/src/applications/approval-participation.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.3	playa-0i3qp.11.5.3	membership-lifecycle writers move to the shared participation writer
+packages/portal-data/src/applications/approval-participation.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.3	playa-0i3qp.11.5.3	membership-lifecycle writers move to the shared participation writer
+packages/portal-data/src/applications/approval-participation.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.3	playa-0i3qp.11.5.3	membership-lifecycle writers move to the shared participation writer
 packages/portal-data/src/applications/archived-applicant-writers.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.3	playa-0i3qp.11.5.3	membership-lifecycle writers move to the shared participation writer
 packages/portal-data/src/applications/archived-event-writers.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.3	playa-0i3qp.11.5.3	membership-lifecycle writers move to the shared participation writer
 packages/portal-data/src/applications/capacity.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.3	playa-0i3qp.11.5.3	membership-lifecycle writers move to the shared participation writer
@@ -2283,6 +2287,8 @@ packages/portal-data/src/participation/active-participation-lock.ts	packages/por
 packages/portal-data/src/participation/archived-event-write.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/dates.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/dates.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
+packages/portal-data/src/participation/event-seats.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
+packages/portal-data/src/participation/event-seats.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/event-tickets.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/field-map.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/member-bike-interest.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
@@ -2647,6 +2653,7 @@ services/api/src/routes/embed/shifts.ts	services/api	source-candidate	owned:play
 services/api/src/routes/embed/waivers.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes
 services/api/src/routes/public/packing.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/public/packing.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
+services/api/src/routes/v1/__tests__/accounts-admin.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/__tests__/application-messaging.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/__tests__/applications-admin.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/__tests__/applications.test.ts	services/api	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left

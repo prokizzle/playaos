@@ -2825,7 +2825,15 @@ export interface AdminAccountsPage {
   orphans: { id: string; email: string | null; createdAt: string | null; invitedAt: string | null; provider: null }[];
 }
 export type AdminAccountsOperation =
-  | { action: "promote" | "delete"; profileIds: string[] }
+  | {
+      action: "promote";
+      profileIds: string[];
+      /** The event to promote into. Takes precedence over year; when both are sent they must agree. */
+      eventId?: string;
+      /** The camp year; without either, the configured active camp year (409 EVENT_REQUIRED if it has several events). */
+      year?: number;
+    }
+  | { action: "delete"; profileIds: string[] }
   | { action: "dismiss"; profileIdA: string; profileIdB: string }
   | { action: "merge"; primaryId: string; duplicateId: string };
 export interface AdminBikeInterestRow {

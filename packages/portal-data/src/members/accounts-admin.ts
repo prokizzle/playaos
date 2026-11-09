@@ -7,10 +7,10 @@ import { dismissDuplicate } from "./accounts-dismiss-duplicate";
 import { getNeedsAttention } from "./accounts-get-needs-attention";
 import { getOrphans } from "./accounts-get-orphans";
 import { mergeCampProfiles } from "./accounts-merge";
-import { promoteToActive } from "./accounts-promote-to-active";
+import { type PromoteScope, promoteToActive } from "./accounts-promote-to-active";
 
 export type AccountOperation =
-  | { action: "promote"; profileIds: string[] }
+  | { action: "promote"; profileIds: string[]; scope: PromoteScope }
   | { action: "dismiss"; profileIdA: string; profileIdB: string }
   | { action: "delete"; profileIds: string[] }
   | { action: "merge"; primaryId: string; duplicateId: string };
@@ -62,7 +62,7 @@ export async function getAdminAccounts(orgId: string) {
   };
 }
 export async function operateAdminAccounts(orgId: string, actorId: string, operation: AccountOperation) {
-  if (operation.action === "promote") await promoteToActive(orgId, operation.profileIds);
+  if (operation.action === "promote") await promoteToActive(orgId, operation.profileIds, operation.scope);
   if (operation.action === "dismiss")
     await dismissDuplicate(orgId, actorId, operation.profileIdA, operation.profileIdB);
   if (operation.action === "merge") await mergeCampProfiles(orgId, actorId, operation.primaryId, operation.duplicateId);

@@ -15,7 +15,7 @@ import { z } from "zod";
 import { sendEmail } from "../email/client";
 import { getEmailSendProps } from "../email/email-content";
 import { BulkImportWelcomeEmail } from "../email/templates/bulk-import-welcome";
-import { upsertCampYear } from "../queries/camp-years";
+import { writeParticipation } from "../participation/write";
 import { matchGlobalAccountByEmail } from "./account-by-email";
 import { AdminMemberError, hasSuperCapability, requireFullAdmin } from "./admin-member-permissions";
 import type { AdminMemberActor } from "./admin-operations";
@@ -120,14 +120,15 @@ export async function createAdminMember(
       ...(extra?.playaName !== undefined ? { playaName: extra.playaName } : {}),
       ...(extra?.yearJoined !== undefined ? { yearJoined: extra.yearJoined } : {}),
     });
-    // Admin import is annual-only and intentionally does not sync to the main event (playa-0i3qp.25).
+    // Admin import writes the annual row for the import's year (playa-0i3qp.25, .11.5.3). `create: false`
+    // never creates an event participation, and this profile was just inserted, so it has none for
+    // the writer to mirror onto: the import stays annual-only.
     if (extra?.attendingThisYear !== undefined)
-      await upsertCampYear(
-        id,
-        extra.year,
-        actor.orgId,
-        { attendanceResponse: extra.attendingThisYear ? "attending" : "not_attending" },
+      await writeParticipation(
         tx,
+        { orgId: actor.orgId, profileId: id, scope: { year: extra.year } },
+        { attendanceResponse: extra.attendingThisYear ? "attending" : "not_attending" },
+        { create: false },
       );
     return id;
   });

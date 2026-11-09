@@ -2,7 +2,6 @@ import {
   applicationAuditLogs,
   applications,
   commitments,
-  memberCampYears,
   memberCommitments,
   organizations,
   profiles,
@@ -22,15 +21,18 @@ import {
 import { checkPlanLimit, PlanLimitError, type Tx } from "@playa-os/portal-data/gates/plan-limits";
 import { ConflictError, EventReadOnlyError, NotFoundError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 
 import { getOrgName } from "../config/org-branding";
 import { getOrgBrandingExtras } from "../config/org-branding-extras";
 import type { ApplicationAuditAction } from "../contracts/application-audit-actions";
+import { definitionScope } from "../dues/definition-scope";
 import { sendEmail } from "../email/client";
 import { getEmailBaseDefaults } from "../email/email-content";
 import { ApplicationStatusEmail, applicationStatusSubject } from "../email/templates/application-status";
 import { assertEventWritable } from "../org/event-writable";
+import { assertEventSeats, seatEventOf } from "../participation/event-seats";
+import { writeApprovalParticipation } from "./approval-participation";
 import { getApplicationCapacity, getApprovedApplicationCount, getCampCapacity } from "./capacity";
 import { selectNextInterviewer } from "./next-interviewer";
 import { lockApplicationProfiles } from "./profile-write-lock";
@@ -224,7 +226,20 @@ export async function transitionApplicationForOrg(input: {
       // Archived events are read-only (ADR-128/132). The event row is read FOR SHARE here, in the
       // lattice order: after the org, the profiles and the application row, before any write. An
       // annual application (`event_id` null) is always writable.
-      await assertEventWritable(tx, orgId, application.eventId ?? null);
+      //
+      // An approval confirms a seat, so it takes the event FOR UPDATE here instead, never SHARE then
+      // UPDATE, and refuses a full event before any write (playa-0i3qp.11.5.3). For an annual
+      // application that is the year's main event the writer mirrors onto.
+      if (to === "approved") {
+        await assertEventWritable(tx, orgId, application.eventId ?? null, { lock: "update" });
+        const seatEvent = await seatEventOf(tx, orgId, {
+          eventId: application.eventId ?? null,
+          year: application.year,
+        });
+        if (seatEvent) await assertEventSeats(tx, orgId, seatEvent, [application.userId]);
+      } else {
+        await assertEventWritable(tx, orgId, application.eventId ?? null);
+      }
 
       // Validate the mirrored profile transition (profile + application stay in sync).
       const [currentProfile] = await tx
@@ -283,36 +298,26 @@ export async function transitionApplicationForOrg(input: {
         .set(profileUpdate)
         .where(and(eq(profiles.id, application.userId), eq(profiles.orgId, orgId)));
 
-      // On approval, ensure the member passes the attendance gate for this year.
+      // On approval, the member's participation goes through the shared writer in this transaction:
+      // a confirmed participation for an event application, the annual row for an annual one
+      // (playa-0i3qp.11.5.3). Its lock order is documented at writeApprovalParticipation.
       if (to === "approved") {
-        await tx
-          .insert(memberCampYears)
-          .values({
-            userId: application.userId,
-            year: application.year,
-            orgId,
-            ticketStatus:
-              application.ticketStatus === "have_ticket"
-                ? "have_ticket"
-                : application.ticketStatus === "looking"
-                  ? "need_ticket"
-                  : null,
-            isBuildWeek: application.buildAvailable,
-            isStrike: application.strikeAvailable,
-          })
-          .onConflictDoUpdate({
-            target: [memberCampYears.userId, memberCampYears.year, memberCampYears.orgId],
-            set: {
-              ticketStatus: sql`coalesce(${memberCampYears.ticketStatus}, excluded.ticket_status)`,
-              isBuildWeek: sql`coalesce(${memberCampYears.isBuildWeek}, excluded.is_build_week)`,
-              isStrike: sql`coalesce(${memberCampYears.isStrike}, excluded.is_strike)`,
-            },
-          });
+        await writeApprovalParticipation(tx, {
+          orgId,
+          profileId: application.userId,
+          eventId: application.eventId ?? null,
+          year: application.year,
+          ticketStatus: application.ticketStatus,
+          buildAvailable: application.buildAvailable,
+          strikeAvailable: application.strikeAvailable,
+        });
 
-        // Seed member_commitments from values collected at apply time (PLA-682).
+        // Seed member_commitments from values collected at apply time (PLA-682), in the same scope.
+        // An event's rows reference its participation, so they come after the write above.
         await seedMemberCommitmentsFromApplication(tx, {
           orgId,
           memberId: application.userId,
+          eventId: application.eventId ?? null,
           year: application.year,
           commitmentValues: (application.commitmentValues ?? {}) as Record<string, unknown>,
         });
@@ -431,6 +436,8 @@ async function seedMemberCommitmentsFromApplication(
   input: {
     orgId: string;
     memberId: string;
+    /** The application's event: its commitments and the member's event rows. Null: the year's. */
+    eventId: string | null;
     year: number;
     commitmentValues: Record<string, unknown>;
   },
@@ -454,7 +461,8 @@ async function seedMemberCommitmentsFromApplication(
       and(
         inArray(commitments.id, commitmentIds),
         eq(commitments.orgId, input.orgId),
-        eq(commitments.year, input.year),
+        // The event's own definitions plus reusable org ones, as the member trigger allows (ADR-129).
+        definitionScope(commitments, { eventId: input.eventId, year: input.year }),
         eq(commitments.isActive, true),
       ),
     );
@@ -473,15 +481,32 @@ async function seedMemberCommitmentsFromApplication(
       if (typeof raw !== "boolean") continue;
       value = raw;
     }
-    await tx
-      .insert(memberCommitments)
-      .values({
-        orgId: input.orgId,
-        memberId: input.memberId,
-        commitmentId,
-        value,
-        year: input.year,
-      })
+    const set = { value, updatedAt: new Date().toISOString() };
+    const insert = tx.insert(memberCommitments);
+    if (input.eventId) {
+      await insert
+        .values({
+          orgId: input.orgId,
+          memberId: input.memberId,
+          commitmentId,
+          value,
+          eventId: input.eventId,
+          year: null,
+        })
+        .onConflictDoUpdate({
+          target: [
+            memberCommitments.orgId,
+            memberCommitments.eventId,
+            memberCommitments.memberId,
+            memberCommitments.commitmentId,
+          ],
+          targetWhere: isNotNull(memberCommitments.eventId),
+          set,
+        });
+      continue;
+    }
+    await insert
+      .values({ orgId: input.orgId, memberId: input.memberId, commitmentId, value, year: input.year })
       .onConflictDoUpdate({
         target: [
           memberCommitments.orgId,
@@ -490,7 +515,7 @@ async function seedMemberCommitmentsFromApplication(
           memberCommitments.year,
         ],
         targetWhere: isNull(memberCommitments.eventId),
-        set: { value, updatedAt: new Date().toISOString() },
+        set,
       });
   }
 }

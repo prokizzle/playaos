@@ -9,7 +9,6 @@ import type { AttentionProfile } from "./get-needs-attention";
 import type { OrphanProfile } from "./get-orphans";
 import { NeedsAttentionTab } from "./needs-attention-tab";
 import { OrphansTab } from "./orphans-tab";
-import { promoteToActive } from "./promote-to-active";
 
 type Tab = "duplicates" | "needs-attention" | "orphans";
 
@@ -22,6 +21,8 @@ interface AccountsTabsProps {
   orphans: OrphanProfile[];
   actions: {
     sendOrphanInvite: (profileId: string) => Promise<{ invited: true }>;
+    /** Bound to the page's rendered event scope; null when the page has no scope to promote into. */
+    promoteToActive: ((profileIds: string[]) => Promise<{ promoted: number }>) | null;
   };
 }
 
@@ -87,7 +88,7 @@ export function AccountsTabs({
       )}
       {activeTab === "needs-attention" && (
         <div id="panel-needs-attention" role="tabpanel" aria-labelledby="tab-needs-attention">
-          <NeedsAttentionTab profiles={attentionProfiles} actions={{ promoteToActive }} />
+          <NeedsAttentionTab profiles={attentionProfiles} actions={{ promoteToActive: actions.promoteToActive }} />
         </div>
       )}
       {activeTab === "orphans" && (

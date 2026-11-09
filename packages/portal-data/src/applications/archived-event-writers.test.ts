@@ -194,7 +194,8 @@ describe("application writers on archived events (playa-0i3qp.11.2.33)", () => {
   });
 
   it.each([
-    ["packages/portal-data/src/members/accounts-promote-to-active.ts", /lockShelterProfiles\(/],
+    // Promote takes the profiles FOR UPDATE itself, so later per-profile writes re-lock, not upgrade.
+    ["packages/portal-data/src/members/accounts-promote-to-active.ts", /\.from\(profiles\)[^;]*?\.for\("update"\)/],
     // The booking writer takes the event check with the locks (PR3b-A); the cancel does not.
     ["packages/portal-data/src/scheduling/booking.ts", /lockApplicationProfilesForWrite\(/],
     ["packages/portal-data/src/scheduling/public-booking.ts", /lockApplicationProfiles\(/],
