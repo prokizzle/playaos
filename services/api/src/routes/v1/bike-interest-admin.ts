@@ -1,7 +1,15 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { listAdminBikeInterest } from "@playa-os/portal-data/queries/bike-interest-admin";
+import { listAdminBikeInterestForEvent } from "@playa-os/portal-data/queries/bike-interest-admin-event";
 
+import {
+  eventIdField,
+  eventRequired409,
+  eventScopeQuery,
+  rejectInvalidScopeParams,
+  resolveOptionalEventStorageYear,
+} from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
@@ -42,28 +50,45 @@ const route = createRoute({
   tags: ["Bikes"],
   summary: "Get admin bike survey interest and readiness",
   description:
-    "Requires members:read and an active admin member token. Includes contacts and onboarding readiness for survey nudges. Declined attendance is excluded; unknown bike preference values are preserved. Year defaults to the camp's active year. Broken required documents with no usable content/file/URL are excluded from unsigned-document readiness.",
+    "Requires members:read and an active admin member token. Includes contacts and onboarding readiness for survey nudges. Declined attendance is excluded; unknown bike preference values are preserved. Scope with `eventId` (that event's participation rows) or `year`: a year with exactly one event reads that event, a year with none reads the annual rows, and a year with several is 409 EVENT_REQUIRED. With neither, the camp's active year is used. Broken required documents with no usable content/file/URL are excluded from unsigned-document readiness.",
   security: [{ apiKey: [], memberToken: [] }],
-  request: { query: z.object({ year: z.coerce.number().int().min(2000).max(2200).optional() }).strict() },
+  request: { query: z.object(eventScopeQuery).strict() },
   responses: {
     200: {
       description: "Bike interest/readiness rows",
-      content: { "application/json": { schema: z.object({ year: z.number().int(), data: z.array(rowSchema) }) } },
+      content: {
+        "application/json": {
+          schema: z.object({ year: z.number().int(), eventId: eventIdField, data: z.array(rowSchema) }),
+        },
+      },
     },
-    400: { description: "Invalid year", content: { "application/json": { schema: errorSchema } } },
+    400: {
+      description: "Invalid year or eventId, they disagree, or an undated event sent without year",
+      content: { "application/json": { schema: errorSchema } },
+    },
     401: { description: "Member authentication required", content: { "application/json": { schema: errorSchema } } },
     403: {
       description: "Active admin and read scope required",
       content: { "application/json": { schema: errorSchema } },
     },
+    404: { description: "Event not found", content: { "application/json": { schema: errorSchema } } },
+    409: eventRequired409,
     429: rateLimit429(errorSchema),
   },
 });
 export const bikeInterestAdminRouter = new OpenAPIHono();
 bikeInterestAdminRouter.use("*", ...withApiKeyAndMember());
-bikeInterestAdminRouter.openapi(route, async (c) => {
-  const { orgId } = requireApiScope(c, "members:read");
-  requireAdminMember(c);
-  const year = c.req.valid("query").year ?? (await getActiveCampYear(orgId));
-  return c.json({ year, data: await listAdminBikeInterest(orgId, year) }, 200);
-});
+bikeInterestAdminRouter.openapi(
+  route,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:read");
+    requireAdminMember(c);
+    const scope = await resolveOptionalEventStorageYear(orgId, c.req.valid("query"));
+    const year = scope.year ?? (await getActiveCampYear(orgId));
+    const data = scope.eventId
+      ? await listAdminBikeInterestForEvent(orgId, scope.eventId, year)
+      : await listAdminBikeInterest(orgId, year);
+    return c.json({ year, eventId: scope.eventId ?? null, data }, 200);
+  },
+  rejectInvalidScopeParams,
+);

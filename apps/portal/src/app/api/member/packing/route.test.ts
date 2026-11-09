@@ -21,8 +21,9 @@ vi.mock("@sentry/nextjs", () => ({
   addBreadcrumb: vi.fn(),
 }));
 
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
-  getActiveCampYear: vi.fn().mockResolvedValue(2026),
+const mockGetMemberApiEventScope = vi.fn();
+vi.mock("@/lib/member-api-scope", () => ({
+  getMemberApiEventScope: (...args: unknown[]) => mockGetMemberApiEventScope(...args),
 }));
 
 const mockGetResolvedPackingList = vi.fn();
@@ -86,6 +87,11 @@ function makeDeleteRequest(slug?: string): NextRequest {
     headers: { Authorization: "Bearer test-token" },
   }) as unknown as NextRequest;
 }
+
+beforeEach(() => {
+  mockGetMemberApiEventScope.mockReset();
+  mockGetMemberApiEventScope.mockResolvedValue({ kind: "annual", year: 2026 });
+});
 
 function mockAuth() {
   vi.mocked(getAuthenticatedUser).mockResolvedValue({
@@ -357,5 +363,54 @@ describe("DELETE /api/member/packing", () => {
 
     const res = await DELETE(makeDeleteRequest("me:item-1"));
     expect(res.status).toBe(500);
+  });
+});
+
+describe("packing year follows the request event scope (ADR-132, playa-0i3qp.11.3.10)", () => {
+  const event = (id: string) => ({ id, name: id, slug: id, status: "published", startDate: "2028-05-01" });
+
+  beforeEach(() => {
+    mockAuth();
+    mockGetResolvedPackingList.mockReset();
+    mockSetPackingItemStatus.mockReset();
+    mockIsKnownPackingSlug.mockReset();
+    mockGetResolvedPackingList.mockResolvedValue([]);
+    mockIsKnownPackingSlug.mockResolvedValue(true);
+    mockSetPackingItemStatus.mockResolvedValue(true);
+  });
+
+  it.each(["event-a", "event-b"])("reads and writes event %s of a two-event year at that year", async (id) => {
+    mockGetMemberApiEventScope.mockResolvedValue({ kind: "event", event: event(id), year: 2028 });
+
+    const read = await GET(makeGetRequest());
+    const write = await PATCH(makeJsonRequest("PATCH", { slug: "shelter-setup/tent", status: "packed" }));
+
+    expect(await read.json()).toMatchObject({ year: 2028 });
+    expect(write.status).toBe(200);
+    expect(mockGetResolvedPackingList).toHaveBeenCalledWith(expect.objectContaining({ year: 2028 }));
+    expect(mockIsKnownPackingSlug).toHaveBeenCalledWith(expect.objectContaining({ year: 2028 }));
+    expect(mockSetPackingItemStatus).toHaveBeenCalledWith("sb-1", "shelter-setup/tent", 2028, "packed");
+    expect(mockGetMemberApiEventScope).toHaveBeenCalledWith(expect.objectContaining({ id: "user-1", orgId: "org-1" }));
+  });
+
+  it("reads the annual scope's year", async () => {
+    mockGetMemberApiEventScope.mockResolvedValue({ kind: "annual", year: 2025 });
+    expect(await (await GET(makeGetRequest())).json()).toMatchObject({ year: 2025 });
+  });
+
+  it("keeps the active year when that year has several events and no eventId was sent", async () => {
+    mockGetMemberApiEventScope.mockResolvedValue({ kind: "event_required", year: 2028, candidates: [] });
+    const res = await PATCH(makeJsonRequest("PATCH", { slug: "shelter-setup/tent", status: "packed" }));
+    expect(res.status).toBe(200);
+    expect(mockSetPackingItemStatus).toHaveBeenCalledWith("sb-1", "shelter-setup/tent", 2028, "packed");
+  });
+
+  it("refuses an eventId the member cannot use, and writes nothing", async () => {
+    mockGetMemberApiEventScope.mockResolvedValue({ kind: "event_not_found" });
+    expect((await GET(makeGetRequest())).status).toBe(404);
+    const res = await PATCH(makeJsonRequest("PATCH", { slug: "shelter-setup/tent", status: "packed" }));
+    expect(res.status).toBe(404);
+    expect(mockGetResolvedPackingList).not.toHaveBeenCalled();
+    expect(mockSetPackingItemStatus).not.toHaveBeenCalled();
   });
 });

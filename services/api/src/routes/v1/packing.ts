@@ -25,12 +25,31 @@ import {
 } from "@playa-os/portal-infra/errors";
 
 import { ApiError, ConflictError, NotFoundError, ValidationError } from "../../lib/errors";
+import {
+  eventRequired409,
+  eventScopeBody,
+  eventScopeQuery,
+  rejectInvalidScopeParams,
+  resolveOptionalEventStorageYear,
+} from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireMember } from "../../middleware/member-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { registerPackingOrganizerRoutes } from "./packing-organizer";
 import { rateLimit429 } from "./shared/rate-limit-response";
+
+/**
+ * The camp year a packing request reads or writes (ADR-132, playa-0i3qp.11.3.10). Packing status
+ * and the camp layer's usage counts are keyed by year, so an `eventId` resolves to its year, and a
+ * year-only request that matches several events is 409 EVENT_REQUIRED. With neither param the
+ * camp's active year is used, as before. Two events in one year share the year's statuses
+ * (playa-0i3qp.11.64).
+ */
+async function packingYear(orgId: string, params: { year?: number; eventId?: string }): Promise<number> {
+  const scope = await resolveOptionalEventStorageYear(orgId, params);
+  return scope.year ?? (await getActiveCampYear(orgId));
+}
 
 function mapPortalError(err: unknown): never {
   if (err instanceof PortalValidationError) throw new ValidationError(err.message, err.fields);
@@ -139,6 +158,13 @@ const memberAuthResponses = {
   429: rateLimit429(ErrorSchema),
 };
 
+/** Errors of an `eventId`/`year` scope: invalid or disagreeing params, a foreign event, an ambiguous year. */
+const scopeResponses = {
+  400: { content: { "application/json": { schema: ErrorSchema } }, description: "Invalid scope params" },
+  404: { content: { "application/json": { schema: ErrorSchema } }, description: "Event not found" },
+  409: eventRequired409,
+};
+
 const listCampItemsRoute = createRoute({
   method: "get",
   path: "/packing/camp-items",
@@ -147,12 +173,13 @@ const listCampItemsRoute = createRoute({
   description:
     "Admin-only. Returns categories (including empty ones) and camp items keyed by published slug (`overrides_slug`, or `camp:<uuid>`), with member status usage counts for the requested camp year. Requires members:read, a member token, and admin/super_admin (ADR-087).",
   security: [{ apiKey: [], memberToken: [] }],
-  request: { query: z.object({ year: z.coerce.number().int().min(2000).max(2200).optional() }) },
+  request: { query: z.object(eventScopeQuery) },
   responses: {
     200: {
       content: { "application/json": { schema: PackingCampItemListResponseSchema } },
       description: "Camp packing items",
     },
+    ...scopeResponses,
     ...memberAuthResponses,
   },
 });
@@ -281,11 +308,7 @@ const listRoute = createRoute({
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     query: z.object({
-      year: z.coerce
-        .number()
-        .int()
-        .optional()
-        .openapi({ description: "Camp year; defaults to the camp’s active year" }),
+      ...eventScopeQuery,
       shelter: z
         .string()
         .optional()
@@ -294,6 +317,7 @@ const listRoute = createRoute({
   },
   responses: {
     200: { content: { "application/json": { schema: PackingListResponseSchema } }, description: "Resolved list" },
+    ...scopeResponses,
     ...memberAuthResponses,
   },
 });
@@ -312,7 +336,7 @@ const setStatusRoute = createRoute({
           schema: z.object({
             slug: z.string().min(1).openapi({ description: "Item identity, e.g. shelter-setup/rebar-caps" }),
             status: z.enum(PACKING_ITEM_STATUSES),
-            year: z.number().int().optional(),
+            ...eventScopeBody,
             shelter: z.string().optional().openapi({
               description:
                 "The shelter the list was read under, if GET /packing was called with one. Validation filters by shelter, so an override must be repeated here or a shelter-specific item is rejected.",
@@ -326,12 +350,13 @@ const setStatusRoute = createRoute({
     200: { content: { "application/json": { schema: OkSchema } }, description: "Status written" },
     400: {
       content: { "application/json": { schema: ErrorSchema } },
-      description: "Slug does not resolve in the caller's list",
+      description: "Slug does not resolve in the caller's list, or invalid scope params",
     },
     404: {
       content: { "application/json": { schema: ErrorSchema } },
-      description: "Packing item no longer exists (deleted concurrently)",
+      description: "Packing item no longer exists (deleted concurrently), or event not found",
     },
+    409: eventRequired409,
     ...memberAuthResponses,
   },
 });
@@ -418,17 +443,21 @@ export const packingRouter = new OpenAPIHono();
 packingRouter.use("*", ...withApiKeyAndMember());
 registerPackingOrganizerRoutes(packingRouter);
 
-packingRouter.openapi(listCampItemsRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "members:read");
-  requireAdminMember(c);
-  try {
-    const { year } = c.req.valid("query");
-    const result = await listPackingCampAdmin(orgId, year ?? (await getActiveCampYear(orgId)));
-    return c.json(result, 200);
-  } catch (err) {
-    mapPortalError(err);
-  }
-});
+packingRouter.openapi(
+  listCampItemsRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:read");
+    requireAdminMember(c);
+    const year = await packingYear(orgId, c.req.valid("query"));
+    try {
+      const result = await listPackingCampAdmin(orgId, year);
+      return c.json(result, 200);
+    } catch (err) {
+      mapPortalError(err);
+    }
+  },
+  rejectInvalidScopeParams,
+);
 
 packingRouter.openapi(upsertCampItemRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:write");
@@ -485,36 +514,44 @@ packingRouter.openapi(deleteCampItemRoute, async (c) => {
   }
 });
 
-packingRouter.openapi(listRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "members:read");
-  const { supabaseUserId } = requireMember(c);
-  const { year, shelter } = c.req.valid("query");
-  const resolvedYear = year ?? (await getActiveCampYear(orgId));
-  const items = await getResolvedPackingList({ supabaseUserId, orgId, year: resolvedYear, shelter });
-  return c.json({ items, year: resolvedYear }, 200);
-});
+packingRouter.openapi(
+  listRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:read");
+    const { supabaseUserId } = requireMember(c);
+    const { year, eventId, shelter } = c.req.valid("query");
+    const resolvedYear = await packingYear(orgId, { year, eventId });
+    const items = await getResolvedPackingList({ supabaseUserId, orgId, year: resolvedYear, shelter });
+    return c.json({ items, year: resolvedYear }, 200);
+  },
+  rejectInvalidScopeParams,
+);
 
-packingRouter.openapi(setStatusRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "members:write");
-  const { supabaseUserId } = requireMember(c);
-  const { slug, status, year, shelter } = c.req.valid("json");
-  const resolvedYear = year ?? (await getActiveCampYear(orgId));
-  // `setPackingItemStatus` upserts whatever slug it is handed — it carries no FK and
-  // no org check. Unvalidated, that writes orphan rows for any typo, and for a
-  // synthetic `camp:<uuid>` slug it would let a member holding one camp's key set
-  // status against another camp's layer item. Check the slug resolves in *this*
-  // caller's list first, the same guard the portal route applies.
-  // `shelter` has to travel with the write: the resolver filters base items by
-  // shelter, so validating without the caller's override resolves their *assigned*
-  // shelter instead and rejects an item they are legitimately looking at.
-  if (!(await isKnownPackingSlug({ supabaseUserId, orgId, year: resolvedYear, slug, shelter }))) {
-    throw new ValidationError("Unknown packing item");
-  }
-  if (!(await setPackingItemStatus(supabaseUserId, slug, resolvedYear, status))) {
-    throw new NotFoundError("Packing item");
-  }
-  return c.json({ ok: true as const }, 200);
-});
+packingRouter.openapi(
+  setStatusRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:write");
+    const { supabaseUserId } = requireMember(c);
+    const { slug, status, year, eventId, shelter } = c.req.valid("json");
+    const resolvedYear = await packingYear(orgId, { year, eventId });
+    // `setPackingItemStatus` upserts whatever slug it is handed — it carries no FK and
+    // no org check. Unvalidated, that writes orphan rows for any typo, and for a
+    // synthetic `camp:<uuid>` slug it would let a member holding one camp's key set
+    // status against another camp's layer item. Check the slug resolves in *this*
+    // caller's list first, the same guard the portal route applies.
+    // `shelter` has to travel with the write: the resolver filters base items by
+    // shelter, so validating without the caller's override resolves their *assigned*
+    // shelter instead and rejects an item they are legitimately looking at.
+    if (!(await isKnownPackingSlug({ supabaseUserId, orgId, year: resolvedYear, slug, shelter }))) {
+      throw new ValidationError("Unknown packing item");
+    }
+    if (!(await setPackingItemStatus(supabaseUserId, slug, resolvedYear, status))) {
+      throw new NotFoundError("Packing item");
+    }
+    return c.json({ ok: true as const }, 200);
+  },
+  rejectInvalidScopeParams,
+);
 
 packingRouter.openapi(listPersonalRoute, async (c) => {
   requireApiScope(c, "members:read");

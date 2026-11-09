@@ -6,6 +6,13 @@ const getActiveCampYearMock = vi.fn();
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({
   getActiveCampYear: (...args: unknown[]) => getActiveCampYearMock(...args),
 }));
+const resolveEventScopeMock = vi.fn();
+const getEventCampYearMock = vi.fn();
+vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
+  ...(await original<typeof import("@playa-os/portal-data/org/event-scope")>()),
+  resolveEventScope: (...args: unknown[]) => resolveEventScopeMock(...args),
+  getEventCampYear: (...args: unknown[]) => getEventCampYearMock(...args),
+}));
 const getResolvedPackingListMock = vi.fn();
 const setPackingItemStatusMock = vi.fn();
 const listPersonalItemsMock = vi.fn();
@@ -72,6 +79,12 @@ function authed() {
 beforeEach(() => {
   vi.clearAllMocks();
   getActiveCampYearMock.mockResolvedValue(2027);
+  // A year with no event stays on the annual path, so year-only requests keep their year.
+  resolveEventScopeMock.mockImplementation(async ({ year }: { year: number }) => ({ status: "annual", year }));
+  // No camp-year mapping by default: an event's storage year is its start year.
+  getEventCampYearMock.mockImplementation(async (_orgId: string, event: { startDate: string | null }) =>
+    event.startDate ? Number(event.startDate.slice(0, 4)) : null,
+  );
   asMember();
   isKnownPackingSlugMock.mockResolvedValue(true);
   setPackingItemStatusMock.mockResolvedValue(true);
@@ -464,4 +477,114 @@ it("defaults admin camp-layer queries to the camp active year", async () => {
   const res = await packingRouter.request("/packing/camp-items", { headers: { ...ORG_KEY_ONLY, ...asAdmin() } });
   expect(res.status).toBe(200);
   expect(listPackingCampAdminMock).toHaveBeenCalledWith(ORG, 2027);
+});
+
+describe("event scope (ADR-132, playa-0i3qp.11.3.10)", () => {
+  const EVENT_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const EVENT_B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const event = (id: string, startDate: string | null) => ({
+    status: "event",
+    event: { id, name: id, slug: id, startDate, status: "published" },
+  });
+
+  it("reads an explicit eventId's year", async () => {
+    resolveEventScopeMock.mockResolvedValue(event(EVENT_A, "2028-05-01"));
+    getResolvedPackingListMock.mockResolvedValue([]);
+    const res = await packingRouter.request(`/packing?eventId=${EVENT_A}`, { headers: authed() });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ year: 2028 });
+    expect(resolveEventScopeMock).toHaveBeenCalledWith({ orgId: ORG, year: undefined, eventId: EVENT_A });
+    expect(getResolvedPackingListMock).toHaveBeenCalledWith(expect.objectContaining({ year: 2028 }));
+    expect(getActiveCampYearMock).not.toHaveBeenCalled();
+  });
+
+  it("writes status at the event's year", async () => {
+    resolveEventScopeMock.mockResolvedValue(event(EVENT_B, "2028-08-25"));
+    const res = await packingRouter.request("/packing/items/status", {
+      method: "PUT",
+      headers: { ...authed(), "Content-Type": "application/json" },
+      body: JSON.stringify({ slug: "water/1-5-gal-person-day", status: "packed", eventId: EVENT_B }),
+    });
+    expect(res.status).toBe(200);
+    expect(setPackingItemStatusMock).toHaveBeenCalledWith(SELF_SUB, "water/1-5-gal-person-day", 2028, "packed");
+  });
+
+  it("answers an ambiguous year-only request with 409 EVENT_REQUIRED and never reads or writes", async () => {
+    const candidate = (id: string) => ({ id, name: id, slug: id, startDate: null, endDate: null, status: "published" });
+    resolveEventScopeMock.mockResolvedValue({
+      status: "event_required",
+      year: 2028,
+      candidates: [candidate(EVENT_A), candidate(EVENT_B)],
+    });
+    const list = await packingRouter.request("/packing?year=2028", { headers: authed() });
+    const write = await packingRouter.request("/packing/items/status", {
+      method: "PUT",
+      headers: { ...authed(), "Content-Type": "application/json" },
+      body: JSON.stringify({ slug: "water/1-5-gal-person-day", status: "packed", year: 2028 }),
+    });
+    const camp = await packingRouter.request("/packing/camp-items?year=2028", {
+      headers: { ...ORG_KEY_ONLY, ...asAdmin() },
+    });
+    for (const res of [list, write, camp]) {
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ code: "EVENT_REQUIRED" });
+    }
+    expect(getResolvedPackingListMock).not.toHaveBeenCalled();
+    expect(setPackingItemStatusMock).not.toHaveBeenCalled();
+    expect(listPackingCampAdminMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects a foreign eventId with 404 and a disagreeing year with 400", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event_not_found", eventId: EVENT_A });
+    expect((await packingRouter.request(`/packing?eventId=${EVENT_A}`, { headers: authed() })).status).toBe(404);
+    resolveEventScopeMock.mockResolvedValue({ status: "year_mismatch", eventId: EVENT_A, year: 2030 });
+    const mismatch = await packingRouter.request(`/packing?eventId=${EVENT_A}&year=2030`, { headers: authed() });
+    expect(mismatch.status).toBe(400);
+    expect(getResolvedPackingListMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects a malformed eventId with the standard 400 envelope", async () => {
+    const res = await packingRouter.request("/packing?eventId=nope", { headers: authed() });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: "VALIDATION" });
+  });
+
+  it("reads an event mapped to camp year 2026 at 2026, though it starts in 2027", async () => {
+    resolveEventScopeMock.mockResolvedValue(event(EVENT_A, "2027-01-02"));
+    getEventCampYearMock.mockResolvedValue(2026);
+    getResolvedPackingListMock.mockResolvedValue([]);
+    const res = await packingRouter.request(`/packing?eventId=${EVENT_A}`, { headers: authed() });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ year: 2026 });
+    expect(getEventCampYearMock).toHaveBeenCalledWith(ORG, expect.objectContaining({ id: EVENT_A }));
+    expect(getResolvedPackingListMock).toHaveBeenCalledWith(expect.objectContaining({ year: 2026 }));
+  });
+
+  it("writes an undated event's status at its mapped camp year", async () => {
+    resolveEventScopeMock.mockResolvedValue(event(EVENT_B, null));
+    getEventCampYearMock.mockResolvedValue(2025);
+    const res = await packingRouter.request("/packing/items/status", {
+      method: "PUT",
+      headers: { ...authed(), "Content-Type": "application/json" },
+      body: JSON.stringify({ slug: "water/1-5-gal-person-day", status: "packed", eventId: EVENT_B }),
+    });
+    expect(res.status).toBe(200);
+    expect(setPackingItemStatusMock).toHaveBeenCalledWith(SELF_SUB, "water/1-5-gal-person-day", 2025, "packed");
+  });
+
+  it("400s an undated, unmapped event without a year, and reads nothing", async () => {
+    resolveEventScopeMock.mockResolvedValue(event(EVENT_A, null));
+    const res = await packingRouter.request(`/packing?eventId=${EVENT_A}`, { headers: authed() });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: "VALIDATION" });
+    expect(getResolvedPackingListMock).not.toHaveBeenCalled();
+    expect(getActiveCampYearMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps the active-year default when no scope is sent", async () => {
+    getResolvedPackingListMock.mockResolvedValue([]);
+    await packingRouter.request("/packing", { headers: authed() });
+    expect(resolveEventScopeMock).not.toHaveBeenCalled();
+    expect(getResolvedPackingListMock).toHaveBeenCalledWith(expect.objectContaining({ year: 2027 }));
+  });
 });

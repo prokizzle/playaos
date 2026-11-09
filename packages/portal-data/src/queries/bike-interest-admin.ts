@@ -37,7 +37,7 @@ export interface AdminBikeInterestRow {
   profiles: AdminBikeInterestProfile | null;
 }
 
-function hasDocumentContent(document: {
+export function hasDocumentContent(document: {
   content: unknown;
   filePath: string | null;
   externalUrl: string | null;
@@ -116,6 +116,20 @@ export async function listAdminBikeInterest(orgId: string, year: number): Promis
           .select({ userId: documentSignatures.userId, documentId: documentSignatures.documentId })
           .from(documentSignatures)
           .where(and(eq(documentSignatures.orgId, orgId), inArray(documentSignatures.documentId, requiredIds)));
+  return withReadiness(rows, { confirmed, requiredIds, signatures });
+}
+
+export interface ReadinessSources {
+  confirmed: { userId: string }[];
+  requiredIds: string[];
+  signatures: { userId: string | null; documentId: string }[];
+}
+
+/** Attach shelter and document readiness to interest rows. Shared by the annual and event readers. */
+export function withReadiness(
+  rows: Omit<AdminBikeInterestRow, "hasConfirmedShelter" | "hasUnsignedDocuments">[],
+  { confirmed, requiredIds, signatures }: ReadinessSources,
+): AdminBikeInterestRow[] {
   const signedByUser = new Map<string, Set<string>>();
   for (const signature of signatures) {
     if (!signature.userId) continue;

@@ -1,7 +1,6 @@
-import type { NextRequest } from "next/server";
+import type { NextRequest, NextResponse } from "next/server";
 
 import { PACKING_ITEM_STATUSES } from "@playa-os/db/schema";
-import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import {
   createPersonalItem,
   deletePersonalItem,
@@ -15,6 +14,9 @@ import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-inf
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { z } from "zod";
 
+import { getMemberApiEventScope, type MemberApiUser } from "@/lib/member-api-scope";
+import { apiEventScopeError } from "@/lib/request-event-scope";
+
 const addCustomItemSchema = z.object({
   name: z.string().min(1, "Name is required").max(200),
   category: z.string().min(1, "Category is required").max(200),
@@ -27,6 +29,19 @@ const updateStatusSchema = z.object({
 });
 
 const deleteSlugSchema = z.string().min(1).max(200);
+
+/**
+ * The camp year this request's packing status is read and written at (ADR-132,
+ * playa-0i3qp.11.3.10): the year of the request's event scope, the one `/member/packing` uses, so
+ * web and mobile read and write the same rows. Packing status is keyed by year, so an active year
+ * shared by several events still answers with that year, as before. An `eventId` the member cannot
+ * use is refused.
+ */
+async function packingYear(user: MemberApiUser): Promise<number | NextResponse> {
+  const scope = await getMemberApiEventScope(user);
+  if (scope.kind === "event" || scope.kind === "annual" || scope.kind === "event_required") return scope.year;
+  return apiEventScopeError(scope) ?? apiError("Failed to resolve the packing year", 500);
+}
 
 /**
  * GET /api/member/packing
@@ -43,7 +58,8 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const year = await getActiveCampYear(user.orgId);
+    const year = await packingYear(user);
+    if (typeof year !== "number") return year;
     const resolved = await getResolvedPackingList({
       supabaseUserId: user.supabaseUserId,
       orgId: user.orgId,
@@ -117,7 +133,8 @@ export async function PATCH(request: NextRequest) {
     }
 
     const { slug, status } = validated.data;
-    const year = await getActiveCampYear(user.orgId);
+    const year = await packingYear(user);
+    if (typeof year !== "number") return year;
     if (!(await isKnownPackingSlug({ supabaseUserId: user.supabaseUserId, orgId: user.orgId, year, slug }))) {
       return apiError("Unknown packing item", 400);
     }

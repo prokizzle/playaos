@@ -11,7 +11,12 @@
  */
 
 import { z } from "@hono/zod-openapi";
-import { MAX_EVENT_SCOPE_YEAR, MIN_EVENT_SCOPE_YEAR, resolveEventScope } from "@playa-os/portal-data/org/event-scope";
+import {
+  getEventCampYear,
+  MAX_EVENT_SCOPE_YEAR,
+  MIN_EVENT_SCOPE_YEAR,
+  resolveEventScope,
+} from "@playa-os/portal-data/org/event-scope";
 import { assertEventScopeWritable, type EventScopeAccess } from "@playa-os/portal-data/org/event-scope-write";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 
@@ -326,6 +331,30 @@ export async function resolveOptionalEventScope(
   if (params.year === undefined && !params.eventId) return {};
   const scope = await resolveYearedEventScope(orgId, params, options);
   return scope.kind === "event" ? { eventId: scope.event.id, year: scope.year } : { year: scope.year };
+}
+
+/**
+ * Like `resolveOptionalEventScope`, for data stored under a camp year (playa-0i3qp.11.3.10): an
+ * event's year is its storage camp year, by the provenance-first rule of `getEventCampYear`, not
+ * its start year. An event mapped to 2026 that starts in 2027 reads 2026, as the portal does, and
+ * a mapped undated event resolves without `year`. An undated event with no mapping takes the
+ * explicit `year`, else is 400. Neither param returns `{}`.
+ */
+export async function resolveOptionalEventStorageYear(
+  orgId: string,
+  params: { year?: number; eventId?: string },
+  options: EventScopeOptions = {},
+): Promise<{ eventId?: string; year?: number }> {
+  if (params.year === undefined && !params.eventId) return {};
+  const scope = await resolveRequestEventScope(orgId, params, options);
+  if (scope.kind === "annual") return { year: scope.year };
+  const year = (await getEventCampYear(orgId, scope.event)) ?? params.year;
+  if (year === undefined) {
+    throw new ValidationError("This event has no camp year. Specify year to read it", {
+      year: "Required for an event with no start date or camp-year mapping",
+    });
+  }
+  return { eventId: scope.event.id, year };
 }
 
 /**

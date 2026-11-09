@@ -862,6 +862,33 @@ describe("packing (PLA-1197)", () => {
     expect(JSON.parse(init.body as string)).toEqual({ slug: "shelter-setup/rebar-caps", status: "packed" });
   });
 
+  it("sends eventId on the event-scoped packing reads and the status write (ADR-132)", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockImplementation(
+        async () =>
+          new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json" } }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    const eventId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk", memberToken: "jwt" });
+    await c.packing.list({ eventId });
+    await c.packing.campItems.list({ eventId });
+    await c.packing.setStatus({ slug: "water/jug", status: "packed", eventId });
+    await c.bikes.adminInterest({ eventId });
+
+    const urls = fetchMock.mock.calls.map(([url]) => url);
+    expect(urls[0]).toBe(`https://x/api/v1/packing?eventId=${eventId}`);
+    expect(urls[1]).toBe(`https://x/api/v1/packing/camp-items?eventId=${eventId}`);
+    expect(JSON.parse(fetchMock.mock.calls[2][1].body as string)).toEqual({
+      slug: "water/jug",
+      status: "packed",
+      eventId,
+    });
+    expect(urls[3]).toBe(`https://x/api/v1/admin/bikes/interest?eventId=${eventId}`);
+  });
+
   it("PATCHes and DELETEs personal items by id", async () => {
     // A fresh Response per call: one shared instance has its body consumed by the
     // first .json() and the second call throws "Body has already been read".
