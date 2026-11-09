@@ -348,10 +348,17 @@ apps/portal/src/app/admin/members/[id]/member-add-ons-actions.test.ts	apps/porta
 apps/portal/src/app/admin/members/[id]/member-add-ons-actions.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/members/[id]/member-add-ons-panel.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/members/[id]/member-add-ons-panel.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.20	playa-0i3qp.11.2.20	admin member approval writes event participation, not clock-year member_camp_years
+apps/portal/src/app/admin/members/[id]/page-photo.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/admin/members/[id]/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/members/[id]/profile-edit-history.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.20	playa-0i3qp.11.2.20	admin member approval writes event participation, not clock-year member_camp_years
 apps/portal/src/app/admin/members/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.20	playa-0i3qp.11.2.20	admin member approval writes event participation, not clock-year member_camp_years
 apps/portal/src/app/admin/members/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.20	playa-0i3qp.11.2.20	admin member approval writes event participation, not clock-year member_camp_years
+apps/portal/src/app/admin/members/add-member-modal.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2.20	playa-0i3qp.11.2.20	admin member approval writes event participation, not clock-year member_camp_years
+apps/portal/src/app/admin/members/add-member-modal.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.20	playa-0i3qp.11.2.20	admin member approval writes event participation, not clock-year member_camp_years
 apps/portal/src/app/admin/members/member-actions.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.20	playa-0i3qp.11.2.20	admin member approval writes event participation, not clock-year member_camp_years
+apps/portal/src/app/admin/members/member-detail-href.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.20	playa-0i3qp.11.2.20	admin member approval writes event participation, not clock-year member_camp_years
+apps/portal/src/app/admin/members/page-scope.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/admin/members/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/notifications/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
 apps/portal/src/app/admin/packing-list/page-auth.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/packing-list/page-scope.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
@@ -526,14 +533,16 @@ apps/portal/src/app/admin/vendors/vendors-table.tsx	apps/portal	source-candidate
 apps/portal/src/app/api/admin/applications/[id]/audit-action.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal API routes follow the camp route cutover
 apps/portal/src/app/api/admin/applications/[id]/route.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal API routes follow the camp route cutover
 apps/portal/src/app/api/admin/applications/[id]/route.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal API routes follow the camp route cutover
-apps/portal/src/app/api/admin/applications/route.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal API routes follow the camp route cutover
+apps/portal/src/app/api/admin/applications/route.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/api/admin/applications/route.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal API routes follow the camp route cutover
 apps/portal/src/app/api/admin/bookkeeping/export/route.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal API routes follow the camp route cutover
 apps/portal/src/app/api/admin/documents/signed-pdf/route.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal API routes follow the camp route cutover
 apps/portal/src/app/api/admin/members/[id]/route.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal API routes follow the camp route cutover
 apps/portal/src/app/api/admin/members/[id]/route.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal API routes follow the camp route cutover
+apps/portal/src/app/api/admin/members/member-list-scope.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal API routes follow the camp route cutover
+apps/portal/src/app/api/admin/members/member-list-scope.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal API routes follow the camp route cutover
 apps/portal/src/app/api/admin/members/route.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal API routes follow the camp route cutover
-apps/portal/src/app/api/admin/members/route.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal API routes follow the camp route cutover
+apps/portal/src/app/api/admin/members/route.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/api/admin/tasks/route.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal API routes follow the camp route cutover
 apps/portal/src/app/api/calendar/[token]/route.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal API routes follow the camp route cutover
 apps/portal/src/app/api/calendar/[token]/route.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal API routes follow the camp route cutover
@@ -803,6 +812,9 @@ apps/portal/src/lib/request-event-scope.ts	apps/portal	source-candidate	owned:pl
 apps/portal/src/lib/resolved-read-scope.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
 apps/portal/src/lib/row-event-writable.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
 apps/portal/src/lib/row-event-writable.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
+apps/portal/src/lib/scope-participation.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
+apps/portal/src/lib/scope-team-names.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
+apps/portal/src/lib/scope-team-names.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
 apps/portal/src/lib/status-badge.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
 apps/portal/src/lib/submitted-dues-scope.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/lib/waivers/system-prompt.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers

@@ -70,6 +70,9 @@ const ids = {
   grouped: randomUUID(),
   requester: randomUUID(),
   payer: randomUUID(),
+  /** Two members whose admin edits set each other as referrer (#2352 review). */
+  cycleA: randomUUID(),
+  cycleB: randomUUID(),
   group: randomUUID(),
   /** No legacy mapping: a group edit on it writes only the existing participation. */
   eventC: randomUUID(),
@@ -143,7 +146,9 @@ describe.skipIf(!enabled)(
         await insertProfile(tx, ids.historian, "member");
         await insertEvent(tx, ids.eventA, "lock-a", YEAR_A);
         await insertEvent(tx, ids.eventB, "lock-b", YEAR_B);
-        for (const id of [ids.leader, ids.grouped, ids.requester, ids.payer]) await insertProfile(tx, id, "member");
+        for (const id of [ids.leader, ids.grouped, ids.requester, ids.payer, ids.cycleA, ids.cycleB]) {
+          await insertProfile(tx, id, "member");
+        }
         await tx`INSERT INTO public.events (id, org_id, slug, name, status, start_date, end_date, timezone, preset)
           VALUES (${ids.eventC}, ${ids.org}, 'lock-c', 'lock-c', 'published', '2099-08-25', '2099-09-02', 'America/Denver', 'theme_camp')`;
         await tx`INSERT INTO public.event_participations (org_id, event_id, profile_id, status)
@@ -328,13 +333,59 @@ describe.skipIf(!enabled)(
         writeAdminFullProfile({
           orgId: ids.org,
           profileId: ids.grouped,
-          year: YEAR_A,
+          scope: { year: YEAR_A },
           profile: { phone: "555-0101" },
-          campYear: { arrivalDate: null },
+          participation: { arrivalDate: null },
         }),
       );
       await expect(edit.work).resolves.toBeUndefined();
       expect(await annualYears(ids.grouped)).toEqual([YEAR_A]);
+    });
+
+    it("does not deadlock two admin full edits that set each other as referrer (#2352 review)", async () => {
+      // Each edit's UPDATE took its profile NO KEY UPDATE and, through the referrer foreign key,
+      // KEY SHARE on the other's; writeParticipation then upgraded its profile to FOR UPDATE, which
+      // that KEY SHARE blocks. Released together off an org hold, the two used to deadlock (40P01).
+      const edit = (profileId: string, referrerId: string) =>
+        writeAdminFullProfile({
+          orgId: ids.org,
+          profileId,
+          scope: { year: YEAR_A },
+          profile: { referredByUserId: referrerId },
+          participation: { arrivalDate: null },
+        });
+      for (let round = 0; round < 5; round++) {
+        await sql()`UPDATE public.profiles SET referred_by_user_id = NULL
+          WHERE org_id = ${ids.org} AND id IN (${ids.cycleA}, ${ids.cycleB})`;
+        let edits: Promise<PromiseSettledResult<void>[]> | undefined;
+        await sql().begin(async (tx) => {
+          const [{ pid }] = await tx<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+          await tx`SELECT id FROM public.organizations WHERE id = ${ids.org} FOR UPDATE`;
+          edits = Promise.allSettled([edit(ids.cycleA, ids.cycleB), edit(ids.cycleB, ids.cycleA)]);
+          // Both edits queue on the org, then start together when this hold commits.
+          const deadline = Date.now() + 5_000;
+          for (;;) {
+            const [row] = await sql()<{ waiting: number }[]>`
+              SELECT count(*)::int AS waiting FROM pg_stat_activity WHERE ${pid}::int = ANY(pg_blocking_pids(pid))`;
+            if ((row?.waiting ?? 0) >= 2) break;
+            if (Date.now() > deadline) throw new Error("The two edits never queued on the org");
+            await new Promise((resolve) => setTimeout(resolve, 20));
+          }
+        });
+        const results = await (edits as Promise<PromiseSettledResult<void>[]>);
+        expect(results, `round ${round}`).toEqual([
+          { status: "fulfilled", value: undefined },
+          { status: "fulfilled", value: undefined },
+        ]);
+      }
+      const rows = await sql()<{ id: string; referred_by_user_id: string | null }[]>`
+        SELECT id, referred_by_user_id FROM public.profiles WHERE id IN (${ids.cycleA}, ${ids.cycleB}) ORDER BY id`;
+      expect(new Map(rows.map((r) => [r.id, r.referred_by_user_id]))).toEqual(
+        new Map([
+          [ids.cycleA, ids.cycleB],
+          [ids.cycleB, ids.cycleA],
+        ]),
+      );
     });
 
     it("takes the org before an annual payer request locks the profiles (pre-dates this PR)", async () => {

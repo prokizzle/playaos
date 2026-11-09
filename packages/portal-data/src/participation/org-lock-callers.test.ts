@@ -81,7 +81,7 @@ const ORG_FIRST: Record<string, string> = {
  * (`lockOrgKeyShare` first in both scopes). The enclosing function must lock no profile before it.
  */
 const FIRST_LOCK: Record<string, string> = {
-  "apps/portal/src/lib/write-rendered-scope.ts:writeRenderedScopeFields":
+  "apps/portal/src/lib/write-rendered-scope.ts:writeScopeFields":
     "runs writeParticipation in its own transaction, with no earlier lock",
   "services/api/src/routes/v1/shared/event-ticket-fields.ts:writeEventTicketFields":
     "runs writeParticipation in its own transaction, with no earlier lock",
@@ -100,7 +100,6 @@ const EXCLUDED: Record<string, string> = {
   // event_participations). Fragile: trigger names follow constraint oids, so dropping and re-adding
   // an FK can flip the order. These are the legacy clock-year writers (`.11.34`).
   "apps/portal/src/app/admin/members/actions.ts:inviteUser": "single-statement upsert, no transaction",
-  "apps/portal/src/app/api/admin/members/[id]/route.ts:PATCH": "single-statement upsert, no transaction",
   "apps/portal/src/app/api/admin/applications/[id]/route.ts:POST": "single-statement upsert, no transaction",
   "apps/portal/src/app/api/member/profile/route.ts:PATCH": "single-statement upsert, no transaction",
   "services/api/src/routes/v1/tickets.ts:writeEventTicket": "single-statement upsert, no transaction",

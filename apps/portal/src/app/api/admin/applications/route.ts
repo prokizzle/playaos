@@ -5,15 +5,19 @@ import { escapeLikePattern, memberNameSearch } from "@playa-os/db/queries";
 import { applications, profiles } from "@playa-os/db/schema";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { and, desc, eq, ilike, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, isNull, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
-const CURRENT_YEAR = new Date().getFullYear();
+import { apiEventScopeError, getRequestEventScope } from "@/lib/request-event-scope";
 
 /**
  * GET /api/admin/applications
- * Returns list of applications for admin review.
+ * Returns list of applications for admin review, in the request's event scope (ADR-132):
+ * `?eventId=` lists that event's applications; otherwise the configured active camp year resolves
+ * to its one event, or to the annual (event-less) applications of that year. A year matching
+ * several events is 409 EVENT_REQUIRED with the candidates. The server clock is never consulted.
  * Query params:
+ *   - eventId: the event to list (forwarded by portal middleware)
  *   - status: filter by status (pending, invite_sent, interviewed, approved, rejected, waitlisted)
  *   - q: search query (name/email)
  *   - limit: max results (default 50)
@@ -41,8 +45,18 @@ export async function GET(request: NextRequest) {
     const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 100) : 50;
     const offset = Number.isFinite(parsedOffset) ? Math.max(parsedOffset, 0) : 0;
 
+    const scope = await getRequestEventScope({ orgId, profileId: user.id, role: user.role }, "manage");
+    const scopeError = apiEventScopeError(scope);
+    if (scopeError) return scopeError;
+    if (scope.kind !== "event" && scope.kind !== "annual") return apiError("Unresolved event scope", 500);
+
     // Build conditions
-    const conditions = [eq(applications.year, CURRENT_YEAR), eq(applications.orgId, orgId)];
+    const conditions = [
+      eq(applications.orgId, orgId),
+      scope.kind === "event"
+        ? eq(applications.eventId, scope.event.id)
+        : and(isNull(applications.eventId), eq(applications.year, scope.year)),
+    ];
 
     if (status && status !== "all") {
       conditions.push(eq(applications.status, status));

@@ -43,24 +43,40 @@ function makeMember(overrides: Partial<MemberRow> = {}): MemberRow {
 
 describe("MembersMobileCard", () => {
   it("renders the member's name as a link to their detail page", () => {
-    render(<MembersMobileCard member={makeMember()} roles={[]} statuses={[]} />);
+    render(<MembersMobileCard member={makeMember()} roles={[]} statuses={[]} scopeToken={null} />);
     expect(screen.getByRole("link", { name: "Ada Lovelace" }).getAttribute("href")).toBe("/admin/members/m1");
   });
 
+  it("carries the table's rendered scope into the detail link (#2352 review)", () => {
+    render(<MembersMobileCard member={makeMember()} roles={[]} statuses={[]} scopeToken="annual:2031" />);
+    expect(screen.getByRole("link", { name: "Ada Lovelace" }).getAttribute("href")).toBe(
+      "/admin/members/m1?scope=annual%3A2031",
+    );
+  });
+
   it("shows the member's email", () => {
-    render(<MembersMobileCard member={makeMember()} roles={[]} statuses={[]} />);
+    render(<MembersMobileCard member={makeMember()} roles={[]} statuses={[]} scopeToken={null} />);
     // MemberActions also renders the email inside its (closed) edit dialog, always in the DOM.
     expect(screen.getAllByText("ada@example.com").length).toBeGreaterThanOrEqual(1);
   });
 
   it("shows role and status badges", () => {
-    render(<MembersMobileCard member={makeMember({ role: "admin", status: "pending" })} roles={[]} statuses={[]} />);
+    render(
+      <MembersMobileCard
+        member={makeMember({ role: "admin", status: "pending" })}
+        roles={[]}
+        statuses={[]}
+        scopeToken={null}
+      />,
+    );
     expect(screen.getByText("Admin")).toBeTruthy();
     expect(screen.getByText("Pending")).toBeTruthy();
   });
 
   it("shows shelter status when set up", () => {
-    render(<MembersMobileCard member={makeMember({ shelterStatus: "set_up" })} roles={[]} statuses={[]} />);
+    render(
+      <MembersMobileCard member={makeMember({ shelterStatus: "set_up" })} roles={[]} statuses={[]} scopeToken={null} />,
+    );
     expect(screen.getByText("✓ Set up")).toBeTruthy();
   });
 });

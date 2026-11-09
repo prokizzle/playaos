@@ -16,7 +16,12 @@ const ATTENDING_OPTIONS = [
   { value: "undecided", label: "Undecided" },
 ] as const;
 
-export function AddMemberModal() {
+interface AddMemberModalProps {
+  /** The annual scope token the page rendered, or null on an event: attendance is offered only for a year. */
+  annualScopeToken: string | null;
+}
+
+export function AddMemberModal({ annualScopeToken }: AddMemberModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const [loading, setLoading] = useState(false);
@@ -27,7 +32,7 @@ export function AddMemberModal() {
     setLoading(true);
     setError(null);
     try {
-      const result = await inviteUser(formData);
+      const result = await inviteUser(annualScopeToken, formData);
       if (!result.success) {
         setError(result.error);
       } else {
@@ -143,23 +148,25 @@ export function AddMemberModal() {
                 ))}
               </select>
             </fieldset>
-            <fieldset className="fieldset">
-              <label className="fieldset-legend" htmlFor="invite-attending">
-                Attending
-              </label>
-              <select
-                id="invite-attending"
-                name="attending"
-                defaultValue=""
-                className="select select-bordered w-full bg-base-200"
-              >
-                {ATTENDING_OPTIONS.map(({ value, label }) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </fieldset>
+            {annualScopeToken !== null && (
+              <fieldset className="fieldset">
+                <label className="fieldset-legend" htmlFor="invite-attending">
+                  Attending
+                </label>
+                <select
+                  id="invite-attending"
+                  name="attending"
+                  defaultValue=""
+                  className="select select-bordered w-full bg-base-200"
+                >
+                  {ATTENDING_OPTIONS.map(({ value, label }) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </fieldset>
+            )}
             <div className="flex flex-wrap gap-4 sm:col-span-2">
               <label className="flex cursor-pointer items-center gap-2">
                 <input type="checkbox" name="virgin_burner" className="checkbox checkbox-sm" />

@@ -5,15 +5,16 @@ import { addOns, memberAddOns } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { definitionScope, effectiveDefinitionsByName } from "@playa-os/portal-data/dues/definition-scope";
+import { ForbiddenError } from "@playa-os/portal-infra/errors";
 import { and, asc, eq, isNull } from "drizzle-orm";
 
 import { EventRequiredNotice } from "@/components/event-required-notice";
 import { financeScopeActor } from "@/lib/finance-event-scope";
 import {
   eventScopeToken,
-  getRequestEventScope,
   type RenderableEventScope,
   type RequestEventScope,
+  resolveRenderedEventScope,
 } from "@/lib/request-event-scope";
 
 import { MemberAddOnAttestationButton } from "./member-add-on-attestation-button";
@@ -37,6 +38,8 @@ function statusBadge(status: AddOnStatus | null) {
 interface MemberAddOnsPanelProps {
   memberId: string;
   orgId: string;
+  /** The scope the member page rendered (#2352 review): the panel never reads the request's selection. */
+  scope: RequestEventScope;
 }
 
 function PanelNotice({ children }: { children: ReactNode }) {
@@ -117,15 +120,23 @@ async function loadScopedAddOns(orgId: string, memberId: string, scope: Renderab
   return { orgAddOns: eventId ? effectiveDefinitionsByName(definitions) : definitions, memberRows };
 }
 
-export async function MemberAddOnsPanel({ memberId, orgId }: MemberAddOnsPanelProps) {
-  // ADR-132: the selected event, the year's single event, or the annual path — never the clock.
+export async function MemberAddOnsPanel({ memberId, orgId, scope: pageScope }: MemberAddOnsPanelProps) {
+  // ADR-132: the page's resolved scope, never the request's selection or the clock.
+  if (pageScope.kind !== "event" && pageScope.kind !== "annual") {
+    return <UnrenderableScope memberId={memberId} scope={pageScope} />;
+  }
   const { profileId, role } = await requireOrgContext();
   // Finance delegates attest add-ons (the action re-checks the role); others keep their own role.
   const hasFinance = await hasAdminRole("finance");
-  const scope = await getRequestEventScope(financeScopeActor({ orgId, profileId, role }, hasFinance), "manage");
-  if (scope.kind !== "event" && scope.kind !== "annual") {
-    return <UnrenderableScope memberId={memberId} scope={scope} />;
-  }
+  const scopeActor = financeScopeActor({ orgId, profileId, role }, hasFinance);
+  // Re-authorized for this panel's actor; read access, as the attestation action itself uses.
+  const scope = await resolveRenderedEventScope(scopeActor, eventScopeToken(pageScope), "manage", {
+    access: "read",
+  }).catch((error: unknown) => {
+    if (error instanceof ForbiddenError) return null;
+    throw error;
+  });
+  if (!scope) return <UnrenderableScope memberId={memberId} scope={{ kind: "event_not_found" }} />;
 
   const { orgAddOns, memberRows } = await loadScopedAddOns(orgId, memberId, scope);
   // The rendered scope travels with every attestation so the action writes exactly this scope.
