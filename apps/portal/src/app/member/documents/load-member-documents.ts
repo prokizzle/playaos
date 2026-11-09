@@ -13,7 +13,7 @@ import {
   selectResourceDocuments,
   toMemberDocuments,
 } from "./selectors";
-import type { MemberDocumentsData } from "./types";
+import type { MemberDocument, MemberDocumentsData } from "./types";
 
 /**
  * Load and shape every document the member documents page renders for a rendered scope (ADR-132):
@@ -33,20 +33,12 @@ export async function getMemberDocumentsData(
   profileId: string,
   scope: RenderableEventScope,
 ): Promise<MemberDocumentsData> {
-  const [profileData, activeDocuments, pastDocsRaw] = await Promise.all([
+  const [profileData, transformedDocuments, pastDocsRaw] = await Promise.all([
     dbAdmin.query.profiles.findFirst({
       where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
       columns: { name: true },
     }),
-    dbAdmin.query.documents.findMany({
-      where: and(
-        memberDocumentScope(orgId, scope),
-        eq(documents.isActive, true),
-        isNotNull(documents.publishedAt),
-        eq(documents.orgId, orgId),
-      ),
-      orderBy: [desc(documents.documentType)],
-    }),
+    getMemberScopeDocuments(orgId, profileId, scope),
     // Past resources are read-only, so they need no signatures.
     dbAdmin
       .select({
@@ -68,6 +60,32 @@ export async function getMemberDocumentsData(
       .orderBy(desc(documents.year)),
   ]);
   const signerName = profileData?.name ?? "";
+  const requiredDocuments = selectRequiredDocuments(transformedDocuments);
+  const resourceDocuments = selectResourceDocuments(transformedDocuments);
+  const pastYearGroups = groupPastDocumentsByYear(pastDocsRaw);
+
+  return { requiredDocuments, resourceDocuments, pastYearGroups, signerName, year: scope.year };
+}
+
+/**
+ * Every active, published document of the rendered scope, shaped with the member's signature state
+ * (see getMemberDocumentsData). Shared by the documents page and `GET /api/member/documents`, so
+ * the mobile list and the page agree on what counts as signed (playa-0i3qp.11.55).
+ */
+export async function getMemberScopeDocuments(
+  orgId: string,
+  profileId: string,
+  scope: RenderableEventScope,
+): Promise<MemberDocument[]> {
+  const activeDocuments = await dbAdmin.query.documents.findMany({
+    where: and(
+      memberDocumentScope(orgId, scope),
+      eq(documents.isActive, true),
+      isNotNull(documents.publishedAt),
+      eq(documents.orgId, orgId),
+    ),
+    orderBy: [desc(documents.documentType)],
+  });
 
   const documentIds = activeDocuments.map((d) => d.id);
   const signedDocsRaw =
@@ -88,15 +106,10 @@ export async function getMemberDocumentsData(
   // PDF: its stamped year, else its event's comparison year. Every event document here belongs to the
   // scope's event, whose comparison year is scope.year.
   const waiverYears = new Map(activeDocuments.map((d) => [d.id, d.year ?? scope.year]));
-  const transformedDocuments = toMemberDocuments(activeDocuments, signedDocsRaw, eventContext).map((d) => ({
+  return toMemberDocuments(activeDocuments, signedDocsRaw, eventContext).map((d) => ({
     ...d,
     waiver_year: waiverYears.get(d.id) ?? scope.year,
   }));
-  const requiredDocuments = selectRequiredDocuments(transformedDocuments);
-  const resourceDocuments = selectResourceDocuments(transformedDocuments);
-  const pastYearGroups = groupPastDocumentsByYear(pastDocsRaw);
-
-  return { requiredDocuments, resourceDocuments, pastYearGroups, signerName, year: scope.year };
 }
 
 /**

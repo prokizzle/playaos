@@ -1,6 +1,8 @@
+import type { Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import { applications, documentSignatures } from "@playa-os/db/schema";
-import { and, eq, isNull, or, type SQL, sql } from "drizzle-orm";
+import { applications, documentSignatures, eventParticipations, events } from "@playa-os/db/schema";
+import { MEMBER_VISIBLE_PARTICIPATION_STATUSES } from "@playa-os/db/schema/event-participation";
+import { and, eq, inArray, isNull, or, type SQL, sql } from "drizzle-orm";
 
 /** Shown, with no sign action, when an event-less document cannot be signed for the rendered event. */
 export const NEEDS_EVENT_WAIVER = "Your camp needs to publish a waiver for this event";
@@ -18,6 +20,9 @@ export const NEEDS_EVENT_WAIVER = "Your camp needs to publish a waiver for this 
  *   rejects an event the signature has no parent for, so no signature can count for A: the camp must
  *   publish a waiver for the event.
  */
+/** The transaction a signing write runs in, so its reads share the tx's locks and snapshot. */
+type Reader = Tx | typeof dbAdmin;
+
 export type SigningTarget =
   | { kind: "event_document"; eventId: string }
   | { kind: "event_application"; eventId: string; applicationId: string }
@@ -26,18 +31,21 @@ export type SigningTarget =
 
 /**
  * Resolve where a signature on a document goes. `documentEventId` is the document's own event;
- * `renderedEventId` is the event the member's page rendered, or null on the annual path.
+ * `renderedEventId` is the event the member's page rendered, or null on the annual path. Pass the
+ * caller's transaction as `db` when it holds a lock: a read on another pooled connection would wait
+ * outside it (#2358 review).
  */
 export async function resolveSigningTarget(
   orgId: string,
   profileId: string,
   documentEventId: string | null,
   renderedEventId: string | null,
+  db: Reader = dbAdmin,
 ): Promise<SigningTarget> {
   if (documentEventId) return { kind: "event_document", eventId: documentEventId };
   if (!renderedEventId) return { kind: "annual" };
 
-  const application = await dbAdmin.query.applications.findFirst({
+  const application = await db.query.applications.findFirst({
     where: and(
       eq(applications.orgId, orgId),
       eq(applications.eventId, renderedEventId),
@@ -47,6 +55,42 @@ export async function resolveSigningTarget(
   });
   if (!application) return { kind: "needs_event_waiver" };
   return { kind: "event_application", eventId: renderedEventId, applicationId: application.id };
+}
+
+/**
+ * `resolveSigningTarget` for a member signing through an API (playa-0i3qp.11.55 review). An
+ * event-application target is a write for the rendered event, but only the application's ownership
+ * was checked, so a retained application could sign for a draft event or one whose participation
+ * was cancelled. A non-admin must also be able to read that event as a member: it is published and
+ * they have a member-visible participation in it, the rule `documentReadableByMember` applies to an
+ * event document. Otherwise the target is `event_unavailable`. A verified admin is exempt, as on
+ * the member document page.
+ */
+export async function resolveMemberSigningTarget(
+  orgId: string,
+  profileId: string,
+  documentEventId: string | null,
+  renderedEventId: string | null,
+  options: { admin?: boolean; db?: Reader } = {},
+): Promise<SigningTarget | { kind: "event_unavailable" }> {
+  const db = options.db ?? dbAdmin;
+  const target = await resolveSigningTarget(orgId, profileId, documentEventId, renderedEventId, db);
+  if (target.kind !== "event_application" || options.admin) return target;
+  const [participation] = await db
+    .select({ id: eventParticipations.id })
+    .from(eventParticipations)
+    .innerJoin(events, and(eq(events.id, eventParticipations.eventId), eq(events.orgId, eventParticipations.orgId)))
+    .where(
+      and(
+        eq(eventParticipations.orgId, orgId),
+        eq(eventParticipations.eventId, target.eventId),
+        eq(eventParticipations.profileId, profileId),
+        inArray(eventParticipations.status, [...MEMBER_VISIBLE_PARTICIPATION_STATUSES]),
+        eq(events.status, "published"),
+      ),
+    )
+    .limit(1);
+  return participation ? target : { kind: "event_unavailable" };
 }
 
 /**

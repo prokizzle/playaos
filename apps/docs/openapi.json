@@ -2597,6 +2597,17 @@
               }
             },
             "required": ["dataUrl", "type"]
+          },
+          "year": {
+            "type": "integer",
+            "minimum": 2000,
+            "maximum": 2100,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
           }
         }
       },
@@ -21781,7 +21792,7 @@
       "post": {
         "tags": ["Documents"],
         "summary": "Sign a camp document",
-        "description": "Signs a document for the acting member and best-effort renders a signed PDF. Requires documents:write and a member token (PLA-1258).",
+        "description": "Signs a document for the acting member and best-effort renders a signed PDF. Requires documents:write and a member token (PLA-1258). Send `eventId` or `year` to sign for an event (ADR-132): an event-less document signed for event A carries the member's application to A, and an earlier event-less signature does not make it a duplicate. With no application to A the request fails with 400. A non-admin member must also take part in A, and A must be published; otherwise the request is 404. Strict signing follows the same rules. With neither param the signature is annual. An unknown event is 404, a year matching several events is 409 EVENT_REQUIRED, and an archived event is 403 EVENT_READ_ONLY.",
         "security": [
           {
             "apiKey": [],
@@ -21843,17 +21854,24 @@
             }
           },
           "403": {
-            "description": "Insufficient scope",
+            "description": "Insufficient scope; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DocumentsError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DocumentsError"
+                    }
+                  ]
                 }
               }
             }
           },
           "404": {
-            "description": "Document not found",
+            "description": "Document or event not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -21863,11 +21881,18 @@
             }
           },
           "409": {
-            "description": "Already signed",
+            "description": "Already signed; or the year matches more than one event (EVENT_REQUIRED), resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DocumentsError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventRequiredError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DocumentsError"
+                    }
+                  ]
                 }
               }
             }
@@ -21889,7 +21914,7 @@
       "get": {
         "tags": ["Documents"],
         "summary": "Get a signed download URL for a document",
-        "description": "Returns a short-lived URL for the member's signed copy if present, otherwise the source file. Requires documents:read and a member token (PLA-1258).",
+        "description": "Returns a short-lived URL for the member's signed copy if present, otherwise the source file. Requires documents:read and a member token (PLA-1258). Send `eventId` or `year` to get the copy signed for that event (ADR-132): a member can hold one signature per event on an event-less document, and a `year` with no event returns only the event-less (annual) signature. With neither param (a legacy call) the event-less signature is returned if there is one, otherwise the member's most recent signature, and the source file only when the member has not signed. An event document always returns its own event's signature.",
         "security": [
           {
             "apiKey": [],
@@ -21907,6 +21932,29 @@
             "description": "Document ID (uuid)",
             "name": "id",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+            },
+            "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
+            "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
+            "in": "query"
           }
         ],
         "responses": {
@@ -21956,6 +22004,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DocumentsError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }

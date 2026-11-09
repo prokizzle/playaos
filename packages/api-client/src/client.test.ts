@@ -1414,6 +1414,49 @@ describe("documents: signing (PLA-1258)", () => {
   });
 });
 
+describe("documents.sign event scope (#2358 review)", () => {
+  it("sends eventId and year in the sign body", async () => {
+    // A fresh Response per call: a body can be read only once.
+    const fetchMock = vi.fn().mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ id: "sig-1", signedAt: null, signedPdfPath: null }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk", memberToken: "member-jwt" });
+
+    await c.documents.sign("doc-1", { eventId: "event-a", strict: true });
+    await c.documents.sign("doc-1", { year: 2031 });
+
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ eventId: "event-a", strict: true });
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ year: 2031 });
+  });
+});
+
+describe("documents.downloadUrl event scope (#2358 review)", () => {
+  it("sends eventId or year as query params, and keeps a legacy signal working", async () => {
+    const fetchMock = vi.fn().mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ url: "https://signed", signed: true }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk", memberToken: "member-jwt" });
+    const controller = new AbortController();
+
+    await c.documents.downloadUrl("doc-1", { eventId: "event-a" });
+    await c.documents.downloadUrl("doc-1", { year: 2031, signal: controller.signal });
+
+    expect(fetchMock.mock.calls[0][0]).toBe("https://x/api/v1/members/documents/doc-1/download-url?eventId=event-a");
+    expect(fetchMock.mock.calls[1][0]).toBe("https://x/api/v1/members/documents/doc-1/download-url?year=2031");
+    expect(fetchMock.mock.calls[1][1].signal).toBe(controller.signal);
+  });
+});
+
 describe("meetings writes (PLA-1266)", () => {
   it("creates and archives a meeting", async () => {
     const fetchMock = vi
