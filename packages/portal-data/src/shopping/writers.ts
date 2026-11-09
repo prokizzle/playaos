@@ -9,12 +9,13 @@
  */
 
 import { dbAdmin } from "@playa-os/db/client";
-import { eventParticipations, inventoryItems, inventoryLocations, shoppingItems } from "@playa-os/db/schema";
+import { inventoryItems, inventoryLocations, shoppingItems } from "@playa-os/db/schema";
 import { NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
-import { and, eq, isNull, ne, or, type SQL } from "drizzle-orm";
+import { and, eq, isNull, type SQL } from "drizzle-orm";
 
 import { type EventRowScope, eventRowScope } from "../kitchen/scope";
 import { assertEventWritable } from "../org/event-writable";
+import { lockActiveParticipation } from "../participation/active-participation-lock";
 import { lockOrgKeyShare } from "../participation/org-lock";
 import { lockShelterProfiles } from "../shelters/profile-lock";
 
@@ -72,32 +73,6 @@ async function lockShoppingItem(
   return row;
 }
 
-/**
- * An event item's assignee must take part in that event: `shopping_items` keys its assignee to
- * `event_participations`. The participation row is held FOR SHARE until commit. FOR KEY SHARE (the
- * lock the update's foreign key takes) would not be enough: `setMemberEventAttendance` takes the row
- * FOR NO KEY UPDATE, which does not conflict with KEY SHARE, so the member could answer
- * `not_attending` between this check and the write. SHARE conflicts with it, so the flip waits.
- * Attendance writers lock nothing after the participation that this writer holds before it.
- */
-async function lockActiveParticipation(tx: Tx, orgId: string, eventId: string, profileId: string): Promise<void> {
-  const [row] = await tx
-    .select({ id: eventParticipations.profileId })
-    .from(eventParticipations)
-    .where(
-      and(
-        eq(eventParticipations.orgId, orgId),
-        eq(eventParticipations.eventId, eventId),
-        eq(eventParticipations.profileId, profileId),
-        eq(eventParticipations.status, "confirmed"),
-        or(isNull(eventParticipations.attendanceResponse), ne(eventParticipations.attendanceResponse, "not_attending")),
-      ),
-    )
-    .limit(1)
-    .for("share");
-  if (!row) throw new ValidationError("The assignee does not take part in this event");
-}
-
 /** Add a shopping item to the scope. Lock order: org, event, insert. */
 export async function addShoppingItem(orgId: string, scope: EventRowScope, title: string): Promise<void> {
   await dbAdmin.transaction(async (tx) => {
@@ -128,7 +103,16 @@ export async function updateShoppingItem(
     }
     const row = await lockShoppingItem(tx, orgId, itemId, eventRowScope(shoppingItems, scope));
     await assertEventWritable(tx, orgId, row.eventId);
-    if (row.eventId && assigneeId) await lockActiveParticipation(tx, orgId, row.eventId, assigneeId);
+    // shopping_items keys its assignee to event_participations.
+    if (row.eventId && assigneeId) {
+      await lockActiveParticipation(
+        tx,
+        orgId,
+        row.eventId,
+        assigneeId,
+        "The assignee does not take part in this event",
+      );
+    }
 
     await tx
       .update(shoppingItems)

@@ -229,6 +229,28 @@ export async function assignBike(input: {
     });
     if (!member) throw new BikeNotFoundError("Member not found");
 
+    // Advance the member's existing reserved rental of this type, if any;
+    // otherwise create a fresh checked_out rental. Either way the rental
+    // points at the assigned bike. The rental is locked before the bike, the
+    // order checkoutBikeRental and the returns take
+    // (context/knowledge/patterns/event-row-lock-order.md): updating the bike
+    // first would deadlock with a checkout of the same rental.
+    const [reserved] = await tx
+      .select({ id: bikeRentals.id })
+      .from(bikeRentals)
+      .where(
+        and(
+          eq(bikeRentals.memberId, input.memberId),
+          isNull(bikeRentals.eventId),
+          eq(bikeRentals.year, input.year),
+          eq(bikeRentals.typeId, bike.typeId),
+          eq(bikeRentals.status, "reserved"),
+          eq(bikeRentals.orgId, input.orgId),
+        ),
+      )
+      .limit(1)
+      .for("no key update");
+
     // Guard inventory state — only flip to rented if currently available.
     const inventoryUpdate = await tx
       .update(bikeInventory)
@@ -248,21 +270,6 @@ export async function assignBike(input: {
     if (inventoryUpdate.length === 0) {
       throw new BikeConflictError("Bike is not available for assignment");
     }
-
-    // Advance the member's existing reserved rental of this type, if any;
-    // otherwise create a fresh checked_out rental. Either way the rental
-    // points at the assigned bike.
-    const reserved = await tx.query.bikeRentals.findFirst({
-      where: and(
-        eq(bikeRentals.memberId, input.memberId),
-        isNull(bikeRentals.eventId),
-        eq(bikeRentals.year, input.year),
-        eq(bikeRentals.typeId, bike.typeId),
-        eq(bikeRentals.status, "reserved"),
-        eq(bikeRentals.orgId, input.orgId),
-      ),
-      columns: { id: true },
-    });
 
     if (reserved) {
       const rentalUpdate = await tx
