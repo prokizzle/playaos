@@ -1,9 +1,11 @@
 import type { NextRequest } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
+import { ContractError } from "@playa-os/portal-data/contracts";
 import { createDuesRecord, updateDuesRecord } from "@playa-os/portal-data/dues/admin";
 import { MAX_EVENT_SCOPE_YEAR, MIN_EVENT_SCOPE_YEAR } from "@playa-os/portal-data/org/event-scope";
 import { authenticateEmbedAdminRequest } from "@playa-os/portal-infra/embed/auth";
+import { ConflictError } from "@playa-os/portal-infra/errors";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -47,6 +49,16 @@ const updateSchema = z.object({
   paymentMethod: z.string().optional(),
 });
 
+/** The embed spelling of a domain `EventReadOnlyError` (ADR-132). */
+function eventReadOnlyBody(err: unknown) {
+  const eventId = (err as { extra?: { eventId?: unknown } }).extra?.eventId;
+  return {
+    error: "This event is archived and read-only",
+    code: "event_read_only",
+    ...(typeof eventId === "string" ? { details: { eventId } } : {}),
+  };
+}
+
 embedAdminDues.post("/", async (c) => {
   const auth = await authenticateEmbedAdminRequest(c.req.raw as unknown as NextRequest);
   if (auth.error !== null) {
@@ -75,17 +87,7 @@ embedAdminDues.post("/", async (c) => {
   } catch (err) {
     // A new charge, not reconciliation (ADR-132, playa-0i3qp.11.2.46): the write scope refuses a sent
     // archived event, and the writer refuses an archived collection's event under its lock.
-    if (isEventReadOnlyError(err)) {
-      const eventId = (err as { extra?: { eventId?: unknown } }).extra?.eventId;
-      return c.json(
-        {
-          error: "This event is archived and read-only",
-          code: "event_read_only",
-          ...(typeof eventId === "string" ? { details: { eventId } } : {}),
-        },
-        403,
-      );
-    }
+    if (isEventReadOnlyError(err)) return c.json(eventReadOnlyBody(err), 403);
     const code = err instanceof ApiError ? SCOPE_ERROR_CODES[err.code] : undefined;
     if (err instanceof ApiError && code) {
       const status = err.statusCode as 400 | 404 | 409;
@@ -111,6 +113,11 @@ embedAdminDues.patch("/:id", async (c) => {
     const result = await updateDuesRecord(dbAdmin, auth.orgId, c.req.param("id"), parsed.data);
     return c.json(result, 200);
   } catch (err) {
+    // On an archived event a new amount or a status back to pending is new billing and is refused
+    // under the event's lock (ADR-132, playa-0i3qp.11.2.47); reconciliation edits pass.
+    if (isEventReadOnlyError(err)) return c.json(eventReadOnlyBody(err), 403);
+    if (err instanceof ContractError) return c.json({ error: err.message, code: "validation" }, 400);
+    if (err instanceof ConflictError) return c.json({ error: err.message, code: "conflict" }, 409);
     const message = err instanceof Error ? err.message : "Failed to update dues record";
     const status = message.includes("not found") ? 404 : 500;
     return c.json({ error: message, code: status === 404 ? "not_found" : "server_error" }, status);

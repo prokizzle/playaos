@@ -12894,7 +12894,7 @@
       "patch": {
         "tags": ["Dues"],
         "summary": "Update a dues record",
-        "description": "Admin-only. Requires dues:write and a member token (ADR-087 / PLA-1203). Edits the organization-wide payment root (ADR-129) and takes no event or year.",
+        "description": "Admin-only. Requires dues:write and a member token (ADR-087 / PLA-1203). Edits the organization-wide payment root (ADR-129) and takes no event or year. On an archived event (reached through the record's collection or its dues lines) a new `amount`, or `paymentStatus` back to `pending`, is new billing and is 403 EVENT_READ_ONLY (ADR-132); marking a record succeeded, failed or refunded and changing `paymentMethod` stay writable. A field sent with its current value is not an edit. A billing edit on a record whose collection reference is missing is 409 CONFLICT; reconciliation edits still pass.",
         "security": [
           {
             "apiKey": [],
@@ -12954,7 +12954,7 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Forbidden, or EVENT_READ_ONLY: the edit bills an archived event",
             "content": {
               "application/json": {
                 "schema": {
@@ -12965,6 +12965,16 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuesError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT: a billing edit on a record whose collection reference is missing",
             "content": {
               "application/json": {
                 "schema": {

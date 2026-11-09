@@ -1,10 +1,12 @@
+import type { Tx } from "@playa-os/db";
 import type { DbSchema } from "@playa-os/db/client";
-import { duesCollections, payments } from "@playa-os/db/schema";
+import { duesCollections, duesPayments, payments } from "@playa-os/db/schema";
+import { ConflictError } from "@playa-os/portal-infra/errors/errors";
 import { and, eq } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
 import { assertValidPaymentAmount, assertValidPaymentStatus } from "../contracts/dues";
-import { assertEventWritable } from "../org/event-writable";
+import { assertEventsWritable, assertEventWritable } from "../org/event-writable";
 import { lockOrgKeyShare } from "../participation/org-lock";
 import type { PaymentReadScope } from "../payments/read-scope";
 import { lockShelterProfiles } from "../shelters/profile-lock";
@@ -96,35 +98,134 @@ function collectionInScope(
     : collection.eventId === null && collection.campYear === scope.year;
 }
 
+/** What a patch changes on the locked row; equal values are not edits, so retries pass. */
+/**
+ * Whole cents of a decimal amount, rounded half away from zero at the second decimal, the way
+ * Postgres rounds into `numeric(10,2)`. It reads the decimal text, not float math: `1.005` is 101
+ * cents here and `1.01` in Postgres, where `Math.round(1.005 * 100)` gives 100.
+ */
+function amountCents(amount: string | number): number {
+  const text = typeof amount === "number" ? String(amount) : amount.trim();
+  // An amount that passed assertValidPaymentAmount (0 < x <= 100000) prints in exponent form only
+  // below 1e-6, which is 0 cents.
+  if (/e/i.test(text)) return 0;
+  const match = /^(-?)(\d*)(?:\.(\d*))?$/.exec(text);
+  if (!match) throw new Error(`Invalid amount: ${text}`);
+  const [, sign, whole = "", fraction = ""] = match;
+  const digits = `${fraction}000`;
+  const cents = Number(whole || "0") * 100 + Number(digits.slice(0, 2)) + (Number(digits[2]) >= 5 ? 1 : 0);
+  return sign === "-" ? -cents : cents;
+}
+
+/** `amountCents` back as the `numeric(10,2)` text the column stores. */
+function centsText(cents: number): string {
+  const abs = Math.abs(cents);
+  return `${cents < 0 ? "-" : ""}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, "0")}`;
+}
+
+function duesPatch(
+  current: { amount: string; paymentStatus: string | null; paymentMethod: string | null },
+  input: UpdateDuesInput,
+) {
+  const sentCents = input.amount === undefined ? undefined : amountCents(input.amount);
+  const amount =
+    sentCents !== undefined && sentCents !== amountCents(current.amount) ? centsText(sentCents) : undefined;
+  const paymentStatus =
+    input.paymentStatus !== undefined && input.paymentStatus !== current.paymentStatus
+      ? input.paymentStatus
+      : undefined;
+  const paymentMethod =
+    input.paymentMethod !== undefined && input.paymentMethod !== current.paymentMethod
+      ? input.paymentMethod
+      : undefined;
+  return {
+    set: {
+      ...(amount !== undefined ? { amount } : {}),
+      ...(paymentStatus !== undefined ? { paymentStatus } : {}),
+      ...(paymentMethod !== undefined ? { paymentMethod } : {}),
+    },
+    // New billing (ADR-132, playa-0i3qp.11.2.47): a new amount, or reopening the charge as pending.
+    // Marking it succeeded, failed or refunded and relabelling the method are reconciliation.
+    bills: amount !== undefined || paymentStatus === "pending",
+  };
+}
+
+/**
+ * Edit a dues payment root. On an archived event an edit that bills (a new amount, or a status back
+ * to `pending`) is refused with `EventReadOnlyError`; reconciliation edits stay writable. One
+ * transaction, in the lock order of context/knowledge/patterns/event-row-lock-order.md:
+ * 1. the payment FOR NO KEY UPDATE (the UPDATE changes no foreign-key column, so no org or profile
+ *    lock);
+ * 2. its collection FOR KEY SHARE (a referenced row, before the event);
+ * 3. only when the edit bills: every event the payment reaches, through the collection and through
+ *    its `dues_payments` lines, FOR SHARE in id order (`assertEventsWritable`).
+ *
+ * The lines are read unlocked. The payment lock does not block a concurrent line insert (its foreign
+ * key takes KEY SHARE); only reconciliation writers insert lines, so that gap is accepted.
+ */
 export async function updateDuesRecord(
   client: PostgresJsDatabase<DbSchema>,
   orgId: string,
   paymentId: string,
   input: UpdateDuesInput,
 ): Promise<{ paymentId: string }> {
-  const existing = await client.query.payments.findFirst({
-    columns: { id: true },
-    where: and(eq(payments.id, paymentId), eq(payments.orgId, orgId)),
+  if (input.amount !== undefined) assertValidPaymentAmount(input.amount);
+  if (input.paymentStatus !== undefined) assertValidPaymentStatus(input.paymentStatus);
+
+  return client.transaction(async (tx) => {
+    const [existing] = await tx
+      .select({
+        id: payments.id,
+        amount: payments.amount,
+        paymentStatus: payments.paymentStatus,
+        paymentMethod: payments.paymentMethod,
+        duesCollectionId: payments.duesCollectionId,
+      })
+      .from(payments)
+      .where(and(eq(payments.id, paymentId), eq(payments.orgId, orgId)))
+      .limit(1)
+      .for("no key update");
+    if (!existing) throw new Error("Dues record not found");
+
+    const patch = duesPatch(existing, input);
+    if (patch.bills) await assertBilledEventsWritable(tx, orgId, existing);
+    if (Object.keys(patch.set).length === 0) return { paymentId: existing.id };
+
+    const [record] = await tx
+      .update(payments)
+      .set(patch.set)
+      .where(and(eq(payments.id, paymentId), eq(payments.orgId, orgId)))
+      .returning({ id: payments.id });
+    if (!record) throw new Error("Failed to update dues record");
+    return { paymentId: record.id };
   });
-  if (!existing) throw new Error("Dues record not found");
+}
 
-  if (input.amount !== undefined) {
-    assertValidPaymentAmount(input.amount);
+export const MISSING_DUES_COLLECTION = "Dues collection reference is missing; repair it before changing billing";
+
+/** The collection KEY SHARE, then every event the payment reaches FOR SHARE in id order. */
+async function assertBilledEventsWritable(
+  tx: Tx,
+  orgId: string,
+  payment: { id: string; duesCollectionId: string | null },
+): Promise<void> {
+  const eventIds: (string | null)[] = [];
+  if (payment.duesCollectionId) {
+    const [collection] = await tx
+      .select({ eventId: duesCollections.eventId })
+      .from(duesCollections)
+      .where(and(eq(duesCollections.orgId, orgId), eq(duesCollections.id, payment.duesCollectionId)))
+      .limit(1)
+      .for("key share");
+    // The (org_id, dues_collection_id) foreign key is NOT VALID, so an older row can point at a
+    // collection that is gone. Billing would then skip that collection's event check; refuse it.
+    if (!collection) throw new ConflictError(MISSING_DUES_COLLECTION);
+    eventIds.push(collection.eventId);
   }
-  if (input.paymentStatus !== undefined) {
-    assertValidPaymentStatus(input.paymentStatus);
-  }
-
-  const [record] = await client
-    .update(payments)
-    .set({
-      ...(input.amount !== undefined ? { amount: String(input.amount) } : {}),
-      ...(input.paymentStatus !== undefined ? { paymentStatus: input.paymentStatus } : {}),
-      ...(input.paymentMethod !== undefined ? { paymentMethod: input.paymentMethod } : {}),
-    })
-    .where(and(eq(payments.id, paymentId), eq(payments.orgId, orgId)))
-    .returning({ id: payments.id });
-
-  if (!record) throw new Error("Failed to update dues record");
-  return { paymentId: record.id };
+  const lines = await tx
+    .selectDistinct({ eventId: duesPayments.eventId })
+    .from(duesPayments)
+    .where(and(eq(duesPayments.orgId, orgId), eq(duesPayments.paymentId, payment.id)));
+  eventIds.push(...lines.map((line) => line.eventId));
+  await assertEventsWritable(tx, orgId, eventIds);
 }
