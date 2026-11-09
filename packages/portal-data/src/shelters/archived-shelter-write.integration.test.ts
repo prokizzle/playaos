@@ -42,6 +42,9 @@ const { createOwnedShelter } = await import("./owner");
 const { requestPayerShelter } = await import("./payer-requests");
 const { registerForEvent } = await import("../members/event-registration");
 const { applyAdminShelterOperation } = await import("./admin-operations");
+const { assignMemberToShelterChecked, updateMemberShelterStatusChecked, updateShelterFields } = await import(
+  "./api-writes"
+);
 
 const ids = {
   org: randomUUID(),
@@ -375,5 +378,64 @@ describe.skipIf(!enabled)("member shelter writes against an archive (playa-0i3qp
     const [row] = await sql()<{ mapX: number | null }[]>`
       SELECT map_x AS "mapX" FROM public.shelters WHERE org_id = ${ids.org} AND id = ${ids.shelter}`;
     expect(row?.mapX).toBeNull();
+  });
+
+  /**
+   * REST `/api/v1/shelters` writes (playa-0i3qp.11.2.34). Each runs on its own transaction through
+   * `shelters/api-writes.ts`: the route's write-mode scope is only a fast-fail, so an archive that
+   * lands after it must still refuse the write.
+   */
+  async function duringArchive(start: () => Promise<unknown>) {
+    let work: Promise<unknown> | undefined;
+    await sql().begin(async (tx) => {
+      const [{ pid }] = await tx<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+      await tx`UPDATE public.events SET status = 'archived' WHERE org_id = ${ids.org} AND id = ${ids.event}`;
+      work = start();
+      work.catch(() => undefined);
+      await waitForBlockedBy(pid);
+    });
+    // Wrapped, so the caller's await does not unwrap the writer's promise.
+    return { work: work as Promise<unknown> };
+  }
+
+  it("makes a REST shelter PATCH started during an archive wait, then refuses it", async () => {
+    const patch = await duringArchive(() =>
+      updateShelterFields(ids.org, ids.shelter, { name: "Renamed Tent" }, { eventId: ids.event }),
+    );
+
+    await expect(patch.work).rejects.toMatchObject({ code: "EVENT_READ_ONLY" });
+    const [row] = await sql()<{ name: string | null }[]>`
+      SELECT name FROM public.shelters WHERE org_id = ${ids.org} AND id = ${ids.shelter}`;
+    expect(row?.name).toBe("Race Tent");
+  });
+
+  it("makes a REST shelter assign started during an archive wait, then refuses it", async () => {
+    const assign = await duringArchive(() =>
+      assignMemberToShelterChecked(ids.org, ids.shelter, ids.member, { eventId: ids.event }),
+    );
+
+    await expect(assign.work).rejects.toMatchObject({ code: "EVENT_READ_ONLY" });
+    expect(await memberAssignment()).toBeUndefined();
+  });
+
+  it("makes a REST assignment status update started during an archive wait, then refuses it", async () => {
+    await sql()`INSERT INTO public.shelter_assignments (org_id, event_id, shelter_id, user_id, is_owner, status)
+      VALUES (${ids.org}, ${ids.event}, ${ids.shelter}, ${ids.member}, false, 'pending')`;
+
+    const update = await duringArchive(() =>
+      updateMemberShelterStatusChecked(ids.org, ids.member, ids.shelter, "confirmed", { eventId: ids.event }),
+    );
+
+    await expect(update.work).rejects.toMatchObject({ code: "EVENT_READ_ONLY" });
+    expect(await memberAssignment()).toMatchObject({ status: "pending" });
+  });
+
+  it("locks the member's profile before the shelter and the event in a REST assign", async () => {
+    const assign = await holdProfileThenEvent(ids.member, () =>
+      assignMemberToShelterChecked(ids.org, ids.shelter, ids.member, { eventId: ids.event }),
+    );
+
+    await expect(assign.work).resolves.toMatchObject({ assignment: { userId: ids.member } });
+    expect(await memberAssignment()).toMatchObject({ status: "confirmed" });
   });
 });

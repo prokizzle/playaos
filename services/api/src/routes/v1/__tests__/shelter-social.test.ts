@@ -156,6 +156,51 @@ describe("shelter social event scope (ADR-132)", () => {
     expect(res.status).toBe(403);
     expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: EVENT_ID } });
   });
+  it("fast-fails a join request on an archived event before the social write (playa-0i3qp.11.2.34)", async () => {
+    // Arrange
+    asMember();
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: { ...event, status: "archived" } });
+
+    // Act
+    const res = await onboardingRouter.request(`/shelters/${id}/request-join?eventId=${EVENT_ID}`, {
+      method: "POST",
+      headers,
+    });
+
+    // Assert
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: EVENT_ID } });
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+  it("refuses a year-only join request whose only event is archived (Q6)", async () => {
+    // Arrange
+    asMember();
+    resolveEventScopeMock.mockResolvedValue({
+      status: "event_required",
+      year: 2027,
+      candidates: [{ ...event, status: "archived" }],
+    });
+
+    // Act
+    const res = await onboardingRouter.request(`/shelters/${id}/request-join?year=2027`, { method: "POST", headers });
+
+    // Assert
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY" });
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+  it("keeps invite candidates readable on an archived event", async () => {
+    // Arrange
+    asMember();
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: { ...event, status: "archived" } });
+    listMock.mockResolvedValue([]);
+
+    // Act
+    const res = await onboardingRouter.request(`/shelters/${id}/invite-candidates?eventId=${EVENT_ID}`, { headers });
+
+    // Assert
+    expect(res.status).toBe(200);
+  });
   it("resolves an unambiguous year for invite candidates", async () => {
     asMember();
     resolveEventScopeMock.mockResolvedValue({ status: "event", event });

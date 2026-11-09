@@ -1,6 +1,5 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import {
-  assignMemberToShelter,
   createShelter,
   getProfileById,
   getShelterAssignment,
@@ -8,10 +7,13 @@ import {
   isEventShelterEligible,
   listAdminShelters,
   listShelters,
-  updateMemberShelterStatus,
-  updateShelterById,
 } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
+import {
+  assignMemberToShelterChecked,
+  updateMemberShelterStatusChecked,
+  updateShelterFields,
+} from "@playa-os/portal-data/shelters/api-writes";
 import { inviteToShelter, joinShelter, leaveShelter, respondToInvite } from "@playa-os/portal-data/shelters/membership";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
@@ -619,7 +621,8 @@ sheltersRouter.openapi(
     const { orgId } = requireApiScope(c, "members:write");
     const { year, eventId, ...body } = c.req.valid("json");
     requireScopeParam({ year, eventId });
-    const scope = await resolveYearedEventScope(orgId, { year, eventId });
+    // Fast-fail only: the in-transaction archived check for creates is playa-0i3qp.11.2.43.
+    const scope = await resolveYearedEventScope(orgId, { year, eventId }, { access: "write" });
     // Validate the owner profile belongs to this org before FK-referencing it
     // from the shelter row (PLA-764).
     const owner = await getProfileById(body.ownerUserId, orgId);
@@ -645,8 +648,8 @@ sheltersRouter.openapi(
     const { orgId } = requireApiScope(c, "members:write");
     const { id } = c.req.valid("param");
     const { year, eventId, ...body } = c.req.valid("json");
-    const scope = await resolveOptionalEventScope(orgId, { year, eventId });
-    const shelter = await updateShelterById(id, orgId, body, scope);
+    const scope = await resolveOptionalEventScope(orgId, { year, eventId }, { access: "write" });
+    const shelter = await updateShelterFields(orgId, id, body, scope);
     if (!shelter) {
       return c.json({ error: "Shelter not found", code: "NOT_FOUND" }, 404);
     }
@@ -663,8 +666,8 @@ sheltersRouter.openapi(
     const { year, eventId, memberId: requestedMemberId } = c.req.valid("json");
     // Member-scoped (PLA-1195): a member may only assign themselves.
     const memberId = resolveMemberTarget(c, requestedMemberId);
-    const scope = await resolveOptionalEventIdentity(orgId, { year, eventId });
-    const result = await assignMemberToShelter(orgId, id, memberId, scope);
+    const scope = await resolveOptionalEventIdentity(orgId, { year, eventId }, { access: "write" });
+    const result = await assignMemberToShelterChecked(orgId, id, memberId, scope);
     if (result.notFound) {
       return c.json({ error: "Shelter not found", code: "NOT_FOUND" }, 404);
     }
@@ -702,7 +705,7 @@ sheltersRouter.openapi(
     // Member-scoped (PLA-1195): a member may only update their own assignment.
     const memberId = resolveMemberTarget(c, c.req.valid("param").memberId);
     const { shelterId, status, year, eventId } = c.req.valid("json");
-    const scope = await resolveOptionalEventIdentity(orgId, { year, eventId });
+    const scope = await resolveOptionalEventIdentity(orgId, { year, eventId }, { access: "write" });
     // Holding a place in an event shelter needs confirmed, attending participation; declining never does.
     if (scope.eventId && status !== "declined" && !(await isEventShelterEligible(orgId, scope.eventId, memberId))) {
       return c.json(
@@ -710,7 +713,7 @@ sheltersRouter.openapi(
         404,
       );
     }
-    const assignment = await updateMemberShelterStatus(orgId, memberId, shelterId, status, scope);
+    const assignment = await updateMemberShelterStatusChecked(orgId, memberId, shelterId, status, scope);
     if (!assignment) {
       return c.json({ error: "No shelter assignment", code: "NOT_FOUND" }, 404);
     }
@@ -725,7 +728,7 @@ sheltersRouter.openapi(
     const { orgId } = requireApiScope(c, "members:write");
     const member = requireMember(c);
     const { shelterId } = c.req.valid("param");
-    const scope = await resolveOptionalEventIdentity(orgId, c.req.valid("query"));
+    const scope = await resolveOptionalEventIdentity(orgId, c.req.valid("query"), { access: "write" });
     await requireShelterInAnnualScope(orgId, shelterId, scope);
     const { eventId } = scope;
     const result = await joinShelter({ db: dbAdmin, orgId, userId: member.profileId, shelterId, eventId });
@@ -742,7 +745,7 @@ sheltersRouter.openapi(
     const member = requireMember(c);
     const { shelterId } = c.req.valid("param");
     const { inviteeUserId, year, eventId: requestedEventId } = c.req.valid("json");
-    const scope = await resolveOptionalEventIdentity(orgId, { year, eventId: requestedEventId });
+    const scope = await resolveOptionalEventIdentity(orgId, { year, eventId: requestedEventId }, { access: "write" });
     await requireShelterInAnnualScope(orgId, shelterId, scope);
     const { eventId } = scope;
     const result = await inviteToShelter({
@@ -765,7 +768,7 @@ sheltersRouter.openapi(
     const { orgId } = requireApiScope(c, "members:write");
     const member = requireMember(c);
     const { assignmentId } = c.req.valid("param");
-    const scope = await resolveOptionalEventIdentity(orgId, c.req.valid("query"));
+    const scope = await resolveOptionalEventIdentity(orgId, c.req.valid("query"), { access: "write" });
     await requireAssignmentInAnnualScope(orgId, assignmentId, scope);
     const { eventId } = scope;
     const result = await leaveShelter({ db: dbAdmin, orgId, userId: member.profileId, assignmentId, eventId });
@@ -782,7 +785,7 @@ sheltersRouter.openapi(
     const member = requireMember(c);
     const { assignmentId } = c.req.valid("param");
     const { accept, year, eventId: requestedEventId } = c.req.valid("json");
-    const scope = await resolveOptionalEventIdentity(orgId, { year, eventId: requestedEventId });
+    const scope = await resolveOptionalEventIdentity(orgId, { year, eventId: requestedEventId }, { access: "write" });
     await requireAssignmentInAnnualScope(orgId, assignmentId, scope);
     const { eventId } = scope;
     const result = await respondToInvite({
