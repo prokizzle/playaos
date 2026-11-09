@@ -49,6 +49,8 @@ const GUARDED: Record<string, string> = {
   "apps/portal/src/app/member/shelter/actions.ts:createShelter": "assertEventWritable(",
   "apps/portal/src/app/member/shelter/actions.ts:updateShelter": "assertEventWritable(",
   "apps/portal/src/app/member/shelter/actions.ts:deleteShelter": "assertEventWritable(",
+  // createShelterChecked holds the event FOR SHARE before its hooks, which run the eligibility query.
+  "apps/portal/src/app/api/member/shelter/route.ts:POST": "createShelterChecked(",
   "apps/portal/src/app/api/member/shelter/route.ts:PATCH": "assertEventWritable(",
   "apps/portal/src/app/api/member/shelter/route.ts:DELETE": "assertEventWritable(",
   "apps/portal/src/app/member/onboarding/actions.ts:createShelterAndMarkWizardDone": "assertEventWritable(",
@@ -70,7 +72,6 @@ const EXEMPT: Record<string, string> = {
   [`${M}/payer-requests.ts:requestPayerShelter`]:
     "writes annual rows only; an event request goes to requestEventPayerShelter",
   [`${M}/owner.ts:assignShelterAddon`]: "runs on its caller's tx, after that caller's shelter check",
-  "apps/portal/src/app/api/member/shelter/route.ts:POST": "creates annual rows only (event_id null)",
   // Onboarding writers that touch no shelter row: they update the member's profile, and any event
   // details go through updateMemberCampParticipationDetails, which checks the event itself.
   "apps/portal/src/app/member/onboarding/actions.ts:updateRequiredFields":
@@ -143,7 +144,11 @@ describe("shelter writers on archived events (playa-0i3qp.11.2.33)", () => {
     // lockShelterForWrite (admin/shelters/actions.ts) locks the shelter, then the event.
     const SHELTER_OR_EVENT =
       /\bassertEventWritable\(|\bownShelter\(|\blockShelterForWrite\(|\.from\(shelters\)[^;]*?\.for\(/;
-    const referencing = all.filter((fn) => fn.key in GUARDED && REFERENCES_PROFILE.test(fn.body));
+    // A writer whose rows are written inside createShelterChecked's hooks takes its locks there:
+    // create-checked.test.ts pins the org, then the owner's profile, then the event.
+    const referencing = all.filter(
+      (fn) => fn.key in GUARDED && GUARDED[fn.key] !== "createShelterChecked(" && REFERENCES_PROFILE.test(fn.body),
+    );
     expect(referencing.length).toBeGreaterThan(0);
     for (const fn of referencing) {
       const org = fn.body.indexOf("lockOrgKeyShare(");
@@ -258,6 +263,7 @@ describe("shelter writers on archived events (playa-0i3qp.11.2.33)", () => {
         fn.body.indexOf("assertEventWritable("),
         fn.body.indexOf("ownShelter("),
         fn.body.indexOf("lockShelterForWrite("),
+        fn.body.indexOf("createShelterChecked("),
       );
       expect(lock, `${fn.key} must lock the event before its eligibility query`).toBeGreaterThan(-1);
       expect(eligibility, `${fn.key} queries eligibility before locking the event`).toBeGreaterThan(lock);

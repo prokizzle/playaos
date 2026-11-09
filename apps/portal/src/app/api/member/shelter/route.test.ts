@@ -1,9 +1,38 @@
 import type { NextRequest } from "next/server";
 
-import { ValidationError } from "@playa-os/portal-infra/errors";
+import { EventReadOnlyError, ValidationError } from "@playa-os/portal-infra/errors";
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // --- Mocks ---
+
+const scopeMocks = vi.hoisted(() => ({
+  requestHeaders: new Map<string, string>(),
+  resolveEventContextSelection: vi.fn(),
+  resolveEventScope: vi.fn(),
+  loadEventComparisonYear: vi.fn(),
+  getActiveYear: vi.fn(),
+}));
+
+// The real event-scope resolution (apps/portal/src/lib/request-event-scope.ts) runs over these:
+// the header portal middleware forwards, the event lookup, and the configured-year rule.
+vi.mock("next/headers", () => ({ headers: async () => new Headers([...scopeMocks.requestHeaders]) }));
+vi.mock("@playa-os/portal-auth", () => ({
+  resolveEventContextSelection: (...args: unknown[]) => scopeMocks.resolveEventContextSelection(...args),
+  resolveEventContextAccess: vi.fn(),
+}));
+vi.mock("@playa-os/portal-data/org/event-scope", () => ({
+  MIN_EVENT_SCOPE_YEAR: 2000,
+  MAX_EVENT_SCOPE_YEAR: 2100,
+  resolveEventScope: (...args: unknown[]) => scopeMocks.resolveEventScope(...args),
+}));
+vi.mock("@playa-os/portal-data/members/event-requirement-status", () => ({
+  loadEventComparisonYear: (...args: unknown[]) => scopeMocks.loadEventComparisonYear(...args),
+}));
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+  getActiveYear: (...args: unknown[]) => scopeMocks.getActiveYear(...args),
+}));
 
 vi.mock("@playa-os/portal-infra/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
@@ -40,7 +69,12 @@ vi.mock("@playa-os/portal-data/services/fee-calculator", () => ({
   }),
   updateMemberFees: vi.fn().mockResolvedValue(undefined),
   applyUserFeeAssignment: vi.fn().mockResolvedValue(undefined),
-  isFeeTierNotFoundError: () => false,
+  isFeeTierNotFoundError: (error: unknown) => (error as { code?: string } | null)?.code === "fee_tier_not_found",
+}));
+
+const feeWrite = vi.hoisted(() => ({ insertIfAbsent: vi.fn() }));
+vi.mock("@playa-os/portal-data/services/fee-assignment-updater", () => ({
+  insertEventFeeAssignmentIfAbsent: (...args: unknown[]) => feeWrite.insertIfAbsent(...args),
 }));
 
 const mockFindFirstShelter = vi.fn();
@@ -99,6 +133,21 @@ vi.mock("@playa-os/portal-data/shelters/profile-lock", () => ({
   lockShelterProfiles: shelterLocks.lockShelterProfiles,
 }));
 
+// POST runs its checks and writes inside createShelterChecked's transaction (packages/portal-data
+// pins the locks). The fake runs the route's hooks on `postTx`, in the helper's order.
+const createMocks = vi.hoisted(() => ({
+  createShelterChecked: vi.fn(),
+  eligible: vi.fn(),
+  rows: [] as unknown[][],
+  inserts: [] as Record<string, unknown>[],
+}));
+vi.mock("@playa-os/portal-data/shelters/create-checked", () => ({
+  createShelterChecked: (...args: unknown[]) => createMocks.createShelterChecked(...args),
+}));
+vi.mock("@playa-os/portal-data/shelters/event-eligibility", () => ({
+  hasEventShelterEligibility: (...args: unknown[]) => createMocks.eligible(...args),
+}));
+
 const { getAuthenticatedUser } = await import("@playa-os/portal-infra/api/auth");
 const { applyUserFeeAssignment, calculateMemberFees, updateMemberFees } = await import(
   "@playa-os/portal-data/services/fee-calculator"
@@ -141,10 +190,43 @@ function buildSelectChain(data: unknown) {
       if (prop === "then") {
         return (resolve: (v: unknown) => void) => resolve(data);
       }
-      return () => new Proxy({}, handler);
+      return (...args: unknown[]) => {
+        // where(condition) and innerJoin(table, on): record the SQL so tests can read the scope.
+        if (prop === "where") capturedConditions.push(args[0]);
+        if (prop === "innerJoin" || prop === "leftJoin") capturedConditions.push(args[1]);
+        return new Proxy({}, handler);
+      };
     },
   };
   return new Proxy({}, handler);
+}
+
+const capturedConditions: unknown[] = [];
+
+/** Every where/join condition the GET built, compiled. */
+function compiledConditions() {
+  const dialect = new PgDialect();
+  return capturedConditions.filter(Boolean).map((condition) => dialect.sqlToQuery(condition as SQL));
+}
+
+const EVENT_A = { id: "event-a", name: "Burn A", slug: "burn-a", startDate: "2026-08-24", endDate: "2026-09-01" };
+const EVENT_B = { id: "event-b", name: "Burn B", slug: "burn-b", startDate: "2026-05-01", endDate: "2026-05-04" };
+const published = (event: typeof EVENT_A) => ({ ...event, status: "published", timezone: "America/Los_Angeles" });
+
+/** The configured camp year (2026) with no event: the annual path. */
+function setAnnualScope() {
+  scopeMocks.requestHeaders.clear();
+  scopeMocks.getActiveYear.mockResolvedValue({ year: 2026, orgId: "org-1", status: "active" });
+  scopeMocks.resolveEventScope.mockResolvedValue({ status: "annual", year: 2026 });
+  scopeMocks.resolveEventContextSelection.mockResolvedValue(null);
+  scopeMocks.loadEventComparisonYear.mockResolvedValue(2026);
+}
+
+function selectEvent(event: ReturnType<typeof published> | null, eventId = event?.id ?? "event-x") {
+  scopeMocks.requestHeaders.set("x-playaos-event-id", eventId);
+  scopeMocks.resolveEventContextSelection.mockImplementation(async (_actor: unknown, selection: { eventId: string }) =>
+    event && selection.eventId === event.id ? event : null,
+  );
 }
 
 // =============================================================================
@@ -152,7 +234,11 @@ function buildSelectChain(data: unknown) {
 // =============================================================================
 
 describe("GET /api/member/shelter", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    capturedConditions.length = 0;
+    setAnnualScope();
+  });
 
   it("returns 401 if not authenticated", async () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({
@@ -199,77 +285,87 @@ describe("GET /api/member/shelter", () => {
     expect(body.myAssignments).toHaveLength(0);
   });
 
-  it("filters assignments to current year only", async () => {
+  it("reads the configured year's event-less shelters on the annual path, not the clock's year", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2031-06-01T12:00:00Z"));
     mockAuth();
-
-    let selectCallCount = 0;
-    mockSelectChain.mockImplementation(() => {
-      selectCallCount++;
-      if (selectCallCount === 1) {
-        // Two assignment rows: one current year, one old
-        return buildSelectChain([
-          {
-            assignmentId: "assign-1",
-            shelterId: "shelter-1",
-            isOwner: true,
-            status: "confirmed",
-            shelterYear: new Date().getFullYear(),
-            shelterId2: "shelter-1",
-            shelterName: "Current Tent",
-            shelterType: "tent",
-            maxOccupants: 2,
-            rvLengthFt: null,
-            rvAmperage: null,
-            shelterLengthFt: 10,
-            shelterWidthFt: 8,
-            shelterHeightFt: 6,
-            needsPower: false,
-            needsPumping: false,
-            shelterDescription: null,
-          },
-          {
-            assignmentId: "assign-2",
-            shelterId: "shelter-2",
-            isOwner: true,
-            status: "confirmed",
-            shelterYear: 2020,
-            shelterId2: "shelter-2",
-            shelterName: "Old Tent",
-            shelterType: "tent",
-            maxOccupants: 1,
-            rvLengthFt: null,
-            rvAmperage: null,
-            shelterLengthFt: 8,
-            shelterWidthFt: 6,
-            shelterHeightFt: 5,
-            needsPower: false,
-            needsPumping: false,
-            shelterDescription: null,
-          },
-        ]);
-      }
-      if (selectCallCount === 2) {
-        return buildSelectChain([
-          {
-            id: "shelter-1",
-            name: "Current Tent",
-            shelterType: "tent",
-            maxOccupants: 2,
-            ownerUserId: "user-1",
-          },
-        ]);
-      }
-      return buildSelectChain([{ shelterId: "shelter-1", cnt: 1 }]);
-    });
+    mockSelectChain.mockImplementation(() => buildSelectChain([]));
 
     const res = await GET(makeRequest("GET"));
+    vi.useRealTimers();
+
     expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.myAssignments).toHaveLength(1);
-    expect(body.myAssignments[0].assignmentId).toBe("assign-1");
+    const scoped = compiledConditions().filter(({ sql }) => sql.includes('"shelters"."year"'));
+    // The assignments join and the shelter list both read the configured year's annual rows.
+    expect(scoped).toHaveLength(2);
+    for (const { sql, params } of scoped) {
+      expect(sql).toContain('"shelters"."event_id" is null');
+      expect(params).toContain(2026);
+      expect(params).not.toContain(2031);
+    }
   });
 
-  it("handles assignment with null shelter (left join miss)", async () => {
+  it("reads only the selected event's shelters and assignments, never a same-year event's", async () => {
+    mockAuth();
+    selectEvent(published(EVENT_A));
+    mockSelectChain.mockImplementation(() => buildSelectChain([]));
+
+    const res = await GET(makeRequest("GET"));
+
+    expect(res.status).toBe(200);
+    const scoped = compiledConditions().filter(({ sql }) => sql.includes('"shelters"."event_id"'));
+    expect(scoped).toHaveLength(2);
+    for (const { sql, params } of scoped) {
+      expect(sql).not.toContain('"shelters"."year"');
+      expect(params).toContain("event-a");
+      expect(params).not.toContain("event-b");
+    }
+  });
+
+  it("returns empty lists without querying when no camp year is configured", async () => {
+    mockAuth();
+    scopeMocks.getActiveYear.mockResolvedValue(null);
+    scopeMocks.resolveEventScope.mockResolvedValue({ status: "no_active_year" });
+
+    const res = await GET(makeRequest("GET"));
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ shelters: [], myAssignments: [] });
+    expect(mockSelectChain).not.toHaveBeenCalled();
+  });
+
+  it("returns 409 EVENT_REQUIRED with the candidates when the configured year has several events", async () => {
+    mockAuth();
+    scopeMocks.resolveEventScope.mockResolvedValue({
+      status: "event_required",
+      year: 2026,
+      candidates: [EVENT_A, EVENT_B],
+    });
+    scopeMocks.resolveEventContextSelection.mockImplementation(
+      async (_actor: unknown, selection: { eventId: string }) =>
+        selection.eventId === "event-a" ? published(EVENT_A) : published(EVENT_B),
+    );
+
+    const res = await GET(makeRequest("GET"));
+
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(JSON.stringify(body)).toContain("EVENT_REQUIRED");
+    expect(JSON.stringify(body)).toContain("event-a");
+    expect(mockSelectChain).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 for a foreign or unpublished eventId without querying shelters", async () => {
+    mockAuth();
+    selectEvent(null, "foreign-event");
+
+    const res = await GET(makeRequest("GET"));
+
+    expect(res.status).toBe(404);
+    expect(mockSelectChain).not.toHaveBeenCalled();
+  });
+
+  it("handles an assignment row without shelter details", async () => {
     mockAuth();
 
     let selectCallCount = 0;
@@ -282,7 +378,6 @@ describe("GET /api/member/shelter", () => {
             shelterId: "shelter-1",
             isOwner: true,
             status: "confirmed",
-            shelterYear: new Date().getFullYear(),
             shelterId2: null,
             shelterName: null,
             shelterType: null,
@@ -368,7 +463,6 @@ describe("GET /api/member/shelter", () => {
             shelterId: "shelter-1",
             isOwner: true,
             status: "confirmed",
-            shelterYear: new Date().getFullYear(),
             shelterId2: "shelter-1",
             shelterName: "My RV",
             shelterType: "rv",
@@ -414,280 +508,279 @@ describe("GET /api/member/shelter", () => {
 // =============================================================================
 
 describe("POST /api/member/shelter", () => {
-  beforeEach(() => vi.clearAllMocks());
+  const postTx = {
+    select: () => buildSelectChain(createMocks.rows.shift() ?? []),
+    insert: () => ({
+      values: (values: Record<string, unknown>) => {
+        createMocks.inserts.push(values);
+        return Promise.resolve([]);
+      },
+    }),
+  };
+  interface CreateCheck {
+    beforeInsert?: (tx: unknown) => Promise<void>;
+    afterInsert?: (tx: unknown, shelter: { id: string }) => Promise<void>;
+  }
+  const TENT = { shelterType: "tent", maxOccupants: 1, shelterLengthFt: 10, shelterWidthFt: 8, shelterHeightFt: 6 };
+  const RV = { shelterType: "rv", maxOccupants: 1, rvAmperage: 30, rvLengthFt: 25 };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    capturedConditions.length = 0;
+    createMocks.rows = [];
+    createMocks.inserts.length = 0;
+    setAnnualScope();
+    mockAuth();
+    mockFindFirstProfile.mockResolvedValue({ name: "Test User" });
+    createMocks.eligible.mockResolvedValue(true);
+    feeWrite.insertIfAbsent.mockReset();
+    feeWrite.insertIfAbsent.mockImplementation(async (_tx: unknown, input: { feeTierId: string }) => input.feeTierId);
+    createMocks.createShelterChecked.mockImplementation(
+      async (_orgId: string, data: Record<string, unknown>, check: CreateCheck = {}) => {
+        await check.beforeInsert?.(postTx);
+        const shelter = { id: "new-shelter", ...data };
+        await check.afterInsert?.(postTx, shelter);
+        return shelter;
+      },
+    );
+  });
 
   it("returns 401 if not authenticated", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      user: null,
-      error: "Missing or invalid authorization header",
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: "Missing or invalid authorization header" });
     const res = await POST(makeRequest("POST", { shelterType: "tent" }));
     expect(res.status).toBe(401);
-  });
-
-  it("returns 400 for invalid body", async () => {
-    mockAuth();
-    const res = await POST(makeRequest("POST", {}));
-    expect(res.status).toBe(400);
-  });
-
-  it("returns 400 when contract validation fails for a dimensioned shelter with no dimensions", async () => {
-    mockAuth();
-    const res = await POST(makeRequest("POST", { shelterType: "tent", name: "Tent" }));
-    expect(res.status).toBe(400);
-  });
-
-  it("returns 409 if user already has a shelter this year", async () => {
-    mockAuth();
-
-    // findFirst returns existing shelter
-    mockFindFirstShelter.mockResolvedValue({ id: "existing-shelter" });
-
-    const res = await POST(
-      makeRequest("POST", {
-        shelterType: "tent",
-        maxOccupants: 1,
-        shelterLengthFt: 10,
-        shelterWidthFt: 8,
-        shelterHeightFt: 6,
-      }),
-    );
-    expect(res.status).toBe(409);
   });
 
   it("returns 401 with default message when error is null but user is null", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      user: null,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
     const res = await POST(makeRequest("POST", { shelterType: "tent" }));
     expect(res.status).toBe(401);
-    const body = await res.json();
-    expect(body.error).toBe("Unauthorized");
+    expect((await res.json()).error).toBe("Unauthorized");
   });
 
-  it("creates an RV shelter and recalculates fees", async () => {
-    mockAuth();
+  it("returns 400 for invalid body", async () => {
+    const res = await POST(makeRequest("POST", {}));
+    expect(res.status).toBe(400);
+    expect(createMocks.createShelterChecked).not.toHaveBeenCalled();
+  });
 
-    mockFindFirstShelter.mockResolvedValueOnce(null);
-    mockFindFirstProfile.mockResolvedValue({ name: "Test User" });
+  it("returns 400 when contract validation fails for a dimensioned shelter with no dimensions", async () => {
+    const res = await POST(makeRequest("POST", { shelterType: "tent", name: "Tent" }));
+    expect(res.status).toBe(400);
+    expect(createMocks.createShelterChecked).not.toHaveBeenCalled();
+  });
 
-    const shelterReturningMock = vi.fn().mockResolvedValue([{ id: "new-rv-shelter" }]);
-    const shelterValuesMock = vi.fn(() => ({ returning: shelterReturningMock }));
-    const assignmentValuesMock = vi.fn().mockResolvedValue(undefined);
+  it("creates an annual shelter in the configured year, not the clock's, with its owner assignment", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2031-06-01T12:00:00Z"));
 
-    let insertCallCount = 0;
-    mockInsertChain.mockImplementation(() => {
-      insertCallCount++;
-      if (insertCallCount === 1) {
-        return { values: shelterValuesMock };
-      }
-      return { values: assignmentValuesMock };
-    });
+    const res = await POST(makeRequest("POST", { ...TENT, name: "My Tent" }));
+    vi.useRealTimers();
 
-    const res = await POST(
-      makeRequest("POST", {
-        shelterType: "rv",
-        name: "My RV",
-        maxOccupants: 4,
-        rvLengthFt: 30,
-        rvAmperage: 50,
-        needsPower: true,
-        needsPumping: true,
-      }),
-    );
     expect(res.status).toBe(201);
-    const body = await res.json();
-    expect(body.shelterId).toBe("new-rv-shelter");
-    expect(vi.mocked(calculateMemberFees)).toHaveBeenCalledWith("user-1", "rv", 50, null, undefined, {
+    expect(await res.json()).toEqual({ shelterId: "new-shelter" });
+    expect(createMocks.createShelterChecked).toHaveBeenCalledWith(
+      "org-1",
+      expect.objectContaining({ ownerUserId: "user-1", year: 2026, eventId: null, name: "My Tent" }),
+      expect.anything(),
+    );
+    // The duplicate check reads the same year's event-less rows.
+    const duplicate = compiledConditions().find(({ sql }) => sql.includes('"shelters"."owner_user_id"'));
+    expect(duplicate?.sql).toContain('"shelters"."event_id" is null');
+    expect(duplicate?.params).toContain(2026);
+    expect(duplicate?.params).not.toContain(2031);
+    expect(createMocks.inserts).toEqual([
+      expect.objectContaining({
+        shelterId: "new-shelter",
+        eventId: null,
+        userId: "user-1",
+        isOwner: true,
+        status: "confirmed",
+      }),
+    ]);
+    expect(createMocks.eligible).not.toHaveBeenCalled();
+  });
+
+  it("returns 409 when the member already owns an annual shelter that year, writing nothing", async () => {
+    createMocks.rows = [[{ id: "existing-shelter" }]];
+
+    const res = await POST(makeRequest("POST", TENT));
+
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("You already have a shelter registered for this year");
+    expect(createMocks.inserts).toHaveLength(0);
+  });
+
+  it("bills an annual RV add-on to the configured year on the create's transaction", async () => {
+    const res = await POST(makeRequest("POST", RV));
+
+    expect(res.status).toBe(201);
+    expect(calculateMemberFees).toHaveBeenCalledWith("user-1", "rv", 30, null, undefined, {
       orgId: "org-1",
+      scope: { year: 2026, eventId: null },
+      client: postTx,
     });
-    expect(vi.mocked(updateMemberFees)).toHaveBeenCalled();
+    expect(applyUserFeeAssignment).toHaveBeenCalledWith(postTx, "user-1", "tier-1", null, "addon", "org-1", {
+      year: 2026,
+      eventId: null,
+    });
+    expect(updateMemberFees).not.toHaveBeenCalled();
   });
 
-  it("creates a trailer shelter and recalculates fees", async () => {
-    mockAuth();
+  it("bills no fee for a shelter that is not an RV", async () => {
+    const res = await POST(makeRequest("POST", TENT));
 
-    mockFindFirstShelter.mockResolvedValueOnce(null);
-    mockFindFirstProfile.mockResolvedValue({ name: "Test User" });
-
-    const shelterReturningMock = vi.fn().mockResolvedValue([{ id: "new-trailer" }]);
-    const shelterValuesMock = vi.fn(() => ({ returning: shelterReturningMock }));
-    const assignmentValuesMock = vi.fn().mockResolvedValue(undefined);
-
-    let insertCallCount = 0;
-    mockInsertChain.mockImplementation(() => {
-      insertCallCount++;
-      if (insertCallCount === 1) {
-        return { values: shelterValuesMock };
-      }
-      return { values: assignmentValuesMock };
-    });
-
-    const res = await POST(
-      makeRequest("POST", {
-        shelterType: "trailer",
-        maxOccupants: 2,
-        rvLengthFt: 20,
-        rvAmperage: 30,
-        needsPower: true,
-        needsPumping: false,
-      }),
-    );
     expect(res.status).toBe(201);
-    expect(vi.mocked(calculateMemberFees)).toHaveBeenCalledWith("user-1", "trailer", 30, null, undefined, {
+    expect(calculateMemberFees).not.toHaveBeenCalled();
+    expect(applyUserFeeAssignment).not.toHaveBeenCalled();
+  });
+
+  it("creates the selected event's shelter, billed to that event, after the eligibility check", async () => {
+    selectEvent(published(EVENT_A));
+
+    const res = await POST(makeRequest("POST", RV));
+
+    expect(res.status).toBe(201);
+    expect(scopeMocks.resolveEventContextSelection).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ eventId: "event-a" }),
+      "mutate_confirmed_own",
+    );
+    expect(createMocks.createShelterChecked).toHaveBeenCalledWith(
+      "org-1",
+      expect.objectContaining({ ownerUserId: "user-1", eventId: "event-a" }),
+      expect.anything(),
+    );
+    expect(createMocks.eligible).toHaveBeenCalledWith(postTx, {
       orgId: "org-1",
+      eventId: "event-a",
+      profileId: "user-1",
     });
+    const duplicate = compiledConditions().find(({ sql }) => sql.includes('"shelters"."owner_user_id"'));
+    expect(duplicate?.sql).not.toContain('"shelters"."year"');
+    expect(duplicate?.params).toContain("event-a");
+    expect(createMocks.inserts).toEqual([expect.objectContaining({ shelterId: "new-shelter", eventId: "event-a" })]);
+    const scope = { year: null, eventId: "event-a" };
+    expect(calculateMemberFees).toHaveBeenCalledWith("user-1", "rv", 30, null, undefined, {
+      orgId: "org-1",
+      scope,
+      client: postTx,
+    });
+    // An event add-on is written without overwriting one committed after the pre-check.
+    expect(feeWrite.insertIfAbsent).toHaveBeenCalledWith(postTx, {
+      userId: "user-1",
+      feeTierId: "tier-1",
+      feeType: "addon",
+      orgId: "org-1",
+      eventId: "event-a",
+    });
+    expect(applyUserFeeAssignment).not.toHaveBeenCalled();
   });
 
-  it("skips fee recalculation for RV with no amperage", async () => {
-    mockAuth();
+  it("returns 409 when another writer committed a different event add-on after the pre-check", async () => {
+    selectEvent(published(EVENT_A));
+    // The pre-check finds no add-on; by the write, an admin assign_fee has committed another tier.
+    createMocks.rows = [[], []];
+    feeWrite.insertIfAbsent.mockResolvedValueOnce("tier-other");
 
-    mockFindFirstShelter.mockResolvedValueOnce(null);
-    mockFindFirstProfile.mockResolvedValue({ name: "Test User" });
+    const res = await POST(makeRequest("POST", RV));
 
-    const shelterReturningMock = vi.fn().mockResolvedValue([{ id: "new-rv" }]);
-    const shelterValuesMock = vi.fn(() => ({ returning: shelterReturningMock }));
-    const assignmentValuesMock = vi.fn().mockResolvedValue(undefined);
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("An RV add-on fee is already assigned for this event");
+    // The refusal is thrown inside the create's transaction, so the shelter rolls back with it.
+    expect(feeWrite.insertIfAbsent).toHaveBeenCalledOnce();
+  });
 
-    let insertCallCount = 0;
-    mockInsertChain.mockImplementation(() => {
-      insertCallCount++;
-      if (insertCallCount === 1) {
-        return { values: shelterValuesMock };
-      }
-      return { values: assignmentValuesMock };
-    });
+  it("returns 409 when the member already owns a shelter in the selected event", async () => {
+    selectEvent(published(EVENT_A));
+    createMocks.rows = [[{ id: "existing-shelter" }]];
 
-    // RV without amperage — the contract would normally reject this but
-    // the route only checks isRvType && rvAmperage for fee calc
-    const res = await POST(
-      makeRequest("POST", {
-        shelterType: "rv",
-        maxOccupants: 1,
-        rvAmperage: 30,
-        rvLengthFt: 25,
-      }),
+    const res = await POST(makeRequest("POST", TENT));
+
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("You already have a shelter registered for this event");
+    expect(createMocks.inserts).toHaveLength(0);
+  });
+
+  it("returns 404 with no write when the member does not attend the selected event", async () => {
+    selectEvent(published(EVENT_A));
+    createMocks.eligible.mockResolvedValue(false);
+
+    const res = await POST(makeRequest("POST", TENT));
+
+    expect(res.status).toBe(404);
+    expect(createMocks.inserts).toHaveLength(0);
+  });
+
+  it("returns 409 when the event already has a different RV add-on for the member", async () => {
+    selectEvent(published(EVENT_A));
+    createMocks.rows = [[], [{ feeTierId: "tier-other" }]];
+
+    const res = await POST(makeRequest("POST", RV));
+
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("An RV add-on fee is already assigned for this event");
+    expect(applyUserFeeAssignment).not.toHaveBeenCalled();
+    expect(createMocks.inserts).toHaveLength(0);
+  });
+
+  it("returns 400 when the scope has no RV fee tier, writing nothing", async () => {
+    vi.mocked(calculateMemberFees).mockRejectedValueOnce(
+      Object.assign(new Error('No active "rv_30amp" fee tier'), { code: "fee_tier_not_found" }),
     );
-    expect(res.status).toBe(201);
+
+    const res = await POST(makeRequest("POST", RV));
+
+    expect(res.status).toBe(400);
+    expect(createMocks.inserts).toHaveLength(0);
+  });
+
+  it("returns 403 when the selected event is archived by the time the create locks it", async () => {
+    selectEvent(published(EVENT_A));
+    createMocks.createShelterChecked.mockRejectedValueOnce(new EventReadOnlyError());
+
+    const res = await POST(makeRequest("POST", TENT));
+
+    expect(res.status).toBe(403);
+  });
+
+  it("returns 400 without creating when no camp year is configured", async () => {
+    scopeMocks.getActiveYear.mockResolvedValue(null);
+    scopeMocks.resolveEventScope.mockResolvedValue({ status: "no_active_year" });
+
+    const res = await POST(makeRequest("POST", TENT));
+
+    expect(res.status).toBe(400);
+    expect(createMocks.createShelterChecked).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 for a foreign or unpublished eventId without creating", async () => {
+    selectEvent(null, "foreign-event");
+
+    const res = await POST(makeRequest("POST", TENT));
+
+    expect(res.status).toBe(404);
+    expect(createMocks.createShelterChecked).not.toHaveBeenCalled();
   });
 
   it("uses fallback notification name when profile not found", async () => {
-    mockAuth();
-
-    mockFindFirstShelter.mockResolvedValueOnce(null);
     mockFindFirstProfile.mockResolvedValue(null);
-
-    const shelterReturningMock = vi.fn().mockResolvedValue([{ id: "new-shelter" }]);
-    const shelterValuesMock = vi.fn(() => ({ returning: shelterReturningMock }));
-    const assignmentValuesMock = vi.fn().mockResolvedValue(undefined);
-
-    let insertCallCount = 0;
-    mockInsertChain.mockImplementation(() => {
-      insertCallCount++;
-      if (insertCallCount === 1) {
-        return { values: shelterValuesMock };
-      }
-      return { values: assignmentValuesMock };
-    });
-
     const { notifyAdminsOfMemberChange } = await import("@playa-os/portal-data/notifications/logistics");
 
-    const res = await POST(
-      makeRequest("POST", {
-        shelterType: "tent",
-        maxOccupants: 1,
-        shelterLengthFt: 10,
-        shelterWidthFt: 8,
-        shelterHeightFt: 6,
-      }),
-    );
+    const res = await POST(makeRequest("POST", TENT));
+
     expect(res.status).toBe(201);
     expect(vi.mocked(notifyAdminsOfMemberChange)).toHaveBeenCalledWith(
       expect.objectContaining({ memberName: "A member" }),
     );
   });
 
-  it("returns 500 when shelter insert returns empty", async () => {
-    mockAuth();
-
-    mockFindFirstShelter.mockResolvedValueOnce(null);
-
-    const shelterReturningMock = vi.fn().mockResolvedValue([]);
-    const shelterValuesMock = vi.fn(() => ({ returning: shelterReturningMock }));
-
-    mockInsertChain.mockImplementation(() => {
-      return { values: shelterValuesMock };
-    });
-
-    const res = await POST(
-      makeRequest("POST", {
-        shelterType: "tent",
-        maxOccupants: 1,
-        shelterLengthFt: 10,
-        shelterWidthFt: 8,
-        shelterHeightFt: 6,
-      }),
-    );
-    expect(res.status).toBe(500);
-    const body = await res.json();
-    expect(body.error).toBe("Failed to create shelter");
-  });
-
   it("returns 500 when db throws", async () => {
-    mockAuth();
+    createMocks.createShelterChecked.mockRejectedValueOnce(new Error("DB error"));
 
-    mockFindFirstShelter.mockRejectedValueOnce(new Error("DB error"));
+    const res = await POST(makeRequest("POST", TENT));
 
-    const res = await POST(
-      makeRequest("POST", {
-        shelterType: "tent",
-        maxOccupants: 1,
-        shelterLengthFt: 10,
-        shelterWidthFt: 8,
-        shelterHeightFt: 6,
-      }),
-    );
     expect(res.status).toBe(500);
-  });
-
-  it("creates a tent shelter successfully", async () => {
-    mockAuth();
-
-    // No existing shelter
-    mockFindFirstShelter.mockResolvedValueOnce(null);
-    // Profile lookup for notification
-    mockFindFirstProfile.mockResolvedValue({ name: "Test User" });
-
-    // Insert shelter
-    const shelterReturningMock = vi.fn().mockResolvedValue([{ id: "new-shelter" }]);
-    const shelterValuesMock = vi.fn(() => ({ returning: shelterReturningMock }));
-
-    // Insert assignment (no returning needed)
-    const assignmentValuesMock = vi.fn().mockResolvedValue(undefined);
-
-    let insertCallCount = 0;
-    mockInsertChain.mockImplementation(() => {
-      insertCallCount++;
-      if (insertCallCount === 1) {
-        return { values: shelterValuesMock };
-      }
-      return { values: assignmentValuesMock };
-    });
-
-    const res = await POST(
-      makeRequest("POST", {
-        shelterType: "tent",
-        name: "My Tent",
-        maxOccupants: 2,
-        shelterLengthFt: 10,
-        shelterWidthFt: 8,
-        shelterHeightFt: 6,
-      }),
-    );
-    expect(res.status).toBe(201);
-    const body = await res.json();
-    expect(body.shelterId).toBe("new-shelter");
   });
 });
 
