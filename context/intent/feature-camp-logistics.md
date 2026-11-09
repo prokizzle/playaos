@@ -39,6 +39,9 @@ needs the member to take part in the event: a confirmed participation not answer
 Members track personal packing status as have / need / nope / packed / camp has (camp provides the
 item so they need not bring it). Progress treats “camp has” as ready alongside have and packed.
 Personal annotations on an item (member notes) are separate from the item’s own notes.
+Packing status is kept per camp year. Every surface that reads or writes it uses the year of the
+selected event: the member page, the portal member API and `/api/v1/packing`. A year with two events
+shares one checklist status until playa-0i3qp.11.64.
 
 The member packing page and admin packing list show the three-layer composed list (shared base,
 camp adds, personal adds), not a frozen per-camp copy alone.
@@ -63,6 +66,10 @@ A camp can offer bike rentals in two ways, and may use both:
     short window is not sent to the vendor twice (PLA-1205).
   - Administrators see the camp's vendor reservations, plus the members who want a bike this camp
     year but have not reserved one.
+- The admin bike survey (`GET /api/v1/admin/bikes/interest`) reads one event's participation rows
+  when given an event. Two events in one camp year never mix in it. A year that matches several
+  events asks for an event instead of guessing. An event's camp year is its legacy camp-year
+  mapping first, else its start year, the same rule the portal uses.
   - Vendor rentals are off for a camp until someone switches them on for that camp. Wafflecamp shows disabled rentals as unavailable instead of displaying booking controls or an outage message.
 
 ## Why

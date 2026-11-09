@@ -1741,10 +1741,11 @@ export class PlayaOSClient {
   };
 
   readonly bikes = {
+    /** `eventId` reads that event's rows; a year matching several events is 409 EVENT_REQUIRED. */
     adminInterest: (
-      params?: { year?: number },
+      params?: EventScopeParams,
       opts?: { signal?: AbortSignal },
-    ): Promise<{ year: number; data: AdminBikeInterestRow[] }> =>
+    ): Promise<{ year: number; eventId: string | null; data: AdminBikeInterestRow[] }> =>
       request(buildUrl(this.baseUrl, "/admin/bikes/interest", params), this.auth, opts?.signal),
     adminOperation: (payload: AdminBikeOperation, opts?: { signal?: AbortSignal }): Promise<AdminBikeOperationResult> =>
       post(buildUrl(this.baseUrl, "/admin/bikes/operations"), this.auth, payload, opts?.signal),
@@ -1951,7 +1952,7 @@ export class PlayaOSClient {
     },
     /** The resolved list: curated base + camp layer + personal layer (ADR-071). */
     list: (
-      params?: { year?: number; shelter?: string },
+      params?: EventScopeParams & { shelter?: string },
       opts?: { signal?: AbortSignal },
     ): Promise<PackingListResponse> => request(buildUrl(this.baseUrl, "/packing", params), this.auth, opts?.signal),
 
@@ -1963,7 +1964,7 @@ export class PlayaOSClient {
      * shelter, so an override omitted here rejects shelter-specific items.
      */
     setStatus: (
-      payload: { slug: string; status: PackingItemStatus; year?: number; shelter?: string },
+      payload: { slug: string; status: PackingItemStatus; shelter?: string } & EventScopeParams,
       opts?: { signal?: AbortSignal },
     ): Promise<{ ok: true }> =>
       sendV1("PUT", buildUrl(this.baseUrl, "/packing/items/status"), this.auth, payload, opts?.signal),
@@ -2012,11 +2013,11 @@ export class PlayaOSClient {
      */
     campItems: {
       list: (
-        params?: { year?: number; signal?: AbortSignal },
+        params?: EventScopeParams & { signal?: AbortSignal },
         opts?: { signal?: AbortSignal },
       ): Promise<PackingCampAdminList> =>
         request(
-          buildUrl(this.baseUrl, "/packing/camp-items", { year: params?.year }),
+          buildUrl(this.baseUrl, "/packing/camp-items", { year: params?.year, eventId: params?.eventId }),
           this.auth,
           opts?.signal ?? params?.signal,
         ),

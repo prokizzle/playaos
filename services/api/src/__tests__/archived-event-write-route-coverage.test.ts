@@ -53,6 +53,7 @@ const CLASSIFIED: Record<string, Classification> = {
   "v1/members.ts": { kind: "not-event-scoped", why: "profile writes are not event-scoped" },
   "v1/onboarding.ts": { kind: "not-event-scoped", why: "onboarding is per member" },
   "v1/org.ts": { kind: "not-event-scoped", why: "org settings are not event-scoped" },
+  "v1/packing.ts": { kind: "not-event-scoped", why: "packing status is year-keyed; eventId only picks the year" },
   "v1/payments-admin.ts": { kind: "refuses" },
   "v1/photo-exports.ts": { kind: "reconciliation", why: "an export reads an archived event's photos" },
   "v1/sap.ts": { kind: "refuses" },

@@ -1,8 +1,22 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { beforeEach, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ list: vi.fn(), year: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  list: vi.fn(),
+  listEvent: vi.fn(),
+  year: vi.fn(),
+  resolve: vi.fn(),
+  campYear: vi.fn(),
+}));
 vi.mock("@playa-os/portal-data/queries/bike-interest-admin", () => ({ listAdminBikeInterest: mocks.list }));
+vi.mock("@playa-os/portal-data/queries/bike-interest-admin-event", () => ({
+  listAdminBikeInterestForEvent: mocks.listEvent,
+}));
+vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
+  ...(await original<typeof import("@playa-os/portal-data/org/event-scope")>()),
+  resolveEventScope: mocks.resolve,
+  getEventCampYear: mocks.campYear,
+}));
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveCampYear: mocks.year }));
 vi.mock("../../middleware/with-api-key", () => ({ withApiKeyAndMember: () => [] }));
 
@@ -32,7 +46,18 @@ beforeEach(() => {
   scope = "members:read";
   mocks.year.mockResolvedValue(2027);
   mocks.list.mockResolvedValue([]);
+  mocks.listEvent.mockResolvedValue([]);
+  mocks.resolve.mockResolvedValue({ status: "annual", year: 2028 });
+  // No camp-year mapping by default: an event's storage year is its start year.
+  mocks.campYear.mockImplementation(async (_org: string, event: { startDate: string | null }) =>
+    event.startDate ? Number(event.startDate.slice(0, 4)) : null,
+  );
 });
+const EVENT_A = "11111111-1111-4111-8111-111111111111";
+const EVENT_B = "22222222-2222-4222-8222-222222222222";
+function eventResolution(id: string) {
+  return { status: "event", event: { id, name: id, slug: id, startDate: "2028-05-01", status: "published" } };
+}
 it("uses requested year and verified camp and preserves readiness rows", async () => {
   const data = [
     {
@@ -43,7 +68,7 @@ it("uses requested year and verified camp and preserves readiness rows", async (
     },
   ];
   mocks.list.mockResolvedValue(data);
-  expect(await (await request("?year=2028")).json()).toEqual({ year: 2028, data });
+  expect(await (await request("?year=2028")).json()).toEqual({ year: 2028, eventId: null, data });
   expect(mocks.list).toHaveBeenCalledWith("camp-a", 2028);
   expect(mocks.year).not.toHaveBeenCalled();
 });
@@ -51,6 +76,65 @@ it("defaults to the camp active year", async () => {
   expect((await request()).status).toBe(200);
   expect(mocks.year).toHaveBeenCalledWith("camp-a");
   expect(mocks.list).toHaveBeenCalledWith("camp-a", 2027);
+  expect(mocks.resolve).not.toHaveBeenCalled();
+});
+it("reads the requested event's rows, and two same-year events read apart", async () => {
+  mocks.resolve.mockImplementation(async ({ eventId }: { eventId: string }) => eventResolution(eventId));
+  mocks.listEvent.mockImplementation(async (_org: string, eventId: string) => [{ userId: `in-${eventId}` }]);
+
+  const a = await (await request(`?eventId=${EVENT_A}`)).json();
+  const b = await (await request(`?eventId=${EVENT_B}&year=2028`)).json();
+
+  expect(a).toEqual({ year: 2028, eventId: EVENT_A, data: [{ userId: `in-${EVENT_A}` }] });
+  expect(b).toEqual({ year: 2028, eventId: EVENT_B, data: [{ userId: `in-${EVENT_B}` }] });
+  expect(mocks.listEvent).toHaveBeenCalledWith("camp-a", EVENT_A, 2028);
+  expect(mocks.listEvent).toHaveBeenCalledWith("camp-a", EVENT_B, 2028);
+  expect(mocks.list).not.toHaveBeenCalled();
+});
+it("reads an event mapped to camp year 2026 at 2026, though it starts in 2027", async () => {
+  mocks.resolve.mockResolvedValue({
+    status: "event",
+    event: { id: EVENT_A, name: "a", slug: "a", startDate: "2027-01-02", status: "published" },
+  });
+  mocks.campYear.mockResolvedValue(2026);
+  expect(await (await request(`?eventId=${EVENT_A}`)).json()).toMatchObject({ year: 2026, eventId: EVENT_A });
+  expect(mocks.campYear).toHaveBeenCalledWith("camp-a", expect.objectContaining({ id: EVENT_A }));
+  expect(mocks.listEvent).toHaveBeenCalledWith("camp-a", EVENT_A, 2026);
+});
+it("reads an undated event at its mapped camp year", async () => {
+  mocks.resolve.mockResolvedValue({
+    status: "event",
+    event: { id: EVENT_A, name: "a", slug: "a", startDate: null, status: "published" },
+  });
+  mocks.campYear.mockResolvedValue(2025);
+  expect(await (await request(`?eventId=${EVENT_A}`)).json()).toMatchObject({ year: 2025, eventId: EVENT_A });
+  expect(mocks.listEvent).toHaveBeenCalledWith("camp-a", EVENT_A, 2025);
+});
+it("reads the year's only event for a year-only request", async () => {
+  mocks.resolve.mockResolvedValue(eventResolution(EVENT_A));
+  expect(await (await request("?year=2028")).json()).toMatchObject({ year: 2028, eventId: EVENT_A });
+  expect(mocks.resolve).toHaveBeenCalledWith({ orgId: "camp-a", year: 2028, eventId: undefined });
+  expect(mocks.listEvent).toHaveBeenCalledWith("camp-a", EVENT_A, 2028);
+});
+it("answers an ambiguous year with 409 EVENT_REQUIRED and lists nothing", async () => {
+  const candidate = (id: string) => ({ id, name: id, slug: id, startDate: null, endDate: null, status: "published" });
+  mocks.resolve.mockResolvedValue({
+    status: "event_required",
+    year: 2028,
+    candidates: [candidate(EVENT_A), candidate(EVENT_B)],
+  });
+  const res = await request("?year=2028");
+  expect(res.status).toBe(409);
+  expect(await res.json()).toMatchObject({ code: "EVENT_REQUIRED", details: { year: 2028 } });
+  expect(mocks.list).not.toHaveBeenCalled();
+  expect(mocks.listEvent).not.toHaveBeenCalled();
+});
+it("rejects a foreign event with 404 and a disagreeing year with 400", async () => {
+  mocks.resolve.mockResolvedValue({ status: "event_not_found", eventId: EVENT_A });
+  expect((await request(`?eventId=${EVENT_A}`)).status).toBe(404);
+  mocks.resolve.mockResolvedValue({ status: "year_mismatch", eventId: EVENT_A, year: 2030 });
+  expect((await request(`?eventId=${EVENT_A}&year=2030`)).status).toBe(400);
+  expect(mocks.listEvent).not.toHaveBeenCalled();
 });
 it("fails closed for org-only credentials, non-admin and inactive admin", async () => {
   member = false;
@@ -68,5 +152,6 @@ it("requires read scope and rejects malformed years", async () => {
   expect((await request()).status).toBe(403);
   scope = "members:read";
   expect((await request("?year=bad")).status).toBe(400);
+  expect((await request("?eventId=not-a-uuid")).status).toBe(400);
   expect(mocks.list).not.toHaveBeenCalled();
 });
