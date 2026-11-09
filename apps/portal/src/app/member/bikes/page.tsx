@@ -7,6 +7,7 @@ import { and, eq, notInArray } from "drizzle-orm";
 import { AlertTriangle, Bike, CheckCircle, Clock } from "lucide-react";
 
 import { MemberScopeUnavailable } from "@/components/member-scope-unavailable";
+import { requireEventFeatureInScope } from "@/lib/event-features";
 import { MEMBER_EVENT_OPTIONS } from "@/lib/request-event-context";
 import { eventScopeToken, getRequestEventScope } from "@/lib/request-event-scope";
 
@@ -26,6 +27,8 @@ function BikesHeader() {
 export default async function MemberBikesPage() {
   const { profileId, orgId, role } = await requireOrgContext();
   const scope = await getRequestEventScope({ orgId, profileId, role }, "read_member_event", MEMBER_EVENT_OPTIONS);
+  // The guard checks the scope the page reads, so the year's single event's policy applies too.
+  await requireEventFeatureInScope("BikeRentals", orgId, scope.kind === "event" ? scope.event.id : null);
   if (scope.kind !== "event" && scope.kind !== "annual") {
     return (
       <div className="space-y-6">

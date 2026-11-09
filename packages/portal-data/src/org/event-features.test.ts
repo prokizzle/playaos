@@ -54,6 +54,22 @@ describe("resolveEffectiveEventFeatures", () => {
     });
   });
 
+  it("keeps bike rentals for a camp that turned them on, when its event has no preset (playa-0i3qp.11.21)", () => {
+    // wafflecamp in production: theme_camp, BikeRentals true, every event preset NULL, overrides {}.
+    const camp = { preset: "theme_camp", features: { BikeRentals: true } };
+    expect(resolveEffectiveEventFeatures(camp, { preset: null, featureOverrides: {} }).BikeRentals).toBe(true);
+    expect(resolveEffectiveEventFeatures(camp, null).BikeRentals).toBe(true);
+  });
+
+  it("lets a known event preset decide bike rentals when the event sets no override", () => {
+    // Every preset defaults BikeRentals off; the org flag is an upper bound, not a floor.
+    const camp = { preset: "theme_camp", features: { BikeRentals: true } };
+    const presetEvent = { preset: "theme_camp", featureOverrides: {} };
+    expect(resolveEffectiveEventFeatures(camp, presetEvent).BikeRentals).toBe(false);
+    const overridden = { preset: "theme_camp", featureOverrides: { BikeRentals: true } };
+    expect(resolveEffectiveEventFeatures(camp, overridden).BikeRentals).toBe(true);
+  });
+
   it("enables everything for a legacy org with no preset", () => {
     const features = resolveEffectiveEventFeatures({ preset: null, features: null }, null);
     expect(Object.values(features).every(Boolean)).toBe(true);
