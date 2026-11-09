@@ -1,8 +1,10 @@
 import { getEventDailyHeadcount } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { dailyHeadcount, importantDates } from "@playa-os/db/schema";
-import { and, type Column, eq, gte, isNull, lte, type SQL, sql } from "drizzle-orm";
+import { eventRowScope } from "@playa-os/portal-data/kitchen/scope";
+import { and, type Column, eq, gte, lte, type SQL, sql } from "drizzle-orm";
 
+import { eventRowScopeOf } from "@/lib/event-row-scope";
 import type { RenderableEventScope } from "@/lib/request-event-scope";
 
 /** A kitchen-side table that carries both scope columns: menu items, daily notes, important dates. */
@@ -17,9 +19,7 @@ interface KitchenScopedTable {
  * one. Callers still add the table's `orgId` condition.
  */
 export function kitchenRowScope(table: KitchenScopedTable, scope: RenderableEventScope): SQL {
-  return scope.kind === "event"
-    ? eq(table.eventId, scope.event.id)
-    : (and(isNull(table.eventId), eq(table.year, scope.year)) as SQL);
+  return eventRowScope(table, eventRowScopeOf(scope));
 }
 
 /**
