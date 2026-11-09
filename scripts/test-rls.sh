@@ -193,6 +193,8 @@ src/__tests__/kitchen-allergy-alerts-year.integration.test.ts \
 # reschedule keeps the old booking, and a cancel stays allowed on an archived event.
 # playa-0i3qp.11.2.41: interviewer auto-assignment works as the privileged role, with no JWT claims.
 # playa-0i3qp.11.2.49: bike reserve and checkout check the event in-tx; returns and manual payments stay open.
+# playa-0i3qp.11.2.25: a member's dues tier choice locks the profile before the event, and an
+# archive in flight makes it wait, then refuses.
 pnpm --filter @playa-os/portal-data exec vitest run \
   src/participation/write.integration.test.ts \
   src/email/retry-executor.integration.test.ts \
@@ -207,6 +209,7 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/dues/create-archived.integration.test.ts \
   src/dues/update-archived.integration.test.ts \
   src/members/directory-options-event.integration.test.ts \
+  src/dues/select-member-tier.integration.test.ts \
   src/participation/archived-event-write.integration.test.ts \
   src/participation/org-and-event-lock-order.integration.test.ts \
   src/shelters/archived-shelter-write.integration.test.ts \
