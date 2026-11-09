@@ -2180,6 +2180,7 @@ packages/portal-data/src/members/bootstrap.ts	packages/portal-data	source-candid
 packages/portal-data/src/members/delete-account.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
 packages/portal-data/src/members/delete-profile.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
 packages/portal-data/src/members/delete-profile.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
+packages/portal-data/src/members/directory-options-event.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	directory option reads drop active-year defaults
 packages/portal-data/src/members/directory-options.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	directory option reads drop active-year defaults
 packages/portal-data/src/members/directory-options.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	directory option reads drop active-year defaults
 packages/portal-data/src/members/event-checklist.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
