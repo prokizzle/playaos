@@ -639,9 +639,9 @@ apps/portal/src/app/member/dashboard/selectors/needs-attention-tiles.ts	apps/por
 apps/portal/src/app/member/dashboard/selectors/pending-documents.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.23	playa-0i3qp.11.2.23	member dashboard, profile and documents drop active-year and clock fallbacks
 apps/portal/src/app/member/dashboard/selectors/upcoming-meetings.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.23	playa-0i3qp.11.2.23	member dashboard, profile and documents drop active-year and clock fallbacks
 apps/portal/src/app/member/dashboard/selectors/upcoming-meetings.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.23	playa-0i3qp.11.2.23	member dashboard, profile and documents drop active-year and clock fallbacks
-apps/portal/src/app/member/directory/[id]/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
-apps/portal/src/app/member/directory/page.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
-apps/portal/src/app/member/directory/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
+apps/portal/src/app/member/directory/[id]/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/member/directory/page.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/member/directory/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/documents/actions.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/documents/actions.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/documents/load-member-documents.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.23	playa-0i3qp.11.2.23	member dashboard, profile and documents drop active-year and clock fallbacks
@@ -2234,6 +2234,8 @@ packages/portal-data/src/members/delete-profile.ts	packages/portal-data	source-c
 packages/portal-data/src/members/directory-options-event.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	directory option reads drop active-year defaults
 packages/portal-data/src/members/directory-options.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	directory option reads drop active-year defaults
 packages/portal-data/src/members/directory-options.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	directory option reads drop active-year defaults
+packages/portal-data/src/members/directory.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
+packages/portal-data/src/members/directory.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
 packages/portal-data/src/members/event-checklist.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
 packages/portal-data/src/members/event-checklist.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
 packages/portal-data/src/members/event-participation-status.test.ts	packages/portal-data	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
