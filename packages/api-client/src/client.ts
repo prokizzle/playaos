@@ -1294,10 +1294,13 @@ export class PlayaOSClient {
     ): Promise<CampDocumentSignaturesResponse> =>
       request(buildUrl(this.baseUrl, "/documents/signatures", params), this.auth, opts?.signal),
 
-    /** Sign a camp document for the acting member (PLA-1258). Requires a member token. */
+    /**
+     * Sign a camp document for the acting member (PLA-1258). Requires a member token. Pass `eventId`
+     * (or `year`) to sign for that event (ADR-132); with neither, the signature is annual.
+     */
     sign: (
       id: string,
-      payload?: {
+      payload?: EventScopeParams & {
         signature?: { dataUrl: string; type: "checkbox" | "drawn" | "typed"; signerName?: string };
         strict?: boolean;
         audit?: { ipAddress?: string; userAgent?: string };
@@ -1311,13 +1314,22 @@ export class PlayaOSClient {
         opts?.signal,
       ),
 
-    /** Signed download URL for the member's copy — signed PDF if present, else the source (PLA-1258). */
-    downloadUrl: (id: string, opts?: { signal?: AbortSignal }): Promise<CampDocumentDownloadUrl> =>
-      request(
-        buildUrl(this.baseUrl, `/members/documents/${encodeURIComponent(id)}/download-url`),
+    /**
+     * Signed download URL for the member's copy — signed PDF if present, else the source (PLA-1258).
+     * Pass `eventId` or `year` for the copy signed for that event; with neither, the annual copy (ADR-132).
+     */
+    downloadUrl: (
+      id: string,
+      params?: EventScopeParams & LegacySignalOption,
+      opts?: { signal?: AbortSignal },
+    ): Promise<CampDocumentDownloadUrl> => {
+      const { signal, ...scope } = params ?? {};
+      return request(
+        buildUrl(this.baseUrl, `/members/documents/${encodeURIComponent(id)}/download-url`, scope),
         this.auth,
-        opts?.signal,
-      ),
+        opts?.signal ?? signal,
+      );
+    },
   };
 
   readonly meetings = {

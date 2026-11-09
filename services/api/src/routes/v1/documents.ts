@@ -27,10 +27,12 @@ import { ApiError, ConflictError, NotFoundError, ValidationError } from "../../l
 import {
   eventReadOnlyOrForbidden403,
   eventRequired409,
+  eventRequiredOrConflict409,
   eventScopeBody,
   eventScopeQuery,
   rejectInvalidScopeParams,
   requireConfiguredCampYear,
+  resolveOptionalEventIdentity,
   resolveRequestEventScope,
   resolveYearedEventScope,
   sharedRowsYear,
@@ -124,6 +126,7 @@ const SignDocumentBodySchema = z
         signerName: z.string().optional(),
       })
       .optional(),
+    ...eventScopeBody,
   })
   .openapi("SignDocumentBody");
 
@@ -420,7 +423,8 @@ const signMemberDocumentRoute = createRoute({
   tags: ["Documents"],
   summary: "Sign a camp document",
   description:
-    "Signs a document for the acting member and best-effort renders a signed PDF. Requires documents:write and a member token (PLA-1258).",
+    "Signs a document for the acting member and best-effort renders a signed PDF. Requires documents:write and a member token (PLA-1258). " +
+    "Send `eventId` or `year` to sign for an event (ADR-132): an event-less document signed for event A carries the member's application to A, and an earlier event-less signature does not make it a duplicate. With no application to A the request fails with 400. A non-admin member must also take part in A, and A must be published; otherwise the request is 404. Strict signing follows the same rules. With neither param the signature is annual. An unknown event is 404, a year matching several events is 409 EVENT_REQUIRED, and an archived event is 403 EVENT_READ_ONLY.",
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     params: z.object({ id: z.string().uuid().openapi({ description: "Document ID (uuid)" }) }),
@@ -430,9 +434,9 @@ const signMemberDocumentRoute = createRoute({
     200: { content: { "application/json": { schema: DocumentSignatureResponseSchema } }, description: "Signature" },
     400: { content: { "application/json": { schema: ErrorSchema } }, description: "Validation error" },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
-    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
-    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Document not found" },
-    409: { content: { "application/json": { schema: ErrorSchema } }, description: "Already signed" },
+    403: eventReadOnlyOrForbidden403(ErrorSchema, "Insufficient scope"),
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Document or event not found" },
+    409: eventRequiredOrConflict409(ErrorSchema, "Already signed"),
     429: rateLimit429(ErrorSchema),
   },
 });
@@ -443,9 +447,12 @@ const memberDocumentDownloadUrlRoute = createRoute({
   tags: ["Documents"],
   summary: "Get a signed download URL for a document",
   description:
-    "Returns a short-lived URL for the member's signed copy if present, otherwise the source file. Requires documents:read and a member token (PLA-1258).",
+    "Returns a short-lived URL for the member's signed copy if present, otherwise the source file. Requires documents:read and a member token (PLA-1258). Send `eventId` or `year` to get the copy signed for that event (ADR-132): a member can hold one signature per event on an event-less document, and a `year` with no event returns only the event-less (annual) signature. With neither param (a legacy call) the event-less signature is returned if there is one, otherwise the member's most recent signature, and the source file only when the member has not signed. An event document always returns its own event's signature.",
   security: [{ apiKey: [], memberToken: [] }],
-  request: { params: z.object({ id: z.string().uuid().openapi({ description: "Document ID (uuid)" }) }) },
+  request: {
+    params: z.object({ id: z.string().uuid().openapi({ description: "Document ID (uuid)" }) }),
+    query: z.object(eventScopeQuery),
+  },
   responses: {
     200: {
       content: { "application/json": { schema: DocumentDownloadUrlResponseSchema } },
@@ -455,6 +462,7 @@ const memberDocumentDownloadUrlRoute = createRoute({
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Document not found" },
+    409: eventRequired409,
     429: rateLimit429(ErrorSchema),
   },
 });
@@ -667,54 +675,72 @@ documentsRouter.openapi(getMemberDocumentRoute, async (c) => {
   return c.json(serialize(row), 200);
 });
 
-documentsRouter.openapi(signMemberDocumentRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "documents:write");
-  const member = requireMember(c);
-  const { id } = c.req.valid("param");
-  const { signature, strict, audit } = c.req.valid("json");
-  const ipAddress = c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || null;
-  const result = strict
-    ? await signContractDocument({
-        orgId,
-        profileId: member.profileId,
-        documentId: id,
-        signature,
-        ipAddress: audit?.ipAddress ?? ipAddress,
-        userAgent: audit?.userAgent ?? c.req.header("user-agent") ?? null,
-        admin: isAdminMember(member),
-      })
-    : await signMemberDocument({
-        orgId,
-        profileId: member.profileId,
-        email: member.email,
-        documentId: id,
-        ipAddress,
-        signature,
-        admin: isAdminMember(member),
-      });
-  if (!result.ok) {
-    if (result.code === "not_found") throw new NotFoundError("Document", id);
-    if (result.code === "conflict") throw new ConflictError("Document is already signed");
-    if (result.code === "validation") throw new ValidationError(result.error);
-    throw new ApiError(result.error, "UNKNOWN", 500);
-  }
-  return c.json(result.value, 200);
-});
+documentsRouter.openapi(
+  signMemberDocumentRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "documents:write");
+    const member = requireMember(c);
+    const { id } = c.req.valid("param");
+    const { signature, strict, audit, eventId, year } = c.req.valid("json");
+    // The event the signature is for; with neither param it is annual, as before (ADR-132).
+    const scope = await resolveOptionalEventIdentity(orgId, { eventId, year }, { access: "write" });
+    const ipAddress = c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || null;
+    const result = strict
+      ? await signContractDocument({
+          orgId,
+          profileId: member.profileId,
+          documentId: id,
+          signature,
+          ipAddress: audit?.ipAddress ?? ipAddress,
+          userAgent: audit?.userAgent ?? c.req.header("user-agent") ?? null,
+          admin: isAdminMember(member),
+          renderedEventId: scope.eventId ?? null,
+        })
+      : await signMemberDocument({
+          orgId,
+          profileId: member.profileId,
+          email: member.email,
+          documentId: id,
+          ipAddress,
+          signature,
+          admin: isAdminMember(member),
+          renderedEventId: scope.eventId ?? null,
+        });
+    if (!result.ok) {
+      if (result.code === "not_found") throw new NotFoundError("Document", id);
+      if (result.code === "conflict") throw new ConflictError(result.error);
+      if (result.code === "validation") throw new ValidationError(result.error);
+      throw new ApiError(result.error, "UNKNOWN", 500);
+    }
+    return c.json(result.value, 200);
+  },
+  rejectInvalidScopeParams,
+);
 
-documentsRouter.openapi(memberDocumentDownloadUrlRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "documents:read");
-  const member = requireMember(c);
-  const { id } = c.req.valid("param");
-  const result = await getMemberDocumentDownloadUrl({
-    orgId,
-    profileId: member.profileId,
-    documentId: id,
-    admin: isAdminMember(member),
-  });
-  if (!result.ok) {
-    if (result.code === "not_found") throw new NotFoundError("Document", id);
-    if (result.code === "validation") throw new ValidationError(result.error);
-    throw new ApiError(result.error, "UNKNOWN", 500);
-  }
-  return c.json(result.value, 200);
-});
+documentsRouter.openapi(
+  memberDocumentDownloadUrlRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "documents:read");
+    const member = requireMember(c);
+    const { id } = c.req.valid("param");
+    const { eventId, year } = c.req.valid("query");
+    // Which of the member's signatures to hand back (ADR-132). Neither param is a legacy call
+    // (renderedEventId undefined) that keeps any signed copy; a scope selects strictly (#2358 review).
+    const legacy = eventId === undefined && year === undefined;
+    const scope = await resolveOptionalEventIdentity(orgId, { eventId, year }, { access: "read" });
+    const result = await getMemberDocumentDownloadUrl({
+      orgId,
+      profileId: member.profileId,
+      documentId: id,
+      admin: isAdminMember(member),
+      renderedEventId: legacy ? undefined : (scope.eventId ?? null),
+    });
+    if (!result.ok) {
+      if (result.code === "not_found") throw new NotFoundError("Document", id);
+      if (result.code === "validation") throw new ValidationError(result.error);
+      throw new ApiError(result.error, "UNKNOWN", 500);
+    }
+    return c.json(result.value, 200);
+  },
+  rejectInvalidScopeParams,
+);

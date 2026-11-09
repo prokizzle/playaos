@@ -204,6 +204,8 @@ src/__tests__/kitchen-allergy-alerts-year.integration.test.ts \
 # playa-0i3qp.11.2.25: a member's shelter create never overwrites an event RV add-on an admin
 # assign_fee committed after its check; assign_fee locks the member's profile first.
 # playa-0i3qp.11.2.25: assign_fee locks the acting admin with the member, so deleting the admin waits.
+# playa-0i3qp.11.55: a member signature locks the org, profile and application before the event, so
+# it never deadlocks an approval of the same application.
 pnpm --filter @playa-os/portal-data exec vitest run \
   src/participation/write.integration.test.ts \
   src/email/retry-executor.integration.test.ts \
@@ -237,6 +239,7 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/scheduling/archived-booking.integration.test.ts \
   src/applications/next-interviewer.integration.test.ts \
   src/documents/event-signature.integration.test.ts \
+  src/documents/signing-lock-order.integration.test.ts \
   --pool=forks --maxWorkers=1
 
 # playa-0i3qp.11.2.39 PR3b-B: the applicant create paths record their event and refuse an archived

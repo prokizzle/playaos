@@ -1,15 +1,14 @@
 import { type NextRequest, NextResponse } from "next/server";
 
-import { dbAdmin } from "@playa-os/db/client";
-import { documentSignatures, documents } from "@playa-os/db/schema";
-import { buildSignedPdf } from "@playa-os/portal-data/documents/signed-pdf";
-import { assertEventWritable } from "@playa-os/portal-data/org/event-writable";
-import type { WaiverContent } from "@playa-os/portal-data/waivers/types";
+import { signMemberDocument } from "@playa-os/portal-data/documents/member-signing";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { EventReadOnlyError } from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { and, eq } from "drizzle-orm";
+import { isAdminRole } from "@playa-os/shared";
 import { z } from "zod";
+
+import { getMemberApiEventScope, isRefusedForArchivedEvent } from "@/lib/member-api-scope";
+import { apiEventScopeError } from "@/lib/request-event-scope";
 
 const signDocumentSchema = z.object({
   documentId: z.string().min(1, "documentId is required"),
@@ -17,13 +16,15 @@ const signDocumentSchema = z.object({
 
 /**
  * POST /api/member/documents/sign
- * Signs a document for the authenticated member.
- * Body: { documentId: string }
+ * Signs a document for the authenticated member. Body: { documentId: string }
  *
- * After insert, generates a signed PDF via `buildSignedPdf` and stores the
- * resulting path on `signed_pdf_path`. PDF generation failures are logged
- * but do NOT roll back the signature — the row stays valid and the PDF can
- * be regenerated later (PLA-488).
+ * The request's event scope (ADR-132: `?eventId=`, else the configured camp year) decides where the
+ * signature goes, through the same `signMemberDocument` the v1 API uses (playa-0i3qp.11.55). On
+ * event A an event-less document signs for A through the member's application, so an older
+ * event-less signature does not make it "already signed"; with no application to A it is refused
+ * with 400. An ambiguous year is 409 EVENT_REQUIRED, and an archived event 403 EVENT_READ_ONLY.
+ *
+ * A signed-PDF failure is logged and does not roll back the signature (PLA-488).
  */
 export async function POST(request: NextRequest) {
   const { user, error, status: authStatus } = await getAuthenticatedUser(request);
@@ -33,103 +34,41 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const orgId = user.orgId;
-    const body = await request.json();
-    const validated = signDocumentSchema.safeParse(body);
-
+    const validated = signDocumentSchema.safeParse(await request.json());
     if (!validated.success) {
       return apiError(validated.error.issues[0].message, 400);
     }
 
-    const { documentId } = validated.data;
-
-    // Verify the document exists and is active
-    const document = await dbAdmin.query.documents.findFirst({
-      columns: { id: true, documentType: true, isActive: true, eventId: true },
-      where: and(eq(documents.id, documentId), eq(documents.orgId, orgId)),
-    });
-
-    if (!document) {
-      return apiError("Document not found", 404);
+    const scope = await getMemberApiEventScope(user);
+    // A member scope admits only published events, so an archived one is refused here, before
+    // signMemberDocument could report it read-only. Answer it as that refusal (#2358 review).
+    if (scope.kind !== "event" && scope.kind !== "annual" && (await isRefusedForArchivedEvent(user, scope))) {
+      throw new EventReadOnlyError();
     }
-
-    if (!document.isActive) {
-      return apiError("Document is no longer active", 400);
-    }
-
-    // Check for existing signature (prevent duplicates)
-    const existing = await dbAdmin.query.documentSignatures.findFirst({
-      columns: { id: true },
-      where: and(eq(documentSignatures.documentId, documentId), eq(documentSignatures.userId, user.id)),
-    });
-
-    if (existing) {
-      return apiError("Document already signed", 409);
-    }
+    const scopeError = apiEventScopeError(scope);
+    if (scopeError) return scopeError;
+    if (scope.kind !== "event" && scope.kind !== "annual") return apiError("Unresolved event scope", 500);
 
     const forwardedFor = request.headers.get("x-forwarded-for");
     const ipAddress = forwardedFor?.split(",")[0]?.trim() || request.headers.get("x-real-ip");
 
-    // Insert signature (returning fields needed downstream)
-    // ADR-132: an archived event is read-only, and a signature is a write to it. The signature takes
-    // the document's event (sync_document_signature_event_id); check it FOR SHARE until commit so an
-    // archive in flight waits. A legacy event-less document is not checked.
-    const inserted = await dbAdmin.transaction(async (tx) => {
-      await assertEventWritable(tx, orgId, document.eventId);
-      const [row] = await tx
-        .insert(documentSignatures)
-        .values({
-          documentId,
-          userId: user.id,
-          ipAddress,
-          orgId,
-        })
-        .returning({ id: documentSignatures.id, signedAt: documentSignatures.signedAt });
-      return row;
+    const result = await signMemberDocument({
+      orgId: user.orgId,
+      profileId: user.id,
+      email: user.email,
+      documentId: validated.data.documentId,
+      ipAddress,
+      admin: isAdminRole(user.role),
+      renderedEventId: scope.kind === "event" ? scope.event.id : null,
     });
-
-    // Fetch the fields buildSignedPdf needs (the duplicate-check above only loaded id/type/isActive).
-    const fullDocument = await dbAdmin.query.documents.findFirst({
-      columns: { id: true, orgId: true, source: true, filePath: true, content: true, eventId: true, year: true },
-      where: and(eq(documents.id, documentId), eq(documents.orgId, orgId)),
-    });
-
-    if (fullDocument) {
-      try {
-        const { pdfPath } = await buildSignedPdf({
-          document: {
-            id: fullDocument.id,
-            orgId: fullDocument.orgId,
-            source: (fullDocument.source ?? "uploaded") as "generated" | "uploaded",
-            filePath: fullDocument.filePath ?? null,
-            content: (fullDocument.content ?? null) as WaiverContent | null,
-            eventId: fullDocument.eventId,
-            year: fullDocument.year,
-          },
-          signature: {
-            id: inserted.id,
-            signerName: user.email ?? "Member",
-            signedAt: inserted.signedAt ?? new Date().toISOString(),
-            ipAddress,
-            signatureType: "checkbox",
-          },
-        });
-        await dbAdmin
-          .update(documentSignatures)
-          .set({ signedPdfPath: pdfPath })
-          .where(eq(documentSignatures.id, inserted.id));
-      } catch (pdfError) {
-        // Intentional: do not roll back the signature when PDF generation fails.
-        // The row is still a valid record of consent; the PDF can be regenerated
-        // later via a backfill script if needed.
-        logError(pdfError, {
-          action: "member/documents/sign/buildSignedPdf",
-          extra: { signatureId: inserted.id },
-        });
-      }
+    if (!result.ok) {
+      if (result.code === "not_found") return apiError("Document not found", 404);
+      if (result.code === "conflict") return apiError(result.error, 409);
+      if (result.code === "validation") return apiError(result.error, 400);
+      return apiError("Failed to sign document", 500);
     }
 
-    return apiSuccess({ success: true, signatureId: inserted.id }, 201);
+    return apiSuccess({ success: true, signatureId: result.value.id }, 201);
   } catch (error) {
     // The portal's read-only shape (member/application route): the code survives, not just the message.
     if (error instanceof EventReadOnlyError) {
