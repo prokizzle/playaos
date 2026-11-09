@@ -8,12 +8,11 @@ import {
   selectMemberDuesTier,
 } from "@playa-os/portal-data/dues/select-member-tier";
 import { invalidate } from "@playa-os/portal-infra/cache";
-import { EventReadOnlyError, ForbiddenError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
+import { EventReadOnlyError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 
 import type { DuesTier } from "@/lib/content";
-import { MEMBER_EVENT_OPTIONS } from "@/lib/request-event-context";
-import { resolveRenderedEventScope } from "@/lib/request-event-scope";
+import { resolveSubmittedDuesScope } from "@/lib/submitted-dues-scope";
 
 import { SAVE_FAILED, STALE_DUES_SCOPE, TIER_UNAVAILABLE } from "./save-dues-tier-messages";
 
@@ -33,7 +32,7 @@ function saveError(error: unknown): string {
 
 /**
  * `token` is the page's `eventScopeToken(scope)`: an event id or `annual:<year>`, the year the form
- * rendered (ADR-129, ADR-132). It is re-authorized with resolveRenderedEventScope, never re-read
+ * rendered (ADR-129, ADR-132). It is re-authorized by resolveSubmittedDuesScope, never re-read
  * from the request's event selection, so another tab picking an event does not reject a valid
  * annual form. An annual year that is no longer the configured camp year, or an event the member
  * can no longer use, is refused as stale with no write. The choice goes through
@@ -43,19 +42,15 @@ function saveError(error: unknown): string {
 export async function saveDuesTier(token: string, tier: DuesTier): Promise<SaveDuesTierResult> {
   const { orgId, profileId, role } = await requireOrgContext();
 
-  let scope: MemberDuesScope;
+  let scope: MemberDuesScope | null;
   try {
-    const rendered = await resolveRenderedEventScope({ orgId, profileId, role }, token, "read_member_event", {
-      ...MEMBER_EVENT_OPTIONS,
-      access: "write",
-    });
-    scope = rendered.kind === "event" ? { year: rendered.year, eventId: rendered.event.id } : { year: rendered.year };
+    scope = await resolveSubmittedDuesScope({ orgId, profileId, role }, token);
   } catch (error) {
     if (error instanceof EventReadOnlyError) return { error: error.message };
-    // A stale or tampered scope is an expected user-driven rejection, not an operational error.
-    if (!(error instanceof ForbiddenError)) logError(error, { action: "saveDuesTier:scope" });
+    logError(error, { action: "saveDuesTier:scope" });
     return { error: STALE_DUES_SCOPE };
   }
+  if (!scope) return { error: STALE_DUES_SCOPE };
 
   try {
     await selectMemberDuesTier(orgId, profileId, scope, tier);

@@ -18,6 +18,8 @@ On the event path, an event-owned definition and a reusable one may share a `nam
 
 Saves never read the event preference cookie at submit time. The page binds the scope it rendered (an event id or `"annual"`) into the Server Action. The action re-authorizes exactly that scope with `authorizeSubmittedDuesScope` (`@playa-os/portal-data/dues/submitted-scope`), which applies the same tenant, lifecycle and participation check as the event context. Otherwise switching events in another tab could redirect an open form's write.
 
+> **Update (2026-11-09, playa-0i3qp.11.45 / .11.48):** the member pay-dues and commitments pages now bind `eventScopeToken(scope)` (an event id or `annual:<year>`), and both saves re-authorize it with `resolveRenderedEventScope` through `apps/portal/src/lib/submitted-dues-scope.ts`. The annual token carries the rendered year, so a camp-year change mid-form is refused as stale. `authorizeSubmittedDuesScope` and `@playa-os/portal-data/dues/submitted-scope` were removed. The decision is unchanged: saves never read the event preference at submit time.
+
 Annual dues remain a distinct legacy contract. Event checkout reads and writes event-owned tiers, widgets, selections, payments, and status only for the authorized selected event. Refund status continues to follow Givebutter's ledger of record.
 
 ## Rationale

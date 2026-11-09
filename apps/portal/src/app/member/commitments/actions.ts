@@ -4,11 +4,13 @@ import { dbAdmin } from "@playa-os/db/client";
 import { commitments, memberCommitments } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { definitionScope, effectiveDefinitionsByName } from "@playa-os/portal-data/dues/definition-scope";
-import { authorizeSubmittedDuesScope } from "@playa-os/portal-data/dues/submitted-scope";
 import { invalidate } from "@playa-os/portal-infra/cache";
-import { ForbiddenError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
+
+import { resolveSubmittedDuesScope } from "@/lib/submitted-dues-scope";
+
+import { SAVE_COMMITMENTS_FAILED, STALE_COMMITMENTS_SCOPE } from "./save-commitments-messages";
 
 type CommitmentValue = number | boolean;
 type CommitmentDataType = "integer" | "boolean";
@@ -41,8 +43,10 @@ function validateValue(def: CommitmentDefRow, value: CommitmentValue): string | 
 
 /**
  * Persists a member's commitment values for the scope the page rendered
- * (`scope`: an event id or `"annual"`, bound by the page and re-authorized
- * here — never the preference cookie, ADR-129), upserting one row per commitment. Every value is validated against the live commitment
+ * (`scope`: the page's `eventScopeToken`, an event id or `annual:<year>`, re-authorized here and
+ * never re-read from the request's event selection, ADR-129), upserting one row per commitment.
+ * The year is the one the form rendered (ADR-132): the annual year while it is still the configured
+ * camp year, or the event's comparison year; never the server clock. A stale scope writes nothing. Every value is validated against the live commitment
  * definition (org-scoped + active) before any write happens — an unknown id
  * or bounds violation aborts the whole batch and writes nothing.
  */
@@ -52,10 +56,9 @@ export async function saveMemberCommitments(
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const { orgId, userId, profileId, role } = await requireOrgContext();
-    const authorized = await authorizeSubmittedDuesScope({ orgId, profileId, role }, scope);
-    const selectedEvent = authorized.kind === "event" ? authorized.event : undefined;
-    // TODO PLA-681 replace with getActiveCampYear(orgId)
-    const year = new Date().getFullYear();
+    const submitted = await resolveSubmittedDuesScope({ orgId, profileId, role }, scope);
+    if (!submitted) return { success: false, error: STALE_COMMITMENTS_SCOPE };
+    const { year, eventId } = submitted;
 
     const entries = Object.entries(values);
     if (entries.length === 0) {
@@ -79,7 +82,7 @@ export async function saveMemberCommitments(
       .where(
         and(
           eq(commitments.orgId, orgId),
-          definitionScope(commitments, { eventId: selectedEvent?.id, year }),
+          definitionScope(commitments, { eventId, year }),
           eq(commitments.isActive, true),
         ),
       );
@@ -121,12 +124,12 @@ export async function saveMemberCommitments(
             orgId,
             memberId: userId,
             commitmentId,
-            eventId: selectedEvent?.id,
+            eventId,
             value,
-            year: selectedEvent ? null : year,
+            year: eventId ? null : year,
           })
           .onConflictDoUpdate({
-            target: selectedEvent
+            target: eventId
               ? [
                   memberCommitments.orgId,
                   memberCommitments.eventId,
@@ -140,7 +143,7 @@ export async function saveMemberCommitments(
                   memberCommitments.year,
                 ],
             // Both unique keys are partial indexes; ON CONFLICT must repeat the matching predicate.
-            targetWhere: selectedEvent ? isNotNull(memberCommitments.eventId) : isNull(memberCommitments.eventId),
+            targetWhere: eventId ? isNotNull(memberCommitments.eventId) : isNull(memberCommitments.eventId),
             set: { value, updatedAt: new Date().toISOString() },
           });
       }
@@ -150,11 +153,7 @@ export async function saveMemberCommitments(
     invalidate.memberCommitments();
     return { success: true };
   } catch (error) {
-    // A stale or tampered scope is an expected user-driven rejection, not an operational error.
-    if (error instanceof ForbiddenError) {
-      return { success: false, error: "This event is no longer available for commitments." };
-    }
     logError(error, { action: "saveMemberCommitments" });
-    return { success: false, error: "Failed to save commitments" };
+    return { success: false, error: SAVE_COMMITMENTS_FAILED };
   }
 }

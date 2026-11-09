@@ -2,23 +2,32 @@ import { dbAdmin } from "@playa-os/db/client";
 import { commitments } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { definitionScope, effectiveDefinitionsByName } from "@playa-os/portal-data/dues/definition-scope";
-import { duesScopeToken } from "@playa-os/portal-data/dues/submitted-scope";
 import { Card } from "@playaos/ui-kit";
 import { and, asc, eq } from "drizzle-orm";
 
 import { type CommitmentDef, CommitmentsForm } from "@/components/commitments/commitments-form";
-import { getRequestEventContext } from "@/lib/request-event-context";
+import { MemberScopeUnavailable } from "@/components/member-scope-unavailable";
+import { MEMBER_EVENT_OPTIONS } from "@/lib/request-event-context";
+import { eventScopeToken, getRequestEventScope } from "@/lib/request-event-scope";
 
 import { saveMemberCommitments } from "./actions";
 import { getMemberCommitmentValues } from "./queries";
 
 export default async function MemberCommitmentsPage() {
   const { orgId, userId, profileId, role } = await requireOrgContext();
-  const selectedEvent = await getRequestEventContext({ orgId, profileId, role }, "read_member_event", {
-    allowEvent: (event) => event.status === "published",
-  });
-  // TODO PLA-681 replace with getActiveCampYear(orgId)
-  const year = new Date().getFullYear();
+  // The same scope saveMemberCommitments re-resolves on submit, so the page and the save agree on
+  // the year (ADR-132): a published event, or the configured camp year. Never the server clock.
+  const scope = await getRequestEventScope({ orgId, profileId, role }, "read_member_event", MEMBER_EVENT_OPTIONS);
+  if (scope.kind !== "event" && scope.kind !== "annual") {
+    return (
+      <div className="mx-auto max-w-3xl space-y-8">
+        <h1 className="font-bold text-3xl">Your camp commitments</h1>
+        <MemberScopeUnavailable scope={scope} action="/member/commitments" />
+      </div>
+    );
+  }
+  const selectedEvent = scope.kind === "event" ? scope.event : undefined;
+  const year = scope.year;
 
   const [defsRaw, values] = await Promise.all([
     dbAdmin
@@ -62,8 +71,9 @@ export default async function MemberCommitmentsPage() {
     }));
 
   // Bind the scope this page rendered so a save can't follow a later event switch in another tab.
-  const scope = duesScopeToken(selectedEvent?.id);
-  const saveAction = saveMemberCommitments.bind(null, scope);
+  // The token carries the rendered year, so a camp-year change mid-form is refused as stale.
+  const scopeToken = eventScopeToken(scope);
+  const saveAction = saveMemberCommitments.bind(null, scopeToken);
 
   return (
     <div className="mx-auto max-w-3xl space-y-8">
@@ -81,7 +91,13 @@ export default async function MemberCommitmentsPage() {
       ) : (
         // Keyed by scope: switching events on the same route remounts the form, so unsaved
         // drafts from one event cannot be submitted through the next event's bound action.
-        <CommitmentsForm key={scope} commitments={defs} initialValues={values} saveAction={saveAction} variant="card" />
+        <CommitmentsForm
+          key={scopeToken}
+          commitments={defs}
+          initialValues={values}
+          saveAction={saveAction}
+          variant="card"
+        />
       )}
     </div>
   );

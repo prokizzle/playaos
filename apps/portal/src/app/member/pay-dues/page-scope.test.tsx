@@ -164,7 +164,7 @@ describe("pay-dues page scope (playa-0i3qp.11.45)", () => {
   });
 
   it.each([
-    ["the annual path", { kind: "annual", year: 2026 }, "annual:2026", "annual"],
+    ["the annual path", { kind: "annual", year: 2026 }, "annual:2026", "annual:2026"],
     ["an event", eventScopeFixture({ id: "event-a", name: "Main Burn" }, 2027), "event-a", "event-a"],
   ])("binds the rendered scope into the saves on %s", async (_label, scope, duesToken, commitmentsToken) => {
     h.getScope.mockResolvedValue(scope);
@@ -177,7 +177,7 @@ describe("pay-dues page scope (playa-0i3qp.11.45)", () => {
     };
     props.saveDuesTierAction("base");
     props.saveCommitmentsAction({});
-    // The dues token carries the rendered year; the commitments action keeps its own contract.
+    // Both saves carry the rendered year and re-authorize it through resolveSubmittedDuesScope.
     expect(h.saveDuesTier).toHaveBeenCalledWith(duesToken, "base");
     expect(h.saveCommitments).toHaveBeenCalledWith(commitmentsToken, {});
   });
