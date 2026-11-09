@@ -41,9 +41,11 @@ interface AdminProfileEditorProps {
   member: Record<string, unknown>;
   referrer: Referrer | null;
   actions: AdminProfileEditorActions;
+  /** The rendered scope's year; feeds the profile form's build-week and strike presets. */
+  year?: number;
 }
 
-export function AdminProfileEditor({ member, referrer, actions }: AdminProfileEditorProps) {
+export function AdminProfileEditor({ member, referrer, actions, year }: AdminProfileEditorProps) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [roleStatus, setRoleStatus] = useState<{ error?: string; success?: boolean } | null>(null);
@@ -205,7 +207,7 @@ export function AdminProfileEditor({ member, referrer, actions }: AdminProfileEd
       </div>
 
       {/* Reused ProfileForm with admin save action */}
-      <ProfileForm member={member as never} initialReferrer={referrer} onSave={handleSave} />
+      <ProfileForm member={member as never} initialReferrer={referrer} onSave={handleSave} year={year} />
     </div>
   );
 }

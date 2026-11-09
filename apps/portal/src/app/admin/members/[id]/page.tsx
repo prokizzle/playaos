@@ -1,11 +1,19 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { requireOrgContext } from "@playa-os/portal-auth/context";
+import { requireAdminContext, requireOrgContext } from "@playa-os/portal-auth/context";
+import { ForbiddenError } from "@playa-os/portal-infra/errors";
 import { Button } from "@playaos/ui-kit";
 import { ArrowLeft } from "lucide-react";
 
 import { getReferrerById } from "@/app/member/profile/actions";
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
+import {
+  eventScopeToken,
+  getRequestEventScope,
+  type RequestEventScope,
+  resolveRenderedEventScope,
+} from "@/lib/request-event-scope";
 
 import {
   getProfileById,
@@ -23,9 +31,33 @@ import { AdminProfileEditor } from "./admin-profile-editor";
 import { MemberAddOnsPanel } from "./member-add-ons-panel";
 import { createAdminMemberPhotoUpload, saveAdminMemberPhoto } from "./photo-actions";
 import { ProfileEditHistory } from "./profile-edit-history";
-export default async function AdminMemberDetailPage(props: { params: Promise<{ id: string }> }) {
+
+export default async function AdminMemberDetailPage(props: {
+  params: Promise<{ id: string }>;
+  searchParams?: Promise<{ scope?: string | string[] }>;
+}) {
   const { id } = await props.params;
-  const profile = await getProfileById(id);
+  const linked = (await props.searchParams)?.scope;
+  const actor = await requireAdminContext();
+  // gate: requireAdminContext() above admitted the caller, delegates included: that is the gate result.
+  const scopeActor = delegatedScopeActor({ orgId: actor.orgId, profileId: actor.profileId, role: actor.role }, true);
+  // The scope the members table linked from (`?scope=`, #2352 review), re-authorized like any
+  // client-supplied token; else the request's selection. A linked token that is no longer usable
+  // (the event was removed, the camp year moved) falls back to the request's selection rather than
+  // failing the page: the editor binds whichever token rendered, so its save never crosses scopes.
+  const linkedScope =
+    typeof linked === "string" && linked.length > 0
+      ? await resolveRenderedEventScope(scopeActor, linked, "manage", { access: "read" }).catch((error: unknown) => {
+          if (error instanceof ForbiddenError) return null;
+          throw error;
+        })
+      : null;
+  const scope: RequestEventScope = linkedScope ?? (await getRequestEventScope(scopeActor, "manage"));
+  // The profile form reads and saves the scope the page rendered (ADR-132, playa-0i3qp.11.2.20).
+  // An unrenderable scope binds no token: the form shows no participation and its save is refused.
+  const renderable = scope.kind === "event" || scope.kind === "annual" ? scope : null;
+  const scopeToken = renderable ? eventScopeToken(renderable) : null;
+  const profile = await getProfileById(scopeToken, id);
 
   if (!profile) {
     notFound();
@@ -78,17 +110,29 @@ export default async function AdminMemberDetailPage(props: { params: Promise<{ i
         </div>
       )}
 
+      {/* Keyed by member and scope: a soft navigation to another event remounts the editor, so a
+          draft typed for event A never saves through event B's bound action. */}
       <AdminProfileEditor
+        key={`${profile.id}:${scopeToken}`}
         member={profile as unknown as Record<string, unknown>}
         referrer={referrer}
-        actions={{ updateProfileRole, updateProfileStatus, updateAdminRoles, updateProfileFull }}
+        actions={{
+          updateProfileRole,
+          updateProfileStatus,
+          updateAdminRoles,
+          updateProfileFull: updateProfileFull.bind(null, scopeToken),
+        }}
+        year={renderable?.year}
       />
 
-      <MemberAddOnsPanel memberId={id} orgId={orgId} />
+      {/* The panels take the page's scope rather than resolving the request's selection, so a page
+          opened for event A never reads or saves another tab's event B (#2352 review). Keyed by the
+          token so a scope change remounts them with freshly bound actions. */}
+      <MemberAddOnsPanel key={`add-ons:${scopeToken}`} memberId={id} orgId={orgId} scope={scope} />
 
-      <AdminMemberBikePanel memberId={id} />
+      <AdminMemberBikePanel key={`bike:${scopeToken}`} memberId={id} scope={scope} />
 
-      <AdminMemberShelterPanel memberId={id} orgId={orgId} />
+      <AdminMemberShelterPanel key={`shelter:${scopeToken}`} memberId={id} orgId={orgId} scope={scope} />
 
       <ProfileEditHistory logs={editLogs} />
     </div>

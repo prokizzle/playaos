@@ -110,6 +110,13 @@ const RENDERED_SCOPE = "resolveRenderedEventScope";
  */
 const READ_ACCESS_ALLOWED: readonly ReadAllowEntry[] = [
   {
+    file: "apps/portal/src/app/admin/members/actions.ts",
+    callee: RENDERED_SCOPE,
+    action: "getProfileById",
+    reason:
+      "the admin member detail's read: loads the profile and the scope's participation, writes nothing (updateProfileFull re-authorizes with write access)",
+  },
+  {
     file: "apps/portal/src/app/admin/shifts/shift-scope.ts",
     callee: RENDERED_SCOPE,
     action: "requireShiftReadScope",

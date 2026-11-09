@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
 import { escapeLikePattern, memberNameSearch } from "@playa-os/db/queries";
-import { memberCampYears, profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
+import { profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { isAdminRole } from "@playa-os/portal-data/contracts";
 import { PROFILE_ROLES } from "@playa-os/portal-data/contracts/profile-role";
@@ -20,6 +20,11 @@ import { AuthError, ForbiddenError } from "@playa-os/portal-infra/errors/errors"
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, desc, eq, gt, ilike, inArray, lt, notInArray, or, sql } from "drizzle-orm";
 
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
+import { apiEventScopeError, getRequestEventScope, resolveRenderedEventScope } from "@/lib/request-event-scope";
+
+import { attendingProfileIds, memberScopeRows, memberShelterRows, participantCondition } from "./member-list-scope";
+
 const VALID_ROLES = PROFILE_ROLES;
 const DEFAULT_MEMBER_ROLES = VALID_ROLES;
 const DEFAULT_MEMBER_STATUSES = [...MEMBER_ACCESS_STATUSES, PROFILE_STATUS.inactive] as const;
@@ -30,19 +35,24 @@ type SortableColumn = (typeof SORTABLE_COLUMNS)[number];
 
 /**
  * GET /api/admin/members
- * Returns paginated member list for admin management.
+ * Returns paginated member list for admin management, in the request's event scope (ADR-132):
+ * `?eventId=` lists that event's participants with their attendance and shelter state; otherwise
+ * the configured active camp year resolves to its one event, or to the annual path, where every
+ * member is listed with that year's camp-year row. A year matching several events is 409
+ * EVENT_REQUIRED with the candidates. The server clock is never consulted.
  * Query params:
+ *   - eventId: the event to list (forwarded by portal middleware)
  *   - role: filter by role (member, admin, super_admin)
  *   - status: filter by profile status
  *   - q: search query (name/email)
- *   - attending: filter by is_attending_this_year (true/false)
+ *   - attending: filter by attendance in the scope (true/false)
  *   - limit: max results (default 50, max 100)
  *   - cursor: opaque cursor for keyset pagination (PLA-347; preferred)
  *   - offset: legacy offset (used when sorting by non-created_at columns)
  */
 export async function GET(request: NextRequest) {
   try {
-    const { orgId } = await requireAdminContext();
+    const { orgId, profileId, role: callerRole } = await requireAdminContext();
     const { searchParams } = new URL(request.url);
     const role = searchParams.get("role");
     const status = searchParams.get("status");
@@ -60,24 +70,29 @@ export async function GET(request: NextRequest) {
     // Explicit `offset=` keeps legacy page-number clients working.
     const useCursor = sortBy === "created_at" && !searchParams.has("offset");
 
-    const currentYear = new Date().getFullYear();
+    // gate: requireAdminContext() above admitted the caller, delegates included: that is the gate result.
+    const actor = delegatedScopeActor({ orgId, profileId, role: callerRole }, true);
+    // `?scope=` is the token the members page rendered (#2352 review): the table re-authorizes it
+    // rather than rereading the event cookie, which another tab may have switched. A stale token is
+    // 403 (ForbiddenError, below). Without it, the request scope as before.
+    const renderedToken = searchParams.get("scope");
+    const scope = renderedToken
+      ? await resolveRenderedEventScope(actor, renderedToken, "manage", { access: "read" })
+      : await getRequestEventScope(actor, "manage");
+    const scopeError = apiEventScopeError(scope);
+    if (scopeError) return scopeError;
+    if (scope.kind !== "event" && scope.kind !== "annual") return apiError("Unresolved event scope", 500);
 
-    // If filtering by attending, get user IDs from member_camp_years first
+    // If filtering by attending, get the profiles attending in the scope first
     let attendingUserIds: string[] | null = null;
     if (attending === "true" || attending === "false") {
-      const campYears = await dbAdmin.query.memberCampYears.findMany({
-        columns: { userId: true },
-        where: and(
-          eq(memberCampYears.year, currentYear),
-          eq(memberCampYears.orgId, orgId),
-          eq(memberCampYears.attendanceResponse, "attending"),
-        ),
-      });
-      attendingUserIds = campYears.map((r) => r.userId);
+      attendingUserIds = await attendingProfileIds(orgId, scope);
     }
 
     // Build conditions
     const conditions = [eq(profiles.orgId, orgId)];
+    const participants = participantCondition(orgId, scope);
+    if (participants) conditions.push(participants);
 
     if (role && !VALID_QUERY_ROLES.has(role)) {
       return apiError(`Invalid role filter. Must be one of: ${Array.from(VALID_QUERY_ROLES).join(", ")}`, 400);
@@ -193,32 +208,11 @@ export async function GET(request: NextRequest) {
         : null;
     const attendingSet = attendingUserIds ? new Set(attendingUserIds) : null;
 
-    // Batch-fetch camp year data and shelter assignments for returned members
+    // Batch-fetch the scope's attendance data and shelter assignments for returned members
     const memberIds = members.map((m) => m.id);
     const [campYearRows, shelterRows] =
       memberIds.length > 0
-        ? await Promise.all([
-            dbAdmin.query.memberCampYears.findMany({
-              columns: { userId: true, attendanceResponse: true, shelterWizardDone: true },
-              where: and(
-                eq(memberCampYears.year, currentYear),
-                eq(memberCampYears.orgId, orgId),
-                inArray(memberCampYears.userId, memberIds),
-              ),
-            }),
-            dbAdmin
-              .select({ userId: shelterAssignments.userId, status: shelterAssignments.status })
-              .from(shelterAssignments)
-              .innerJoin(shelters, eq(shelterAssignments.shelterId, shelters.id))
-              .where(
-                and(
-                  eq(shelterAssignments.orgId, orgId),
-                  inArray(shelterAssignments.userId, memberIds),
-                  eq(shelters.year, currentYear),
-                  eq(shelters.orgId, orgId),
-                ),
-              ),
-          ])
+        ? await Promise.all([memberScopeRows(orgId, scope, memberIds), memberShelterRows(orgId, scope, memberIds)])
         : [[], []];
 
     const campYearByUserId = new Map(campYearRows.map((r) => [r.userId, r]));

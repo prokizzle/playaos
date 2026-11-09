@@ -16,10 +16,12 @@ import { useMembersQuery } from "./use-members-query";
 interface MembersTableProps {
   roles: string[];
   statuses: string[];
+  /** The page's rendered scope token, or null when the scope cannot render (ADR-132). */
+  scopeToken: string | null;
 }
 
-export function MembersTable({ roles, statuses }: MembersTableProps) {
-  const columns = useMemo(() => createColumns(roles, statuses), [roles, statuses]);
+export function MembersTable({ roles, statuses, scopeToken }: MembersTableProps) {
+  const columns = useMemo(() => createColumns(roles, statuses, scopeToken), [roles, statuses, scopeToken]);
 
   const role = useMembersFilters((s) => s.role);
   const status = useMembersFilters((s) => s.status);
@@ -56,12 +58,13 @@ export function MembersTable({ roles, statuses }: MembersTableProps) {
   useEffect(() => {
     setPagination((prev) => ({ ...prev, pageIndex: 0 }));
     setCursorStack([null]);
-  }, [role, status, attending, debouncedSearch, sorting]);
+  }, [role, status, attending, debouncedSearch, sorting, scopeToken]);
 
   const sortBy = sorting[0] ? (SORT_COLUMN_MAP[sorting[0].id] ?? "created_at") : "created_at";
   const sortOrder = sorting[0] ? (sorting[0].desc ? "desc" : "asc") : "desc";
 
   const { data, isLoading, isPlaceholderData } = useMembersQuery({
+    scopeToken,
     page: pagination.pageIndex,
     pageSize: pagination.pageSize,
     cursor: cursorStack[pagination.pageIndex] ?? null,
@@ -130,7 +133,13 @@ export function MembersTable({ roles, statuses }: MembersTableProps) {
               </div>
             ) : (
               (data?.members ?? []).map((member) => (
-                <MembersMobileCard key={member.id} member={member} roles={roles} statuses={statuses} />
+                <MembersMobileCard
+                  key={member.id}
+                  member={member}
+                  roles={roles}
+                  statuses={statuses}
+                  scopeToken={scopeToken}
+                />
               ))
             )}
           </div>

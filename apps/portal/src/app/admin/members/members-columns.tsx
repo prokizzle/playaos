@@ -4,6 +4,7 @@ import { DataTableColumnHeader } from "@playa-os/portal-ui/data-table/data-table
 import type { LegacyColumnDef } from "@tanstack/react-table/legacy";
 
 import { MemberActions } from "./member-actions";
+import { memberDetailHref } from "./member-detail-href";
 import { RoleBadge, StatusBadge } from "./member-status";
 import type { MemberRow } from "./use-members-query";
 
@@ -31,13 +32,17 @@ export function ShelterCell({ shelterStatus }: { shelterStatus: MemberRow["shelt
   return <span className="text-base-content/40">Not set up</span>;
 }
 
-export function createColumns(roles: string[], statuses: string[]): LegacyColumnDef<MemberRow>[] {
+export function createColumns(
+  roles: string[],
+  statuses: string[],
+  scopeToken: string | null,
+): LegacyColumnDef<MemberRow>[] {
   return [
     {
       accessorKey: "name",
       header: ({ column }) => <DataTableColumnHeader column={column} title="Name" />,
       cell: ({ row }) => (
-        <Link href={`/admin/members/${row.original.id}`} className="link link-hover font-medium">
+        <Link href={memberDetailHref(row.original.id, scopeToken)} className="link link-hover font-medium">
           {row.original.name}
         </Link>
       ),

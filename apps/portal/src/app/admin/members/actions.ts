@@ -3,6 +3,7 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { escapeLikePattern, memberNameSearch } from "@playa-os/db/queries";
 import { profileEditLogs, profiles } from "@playa-os/db/schema";
+import type { EventAccessActor } from "@playa-os/portal-auth";
 import { requireAdminContext, requireFullAdminContext } from "@playa-os/portal-auth/context";
 import { normalizeAdminRoles } from "@playa-os/portal-auth/roles";
 import { EVENTS, identifyFromDb, track } from "@playa-os/portal-data/analytics";
@@ -22,8 +23,7 @@ import {
 } from "@playa-os/portal-data/gates/plan-limits";
 import { writeAdminFullProfile } from "@playa-os/portal-data/members/admin-full-profile-write";
 import { deleteOrgProfile } from "@playa-os/portal-data/members/delete-profile";
-import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
-import { getCampYear, getYearsAttended, upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
+import { getYearsAttended, upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import {
   adminReadOrFallback,
@@ -41,6 +41,9 @@ import { and, count, desc, eq, ilike, inArray, or, type SQL, sql } from "drizzle
 import { type ProfileFormData, profileDatesSchema } from "@/app/member/profile/profile-schema";
 import { mergeProfileWithCampYear } from "@/app/member/profile/profile-transforms";
 import { delegatedScopeActor } from "@/lib/delegated-event-scope";
+import { participationScopeOf } from "@/lib/participation-scope";
+import { resolveRenderedEventScope } from "@/lib/request-event-scope";
+import { readScopeParticipation } from "@/lib/scope-participation";
 import { writeRenderedScopeFields } from "@/lib/write-rendered-scope";
 
 import { sendInviteToMember } from "./import-actions";
@@ -382,7 +385,13 @@ export async function setBikeInterest(
   );
 }
 
-export async function inviteUser(formData: FormData) {
+/**
+ * Invite a member. An attendance choice is recorded for the annual year the page rendered
+ * (ADR-132, playa-0i3qp.11.2.20), never the clock. On an event the page offers no attendance
+ * choice and one is refused before anything is created: putting an invited member into an event
+ * is participation lifecycle work (playa-0i3qp.11.5.3).
+ */
+export async function inviteUser(scopeToken: unknown, formData: FormData) {
   return withErrorHandling(
     async () => {
       const ctx = await requireFullAdminContext();
@@ -403,6 +412,8 @@ export async function inviteUser(formData: FormData) {
       if (isAdminRole(role) && !callerMayMutateAdminRoles(ctx)) {
         throw new ForbiddenError("Only super admins can grant an admin role");
       }
+
+      const attendanceYear = attending ? await annualAttendanceYear(ctx, scopeToken) : null;
 
       // Gate before any external auth writes — fail-closed if the org is at
       // its plan caps. Only approved/active inviteUser calls consume a slot;
@@ -445,10 +456,9 @@ export async function inviteUser(formData: FormData) {
         throw dbError;
       }
 
-      if (attending) {
+      if (attending && attendanceYear !== null) {
         try {
-          const currentYear = await getActiveCampYear(orgId);
-          await upsertCampYear(profileId, currentYear, orgId, { attendanceResponse: attending });
+          await upsertCampYear(profileId, attendanceYear, orgId, { attendanceResponse: attending });
         } catch (campYearError) {
           // Member was already created — don't fail the action over a non-critical attendance upsert
           logError(campYearError, { action: "inviteUser:upsertCampYear", extra: { profileId, orgId } });
@@ -479,15 +489,34 @@ export async function inviteUser(formData: FormData) {
 // Alias for backward compatibility
 export const createMember = inviteUser;
 
-export async function updateProfileFull(profileId: string, data: ProfileFormData) {
+/** The annual year an invite's attendance is recorded for; an event scope is refused. */
+async function annualAttendanceYear(actor: EventAccessActor, scopeToken: unknown): Promise<number> {
+  // The caller passed requireFullAdminContext(): that is the gate result.
+  const scope = await resolveRenderedEventScope(delegatedScopeActor(actor, true), scopeToken, "manage");
+  if (scope.kind !== "annual") {
+    throw new ValidationError("Attendance for an event is set when the member joins that event");
+  }
+  return scope.year;
+}
+
+export async function updateProfileFull(scopeToken: unknown, profileId: string, data: ProfileFormData) {
   return withErrorHandling(
     async () => {
-      const { orgId, userId } = await requireFullAdminContext();
+      const { orgId, userId, profileId: actorProfileId, role } = await requireFullAdminContext();
+      // gate: requireFullAdminContext() above admitted the caller: that is the gate result.
 
       // The client sends these dates; parse them as the member's own save does, so a crafted date
       // or an inverted pair is refused before anything is written (playa-0i3qp.11.2.36).
       const dates = profileDatesSchema.safeParse(data);
       if (!dates.success) throw new ValidationError(dates.error.issues[0]?.message ?? "Invalid date");
+
+      // The scope the page rendered, re-authorized: never the event cookie, which another tab may
+      // have switched since render (ADR-132, playa-0i3qp.11.2.20).
+      const scope = await resolveRenderedEventScope(
+        delegatedScopeActor({ orgId, profileId: actorProfileId, role }, true),
+        scopeToken,
+        "manage",
+      );
 
       // Fetch current profile for diff computation
       const before = await dbAdmin.query.profiles.findFirst({
@@ -517,11 +546,9 @@ export async function updateProfileFull(profileId: string, data: ProfileFormData
         homeCity: data.home_city || null,
       };
 
-      // Year-scoped fields go to member_camp_years, keyed to the org's active camp
-      // year (not the server clock — camps operate Jan–Aug for the year they attend,
-      // so the calendar year can be ahead of the active camp year).
-      const currentYear = await getActiveCampYear(orgId);
-      const campYearFields = {
+      // Participation fields go to the rendered scope: event A's participation, or the annual
+      // year's member_camp_years row. Neither falls back to the server clock.
+      const participationFields = {
         arrivalDate: data.arrival_date || null,
         departureDate: data.departure_date || null,
         arrivalTime: data.arrival_time || null,
@@ -548,12 +575,17 @@ export async function updateProfileFull(profileId: string, data: ProfileFormData
         cookOrCleanPreference: data.cook_or_clean_preference || null,
       };
 
-      // Atomic across both tables. These are one logical edit split over `profiles` and
-      // `member_camp_years`; without the transaction a failure after the first write leaves half
-      // the admin's edit persisted while the action reports an error. Same fix as the leader
-      // path in updateGroupMemberProfile (PR #1597) — this path has the identical shape and was
-      // what that one was modelled on.
-      await writeAdminFullProfile({ orgId, profileId, year: currentYear, profile: updates, campYear: campYearFields });
+      // Atomic across the profile and the participation. These are one logical edit; without the
+      // transaction a failure after the first write leaves half the admin's edit persisted while
+      // the action reports an error. Same fix as the leader path in updateGroupMemberProfile
+      // (PR #1597) — this path has the identical shape and was what that one was modelled on.
+      await writeAdminFullProfile({
+        orgId,
+        profileId,
+        scope: participationScopeOf(scope),
+        profile: updates,
+        participation: participationFields,
+      });
 
       // Compute diff and insert audit log. Each descriptor pairs the audit-log
       // (snake_case) key with the drizzle (camelCase) field it reads from on both
@@ -653,9 +685,24 @@ export async function getProfileEditHistory(profileId: string) {
   }, []);
 }
 
-export async function getProfileById(profileId: string) {
+/**
+ * The admin member detail's profile, with the member's participation in the scope the page
+ * rendered (ADR-132, playa-0i3qp.11.2.20): event A's participation, or the annual year's
+ * member_camp_years row. A null token (the page could not render a scope) reads no participation.
+ */
+export async function getProfileById(scopeToken: unknown, profileId: string) {
   return adminReadOrFallback(async () => {
-    const { orgId } = await requireAdminContext();
+    const { orgId, profileId: actorProfileId, role } = await requireAdminContext();
+    // gate: requireAdminContext() above admitted the caller, delegates included: that is the gate result.
+    const scope =
+      scopeToken === null
+        ? null
+        : await resolveRenderedEventScope(
+            delegatedScopeActor({ orgId, profileId: actorProfileId, role }, true),
+            scopeToken,
+            "manage",
+            { access: "read" },
+          );
 
     try {
       const profile = await dbAdmin.query.profiles.findFirst({
@@ -664,9 +711,8 @@ export async function getProfileById(profileId: string) {
       if (!profile) return null;
 
       try {
-        const currentYear = await getActiveCampYear(orgId);
         const [campYear, yearsAttended] = await Promise.all([
-          getCampYear(profileId, currentYear, orgId),
+          scope ? readScopeParticipation(orgId, scope, profileId) : null,
           getYearsAttended(profileId, orgId),
         ]);
         return mergeProfileWithCampYear(profile, campYear, yearsAttended);

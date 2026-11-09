@@ -52,6 +52,12 @@ export type RenderableEventScope = Extract<RequestEventScope, { kind: "event" | 
 export interface RequestEventScopeOptions {
   /** Narrow which accessible events count, e.g. members may only use published events. */
   allowEvent?: (event: ResolvedEvent) => boolean;
+  /**
+   * Resolve only the configured camp year, ignoring any URL or remembered event selection. For a
+   * write whose scope comes from the record it changes (an annual application), not from whatever
+   * event another tab last selected.
+   */
+  ignoreSelection?: boolean;
 }
 
 export interface RenderedEventScopeOptions extends RequestEventScopeOptions {
@@ -96,9 +102,11 @@ export async function getRequestEventScope(
   operation: EventAccessOperation,
   options: RequestEventScopeOptions = {},
 ): Promise<RequestEventScope> {
-  const selection = await readRequestEventSelection(actor, operation, options);
-  if (selection.status === "not_found") return { kind: "event_not_found" };
-  if (selection.status === "selected") return eventScope(actor.orgId, selection.event);
+  if (!options.ignoreSelection) {
+    const selection = await readRequestEventSelection(actor, operation, options);
+    if (selection.status === "not_found") return { kind: "event_not_found" };
+    if (selection.status === "selected") return eventScope(actor.orgId, selection.event);
+  }
 
   const active = await getActiveYear(actor.orgId);
   if (!active) return { kind: "year_required", reason: "no_active_year" };
