@@ -1,52 +1,42 @@
 import { dbAdmin } from "@playa-os/db/client";
-import {
-  applications,
-  duesSummary,
-  importantDates,
-  memberCampYears,
-  memberDuesStatus,
-  profiles,
-  shelterAssignments,
-  shelters,
-  shifts,
-} from "@playa-os/db/schema";
+import { applications, importantDates, profiles, shelterAssignments, shelters, shifts } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
-import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
+import { applicationScopeCondition } from "@playa-os/portal-data/applications/application-scope";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
 
 import { getCampSettingsMap } from "@/app/member/dashboard/queries/camp-settings";
 import { DashboardHub } from "@/components/dashboard/dashboard-hub";
+import type { RenderableEventScope } from "@/lib/request-event-scope";
 
 import {
-  currentDateInTz,
   DEFAULT_CAMP_TZ,
   resolveTimeZone,
   summarizeNotPastImportantDates,
 } from "../../important-dates/important-dates-helpers";
+import { dateScopeCondition } from "../../settings/dates/dates-scope";
+import { scopedCrew, scopedDues } from "../dashboard-queries";
+import { applicationScope, scopedRows, scopeToday } from "../dashboard-scope";
 
-export async function DashboardStats() {
+export async function DashboardStats({ scope }: { scope: RenderableEventScope }) {
   try {
     const { orgId } = await requireOrgContext();
-    const year = await getActiveCampYear(orgId);
     const settings = await getCampSettingsMap(orgId);
-    const campTz = resolveTimeZone(settings.timezone, DEFAULT_CAMP_TZ);
-    const today = currentDateInTz(campTz);
+    const today = scopeToday(scope, resolveTimeZone(settings.timezone, DEFAULT_CAMP_TZ));
 
     const [
       memberCountRow,
       adminCountRow,
+      openInvitesRow,
       pendingAppsRow,
-      duesSummaryRows,
-      unpaidRows,
       upcomingShiftsRow,
       totalSheltersRow,
       assignedSheltersRow,
-      openInvitesRow,
-      buildWeekRow,
-      strikeCrewRow,
       importantDateRows,
+      dues,
+      crew,
     ] = await Promise.all([
+      // Org-wide: members and admins are people of the camp, not of one event.
       dbAdmin
         .select({ count: sql<number>`count(*)` })
         .from(profiles)
@@ -65,44 +55,6 @@ export async function DashboardStats() {
         .then((rows) => rows[0]),
       dbAdmin
         .select({ count: sql<number>`count(*)` })
-        .from(applications)
-        .where(and(eq(applications.orgId, orgId), eq(applications.status, "pending"), eq(applications.year, year)))
-        .then((rows) => rows[0]),
-      dbAdmin
-        .select({ totalCollected: duesSummary.totalCollected })
-        .from(duesSummary)
-        .where(and(eq(duesSummary.year, year), eq(duesSummary.orgId, orgId))),
-      dbAdmin
-        .select({ count: sql<number>`count(*)` })
-        .from(memberDuesStatus)
-        .where(
-          and(
-            eq(memberDuesStatus.hasPaidBaseDues, false),
-            eq(memberDuesStatus.orgId, orgId),
-            eq(memberDuesStatus.year, year),
-          ),
-        )
-        .then((rows) => rows[0]),
-      dbAdmin
-        .select({ count: sql<number>`count(*)` })
-        .from(shifts)
-        .where(and(eq(shifts.orgId, orgId), eq(shifts.year, year), gte(shifts.shiftDate, today)))
-        .then((rows) => rows[0]),
-      dbAdmin
-        .select({ count: sql<number>`count(*)` })
-        .from(shelters)
-        .where(and(eq(shelters.orgId, orgId), eq(shelters.year, year)))
-        .then((rows) => rows[0]),
-      dbAdmin
-        .select({ count: sql<number>`count(*)` })
-        .from(shelterAssignments)
-        .innerJoin(shelters, eq(shelterAssignments.shelterId, shelters.id))
-        .where(
-          and(eq(shelterAssignments.orgId, orgId), eq(shelterAssignments.status, "confirmed"), eq(shelters.year, year)),
-        )
-        .then((rows) => rows[0]),
-      dbAdmin
-        .select({ count: sql<number>`count(*)` })
         .from(profiles)
         .where(
           and(
@@ -112,18 +64,34 @@ export async function DashboardStats() {
           ),
         )
         .then((rows) => rows[0]),
+      // Scoped: the selected event's rows, or the annual year's unclaimed rows.
       dbAdmin
         .select({ count: sql<number>`count(*)` })
-        .from(memberCampYears)
+        .from(applications)
+        .where(and(applicationScopeCondition(orgId, applicationScope(scope)), eq(applications.status, "pending")))
+        .then((rows) => rows[0]),
+      dbAdmin
+        .select({ count: sql<number>`count(*)` })
+        .from(shifts)
         .where(
-          and(eq(memberCampYears.orgId, orgId), eq(memberCampYears.year, year), eq(memberCampYears.isBuildWeek, true)),
+          and(eq(shifts.orgId, orgId), scopedRows(scope, shifts.eventId, shifts.year), gte(shifts.shiftDate, today)),
         )
         .then((rows) => rows[0]),
       dbAdmin
         .select({ count: sql<number>`count(*)` })
-        .from(memberCampYears)
+        .from(shelters)
+        .where(and(eq(shelters.orgId, orgId), scopedRows(scope, shelters.eventId, shelters.year)))
+        .then((rows) => rows[0]),
+      dbAdmin
+        .select({ count: sql<number>`count(*)` })
+        .from(shelterAssignments)
+        .innerJoin(shelters, and(eq(shelterAssignments.shelterId, shelters.id), eq(shelters.orgId, orgId)))
         .where(
-          and(eq(memberCampYears.orgId, orgId), eq(memberCampYears.year, year), eq(memberCampYears.isStrike, true)),
+          and(
+            eq(shelterAssignments.orgId, orgId),
+            eq(shelterAssignments.status, "confirmed"),
+            scopedRows(scope, shelters.eventId, shelters.year),
+          ),
         )
         .then((rows) => rows[0]),
       dbAdmin
@@ -132,44 +100,36 @@ export async function DashboardStats() {
         .where(
           and(
             eq(importantDates.orgId, orgId),
-            eq(importantDates.year, year),
+            dateScopeCondition(orgId, scope),
             or(eq(importantDates.isVisible, true), isNull(importantDates.isVisible)),
           ),
         )
         .orderBy(asc(importantDates.date)),
+      scopedDues(orgId, scope),
+      scopedCrew(orgId, scope),
     ]);
 
     const memberCount = Number(memberCountRow?.count ?? 0);
     const adminCount = Number(adminCountRow?.count ?? 0);
-    const totalHeadcount = memberCount + adminCount;
-    const pendingApplications = Number(pendingAppsRow?.count ?? 0);
-    const totalCollected = duesSummaryRows.reduce((sum, s) => sum + Number(s.totalCollected ?? 0), 0);
-    const unpaidMembers = Number(unpaidRows?.count ?? 0);
-
-    const upcomingShifts = Number(upcomingShiftsRow?.count ?? 0);
     const totalShelters = Number(totalSheltersRow?.count ?? 0);
     const assignedShelters = Number(assignedSheltersRow?.count ?? 0);
-    const availableShelters = Math.max(0, totalShelters - assignedShelters);
-    const openInvites = Number(openInvitesRow?.count ?? 0);
-
-    const confirmedBuildWeek = Number(buildWeekRow?.count ?? 0);
-    const strikeCrewCount = Number(strikeCrewRow?.count ?? 0);
     const { count: nextUpCount, nextTitle: nextUpTitle } = summarizeNotPastImportantDates(importantDateRows, today);
 
     return (
       <DashboardHub
         stats={{
-          totalHeadcount,
+          totalHeadcount: memberCount + adminCount,
           memberCount,
           adminCount,
-          pendingApplications,
-          totalCollected,
-          unpaidMembers,
-          upcomingShifts,
-          availableShelters,
-          openInvites,
-          confirmedBuildWeek,
-          strikeCrewCount,
+          attending: scope.kind === "event" ? { count: crew.attending ?? 0, eventName: scope.event.name } : null,
+          pendingApplications: Number(pendingAppsRow?.count ?? 0),
+          totalCollected: dues.totalCollected,
+          unpaidMembers: dues.unpaidMembers,
+          upcomingShifts: Number(upcomingShiftsRow?.count ?? 0),
+          availableShelters: Math.max(0, totalShelters - assignedShelters),
+          openInvites: Number(openInvitesRow?.count ?? 0),
+          confirmedBuildWeek: crew.confirmedBuildWeek,
+          strikeCrewCount: crew.strikeCrewCount,
           nextUpCount,
           nextUpTitle,
         }}

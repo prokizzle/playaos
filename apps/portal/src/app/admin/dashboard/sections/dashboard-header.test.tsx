@@ -2,12 +2,14 @@
 import "@testing-library/jest-dom/vitest";
 
 import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockRequireOrgContext, mockGetActiveYear, mockGetOrgName, mockProfilesFindFirst, mockCampYearsFindFirst } =
+import { eventScopeFixture } from "@/__tests__/event-scope-fixture";
+
+const { mockRequireOrgContext, mockGetCampSettingsMap, mockGetOrgName, mockProfilesFindFirst, mockCampYearsFindFirst } =
   vi.hoisted(() => ({
     mockRequireOrgContext: vi.fn(),
-    mockGetActiveYear: vi.fn(),
+    mockGetCampSettingsMap: vi.fn(),
     mockGetOrgName: vi.fn(),
     mockProfilesFindFirst: vi.fn(),
     mockCampYearsFindFirst: vi.fn(),
@@ -21,8 +23,8 @@ vi.mock("@playa-os/portal-data/config/org-branding", () => ({
   getOrgName: mockGetOrgName,
 }));
 
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
-  getActiveYear: mockGetActiveYear,
+vi.mock("@/app/member/dashboard/queries/camp-settings", () => ({
+  getCampSettingsMap: mockGetCampSettingsMap,
 }));
 
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({
@@ -59,15 +61,41 @@ describe("DashboardHeader", () => {
     vi.clearAllMocks();
     mockRequireOrgContext.mockResolvedValue({ orgId: "org-1", profileId: "admin-1" });
     mockProfilesFindFirst.mockResolvedValue({ firstName: "Nick" });
-    mockGetActiveYear.mockResolvedValue({ year: 2026 });
+    mockGetCampSettingsMap.mockResolvedValue({ timezone: "America/Los_Angeles" });
     mockGetOrgName.mockResolvedValue("Dusty Camp");
     mockCampYearsFindFirst.mockResolvedValue(null);
   });
 
+  afterEach(() => {
+    vi.clearAllTimers();
+    vi.useRealTimers();
+  });
+
   it("includes the org-scoped camp name from getOrgName in the subtitle", async () => {
-    render(await DashboardHeader());
+    render(await DashboardHeader({ scope: { kind: "annual", year: 2026 } }));
 
     expect(mockGetOrgName).toHaveBeenCalledWith("org-1");
     expect(screen.getByText(/Hi, Nick · Dusty Camp$/)).toBeInTheDocument();
+  });
+
+  it("counts days to the selected event's start in the event's time zone, not the camp year", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    // 22:00 on 2026-08-20 in Los Angeles; already the 21st in UTC.
+    vi.setSystemTime(new Date("2026-08-21T05:00:00Z"));
+    const scope = eventScopeFixture({ id: "event-a", startDate: "2026-08-23", timezone: "America/Los_Angeles" });
+
+    render(await DashboardHeader({ scope }));
+
+    expect(screen.getByText("Hi, Nick · 3 days to gate · Dusty Camp")).toBeInTheDocument();
+    expect(mockCampYearsFindFirst).not.toHaveBeenCalled();
+  });
+
+  it("shows no countdown for an undated event or when no scope can render", async () => {
+    render(await DashboardHeader({ scope: eventScopeFixture({ id: "event-a" }) }));
+    expect(screen.getByText("Hi, Nick · Dusty Camp")).toBeInTheDocument();
+
+    render(await DashboardHeader({ scope: null }));
+    expect(screen.getAllByText("Hi, Nick · Dusty Camp")).toHaveLength(2);
+    expect(mockCampYearsFindFirst).not.toHaveBeenCalled();
   });
 });

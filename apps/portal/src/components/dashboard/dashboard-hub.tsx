@@ -7,6 +7,11 @@ export interface DashboardHubStats {
   totalHeadcount: number;
   memberCount: number;
   adminCount: number;
+  /**
+   * The selected event's attending participants (ADR-132). Null on the annual path, where the tile
+   * shows the org-wide headcount alone.
+   */
+  attending: { count: number; eventName: string } | null;
   pendingApplications: number;
   totalCollected: number;
   unpaidMembers: number;
@@ -34,13 +39,21 @@ function formatDues(total: number): string {
  */
 export function DashboardHub({ stats }: { stats: DashboardHubStats }) {
   const tiles = [
-    {
-      href: "/admin/members",
-      icon: Users,
-      label: "Members",
-      value: String(stats.totalHeadcount),
-      sub: `${stats.memberCount} members · ${stats.adminCount} admins`,
-    },
+    stats.attending
+      ? {
+          href: "/admin/members",
+          icon: Users,
+          label: `Attending ${stats.attending.eventName}`,
+          value: String(stats.attending.count),
+          sub: `Org-wide: ${stats.memberCount} members · ${stats.adminCount} admins`,
+        }
+      : {
+          href: "/admin/members",
+          icon: Users,
+          label: "Members",
+          value: String(stats.totalHeadcount),
+          sub: `${stats.memberCount} members · ${stats.adminCount} admins`,
+        },
     {
       href: "/admin/applications",
       icon: FileCheck,
@@ -51,9 +64,10 @@ export function DashboardHub({ stats }: { stats: DashboardHubStats }) {
     {
       href: "/admin/dues",
       icon: DollarSign,
-      label: "Dues collected",
+      // Collected counts every payer's dues lines; unpaid counts members (participants on an event) only.
+      label: "Dues collected (all payers)",
       value: formatDues(stats.totalCollected),
-      sub: `${stats.unpaidMembers} unpaid`,
+      sub: `${stats.unpaidMembers} members unpaid`,
     },
     { href: "/admin/shifts", icon: Calendar, label: "Shifts", value: String(stats.upcomingShifts), sub: "upcoming" },
     {
