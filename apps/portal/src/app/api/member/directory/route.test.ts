@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 
 import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logError: vi.fn(),
@@ -26,6 +26,34 @@ vi.mock("@playa-os/portal-infra/api/auth", () => ({
 // and resolves to the data we configure per call.
 const mockSelectCall = vi.fn();
 const whereCalls: SQL[] = [];
+const joinCalls: SQL[] = [];
+
+const h = vi.hoisted(() => ({
+  requestHeaders: new Map<string, string>(),
+  getActiveYear: vi.fn(),
+  resolveEventScope: vi.fn(),
+  resolveEventContextSelection: vi.fn(),
+  loadEventComparisonYear: vi.fn(),
+}));
+
+// The real event-scope resolution (apps/portal/src/lib/request-event-scope.ts) runs over these:
+// the header portal middleware forwards, the event lookup, and the configured-year rule.
+vi.mock("next/headers", () => ({ headers: async () => new Headers([...h.requestHeaders]) }));
+vi.mock("@playa-os/portal-auth", () => ({
+  resolveEventContextSelection: (...args: unknown[]) => h.resolveEventContextSelection(...args),
+  resolveEventContextAccess: vi.fn(),
+}));
+vi.mock("@playa-os/portal-data/org/event-scope", () => ({
+  MIN_EVENT_SCOPE_YEAR: 2000,
+  MAX_EVENT_SCOPE_YEAR: 2100,
+  resolveEventScope: (...args: unknown[]) => h.resolveEventScope(...args),
+}));
+vi.mock("@playa-os/portal-data/members/event-requirement-status", () => ({
+  loadEventComparisonYear: (...args: unknown[]) => h.loadEventComparisonYear(...args),
+}));
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+  getActiveYear: (...args: unknown[]) => h.getActiveYear(...args),
+}));
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
@@ -33,14 +61,31 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 
-const currentYear = new Date().getFullYear();
+const ACTIVE_YEAR = 2026;
+const EVENT_A = { id: "event-a", name: "Burn A", slug: "burn-a", startDate: "2026-08-24", endDate: "2026-09-01" };
+const EVENT_B = { id: "event-b", name: "Burn B", slug: "burn-b", startDate: "2026-05-01", endDate: "2026-05-04" };
+const published = (event: typeof EVENT_A) => ({ ...event, status: "published", timezone: "America/Los_Angeles" });
 
-// admin_teams lookup resolves the org's active camp year via getActiveCampYear — mocked
-// directly rather than through dbAdmin.query.campYears (not part of the select-chain mock).
-const mockGetActiveCampYear = vi.fn(async () => currentYear);
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
-  getActiveCampYear: (...args: unknown[]) => mockGetActiveCampYear(...args),
-}));
+function setDefaultScope() {
+  h.requestHeaders.clear();
+  h.getActiveYear.mockResolvedValue({ year: ACTIVE_YEAR, orgId: "org-1", status: "active" });
+  // A configured year with no event: the annual path.
+  h.resolveEventScope.mockResolvedValue({ status: "annual", year: ACTIVE_YEAR });
+  h.resolveEventContextSelection.mockResolvedValue(null);
+  h.loadEventComparisonYear.mockResolvedValue(ACTIVE_YEAR);
+}
+
+/** Select `eventId` the way portal middleware does for `?eventId=`, Bearer requests included. */
+function selectEvent(event: ReturnType<typeof published> | null, eventId = event?.id ?? "event-x") {
+  h.requestHeaders.set("x-playaos-event-id", eventId);
+  h.resolveEventContextSelection.mockImplementation(async (_actor: unknown, selection: { eventId: string }) =>
+    event && selection.eventId === event.id ? event : null,
+  );
+}
+
+const compile = (conditions: SQL[]) => conditions.map((condition) => new PgDialect().sqlToQuery(condition));
+/** The attendance joins: every innerJoin except getAdminTeamNamesByProfile's own admin_teams join. */
+const attendanceJoins = () => compile(joinCalls).filter(({ sql }) => !sql.includes('"admin_teams"'));
 
 import { getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 
@@ -78,6 +123,7 @@ function buildSelectChain(data: unknown): unknown {
   for (const method of ["from", "where", "orderBy", "limit", "offset", "groupBy", "innerJoin", "$dynamic"]) {
     chain[method] = vi.fn((...args: unknown[]) => {
       if (method === "where") whereCalls.push(args[0] as SQL);
+      if (method === "innerJoin") joinCalls.push(args[1] as SQL);
       return chain;
     });
   }
@@ -95,14 +141,19 @@ function mockSelectSequence(opts: {
   profiles: unknown[];
   count: Array<{ count: number }>;
   campYears?: unknown[];
+  attending?: Array<{ id: string }>;
   adminTeams?: unknown[];
 }) {
   mockSelectCall.mockImplementation((selection?: Record<string, unknown>) => {
     if (selection && Object.hasOwn(selection, "count")) {
       return buildSelectChain(opts.count);
     }
-    if (selection && "userId" in selection && "attendanceResponse" in selection) {
+    if (selection && "userId" in selection && "year" in selection) {
       return buildSelectChain(opts.campYears ?? []);
+    }
+    // The attending lookup selects only the profile id.
+    if (selection && Object.keys(selection).length === 1 && "id" in selection) {
+      return buildSelectChain(opts.attending ?? []);
     }
     if (selection && "userId" in selection && "name" in selection && !("id" in selection)) {
       return buildSelectChain(opts.adminTeams ?? []);
@@ -111,10 +162,26 @@ function mockSelectSequence(opts: {
   });
 }
 
+const ALICE = {
+  id: "u1",
+  name: "Alice Smith",
+  profilePhotoPath: null,
+  yearJoined: 2023,
+  role: "member",
+  bio: null,
+  is747Alumni: false,
+};
+
 describe("GET /api/member/directory", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     whereCalls.length = 0;
+    joinCalls.length = 0;
+    setDefaultScope();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("returns members with attendance data", async () => {
@@ -132,7 +199,8 @@ describe("GET /api/member/directory", () => {
         },
       ],
       count: [{ count: 1 }],
-      campYears: [{ userId: "u1", year: currentYear, attendanceResponse: "attending" }],
+      campYears: [{ userId: "u1", year: ACTIVE_YEAR }],
+      attending: [{ id: "u1" }],
     });
 
     const res = await GET(makeRequest());
@@ -158,7 +226,8 @@ describe("GET /api/member/directory", () => {
         },
       ],
       count: [{ count: 1 }],
-      campYears: [{ userId: "u1", year: currentYear, attendanceResponse: "attending" }],
+      campYears: [{ userId: "u1", year: ACTIVE_YEAR }],
+      attending: [{ id: "u1" }],
     });
 
     const res = await GET(makeRequest({ filter: "attending" }));
@@ -183,7 +252,8 @@ describe("GET /api/member/directory", () => {
         },
       ],
       count: [{ count: 1 }],
-      campYears: [{ userId: "u2", year: currentYear, attendanceResponse: "not_attending" }],
+      campYears: [{ userId: "u2", year: ACTIVE_YEAR }],
+      attending: [],
     });
 
     const res = await GET(makeRequest());
@@ -449,9 +519,9 @@ describe("GET /api/member/directory", () => {
       count: [{ count: 1 }],
       // Multiple camp year entries out of order
       campYears: [
-        { userId: "u8", year: 2023, attendanceResponse: "attending" },
-        { userId: "u8", year: 2021, attendanceResponse: "attending" },
-        { userId: "u8", year: 2022, attendanceResponse: "attending" },
+        { userId: "u8", year: 2023 },
+        { userId: "u8", year: 2021 },
+        { userId: "u8", year: 2022 },
       ],
     });
 
@@ -460,5 +530,96 @@ describe("GET /api/member/directory", () => {
 
     expect(res.status).toBe(200);
     expect(body.members[0].yearsAttended).toEqual([2021, 2022, 2023]);
+  });
+
+  it("scopes annual attendance to the configured camp year, never the server clock", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2031-03-01T12:00:00Z"));
+    mockAuth("u1");
+    mockSelectSequence({ profiles: [ALICE], count: [{ count: 1 }], attending: [{ id: "u1" }] });
+
+    const res = await GET(makeRequest({ filter: "attending" }));
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).members[0].isAttendingThisYear).toBe(true);
+    const joins = attendanceJoins();
+    expect(joins.length).toBeGreaterThan(0);
+    for (const join of joins) {
+      expect(join.sql).toContain('"member_camp_years"."year"');
+      expect(join.params).toContain(ACTIVE_YEAR);
+      expect(join.params).not.toContain(2031);
+    }
+  });
+
+  it("reads attendance from the selected event's participations, not a same-year event's", async () => {
+    mockAuth("u1");
+    selectEvent(published(EVENT_A));
+    // The event's camp year (its legacy year here) keys admin teams, not the configured year.
+    h.loadEventComparisonYear.mockResolvedValue(2025);
+    mockSelectSequence({ profiles: [ALICE], count: [{ count: 1 }], attending: [{ id: "u1" }] });
+
+    const res = await GET(makeRequest({ eventId: "event-a", filter: "attending" }));
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).members[0].isAttendingThisYear).toBe(true);
+    const joins = attendanceJoins();
+    // The filtered list, its count, and the attending lookup all join the event's participations.
+    expect(joins).toHaveLength(3);
+    for (const join of joins) {
+      expect(join.sql).toContain('"event_participations"."event_id"');
+      expect(join.sql).toContain('"event_participations"."status"');
+      expect(join.sql).not.toContain("member_camp_years");
+      expect(join.params).toEqual(expect.arrayContaining(["event-a", "confirmed", "attending"]));
+      expect(join.params).not.toContain("event-b");
+    }
+    const teams = compile(whereCalls).find(({ sql }) => sql.includes('"admin_teams"."year"'));
+    expect(teams?.params).toContain(2025);
+    expect(teams?.params).not.toContain(ACTIVE_YEAR);
+  });
+
+  it("returns 409 with the candidates when the configured year has several events", async () => {
+    mockAuth("u1");
+    h.resolveEventScope.mockResolvedValue({
+      status: "event_required",
+      year: ACTIVE_YEAR,
+      candidates: [EVENT_A, EVENT_B],
+    });
+    h.resolveEventContextSelection.mockImplementation(async (_actor: unknown, selection: { eventId: string }) =>
+      selection.eventId === "event-a" ? published(EVENT_A) : published(EVENT_B),
+    );
+
+    const res = await GET(makeRequest());
+
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(body.code).toBe("EVENT_REQUIRED");
+    expect(body.details.candidates.map((c: { id: string }) => c.id)).toEqual(["event-a", "event-b"]);
+    expect(mockSelectCall).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 for a foreign or unknown eventId", async () => {
+    mockAuth("u1");
+    selectEvent(null, "foreign-event");
+
+    const res = await GET(makeRequest({ eventId: "foreign-event" }));
+
+    expect(res.status).toBe(404);
+    expect(mockSelectCall).not.toHaveBeenCalled();
+  });
+
+  it("still lists members, with nobody attending, when no camp year is configured", async () => {
+    mockAuth("u1");
+    h.getActiveYear.mockResolvedValue(null);
+    mockSelectSequence({ profiles: [ALICE], count: [{ count: 1 }], attending: [{ id: "u1" }] });
+
+    const res = await GET(makeRequest());
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.members[0].isAttendingThisYear).toBe(false);
+    expect(attendanceJoins()).toHaveLength(0);
+
+    const filtered = await GET(makeRequest({ filter: "attending" }));
+    expect(await filtered.json()).toEqual({ members: [], total: 0, limit: 50, offset: 0 });
   });
 });
