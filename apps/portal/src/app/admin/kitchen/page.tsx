@@ -39,17 +39,18 @@ interface KitchenAllergyAlertRow {
  */
 async function loadAllergyAlerts(orgId: string, scope: RenderableEventScope): Promise<KitchenAllergyAlertRow[]> {
   if (scope.kind === "event") return getEventKitchenAllergyAlerts(orgId, scope.event.id);
-  // TODO(playa-0i3qp.11.16): the annual kitchen_allergy_alerts view picks member years with CURRENT_DATE; replace with a year-parameterised query
-  const rows = await dbAdmin.select().from(kitchenAllergyAlerts).where(eq(kitchenAllergyAlerts.orgId, orgId));
-  return rows
-    .filter((row) => row.year !== null && Number(row.year) === scope.year)
-    .map((row) => ({
-      date: row.date,
-      // The legacy view returns a text[] that drizzle-kit pulled as text.
-      dietaryRestrictions: row.dietaryRestrictions as string[] | null,
-      epipenCount: row.epipenCount,
-      totalWithRestrictions: row.totalWithRestrictions,
-    }));
+  // The annual view carries every camp year (playa-0i3qp.11.16); the scope picks one.
+  const rows = await dbAdmin
+    .select()
+    .from(kitchenAllergyAlerts)
+    .where(and(eq(kitchenAllergyAlerts.orgId, orgId), eq(kitchenAllergyAlerts.year, scope.year)));
+  return rows.map((row) => ({
+    date: row.date,
+    // The legacy view returns a text[] that drizzle-kit pulled as text.
+    dietaryRestrictions: row.dietaryRestrictions as string[] | null,
+    epipenCount: row.epipenCount,
+    totalWithRestrictions: row.totalWithRestrictions,
+  }));
 }
 
 function KitchenHeader({ briefingHref }: { briefingHref?: string }) {

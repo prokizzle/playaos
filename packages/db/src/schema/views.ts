@@ -1627,15 +1627,17 @@ export const kitchenIngredientNeeds = pgView("kitchen_ingredient_needs", {
 export const kitchenAllergyAlerts = pgView("kitchen_allergy_alerts", {
   orgId: uuid("org_id"),
   date: date(),
-  year: numeric(),
+  year: integer(),
   dietaryRestrictions: text("dietary_restrictions"),
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   epipenCount: bigint("epipen_count", { mode: "number" }),
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   totalWithRestrictions: bigint("total_with_restrictions", { mode: "number" }),
-}).as(
-  sql`SELECT p.org_id, cy.arrival_date AS date, EXTRACT(year FROM cy.arrival_date) AS year, array_agg(DISTINCT restriction.restriction) FILTER (WHERE restriction.restriction IS NOT NULL) AS dietary_restrictions, count(DISTINCT p.id) FILTER (WHERE p.has_epipen = true) AS epipen_count, count(DISTINCT p.id) AS total_with_restrictions FROM profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.org_id = p.org_id AND cy.year::numeric = EXTRACT(year FROM CURRENT_DATE) CROSS JOIN LATERAL unnest(p.dietary_restrictions) restriction(restriction) WHERE cy.arrival_date IS NOT NULL AND p.dietary_restrictions IS NOT NULL AND array_length(p.dietary_restrictions, 1) > 0 GROUP BY p.org_id, cy.arrival_date, (EXTRACT(year FROM cy.arrival_date))`,
-);
+})
+  .with({ securityInvoker: true })
+  .as(
+    sql`SELECT p.org_id, cy.arrival_date AS date, cy.year, array_agg(DISTINCT restriction.restriction) FILTER (WHERE restriction.restriction IS NOT NULL) AS dietary_restrictions, count(DISTINCT p.id) FILTER (WHERE p.has_epipen = true) AS epipen_count, count(DISTINCT p.id) AS total_with_restrictions FROM profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.org_id = p.org_id CROSS JOIN LATERAL unnest(p.dietary_restrictions) restriction(restriction) WHERE cy.arrival_date IS NOT NULL AND p.dietary_restrictions IS NOT NULL AND array_length(p.dietary_restrictions, 1) > 0 GROUP BY p.org_id, cy.year, cy.arrival_date`,
+  );
 
 export const buildWeekHeadcount = pgView("build_week_headcount", {
   orgId: uuid("org_id"),

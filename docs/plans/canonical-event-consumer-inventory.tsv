@@ -315,7 +315,7 @@ apps/portal/src/app/admin/kitchen/menu-planning/page-scope.test.tsx	apps/portal	
 apps/portal/src/app/admin/kitchen/menu-planning/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/kitchen/no-clock-year.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.15	playa-0i3qp.11.2.15	admin kitchen and shopping read the selected event
 apps/portal/src/app/admin/kitchen/page-scope.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
-apps/portal/src/app/admin/kitchen/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/admin/kitchen/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.15	playa-0i3qp.11.2.15	admin kitchen and shopping read the selected event
 apps/portal/src/app/admin/kitchen/shifts/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.15	playa-0i3qp.11.2.15	admin kitchen and shopping read the selected event
 apps/portal/src/app/admin/layout.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/logistics/logistics-data.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.8	playa-0i3qp.11.2.8	admin headcount, roster and logistics read the selected event
@@ -1745,6 +1745,7 @@ packages/db/src/__tests__/event-shared-rows.integration.test.ts	packages/db	test
 packages/db/src/__tests__/event-task-reports.integration.test.ts	packages/db	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 packages/db/src/__tests__/events.integration.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/__tests__/headcount-confirmed-dates-migration.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
+packages/db/src/__tests__/kitchen-allergy-alerts-year.integration.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/__tests__/member-dues-status-logged-in.integration.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/__tests__/member-inbox.integration.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/__tests__/packing-template-rls.integration.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
@@ -1862,6 +1863,7 @@ packages/db/src/schema/event-participation.ts	packages/db	source-candidate	owned
 packages/db/src/schema/events.ts	packages/db	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/schema/interviews.ts	packages/db	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/schema/inventory.ts	packages/db	source-candidate	annual-exception	ADR-132	ADR-132 annual-only: organization-owned inventory
+packages/db/src/schema/kitchen-allergy-alerts-view.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/schema/kitchen.ts	packages/db	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/schema/meetings.ts	packages/db	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/schema/member-photo-export-jobs.ts	packages/db	source-candidate	annual-exception	ADR-132	ADR-132 annual-only: member photo exports

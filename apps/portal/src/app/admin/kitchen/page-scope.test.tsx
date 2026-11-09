@@ -193,10 +193,8 @@ describe("kitchen page event scope", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date("2031-06-01T12:00:00Z"));
     h.getScope.mockResolvedValue({ kind: "annual", year: 2026 });
-    h.rowsByTable.set(kitchenAllergyAlerts, [
-      { ...alert("2026-08-30", ["peanut"]), orgId: "org-1", year: "2026" },
-      { ...alert("2031-08-30", ["shellfish"]), orgId: "org-1", year: "2031" },
-    ]);
+    // The mock returns what the view's year filter would; the where below proves the filter.
+    h.rowsByTable.set(kitchenAllergyAlerts, [{ ...alert("2026-08-30", ["peanut"]), orgId: "org-1", year: 2026 }]);
 
     render(await KitchenPage());
 
@@ -206,6 +204,9 @@ describe("kitchen page event scope", () => {
       expect(params).toContain(2026);
       expect(params).not.toContain(2031);
     }
+    const alerts = whereFor(kitchenAllergyAlerts);
+    expect(alerts.sql).toMatch(/"year" = \$\d+/);
+    expect(alerts.params).toEqual(["org-1", 2026]);
     const headcount = whereFor(dailyHeadcount);
     expect(headcount.params).toEqual(expect.arrayContaining(["2026-01-01", "2026-12-31"]));
     expect(headcount.params.some((p) => String(p).startsWith("2031"))).toBe(false);
