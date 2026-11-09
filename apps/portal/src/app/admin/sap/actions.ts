@@ -3,6 +3,7 @@
 import type { Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { sapAssignments, sapDayAllocations } from "@playa-os/db/schema";
+import { assertEventWritable } from "@playa-os/portal-data/org/event-writable";
 import {
   createSapAssignment,
   deleteSapAssignment,
@@ -175,8 +176,11 @@ export async function deleteDayAllocation(scopeToken: string, formData: FormData
           .limit(1);
         if (!located) throw new NotFoundError("Day allocation");
 
-        // Advisory key first, then row lock — same order as the shared capacity check.
+        // Advisory key, then the event SHARE (ADR-132: the archived check, inside this transaction;
+        // the scope resolve above is only a pre-check), then the row lock — the shared SAP writers'
+        // order. A delete makes no foreign-key check, so no org lock comes first.
         await lockSapDayKey(tx, orgId, scope, located.accessDate);
+        await assertEventWritable(tx, orgId, scope.eventId ?? null);
 
         const [allocation] = await tx
           .select({ id: sapDayAllocations.id })

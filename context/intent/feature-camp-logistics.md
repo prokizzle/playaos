@@ -20,6 +20,10 @@ shelters never appear under another. Only the event's confirmed, attending parti
 event shelter place; an event vehicle pass needs only a participation in that event. Records saved
 before events existed still read by year.
 
+An archived event's vehicle passes are read-only (ADR-132). Every allocation, day allocation and
+assignment write checks the event inside its own transaction, through the API and the admin portal
+alike, so a write that races an archive waits for it and is then refused.
+
 Members track personal packing status as have / need / nope / packed / camp has (camp provides the
 item so they need not bring it). Progress treats “camp has” as ready alongside have and packed.
 Personal annotations on an item (member notes) are separate from the item’s own notes.
@@ -150,5 +154,5 @@ Live source reconciliation and application-path storage checks remain cutover ga
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
-- **Updated**: 2026-11-07 (playa-0i3qp.11.3.17 shelter RV add-on billed in the shelter's event or year; portal transfer shares the REST rule); 2026-11-07 (member profile bike interest and travel details per event); 2026-11-05 (tickets and vehicle passes are event-scoped in the admin portal and `/api/v1`); 2026-11-05 (playa-0i3qp.11.3.9 vehicle passes and shelters per event on the API); 2026-09-28 (PLA-1152 shelter contract preconditions surface as validation); 2026-09-16 (PLA-1182 Expo push worker); 2026-09-16 (PLA-1209 camp-scoped MCP packing + bins); 2026-09-16 (PLA-1205 vendor bike-rental consent-audit trail + short-window dedupe); 2026-09-15 (PLA-1232 in-house fleet rental cancel); 2026-09-14 (PLA-1204 camp packing-layer API + portal-data writes); 2026-09-13 (bike rentals: in-house fleet plus a per-camp switched-on vendor request flow); 2026-08-18 (portal packing uses the composed list; member notes on status)
+- **Updated**: 2026-11-08 (playa-0i3qp.11.2.40 vehicle pass writes refuse an archived event inside their transaction); 2026-11-07 (playa-0i3qp.11.3.17 shelter RV add-on billed in the shelter's event or year; portal transfer shares the REST rule); 2026-11-07 (member profile bike interest and travel details per event); 2026-11-05 (tickets and vehicle passes are event-scoped in the admin portal and `/api/v1`); 2026-11-05 (playa-0i3qp.11.3.9 vehicle passes and shelters per event on the API); 2026-09-28 (PLA-1152 shelter contract preconditions surface as validation); 2026-09-16 (PLA-1182 Expo push worker); 2026-09-16 (PLA-1209 camp-scoped MCP packing + bins); 2026-09-16 (PLA-1205 vendor bike-rental consent-audit trail + short-window dedupe); 2026-09-15 (PLA-1232 in-house fleet rental cancel); 2026-09-14 (PLA-1204 camp packing-layer API + portal-data writes); 2026-09-13 (bike rentals: in-house fleet plus a per-camp switched-on vendor request flow); 2026-08-18 (portal packing uses the composed list; member notes on status)
 - **Status**: Active (already implemented)
