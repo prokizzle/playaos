@@ -2354,6 +2354,7 @@ packages/portal-data/src/settings/member-preferences.ts	packages/portal-data	sou
 packages/portal-data/src/settings/questionnaire.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
 packages/portal-data/src/settings/reminder-settings.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
 packages/portal-data/src/settings/reminder-settings.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
+packages/portal-data/src/shared/profile-id-set.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/sheetdb/errors.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/sheetdb/service.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/sheetdb/service.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
@@ -2380,6 +2381,7 @@ packages/portal-data/src/shelters/owner.test.ts	packages/portal-data	tests	owned
 packages/portal-data/src/shelters/owner.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.5	playa-0i3qp.11.5.5	shelter wizard and owner-shelter writers move to the shared participation writer
 packages/portal-data/src/shelters/payer-requests.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.5	playa-0i3qp.11.5.5	shelter wizard and owner-shelter writers move to the shared participation writer
 packages/portal-data/src/shelters/payer-requests.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.5	playa-0i3qp.11.5.5	shelter wizard and owner-shelter writers move to the shared participation writer
+packages/portal-data/src/shelters/profile-lock.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.5	playa-0i3qp.11.5.5	shelter wizard and owner-shelter writers move to the shared participation writer
 packages/portal-data/src/shelters/profile-lock.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.5	playa-0i3qp.11.5.5	shelter wizard and owner-shelter writers move to the shared participation writer
 packages/portal-data/src/shelters/social.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.5	playa-0i3qp.11.5.5	shelter wizard and owner-shelter writers move to the shared participation writer
 packages/portal-data/src/shelters/social.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.5	playa-0i3qp.11.5.5	shelter wizard and owner-shelter writers move to the shared participation writer

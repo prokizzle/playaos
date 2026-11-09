@@ -24,13 +24,16 @@
  * (a merge moving `supabase_user_id` to the survivor) needs the stronger lock up front, or the
  * update would upgrade it later and wait behind KEY SHARE holders.
  *
- * Returns the targets that exist in the org. The caller decides what a missing one means.
+ * Returns the targets that exist in the org, as a `ProfileIdSet` that answers for either case
+ * (playa-0i3qp.11.2.55). The caller decides what a missing one means.
  */
 
 import type { Tx } from "@playa-os/db";
 import { profiles } from "@playa-os/db/schema";
 import { ConflictError } from "@playa-os/portal-infra/errors/errors";
 import { and, asc, eq, inArray } from "drizzle-orm";
+
+import { ProfileIdSet } from "../shared/profile-id-set";
 
 type ProfileDeleteLockTx = Pick<Tx, "select">;
 
@@ -63,9 +66,9 @@ export async function lockProfilesForDelete(
   orgId: string,
   targetIds: readonly string[],
   options: { alsoLock?: readonly string[]; alsoLockMode?: LockMode } = {},
-): Promise<Set<string>> {
+): Promise<ProfileIdSet> {
   const targets = new Set(targetIds.map((id) => id.toLowerCase()));
-  if (targets.size === 0) return new Set();
+  if (targets.size === 0) return new ProfileIdSet();
   const also = new Set((options.alsoLock ?? []).map((id) => id.toLowerCase()).filter((id) => !targets.has(id)));
   const alsoMode = options.alsoLockMode ?? "no key update";
 
@@ -73,7 +76,7 @@ export async function lockProfilesForDelete(
   // Lowercase uuid text sorts in the same order as Postgres' uuid comparison.
   const ordered = [...new Set([...targets, ...before, ...also])].sort();
 
-  const locked = new Set<string>();
+  const locked = new ProfileIdSet();
   const modeOf = (id: string): LockMode => (targets.has(id) ? "update" : also.has(id) ? alsoMode : "no key update");
   for (const run of lockRuns(ordered, modeOf)) {
     const rows = await tx
