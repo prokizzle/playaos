@@ -1902,6 +1902,8 @@ packages/embed-sdk/src/dues-status.ts	packages/embed-sdk	source-candidate	owned:
 packages/embed-sdk/src/index.ts	packages/embed-sdk	source-candidate	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	embed custom elements take an event-id attribute
 packages/mcp/src/error-sanitizer.ts	packages/mcp	source-candidate	owned:playa-0i3qp.11.3.13	playa-0i3qp.11.3.13	event-aware MCP tools
 packages/mcp/src/index.ts	packages/mcp	source-candidate	owned:playa-0i3qp.11.3.13	playa-0i3qp.11.3.13	event-aware MCP tools
+packages/mcp/src/portal-data-bundled.test.ts	packages/mcp	tests	owned:playa-0i3qp.11.3.13	playa-0i3qp.11.3.13	event-aware MCP tools
+packages/mcp/src/portal-data-bundled.ts	packages/mcp	source-candidate	owned:playa-0i3qp.11.3.13	playa-0i3qp.11.3.13	event-aware MCP tools
 packages/mcp/src/readme-claims.test.ts	packages/mcp	tests	owned:playa-0i3qp.11.3.13	playa-0i3qp.11.3.13	event-aware MCP tools
 packages/mcp/src/resources/index.test.ts	packages/mcp	tests	owned:playa-0i3qp.11.3.13	playa-0i3qp.11.3.13	event-aware MCP tools
 packages/mcp/src/resources/index.ts	packages/mcp	source-candidate	owned:playa-0i3qp.11.3.13	playa-0i3qp.11.3.13	event-aware MCP tools
@@ -2539,6 +2541,7 @@ scripts/events-demo-fixture.ts	scripts	source-candidate	owned:playa-0i3qp.11.5	p
 scripts/generate-docs.ts	scripts	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	repo scripts reviewed at inventory close
 scripts/generate-packing-template-seed-sql.ts	scripts	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	repo scripts reviewed at inventory close
 scripts/lib/parse-helpers.ts	scripts	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	repo scripts reviewed at inventory close
+scripts/mcp-pack-smoke.ts	scripts	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	repo scripts reviewed at inventory close
 scripts/packing-dedupe-dry-run.ts	scripts	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	repo scripts reviewed at inventory close
 scripts/preflight-canonical-event-backfill.ts	scripts	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	repo scripts reviewed at inventory close
 scripts/seed-events-demo.ts	scripts	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	repo scripts reviewed at inventory close

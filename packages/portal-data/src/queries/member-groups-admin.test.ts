@@ -95,7 +95,7 @@ vi.mock("@playa-os/portal-infra/db/errors", () => ({
   isUniqueViolation: (e: unknown) => (e as { code?: string })?.code === "23505",
 }));
 
-vi.mock("@playa-os/portal-infra/errors", () => ({
+vi.mock("@playa-os/portal-infra/errors/errors", () => ({
   ConflictError: class ConflictError extends Error {},
   NotFoundError: class NotFoundError extends Error {},
   ValidationError: class ValidationError extends Error {},

@@ -2,7 +2,7 @@ import { isEventFeatureEnabled } from "@playa-os/casl/features";
 import { hasShiftStarted, lockShiftForSignup, promoteShiftWaitlist, SHIFT_TIMEZONE } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { events, memberCampYears, organizations, profiles, shiftSignups, shifts } from "@playa-os/db/schema";
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { and, count, eq, isNotNull, isNull } from "drizzle-orm";
 
 import { getActiveYear } from "../queries/active-year";

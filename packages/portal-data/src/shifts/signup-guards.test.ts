@@ -128,7 +128,7 @@ vi.mock("@playa-os/db/client", () => {
 
 vi.mock("../queries/active-year", () => ({ getActiveYear: (...args: unknown[]) => mockGetActiveYear(...args) }));
 
-vi.mock("@playa-os/portal-infra/errors", () => ({
+vi.mock("@playa-os/portal-infra/errors/errors", () => ({
   ConflictError: class ConflictError extends Error {},
   ForbiddenError: class ForbiddenError extends Error {},
   NotFoundError: class NotFoundError extends Error {},

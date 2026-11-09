@@ -202,4 +202,11 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/queries/archived-sap-write.integration.test.ts \
   --pool=forks --maxWorkers=1
 
+# playa-0i3qp.11.2.51: opt-in, because it builds and packs @playaos/mcp. It installs the tarball
+# outside the repo and calls one tool per bundled portal-data module over stdio.
+if [ "${MCP_PACK_SMOKE:-0}" = "1" ]; then
+  info "MCP pack smoke (MCP_PACK_SMOKE=1)…"
+  scripts/mcp-pack-smoke.sh
+fi
+
 green "Runtime RLS suites passed."
