@@ -2,41 +2,63 @@ import type { NextRequest } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
 import { memberCampYears, profiles, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
-import { isEligibleForShiftDate, signUpMemberForShift } from "@playa-os/portal-data/shifts/signup-guards";
+import { loadShiftEventParticipation } from "@playa-os/portal-data/shifts/event-participation";
+import {
+  hasAttendanceWindow,
+  isEligibleForShiftDate,
+  loadEventAttendanceWindowRequirement,
+  signUpMemberForShift,
+} from "@playa-os/portal-data/shifts/signup-guards";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { and, asc, count, eq, gte, inArray, isNull } from "drizzle-orm";
+import { and, asc, count, eq, gte, inArray, isNull, or } from "drizzle-orm";
 import { z } from "zod";
+
+import { getMemberApiEventScope } from "@/lib/member-api-scope";
+import { apiEventScopeError, type RenderableEventScope } from "@/lib/request-event-scope";
 
 const signupSchema = z.object({
   shiftId: z.string().min(1, "shiftId is required"),
 });
 
+/** The scope a shifts request reads: the selected or single event, or the configured annual year. */
+type ShiftScope = RenderableEventScope;
+
 interface MemberShiftContext {
   profile: { id: string; status: string | null } | null;
   arrivalDate: string | null;
   departureDate: string | null;
+  /** Event path: a confirmed participation not answered "not_attending". Annual path: always. */
+  participates: boolean;
 }
 
-async function fetchMemberShiftContext(userId: string, orgId: string, year: number): Promise<MemberShiftContext> {
-  const [profile, campYear] = await Promise.all([
+async function loadAttendance(userId: string, orgId: string, scope: ShiftScope) {
+  if (scope.kind === "event") return loadShiftEventParticipation(dbAdmin, orgId, scope.event.id, userId);
+  const campYear = await dbAdmin.query.memberCampYears.findFirst({
+    columns: { arrivalDate: true, departureDate: true },
+    where: and(
+      eq(memberCampYears.userId, userId),
+      eq(memberCampYears.year, scope.year),
+      eq(memberCampYears.orgId, orgId),
+    ),
+  });
+  return {
+    arrivalDate: campYear?.arrivalDate ?? null,
+    departureDate: campYear?.departureDate ?? null,
+    participates: true,
+  };
+}
+
+async function fetchMemberShiftContext(userId: string, orgId: string, scope: ShiftScope): Promise<MemberShiftContext> {
+  const [profile, attendance] = await Promise.all([
     dbAdmin.query.profiles.findFirst({
       columns: { id: true, status: true },
       where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
     }),
-    dbAdmin.query.memberCampYears.findFirst({
-      columns: { arrivalDate: true, departureDate: true },
-      where: and(eq(memberCampYears.userId, userId), eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId)),
-    }),
+    loadAttendance(userId, orgId, scope),
   ]);
-
-  return {
-    profile: profile ?? null,
-    arrivalDate: campYear?.arrivalDate ?? null,
-    departureDate: campYear?.departureDate ?? null,
-  };
+  return { profile: profile ?? null, ...attendance };
 }
 
 /**
@@ -45,6 +67,8 @@ async function fetchMemberShiftContext(userId: string, orgId: string, year: numb
  * Query params:
  *   - type: "available" | "my-shifts" (default: "available")
  *   - date: YYYY-MM-DD (filter shifts on or after this date)
+ *   - eventId: the event to read (forwarded by middleware); defaults to the configured active camp
+ *     year's event, or that year's annual shifts when it has none. No configured year: no shifts.
  */
 export async function GET(request: NextRequest) {
   const { user, error, status: authStatus } = await getAuthenticatedUser(request);
@@ -59,13 +83,16 @@ export async function GET(request: NextRequest) {
     const dateFilter = searchParams.get("date") || new Date().toISOString().split("T")[0];
     const orgId = user.orgId;
 
-    const activeYear = await getActiveYear(orgId);
-    if (!activeYear) {
+    const scope = await getMemberApiEventScope(user);
+    if (scope.kind === "year_required" && scope.reason === "no_active_year") {
       return apiSuccess({ shifts: [] });
     }
-    const year = activeYear.year;
+    if (scope.kind !== "event" && scope.kind !== "annual") {
+      return apiEventScopeError(scope) ?? apiError("Failed to fetch shifts", 500);
+    }
+    const eventId = scope.kind === "event" ? scope.event.id : null;
 
-    const { profile, arrivalDate, departureDate } = await fetchMemberShiftContext(user.id, orgId, year);
+    const { profile, arrivalDate, departureDate, participates } = await fetchMemberShiftContext(user.id, orgId, scope);
 
     if (!profile) {
       return apiError("Profile not found", 404);
@@ -86,9 +113,22 @@ export async function GET(request: NextRequest) {
           shiftTypeDescription: shiftTypes.description,
         })
         .from(shiftSignups)
-        .leftJoin(shifts, and(eq(shiftSignups.shiftId, shifts.id), eq(shifts.orgId, orgId)))
+        .leftJoin(
+          shifts,
+          and(
+            eq(shiftSignups.shiftId, shifts.id),
+            eq(shifts.orgId, orgId),
+            eventId ? eq(shifts.eventId, eventId) : undefined,
+          ),
+        )
         .leftJoin(shiftTypes, and(eq(shifts.shiftTypeId, shiftTypes.id), eq(shiftTypes.orgId, orgId)))
-        .where(and(eq(shiftSignups.userId, user.id), eq(shiftSignups.orgId, orgId)));
+        .where(
+          and(
+            eq(shiftSignups.userId, user.id),
+            eq(shiftSignups.orgId, orgId),
+            eventId ? or(eq(shiftSignups.eventId, eventId), isNull(shiftSignups.eventId)) : undefined,
+          ),
+        );
 
       const filteredSignups = signupsData
         .filter((s) => s.shiftId && s.shiftDate && s.shiftDate >= dateFilter)
@@ -132,7 +172,7 @@ export async function GET(request: NextRequest) {
           gte(shifts.shiftDate, dateFilter),
           eq(shifts.orgId, orgId),
           eq(shifts.isPublished, true),
-          eq(shifts.year, year),
+          scope.kind === "event" ? eq(shifts.eventId, scope.event.id) : eq(shifts.year, scope.year),
         ),
       )
       .orderBy(asc(shifts.shiftDate), asc(shifts.startTime));
@@ -161,6 +201,12 @@ export async function GET(request: NextRequest) {
     });
 
     const userShiftIds = new Set(userSignupsData.map((s) => s.shiftId));
+    // The signup guard's prerequisite, so the list does not offer a signup that POST refuses: an
+    // event whose ShelterManagement is on needs both travel dates. Annual dates stay optional.
+    const hasRequiredWindow =
+      eventId === null ||
+      !(await loadEventAttendanceWindowRequirement(orgId, eventId)) ||
+      hasAttendanceWindow({ arrivalDate, departureDate });
 
     return apiSuccess({
       shifts: shiftsData.map((shift) => {
@@ -169,7 +215,10 @@ export async function GET(request: NextRequest) {
         const isFull = maxSlots != null && currentSignups >= maxSlots;
         const isSignedUp = userShiftIds.has(shift.id);
         const isEligible =
-          profile.status === "active" && isEligibleForShiftDate(shift.shiftDate, arrivalDate, departureDate);
+          profile.status === "active" &&
+          participates &&
+          hasRequiredWindow &&
+          isEligibleForShiftDate(shift.shiftDate, arrivalDate, departureDate);
 
         return {
           id: shift.id,
@@ -206,6 +255,8 @@ export async function GET(request: NextRequest) {
  * POST /api/member/shifts
  * Sign up for a shift.
  * Body: { shiftId: string }
+ * Query: eventId (forwarded by middleware) selects the event; without it, the configured active
+ * camp year's event, or its annual shifts. No configured year keeps the 422 "No active camp year".
  */
 export async function POST(request: NextRequest) {
   const { user, error, status: authStatus } = await getAuthenticatedUser(request);
@@ -225,11 +276,23 @@ export async function POST(request: NextRequest) {
     const { shiftId } = validated.data;
     const orgId = user.orgId;
 
+    const scope = await getMemberApiEventScope(user, "mutate_own");
+    const signup = { orgId, targetProfileId: user.id, actorProfileId: user.id, shiftId };
+
     // Every guard lives in the shared `signUpMemberForShift` (PLA-979). This route is a
     // thin HTTP adapter over it: the domain function throws typed errors, and the map
     // below preserves the exact status codes this endpoint returned when the logic was
     // inlined here.
-    await signUpMemberForShift({ orgId, targetProfileId: user.id, actorProfileId: user.id, shiftId });
+    if (scope.kind === "event") {
+      // Same contract as the member shifts page action: a published event with a timezone.
+      if (!scope.event.timezone) return apiError("Event not found", 404);
+      await signUpMemberForShift({ ...signup, eventId: scope.event.id, timeZone: scope.event.timezone });
+    } else if (scope.kind === "annual" || (scope.kind === "year_required" && scope.reason === "no_active_year")) {
+      // The annual path; with no configured year the guard throws "No active camp year" (422).
+      await signUpMemberForShift(signup);
+    } else {
+      return apiEventScopeError(scope) ?? apiError("Failed to sign up for shift", 500);
+    }
 
     return apiSuccess({ success: true }, 201);
   } catch (error) {
