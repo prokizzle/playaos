@@ -92,6 +92,33 @@ vi.mock("@playa-os/db/client", () => {
   };
 });
 
+// The org and event locks run against real rows in the RLS run (route-event.integration.test.ts).
+const locks = vi.hoisted(() => ({
+  calls: [] as string[],
+  profiles: [] as [string, string | null][],
+  eventWritable: vi.fn(),
+}));
+vi.mock("@playa-os/portal-data/participation/org-lock", () => ({
+  lockOrgKeyShare: async () => {
+    locks.calls.push("org");
+  },
+}));
+vi.mock("@playa-os/portal-data/applications/applicant-referrer-lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@playa-os/portal-data/applications/applicant-referrer-lock")>()),
+  lockApplicantAndReferrer: async (_tx: unknown, _orgId: string, applicantId: string, referrerId?: string) => {
+    locks.calls.push("profiles");
+    locks.profiles.push([applicantId, referrerId ?? null]);
+    const applicant = await mockProfileFindFirst();
+    return { applicant: applicant ?? null, referrerLocked: Boolean(referrerId) };
+  },
+}));
+vi.mock("@playa-os/portal-data/org/event-writable", () => ({
+  assertEventWritable: async (...args: unknown[]) => {
+    locks.calls.push("event");
+    return locks.eventWritable(...args);
+  },
+}));
+
 const mockResolveApplicationScope = vi.fn();
 vi.mock("@playa-os/portal-data/applications/application-scope", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@playa-os/portal-data/applications/application-scope")>()),
@@ -227,7 +254,8 @@ describe("POST /api/member/application", () => {
     expect(res.status).toBe(400);
     const body = await res.json();
     expect(body.error).toMatch(/already submitted/i);
-    expect(mockFindEligibleReferrerByCode).not.toHaveBeenCalled();
+    // The referrer is resolved before the transaction (to lock it), but never re-checked or stored.
+    expect(mockFindEligibleReferrerByCode).toHaveBeenCalledTimes(1);
   });
 
   it("updates an existing draft application through the update().returning() path", async () => {
@@ -321,14 +349,42 @@ it("does not overwrite a draft when the member transition is invalid", async () 
   expect(mockInsertValues).not.toHaveBeenCalled();
 });
 
-it("keeps referral lookup on the submission transaction's connection", async () => {
+it("re-checks the referral on the submission transaction's connection, under the lock", async () => {
   vi.clearAllMocks();
   mockMemberAuth();
   mockAppFindFirst.mockResolvedValue(null);
   mockProfileFindFirst.mockResolvedValue({ status: "registered" });
   mockFindEligibleReferrerByCode.mockResolvedValue({ id: "ref" });
   await POST(makePostRequest(validApplication));
-  expect(mockFindEligibleReferrerByCode.mock.calls[0]?.[2]).toBe(mockTransaction.mock.calls[0]?.[0]);
+  // First the unlocked read that picks the profile to lock, then the re-check inside the transaction.
+  expect(mockFindEligibleReferrerByCode).toHaveBeenCalledTimes(2);
+  expect(mockFindEligibleReferrerByCode.mock.calls[0]?.[2]).toBeUndefined();
+  expect(mockFindEligibleReferrerByCode.mock.calls[1]?.[2]).toBe(mockTransaction.mock.calls[0]?.[0]);
+});
+
+describe("referrer lock order (playa-0i3qp.11.2.39 PR3b-B review)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockMemberAuth();
+    locks.calls = [];
+    locks.profiles = [];
+    mockAppFindFirst.mockResolvedValue(null);
+    mockProfileFindFirst.mockResolvedValue({ status: "registered" });
+  });
+
+  it("locks the caller and the referrer together, before the event", async () => {
+    mockFindEligibleReferrerByCode.mockResolvedValue({ id: "ref" });
+    expect((await POST(makePostRequest(validApplication))).status).toBe(200);
+    expect(locks.calls).toEqual(["org", "profiles", "event"]);
+    expect(locks.profiles).toEqual([["user-1", "ref"]]);
+  });
+
+  it("refuses with 409 when the code names a different referrer under the lock", async () => {
+    mockFindEligibleReferrerByCode.mockResolvedValueOnce({ id: "ref" }).mockResolvedValueOnce({ id: "other" });
+    const response = await POST(makePostRequest(validApplication));
+    expect(response.status).toBe(409);
+    expect(mockInsertReturning).not.toHaveBeenCalled();
+  });
 });
 
 describe("draft submission serialization", () => {
@@ -470,7 +526,13 @@ describe("application event scope (ADR-132)", () => {
     expect(mockTransaction).not.toHaveBeenCalled();
   });
 
-  it("keeps the unrestricted scope for an admin caller", async () => {
+  it("keeps the unrestricted scope for an admin's read", async () => {
+    mockMemberAuth("user-1", "admin");
+    mockResolveApplicationScope.mockResolvedValue(scopeFor("draft"));
+    expect((await GET(makeGetRequest())).status).toBe(200);
+  });
+
+  it("gives an admin's own write the applicant view (playa-0i3qp.11.2.39)", async () => {
     mockMemberAuth("user-1", "admin");
     const draft = { ...event, id: "22222222-2222-4222-8222-222222222222", status: "draft" };
     mockResolveApplicationScope.mockResolvedValue({
@@ -480,8 +542,39 @@ describe("application event scope (ADR-132)", () => {
     });
     const res = await POST(makePostRequest(validApplication));
     expect(res.status).toBe(409);
-    expect((await res.json()).details.candidates).toHaveLength(2);
+    expect((await res.json()).details.candidates).toEqual([expect.objectContaining({ id: EVENT_ID })]);
+
+    mockResolveApplicationScope.mockResolvedValue(scopeFor("archived"));
+    const archived = await PATCH(patchRequest());
+    expect(archived.status).toBe(403);
+    expect(await archived.json()).toMatchObject({ code: "EVENT_READ_ONLY" });
+    expect(mockTransaction).not.toHaveBeenCalled();
   });
+
+  it("checks the event inside the transaction, after the org and profile locks", async () => {
+    locks.calls = [];
+    mockResolveApplicationScope.mockResolvedValue(scopeFor("published"));
+    expect((await POST(makePostRequest({ ...validApplication, eventId: EVENT_ID }))).status).toBe(200);
+    expect(locks.calls).toEqual(["org", "profiles", "event"]);
+    expect(locks.eventWritable).toHaveBeenCalledWith(expect.anything(), "org-1", EVENT_ID);
+  });
+
+  it.each([
+    ["POST", () => POST(makePostRequest({ ...validApplication, eventId: EVENT_ID }))],
+    ["PATCH", () => PATCH(patchRequest())],
+  ])(
+    "%s refuses an event archived after the scope check with 403 EVENT_READ_ONLY, writing nothing",
+    async (_m, run) => {
+      const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors/errors");
+      mockResolveApplicationScope.mockResolvedValue(scopeFor("published"));
+      locks.eventWritable.mockRejectedValueOnce(new EventReadOnlyError(EVENT_ID));
+      const res = await run();
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ error: "This event is archived and read-only", code: "EVENT_READ_ONLY" });
+      expect(mockInsertValues).not.toHaveBeenCalled();
+      expect(mockProfileSet).not.toHaveBeenCalled();
+    },
+  );
 
   it("404 for a foreign eventId and 503 with no active camp year", async () => {
     mockResolveApplicationScope.mockResolvedValueOnce({ status: "event_not_found", eventId: EVENT_ID });

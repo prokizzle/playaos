@@ -91,7 +91,21 @@ describe("assertEventsWritable", () => {
 
     // Assert
     expect(error).toBeInstanceOf(EventReadOnlyError);
-    expect((error as EventReadOnlyError).extra).toEqual({ eventId: OTHER });
+    expect((error as EventReadOnlyError).extra).toEqual({ eventId: OTHER, eventIds: [OTHER] });
+  });
+
+  it("names every archived event, the first by id as eventId (playa-0i3qp.11.2.39)", async () => {
+    // Arrange
+    fake.queue("select", "events", [
+      { id: EVENT, status: "archived" },
+      { id: OTHER, status: "archived" },
+    ]);
+
+    // Act
+    const error = await assertEventsWritable(executor, ORG, [OTHER, EVENT]).catch((e: unknown) => e);
+
+    // Assert
+    expect((error as EventReadOnlyError).extra).toEqual({ eventId: EVENT, eventIds: [EVENT, OTHER] });
   });
 
   it("treats a missing or other-org event as not found", async () => {
