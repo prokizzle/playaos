@@ -221,6 +221,7 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/dues/update-archived.integration.test.ts \
   src/members/directory-options-event.integration.test.ts \
   src/dues/select-member-tier.integration.test.ts \
+  src/commitments/save-member-commitments.integration.test.ts \
   src/participation/archived-event-write.integration.test.ts \
   src/participation/org-and-event-lock-order.integration.test.ts \
   src/shelters/archived-shelter-write.integration.test.ts \
