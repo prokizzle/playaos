@@ -11,8 +11,8 @@ import { invalidate } from "@playa-os/portal-infra/cache";
 
 import { sendInterviewInvite } from "./actions";
 import {
-  drizzleExecuteQueue,
   drizzleSelectQueue,
+  mockSelectNextInterviewer,
   mockTransaction,
   resetDrizzleMock,
   seedSuccessfulInvite,
@@ -165,10 +165,10 @@ describe("sendInterviewInvite - additional branches", () => {
     );
   });
 
-  it("auto-assigns interviewer via get_next_interviewer when none assigned", async () => {
-    drizzleExecuteQueue.push([{ interviewer_id: "auto-interviewer-1" }]);
+  it("auto-assigns interviewer via selectNextInterviewer when none assigned", async () => {
+    mockSelectNextInterviewer.mockResolvedValueOnce("auto-interviewer-1");
     drizzleSelectQueue.push(
-      [{ userId: "user-1", status: "pending", assignedInterviewerId: null }], // unlocked read
+      [{ userId: "user-1", status: "pending", assignedInterviewerId: null, eventId: "event-1", year: 2026 }], // unlocked read
       [{ userId: "user-1", status: "pending", assignedInterviewerId: null }], // re-read under the lock
       [{ status: "pending" }], // profile status
       // interviewer lookup for auto-assigned interviewer
@@ -179,12 +179,16 @@ describe("sendInterviewInvite - additional branches", () => {
     const result = await sendInterviewInvite("app-1");
 
     expect(result).toEqual({ success: true });
+    // The pick is scoped to the application's own event and year, in this org (playa-0i3qp.11.2.41).
+    expect(mockSelectNextInterviewer).toHaveBeenCalledWith(expect.anything(), "org-1", {
+      eventId: "event-1",
+      year: 2026,
+    });
   });
 
-  it("returns error when get_next_interviewer returns no rows (PLA-300 AC)", async () => {
+  it("returns error when selectNextInterviewer finds no admin (PLA-300 AC)", async () => {
     // Auto-assignment returns no interviewer → AC requires aborting the
     // invite rather than silently sending one with no assigned interviewer.
-    drizzleExecuteQueue.push([]);
     drizzleSelectQueue.push(
       [{ userId: "user-1", status: "pending", assignedInterviewerId: null }], // unlocked read
       [{ userId: "user-1", status: "pending", assignedInterviewerId: null }], // re-read under the lock

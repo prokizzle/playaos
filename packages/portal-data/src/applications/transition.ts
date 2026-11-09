@@ -32,6 +32,7 @@ import { getEmailBaseDefaults } from "../email/email-content";
 import { ApplicationStatusEmail, applicationStatusSubject } from "../email/templates/application-status";
 import { assertEventWritable } from "../org/event-writable";
 import { getApplicationCapacity, getApprovedApplicationCount, getCampCapacity } from "./capacity";
+import { selectNextInterviewer } from "./next-interviewer";
 import { lockApplicationProfiles } from "./profile-write-lock";
 
 /** Soft env-configured CAMP_CAPACITY was reached; distinct from the plan limit. */
@@ -135,7 +136,7 @@ export async function transitionApplicationForOrg(input: {
       const currentStatus = application.status as ApplicationStatus;
 
       // Resolved interviewer for the invite_sent transition: the pre-assigned one,
-      // or an auto-assigned one via get_next_interviewer(). Persisted below.
+      // or an auto-assigned one via selectNextInterviewer(). Persisted below.
       let resolvedInterviewerId: string | null = application.assignedInterviewerId;
 
       // Server-validated transition against the canonical state machine.
@@ -182,12 +183,11 @@ export async function transitionApplicationForOrg(input: {
           throw new ContractError(canInvite.reason ?? "Cannot send interview invite", "precondition");
         }
         if (!resolvedInterviewerId) {
-          // get_next_interviewer() takes no row locks, so it can run before the profile locks below.
-          // It filters on current_org_id(), a JWT claim that is unset under dbAdmin (playa-0i3qp.11.2.41).
-          const assigned = await tx.execute<{ interviewer_id: string }>(
-            sql`SELECT get_next_interviewer() AS interviewer_id`,
-          );
-          resolvedInterviewerId = assigned[0]?.interviewer_id ?? null;
+          // Takes no row locks, so it can run before the profile locks below.
+          resolvedInterviewerId = await selectNextInterviewer(tx, orgId, {
+            eventId: application.eventId,
+            year: application.year,
+          });
         }
         if (!resolvedInterviewerId) {
           throw new ContractError("No active interviewers available", "precondition");

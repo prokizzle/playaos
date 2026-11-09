@@ -127,9 +127,11 @@ describe("application writers on archived events (playa-0i3qp.11.2.33)", () => {
 
   it("resolves an auto-assigned interviewer before the profile locks", () => {
     const transition = body(`${D}/transition.ts:transitionApplicationForOrg`);
-    expect(transition.indexOf("get_next_interviewer()")).toBeLessThan(transition.indexOf("lockApplicationProfiles("));
+    expect(transition.indexOf("selectNextInterviewer(")).toBeGreaterThan(-1);
+    expect(transition.indexOf("selectNextInterviewer(")).toBeLessThan(transition.indexOf("lockApplicationProfiles("));
     const invite = body(`${P}/invite-actions.ts:sendInterviewInvite`);
-    expect(invite.indexOf("get_next_interviewer()")).toBeLessThan(invite.indexOf("lockApplicationProfilesForWrite("));
+    expect(invite.indexOf("selectNextInterviewer(")).toBeGreaterThan(-1);
+    expect(invite.indexOf("selectNextInterviewer(")).toBeLessThan(invite.indexOf("lockApplicationProfilesForWrite("));
   });
 
   it("locks org, profiles, then the application in the shared helper", () => {

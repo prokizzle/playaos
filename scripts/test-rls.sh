@@ -184,6 +184,7 @@ pnpm --filter @playa-os/db exec vitest run \
 # Promote-to-active and the interview booking also lock profiles before the application.
 # playa-0i3qp.11.2.40: SAP writes check the event inside their transaction; an assignment create
 # locks the member's profile before the event, so it never deadlocks the member's registration.
+# playa-0i3qp.11.2.41: interviewer auto-assignment works as the privileged role, with no JWT claims.
 pnpm --filter @playa-os/portal-data exec vitest run \
   src/participation/write.integration.test.ts \
   src/email/retry-executor.integration.test.ts \
@@ -203,6 +204,7 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/applications/invite-recovery.integration.test.ts \
   src/applications/application-writer-lock-order.integration.test.ts \
   src/queries/archived-sap-write.integration.test.ts \
+  src/applications/next-interviewer.integration.test.ts \
   --pool=forks --maxWorkers=1
 
 # playa-0i3qp.11.2.51: opt-in, because it builds and packs @playaos/mcp. It installs the tarball

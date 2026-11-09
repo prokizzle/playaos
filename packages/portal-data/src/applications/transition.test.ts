@@ -25,6 +25,14 @@ const lockMock = vi.hoisted(() => ({
   ),
 }));
 vi.mock("./profile-write-lock", () => lockMock);
+// playa-0i3qp.11.2.41: the interviewer pick is a query (next-interviewer.ts, its own tests).
+type SelectNextInterviewerArgs = Parameters<typeof import("./next-interviewer").selectNextInterviewer>;
+const nextInterviewer = vi.hoisted(() => ({
+  select: vi.fn(async (..._args: SelectNextInterviewerArgs): Promise<string | null> => "int-1"),
+}));
+vi.mock("./next-interviewer", () => ({
+  selectNextInterviewer: (...a: SelectNextInterviewerArgs) => nextInterviewer.select(...a),
+}));
 
 const planLimit = vi.hoisted(() => ({ check: vi.fn() }));
 vi.mock("@playa-os/portal-data/gates/plan-limits", () => {
@@ -44,9 +52,9 @@ import { transitionApplicationForOrg } from "./transition";
 //   selectCall 3 → profile name/email for the notify return
 // tx.execute() is called for:
 //   - approved path: SELECT ... FOR UPDATE (returns harmless array)
-//   - invite_sent path (no pre-assigned interviewer): get_next_interviewer()
-// Both execute calls return [{ interviewer_id: "int-1" }] — harmless for the
-// FOR UPDATE case and correct for the auto-assign case.
+//   - the org lock: FOR UPDATE (approved) or FOR KEY SHARE (other targets)
+// It returns [{ interviewer_id: "int-1" }], which no caller reads. The auto-assigned interviewer
+// comes from the mocked selectNextInterviewer.
 function makeTx(opts: {
   application?: Record<string, unknown>;
   profileStatus?: string | null;
@@ -147,6 +155,35 @@ describe("transitionApplicationForOrg", () => {
     const res = await transitionApplicationForOrg({ db: makeDb(tx) as never, ...base, to: "invite_sent" });
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.code).toBe("invalid_transition");
+  });
+
+  it("auto-assigns an interviewer from the application's own scope on invite", async () => {
+    nextInterviewer.select.mockResolvedValueOnce("int-auto");
+    const tx = makeTx({
+      application: {
+        userId: "u1",
+        status: "pending",
+        agreesToPrinciples: true,
+        assignedInterviewerId: null,
+        eventId: null,
+        year: 2031,
+      },
+      profileStatus: "pending",
+    });
+    const res = await transitionApplicationForOrg({ db: makeDb(tx) as never, ...base, to: "invite_sent" });
+    expect(res).toMatchObject({ ok: true });
+    expect(nextInterviewer.select).toHaveBeenCalledWith(tx, base.orgId, { eventId: null, year: 2031 });
+    expect(lockMock.lockApplicationProfiles.mock.calls.at(-1)?.[3]).toContain("int-auto");
+  });
+
+  it("refuses an invite when the org has no admin to assign", async () => {
+    nextInterviewer.select.mockResolvedValueOnce(null);
+    const tx = makeTx({
+      application: { userId: "u1", status: "pending", agreesToPrinciples: true, assignedInterviewerId: null },
+      profileStatus: "pending",
+    });
+    const res = await transitionApplicationForOrg({ db: makeDb(tx) as never, ...base, to: "invite_sent" });
+    expect(res).toMatchObject({ ok: false, error: expect.stringContaining("No active interviewers available") });
   });
 
   it("returns invalid_transition when approving without agreesToPrinciples", async () => {
