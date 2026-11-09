@@ -59,6 +59,7 @@ export const eventParticipations = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
     decidedAt: timestamp("decided_at", { withTimezone: true, mode: "string" }),
+    fieldsUpdatedAt: timestamp("fields_updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
   },
   (table) => [
     unique("event_participations_org_event_profile_key").on(table.orgId, table.eventId, table.profileId),

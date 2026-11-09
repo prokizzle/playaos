@@ -41,7 +41,10 @@ type Reader = Tx | typeof dbAdmin;
 /** Every mapped field under its annual name; a missing value reads as null. */
 export type MemberParticipationFields = Record<AnnualEventField, unknown>;
 
-type ParticipationValues = Pick<ParticipationRow, "attendanceResponse" | "arrivalDate" | "departureDate" | "updatedAt">;
+type ParticipationValues = Pick<
+  ParticipationRow,
+  "attendanceResponse" | "arrivalDate" | "departureDate" | "fieldsUpdatedAt"
+>;
 
 const ANNUAL_EVENT_FIELDS: readonly AnnualEventField[] = [
   ...ANNUAL_PARTICIPATION_FIELDS,
@@ -68,7 +71,8 @@ const participationColumns = {
   attendanceResponse: eventParticipations.attendanceResponse,
   arrivalDate: eventParticipations.arrivalDate,
   departureDate: eventParticipations.departureDate,
-  updatedAt: eventParticipations.updatedAt,
+  // ADR-128 carry stamp: moves only when a carried field changes, never on a status update (playa-0i3qp.11.60).
+  fieldsUpdatedAt: eventParticipations.fieldsUpdatedAt,
 };
 
 async function selectAnnualRow(

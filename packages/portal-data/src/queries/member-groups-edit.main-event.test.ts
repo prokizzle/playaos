@@ -98,7 +98,7 @@ const participation = (over: Record<string, unknown> = {}) => [
     attendanceResponse: "attending",
     arrivalDate: "2026-08-20",
     departureDate: "2026-09-01",
-    updatedAt: "2026-05-01T00:00:00.000Z",
+    fieldsUpdatedAt: "2026-05-01T00:00:00.000Z",
     ...over,
   },
 ];

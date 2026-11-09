@@ -38,7 +38,7 @@ const participation = {
   attendanceResponse: "attending",
   arrivalDate: "2026-08-24",
   departureDate: null,
-  updatedAt: NEW,
+  fieldsUpdatedAt: NEW,
 };
 
 beforeEach(() => {
