@@ -128,7 +128,16 @@ export async function fetchAllMemberReadiness(orgId: string, year: number): Prom
       EXISTS (
         SELECT 1 FROM document_signatures dsig
         JOIN documents doc ON doc.id = dsig.document_id
-        WHERE dsig.user_id = p.id
+        -- The member's own signature, or an embed signature on their application (playa-0i3qp.11.49).
+        WHERE (
+            dsig.user_id = p.id
+            OR (
+              dsig.user_id IS NULL
+              AND dsig.application_id IN (
+                SELECT a.id FROM applications a WHERE a.org_id = ${orgId} AND a.user_id = p.id
+              )
+            )
+          )
           AND dsig.org_id = ${orgId}
           AND doc.org_id = ${orgId}
           AND doc.year = ${year}
@@ -244,7 +253,17 @@ export async function fetchEventMemberReadiness(orgId: string, eventId: string):
       EXISTS (
         SELECT 1 FROM document_signatures dsig
         JOIN documents doc ON doc.id = dsig.document_id AND doc.org_id = dsig.org_id
-        WHERE dsig.user_id = p.id
+        -- The member's own signature, or an embed signature on their application, as
+        -- memberOwnsSignature reads it (playa-0i3qp.11.49).
+        WHERE (
+            dsig.user_id = p.id
+            OR (
+              dsig.user_id IS NULL
+              AND dsig.application_id IN (
+                SELECT a.id FROM applications a WHERE a.org_id = ${orgId} AND a.user_id = p.id
+              )
+            )
+          )
           AND dsig.org_id = ${orgId}
           -- The signature itself must be for this event, matching the portal document gate. A
           -- reusable (NULL-event) document counts only through a signature carrying this event;

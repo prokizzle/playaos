@@ -1,6 +1,7 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { documentSignatures, documents } from "@playa-os/db/schema";
 import { SIGNABLE_DOCUMENT_TYPES } from "@playa-os/portal-data/documents/document-types";
+import { memberOwnsSignature } from "@playa-os/portal-data/documents/event-signature";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 
 import { memberDocumentScope } from "@/lib/member-document-scope";
@@ -11,8 +12,10 @@ import type { RenderableEventScope } from "@/lib/request-event-scope";
  * composes via `mapPendingDocuments` selector.
  *
  * The documents use the member documents page's rule (`memberDocumentScope`), so the dashboard and
- * `/member/documents` never disagree. Signatures match by the loaded document ids, never by event:
- * a signature on a legacy or reusable document carries no event and must still read as signed.
+ * `/member/documents` never disagree. Signatures match by the loaded document ids. On an event page an
+ * event-less (legacy or reusable) document counts as signed only through a signature for that event,
+ * as event readiness reads it (playa-0i3qp.11.49); event documents and the annual path match any
+ * signature on the document.
  */
 export async function fetchRequiredAndSignedDocs(
   userId: string,
@@ -30,20 +33,27 @@ export async function fetchRequiredAndSignedDocs(
       eq(documents.orgId, orgId),
       memberDocumentScope(orgId, scope),
     ),
-    columns: { id: true, name: true },
+    columns: { id: true, name: true, eventId: true },
   });
-  if (required.length === 0) return { required, signed: [] };
+  if (required.length === 0) return { required: [], signed: [] };
 
   const signed = await dbAdmin.query.documentSignatures.findMany({
     where: and(
-      eq(documentSignatures.userId, userId),
+      memberOwnsSignature(orgId, userId),
       eq(documentSignatures.orgId, orgId),
       inArray(
         documentSignatures.documentId,
         required.map((doc) => doc.id),
       ),
     ),
-    columns: { documentId: true },
+    columns: { documentId: true, eventId: true },
   });
-  return { required, signed };
+  const eventLessIds = new Set(required.filter((doc) => !doc.eventId).map((doc) => doc.id));
+  const renderedEventId = scope.kind === "event" ? scope.event.id : null;
+  const counts = (sig: { documentId: string; eventId: string | null }) =>
+    !renderedEventId || !eventLessIds.has(sig.documentId) || sig.eventId === renderedEventId;
+  return {
+    required: required.map(({ id, name }) => ({ id, name })),
+    signed: signed.filter(counts).map(({ documentId }) => ({ documentId })),
+  };
 }

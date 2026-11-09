@@ -33,10 +33,11 @@ export default async function MemberDocumentsPage() {
     getWaiverVars(orgId, toResolvedReadScope(scope)),
   ]);
 
-  // Actions passed to DocumentList
+  // Actions passed to DocumentList. Signing binds the rendered scope (ADR-129), so a signature on an
+  // event-less document goes to the event this page showed (playa-0i3qp.11.49).
   const documentActions: DocumentListActions = {
     getDownloadUrl: getDocumentDownloadUrl,
-    sign: signDocument,
+    sign: signDocument.bind(null, eventScopeToken(scope)),
   };
 
   // Keyed by scope: switching events remounts the signing forms, so no draft from one event survives into another.

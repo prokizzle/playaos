@@ -1,11 +1,13 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { documentSignatures, documents, profiles } from "@playa-os/db/schema";
+import { memberOwnsSignature, resolveSigningTarget } from "@playa-os/portal-data/documents/event-signature";
 import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 
 import { memberDocumentScope, memberPastResourceScope } from "@/lib/member-document-scope";
 import type { RenderableEventScope } from "@/lib/request-event-scope";
 
 import {
+  type EventSigningContext,
   groupPastDocumentsByYear,
   selectRequiredDocuments,
   selectResourceDocuments,
@@ -18,8 +20,13 @@ import type { MemberDocumentsData } from "./types";
  * the scope's current required + resource documents (with the member's signatures), read-only
  * past-year resource groups, and the signer's name.
  *
- * Signatures match the loaded documents by id, with no event predicate: a signature on a reusable or
- * legacy event-less document carries no event, and filtering by the event would show it pending.
+ * Signatures are read by the loaded document ids, with their event: the member's own, and an embed
+ * signature on their application. Each row carries the signature it shows, so the viewer and the
+ * signed-PDF route open that signature, not another on the same document. On an event page an event-less
+ * (legacy or reusable) document counts as signed only through a signature for that event, as event
+ * readiness reads it (playa-0i3qp.11.49): an older signature asks for a re-sign, and a member with no
+ * application to the event cannot sign it there (toMemberDocuments). Event documents and the annual
+ * path match any signature on the document.
  */
 export async function getMemberDocumentsData(
   orgId: string,
@@ -68,18 +75,20 @@ export async function getMemberDocumentsData(
       ? await dbAdmin.query.documentSignatures.findMany({
           where: and(
             inArray(documentSignatures.documentId, documentIds),
-            eq(documentSignatures.userId, profileId),
+            // The member's own, or an embed signature on their application (playa-0i3qp.11.49).
+            memberOwnsSignature(orgId, profileId),
             eq(documentSignatures.orgId, orgId),
           ),
-          columns: { documentId: true, signedAt: true },
+          columns: { id: true, documentId: true, signedAt: true, eventId: true, signedPdfPath: true },
         })
       : [];
+  const eventContext = await eventSigningContext(orgId, profileId, scope, activeDocuments);
 
   // Render each document's placeholders in its own year, as documentWaiverScope does for the signed
   // PDF: its stamped year, else its event's comparison year. Every event document here belongs to the
   // scope's event, whose comparison year is scope.year.
   const waiverYears = new Map(activeDocuments.map((d) => [d.id, d.year ?? scope.year]));
-  const transformedDocuments = toMemberDocuments(activeDocuments, signedDocsRaw).map((d) => ({
+  const transformedDocuments = toMemberDocuments(activeDocuments, signedDocsRaw, eventContext).map((d) => ({
     ...d,
     waiver_year: waiverYears.get(d.id) ?? scope.year,
   }));
@@ -88,4 +97,21 @@ export async function getMemberDocumentsData(
   const pastYearGroups = groupPastDocumentsByYear(pastDocsRaw);
 
   return { requiredDocuments, resourceDocuments, pastYearGroups, signerName, year: scope.year };
+}
+
+/**
+ * The event context for shaping event-less documents on an event page, or undefined on the annual
+ * path. The member's application to the event is read only when an event-less document is listed.
+ */
+async function eventSigningContext(
+  orgId: string,
+  profileId: string,
+  scope: RenderableEventScope,
+  activeDocuments: { eventId: string | null }[],
+): Promise<EventSigningContext | undefined> {
+  if (scope.kind !== "event") return undefined;
+  const eventId = scope.event.id;
+  if (!activeDocuments.some((d) => !d.eventId)) return { eventId, hasApplication: false };
+  const target = await resolveSigningTarget(orgId, profileId, null, eventId);
+  return { eventId, hasApplication: target.kind === "event_application" };
 }

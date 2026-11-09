@@ -85,6 +85,7 @@ export function DocumentList({
           onOpenChange={(open) => !open && dialogs.closeView()}
           getDownloadUrl={actions.getDownloadUrl}
           signedDocumentId={dialogs.viewingDoc.is_signed && dialogs.viewingDoc.id ? dialogs.viewingDoc.id : null}
+          signedSignatureId={dialogs.viewingDoc.is_signed ? (dialogs.viewingDoc.signature_id ?? null) : null}
         />
       )}
 
