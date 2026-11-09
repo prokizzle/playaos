@@ -15,7 +15,14 @@ import { dbAdmin } from "@playa-os/db/client";
 import { inviteToShelter, joinShelter, leaveShelter, respondToInvite } from "@playa-os/portal-data/shelters/membership";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
-import { ApiError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors";
+import {
+  ApiError,
+  ConflictError,
+  EventReadOnlyError,
+  ForbiddenError,
+  NotFoundError,
+  ValidationError,
+} from "../../lib/errors";
 import {
   eventRequired409,
   eventRequiredOrConflict409,
@@ -438,8 +445,10 @@ const memberUpdateRoute = createRoute({
 
 const ShelterErrorSchema = z.object({ error: z.string(), code: z.string() }).openapi("ShelterError");
 
-function throwShelterError(code: string, error: string): never {
+function throwShelterError(code: string, error: string, eventId?: string): never {
   if (code === "not_found") throw new NotFoundError(error);
+  // An archived event (ADR-132) answers 403 EVENT_READ_ONLY, like every other archived refusal.
+  if (code === "read_only") throw new EventReadOnlyError(error, eventId);
   if (code === "forbidden") throw new ForbiddenError(error);
   if (code === "conflict") throw new ConflictError(error);
   throw new ApiError(error, "UNKNOWN", 500);
@@ -720,7 +729,7 @@ sheltersRouter.openapi(
     await requireShelterInAnnualScope(orgId, shelterId, scope);
     const { eventId } = scope;
     const result = await joinShelter({ db: dbAdmin, orgId, userId: member.profileId, shelterId, eventId });
-    if (!result.ok) throwShelterError(result.code, result.error);
+    if (!result.ok) throwShelterError(result.code, result.error, eventId);
     return c.json({ id: result.value.id }, 201);
   },
   rejectInvalidScopeParams,
@@ -744,7 +753,7 @@ sheltersRouter.openapi(
       inviteeUserId,
       eventId,
     });
-    if (!result.ok) throwShelterError(result.code, result.error);
+    if (!result.ok) throwShelterError(result.code, result.error, eventId);
     return c.json({ id: result.value.id }, 201);
   },
   rejectInvalidScopeParams,
@@ -760,7 +769,7 @@ sheltersRouter.openapi(
     await requireAssignmentInAnnualScope(orgId, assignmentId, scope);
     const { eventId } = scope;
     const result = await leaveShelter({ db: dbAdmin, orgId, userId: member.profileId, assignmentId, eventId });
-    if (!result.ok) throwShelterError(result.code, result.error);
+    if (!result.ok) throwShelterError(result.code, result.error, eventId);
     return c.json({ id: result.value.id, deleted: true as const }, 200);
   },
   rejectInvalidScopeParams,
@@ -784,7 +793,7 @@ sheltersRouter.openapi(
       accept,
       eventId,
     });
-    if (!result.ok) throwShelterError(result.code, result.error);
+    if (!result.ok) throwShelterError(result.code, result.error, eventId);
     return c.json({ id: result.value.id, status: result.value.status }, 200);
   },
   rejectInvalidScopeParams,

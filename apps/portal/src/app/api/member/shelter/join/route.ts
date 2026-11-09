@@ -11,6 +11,7 @@ const joinShelterSchema = z.object({ shelterId: z.string().uuid() });
 const SHELTER_ERROR_STATUS: Record<ShelterMembershipErrorCode, number> = {
   not_found: 404,
   forbidden: 403,
+  read_only: 403,
   conflict: 409,
   internal: 500,
 };

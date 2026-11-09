@@ -2,21 +2,25 @@ import { dbAdmin } from "@playa-os/db/client";
 import { campYears } from "@playa-os/db/schema/camp-years";
 import { profiles } from "@playa-os/db/schema/profiles";
 import { shelterAssignments, shelterPayerRequests, shelters } from "@playa-os/db/schema/shelters";
+import { EventReadOnlyError } from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 
 import { sendEmail } from "../email/client";
 import { ShelterPayerRequestEmail } from "../email/templates/shelter-payer-request";
 import { updateMemberCampParticipationDetails } from "../members/event-readiness";
+import { assertEventWritable } from "../org/event-writable";
 import { lockOrgKeyShare } from "../participation/org-lock";
 import { upsertCampYear } from "../queries/camp-years";
 import { eligibleEventShelterProfileIds, hasEventShelterEligibility } from "./event-eligibility";
+import { lockShelterProfiles, payerRequestRequesterIds } from "./profile-lock";
+import { logWizardDoneFailure } from "./wizard-done";
 
 interface Actor {
   orgId: string;
   userId: string;
 }
-const failure = (code: "not_found" | "conflict" | "validation" | "forbidden", error: string) => ({
+const failure = (code: "not_found" | "conflict" | "validation" | "forbidden" | "read_only", error: string) => ({
   ok: false as const,
   code,
   error,
@@ -91,6 +95,9 @@ async function requestEventPayerShelter(
   const { orgId, eventId } = input;
   let notification: { email: string; name: string; requester: string; year: number } | undefined;
   const result = await dbAdmin.transaction(async (tx) => {
+    // The org before the profiles: the payer-request insert takes it through its foreign key, and an
+    // admin member edit holding the org FOR UPDATE waits for these profiles.
+    await lockOrgKeyShare(tx, orgId);
     const members = await tx
       .select({ id: profiles.id, name: profiles.name, email: profiles.email })
       .from(profiles)
@@ -98,6 +105,14 @@ async function requestEventPayerShelter(
       .orderBy(profiles.id)
       .for("update");
     if (members.length !== 2) return failure("not_found", "Member not found");
+    // ADR-132 and the lock order: the event FOR SHARE before the eligibility query's participation
+    // lock, as every event writer takes them (context/knowledge/patterns/event-row-lock-order.md).
+    try {
+      await assertEventWritable(tx, orgId, eventId);
+    } catch (error) {
+      if (error instanceof EventReadOnlyError) return failure("read_only", error.message);
+      throw error;
+    }
     if (!(await hasEventShelterEligibility(tx, { orgId, eventId, profileId: input.userId })))
       return failure("forbidden", "Shelter requests require confirmed participation in a published event");
     const shelter = await tx.query.shelters.findFirst({
@@ -127,9 +142,7 @@ async function requestEventPayerShelter(
       eventId,
       profileId: input.userId,
       details: { shelterWizardDone: true },
-    }).catch((error: unknown) =>
-      logError(error, { action: "shelter-payer-request/wizard-done", extra: { orgId, eventId } }),
-    );
+    }).catch(logWizardDoneFailure("shelter-payer-request/wizard-done", { orgId, eventId }));
   }
   if (result.ok && notification) await notifyPayer(input, notification);
   return result;
@@ -201,6 +214,7 @@ export async function listPendingPayerRequests(input: Actor & PayerScope) {
  * shelter takes that event's requests, an annual one its year's. A sent `eventId` must match
  * the shelter, otherwise 404.
  */
+
 export async function resolvePayerRequests(
   input: Actor & {
     shelterId: string;
@@ -210,7 +224,16 @@ export async function resolvePayerRequests(
 ) {
   if (new Set(input.decisions.map((d) => d.assignmentId)).size !== input.decisions.length)
     return failure("validation", "Duplicate request decisions");
+  const requestIds = input.decisions.map((d) => d.assignmentId);
   return dbAdmin.transaction(async (tx) => {
+    // Lock order (event-row-lock-order.md): the org, then every profile the approvals reference
+    // (payer and requesters, id order), before the shelter, the requests and the event. The
+    // assignment upserts take those profiles through their foreign keys; reached late, a requester's
+    // registration holding the profile and waiting for the event could deadlock. The requesters are
+    // only known from the request rows, so read them unlocked here and re-check them once locked.
+    await lockOrgKeyShare(tx, input.orgId);
+    const requesterIds = await payerRequestRequesterIds(tx, input.orgId, input.userId, requestIds);
+    await lockShelterProfiles(tx, input.orgId, [input.userId, ...requesterIds]);
     const [shelter] = await tx
       .select()
       .from(shelters)
@@ -221,6 +244,14 @@ export async function resolvePayerRequests(
     if (shelter.ownerUserId !== input.userId)
       return failure("forbidden", "Only the shelter owner can resolve payer requests");
     const eventId = shelter.eventId;
+    // ADR-132: approving or declining on an archived event's shelter is refused. The event stays
+    // FOR SHARE until commit, after the shelter lock, so an archive cannot slip in before the writes.
+    try {
+      await assertEventWritable(tx, input.orgId, eventId);
+    } catch (error) {
+      if (error instanceof EventReadOnlyError) return failure("read_only", error.message);
+      throw error;
+    }
     if (eventId === null && shelter.year === null) return failure("validation", "Legacy shelter is missing its year");
     const requests = await tx
       .select()
@@ -240,6 +271,8 @@ export async function resolvePayerRequests(
       )
       .for("update");
     if (requests.length !== input.decisions.length) return failure("not_found", "Payer request not found");
+    if (requests.some((request) => !requesterIds.includes(request.requesterId)))
+      return failure("conflict", "Payer requests changed while they were being resolved. Try again.");
     const assigned = await tx
       .select({ userId: shelterAssignments.userId })
       .from(shelterAssignments)

@@ -5,14 +5,16 @@
 Every transaction that locks more than one of these rows takes them in one global order:
 
 1. the org row, FOR KEY SHARE (`lockOrgKeyShare`): every writer that inserts a row with an `org_id` foreign key, or that can wait behind an org FOR UPDATE holder. Cap checkers and organizer decisions take it FOR UPDATE instead;
-2. the member's **profile** row, FOR UPDATE;
+2. the **profile** rows: the member's, and every profile an insert in the transaction references through a foreign key, in ascending id order. Registration takes its member FOR UPDATE. Shelter writers take theirs FOR NO KEY UPDATE (`lockShelterProfiles`);
 3. the member-year advisory lock, then the annual `member_camp_years` row;
 4. the **event** row: FOR SHARE for a write (`assertEventWritable`), FOR UPDATE for an archive or a seat-taking registration. A writer that locks several events locks them in ascending id order, in one statement, before any participation (`lockMainEventsInOrder`);
 5. the **participation** row, then its details row.
 
 A writer may skip a step. It never takes a later step before an earlier one.
 
-The short form: **org first, profile before event, events in id order, event SHARE before participation.**
+The short form: **org first, profiles before event, events in id order, event SHARE before participation.** Every profile an insert FKs to is locked before the event, in id order.
+
+**Mode rule.** Profile serialization locks use NO KEY UPDATE, so that the FK KEY SHARE taken by fee and assignment inserts never blocks. NO KEY UPDATE still conflicts with registration's FOR UPDATE and with another writer's NO KEY UPDATE, so writers serialize in id order. It does not conflict with FOR KEY SHARE: a writer that already holds a shelter can still insert a fee row pointing at a locked profile.
 
 ## When to Use
 
@@ -33,9 +35,19 @@ Two transactions deadlock when each holds a row the other wants next. Postgres t
 | Admin member edit (`runWithOrgLock`) | org FOR UPDATE, profiles in id order, member year, annual row, event SHARE, participation |
 | Group leader edit (`updateGroupMemberProfile`), legacy admin full edit (`writeAdminFullProfile`) | org KEY SHARE (when a year field changes), profile update, then the participation or annual write |
 | Annual payer request (`requestPayerShelter`) | org KEY SHARE, requester and payer profiles UPDATE in id order, payer request insert, annual row |
+| Event payer request (`requestEventPayerShelter`) | org KEY SHARE, requester and payer profiles UPDATE in id order, event SHARE, participation SHARE (eligibility) |
+| Owner shelter create (`createOwnedShelter`, portal `createShelter`) | org KEY SHARE, owner, mates and payer profiles NO KEY UPDATE in id order, event SHARE, participation SHARE (owner and invitees) |
+| Owner shelter edit (`updateOwnedShelter`, portal `updateShelter`, REST `PATCH`) | org KEY SHARE, owner and separate RV payer profiles NO KEY UPDATE in id order, shelter UPDATE, event SHARE |
+| Shelter join, invite, join request (`joinShelter`, `inviteToShelter`, `requestShelterJoin`) | org KEY SHARE, the referenced profiles NO KEY UPDATE in id order, shelter UPDATE, event SHARE, participation SHARE |
+| Payer request decisions (`resolvePayerRequests`) | org KEY SHARE, payer and requester profiles NO KEY UPDATE in id order, shelter UPDATE, event SHARE, requests UPDATE, participation SHARE |
+| Admin shelter edit (`updateShelter`, #2312) | payer profile NO KEY UPDATE, shelter UPDATE |
 | Source-event edit (`lockEventAndSource`) | event and source FOR UPDATE, in id order |
 
-Rows that only one writer family locks, such as a shelter or a bike rental, may come before the event. Shelter writers take the shelter row, then the event SHARE, then participation SHARE. Nothing else locks shelter rows on these paths.
+Rows that only one writer family locks, such as a shelter or a bike rental, may come before the event, but after the profiles. Shelter writers take their profiles, then the shelter row, then the event SHARE, then participation SHARE.
+
+**A shelter's row before its add-on fee.** Every writer that changes both a shelter and its owner's or payer's add-on `fee_assignments` row locks the shelter first (`FOR UPDATE`), then writes or deletes the fee. That includes the admin delete (`adminDeleteShelter`), which takes the shelter lock even though it deletes the fee before the shelter.
+
+A writer that learns its profile ids only from the shelter or request row (`updateOwnedShelter`'s RV payer, `resolvePayerRequests`' requesters) reads them unlocked, locks the profiles, locks the row, and re-checks the ids. If they changed, it refuses with a conflict.
 
 ## Example
 
@@ -55,6 +67,9 @@ const locked = await lockOrCreateParticipation(tx, target, options.create);
 - **A loop that mirrors several years.** Each mirror keeps its event FOR SHARE, so a loop in year order takes events out of id order. Lock them all first with `lockMainEventsInOrder`.
 - **A profile update before the participation write.** `writeParticipation` takes the org first, but a caller that already updated the profile in the same transaction reaches it too late. Take `lockOrgKeyShare` before the profile update. `participation/org-lock-callers.test.ts` checks this textually for every caller.
 - **Single-statement upserts depend on RI trigger name order.** An upsert with no transaction holds no lock before its own foreign-key checks, which run as triggers in name order. The org check sorts before the profile check (verified on prod 2026-11-08). Trigger names follow constraint oids, so dropping and re-adding an FK can flip that order.
+- **An insert with a profile foreign key.** It takes FOR KEY SHARE on that profile, late. A registration holding the profile FOR UPDATE and waiting for the event closes a cycle with a writer that already holds the event. Lock every referenced profile before the shelter and the event. `shelters/archived-event-writers.test.ts` checks this textually for the shelter writers.
+- **Deleting a child row before its parent's lock.** A DELETE locks the rows it removes. `adminDeleteShelter` deleted the add-on fee before it touched the shelter, while the member edit and delete lock the shelter and then write that fee. The two could deadlock (40P01). Lock the shelter first.
+- **A lookup through the global client inside a transaction.** It needs a second pool connection while the transaction holds its own and its row locks (`anti-patterns/global-client-inside-transaction.md`). Pass `tx` (for fees, `calculateMemberFees(…, { client: tx })`).
 - **Writers whose order you only checked against archive.** Archive locks one row, so it can never form a cycle. Check a new writer against registration too.
 
 ## Instances
@@ -62,6 +77,9 @@ const locked = await lockOrCreateParticipation(tx, target, options.create);
 - playa-0i3qp.11.2.33 PR1: `writeEventScope` first took the event before the profile, which deadlocked against registration. It now follows the order above. `participation/archived-event-write.integration.test.ts` covers it.
 - playa-0i3qp.11.2.33 PR1, second review round: the writers reached the org last, through their inserts' foreign keys. That deadlocked against an organizer decision holding the org and waiting for the event, and against an admin edit holding the org and waiting for the profile. The second cycle predates this PR. A history save also locked its events in year order, which deadlocked against a source-event edit. `participation/org-and-event-lock-order.integration.test.ts` covers all three.
 - playa-0i3qp.11.2.33 PR1, third review round: the group leader's date edit (introduced by the round-two fix), the legacy admin full edit and the annual payer request each locked a profile before the org. The last two predate this PR. The same integration test reproduces each one, and `participation/org-lock-callers.test.ts` pins the caller set.
+- playa-0i3qp.11.2.33 PR2: `createOwnedShelter` ran its eligibility join (`FOR SHARE` on the invitees' participations) before any event lock, which deadlocked against an invitee's registration. It and `requestEventPayerShelter` now take the org first and the event before the eligibility query. `shelters/archived-shelter-write.integration.test.ts` covers the invitee case.
+- playa-0i3qp.11.2.33 PR2, RLS run: the create, join, invite, join request, payer decisions and owner edits each reached a profile through an insert's foreign key while holding the event. That deadlocked against the profile's registration. The create cycle predates this PR: the old eligibility join already held the event. Each writer now locks its profiles first, NO KEY UPDATE in id order. The same integration test reproduces the create and join cycles.
+- playa-0i3qp.11.2.33 PR2, review: once the member edit and delete wrote the add-on fee in the shelter's transaction, `adminDeleteShelter` (fee first, then the shelter) could deadlock with them. It now locks the shelter first, and `admin/shelters/admin-delete-shelter.test.ts` pins the order. The same review moved the PATCH fee lookups onto `tx`.
 
 ## Related
 - [Anti-pattern: archive check outside the write transaction](../anti-patterns/pre-transaction-archive-check.md)

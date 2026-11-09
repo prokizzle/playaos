@@ -30,8 +30,11 @@ function tierScopeWhere(scope: FeeScope): SQL {
   return and(isNull(feeTiers.eventId), eq(feeTiers.year, scope.year)) as SQL;
 }
 
-async function eventName(orgId: string, eventId: string): Promise<string | null> {
-  const event = await dbAdmin.query.events.findFirst({
+/** A client that can read: the global `dbAdmin`, or a caller's transaction. */
+type FeeReadClient = Pick<typeof dbAdmin, "query">;
+
+async function eventName(client: FeeReadClient, orgId: string, eventId: string): Promise<string | null> {
+  const event = await client.query.events.findFirst({
     where: and(eq(events.id, eventId), eq(events.orgId, orgId)),
     columns: { name: true },
   });
@@ -42,7 +45,9 @@ async function eventName(orgId: string, eventId: string): Promise<string | null>
  * Fee for a member in `options.scope` (ADR-132): an event's tier by `event_id`, or the annual
  * year's tier. `paymentDate` only picks the pricing window. A call without `scope` takes the legacy
  * clock-year path (`legacyUnscopedClockYearScope`), kept only for api/member/shelter. A missing tier
- * throws `FeeTierNotFoundError` (match it with `isFeeTierNotFoundError`).
+ * throws `FeeTierNotFoundError` (match it with `isFeeTierNotFoundError`). A caller inside a
+ * transaction passes it as `options.client`, so the lookups do not check out a second connection
+ * (context/knowledge/anti-patterns/global-client-inside-transaction.md).
  */
 export async function calculateMemberFees(
   _memberId: string,
@@ -50,15 +55,15 @@ export async function calculateMemberFees(
   rvAmperage: number | null,
   discountCode: string | null,
   paymentDate: Date = new Date(),
-  options: { orgId: string; scope?: FeeScope },
+  options: { orgId: string; scope?: FeeScope; client?: FeeReadClient },
 ): Promise<CalculatedMemberFees> {
-  const { orgId } = options;
+  const { orgId, client = dbAdmin } = options;
   const scope = options.scope ?? legacyUnscopedClockYearScope(paymentDate);
   if (scope.eventId && discountCode) throw new ValidationError(EVENT_DISCOUNT_REFUSED);
 
   const tierName = selectFeeTierName(shelterType, rvAmperage);
 
-  const tier = await dbAdmin.query.feeTiers.findFirst({
+  const tier = await client.query.feeTiers.findFirst({
     where: and(
       eq(feeTiers.name, tierName),
       tierScopeWhere(scope),
@@ -68,10 +73,14 @@ export async function calculateMemberFees(
   });
 
   if (!tier) {
-    throw new FeeTierNotFoundError(tierName, scope, scope.eventId ? await eventName(orgId, scope.eventId) : null);
+    throw new FeeTierNotFoundError(
+      tierName,
+      scope,
+      scope.eventId ? await eventName(client, orgId, scope.eventId) : null,
+    );
   }
 
-  const window = await dbAdmin.query.pricingWindows.findFirst({
+  const window = await client.query.pricingWindows.findFirst({
     where: and(
       eq(pricingWindows.feeTierId, tier.id),
       lte(pricingWindows.startsAt, paymentDate.toISOString()),
@@ -92,7 +101,7 @@ export async function calculateMemberFees(
   let discountCodeId: string | null = null;
 
   if (discountCode && scope.year !== null) {
-    const discount = await dbAdmin.query.discountCodes.findFirst({
+    const discount = await client.query.discountCodes.findFirst({
       where: and(
         eq(discountCodes.code, discountCode.toUpperCase()),
         eq(discountCodes.year, scope.year),

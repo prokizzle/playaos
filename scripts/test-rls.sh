@@ -168,6 +168,7 @@ pnpm --filter @playa-os/db exec vitest run \
 # playa-0i3qp.11.3.16: an event fee assignment is the row event_user_payment_status counts.
 # playa-0i3qp.11.2.33: an event-scope participation write and an archive serialize on the event row;
 # writers take the org KEY SHARE first and lock several events in id order.
+# playa-0i3qp.11.2.33 PR2: member shelter join/leave and an archive serialize on the event row.
 pnpm --filter @playa-os/portal-data exec vitest run \
   src/email/retry-executor.integration.test.ts \
   src/members/event-registration.integration.test.ts \
@@ -178,6 +179,7 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/payments/assign-fee-event.integration.test.ts \
   src/participation/archived-event-write.integration.test.ts \
   src/participation/org-and-event-lock-order.integration.test.ts \
+  src/shelters/archived-shelter-write.integration.test.ts \
   --pool=forks --maxWorkers=1
 
 green "Runtime RLS suites passed."

@@ -3,7 +3,6 @@ import {
   assignBike,
   BikeConflictError,
   BikeNotFoundError,
-  cancelBikeRental,
   createBike,
   DuplicateBikeIdError,
   getBikeById,
@@ -16,6 +15,7 @@ import {
   registerBikeInterest,
   updateBike,
 } from "@playa-os/db";
+import { cancelMemberBikeRental } from "@playa-os/portal-data/bikes/cancel-rental";
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 
 import { requireApiScope } from "../../middleware/api-key-auth";
@@ -565,7 +565,7 @@ bikesRouter.openapi(cancelRentalRoute, async (c) => {
   const { profileId } = requireMember(c);
   const { rentalId } = c.req.valid("param");
   try {
-    await cancelBikeRental({ orgId, memberId: profileId, rentalId });
+    await cancelMemberBikeRental({ orgId, memberId: profileId, rentalId });
     return c.json({ cancelled: true as const }, 200);
   } catch (err) {
     if (err instanceof BikeNotFoundError) return c.json({ error: err.message, code: "NOT_FOUND" }, 404);

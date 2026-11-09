@@ -144,6 +144,18 @@ describe("shelter social event scope (ADR-132)", () => {
     expect(res.status).toBe(200);
     expect(updateMock).toHaveBeenCalledWith({ orgId: ORG, userId: SELF_PROFILE_ID, shelterId: id, eventId: EVENT_ID });
   });
+  it("answers 403 EVENT_READ_ONLY when the join request's event is archived (playa-0i3qp.11.2.33)", async () => {
+    asMember();
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors");
+    updateMock.mockRejectedValue(new EventReadOnlyError(EVENT_ID));
+    const res = await onboardingRouter.request(`/shelters/${id}/request-join?eventId=${EVENT_ID}`, {
+      method: "POST",
+      headers,
+    });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: EVENT_ID } });
+  });
   it("resolves an unambiguous year for invite candidates", async () => {
     asMember();
     resolveEventScopeMock.mockResolvedValue({ status: "event", event });

@@ -44,6 +44,8 @@ const PROFILE_LOCKS = [
   /\blockProfileRow\(/,
   /\blockAnnualYearRow\(/,
   /\blockMemberYear\(/,
+  /\blockOwner\(/, // shelters/owner.ts: the owner's profile FOR NO KEY UPDATE
+  /\blockShelterProfiles\(/, // shelters/profile-lock.ts: every referenced profile, in id order
 ];
 
 /**
@@ -59,6 +61,7 @@ const ORG_FIRST: Record<string, string> = {
   "packages/portal-data/src/queries/member-groups-edit.ts:writeTravelDates": "updateGroupMemberProfile",
   "packages/portal-data/src/members/admin-full-profile-write.ts:writeAdminFullProfile": "writeAdminFullProfile",
   "packages/portal-data/src/shelters/payer-requests.ts:requestPayerShelter": "requestPayerShelter",
+  "packages/portal-data/src/shelters/social.ts:requestShelterJoin": "requestShelterJoin",
   "packages/portal-data/src/members/admin-operations.ts:runAdminMemberOperation": "runAdminMemberOperation",
   "packages/portal-data/src/members/admin-import.ts:createAdminMember": "createAdminMember",
   "packages/portal-data/src/members/event-registration.ts:createParticipation": "registerForEvent",
@@ -81,9 +84,6 @@ const FIRST_LOCK: Record<string, string> = {
  * checks the org foreign key.
  */
 const EXCLUDED: Record<string, string> = {
-  // Own transaction, no profile lock: the shelter row comes first, and nothing else locks it.
-  "packages/portal-data/src/shelters/social.ts:requestShelterJoin":
-    "locks the shelter, never the profile, before its upsert",
   // Single statement, no transaction: the upsert holds no lock before its own foreign-key checks.
   // Those checks run as RI triggers in name order, and the org check sorts before the profile check
   // (verified on prod 2026-11-08 for member_camp_years, shelter_payer_requests and
@@ -98,6 +98,19 @@ const EXCLUDED: Record<string, string> = {
   // Internal: the helpers themselves, called only from the writers above.
   "packages/portal-data/src/members/main-event-sync.ts:syncMainEventParticipation":
     "internal: the annual mirror, called only from the ORG_FIRST writers",
+};
+
+/**
+ * Writers that call none of the helpers above but still insert an `org_id` row after locking a
+ * profile. Listed by hand: `file:function` → the entry function that must take the org first.
+ */
+const ORG_FIRST_DIRECT: Record<string, string> = {
+  "packages/portal-data/src/shelters/payer-requests.ts:requestEventPayerShelter": "requestEventPayerShelter",
+  "packages/portal-data/src/shelters/owner.ts:createOwnedShelter": "createOwnedShelter",
+  "packages/portal-data/src/shelters/owner.ts:updateOwnedShelter": "updateOwnedShelter",
+  "packages/portal-data/src/shelters/membership.ts:joinShelter": "joinShelter",
+  "packages/portal-data/src/shelters/membership.ts:inviteToShelter": "inviteToShelter",
+  "packages/portal-data/src/shelters/payer-requests.ts:resolvePayerRequests": "resolvePayerRequests",
 };
 
 // apps/wafflecamp is not scanned: it writes through the Supabase client, never these helpers.
@@ -171,6 +184,18 @@ describe("org lock before profile (playa-0i3qp.11.2.33)", () => {
       expect(site, key).toBeDefined();
       if (!site) continue;
       const body = functionBody(site.text, entry);
+      expect(body, `${key}: entry ${entry} not found`).not.toBe("");
+      const org = firstIndex(body, ORG_TOKENS);
+      expect(org, `${key}: ${entry} takes no org lock`).toBeGreaterThan(-1);
+      const profile = firstProfileLock(body);
+      if (profile !== -1) expect(org, `${key}: ${entry} locks a profile before the org`).toBeLessThan(profile);
+    }
+  });
+
+  it("takes the org before any profile lock in each hand-listed direct writer", () => {
+    for (const [key, entry] of Object.entries(ORG_FIRST_DIRECT)) {
+      const file = key.slice(0, key.lastIndexOf(":"));
+      const body = functionBody(readFileSync(join(REPO_ROOT, file), "utf8"), entry);
       expect(body, `${key}: entry ${entry} not found`).not.toBe("");
       const org = firstIndex(body, ORG_TOKENS);
       expect(org, `${key}: ${entry} takes no org lock`).toBeGreaterThan(-1);

@@ -46,7 +46,7 @@ const EXCLUDED_PATHS = new Set(["apps/wafflecamp"]);
  * function. Remove a handler once it passes a scope; the non-vacuous test below insists on it.
  */
 const LEGACY_UNSCOPED_CALLERS: Readonly<Record<string, readonly string[]>> = {
-  "apps/portal/src/app/api/member/shelter/route.ts": ["POST", "PATCH"],
+  "apps/portal/src/app/api/member/shelter/route.ts": ["POST"],
 };
 
 /** The fee modules, which define the legacy helper and fall back to it. */

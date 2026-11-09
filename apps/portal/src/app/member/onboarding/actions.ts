@@ -32,13 +32,17 @@ import {
   setMemberEventAttendance,
   updateMemberCampParticipationDetails,
 } from "@playa-os/portal-data/members/event-readiness";
+import { assertEventWritable } from "@playa-os/portal-data/org/event-writable";
+import { lockOrgKeyShare } from "@playa-os/portal-data/participation/org-lock";
 import type { AttendanceResponse } from "@playa-os/portal-data/queries/camp-years";
 import { selectFeeTierName } from "@playa-os/portal-data/services/fee-calculator-utils";
 import { getProfileQuestionnaireDefinitions } from "@playa-os/portal-data/settings/questionnaire";
+import { lockShelterProfiles } from "@playa-os/portal-data/shelters/profile-lock";
 import {
   requestShelterJoin as requestShelterJoinData,
   ShelterSocialError,
 } from "@playa-os/portal-data/shelters/social";
+import { logWizardDoneFailure } from "@playa-os/portal-data/shelters/wizard-done";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, ForbiddenError, NotFoundError, withErrorHandling } from "@playa-os/portal-infra/errors";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
@@ -402,6 +406,11 @@ export async function createShelterAndMarkWizardDone(renderedEventId: string | n
       }
 
       await dbAdmin.transaction(async (tx) => {
+        // Lock order (event-row-lock-order.md): the org, then the owner's profile, then the event FOR
+        // SHARE, before any insert. ADR-132: an archived event refuses the create before it writes.
+        await lockOrgKeyShare(tx, orgId);
+        await lockShelterProfiles(tx, orgId, [userId]);
+        await assertEventWritable(tx, orgId, selectedEvent.id);
         const [shelter] = await tx
           .insert(shelters)
           .values({
@@ -428,12 +437,14 @@ export async function createShelterAndMarkWizardDone(renderedEventId: string | n
         });
       });
 
+      // The shelter is committed; marking the wizard done is best-effort, as in the other shelter
+      // creators. An archive committed after the create refuses the flag, and the create still succeeds.
       await updateMemberCampParticipationDetails({
         orgId,
         eventId: selectedEvent.id,
         profileId: userId,
         details: { shelterWizardDone: true },
-      });
+      }).catch(logWizardDoneFailure("createShelterAndMarkWizardDone.wizardDone", { orgId, eventId: selectedEvent.id }));
 
       invalidate.memberProfile();
       invalidate.memberShelter();
@@ -535,6 +546,12 @@ export async function createRvShelterAndMarkWizardDone(renderedEventId: string |
       }
 
       await dbAdmin.transaction(async (tx) => {
+        // Lock order (event-row-lock-order.md): the org, then every profile the inserts reference
+        // (owner, mates, fee payer; lockShelterProfiles dedupes and sorts), then the event FOR SHARE,
+        // before any insert. ADR-132: an archived event refuses the create before it writes.
+        await lockOrgKeyShare(tx, orgId);
+        await lockShelterProfiles(tx, orgId, [userId, ...additionalUserIds, feePayerId]);
+        await assertEventWritable(tx, orgId, selectedEvent.id);
         const [shelter] = await tx
           .insert(shelters)
           .values({
@@ -585,12 +602,16 @@ export async function createRvShelterAndMarkWizardDone(renderedEventId: string |
         }
       });
 
+      // The shelter is committed; marking the wizard done is best-effort, as in the other shelter
+      // creators. An archive committed after the create refuses the flag, and the create still succeeds.
       await updateMemberCampParticipationDetails({
         orgId,
         eventId: selectedEvent.id,
         profileId: userId,
         details: { shelterWizardDone: true },
-      });
+      }).catch(
+        logWizardDoneFailure("createRvShelterAndMarkWizardDone.wizardDone", { orgId, eventId: selectedEvent.id }),
+      );
 
       invalidate.memberProfile();
       invalidate.memberShelter();

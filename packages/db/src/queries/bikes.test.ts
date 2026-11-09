@@ -96,13 +96,12 @@ vi.mock("../client", () => ({
   },
 }));
 
-import { and, eq, inArray, isNull, notInArray } from "drizzle-orm";
+import { and, eq, isNull, notInArray } from "drizzle-orm";
 
 import { bikeInventory, bikeRentals, bikeTypes, profiles } from "../schema/schema";
 import {
   assignBike,
   BikeNotFoundError,
-  cancelBikeRental,
   createBike,
   getBikeById,
   listActiveBikeTypes,
@@ -285,43 +284,5 @@ describe("registerBikeInterest", () => {
     ).rejects.toBeInstanceOf(BikeNotFoundError);
 
     expect(mockTxInsertValues).not.toHaveBeenCalled();
-  });
-});
-
-describe("cancelBikeRental", () => {
-  it("cancels a reserved rental owned by the member", async () => {
-    mockDbUpdateReturning.mockResolvedValueOnce([{ id: RENTAL_ID }]);
-
-    await expect(cancelBikeRental({ orgId: ORG_ID, memberId: MEMBER_ID, rentalId: RENTAL_ID })).resolves.toEqual({
-      id: RENTAL_ID,
-    });
-
-    expect(mockDbUpdateReturning).toHaveBeenCalled();
-    expect(mockDbUpdateWhereArgs).toHaveLength(1);
-    expect(mockDbUpdateWhereArgs[0]).toEqual(
-      and(
-        eq(bikeRentals.id, RENTAL_ID),
-        eq(bikeRentals.memberId, MEMBER_ID),
-        eq(bikeRentals.orgId, ORG_ID),
-        inArray(bikeRentals.status, ["pending_waiver", "pending_payment", "reserved"]),
-      ),
-    );
-  });
-
-  it("404s when the update matches no cancellable row", async () => {
-    mockDbUpdateReturning.mockResolvedValueOnce([]);
-
-    await expect(cancelBikeRental({ orgId: ORG_ID, memberId: MEMBER_ID, rentalId: RENTAL_ID })).rejects.toBeInstanceOf(
-      BikeNotFoundError,
-    );
-
-    expect(mockDbUpdateWhereArgs[0]).toEqual(
-      and(
-        eq(bikeRentals.id, RENTAL_ID),
-        eq(bikeRentals.memberId, MEMBER_ID),
-        eq(bikeRentals.orgId, ORG_ID),
-        inArray(bikeRentals.status, ["pending_waiver", "pending_payment", "reserved"]),
-      ),
-    );
   });
 });

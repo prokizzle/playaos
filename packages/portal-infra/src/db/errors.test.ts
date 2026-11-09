@@ -1,7 +1,7 @@
 import { DrizzleQueryError } from "drizzle-orm/errors";
 import { describe, expect, it } from "vitest";
 
-import { isDeadlockDetected, isUniqueViolation } from "./errors";
+import { isDeadlockDetected, isSerializationFailure, isUniqueViolation } from "./errors";
 
 describe("isUniqueViolation", () => {
   it("matches the canonical pg SQLSTATE 23505 via .code", () => {
@@ -67,5 +67,19 @@ describe("isDeadlockDetected", () => {
     expect(isDeadlockDetected({ code: "23505" })).toBe(false);
     expect(isDeadlockDetected(new Error("deadlock detected"))).toBe(false);
     expect(isDeadlockDetected(undefined)).toBe(false);
+  });
+});
+
+describe("isSerializationFailure", () => {
+  it("matches 40001 on the error or on the cause Drizzle wraps", () => {
+    const driverError = Object.assign(new Error("could not serialize access"), { code: "40001" });
+    expect(isSerializationFailure(driverError)).toBe(true);
+    expect(isSerializationFailure(new DrizzleQueryError("update shelters", [], driverError))).toBe(true);
+  });
+
+  it("does not match a deadlock or other errors", () => {
+    expect(isSerializationFailure({ code: "40P01" })).toBe(false);
+    expect(isSerializationFailure(new Error("could not serialize access"))).toBe(false);
+    expect(isSerializationFailure(undefined)).toBe(false);
   });
 });

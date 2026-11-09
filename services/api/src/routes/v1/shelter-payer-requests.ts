@@ -6,7 +6,7 @@ import {
   resolvePayerRequests,
 } from "@playa-os/portal-data/shelters/payer-requests";
 
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors";
+import { ConflictError, EventReadOnlyError, ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors";
 import {
   eventRequiredOrConflict409,
   eventScopeBody,
@@ -117,8 +117,10 @@ const resolveRoute = createRoute({
     ...errors,
   },
 });
-function fail(result: { code: string; error: string }): never {
+function fail(result: { code: string; error: string }, eventId?: string): never {
   if (result.code === "not_found") throw new NotFoundError(result.error);
+  // An archived event (ADR-132) answers 403 EVENT_READ_ONLY, like every other archived refusal.
+  if (result.code === "read_only") throw new EventReadOnlyError(result.error, eventId);
   if (result.code === "forbidden") throw new ForbiddenError(result.error);
   if (result.code === "conflict") throw new ConflictError(result.error);
   throw new ValidationError(result.error);
@@ -138,7 +140,7 @@ shelterPayerRequestsRouter.openapi(
     const { payerUserId, year, eventId } = c.req.valid("json");
     const scope = await payerScope(orgId, { year, eventId });
     const result = await requestPayerShelter({ payerUserId, ...scope, orgId, userId: member.profileId });
-    if (!result.ok) fail(result);
+    if (!result.ok) fail(result, "eventId" in scope ? scope.eventId : undefined);
     return c.json(result.value, 200);
   },
   rejectInvalidScopeParams,
@@ -173,7 +175,7 @@ shelterPayerRequestsRouter.openapi(
     // An annual year must name the shelter's own year; with no scope the shelter decides it.
     await requireShelterInAnnualScope(orgId, body.shelterId, scope);
     const result = await resolvePayerRequests({ ...body, eventId: scope.eventId, orgId, userId: member.profileId });
-    if (!result.ok) fail(result);
+    if (!result.ok) fail(result, scope.eventId);
     return c.json(result.value, 200);
   },
   rejectInvalidScopeParams,
