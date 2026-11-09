@@ -252,6 +252,11 @@ server clock. Only published events count for members.
   clock. A stale token (the year changed, an event appeared, the event is no
   longer usable) writes nothing. With no camp year configured the page shows
   the camp-setup notice.
+- `saveMemberCommitments` writes through `saveMemberCommitmentValues`
+  (`packages/portal-data/src/commitments/save-member-commitments.ts`,
+  playa-0i3qp.11.50). On an event only a member who takes part (a confirmed
+  participation, not `not_attending`) may save, and an archived event is
+  refused as read-only; both are form errors and nothing is written.
 - `POST /api/member/dues` selects through `selectMemberDuesTier`
   (`packages/portal-data/src/dues/select-member-tier.ts`). On an event it
   matches the tier by `event_id`, checks eligibility against that event's
