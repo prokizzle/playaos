@@ -250,4 +250,23 @@ describe("admin application workflow", () => {
       }),
     );
   });
+  it("reports an archived event's transition as event_read_only and sends nothing", async () => {
+    // Arrange
+    mocks.transition.mockResolvedValue({
+      ok: false,
+      code: "event_read_only",
+      error: "This event is archived and read-only",
+    });
+
+    // Act
+    const run = runApplicationWorkflow({ ...base, operation: { action: "transition", to: "approved" } });
+
+    // Assert
+    await expect(run).rejects.toMatchObject({
+      code: "event_read_only",
+      message: "This event is archived and read-only",
+    });
+    expect(mocks.email).not.toHaveBeenCalled();
+    expect(sendPush).not.toHaveBeenCalled();
+  });
 });

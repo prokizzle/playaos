@@ -20,6 +20,7 @@ import {
   type ProfileStatus,
 } from "@playa-os/portal-data/contracts";
 import { checkPlanLimit, PlanLimitError, type Tx } from "@playa-os/portal-data/gates/plan-limits";
+import { EventReadOnlyError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
@@ -29,6 +30,7 @@ import type { ApplicationAuditAction } from "../contracts/application-audit-acti
 import { sendEmail } from "../email/client";
 import { getEmailBaseDefaults } from "../email/email-content";
 import { ApplicationStatusEmail, applicationStatusSubject } from "../email/templates/application-status";
+import { assertEventWritable } from "../org/event-writable";
 import { getApplicationCapacity, getApprovedApplicationCount, getCampCapacity } from "./capacity";
 
 /** Soft env-configured CAMP_CAPACITY was reached; distinct from the plan limit. */
@@ -39,7 +41,16 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 /** Transition targets that trigger an applicant notification email (PLA-710). */
 const NOTIFIABLE_STATUSES = new Set<ApplicationStatus>(["invite_sent", "approved", "waitlisted", "rejected"]);
 
-export type TransitionApplicationErrorCode = "not_found" | "invalid_transition" | "capacity" | "internal";
+/**
+ * `event_read_only`: the application belongs to an archived event (ADR-128/132: archived events
+ * are read-only). Returned before any write; each adapter maps it to its read-only refusal.
+ */
+export type TransitionApplicationErrorCode =
+  | "not_found"
+  | "invalid_transition"
+  | "capacity"
+  | "event_read_only"
+  | "internal";
 
 export type TransitionApplicationSuccess = {
   applicationId: string;
@@ -125,6 +136,14 @@ export async function transitionApplicationForOrg(input: {
 
       // Server-validated transition against the canonical state machine.
       assertValidTransition(currentStatus, to);
+
+      // Lock lattice (context/knowledge/patterns/event-row-lock-order.md): the org comes first.
+      // An approval takes it FOR UPDATE below (capacity gate); every other transition takes it FOR
+      // KEY SHARE now, before the event, so the audit INSERT's org foreign key cannot close a cycle
+      // with participation confirmation (org FOR UPDATE, then event FOR UPDATE).
+      if (to !== "approved") {
+        await tx.execute(sql`SELECT id FROM ${organizations} WHERE id = ${orgId} FOR KEY SHARE`);
+      }
 
       // Per-target business guards (surface as 400 alongside transition errors).
       if (to === "approved") {
@@ -232,6 +251,12 @@ export async function transitionApplicationForOrg(input: {
         .set(profileUpdate)
         .where(and(eq(profiles.id, application.userId), eq(profiles.orgId, orgId)));
 
+      // Archived events are read-only (ADR-128/132). The event row is read FOR SHARE here, in the
+      // lattice order: after the org and the profile row (the UPDATE above), before the member-year
+      // and audit writes. A refusal rolls back the two status updates with the transaction. An
+      // annual application (`event_id` null) is always writable.
+      await assertEventWritable(tx, orgId, application.eventId ?? null);
+
       // On approval, ensure the member passes the attendance gate for this year.
       if (to === "approved") {
         await tx
@@ -305,6 +330,9 @@ export async function transitionApplicationForOrg(input: {
       };
     });
   } catch (err) {
+    if (err instanceof EventReadOnlyError) {
+      return { ok: false, code: "event_read_only", error: err.message };
+    }
     if (err instanceof PlanLimitError || err instanceof CampCapacityError) {
       return { ok: false, code: "capacity", error: err.message };
     }

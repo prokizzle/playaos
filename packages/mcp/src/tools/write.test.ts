@@ -13,6 +13,12 @@ const mockListEventDuesStatus = vi.fn();
 const mockResolveEventScope = vi.fn();
 const mockGetEventCampYear = vi.fn();
 const mockGetActiveYear = vi.fn();
+const mockLockApplication = vi.fn();
+const mockAssertEventWritable = vi.fn();
+const { DB_ADMIN, TX } = vi.hoisted(() => {
+  const tx = { tag: "tx" };
+  return { TX: tx, DB_ADMIN: { tag: "dbAdmin", transaction: vi.fn((work: (t: unknown) => unknown) => work(tx)) } };
+});
 
 vi.mock("@playa-os/portal-data/org/event-scope", () => ({
   MIN_EVENT_SCOPE_YEAR: 2000,
@@ -28,12 +34,21 @@ vi.mock("@playa-os/portal-data/queries/active-year", () => ({
   getActiveYear: (...args: unknown[]) => mockGetActiveYear(...args),
 }));
 
+vi.mock("@playa-os/portal-data/applications/event-write-lock", () => ({
+  lockApplicationForEventWrite: (...args: unknown[]) => mockLockApplication(...args),
+}));
+
+vi.mock("@playa-os/portal-data/org/event-writable", () => ({
+  assertEventWritable: (...args: unknown[]) => mockAssertEventWritable(...args),
+}));
+
 vi.mock("@playa-os/portal-data/shifts/signup-guards", () => ({
   signUpMemberForShift: (...args: unknown[]) => mockSignupForShift(...args),
 }));
 
 vi.mock("@playa-os/db", () => ({
   validateApiKey: (raw: string) => mockValidate(raw),
+  dbAdmin: DB_ADMIN,
   updateApplicationStatus: (...args: unknown[]) => mockUpdateApplicationStatus(...args),
   getProfileById: (...args: unknown[]) => mockGetProfileById(...args),
   getDuesStatus: (...args: unknown[]) => mockGetDuesStatus(...args),
@@ -58,8 +73,11 @@ vi.mock("@playa-os/db", () => ({
 import { McpServer } from "@modelcontextprotocol/server";
 
 import {
+  ALL_ARCHIVED_YEAR,
   AMBIGUOUS_YEAR,
   ANNUAL_YEAR,
+  ARCHIVED_EVENT,
+  ARCHIVED_YEAR,
   EVENT,
   FOREIGN_EVENT_ID,
   MATCHED_YEAR,
@@ -80,6 +98,11 @@ const FULL_SCOPES = [
   "members:write",
 ];
 
+/** A host-side portal-infra EventReadOnlyError: an ActionError with code EVENT_READ_ONLY (another module copy). */
+function readOnlyError(message: string, extra?: Record<string, unknown>): Error {
+  return Object.assign(new Error(message), { name: "ActionError", code: "EVENT_READ_ONLY", extra });
+}
+
 async function callTool(server: McpServer, name: string, args: Record<string, unknown> = {}) {
   const handlers = (
     server as unknown as { _registeredTools: Record<string, { handler: (args: unknown) => Promise<unknown> }> }
@@ -96,6 +119,8 @@ describe("registerWriteTools", () => {
     process.env.PLAYAOS_API_KEY = "pk_live_test";
     mockValidate.mockReset();
     mockUpdateApplicationStatus.mockReset();
+    mockLockApplication.mockReset().mockResolvedValue({ eventId: null });
+    mockAssertEventWritable.mockReset().mockResolvedValue(undefined);
     mockSignupForShift.mockReset();
     mockGetProfileById.mockReset();
     mockGetDuesStatus.mockReset();
@@ -156,6 +181,7 @@ describe("registerWriteTools", () => {
         "org-1",
         "00000000-0000-0000-0000-000000000001",
         "approved",
+        TX,
       );
     });
 
@@ -183,6 +209,76 @@ describe("registerWriteTools", () => {
 
       expect(result.isError).toBe(true);
       expect(result.content[0]!.text).toBe("Application not found");
+    });
+
+    it("refuses an application on an archived event with EVENT_READ_ONLY, without writing", async () => {
+      // Arrange
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+      mockLockApplication.mockResolvedValueOnce({ eventId: ARCHIVED_EVENT.id });
+      mockAssertEventWritable.mockRejectedValueOnce(
+        readOnlyError("This event is archived and read-only", { eventId: ARCHIVED_EVENT.id }),
+      );
+
+      // Act
+      const result = (await callTool(server, "playaos_update_application", {
+        applicationId: "00000000-0000-4000-8000-000000000001",
+        status: "approved",
+      })) as ToolResultLike;
+
+      // Assert
+      expect(scopeError(result)).toEqual({
+        error: "This event is archived and read-only",
+        code: "EVENT_READ_ONLY",
+        details: { eventId: ARCHIVED_EVENT.id },
+      });
+      expect(mockLockApplication).toHaveBeenCalledWith(TX, "org-1", "00000000-0000-4000-8000-000000000001");
+      expect(mockAssertEventWritable).toHaveBeenCalledWith(TX, "org-1", ARCHIVED_EVENT.id);
+      expect(mockUpdateApplicationStatus).not.toHaveBeenCalled();
+    });
+
+    it("locks the application, checks its published event, then updates on the same transaction", async () => {
+      // Arrange
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+      mockLockApplication.mockResolvedValueOnce({ eventId: EVENT.id });
+      mockUpdateApplicationStatus.mockResolvedValueOnce({ id: "app-1", status: "waitlisted" });
+
+      // Act
+      const result = (await callTool(server, "playaos_update_application", {
+        applicationId: "00000000-0000-4000-8000-000000000001",
+        status: "waitlisted",
+      })) as ToolResultLike;
+
+      // Assert
+      expect(result.isError).toBeUndefined();
+      expect(mockAssertEventWritable).toHaveBeenCalledWith(TX, "org-1", EVENT.id);
+      expect(mockUpdateApplicationStatus).toHaveBeenCalledWith(
+        "org-1",
+        "00000000-0000-4000-8000-000000000001",
+        "waitlisted",
+        TX,
+      );
+      const [rowLock] = mockLockApplication.mock.invocationCallOrder;
+      const [eventCheck] = mockAssertEventWritable.mock.invocationCallOrder;
+      const [written] = mockUpdateApplicationStatus.mock.invocationCallOrder;
+      expect(rowLock).toBeLessThan(eventCheck);
+      expect(eventCheck).toBeLessThan(written);
+    });
+
+    it("answers 'Application not found' before the event check when the application is missing", async () => {
+      // Arrange
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+      mockLockApplication.mockResolvedValueOnce(null);
+
+      // Act
+      const result = (await callTool(server, "playaos_update_application", {
+        applicationId: "00000000-0000-4000-8000-000000000099",
+        status: "approved",
+      })) as ToolResultLike;
+
+      // Assert
+      expect(result.content[0]!.text).toBe("Application not found");
+      expect(mockAssertEventWritable).not.toHaveBeenCalled();
+      expect(mockUpdateApplicationStatus).not.toHaveBeenCalled();
     });
   });
 
@@ -224,6 +320,29 @@ describe("registerWriteTools", () => {
 
       expect(result.isError).toBe(true);
       expect(result.content[0]!.text).toBe("Shift is full");
+    });
+
+    it("returns the EVENT_READ_ONLY envelope, not 'Internal error', for an archived event's shift", async () => {
+      // Arrange
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+      // signup-guards throws portal-infra ForbiddenError(SHIFT_EVENT_READ_ONLY): an ActionError.
+      const forbidden = Object.assign(new Error("This event is archived and its shifts are read-only"), {
+        name: "ActionError",
+        code: "FORBIDDEN",
+      });
+      mockSignupForShift.mockRejectedValueOnce(forbidden);
+
+      // Act
+      const result = (await callTool(server, "playaos_signup_shift", {
+        shiftId: "00000000-0000-4000-8000-000000000002",
+        memberId: "00000000-0000-4000-8000-000000000003",
+      })) as ToolResultLike;
+
+      // Assert
+      expect(scopeError(result)).toEqual({
+        error: "This event is archived and its shifts are read-only",
+        code: "EVENT_READ_ONLY",
+      });
     });
   });
 
@@ -330,6 +449,26 @@ describe("registerWriteTools", () => {
       expect(mockGetDuesStatus).not.toHaveBeenCalled();
       // Checkout must open the same event as the returned balance, not the saved event preference.
       expect(parsed.paymentLink).toBe(`https://wafflecamp.playaos.app/member/pay-dues?eventId=${EVENT.id}`);
+    });
+
+    it("still reads an archived event's balance: a dues lookup is not a refused write", async () => {
+      // Arrange
+      vi.stubEnv("PLAYAOS_API_URL", "https://wafflecamp.playaos.app");
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+      mockGetProfileById.mockResolvedValueOnce(MOCK_PROFILE);
+      mockListEventDuesStatus.mockResolvedValueOnce([{ userId: MEMBER_ID, eventId: ARCHIVED_EVENT.id, balance: "0" }]);
+
+      // Act
+      const result = (await callTool(server, "playaos_collect_dues", {
+        memberId: MEMBER_ID,
+        eventId: ARCHIVED_EVENT.id,
+      })) as ToolResultLike;
+
+      // Assert
+      expect(result.isError).toBeUndefined();
+      const parsed = JSON.parse(result.content[0]!.text);
+      expect(parsed.scope).toMatchObject({ kind: "event", eventId: ARCHIVED_EVENT.id });
+      expect(mockListEventDuesStatus).toHaveBeenCalledWith("org-1", ARCHIVED_EVENT.id, { userId: MEMBER_ID });
     });
 
     // playa-0i3qp.29: with neither param the balance comes from the active year's event, so the
@@ -560,6 +699,24 @@ describe("registerWriteTools", () => {
       expect(body.code).toBe(code);
       expect(mockCreateDocument).not.toHaveBeenCalled();
     });
+
+    it.each([
+      ["an archived eventId", { eventId: ARCHIVED_EVENT.id }, { eventId: ARCHIVED_EVENT.id }],
+      ["a year whose only event is archived", { year: ARCHIVED_YEAR }, { eventId: ARCHIVED_EVENT.id }],
+      ["a year whose events are all archived", { year: ALL_ARCHIVED_YEAR }, undefined],
+    ])("refuses %s with EVENT_READ_ONLY, without writing", async (_label, scope, details) => {
+      // Arrange
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+
+      // Act
+      const result = (await callTool(server, "playaos_create_document", { ...DOC, ...scope })) as ToolResultLike;
+
+      // Assert
+      const body = scopeError(result);
+      expect(body).toMatchObject({ error: "This event is archived and read-only", code: "EVENT_READ_ONLY" });
+      expect(body.details).toEqual(details);
+      expect(mockCreateDocument).not.toHaveBeenCalled();
+    });
   });
 
   describe("playaos_create_shelter", () => {
@@ -637,6 +794,27 @@ describe("registerWriteTools", () => {
       );
 
       expect(body.code).toBe(code);
+      expect(mockCreateShelter).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["an archived eventId", { eventId: ARCHIVED_EVENT.id }],
+      // Q6: not moved to the year's annual rows when the year's only event is archived.
+      ["a year whose only event is archived", { year: ARCHIVED_YEAR }],
+    ])("refuses %s with EVENT_READ_ONLY, without writing", async (_label, scope) => {
+      // Arrange
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+
+      // Act
+      const result = (await callTool(server, "playaos_create_shelter", { ...SHELTER, ...scope })) as ToolResultLike;
+
+      // Assert
+      expect(scopeError(result)).toEqual({
+        error: "This event is archived and read-only",
+        code: "EVENT_READ_ONLY",
+        details: { eventId: ARCHIVED_EVENT.id },
+      });
+      expect(mockListEventParticipations).not.toHaveBeenCalled();
       expect(mockCreateShelter).not.toHaveBeenCalled();
     });
   });

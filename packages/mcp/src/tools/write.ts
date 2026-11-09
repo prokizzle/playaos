@@ -14,6 +14,7 @@ import {
   createDocument,
   createMemberTag,
   createShelter,
+  dbAdmin,
   getProfileById,
   listEventParticipations,
   updateApplicationStatus,
@@ -70,7 +71,9 @@ export function registerWriteTools(server: McpServer): void {
     {
       title: "Update application status",
       annotations: UPDATES,
-      description: "Approve, reject, waitlist, or otherwise update the status of a camp application.",
+      description:
+        "Approve, reject, waitlist, or otherwise update the status of a camp application. An application on an " +
+        "archived event is read-only and fails with EVENT_READ_ONLY.",
       inputSchema: {
         applicationId: z.string().uuid().describe("The application ID (uuid)"),
         status: z.enum(APPLICATION_STATUSES).describe("New status for the application"),
@@ -79,7 +82,7 @@ export function registerWriteTools(server: McpServer): void {
     async (input) =>
       safeHandler(async () =>
         withScope("applications:write", async (ctx) => {
-          const result = await updateApplicationStatus(ctx.orgId, input.applicationId, input.status);
+          const result = await updateWritableApplicationStatus(ctx.orgId, input.applicationId, input.status);
           return { application: result };
         }),
       ),
@@ -291,7 +294,8 @@ export function registerWriteTools(server: McpServer): void {
       annotations: CREATES,
       description:
         "Create a camp document (content editor). Send eventId to attach it to one event, or year for the legacy " +
-        "camp year (resolved to that year's event when it has exactly one; rejected with EVENT_REQUIRED when it has several). One of the two is required.",
+        "camp year (resolved to that year's event when it has exactly one; rejected with EVENT_REQUIRED when it has several). One of the two is required. " +
+        "An archived event is read-only: the tool fails with EVENT_READ_ONLY.",
       inputSchema: {
         name: z.string().min(1),
         documentType: z.enum(["required", "resource", "waiver", "culture_contract", "policy", "guide", "announcement"]),
@@ -302,7 +306,11 @@ export function registerWriteTools(server: McpServer): void {
     async (input) =>
       safeHandler(async () =>
         withScope("documents:write", async (ctx) => {
-          const scope = await resolveYearedToolEventScope(ctx.orgId, { year: input.year, eventId: input.eventId });
+          const scope = await resolveYearedToolEventScope(
+            ctx.orgId,
+            { year: input.year, eventId: input.eventId },
+            { access: "write" },
+          );
           const document = await createDocument({
             orgId: ctx.orgId,
             name: input.name,
@@ -326,7 +334,8 @@ export function registerWriteTools(server: McpServer): void {
         "(annual) row that the admin shelters table and playaos_get_shelter manage. A year with several events is " +
         "rejected with EVENT_REQUIRED. Send eventId only to place the shelter in that event explicitly (the owner " +
         "must participate in it); event shelters are listed by playaos_list_shelters with eventId and are not yet " +
-        "editable through the annual shelter tools. One of the two is required.",
+        "editable through the annual shelter tools. One of the two is required. An archived event, or a year whose " +
+        "only event is archived, is read-only: the tool fails with EVENT_READ_ONLY.",
       inputSchema: {
         ownerUserId: z.string().uuid(),
         shelterType: z.enum(["rv", "shiftpod", "tent", "hexayurt", "other", "car", "truck", "van", "trailer"]),
@@ -338,7 +347,10 @@ export function registerWriteTools(server: McpServer): void {
       safeHandler(async () =>
         withScope("members:write", async (ctx) => {
           const params = { year: input.year, eventId: input.eventId };
-          const scope = shelterToolScope(await resolveYearedToolEventScope(ctx.orgId, params), params);
+          // Write access before the annual rewrite: a year whose only event is archived is refused,
+          // not moved to that year's annual rows (ADR-132).
+          const resolved = await resolveYearedToolEventScope(ctx.orgId, params, { access: "write" });
+          const scope = shelterToolScope(resolved, params);
           if (scope.kind === "event") await assertEventParticipant(ctx.orgId, scope.event.id, input.ownerUserId);
           const shelter = await createShelter(ctx.orgId, {
             ownerUserId: input.ownerUserId,
@@ -386,6 +398,38 @@ function duesPaymentLink(baseUrl: string, scope: ToolEventScope | YearedToolEven
   const url = new URL("/member/pay-dues", baseUrl);
   if (scope?.kind === "event") url.searchParams.set("eventId", scope.event.id);
   return url.href;
+}
+
+/**
+ * Refuse a status change on an archived event's application (ADR-128/132: archived events are
+ * read-only). An annual application (`event_id` null) is always writable. A pre-check without a
+ * transaction: `updateApplicationStatus` writes through `dbAdmin` on its own, so an archive that
+ * lands between the two is not caught here.
+ *
+ * Lazy import: `org/event-writable` is one of the portal-data modules bundled for the stdio CLI
+ * (tsdown.config.ts), loaded only when this tool runs.
+ */
+/**
+ * Set an application's status unless its event is archived, in one transaction in lock-lattice
+ * order (context/knowledge/patterns/event-row-lock-order.md): org FOR KEY SHARE, the application
+ * row FOR NO KEY UPDATE, the event FOR SHARE, then the UPDATE. An archive cannot land between the
+ * check and the write.
+ */
+async function updateWritableApplicationStatus(
+  orgId: string,
+  applicationId: string,
+  status: (typeof APPLICATION_STATUSES)[number],
+): Promise<Awaited<ReturnType<typeof updateApplicationStatus>>> {
+  const [{ lockApplicationForEventWrite }, { assertEventWritable }] = await Promise.all([
+    import("@playa-os/portal-data/applications/event-write-lock"),
+    import("@playa-os/portal-data/org/event-writable"),
+  ]);
+  return dbAdmin.transaction(async (tx) => {
+    const application = await lockApplicationForEventWrite(tx, orgId, applicationId);
+    if (!application) throw new Error("Application not found");
+    await assertEventWritable(tx, orgId, application.eventId);
+    return updateApplicationStatus(orgId, applicationId, status, tx);
+  });
 }
 
 /**

@@ -9,8 +9,9 @@ import { getApplicationWorkflowOptions } from "@playa-os/portal-data/application
 import { ContractError } from "@playa-os/portal-data/contracts";
 import { APPLICATION_STATUSES } from "@playa-os/portal-data/contracts/application-status";
 
+import { withWritableApplicationEvent } from "../../lib/application-event-writable";
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
-import { ApiError, ConflictError, NotFoundError, ValidationError } from "../../lib/errors";
+import { ApiError, ConflictError, EventReadOnlyError, NotFoundError, ValidationError } from "../../lib/errors";
 import {
   eventRequired409,
   eventScopeQuery,
@@ -42,6 +43,8 @@ const authResponses = {
 
 function throwResultError(code: string, error: string): never {
   if (code === "validation") throw new ValidationError(error);
+  // The application's event is archived (ADR-128/132): 403 EVENT_READ_ONLY with the domain message.
+  if (code === "event_read_only") throw new EventReadOnlyError(error);
   if (code === "not_found") throw new NotFoundError("Application");
   if (code === "capacity" || code === "conflict") throw new ConflictError(error);
   throw new ApiError(error, "UNKNOWN", code === "internal" ? 500 : 400);
@@ -377,14 +380,10 @@ applicationsAdminRouter.openapi(noteRoute, async (c) => {
   const actor = requireAdminMember(c);
   const { id } = c.req.valid("param");
   const { body } = c.req.valid("json");
-  const result = await addNote({
-    db: dbAdmin,
-    orgId,
-    applicationId: id,
-    authorId: actor.profileId,
-    authorName: await actorDisplayName(orgId, actor.profileId, actor.email),
-    body,
-  });
+  const authorName = await actorDisplayName(orgId, actor.profileId, actor.email);
+  const result = await withWritableApplicationEvent(orgId, id, (tx) =>
+    addNote({ db: tx, orgId, applicationId: id, authorId: actor.profileId, authorName, body }),
+  );
   if (!result.ok) throwResultError(result.code, result.error);
   return c.json(result.value, 201);
 });
@@ -394,7 +393,9 @@ applicationsAdminRouter.openapi(tagsRoute, async (c) => {
   requireAdminMember(c);
   const { id } = c.req.valid("param");
   const { tags } = c.req.valid("json");
-  const result = await setTags({ db: dbAdmin, orgId, applicationId: id, tags });
+  const result = await withWritableApplicationEvent(orgId, id, (tx) =>
+    setTags({ db: tx, orgId, applicationId: id, tags }),
+  );
   if (!result.ok) throwResultError(result.code, result.error);
   return c.json(result.value, 200);
 });
@@ -404,14 +405,10 @@ applicationsAdminRouter.openapi(scoreRoute, async (c) => {
   const actor = requireAdminMember(c);
   const { id } = c.req.valid("param");
   const { value } = c.req.valid("json");
-  const result = await setScore({
-    db: dbAdmin,
-    orgId,
-    applicationId: id,
-    adminId: actor.profileId,
-    adminName: await actorDisplayName(orgId, actor.profileId, actor.email),
-    value,
-  });
+  const adminName = await actorDisplayName(orgId, actor.profileId, actor.email);
+  const result = await withWritableApplicationEvent(orgId, id, (tx) =>
+    setScore({ db: tx, orgId, applicationId: id, adminId: actor.profileId, adminName, value }),
+  );
   if (!result.ok) throwResultError(result.code, result.error);
   return c.json(result.value, 200);
 });

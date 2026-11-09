@@ -18,6 +18,16 @@ import { and, eq } from "drizzle-orm";
 
 import { sendApplicantStatusEmail } from "./notifications";
 
+type TransitionFailure = Extract<Awaited<ReturnType<typeof transitionApplicationForOrg>>, { ok: false }>;
+
+/**
+ * A failed transition as the action's `{ error }` result. An archived event (ADR-128/132) also
+ * carries `code: "EVENT_READ_ONLY"`, the code the portal's other read-only refusals return.
+ */
+function transitionFailure(result: TransitionFailure): { error: string; code?: "EVENT_READ_ONLY" } {
+  return result.code === "event_read_only" ? { error: result.error, code: "EVENT_READ_ONLY" } : { error: result.error };
+}
+
 export async function approveApplication(applicationId: string) {
   const { orgId, orgSlug, userId: actorUserId } = await requireAdminContext();
   const memberPayDuesLink = `${orgOrigin(orgSlug)}/member/pay-dues`;
@@ -37,7 +47,7 @@ export async function approveApplication(applicationId: string) {
     if (result.code === "capacity") {
       return { error: result.error, capacityReached: true };
     }
-    return { error: result.error };
+    return transitionFailure(result);
   }
 
   const txResult = result.value;
@@ -135,7 +145,7 @@ export async function approveApplication(applicationId: string) {
   invalidate.adminApplications();
   invalidate.adminApplicationDetail(applicationId);
   track(actorUserId, EVENTS.APPLICATION_APPROVED, { applicationId });
-  return { success: true };
+  return { success: true as const };
 }
 
 export async function rejectApplication(applicationId: string, reason: string) {
@@ -151,7 +161,7 @@ export async function rejectApplication(applicationId: string, reason: string) {
     notify: false,
   });
   if (!result.ok) {
-    return { error: result.error };
+    return transitionFailure(result);
   }
 
   const txResult = result.value;
@@ -196,7 +206,7 @@ export async function rejectApplication(applicationId: string, reason: string) {
   invalidate.adminApplications();
   invalidate.adminApplicationDetail(applicationId);
   track(actorUserId, EVENTS.APPLICATION_REJECTED, { applicationId });
-  return { success: true };
+  return { success: true as const };
 }
 
 export async function waitlistApplication(applicationId: string, reason?: string) {
@@ -212,7 +222,7 @@ export async function waitlistApplication(applicationId: string, reason?: string
     notify: false,
   });
   if (!result.ok) {
-    return { error: result.error };
+    return transitionFailure(result);
   }
 
   const txResult = result.value;
@@ -257,7 +267,7 @@ export async function waitlistApplication(applicationId: string, reason?: string
   invalidate.adminApplications();
   invalidate.adminApplicationDetail(applicationId);
   track(actorUserId, EVENTS.APPLICATION_WAITLISTED, { applicationId });
-  return { success: true };
+  return { success: true as const };
 }
 
 export async function markInterviewComplete(applicationId: string) {
@@ -272,11 +282,11 @@ export async function markInterviewComplete(applicationId: string) {
     notify: false,
   });
   if (!result.ok) {
-    return { error: result.error };
+    return transitionFailure(result);
   }
 
   invalidate.adminApplications();
   invalidate.adminApplicationDetail(applicationId);
   track(actorUserId, EVENTS.INTERVIEW_COMPLETED, { applicationId });
-  return { success: true };
+  return { success: true as const };
 }

@@ -20,6 +20,16 @@ vi.mock("@playa-os/portal-data/applications/annotations", () => ({
 
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: {} }));
 
+// The archived-event check on annotation writes (ADR-128/132); writable unless a test says not.
+const TX = vi.hoisted(() => ({ tx: "annotation-write" }));
+const eventCheck = vi.hoisted(() => ({ fn: vi.fn() }));
+vi.mock("../../../../lib/application-event-writable", () => ({
+  withWritableApplicationEvent: async (orgId: string, id: string, write: (tx: unknown) => Promise<unknown>) => {
+    await eventCheck.fn(orgId, id);
+    return write(TX);
+  },
+}));
+
 import { embedAdminApplications } from "../applications";
 
 function patch(id: string, body: unknown) {
@@ -32,6 +42,7 @@ function patch(id: string, body: unknown) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  eventCheck.fn.mockReset().mockResolvedValue(undefined);
   auth.fn.mockResolvedValue({
     orgId: "org-1",
     profileId: "admin-1",
@@ -66,6 +77,29 @@ describe("PATCH /:id (admin transition)", () => {
     core.fn.mockResolvedValue({ ok: false, code: "capacity", error: "full" });
     const res = await patch("app-1", { to: "approved" });
     expect(res.status).toBe(409);
+  });
+
+  it("403 event_read_only when the application's event is archived (ADR-128/132)", async () => {
+    // Arrange
+    core.fn.mockResolvedValue({ ok: false, code: "event_read_only", error: "This event is archived and read-only" });
+
+    // Act
+    const res = await patch("app-1", { to: "approved" });
+
+    // Assert
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "This event is archived and read-only", code: "event_read_only" });
+  });
+
+  it("500 when core returns internal", async () => {
+    // Arrange
+    core.fn.mockResolvedValue({ ok: false, code: "internal", error: "Failed to transition application" });
+
+    // Act
+    const res = await patch("app-1", { to: "approved" });
+
+    // Assert
+    expect(res.status).toBe(500);
   });
 
   it("400 on invalid body (bad status enum)", async () => {
@@ -184,5 +218,60 @@ describe("annotations routes", () => {
     });
     const res = await embedAdminApplications.request("/app-1/annotations", { headers: { authorization: "Bearer t" } });
     expect(res.status).toBe(403);
+  });
+});
+
+describe("annotation writes on an archived event's application (ADR-128/132)", () => {
+  const writes = [
+    { name: "POST /:id/notes", path: "/app-1/notes", method: "POST", body: { body: "hi" }, core: anno.addNote },
+    { name: "PUT /:id/tags", path: "/app-1/tags", method: "PUT", body: { tags: ["a"] }, core: anno.setTags },
+    { name: "PUT /:id/scores", path: "/app-1/scores", method: "PUT", body: { value: 4 }, core: anno.setScore },
+  ];
+  const send = (path: string, method: string, body: unknown) =>
+    embedAdminApplications.request(path, {
+      method,
+      headers: { authorization: "Bearer t", "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  it.each(writes)("$name answers 403 event_read_only and writes nothing", async ({ path, method, body, core }) => {
+    // Arrange
+    const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors");
+    eventCheck.fn.mockRejectedValue(new EventReadOnlyError("event-1"));
+
+    // Act
+    const res = await send(path, method, body);
+
+    // Assert
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "This event is archived and read-only", code: "event_read_only" });
+    expect(eventCheck.fn).toHaveBeenCalledWith("org-1", "app-1");
+    expect(core).not.toHaveBeenCalled();
+  });
+
+  it.each(writes)("$name answers 404 when the application's event is gone", async ({ path, method, body, core }) => {
+    // Arrange
+    const { NotFoundError } = await import("../../../../lib/errors");
+    eventCheck.fn.mockRejectedValue(new NotFoundError("Event"));
+
+    // Act
+    const res = await send(path, method, body);
+
+    // Assert
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: "Event not found", code: "not_found" });
+    expect(core).not.toHaveBeenCalled();
+  });
+
+  it("writes on the checked transaction for a writable event", async () => {
+    // Arrange
+    anno.setTags.mockResolvedValue({ ok: true, value: ["a"] });
+
+    // Act
+    const res = await send("/app-1/tags", "PUT", { tags: ["a"] });
+
+    // Assert
+    expect(res.status).toBe(200);
+    expect(anno.setTags).toHaveBeenCalledWith({ db: TX, orgId: "org-1", applicationId: "app-1", tags: ["a"] });
   });
 });

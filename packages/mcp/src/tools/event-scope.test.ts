@@ -16,17 +16,23 @@ vi.mock("@playa-os/portal-data/queries/active-year", () => ({
 
 import { safeHandler } from "../tool-helpers";
 import {
+  ALL_ARCHIVED_YEAR,
   AMBIGUOUS_YEAR,
   ANNUAL_YEAR,
+  ARCHIVED_EVENT,
+  ARCHIVED_YEAR,
   EVENT,
   FOREIGN_EVENT_ID,
   MATCHED_YEAR,
+  MIXED_ARCHIVED_YEAR,
   mockEventCampYear,
   mockEventScope,
+  SECOND_EVENT,
   scopeError,
 } from "./__fixtures__/event-scope";
 import {
   describeScope,
+  EVENT_READ_ONLY_MESSAGE,
   EventScopeError,
   eventScopeInput,
   resolveOptionalToolEventScope,
@@ -130,6 +136,123 @@ describe("resolveToolEventScope", () => {
     await expect(resolveToolEventScope("org-1", {})).rejects.toMatchObject({
       code: "VALIDATION",
       message: "Specify eventId or year",
+    });
+  });
+});
+
+describe("resolveToolEventScope with write access (ADR-128/132)", () => {
+  const WRITE = { access: "write" } as const;
+
+  it("reads an archived event by default", async () => {
+    // Arrange
+    const params = { eventId: ARCHIVED_EVENT.id };
+
+    // Act
+    const scope = await resolveToolEventScope("org-1", params);
+
+    // Assert
+    expect(scope).toMatchObject({ kind: "event", event: { id: ARCHIVED_EVENT.id } });
+  });
+
+  it("refuses an archived eventId with EVENT_READ_ONLY and its id", async () => {
+    // Arrange
+    const params = { eventId: ARCHIVED_EVENT.id };
+
+    // Act
+    const err = await resolveToolEventScope("org-1", params, WRITE).catch((e: unknown) => e);
+
+    // Assert
+    expect((err as EventScopeError).toJSON()).toEqual({
+      error: EVENT_READ_ONLY_MESSAGE,
+      code: "EVENT_READ_ONLY",
+      details: { eventId: ARCHIVED_EVENT.id },
+    });
+  });
+
+  it("refuses a year whose only event is archived", async () => {
+    // Arrange
+    const params = { year: ARCHIVED_YEAR };
+
+    // Act
+    const err = await resolveToolEventScope("org-1", params, WRITE).catch((e: unknown) => e);
+
+    // Assert
+    expect(err).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: ARCHIVED_EVENT.id } });
+  });
+
+  it("still writes to a published event", async () => {
+    // Arrange
+    const params = { eventId: EVENT.id };
+
+    // Act
+    const scope = await resolveToolEventScope("org-1", params, WRITE);
+
+    // Assert
+    expect(scope).toMatchObject({ kind: "event", event: { id: EVENT.id } });
+  });
+
+  it("drops archived candidates from EVENT_REQUIRED, never picking the one left", async () => {
+    // Arrange
+    const params = { year: MIXED_ARCHIVED_YEAR };
+
+    // Act
+    const err = await resolveToolEventScope("org-1", params, WRITE).catch((e: unknown) => e);
+
+    // Assert
+    expect((err as EventScopeError).toJSON()).toEqual({
+      error: `Year ${MIXED_ARCHIVED_YEAR} needs an eventId; specify one of the listed events`,
+      code: "EVENT_REQUIRED",
+      details: { year: MIXED_ARCHIVED_YEAR, candidates: [expect.objectContaining({ id: SECOND_EVENT.id })] },
+    });
+  });
+
+  it("refuses with EVENT_READ_ONLY when every candidate is archived", async () => {
+    // Arrange
+    const params = { year: ALL_ARCHIVED_YEAR };
+
+    // Act
+    const err = await resolveToolEventScope("org-1", params, WRITE).catch((e: unknown) => e);
+
+    // Assert
+    expect((err as EventScopeError).toJSON()).toEqual({ error: EVENT_READ_ONLY_MESSAGE, code: "EVENT_READ_ONLY" });
+  });
+
+  it("keeps a hidden draft NOT_FOUND, checking visibility before the archive rule", async () => {
+    // Arrange
+    mockResolveEventScope.mockResolvedValueOnce({ status: "event", event: { ...EVENT, status: "draft" } });
+    const options = { ...WRITE, isEventVisible: (event: { status: string }) => event.status !== "draft" };
+
+    // Act
+    const err = await resolveToolEventScope("org-1", { eventId: EVENT.id }, options).catch((e: unknown) => e);
+
+    // Assert
+    expect(err).toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("forwards write access through the yeared resolver", async () => {
+    // Arrange
+    const params = { eventId: ARCHIVED_EVENT.id };
+
+    // Act
+    const err = await resolveYearedToolEventScope("org-1", params, WRITE).catch((e: unknown) => e);
+
+    // Assert
+    expect(err).toMatchObject({ code: "EVENT_READ_ONLY" });
+    expect(mockGetEventCampYear).not.toHaveBeenCalled();
+  });
+
+  it("returns the read-only envelope through safeHandler", async () => {
+    // Arrange
+    const run = () => resolveToolEventScope("org-1", { eventId: ARCHIVED_EVENT.id }, WRITE);
+
+    // Act
+    const body = scopeError(await safeHandler(run));
+
+    // Assert
+    expect(body).toEqual({
+      error: EVENT_READ_ONLY_MESSAGE,
+      code: "EVENT_READ_ONLY",
+      details: { eventId: ARCHIVED_EVENT.id },
     });
   });
 });

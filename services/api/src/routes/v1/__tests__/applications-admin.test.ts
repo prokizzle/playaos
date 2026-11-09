@@ -38,6 +38,20 @@ vi.mock("@playa-os/db", async () => {
 
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: {} }));
 
+// Annotation writes run behind the application event's archived check (ADR-128/132).
+const { annoMocks, eventCheckMock, ANNOTATION_TX } = vi.hoisted(() => ({
+  annoMocks: { addNote: vi.fn(), setTags: vi.fn(), setScore: vi.fn() },
+  eventCheckMock: vi.fn(),
+  ANNOTATION_TX: { tx: "annotation-write" },
+}));
+vi.mock("@playa-os/portal-data/applications/annotations", () => ({ getAnnotations: vi.fn(), ...annoMocks }));
+vi.mock("../../../lib/application-event-writable", () => ({
+  withWritableApplicationEvent: async (orgId: string, id: string, write: (tx: unknown) => Promise<unknown>) => {
+    await eventCheckMock(orgId, id);
+    return write(ANNOTATION_TX);
+  },
+}));
+
 vi.mock("@playa-os/portal-data/applications/transition", () => ({
   transitionApplicationForOrg: transitionMock,
 }));
@@ -72,6 +86,7 @@ const ADMIN_HEADER = { ...ORG_KEY_ONLY, ...MEMBER_HEADER };
 
 beforeEach(() => {
   vi.clearAllMocks();
+  eventCheckMock.mockReset().mockResolvedValue(undefined);
   asAdmin();
   activeYearMock.mockResolvedValue({ year: 2026 });
   resolveScopeMock.mockReset();
@@ -114,6 +129,26 @@ describe("PATCH /applications/:id (PLA-1203)", () => {
     });
     expect(res.status).toBe(200);
     expect(transitionMock).toHaveBeenCalled();
+  });
+
+  it("answers 403 EVENT_READ_ONLY when the application's event is archived (ADR-128/132)", async () => {
+    // Arrange
+    transitionMock.mockResolvedValue({
+      ok: false,
+      code: "event_read_only",
+      error: "This event is archived and read-only",
+    });
+
+    // Act
+    const res = await applicationsAdminRouter.request(`/applications/${APP_ID}`, {
+      method: "PATCH",
+      headers: { ...ADMIN_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify({ to: "approved" }),
+    });
+
+    // Assert
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "This event is archived and read-only", code: "EVENT_READ_ONLY" });
   });
 });
 
@@ -327,6 +362,24 @@ describe("application workflow", () => {
     });
     expect(res.status).toBe(404);
   });
+  it("maps an archived event's transition to 403 EVENT_READ_ONLY (ADR-128/132)", async () => {
+    // Arrange
+    const { ApplicationWorkflowError } = await import("@playa-os/portal-data/applications/workflow");
+    workflowMock.mockRejectedValue(
+      new ApplicationWorkflowError("event_read_only", "This event is archived and read-only"),
+    );
+
+    // Act
+    const res = await applicationsAdminRouter.request(path, {
+      method: "POST",
+      headers: { ...ADMIN_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "transition", to: "approved" }),
+    });
+
+    // Assert
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "This event is archived and read-only", code: "EVENT_READ_ONLY" });
+  });
   it("registers selector route ahead of dynamic id and scopes its reads", async () => {
     validateApiKeyMock.mockResolvedValue({
       orgId: ORG_ID,
@@ -490,5 +543,54 @@ describe("event scope on the admin application reads (ADR-132)", () => {
     const res = await get("/admin/applications?eventId=not-a-uuid");
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({ code: "VALIDATION" });
+  });
+});
+
+describe("annotation writes on an archived event's application (ADR-128/132)", () => {
+  const writes = [
+    { name: "POST notes", suffix: "notes", method: "POST", body: { body: "hi" }, core: annoMocks.addNote },
+    { name: "PUT tags", suffix: "tags", method: "PUT", body: { tags: ["a"] }, core: annoMocks.setTags },
+    { name: "PUT scores", suffix: "scores", method: "PUT", body: { value: 4 }, core: annoMocks.setScore },
+  ];
+  const send = (suffix: string, method: string, body: unknown) =>
+    applicationsAdminRouter.request(`/applications/${APP_ID}/${suffix}`, {
+      method,
+      headers: { ...ADMIN_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  it.each(writes)("$name answers 403 EVENT_READ_ONLY and writes nothing", async ({ suffix, method, body, core }) => {
+    // Arrange
+    const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors");
+    eventCheckMock.mockRejectedValue(new EventReadOnlyError("22222222-2222-4222-8222-222222222222"));
+
+    // Act
+    const res = await send(suffix, method, body);
+
+    // Assert
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({
+      code: "EVENT_READ_ONLY",
+      details: { eventId: "22222222-2222-4222-8222-222222222222" },
+    });
+    expect(eventCheckMock).toHaveBeenCalledWith(ORG_ID, APP_ID);
+    expect(core).not.toHaveBeenCalled();
+  });
+
+  it("writes a note on the checked transaction for a writable event", async () => {
+    // Arrange
+    annoMocks.addNote.mockResolvedValue({
+      ok: true,
+      value: { id: "n1", authorId: "a", authorName: "Admin Ada", body: "hi", createdAt: "t" },
+    });
+
+    // Act
+    const res = await send("notes", "POST", { body: "hi" });
+
+    // Assert
+    expect(res.status).toBe(201);
+    expect(annoMocks.addNote).toHaveBeenCalledWith(
+      expect.objectContaining({ db: ANNOTATION_TX, applicationId: APP_ID }),
+    );
   });
 });
