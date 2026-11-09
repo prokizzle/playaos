@@ -1,10 +1,13 @@
 import { type DbSchema, dbAdmin } from "@playa-os/db/client";
+import { legacyCampYearDetails } from "@playa-os/db/schema";
 import { bikeInventory, bikeRentals, bikeTypes } from "@playa-os/db/schema/bikes";
 import { campYears } from "@playa-os/db/schema/camp-years";
 import { documentSignatures, documents } from "@playa-os/db/schema/documents";
 import { profiles } from "@playa-os/db/schema/profiles";
 import { and, eq, isNotNull, notInArray } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
+
+import { lockOrgShare } from "../participation/org-lock";
 
 interface Actor {
   orgId: string;
@@ -29,6 +32,26 @@ async function resolveYear(db: PostgresJsDatabase<DbSchema>, input: Actor) {
   });
   if (!row) throw new MemberBikeError("validation", "Camp year not found");
   return row.year;
+}
+export const YEAR_MOVED_TO_EVENT = "This camp year has moved to an event. Reserve your bike for the event instead.";
+
+/**
+ * Refuse an annual (event-less) bike reservation for a year that has become an event. Rentals with
+ * no event of the event's legacy source year show inside that event (`bikeRentalScopeCondition`),
+ * so an annual write there would add a row to the event without its archived-event check
+ * (playa-0i3qp.11.39). Years with no legacy-source event keep working.
+ */
+export async function assertAnnualBikeYearOpen(
+  db: Pick<PostgresJsDatabase<DbSchema>, "select">,
+  orgId: string,
+  year: number,
+): Promise<void> {
+  const [migrated] = await db
+    .select({ eventId: legacyCampYearDetails.eventId })
+    .from(legacyCampYearDetails)
+    .where(and(eq(legacyCampYearDetails.orgId, orgId), eq(legacyCampYearDetails.sourceYear, year)))
+    .limit(1);
+  if (migrated) throw new MemberBikeError("validation", YEAR_MOVED_TO_EVENT);
 }
 async function waiverStatus(db: PostgresJsDatabase<DbSchema>, input: Actor, year: number) {
   const document = await db.query.documents.findFirst({
@@ -103,6 +126,9 @@ export async function getMemberFleetStatus(input: Actor) {
 }
 export async function reserveMemberFleetBike(input: Actor & { bikeTypeId: string }) {
   return dbAdmin.transaction(async (tx) => {
+    // The org first, FOR SHARE: the canonical-event backfill holds it FOR NO KEY UPDATE while it
+    // moves a year to an event, so the legacy-year read below waits for that backfill and sees its rows.
+    await lockOrgShare(tx, input.orgId);
     const year = await resolveYear(tx, input);
     const [member] = await tx
       .select({ id: profiles.id })
@@ -110,6 +136,7 @@ export async function reserveMemberFleetBike(input: Actor & { bikeTypeId: string
       .where(and(eq(profiles.id, input.profileId), eq(profiles.orgId, input.orgId)))
       .for("update");
     if (!member) throw new MemberBikeError("not_found", "Member not found");
+    await assertAnnualBikeYearOpen(tx, input.orgId, year);
     const type = await tx.query.bikeTypes.findFirst({
       where: and(eq(bikeTypes.id, input.bikeTypeId), eq(bikeTypes.orgId, input.orgId), eq(bikeTypes.isActive, true)),
     });

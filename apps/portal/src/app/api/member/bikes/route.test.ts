@@ -25,6 +25,21 @@ vi.mock("@sentry/nextjs", () => ({
 
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveCampYear: vi.fn().mockResolvedValue(2026) }));
 
+const mockAssertAnnualBikeYearOpen = vi.fn();
+vi.mock("@playa-os/portal-data/members/bikes", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@playa-os/portal-data/members/bikes")>();
+  return {
+    MemberBikeError: actual.MemberBikeError,
+    YEAR_MOVED_TO_EVENT: actual.YEAR_MOVED_TO_EVENT,
+    assertAnnualBikeYearOpen: (...args: unknown[]) => mockAssertAnnualBikeYearOpen(...args),
+  };
+});
+
+const mockLockOrg = vi.fn();
+vi.mock("@playa-os/portal-data/participation/org-lock", () => ({
+  lockOrgShare: (...args: unknown[]) => mockLockOrg(...args),
+}));
+
 const mockFindManyBikeTypes = vi.fn();
 const mockFindFirstDocument = vi.fn();
 const mockFindFirstDocumentSignature = vi.fn();
@@ -33,8 +48,11 @@ const mockFindFirstBikeRental = vi.fn();
 const mockSelectChain = vi.fn();
 const mockInsertChain = vi.fn();
 
-vi.mock("@playa-os/db/client", () => ({
-  dbAdmin: {
+const mockLockMember = vi.fn();
+const txCalls = { open: 0 };
+
+vi.mock("@playa-os/db/client", () => {
+  const dbAdmin = {
     query: {
       bikeTypes: {
         findMany: (...args: unknown[]) => mockFindManyBikeTypes(...args),
@@ -46,8 +64,23 @@ vi.mock("@playa-os/db/client", () => ({
     },
     select: (...args: unknown[]) => mockSelectChain(...args),
     insert: (...args: unknown[]) => mockInsertChain(...args),
-  },
-}));
+    // POST runs in one transaction: the member lock is the tx's select…for("update").
+    transaction: async (callback: (tx: unknown) => Promise<unknown>) => {
+      txCalls.open += 1;
+      const tx = {
+        ...dbAdmin,
+        select: () => ({ from: () => ({ where: () => ({ for: (mode: string) => mockLockMember(mode) }) }) }),
+        insert: (...args: unknown[]) => mockInsertChain(...args),
+      };
+      try {
+        return await callback(tx);
+      } finally {
+        txCalls.open -= 1;
+      }
+    },
+  };
+  return { dbAdmin };
+});
 
 const { getAuthenticatedUser } = await import("@playa-os/portal-infra/api/auth");
 const { GET, POST } = await import("./route");
@@ -138,6 +171,55 @@ describe("GET /api/member/bikes", () => {
 describe("POST /api/member/bikes", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockAssertAnnualBikeYearOpen.mockReset();
+    mockAssertAnnualBikeYearOpen.mockResolvedValue(undefined);
+    mockLockMember.mockReset();
+    mockLockMember.mockResolvedValue([{ id: "user-1" }]);
+    mockLockOrg.mockReset();
+    mockLockOrg.mockResolvedValue(undefined);
+  });
+
+  it("locks the org, then the member, then reads the migrated-year refusal on the same transaction (playa-0i3qp.11.39)", async () => {
+    mockMemberAuth();
+    const { dbAdmin } = await import("@playa-os/db/client");
+    mockAssertAnnualBikeYearOpen.mockImplementation(async () => {
+      // The refusal runs inside the transaction, after the org and the member's profile lock.
+      expect(txCalls.open).toBe(1);
+      expect(mockLockMember).toHaveBeenCalledWith("update");
+      expect(mockLockOrg.mock.invocationCallOrder[0]).toBeLessThan(mockLockMember.mock.invocationCallOrder[0]);
+      throw new (await import("@playa-os/portal-data/members/bikes")).MemberBikeError("validation", "refused");
+    });
+
+    const res = await POST(makePostRequest({ bikeTypeId: "550e8400-e29b-41d4-a716-446655440000" }));
+
+    expect(res.status).toBe(400);
+    const [db] = mockAssertAnnualBikeYearOpen.mock.calls[0] ?? [];
+    expect(db).not.toBe(dbAdmin);
+    expect(mockLockOrg).toHaveBeenCalledWith(db, "org-1");
+    expect(mockInsertChain).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 without checking or writing when the member's profile is gone", async () => {
+    mockMemberAuth();
+    mockLockMember.mockResolvedValue([]);
+
+    const res = await POST(makePostRequest({ bikeTypeId: "550e8400-e29b-41d4-a716-446655440000" }));
+
+    expect(res.status).toBe(404);
+    expect(mockAssertAnnualBikeYearOpen).not.toHaveBeenCalled();
+    expect(mockInsertChain).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 and writes nothing when the camp year has become an event (playa-0i3qp.11.39)", async () => {
+    mockMemberAuth();
+    const { MemberBikeError, YEAR_MOVED_TO_EVENT } = await import("@playa-os/portal-data/members/bikes");
+    mockAssertAnnualBikeYearOpen.mockRejectedValue(new MemberBikeError("validation", YEAR_MOVED_TO_EVENT));
+
+    const res = await POST(makePostRequest({ bikeTypeId: "550e8400-e29b-41d4-a716-446655440000" }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe(YEAR_MOVED_TO_EVENT);
+    expect(mockAssertAnnualBikeYearOpen).toHaveBeenCalledWith(expect.anything(), "org-1", 2026);
+    expect(mockInsertChain).not.toHaveBeenCalled();
   });
 
   it("returns 409 when user already has active rental", async () => {
