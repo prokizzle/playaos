@@ -1,225 +1,157 @@
-// @vitest-environment jsdom
-import "@testing-library/jest-dom/vitest";
-
-import { render, screen } from "@testing-library/react";
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const {
-  andMock,
-  ascMock,
-  eqMock,
-  getActiveCampYearMock,
-  getCampSettingsMapMock,
-  gteMock,
-  inArrayMock,
-  isNullMock,
-  orMock,
-  requireOrgContextMock,
-  selectMock,
-  sqlMock,
-} = vi.hoisted(() => ({
-  andMock: vi.fn((...conditions: unknown[]) => ({ op: "and", conditions })),
-  ascMock: vi.fn((field: unknown) => ({ op: "asc", field })),
-  eqMock: vi.fn((field: unknown, value: unknown) => ({ op: "eq", field, value })),
-  getActiveCampYearMock: vi.fn(),
-  getCampSettingsMapMock: vi.fn(),
-  gteMock: vi.fn((field: unknown, value: unknown) => ({ op: "gte", field, value })),
-  inArrayMock: vi.fn((field: unknown, values: unknown[]) => ({ op: "inArray", field, values })),
-  isNullMock: vi.fn((field: unknown) => ({ op: "isNull", field })),
-  orMock: vi.fn((...conditions: unknown[]) => ({ op: "or", conditions })),
-  requireOrgContextMock: vi.fn(),
-  selectMock: vi.fn(),
-  sqlMock: vi.fn((strings: TemplateStringsArray, ...values: unknown[]) => ({ op: "sql", strings, values })),
+import { eventScopeFixture } from "@/__tests__/event-scope-fixture";
+
+const h = vi.hoisted(() => ({
+  requireOrgContext: vi.fn(),
+  getCampSettingsMap: vi.fn(),
+  scopedDues: vi.fn(),
+  scopedCrew: vi.fn(),
+  queries: [] as { table: string; wheres: unknown[] }[],
+  results: [] as unknown[][],
 }));
 
-vi.mock("drizzle-orm", () => ({
-  and: andMock,
-  asc: ascMock,
-  eq: eqMock,
-  gte: gteMock,
-  inArray: inArrayMock,
-  isNull: isNullMock,
-  or: orMock,
-  sql: sqlMock,
-}));
-
-vi.mock("@playa-os/db/client", () => ({
-  dbAdmin: {
-    select: selectMock,
-  },
-}));
-
-vi.mock("@playa-os/db/schema", () => ({
-  applications: {
-    orgId: "applications.orgId",
-    status: "applications.status",
-    year: "applications.year",
-  },
-  duesSummary: {
-    orgId: "duesSummary.orgId",
-    totalCollected: "duesSummary.totalCollected",
-    year: "duesSummary.year",
-  },
-  importantDates: {
-    date: "importantDates.date",
-    endDate: "importantDates.endDate",
-    isVisible: "importantDates.isVisible",
-    orgId: "importantDates.orgId",
-    title: "importantDates.title",
-    year: "importantDates.year",
-  },
-  memberCampYears: {
-    isBuildWeek: "memberCampYears.isBuildWeek",
-    isStrike: "memberCampYears.isStrike",
-    orgId: "memberCampYears.orgId",
-    year: "memberCampYears.year",
-  },
-  memberDuesStatus: {
-    hasPaidBaseDues: "memberDuesStatus.hasPaidBaseDues",
-    orgId: "memberDuesStatus.orgId",
-    year: "memberDuesStatus.year",
-  },
-  profiles: {
-    invitedAt: "profiles.invitedAt",
-    orgId: "profiles.orgId",
-    role: "profiles.role",
-    status: "profiles.status",
-  },
-  shelterAssignments: {
-    orgId: "shelterAssignments.orgId",
-    shelterId: "shelterAssignments.shelterId",
-    status: "shelterAssignments.status",
-  },
-  shelters: {
-    id: "shelters.id",
-    orgId: "shelters.orgId",
-    year: "shelters.year",
-  },
-  shifts: {
-    orgId: "shifts.orgId",
-    shiftDate: "shifts.shiftDate",
-    year: "shifts.year",
-  },
-}));
-
-vi.mock("@playa-os/portal-auth/context", () => ({
-  requireOrgContext: requireOrgContextMock,
-}));
-
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
-  getActiveCampYear: getActiveCampYearMock,
-}));
-
-vi.mock("@playa-os/portal-infra/errors/logger", () => ({
-  logError: vi.fn(),
-}));
-
-vi.mock("@/app/member/dashboard/queries/camp-settings", () => ({
-  getCampSettingsMap: getCampSettingsMapMock,
-}));
-
+vi.mock("@playa-os/portal-auth/context", () => ({ requireOrgContext: h.requireOrgContext }));
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
+vi.mock("@/app/member/dashboard/queries/camp-settings", () => ({ getCampSettingsMap: h.getCampSettingsMap }));
+vi.mock("../dashboard-queries", () => ({ scopedDues: h.scopedDues, scopedCrew: h.scopedCrew }));
 vi.mock("@/components/dashboard/dashboard-hub", () => ({
-  DashboardHub: ({ stats }: { stats: Record<string, unknown> }) => (
-    <section aria-label="dashboard stats">
-      <div data-testid="total-headcount">{stats.totalHeadcount}</div>
-      <div data-testid="pending-applications">{stats.pendingApplications}</div>
-      <div data-testid="total-collected">{stats.totalCollected}</div>
-      <div data-testid="upcoming-shifts">{stats.upcomingShifts}</div>
-      <div data-testid="available-shelters">{stats.availableShelters}</div>
-      <div data-testid="build-week">{stats.confirmedBuildWeek}</div>
-      <div data-testid="strike-crew">{stats.strikeCrewCount}</div>
-      <div data-testid="important-dates-count">{stats.nextUpCount}</div>
-      <div data-testid="important-dates-title">{stats.nextUpTitle}</div>
-    </section>
-  ),
+  DashboardHub: function DashboardHub() {
+    return null;
+  },
 }));
+vi.mock("@playa-os/db/client", () => {
+  function select() {
+    const result = h.results.shift() ?? [];
+    const query = { table: "", wheres: [] as unknown[] };
+    h.queries.push(query);
+    const chain = {
+      from: (table: unknown) => {
+        query.table = String((table as Record<symbol, string>)[Symbol.for("drizzle:Name")] ?? "");
+        return chain;
+      },
+      innerJoin: (_table: unknown, on: unknown) => {
+        query.wheres.push(on);
+        return chain;
+      },
+      where: (where: unknown) => {
+        query.wheres.push(where);
+        return chain;
+      },
+      orderBy: async () => result,
+      // biome-ignore lint/suspicious/noThenProperty: the Drizzle builder is awaited directly.
+      then: (resolve: (rows: unknown[]) => unknown) => Promise.resolve(result).then(resolve),
+    };
+    return chain;
+  }
+  return { dbAdmin: { select } };
+});
 
-import { DashboardStats } from "./dashboard-stats";
+const { DashboardStats } = await import("./dashboard-stats");
 
-type QueryResult = unknown[];
-
-interface MockQuery extends Promise<QueryResult> {
-  from: ReturnType<typeof vi.fn>;
-  innerJoin: ReturnType<typeof vi.fn>;
-  orderBy: ReturnType<typeof vi.fn>;
-  where: ReturnType<typeof vi.fn>;
+function compile(where: unknown) {
+  const query = new PgDialect().sqlToQuery(where as SQL);
+  return { sql: query.sql.replace(/\s+/g, " "), params: query.params };
 }
 
-function makeQuery(result: QueryResult): MockQuery {
-  const query = Promise.resolve(result) as MockQuery;
-
-  query.from = vi.fn().mockReturnValue(query);
-  query.innerJoin = vi.fn().mockReturnValue(query);
-  query.orderBy = vi.fn().mockResolvedValue(result);
-  query.where = vi.fn().mockReturnValue(query);
-
-  return query;
+/** Every WHERE / ON a query against `table` sent, compiled. */
+function predicatesFor(table: string) {
+  return h.queries.filter((q) => q.table === table).flatMap((q) => q.wheres.map(compile));
 }
 
-describe("DashboardStats", () => {
+type HubProps = { stats: Record<string, unknown> };
+
+async function renderStats(scope: Parameters<typeof DashboardStats>[0]["scope"]) {
+  const element = (await DashboardStats({ scope })) as { props: HubProps };
+  return element.props.stats;
+}
+
+const EVENT_A = eventScopeFixture({ id: "event-a", name: "Event A", timezone: "America/New_York" }, 2027);
+
+describe("DashboardStats event scope (ADR-132)", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    vi.useFakeTimers();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    // 22:00 on 2026-08-24 in Los Angeles, 01:00 on 2026-08-25 in New York.
     vi.setSystemTime(new Date("2026-08-25T05:00:00Z"));
-
-    requireOrgContextMock.mockResolvedValue({ orgId: "org-1" });
-    getActiveCampYearMock.mockResolvedValue(2027);
-    getCampSettingsMapMock.mockResolvedValue({ timezone: "America/Los_Angeles" });
+    h.queries.length = 0;
+    h.results = [];
+    h.requireOrgContext.mockReset().mockResolvedValue({ orgId: "org-1" });
+    h.getCampSettingsMap.mockReset().mockResolvedValue({ timezone: "America/Los_Angeles" });
+    h.scopedDues.mockReset().mockResolvedValue({ totalCollected: 1250.5, unpaidMembers: 4 });
+    h.scopedCrew.mockReset().mockResolvedValue({ confirmedBuildWeek: 9, strikeCrewCount: 11, attending: 17 });
   });
 
   afterEach(() => {
+    vi.clearAllTimers();
     vi.useRealTimers();
   });
 
-  it("uses the active camp year and camp-local today when loading hub stats", async () => {
-    const queryResults: QueryResult[] = [
-      [{ count: 5 }],
-      [{ count: 2 }],
-      [{ count: 3 }],
-      [{ totalCollected: "1000" }, { totalCollected: 250.5 }],
-      [{ count: 4 }],
-      [{ count: 6 }],
-      [{ count: 10 }],
-      [{ count: 7 }],
-      [{ count: 8 }],
-      [{ count: 9 }],
-      [{ count: 11 }],
-      [
-        { title: "Past packing deadline", date: "2026-08-01", endDate: "2026-08-23" },
-        { title: "Gate opens", date: "2026-08-24", endDate: null },
-        { title: "Strike begins", date: "2026-09-01", endDate: null },
-      ],
-    ];
+  it("counts only the selected event's rows when another event shares its year", async () => {
+    await renderStats(EVENT_A);
 
-    selectMock.mockImplementation(() => {
-      const result = queryResults.shift();
-      if (!result) throw new Error("Unexpected query");
-      return makeQuery(result);
-    });
+    for (const table of ["applications", "shifts", "shelters"]) {
+      const predicates = predicatesFor(table);
+      expect(predicates.length).toBeGreaterThan(0);
+      for (const { sql, params } of predicates) {
+        expect(sql).toContain(`"${table}"."event_id" = $`);
+        expect(sql).not.toContain(`"${table}"."year" =`);
+        expect(params).toContain("event-a");
+      }
+    }
+    // Important dates: the event's rows plus legacy rows whose year maps to it.
+    const [dates] = predicatesFor("important_dates");
+    expect(dates?.sql).toContain('"important_dates"."event_id" = $');
+    expect(dates?.sql).toContain("legacy_camp_year_details");
+    expect(dates?.params).toContain("event-a");
+    expect(h.scopedDues).toHaveBeenCalledWith("org-1", EVENT_A);
+    expect(h.scopedCrew).toHaveBeenCalledWith("org-1", EVENT_A);
+  });
 
-    render(await DashboardStats());
+  it("labels the headcount as the event's attending participants and keeps the org-wide counts", async () => {
+    h.results = [[{ count: 5 }], [{ count: 2 }], [{ count: 3 }], [{ count: 6 }]];
 
-    expect(requireOrgContextMock).toHaveBeenCalledTimes(1);
-    expect(getActiveCampYearMock).toHaveBeenCalledWith("org-1");
-    expect(getCampSettingsMapMock).toHaveBeenCalledWith("org-1");
+    const stats = await renderStats(EVENT_A);
 
-    expect(eqMock).toHaveBeenCalledWith("applications.year", 2027);
-    expect(eqMock).toHaveBeenCalledWith("duesSummary.year", 2027);
-    expect(eqMock).toHaveBeenCalledWith("memberDuesStatus.year", 2027);
-    expect(eqMock).toHaveBeenCalledWith("shifts.year", 2027);
-    expect(eqMock).toHaveBeenCalledWith("shelters.year", 2027);
-    expect(eqMock).toHaveBeenCalledWith("memberCampYears.year", 2027);
-    expect(eqMock).toHaveBeenCalledWith("importantDates.year", 2027);
-    expect(gteMock).toHaveBeenCalledWith("shifts.shiftDate", "2026-08-24");
+    expect(stats.attending).toEqual({ count: 17, eventName: "Event A" });
+    expect(stats.memberCount).toBe(5);
+    expect(stats.adminCount).toBe(2);
+    expect(stats.openInvites).toBe(3);
+    expect(stats.pendingApplications).toBe(6);
+    expect(stats.totalCollected).toBe(1250.5);
+    expect(stats.unpaidMembers).toBe(4);
+    expect(stats.confirmedBuildWeek).toBe(9);
+    expect(stats.strikeCrewCount).toBe(11);
+    // Members and admins are org-wide: no event or year narrows them.
+    for (const { sql } of predicatesFor("profiles")) {
+      expect(sql).not.toContain("event_id");
+      expect(sql).not.toContain("year");
+    }
+  });
 
-    expect(screen.getByTestId("total-headcount")).toHaveTextContent("7");
-    expect(screen.getByTestId("pending-applications")).toHaveTextContent("3");
-    expect(screen.getByTestId("total-collected")).toHaveTextContent("1250.5");
-    expect(screen.getByTestId("upcoming-shifts")).toHaveTextContent("6");
-    expect(screen.getByTestId("available-shelters")).toHaveTextContent("3");
-    expect(screen.getByTestId("build-week")).toHaveTextContent("9");
-    expect(screen.getByTestId("strike-crew")).toHaveTextContent("11");
-    expect(screen.getByTestId("important-dates-count")).toHaveTextContent("2");
-    expect(screen.getByTestId("important-dates-title")).toHaveTextContent("Gate opens");
+  it("dates upcoming shifts by the event's own time zone, not the server's UTC day", async () => {
+    await renderStats(EVENT_A);
+
+    const [shifts] = predicatesFor("shifts");
+    expect(shifts?.params).toContain("2026-08-25");
+  });
+
+  it("keeps the annual path year-keyed, for unclaimed rows, with no attending figure", async () => {
+    h.scopedCrew.mockResolvedValue({ confirmedBuildWeek: 1, strikeCrewCount: 2, attending: null });
+
+    const stats = await renderStats({ kind: "annual", year: 2027 });
+
+    for (const table of ["applications", "shifts", "shelters", "important_dates"]) {
+      for (const { sql, params } of predicatesFor(table)) {
+        expect(sql).toContain(`"${table}"."year" = $`);
+        expect(sql).toContain(`"${table}"."event_id" is null`);
+        expect(params).toContain(2027);
+      }
+    }
+    // Camp-local today: still the 24th in Los Angeles.
+    expect(predicatesFor("shifts")[0]?.params).toContain("2026-08-24");
+    expect(stats.attending).toBeNull();
+    expect(h.scopedDues).toHaveBeenCalledWith("org-1", { kind: "annual", year: 2027 });
   });
 });
