@@ -839,8 +839,12 @@ shiftsRouter.openapi(assignRouteDef, async (c) => {
     if (!result.ok) {
       if (result.code === "not_participant") throw new NotParticipantError();
       if (result.code === "event_read_only") throw new EventReadOnlyError(result.error);
+      if (result.code === "feature_disabled") throw new ForbiddenError(result.error);
       const status =
-        result.code === "already_started" || result.code === "not_published"
+        result.code === "already_started" ||
+        result.code === "not_published" ||
+        result.code === "attendance_required" ||
+        result.code === "outside_attendance"
           ? 400
           : result.code === "already_signed_up"
             ? 409

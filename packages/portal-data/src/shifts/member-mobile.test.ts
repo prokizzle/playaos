@@ -13,7 +13,7 @@ const m = vi.hoisted(() => ({
   returning: vi.fn(),
   remove: vi.fn(),
   conflict: vi.fn(),
-  activeYear: vi.fn(),
+  org: vi.fn(),
   cancel: vi.fn(),
   promote: vi.fn(),
   participation: vi.fn(),
@@ -48,6 +48,7 @@ vi.mock("@playa-os/db/client", () => ({
           shiftSignups: { findFirst: m.signup },
           eventParticipations: { findFirst: m.participation },
           events: { findFirst: m.eventStatus },
+          organizations: { findFirst: m.org },
         },
         execute: m.execute,
         select: () => ({ from: () => ({ where: m.where }) }),
@@ -60,10 +61,13 @@ vi.mock("./signup", async (original) => ({
   isNotParticipantError: (await original<typeof import("./signup")>()).isNotParticipantError,
   cancelShiftSignup: m.cancel,
 }));
-vi.mock("../queries/active-year", () => ({ getActiveYear: m.activeYear }));
-const { getMobileShifts, runMemberShiftAction, ShiftEventReadOnlyError, ShiftNotParticipantError } = await import(
-  "./member-mobile"
-);
+const {
+  getMobileShifts,
+  runMemberShiftAction,
+  ShiftEventReadOnlyError,
+  ShiftNotParticipantError,
+  ShiftSchedulingDisabledError,
+} = await import("./member-mobile");
 beforeEach(() => {
   vi.resetAllMocks();
   m.promote.mockResolvedValue([]);
@@ -74,7 +78,8 @@ beforeEach(() => {
   m.execute.mockResolvedValue([
     { id: "shift", shift_date: "2030-08-28", max_slots: 2, is_published: true, year: 2030 },
   ]);
-  m.activeYear.mockResolvedValue({ year: 2030 });
+  // No preset and no explicit features: the legacy default turns every feature on.
+  m.org.mockResolvedValue({ features: null, preset: null });
   m.where.mockResolvedValue([]);
   m.values.mockReturnValue({ onConflictDoUpdate: m.conflict });
   m.conflict.mockReturnValue({ returning: m.returning });
@@ -160,25 +165,17 @@ it("pins the dashboard year and excludes canceled/waitlisted signup rows", async
   expect(signupCondition.sql).toContain('"waitlisted_at" is null');
 });
 
-it("returns no cross-year schedule when the camp has no active year", async () => {
-  m.activeYear.mockResolvedValue(undefined);
-  expect(await getMobileShifts("org", "self", "available", "2030-08-20")).toEqual({
-    shifts: [],
-    profile: { arrivalDate: null, departureDate: null, status: "active" },
-  });
-  expect(m.rows).not.toHaveBeenCalled();
-  expect(m.travel).not.toHaveBeenCalled();
-});
-it("still rejects an unknown profile when no active year exists", async () => {
-  m.activeYear.mockResolvedValue(undefined);
+it("rejects an unknown profile", async () => {
   m.profile.mockResolvedValue(undefined);
-  await expect(getMobileShifts("org", "other", "available", "2030-08-20")).rejects.toMatchObject({ code: "not_found" });
+  await expect(getMobileShifts("org", "other", "available", "2030-08-20", 2030)).rejects.toMatchObject({
+    code: "not_found",
+  });
 });
 it.each(["available", "my-shifts"] as const)(
-  "restricts %s reads to published shifts in the active camp year",
+  "restricts %s reads to published shifts in the given camp year",
   async (type) => {
     m.rows.mockResolvedValue([]);
-    await getMobileShifts("org", "self", type, "2030-08-20");
+    await getMobileShifts("org", "self", type, "2030-08-20", 2030);
     const query = new PgDialect().sqlToQuery(m.readWhere.mock.calls[0][0]);
     expect(query.sql).toContain('"is_published" =');
     expect(query.params).toEqual(["org", true, "2030-08-20", 2030]);
@@ -315,7 +312,6 @@ describe("event scope (ADR-132)", () => {
     expect(query.sql).toContain('"shifts"."event_id" = $');
     expect(query.sql).not.toContain('"shifts"."year"');
     expect(query.params).toEqual(["org", true, "2030-08-20", EVENT_A]);
-    expect(m.activeYear).not.toHaveBeenCalled();
     expect(m.travel).not.toHaveBeenCalled();
     expect(new PgDialect().sqlToQuery(m.participation.mock.calls[0][0].where).params).toEqual(["org", EVENT_A, "self"]);
     expect(result.profile).toMatchObject({ arrivalDate: "2030-08-27", departureDate: "2030-08-29" });
@@ -337,7 +333,6 @@ describe("event scope (ADR-132)", () => {
     expect(query.sql).toContain('"shifts"."event_id" is null');
     expect(query.params).toEqual(["org", true, "2030-08-20", 2030]);
     expect(m.participation).not.toHaveBeenCalled();
-    expect(m.activeYear).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -420,6 +415,65 @@ describe("event-tagged mobile signup (ADR-132)", () => {
     await expect(runMemberShiftAction("org", "self", { action: "cancel", signupId: "s" })).rejects.toBeInstanceOf(
       ShiftEventReadOnlyError,
     );
+  });
+
+  it("refuses the signup when the event's shift scheduling is off (playa-0i3qp.11.70)", async () => {
+    m.eventStatus.mockResolvedValue({
+      status: "published",
+      preset: null,
+      featureOverrides: { ShiftScheduling: false },
+    });
+    await expect(signup()).rejects.toBeInstanceOf(ShiftSchedulingDisabledError);
+    expect(m.values).not.toHaveBeenCalled();
+  });
+
+  it("refuses the signup when the event needs travel dates and the participation has none", async () => {
+    // ShelterManagement is on by the legacy default, so the event asks for both dates.
+    m.participation.mockResolvedValue({
+      arrivalDate: null,
+      departureDate: "2030-08-29",
+      status: "confirmed",
+      attendanceResponse: "attending",
+    });
+    await expect(signup()).rejects.toMatchObject({ code: "validation", message: expect.stringContaining("arrival") });
+    expect(m.values).not.toHaveBeenCalled();
+  });
+
+  it("admits a participation without dates when the event does not manage shelter", async () => {
+    m.eventStatus.mockResolvedValue({
+      status: "published",
+      preset: null,
+      featureOverrides: { ShelterManagement: false },
+    });
+    m.participation.mockResolvedValue({
+      arrivalDate: null,
+      departureDate: null,
+      status: "confirmed",
+      attendanceResponse: "attending",
+    });
+    await expect(signup()).resolves.toEqual({ success: true });
+  });
+
+  it("refuses a shift that has already started", async () => {
+    m.execute.mockResolvedValue([
+      {
+        id: "shift",
+        event_id: EVENT,
+        shift_date: "2020-08-28",
+        start_time: "09:00",
+        max_slots: 2,
+        is_published: true,
+        year: 2020,
+      },
+    ]);
+    m.participation.mockResolvedValue({
+      arrivalDate: "2020-08-27",
+      departureDate: "2020-08-29",
+      status: "confirmed",
+      attendanceResponse: "attending",
+    });
+    await expect(signup()).rejects.toMatchObject({ code: "validation", message: "This shift has already started" });
+    expect(m.values).not.toHaveBeenCalled();
   });
 
   it("keeps the camp-year travel check for an untagged shift", async () => {

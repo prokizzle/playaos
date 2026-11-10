@@ -17,6 +17,7 @@ import {
   participationFromLocked,
   SHIFT_EVENT_READ_ONLY,
 } from "./event-participation";
+import { checkEventShiftGates } from "./event-shift-gates";
 
 type Db = PostgresJsDatabase<DbSchema>;
 
@@ -29,6 +30,9 @@ type SignupErrorCode =
   | "already_signed_up"
   | "not_participant"
   | "event_read_only"
+  | "feature_disabled"
+  | "attendance_required"
+  | "outside_attendance"
   | "internal";
 
 type CancelErrorCode =
@@ -83,7 +87,9 @@ export function isNotParticipantError(err: unknown): boolean {
  * else is `not_participant` rather than an internal error. The participation FK only proves
  * a row exists, so the status rule is checked explicitly on the participation row, locked
  * FOR SHARE before the shift (`lockShiftForSignup`) so leaving the event cannot race it.
- * Started-checks on an event shift use the event's timezone.
+ * Started-checks on an event shift use the event's timezone. Under the lock, an event shift also
+ * gets `signUpMemberForShift`'s event-path gates (`checkEventShiftGates`): `feature_disabled`,
+ * `attendance_required`, `outside_attendance` (playa-0i3qp.11.70).
  */
 export async function signUpForShift(input: {
   db: Db;
@@ -130,8 +136,13 @@ export async function signUpForShift(input: {
       if (!lockedShift.is_published) return { ok: false, code: "not_published", error: "Shift is not published" };
       if (hasShiftStarted({ shiftDate: lockedShift.shift_date, startTime: lockedShift.start_time, timeZone }))
         return { ok: false, code: "already_started", error: "Shift has already started" };
-      if (lockedShift.event_id && !participationFromLocked(locked.participations.get(userId)).participates)
-        return NOT_PARTICIPANT;
+      if (lockedShift.event_id) {
+        const participation = participationFromLocked(locked.participations.get(userId));
+        if (!participation.participates) return NOT_PARTICIPANT;
+        // The event path's feature and travel gates (playa-0i3qp.11.70), on the locked participation.
+        const gate = await checkEventShiftGates(tx, orgId, lockedShift.event_id, participation, lockedShift.shift_date);
+        if (gate) return { ok: false, ...gate };
+      }
       await promoteShiftWaitlist(tx, orgId, shiftId, { timeZone });
 
       const activeCount = await tx

@@ -1,14 +1,16 @@
-import { lockShiftForSignup, promoteShiftWaitlist } from "@playa-os/db";
+import { hasShiftStarted, lockShiftForSignup, promoteShiftWaitlist, SHIFT_TIMEZONE } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { memberCampYears, profiles, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
 import { and, asc, eq, gte, inArray, isNotNull, isNull } from "drizzle-orm";
 
-import { getActiveYear } from "../queries/active-year";
 import { ShiftAdminOperationError } from "./admin-operations";
 import { loadShiftEventWriteAccess, participationFromLocked, SHIFT_EVENT_READ_ONLY } from "./event-participation";
+import { checkEventShiftGates } from "./event-shift-gates";
 import { type ShiftScope, shiftScopeWhere } from "./scope";
 import { getShiftScopeTravel } from "./scope-travel";
 import { cancelShiftSignup, isNotParticipantError } from "./signup";
+
+const OUTSIDE_YOUR_DATES = "Shift is outside your attendance dates";
 
 /** A member tried to take an event-tagged shift without participating in that event. */
 export class ShiftNotParticipantError extends Error {
@@ -26,20 +28,26 @@ export class ShiftEventReadOnlyError extends Error {
   }
 }
 
+/** A member tried to take an event's shift while the event's shift scheduling is off. */
+export class ShiftSchedulingDisabledError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ShiftSchedulingDisabledError";
+  }
+}
+
 /**
- * Which shifts a mobile read covers.
+ * Which shifts a mobile read covers. Required: the caller resolves it, and this module never
+ * reads the active year (playa-0i3qp.11.70).
  *
  * A `ShiftScope` (the API route, ADR-132) reads that event's shifts or that year's untagged
- * shifts. A bare `number` keeps the legacy whole-year read for the annual mobile dashboard,
- * and `undefined` falls back to the configured active year for that caller only.
+ * shifts. A bare `number` keeps the legacy whole-year read for the annual mobile dashboard.
  */
-export type MobileShiftScope = number | ShiftScope | undefined;
+export type MobileShiftScope = number | ShiftScope;
 
-async function resolveMobileRead(orgId: string, scope: MobileShiftScope) {
+function resolveMobileRead(scope: MobileShiftScope) {
   if (typeof scope === "object") return { scope, where: shiftScopeWhere(scope) };
-  const active = scope === undefined ? await getActiveYear(orgId) : { year: scope };
-  if (!active) return null;
-  return { scope: { year: active.year }, where: eq(shifts.year, active.year) };
+  return { scope: { year: scope }, where: eq(shifts.year, scope) };
 }
 
 export async function getMobileShifts(
@@ -47,19 +55,13 @@ export async function getMobileShifts(
   profileId: string,
   type: "available" | "my-shifts",
   date: string,
-  scope?: MobileShiftScope,
+  scope: MobileShiftScope,
 ) {
-  const read = await resolveMobileRead(orgId, scope);
+  const read = resolveMobileRead(scope);
   const profile = await dbAdmin.query.profiles.findFirst({
     where: and(eq(profiles.orgId, orgId), eq(profiles.id, profileId)),
   });
   if (!profile) throw new ShiftAdminOperationError("not_found", "Profile not found");
-  if (!read) {
-    return {
-      shifts: [],
-      profile: { arrivalDate: null, departureDate: null, status: profile.status },
-    };
-  }
   const travel = await getShiftScopeTravel(orgId, profileId, read.scope);
   const rows = await dbAdmin
     .select({
@@ -173,6 +175,20 @@ function signUpInTransaction(orgId: string, profileId: string, shiftId: string) 
     // `isEligible` flag, so read and write agree. Annual shifts keep the camp-year row.
     const eventParticipation = row.event_id ? participationFromLocked(locked?.participations.get(profileId)) : null;
     if (eventParticipation && !eventParticipation.participates) throw new ShiftNotParticipantError();
+    // The event path's feature and travel gates (playa-0i3qp.11.70), on the locked participation.
+    if (row.event_id && eventParticipation) {
+      const gate = await checkEventShiftGates(tx, orgId, row.event_id, eventParticipation, row.shift_date);
+      if (gate?.code === "feature_disabled") throw new ShiftSchedulingDisabledError(gate.error);
+      // Mobile keeps its own wording for the travel window, shared with the annual check below.
+      if (gate)
+        throw new ShiftAdminOperationError(
+          "validation",
+          gate.code === "outside_attendance" ? OUTSIDE_YOUR_DATES : gate.error,
+        );
+    }
+    const timeZone = locked?.eventTimeZone ?? SHIFT_TIMEZONE;
+    if (hasShiftStarted({ shiftDate: row.shift_date, startTime: row.start_time, timeZone }))
+      throw new ShiftAdminOperationError("validation", "This shift has already started");
     await promoteShiftWaitlist(tx, orgId, row.id, { nullCapacity: 2, timeZone: locked?.eventTimeZone ?? undefined });
     const queued = await tx.query.shiftSignups.findFirst({
       columns: { userId: true },
@@ -214,7 +230,7 @@ function signUpInTransaction(orgId: string, profileId: string, shiftId: string) 
       travel.departureDate &&
       (row.shift_date < travel.arrivalDate || row.shift_date > travel.departureDate)
     )
-      return new ShiftAdminOperationError("validation", "Shift is outside your attendance dates");
+      return new ShiftAdminOperationError("validation", OUTSIDE_YOUR_DATES);
     if (signups.some((signup) => signup.userId === profileId))
       return new ShiftAdminOperationError("conflict", "Already signed up for this shift");
     const inserted = await tx

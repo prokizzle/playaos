@@ -5,12 +5,14 @@ import {
   runMemberShiftAction,
   ShiftEventReadOnlyError,
   ShiftNotParticipantError,
+  ShiftSchedulingDisabledError,
 } from "@playa-os/portal-data/shifts/member-mobile";
 import type { ShiftScope } from "@playa-os/portal-data/shifts/scope";
 
 import {
   ConflictError,
   EventReadOnlyError,
+  ForbiddenError,
   NotFoundError,
   NotParticipantError,
   ValidationError,
@@ -112,6 +114,7 @@ const post = createRoute({
 function reject(error: unknown): never {
   if (error instanceof ShiftNotParticipantError) throw new NotParticipantError(error.message);
   if (error instanceof ShiftEventReadOnlyError) throw new EventReadOnlyError(error.message);
+  if (error instanceof ShiftSchedulingDisabledError) throw new ForbiddenError(error.message);
   if (error instanceof ShiftAdminOperationError) {
     if (error.code === "not_found") throw new NotFoundError(error.message);
     if (error.code === "conflict") throw new ConflictError(error.message);

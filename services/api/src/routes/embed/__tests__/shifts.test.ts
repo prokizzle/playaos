@@ -74,6 +74,9 @@ describe("POST /api/embed/v1/shifts/signup", () => {
     ["shift_not_found", 404],
     ["already_signed_up", 409],
     ["event_read_only", 403],
+    ["feature_disabled", 403],
+    ["attendance_required", 400],
+    ["outside_attendance", 400],
     ["internal", 500],
   ] as const)("maps %s to %i", async (code, status) => {
     signUpMock.mockResolvedValue({ ok: false, code, error: "nope" });
