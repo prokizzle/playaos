@@ -1,10 +1,11 @@
 import { redirect } from "next/navigation";
 
+import { listDuesSummary, listEventMemberDuesStatus } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import { duesPayments, duesSummary, memberDuesStatus, payments, profiles } from "@playa-os/db/schema";
+import { duesPayments, memberDuesStatus, payments, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
-import { getActiveYear, getPlanningYear } from "@playa-os/portal-data/queries/active-year";
+import { getPlanningYear } from "@playa-os/portal-data/queries/active-year";
 import {
   computeAttendanceSegments,
   computeEngagementFunnel,
@@ -12,12 +13,30 @@ import {
 import { NoActiveYearBanner } from "@playa-os/portal-ui/admin/no-active-year-banner";
 import { and, asc, eq, isNull } from "drizzle-orm";
 
-import { requireEventFeature } from "@/lib/event-features";
+import { AdminScopeUnavailable } from "@/components/admin-scope-unavailable";
+import { requireEventFeatureInScope } from "@/lib/event-features";
+import { financeScopeActor } from "@/lib/finance-event-scope";
+import { toPaymentScope } from "@/lib/finance-payments-scope";
+import { getRequestEventScope, type RenderableEventScope } from "@/lib/request-event-scope";
 
+import { duesLinesInScope } from "../payments/dues-lines-scope";
 import { sendBulkPaymentNudge, sendPaymentNudge } from "./actions";
 import { DuesPageTabs } from "./dues-page-tabs";
 import { groupMembersByDuesType } from "./group-members-by-dues-type";
 import { sortDuesSummaryRows } from "./sort-dues-summary";
+
+/**
+ * Per-member dues for the rendered scope: the event's members, or the year's annual view. Annual
+ * year derivation stays with playa-0i3qp.18; this only routes the page to the selected event.
+ */
+function listScopeMemberDues(orgId: string, scope: RenderableEventScope) {
+  if (scope.kind === "event") return listEventMemberDuesStatus(orgId, scope.event.id);
+  return dbAdmin
+    .select()
+    .from(memberDuesStatus)
+    .where(and(eq(memberDuesStatus.orgId, orgId), eq(memberDuesStatus.year, scope.year)))
+    .orderBy(asc(memberDuesStatus.name));
+}
 
 export default async function AdminDuesPage() {
   const hasFinance = await hasAdminRole("finance");
@@ -25,30 +44,32 @@ export default async function AdminDuesPage() {
     redirect("/admin");
   }
 
-  const { orgId } = await requireAdminContext();
-  await requireEventFeature("DuesPayments", "admin");
-
-  const activeYear = await getActiveYear(orgId);
-  if (!activeYear) {
-    const planningYear = await getPlanningYear(orgId);
+  const { orgId, profileId, role } = await requireAdminContext();
+  // ADR-132: the selected event, the year's single event, or the annual path; never the clock.
+  // Finance delegates (role "member" + adminRoles ["finance"]) passed the gate above.
+  const scope = await getRequestEventScope(financeScopeActor({ orgId, profileId, role }, hasFinance), "manage");
+  // The feature gate follows the scope the page reads: an implicitly resolved event's own
+  // features, or the org's on the annual path.
+  await requireEventFeatureInScope("DuesPayments", orgId, scope.kind === "event" ? scope.event.id : null);
+  if (scope.kind !== "event" && scope.kind !== "annual") {
+    // The camp has no active year yet: keep the banner that points at the planning year.
+    const noActiveYear = scope.kind === "year_required" && scope.reason !== "undated_event";
+    const hasPlanningYear = noActiveYear && !!(await getPlanningYear(orgId));
     return (
       <div className="space-y-6">
         <h1 className="font-bold text-2xl">Dues</h1>
-        <NoActiveYearBanner hasPlanningYear={!!planningYear} />
+        {noActiveYear ? (
+          <NoActiveYearBanner hasPlanningYear={hasPlanningYear} />
+        ) : (
+          <AdminScopeUnavailable scope={scope} action="/admin/dues" feature="dues" />
+        )}
       </div>
     );
   }
 
   const [memberDues, duesSummaryRows, paymentMemberRows] = await Promise.all([
-    dbAdmin
-      .select()
-      .from(memberDuesStatus)
-      .where(and(eq(memberDuesStatus.orgId, orgId), eq(memberDuesStatus.year, activeYear.year)))
-      .orderBy(asc(memberDuesStatus.name)),
-    dbAdmin
-      .select()
-      .from(duesSummary)
-      .where(and(eq(duesSummary.year, activeYear.year), eq(duesSummary.orgId, orgId))),
+    listScopeMemberDues(orgId, scope),
+    listDuesSummary(orgId, scope.kind === "event" ? { eventId: scope.event.id } : { year: scope.year }),
     dbAdmin
       .select({
         duesType: duesPayments.duesType,
@@ -63,7 +84,7 @@ export default async function AdminDuesPage() {
       .where(
         and(
           eq(duesPayments.orgId, orgId),
-          eq(duesPayments.year, activeYear.year),
+          duesLinesInScope(toPaymentScope(scope)),
           eq(duesPayments.refunded, false),
           eq(payments.paymentStatus, "succeeded"),
           isNull(payments.refundedAt),

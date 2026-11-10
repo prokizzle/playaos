@@ -17,7 +17,7 @@ const h = vi.hoisted(() => ({
   mockDelete: vi.fn(),
   mockAssertScholarshipWritable: vi.fn(),
   mockTrack: vi.fn(),
-  mockActiveYear: vi.fn(),
+  mockResolveScope: vi.fn(),
   mockInvalidateScholarships: vi.fn(),
   mockInvalidateDiscounts: vi.fn(),
   mockRedirect: vi.fn((path: string) => {
@@ -45,7 +45,9 @@ vi.mock("@playa-os/portal-data/payments/succeeded-payments", () => ({
   NO_SUCCEEDED_PAYMENT_MESSAGE: "no-succeeded-payment",
   PAYMENT_LOOKUP_DEGRADED_MESSAGE: "lookup-degraded",
 }));
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: h.mockActiveYear }));
+// The page's scope token is re-authorized by the shared resolver (covered in request-event-scope tests).
+vi.mock("@/lib/request-event-scope", () => ({ resolveRenderedEventScope: h.mockResolveScope }));
+vi.mock("./page-data", () => ({ scholarshipsInScope: vi.fn() }));
 vi.mock("@playa-os/portal-data/services/scholarship-sync", () => ({ reconcileScholarshipCodes: vi.fn() }));
 vi.mock("@playa-os/portal-infra/cache", () => ({
   invalidate: { adminScholarships: h.mockInvalidateScholarships, settingsDiscounts: h.mockInvalidateDiscounts },
@@ -80,10 +82,10 @@ const Errors = await import("@playa-os/portal-infra/errors/errors");
 
 beforeEach(() => {
   vi.clearAllMocks();
-  h.mockRequireAdminContext.mockResolvedValue({ orgId: "org-1" });
+  h.mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "admin-1", role: "admin" });
   h.mockHasAdminRole.mockResolvedValue(true);
   h.mockTrack.mockReturnValue(Promise.resolve());
-  h.mockActiveYear.mockResolvedValue({ year: 2027 });
+  h.mockResolveScope.mockReset().mockResolvedValue({ kind: "annual", year: 2027 });
   h.mockCreate.mockResolvedValue({ ok: true, value: { id: "sch-1", promoCode: "CAMP50", userId: "u1" } });
   h.mockUpdateStatus.mockResolvedValue({ ok: true, value: { id: "sch-1", status: "used", userId: "u1" } });
   h.mockDelete.mockResolvedValue({ ok: true, value: { id: "sch-1" } });
@@ -91,16 +93,18 @@ beforeEach(() => {
   h.mockAssertScholarshipWritable.mockResolvedValue(undefined);
 });
 
+const TOKEN = "rendered-scope-token";
+
 describe("createScholarship", () => {
   it("refuses an admin without the finance sub-role", async () => {
     h.mockHasAdminRole.mockResolvedValue(false);
-    const result = await createScholarship({ userId: "u1", promoCode: "X", discountAmount: 10 });
+    const result = await createScholarship(TOKEN, { userId: "u1", promoCode: "X", discountAmount: 10 });
     expect(result.success).toBe(false);
     expect(h.mockCreate).not.toHaveBeenCalled();
   });
 
   it("delegates to the shared write and invalidates + tracks", async () => {
-    const result = await createScholarship({ userId: "u1", promoCode: "camp50", discountAmount: 50 });
+    const result = await createScholarship(TOKEN, { userId: "u1", promoCode: "camp50", discountAmount: 50 });
     expect(result.success).toBe(true);
     expect(h.mockCreate).toHaveBeenCalledWith({
       db: expect.anything(),
@@ -112,30 +116,37 @@ describe("createScholarship", () => {
     expect(h.mockTrack).toHaveBeenCalledWith("u1", "created", expect.objectContaining({ promoCode: "CAMP50" }));
   });
 
-  it("passes an explicit year as the annual scope, and refuses when no camp year is configured", async () => {
-    await createScholarship({ userId: "u1", promoCode: "X", discountAmount: 10, year: 2025 });
-    expect(h.mockCreate).toHaveBeenCalledWith(expect.objectContaining({ scope: { kind: "annual", year: 2025 } }));
+  it("re-authorizes the rendered scope token for a write, never the active year (playa-0i3qp.11.2.19)", async () => {
+    await createScholarship(TOKEN, { userId: "u1", promoCode: "X", discountAmount: 10 });
+    expect(h.mockResolveScope).toHaveBeenCalledWith(expect.objectContaining({ orgId: "org-1" }), TOKEN, "manage");
+  });
 
-    h.mockCreate.mockClear();
-    h.mockActiveYear.mockResolvedValue(null);
-    const result = await createScholarship({ userId: "u1", promoCode: "X", discountAmount: 10 });
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toBeInstanceOf(Errors.ConflictError);
+  it.each(["burn", "regional"])("writes event_id for same-year event %s from its token", async (eventId) => {
+    h.mockResolveScope.mockResolvedValue({ kind: "event", event: { id: eventId }, year: 2027 });
+    await createScholarship(TOKEN, { userId: "u1", promoCode: "X", discountAmount: 10 });
+    expect(h.mockCreate).toHaveBeenCalledWith(expect.objectContaining({ scope: { kind: "event", eventId } }));
+  });
+
+  it("writes nothing when the token no longer resolves (archived or foreign event)", async () => {
+    const refused = new Error("This event is archived and read-only");
+    h.mockResolveScope.mockRejectedValue(refused);
+    const result = await createScholarship(TOKEN, { userId: "u1", promoCode: "X", discountAmount: 10 });
+    expect(result).toEqual({ success: false, error: refused });
     expect(h.mockCreate).not.toHaveBeenCalled();
   });
 
   it("maps conflict / validation / upstream errors", async () => {
     h.mockCreate.mockResolvedValue({ ok: false, code: "conflict", error: "duplicate" });
-    let result = await createScholarship({ userId: "u1", promoCode: "X", discountAmount: 1 });
+    let result = await createScholarship(TOKEN, { userId: "u1", promoCode: "X", discountAmount: 1 });
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toBeInstanceOf(Errors.ConflictError);
 
     h.mockCreate.mockResolvedValue({ ok: false, code: "validation", error: "bad" });
-    result = await createScholarship({ userId: "u1", promoCode: "X", discountAmount: 1 });
+    result = await createScholarship(TOKEN, { userId: "u1", promoCode: "X", discountAmount: 1 });
     if (!result.success) expect(result.error).toBeInstanceOf(Errors.ValidationError);
 
     h.mockCreate.mockResolvedValue({ ok: false, code: "upstream", error: "givebutter" });
-    result = await createScholarship({ userId: "u1", promoCode: "X", discountAmount: 1 });
+    result = await createScholarship(TOKEN, { userId: "u1", promoCode: "X", discountAmount: 1 });
     if (!result.success) expect(result.error).toBeInstanceOf(Errors.ValidationError);
   });
 
@@ -144,7 +155,7 @@ describe("createScholarship", () => {
     formData.set("user_id", "u1");
     formData.set("promo_code", "camp50");
     formData.set("discount_amount", "50");
-    await createScholarshipFromForm(formData);
+    await createScholarshipFromForm(TOKEN, formData);
     expect(h.mockCreate).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ promoCode: "camp50" }) }),
     );

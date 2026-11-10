@@ -96,6 +96,15 @@ annual compatibility surfaces until their consumers are cut over. The event
 view is a server-side finance read and grants no `anon` or `authenticated`
 SELECT access.
 
+The admin dues, payments and scholarships pages read the request's event scope
+(ADR-132, playa-0i3qp.11.2.19): the selected event, the year's single event, or the
+annual path, never the active year directly. A selected event shows only its own
+members, totals, dues lines and scholarship awards, so two same-year events never
+mix. A year with several events and no selection asks for an event. DuesPayments is
+checked against the scope's event (or the org on the annual path), so an implicitly
+resolved event with dues off returns 404. Creating a scholarship re-authorizes the
+scope token the page rendered and offers only the event's active participants.
+
 The admin dues API reads accept `eventId` or `year` (ADR-132):
 `GET /admin/dues/status`, `/admin/dues/summary` and `/admin/dues/payors`. With
 neither, they use the configured active camp year and fail with 400 when none is

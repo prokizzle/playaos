@@ -2,14 +2,16 @@ import type { ReactNode } from "react";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockRequireAdminContext, mockHasAdminRole, mockGetActiveYear, mockRedirect } = vi.hoisted(() => ({
-  mockRequireAdminContext: vi.fn(),
-  mockHasAdminRole: vi.fn(),
-  mockGetActiveYear: vi.fn(),
-  mockRedirect: vi.fn((path: string) => {
-    throw new Error(`REDIRECT:${path}`);
-  }),
-}));
+const { mockRequireAdminContext, mockHasAdminRole, mockGetRequestEventScope, mockScopeUnavailable, mockRedirect } =
+  vi.hoisted(() => ({
+    mockRequireAdminContext: vi.fn(),
+    mockHasAdminRole: vi.fn(),
+    mockGetRequestEventScope: vi.fn(),
+    mockScopeUnavailable: vi.fn(() => null),
+    mockRedirect: vi.fn((path: string) => {
+      throw new Error(`REDIRECT:${path}`);
+    }),
+  }));
 
 vi.mock("next/navigation", () => ({ redirect: mockRedirect }));
 
@@ -21,9 +23,13 @@ vi.mock("@playa-os/portal-auth/roles", () => ({
   hasAdminRole: mockHasAdminRole,
 }));
 
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
-  getActiveYear: mockGetActiveYear,
+vi.mock("@/lib/request-event-scope", () => ({
+  getRequestEventScope: mockGetRequestEventScope,
+  eventScopeToken: () => "token",
 }));
+// The capability guard has its own tests (lib/event-features.test.ts); keep it inert here.
+vi.mock("@/lib/event-features", () => ({ requireEventFeatureInScope: vi.fn() }));
+vi.mock("@/components/admin-scope-unavailable", () => ({ AdminScopeUnavailable: mockScopeUnavailable }));
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: new Proxy(
@@ -66,9 +72,9 @@ function collectText(node: unknown): string {
 describe("admin scholarships page gates", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockRequireAdminContext.mockResolvedValue({ orgId: "org-1" });
+    mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "admin-1", role: "admin" });
     mockHasAdminRole.mockResolvedValue(true);
-    mockGetActiveYear.mockResolvedValue(null);
+    mockGetRequestEventScope.mockResolvedValue({ kind: "year_required", reason: "no_active_year" });
   });
 
   it("redirects to /admin when finance role is missing (§V.V2)", async () => {
@@ -85,9 +91,17 @@ describe("admin scholarships page gates", () => {
     expect(gate).toBeLessThan(ctx);
   });
 
-  it("renders no-active-year empty state when getActiveYear returns null (§V.V3)", async () => {
-    mockGetActiveYear.mockResolvedValueOnce(null);
-    const tree = await AdminScholarshipsPage({ searchParams: Promise.resolve({}) });
-    expect(collectText(tree)).toContain("No active camp year");
+  it("renders the scope-unavailable state when the camp has no active year (§V.V3)", async () => {
+    const tree = (await AdminScholarshipsPage({ searchParams: Promise.resolve({}) })) as {
+      props: { children: unknown[] };
+    };
+    const unavailable = tree.props.children.find(
+      (child) => (child as { type?: unknown })?.type === mockScopeUnavailable,
+    ) as { props: Record<string, unknown> } | undefined;
+    expect(unavailable?.props).toMatchObject({
+      scope: { kind: "year_required", reason: "no_active_year" },
+      action: "/admin/scholarships",
+    });
+    expect(collectText(tree)).toContain("Scholarships");
   });
 });
