@@ -83,6 +83,33 @@ vi.mock("@playa-os/db", () => {
   };
 });
 
+// The widget writer's locks, recorded in call order. The archived events come from `archivedNow`.
+const lockCalls: string[] = [];
+const archivedNow: { ids: string[] } = { ids: [] };
+vi.mock("@playa-os/portal-data/participation/org-lock", () => ({
+  lockOrgKeyShare: vi.fn(async (_tx: unknown, orgId: string) => {
+    lockCalls.push(`org:${orgId}`);
+  }),
+}));
+vi.mock("@playa-os/portal-infra/errors/errors", () => ({
+  EventReadOnlyError: class EventReadOnlyError extends Error {
+    extra?: Record<string, unknown>;
+  },
+}));
+vi.mock("@playa-os/portal-data/org/event-writable", async () => {
+  const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors/errors");
+  return {
+    assertEventsWritable: vi.fn(async (_tx: unknown, _orgId: string, ids: string[]) => {
+      lockCalls.push(`events:${ids.join(",")}`);
+      const archived = ids.filter((id) => archivedNow.ids.includes(id));
+      if (archived.length === 0) return;
+      const error = new EventReadOnlyError("archived");
+      error.extra = { eventId: archived[0], eventIds: archived };
+      throw error;
+    }),
+  };
+});
+
 vi.mock("./migration-id-map", () => ({
   recordMappings: vi.fn().mockResolvedValue(undefined),
   loadLookup: vi.fn().mockResolvedValue(new Map([["src", "tgt"]])),
@@ -242,6 +269,42 @@ describe("writeRows", () => {
   });
 });
 
+describe("writeWidgetRows (playa-0i3qp.11.96)", () => {
+  beforeEach(() => {
+    lockCalls.length = 0;
+    archivedNow.ids = [];
+  });
+
+  it("locks the org, then the rows' events, inside the insert transaction", async () => {
+    const ports = createRunnerPorts(CONFIG);
+    const rows = [
+      { id: "w1", event_id: "event-b" },
+      { id: "w2", event_id: "event-a" },
+      { id: "w3", event_id: "event-b" },
+      { id: "w4", event_id: null },
+    ];
+
+    const result = await ports.writeWidgetRows?.(rows);
+
+    expect(lockCalls).toEqual(["org:org-1", "events:event-b,event-a"]);
+    expect(dbAdmin.transaction).toHaveBeenCalledTimes(1);
+    expect(result).toEqual({ insertedIds: ["w1", "w2", "w3", "w4"], archivedEventIds: [] });
+  });
+
+  it("writes no row of an event archived since the year lookup", async () => {
+    archivedNow.ids = ["event-a"];
+    const ports = createRunnerPorts(CONFIG);
+
+    const result = await ports.writeWidgetRows?.([
+      { id: "w1", event_id: "event-a" },
+      { id: "w2", event_id: null },
+    ]);
+
+    expect(values).toHaveBeenCalledWith([{ id: "w2", event_id: null }]);
+    expect(result).toEqual({ insertedIds: ["w2"], archivedEventIds: ["event-a"] });
+  });
+});
+
 describe("writeRows — tables keyed on something other than id", () => {
   it("projects a calendar feed token row's profile_id key, not a missing id", async () => {
     returning.mockResolvedValueOnce([{ id: "profile-1" }]);
@@ -317,6 +380,16 @@ describe("recordMappings / loadLookup", () => {
 
     expect(loadIdMap).toHaveBeenCalledWith(fakeTx, "org-1", "members");
     expect(map.get("src")).toBe("tgt");
+  });
+});
+
+describe("givebutter_widgets write boundary (playa-0i3qp.11.96)", () => {
+  it("rejects widget rows through the generic writer before any database mutation", async () => {
+    const ports = createRunnerPorts(CONFIG);
+    await expect(ports.writeRows("givebutter_widgets", [{ id: "w1", event_id: "event-archived" }])).rejects.toThrow(
+      "Givebutter widgets require the event-checked writer",
+    );
+    expect(txInsert).not.toHaveBeenCalled();
   });
 });
 

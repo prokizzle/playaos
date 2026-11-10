@@ -56,6 +56,7 @@ import {
   profileCalendarFeedTokens,
   profiles,
   refundEvents,
+  resolveYearOnlyEvent,
   sapAllocations,
   sapAssignments,
   sapDayAllocations,
@@ -68,6 +69,9 @@ import {
   shiftTypes,
   type Tx,
 } from "@playa-os/db";
+import { assertEventsWritable } from "@playa-os/portal-data/org/event-writable";
+import { lockOrgKeyShare } from "@playa-os/portal-data/participation/org-lock";
+import { EventReadOnlyError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { buildSupabaseUserMetadata, isDuplicateSupabaseUserError } from "@playa-os/portal-infra/supabase/admin";
 import { createServiceClient } from "@playa-os/portal-infra/supabase/server";
@@ -205,6 +209,7 @@ export function createRunnerPorts(session: MigrationSessionPayload, signal?: Abo
         return ids;
       });
     },
+    resolveYearEvent: (year) => resolveYearOnlyEvent(orgId, year),
     validateBaseDuesTier: async (feeTierId, year) => {
       const tier = await dbAdmin.query.feeTiers.findFirst({
         where: and(
@@ -243,6 +248,14 @@ export function createRunnerPorts(session: MigrationSessionPayload, signal?: Abo
     },
     readSource: (sourceTable) => readSourceRows(baseUrl, serviceRoleKey, sourceTable, signal),
     writeRows: (targetTable, rows) => writeTargetRows(targetTable, rows),
+    writeWidgetRows: async (rows) => {
+      let archivedEventIds: string[] = [];
+      const insertedIds = await writeTargetRows("givebutter_widgets", rows, async (tx) => {
+        archivedEventIds = await lockWidgetEvents(tx, orgId, rows);
+        return rows.filter((row) => !archivedEventIds.includes(String(row.event_id)));
+      });
+      return { insertedIds, archivedEventIds };
+    },
     recordMappings: (mapKey, entries) =>
       dbAdmin.transaction((tx) =>
         recordIdMap(
@@ -457,10 +470,39 @@ function isUniqueViolation(err: unknown): boolean {
   return code(err) === "23505" || code((err as { cause?: unknown } | null)?.cause) === "23505";
 }
 
-/** Insert target rows with conflict-ignore on the PK, chunked, inside one transaction. */
-async function writeTargetRows(targetTable: TargetTableName, rows: TargetRow[]): Promise<string[]> {
+/**
+ * Lock the org, then every event the widget rows name in one statement ordered by id (the lock
+ * order of givebutter-widgets-admin.ts and context/knowledge/patterns/event-row-lock-order.md), held
+ * to commit. Returns the events that are archived now, whose rows must not be written (ADR-132).
+ */
+async function lockWidgetEvents(tx: Tx, orgId: string, rows: TargetRow[]): Promise<string[]> {
+  await lockOrgKeyShare(tx, orgId);
+  const eventIds = [...new Set(rows.map((row) => row.event_id).filter((id): id is string => typeof id === "string"))];
+  try {
+    await assertEventsWritable(tx, orgId, eventIds);
+    return [];
+  } catch (err) {
+    // The select already ran and its locks are held; only the archived ids are needed.
+    if (!(err instanceof EventReadOnlyError)) throw err;
+    const archived = err.extra?.eventIds;
+    return Array.isArray(archived) ? archived.map(String) : [];
+  }
+}
+
+/**
+ * Insert target rows with conflict-ignore on the PK, chunked, inside one transaction. `prepare` runs
+ * first in that transaction and returns the rows to insert (a writer that must lock and recheck).
+ */
+async function writeTargetRows(
+  targetTable: TargetTableName,
+  rows: TargetRow[],
+  prepare?: (tx: Tx) => Promise<TargetRow[]>,
+): Promise<string[]> {
   if (["containers", "packing_item_placements", "personal_items", "packing_item_status"].includes(targetTable))
     throw new Error("Global packing requires the ownership-validated atomic row/id-map writer");
+  // Only writeWidgetRows passes `prepare` (the org lock and event recheck); every other caller is unchecked.
+  if (targetTable === "givebutter_widgets" && !prepare)
+    throw new Error("Givebutter widgets require the event-checked writer");
   if (rows.length === 0) return [];
   const table = TARGET_TABLES[targetTable];
   const strict = STRICT_CONFLICT_TABLES.has(targetTable);
@@ -473,9 +515,10 @@ async function writeTargetRows(targetTable: TargetTableName, rows: TargetRow[]):
       // table back. Deferring lets it resolve once every profile row is present. Non-deferrable
       // constraints (every other FK here) still check immediately, so enforcement is unchanged.
       await tx.execute(sql`set constraints all deferred`);
-      for (let i = 0; i < rows.length; i += WRITE_CHUNK) {
+      const toWrite = prepare ? await prepare(tx) : rows;
+      for (let i = 0; i < toWrite.length; i += WRITE_CHUNK) {
         insertedIds.push(
-          ...(await insertChunk(tx, table, rows.slice(i, i + WRITE_CHUNK), strict, KEY_COLUMNS[targetTable])),
+          ...(await insertChunk(tx, table, toWrite.slice(i, i + WRITE_CHUNK), strict, KEY_COLUMNS[targetTable])),
         );
       }
     })
