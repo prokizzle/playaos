@@ -78,13 +78,18 @@ function profileWhere(orgId: string, filters: ProfileFilters): SQL {
         );
       conditions.push(inArray(profiles.id, assignedIds));
     }
-    if (filters.shiftTypeId && filters.year !== undefined) {
+    // The scope's shifts only (ADR-132): the event's, or the year's event-less ones, so two
+    // same-year events never mix. Mirrors `shiftScopeWhere` in portal-data.
+    const shiftScope = filters.eventId
+      ? eq(shifts.eventId, filters.eventId)
+      : filters.year === undefined
+        ? undefined
+        : and(eq(shifts.year, filters.year), isNull(shifts.eventId));
+    if (filters.shiftTypeId && shiftScope) {
       const shiftIds = dbAdmin
         .select({ id: shifts.id })
         .from(shifts)
-        .where(
-          and(eq(shifts.orgId, orgId), eq(shifts.shiftTypeId, filters.shiftTypeId), eq(shifts.year, filters.year)),
-        );
+        .where(and(eq(shifts.orgId, orgId), eq(shifts.shiftTypeId, filters.shiftTypeId), shiftScope));
       const signupIds = dbAdmin
         .select({ userId: shiftSignups.userId })
         .from(shiftSignups)
@@ -307,7 +312,7 @@ export interface MemberListEnrichment {
 export async function getMemberListEnrichment(
   orgId: string,
   profileIds: string[],
-  year: number,
+  year: number | null,
   options: { directory?: boolean; eventId?: string } = {},
 ): Promise<Map<string, MemberListEnrichment>> {
   const out = new Map<string, MemberListEnrichment>();
@@ -369,11 +374,19 @@ export async function getMemberListEnrichment(
   // Directory history is confirmed attendance only, and never needs admin shelter context.
   if (options.directory) return out;
 
-  const yearShelters = await dbAdmin
+  // The scope's shelters (ADR-132): an event's own, so a same-year event's shelter never counts;
+  // otherwise the year's. No configured year and no event: no shelter context.
+  const shelterScope = options.eventId
+    ? eq(shelters.eventId, options.eventId)
+    : year === null
+      ? undefined
+      : eq(shelters.year, year);
+  if (!shelterScope) return out;
+  const scopeShelters = await dbAdmin
     .select({ id: shelters.id })
     .from(shelters)
-    .where(and(eq(shelters.orgId, orgId), eq(shelters.year, year)));
-  const shelterIds = yearShelters.map((s) => s.id);
+    .where(and(eq(shelters.orgId, orgId), shelterScope));
+  const shelterIds = scopeShelters.map((s) => s.id);
   if (shelterIds.length === 0) return out;
 
   const assignments = await dbAdmin

@@ -39,11 +39,71 @@ vi.mock("@playa-os/portal-data/queries/active-year", () => ({
   getActiveYear: (...args: unknown[]) => getActiveYearMock(...args),
 }));
 
+// Scope resolution reads events; the default stands in for an org whose years have no event.
+const resolveScopeMock = vi.hoisted(() => vi.fn());
+vi.mock("../../../lib/event-scope", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../lib/event-scope")>();
+  return { ...actual, resolveRequestEventScope: resolveScopeMock };
+});
+const defaultScope = async (_orgId: string, params: { year?: number; eventId?: string }) =>
+  params.eventId
+    ? { kind: "event", event: { id: params.eventId, name: "Event", slug: "event", startDate: null } }
+    : { kind: "annual", year: params.year };
+
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
     query: { eventParticipations: { findFirst: (...args: unknown[]) => eventParticipationFindFirstMock(...args) } },
   },
 }));
+
+// The writers' lock order is pinned in portal-data's member-checklist-writes.test.ts; here they
+// delegate to the db mocks so the route's mapping (scope, ownership, 404s) stays under test.
+vi.mock("@playa-os/portal-data/onboarding/member-checklist-writes", async () => {
+  const { NotFoundError } = await import("@playa-os/portal-infra/errors");
+  type Actor = { orgId: string; profileId: string };
+  const requireParticipation = async (scope: { eventId?: string } | { year: number }) => {
+    if ("eventId" in scope && !(await eventParticipationFindFirstMock())) {
+      throw new NotFoundError("Event participation");
+    }
+  };
+  return {
+    setOwnOnboardingProgress: async (
+      actor: Actor,
+      input: { itemId: string; completed: boolean; scope: { eventId: string } | { year: number } },
+    ) => {
+      await requireParticipation(input.scope);
+      return upsertOnboardingProgressMock({
+        orgId: actor.orgId,
+        userId: actor.profileId,
+        itemId: input.itemId,
+        completed: input.completed,
+        ...input.scope,
+      });
+    },
+    createOwnCustomChecklistItem: async (
+      actor: Actor,
+      input: { categoryId: string; name: string; scope: { eventId: string } | { year: number } },
+    ) => {
+      await requireParticipation(input.scope);
+      return createCustomMock({
+        orgId: actor.orgId,
+        userId: actor.profileId,
+        categoryId: input.categoryId,
+        name: input.name,
+        ...input.scope,
+      });
+    },
+    updateOwnCustomChecklistItem: (actor: Actor, input: { itemId: string; completed: boolean }) =>
+      updateCustomMock({
+        orgId: actor.orgId,
+        userId: actor.profileId,
+        itemId: input.itemId,
+        completed: input.completed,
+      }),
+    deleteOwnCustomChecklistItem: (actor: Actor, input: { itemId: string }) =>
+      deleteCustomMock({ orgId: actor.orgId, userId: actor.profileId, itemId: input.itemId }),
+  };
+});
 
 const { onboardingRouter } = await import("../onboarding");
 const { errorHandler } = await import("../../../middleware/error-handler");
@@ -61,6 +121,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   getActiveYearMock.mockReset();
   getActiveYearMock.mockResolvedValue({ year: 2026 });
+  resolveScopeMock.mockReset().mockImplementation(defaultScope);
+  eventParticipationFindFirstMock.mockReset().mockResolvedValue({ id: "participation-1" });
   asAdmin();
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG,
@@ -273,6 +335,120 @@ describe("PUT /onboarding/progress/{itemId} (PLA-1259)", () => {
     expect(upsertOnboardingProgressMock).not.toHaveBeenCalled();
   });
 
+  describe("a year-based write resolves its scope as a write (ADR-132)", () => {
+    const eventId = "88888888-8888-4888-8888-888888888888";
+    const put = (body: Record<string, unknown>) =>
+      onboardingRouter.request(`/onboarding/progress/${ITEM}`, {
+        method: "PUT",
+        headers: { ...AUTH_HEADER, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+    it("writes a year's one event, checking the member's participation in it", async () => {
+      resolveScopeMock.mockResolvedValue({
+        kind: "event",
+        event: { id: eventId, name: "Event", slug: "event", startDate: "2026-08-25" },
+      });
+      upsertOnboardingProgressMock.mockResolvedValue({
+        ok: true,
+        value: { id: "p", orgId: ORG, userId: SELF_PROFILE_ID, itemId: ITEM, eventId, year: null, completed: true },
+      });
+      expect((await put({ completed: true, year: 2026 })).status).toBe(200);
+      expect(resolveScopeMock).toHaveBeenCalledWith(ORG, { year: 2026, eventId: undefined }, { access: "write" });
+      expect(eventParticipationFindFirstMock).toHaveBeenCalled();
+      expect(upsertOnboardingProgressMock).toHaveBeenCalledWith(expect.objectContaining({ eventId }));
+      expect(upsertOnboardingProgressMock).not.toHaveBeenCalledWith(expect.objectContaining({ year: 2026 }));
+    });
+
+    it("refuses a year whose one event the member does not participate in", async () => {
+      resolveScopeMock.mockResolvedValue({
+        kind: "event",
+        event: { id: eventId, name: "Event", slug: "event", startDate: "2026-08-25" },
+      });
+      eventParticipationFindFirstMock.mockResolvedValueOnce(undefined);
+      expect((await put({ completed: true, year: 2026 })).status).toBe(404);
+      expect(upsertOnboardingProgressMock).not.toHaveBeenCalled();
+    });
+
+    it("answers 403 EVENT_READ_ONLY for a year whose event is archived", async () => {
+      const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors");
+      resolveScopeMock.mockRejectedValue(new EventReadOnlyError(eventId));
+      const res = await put({ completed: true, year: 2026 });
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY" });
+      expect(upsertOnboardingProgressMock).not.toHaveBeenCalled();
+    });
+
+    it("answers 409 EVENT_REQUIRED for a year with more than one event", async () => {
+      const { EventRequiredError } = await import("../../../lib/errors");
+      resolveScopeMock.mockRejectedValue(new EventRequiredError(2026, []));
+      const res = await put({ completed: true, year: 2026 });
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ code: "EVENT_REQUIRED" });
+      expect(upsertOnboardingProgressMock).not.toHaveBeenCalled();
+    });
+
+    it("writes an undated event by eventId alone, with no year label (#2366 review)", async () => {
+      resolveScopeMock.mockResolvedValue({
+        kind: "event",
+        event: { id: eventId, name: "Undated", slug: "undated", startDate: null },
+      });
+      upsertOnboardingProgressMock.mockResolvedValue({
+        ok: true,
+        value: { id: "p", orgId: ORG, userId: SELF_PROFILE_ID, itemId: ITEM, eventId, year: null, completed: true },
+      });
+      expect((await put({ completed: true, eventId })).status).toBe(200);
+      expect(resolveScopeMock).toHaveBeenCalledWith(ORG, { year: undefined, eventId }, { access: "write" });
+      expect(eventParticipationFindFirstMock).toHaveBeenCalled();
+      expect(upsertOnboardingProgressMock).toHaveBeenCalledWith(expect.objectContaining({ eventId }));
+    });
+
+    it("reads a year-based save back with the same year: both resolve to the event's rows", async () => {
+      resolveScopeMock.mockResolvedValue({
+        kind: "event",
+        event: { id: eventId, name: "Event", slug: "event", startDate: "2026-08-25" },
+      });
+      const saved = {
+        id: "p",
+        orgId: ORG,
+        userId: SELF_PROFILE_ID,
+        itemId: ITEM,
+        eventId,
+        year: null,
+        completed: true,
+      };
+      upsertOnboardingProgressMock.mockResolvedValue({ ok: true, value: saved });
+      listOnboardingProgressMock.mockResolvedValue([saved]);
+
+      expect((await put({ completed: true, year: 2026 })).status).toBe(200);
+      const res = await onboardingRouter.request("/onboarding/progress?year=2026", { headers: AUTH_HEADER });
+
+      expect(res.status).toBe(200);
+      expect(resolveScopeMock).toHaveBeenLastCalledWith(ORG, { year: 2026, eventId: undefined }, { access: "read" });
+      const filters = listOnboardingProgressMock.mock.calls[0]?.[1];
+      expect(filters).toMatchObject({ eventId });
+      expect(filters).not.toHaveProperty("year");
+      expect((await res.json()).data).toEqual([saved]);
+    });
+
+    it("answers 409 EVENT_REQUIRED on a read of an ambiguous year, as the write does", async () => {
+      const { EventRequiredError } = await import("../../../lib/errors");
+      resolveScopeMock.mockRejectedValue(new EventRequiredError(2026, []));
+      const res = await onboardingRouter.request("/onboarding/progress?year=2026", { headers: AUTH_HEADER });
+      expect(res.status).toBe(409);
+      expect(listOnboardingProgressMock).not.toHaveBeenCalled();
+    });
+
+    it("keeps the unfiltered list for a read with neither year nor eventId", async () => {
+      listOnboardingProgressMock.mockResolvedValue([]);
+      expect((await onboardingRouter.request("/onboarding/progress", { headers: AUTH_HEADER })).status).toBe(200);
+      expect(resolveScopeMock).not.toHaveBeenCalled();
+      const filters = listOnboardingProgressMock.mock.calls[0]?.[1];
+      expect(filters).not.toHaveProperty("year");
+      expect(filters).not.toHaveProperty("eventId");
+    });
+  });
+
   it("returns 404 when the item is not in the key's org", async () => {
     upsertOnboardingProgressMock.mockResolvedValue({ ok: false, code: "not_found" });
     const res = await onboardingRouter.request(`/onboarding/progress/${ITEM}`, {
@@ -384,6 +560,37 @@ describe("custom checklist writes", () => {
       year: 2027,
     });
   });
+  it("creates a year's item in that year's one event, as a write", async () => {
+    const eventId = "88888888-8888-4888-8888-888888888888";
+    resolveScopeMock.mockResolvedValue({
+      kind: "event",
+      event: { id: eventId, name: "Event", slug: "event", startDate: "2027-08-25" },
+    });
+    createCustomMock.mockResolvedValue({ ...item, eventId, year: null });
+    const response = await onboardingRouter.request("/onboarding/custom-items", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ categoryId: id, name: "Socks", year: 2027 }),
+    });
+    expect(response.status).toBe(201);
+    expect(resolveScopeMock).toHaveBeenCalledWith(ORG, { year: 2027, eventId: undefined }, { access: "write" });
+    expect(createCustomMock).toHaveBeenCalledWith(expect.objectContaining({ eventId }));
+    expect(createCustomMock).not.toHaveBeenCalledWith(expect.objectContaining({ year: 2027 }));
+  });
+
+  it("answers 409 EVENT_REQUIRED for a create in a year with more than one event", async () => {
+    const { EventRequiredError } = await import("../../../lib/errors");
+    resolveScopeMock.mockRejectedValue(new EventRequiredError(2027, []));
+    const response = await onboardingRouter.request("/onboarding/custom-items", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ categoryId: id, name: "Socks", year: 2027 }),
+    });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: "EVENT_REQUIRED" });
+    expect(createCustomMock).not.toHaveBeenCalled();
+  });
+
   it("creates an event-scoped item without an annual year", async () => {
     const eventId = "88888888-8888-4888-8888-888888888888";
     createCustomMock.mockResolvedValue({ ...item, eventId, year: null });
@@ -401,6 +608,48 @@ describe("custom checklist writes", () => {
       name: "Socks",
       eventId,
     });
+  });
+
+  it("creates in an undated event by eventId alone (#2366 review)", async () => {
+    const eventId = "88888888-8888-4888-8888-888888888888";
+    resolveScopeMock.mockResolvedValue({
+      kind: "event",
+      event: { id: eventId, name: "Undated", slug: "undated", startDate: null },
+    });
+    createCustomMock.mockResolvedValue({ ...item, eventId, year: null });
+    const response = await onboardingRouter.request("/onboarding/custom-items", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ categoryId: id, name: "Socks", eventId }),
+    });
+    expect(response.status).toBe(201);
+    expect(resolveScopeMock).toHaveBeenCalledWith(ORG, { year: undefined, eventId }, { access: "write" });
+    expect(eventParticipationFindFirstMock).toHaveBeenCalled();
+  });
+
+  it("reads a year-based create back with the same year (#2366 review)", async () => {
+    const eventId = "88888888-8888-4888-8888-888888888888";
+    resolveScopeMock.mockResolvedValue({
+      kind: "event",
+      event: { id: eventId, name: "Event", slug: "event", startDate: "2027-08-25" },
+    });
+    const created = { ...item, eventId, year: null };
+    createCustomMock.mockResolvedValue(created);
+    listMemberCustomChecklistItemsMock.mockResolvedValue([created]);
+
+    const post = await onboardingRouter.request("/onboarding/custom-items", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ categoryId: id, name: "Socks", year: 2027 }),
+    });
+    const get = await onboardingRouter.request("/onboarding/custom-items?year=2027", { headers: AUTH_HEADER });
+
+    expect(post.status).toBe(201);
+    expect(get.status).toBe(200);
+    const filters = listMemberCustomChecklistItemsMock.mock.calls[0]?.[1];
+    expect(filters).toMatchObject({ eventId });
+    expect(filters).not.toHaveProperty("year");
+    expect((await get.json()).data).toHaveLength(1);
   });
   it("returns 409 when a duplicate event custom item conflicts with the unique index", async () => {
     createCustomMock.mockRejectedValueOnce({ code: "23505" });
@@ -481,5 +730,34 @@ describe("custom checklist writes", () => {
     expect((await onboardingRouter.request(url, request)).status).toBe(401);
     validateApiKeyMock.mockResolvedValue({ orgId: ORG, keyId: "k", scopes: ["onboarding:read"], plan: "free" });
     expect((await onboardingRouter.request(url, { ...request, headers })).status).toBe(403);
+  });
+});
+
+describe("archived event writes (ADR-132, playa-0i3qp.11.3.6)", () => {
+  const ITEM = "99999999-9999-4999-8999-999999999999";
+  const eventId = "88888888-8888-4888-8888-888888888888";
+  const headers = { ...AUTH_HEADER, "Content-Type": "application/json" };
+
+  it.each([
+    [
+      "progress",
+      () => upsertOnboardingProgressMock,
+      `/onboarding/progress/${ITEM}`,
+      "PUT",
+      { completed: true, eventId },
+    ],
+    [
+      "custom item",
+      () => createCustomMock,
+      "/onboarding/custom-items",
+      "POST",
+      { categoryId: ITEM, name: "S", eventId },
+    ],
+  ])("answers a %s write to an archived event with 403 EVENT_READ_ONLY", async (_name, mock, path, method, body) => {
+    const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors");
+    mock().mockRejectedValueOnce(new EventReadOnlyError(eventId));
+    const res = await onboardingRouter.request(path, { method, headers, body: JSON.stringify(body) });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY" });
   });
 });

@@ -21,7 +21,7 @@ beforeEach(() => {
 
 it("returns the annual row for a year with no event", async () => {
   await expect(getAdminMemberDetail("org-1", "p1", { year: 2030 })).resolves.toBe(annual);
-  expect(m.selfProfile).toHaveBeenCalledWith("org-1", "p1", 2030);
+  expect(m.selfProfile).toHaveBeenCalledWith("org-1", "p1", { year: 2030 });
   expect(m.readEvent).not.toHaveBeenCalled();
 });
 

@@ -17,7 +17,9 @@ const mocks = vi.hoisted(() => ({
   sync: vi.fn(),
   lockYear: vi.fn(),
   release: vi.fn(),
+  eventFields: vi.fn(),
 }));
+vi.mock("../participation/member-profile-read", () => ({ readMemberEventParticipationFields: mocks.eventFields }));
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
     transaction: mocks.transaction,
@@ -39,7 +41,13 @@ vi.mock("./main-event-sync", () => ({
 import { profiles } from "@playa-os/db/schema/profiles";
 
 import { buildMemberGatePlan } from "./onboarding-gates";
-import { getMemberSelfProfile, memberSelfProfilePatchSchema, updateMemberSelfProfile } from "./self-profile";
+import {
+  getMemberSelfProfile,
+  MEMBER_CAMP_YEAR_FIELDS,
+  memberSelfProfilePatchSchema,
+  memberSelfProfileSchema,
+  updateMemberSelfProfile,
+} from "./self-profile";
 
 const org = "11111111-1111-4111-8111-111111111111";
 const member = "22222222-2222-4222-8222-222222222222";
@@ -145,7 +153,8 @@ describe("member self profile transaction", () => {
     });
     expect(result.ok).toBe(true);
     expect(mocks.lock).toHaveBeenCalledWith("update");
-    expect(new PgDialect().sqlToQuery(mocks.selectWhere.mock.calls[0][0]).params).toEqual([member, org]);
+    // The profile lock is lockEditProfiles' (org, id) select, shared with the event and admin writers.
+    expect(new PgDialect().sqlToQuery(mocks.selectWhere.mock.calls[0][0]).params).toEqual([org, member]);
     expect(new PgDialect().sqlToQuery(mocks.selectWhere.mock.calls[1][0]).params).toEqual([
       org,
       member,
@@ -399,6 +408,58 @@ describe("member profile history read", () => {
     const sql = new PgDialect().sqlToQuery(condition as Parameters<PgDialect["sqlToQuery"]>[0]);
     expect(sql.params).toEqual([org, member, "attending", new Date().getUTCFullYear()]);
     expect(sql.sql).toContain("<=");
+  });
+});
+
+describe("member profile event read (ADR-132, playa-0i3qp.11.3.6)", () => {
+  const eventId = "33333333-3333-4333-8333-333333333333";
+  const readProfileAndHistory = () => {
+    const profileWhere = vi.fn(() => ({ limit: () => Promise.resolve([{ id: member }]) }));
+    const historyWhere = vi.fn(() => Promise.resolve([{ year: 2025 }]));
+    for (const where of [profileWhere, historyWhere]) {
+      mocks.readSelect.mockImplementationOnce(() => ({ from: () => ({ where }) }));
+    }
+  };
+  beforeEach(() => {
+    mocks.readSelect.mockReset();
+    mocks.camp.mockReset();
+    mocks.eventFields.mockReset();
+  });
+
+  it("reads the event's participation as the travel state, never the annual row", async () => {
+    readProfileAndHistory();
+    mocks.eventFields.mockResolvedValue({ arrivalDate: "2027-08-20", attendanceResponse: "attending" });
+    const result = await getMemberSelfProfile(org, member, { year: 2027, eventId });
+    expect(mocks.eventFields).toHaveBeenCalledWith({ orgId: org, eventId, profileId: member }, 2027);
+    expect(mocks.camp).not.toHaveBeenCalled();
+    expect(result?.yearsAttended).toEqual([2025]);
+    expect(result?.campYear).toMatchObject({ year: 2027, arrivalDate: "2027-08-20", attendanceResponse: "attending" });
+    // Every annual field name is present; one the event does not hold reads as null.
+    expect(Object.keys(result?.campYear ?? {}).sort()).toEqual(["year", ...MEMBER_CAMP_YEAR_FIELDS].sort());
+    expect(result?.campYear).toMatchObject({ departureDate: null });
+  });
+
+  it("reads an event's free-text travel times the annual contract cannot carry as null", async () => {
+    readProfileAndHistory();
+    mocks.eventFields.mockResolvedValue({
+      arrivalDate: "2027-08-20",
+      arrivalTime: "late night",
+      burnerBusArrivalTime: "around noon",
+    });
+    const result = await getMemberSelfProfile(org, member, { year: 2027, eventId });
+    expect(result?.campYear).toMatchObject({
+      arrivalDate: "2027-08-20",
+      arrivalTime: null,
+      burnerBusArrivalTime: null,
+    });
+    // The read parses under the published response schema instead of failing as a 500.
+    expect(memberSelfProfileSchema.shape.campYear.safeParse(result?.campYear).success).toBe(true);
+  });
+
+  it("reads a non-participant's travel state as null", async () => {
+    readProfileAndHistory();
+    mocks.eventFields.mockResolvedValue(null);
+    expect((await getMemberSelfProfile(org, member, { year: 2027, eventId }))?.campYear).toBeNull();
   });
 });
 

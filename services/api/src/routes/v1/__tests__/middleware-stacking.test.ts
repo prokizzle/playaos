@@ -30,6 +30,7 @@ vi.mock("@playa-os/db", async () => {
 // the middleware-count assertions don't depend on a database.
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({
   getActiveCampYear: vi.fn().mockResolvedValue(2026),
+  getActiveYear: vi.fn().mockResolvedValue({ year: 2026 }),
 }));
 
 const { v1Router } = await import("../index");

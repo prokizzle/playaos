@@ -92,6 +92,7 @@ const details: MemberProfileDetails = {
   },
   campYear: null,
   yearsAttended: [],
+  eventId: null,
 };
 beforeEach(() => {
   vi.resetAllMocks();

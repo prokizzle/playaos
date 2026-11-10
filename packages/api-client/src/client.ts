@@ -635,12 +635,12 @@ export class PlayaOSClient {
         createdAt: string | null;
       }[];
     }> => request(buildUrl(this.baseUrl, `/members/admin/${encodeURIComponent(id)}/history`), this.auth, opts?.signal),
-    selfProfile: (params?: { year?: number }, opts?: { signal?: AbortSignal }): Promise<MemberProfileDetails> =>
+    selfProfile: (params?: EventScopeParams, opts?: { signal?: AbortSignal }): Promise<MemberProfileDetails> =>
       request(buildUrl(this.baseUrl, "/members/me/profile", params), this.auth, opts?.signal),
     updateSelfProfile: (
       payload: MemberSelfProfilePatch,
       opts?: { signal?: AbortSignal },
-    ): Promise<{ profileId: string; year: number | null }> =>
+    ): Promise<{ profileId: string; year: number | null; eventId: string | null }> =>
       sendV1("PATCH", buildUrl(this.baseUrl, "/members/me/profile"), this.auth, payload, opts?.signal),
     referrers: (
       params: { q: string },
@@ -800,6 +800,8 @@ export class PlayaOSClient {
         attending?: "true" | "false";
         /** Canonical event to scope `attending` to; alone, lists that event's participants. */
         eventId?: string;
+        /** Camp year to scope to; it must match exactly one event or none (else 409 EVENT_REQUIRED). */
+        year?: number;
       } & PaginationParams & {
           /** Raw row offset — the members table's pager. Mutually exclusive with `cursor`. */
           offset?: number;
@@ -817,7 +819,7 @@ export class PlayaOSClient {
         shelterId?: string;
         shiftTypeId?: string;
         attending?: "true" | "false";
-      },
+      } & EventScopeParams,
       opts?: { signal?: AbortSignal },
     ): Promise<DirectoryMembersListResponse> =>
       request(buildUrl(this.baseUrl, "/members", { ...params, directory: "true" }), this.auth, opts?.signal),
@@ -2349,8 +2351,15 @@ export class PlayaOSClient {
   };
 
   readonly onboarding = {
+    /**
+     * Create a personal checklist item for one camp year or one event. A `year` that matches more
+     * than one event is 409 `EVENT_REQUIRED`; resend with one of the listed `eventId`s.
+     */
     createCustomItem: (
-      payload: { categoryId: string; name: string; year: number },
+      payload: { categoryId: string; name: string } & (
+        | { year: number; eventId?: never }
+        | { eventId: string; year?: never }
+      ),
       opts?: { signal?: AbortSignal },
     ): Promise<MemberCustomChecklistItem> =>
       post(buildUrl(this.baseUrl, "/onboarding/custom-items"), this.auth, payload, opts?.signal),
