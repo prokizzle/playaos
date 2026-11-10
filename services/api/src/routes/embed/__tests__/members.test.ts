@@ -72,3 +72,26 @@ describe("PUT /self (member self-update)", () => {
     expect(core.fn).toHaveBeenCalledWith(expect.objectContaining({ profileId: "p1", orgId: "org-1" }));
   });
 });
+
+describe("PUT /self status policy (playa-0i3qp.11.73)", () => {
+  it("adds no status gate of its own: any member embed auth admits may edit their own profile", async () => {
+    // Embed auth admits pending, registered and other not-yet-approved members (see auth.test.ts),
+    // like the portal profile page; applicants fill in their profile before approval.
+    const res = await put("/self", { bio: "hi" });
+    expect(res.status).toBe(200);
+    expect(core.fn).toHaveBeenCalledWith(expect.objectContaining({ orgId: "org-1", profileId: "p1" }));
+  });
+
+  it("answers an inactive member's 401 from embed auth and writes nothing", async () => {
+    auth.fn.mockResolvedValue({
+      orgId: null,
+      profileId: null,
+      error: "This membership is no longer active",
+      status: 401,
+    });
+    const res = await put("/self", { bio: "hi" });
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: "This membership is no longer active", code: "auth" });
+    expect(core.fn).not.toHaveBeenCalled();
+  });
+});

@@ -3,15 +3,7 @@ import { and, asc, desc, eq, exists, ilike, inArray, isNull, lte, notInArray, or
 import { dbAdmin, dbRls } from "../client";
 import { buildRlsToken } from "../rls";
 import { MEMBER_VISIBLE_PARTICIPATION_STATUSES } from "../schema/event-participation";
-import {
-  campYears,
-  eventParticipations,
-  memberCampYears,
-  memberDuesStatus,
-  profiles,
-  shelterAssignments,
-  shelters,
-} from "../schema/schema";
+import { eventParticipations, memberCampYears, profiles, shelterAssignments, shelters } from "../schema/schema";
 import { shiftSignups, shifts } from "../schema/shifts";
 import { formatAdminTeamLabel, getAdminTeamNamesByProfile } from "./admin-teams";
 import { escapeLikePattern, memberNameSearch } from "./member-name-search";
@@ -447,18 +439,23 @@ const DIRECTORY_ROLES = ["member", "admin", "super_admin"];
 export interface DirectoryFilters {
   /** Case-insensitive substring match on the member's display name. */
   search?: string;
-  /** Restrict to members marked "attending" for the org's active camp year. */
-  attendingOnly?: boolean;
+  /**
+   * Restrict to these profiles, e.g. the members attending the caller's resolved scope. An empty
+   * list matches no one. Omit for every directory member.
+   */
+  profileIds?: readonly string[];
 }
 
 /** Safe-projection directory list for an org. Selects ONLY display-safe columns (no PII).
- *  Excludes test accounts; restricts to directory roles; name-ordered. Optional
- *  name search + "attending this year" filter (member_camp_years join), mirroring
- *  the portal directory (apps/portal/src/app/member/directory/page.tsx). */
+ *  Excludes test accounts; restricts to directory roles; name-ordered. Optional name search
+ *  and profile-id filter. Admin titles come from `teamYear`'s teams: the caller passes its
+ *  resolved scope's year, never the server clock (playa-0i3qp.11.73). */
 export async function listDirectoryProfiles(
   orgId: string,
-  filters: DirectoryFilters = {},
+  filters: DirectoryFilters,
+  teamYear: number,
 ): Promise<DirectoryProfileRow[]> {
+  if (filters.profileIds?.length === 0) return [];
   const conditions: SQL[] = [
     eq(profiles.orgId, orgId),
     inArray(profiles.role, DIRECTORY_ROLES),
@@ -468,6 +465,9 @@ export async function listDirectoryProfiles(
   const search = filters.search?.trim();
   if (search) {
     conditions.push(memberNameSearch(profiles.name, search));
+  }
+  if (filters.profileIds) {
+    conditions.push(inArray(profiles.id, [...filters.profileIds]));
   }
 
   const selection = {
@@ -481,38 +481,15 @@ export async function listDirectoryProfiles(
     is747: sql<boolean>`coalesce((${profiles.customFields} ->> 'is747Alumni')::boolean, false)`,
   };
 
-  const activeYear = await dbAdmin.query.campYears.findFirst({
-    columns: { year: true },
-    where: and(eq(campYears.orgId, orgId), eq(campYears.status, "active")),
-  });
-  const year = activeYear?.year ?? new Date().getFullYear();
-
-  const rows = filters.attendingOnly
-    ? // Only members with a member_camp_years row marked "attending" for the active
-      // camp year — same rule the portal directory applies.
-      await dbAdmin
-        .select(selection)
-        .from(profiles)
-        .innerJoin(
-          memberCampYears,
-          and(
-            eq(memberCampYears.userId, profiles.id),
-            eq(memberCampYears.orgId, profiles.orgId),
-            eq(memberCampYears.year, year),
-            eq(memberCampYears.attendanceResponse, "attending"),
-          ),
-        )
-        .where(and(...conditions))
-        .orderBy(asc(profiles.name))
-    : await dbAdmin
-        .select(selection)
-        .from(profiles)
-        .where(and(...conditions))
-        .orderBy(asc(profiles.name));
+  const rows = await dbAdmin
+    .select(selection)
+    .from(profiles)
+    .where(and(...conditions))
+    .orderBy(asc(profiles.name));
 
   const teamNames = await getAdminTeamNamesByProfile(
     orgId,
-    year,
+    teamYear,
     rows.map((r) => r.id),
   );
   return rows.map((row) => ({ ...row, adminTitle: formatAdminTeamLabel(teamNames.get(row.id)) }));
@@ -522,8 +499,6 @@ export interface DirectoryMemberDetail extends DirectoryProfileRow {
   bio: string | null;
   /** null when the member hides socials (showSocialsInDirectory=false) or has none set. */
   socialMedia: Record<string, string> | null;
-  arrivalDate: string | null;
-  departureDate: string | null;
   yearsAttended: number[];
 }
 
@@ -545,10 +520,15 @@ export function toStringMap(raw: unknown): Record<string, string> | null {
 }
 
 /** Safe-projection detail for one directory member (Slice 3): the list fields plus
- *  bio, active-year arrival/departure, camp-year history, and socials — the last
- *  gated by the member's showSocialsInDirectory. Returns null when the id is not a
- *  directory-eligible member in the org. Mirrors the portal member detail page. */
-export async function getDirectoryMemberDetail(orgId: string, memberId: string): Promise<DirectoryMemberDetail | null> {
+ *  bio, camp-year history, and socials — the last gated by the member's
+ *  showSocialsInDirectory. Returns null when the id is not a directory-eligible member
+ *  in the org. Arrival and departure are the caller's, from its resolved scope; admin
+ *  titles come from `teamYear`, never the server clock (playa-0i3qp.11.73). */
+export async function getDirectoryMemberDetail(
+  orgId: string,
+  memberId: string,
+  teamYear: number,
+): Promise<DirectoryMemberDetail | null> {
   const [member] = await dbAdmin
     .select({
       id: profiles.id,
@@ -576,29 +556,6 @@ export async function getDirectoryMemberDetail(orgId: string, memberId: string):
 
   if (!member) return null;
 
-  const activeYear = await dbAdmin.query.campYears.findFirst({
-    columns: { year: true },
-    where: and(eq(campYears.orgId, orgId), eq(campYears.status, "active")),
-  });
-
-  // Arrival/departure are for the org's ACTIVE camp year only. With no active
-  // camp year there is no meaningful "this year" to show, so leave them null
-  // rather than guessing a year from the server clock.
-  let campYear: { arrivalDate: string | null; departureDate: string | null } | undefined;
-  if (activeYear) {
-    [campYear] = await dbAdmin
-      .select({ arrivalDate: memberCampYears.arrivalDate, departureDate: memberCampYears.departureDate })
-      .from(memberCampYears)
-      .where(
-        and(
-          eq(memberCampYears.userId, memberId),
-          eq(memberCampYears.orgId, orgId),
-          eq(memberCampYears.year, activeYear.year),
-        ),
-      )
-      .limit(1);
-  }
-
   const yearRows = await dbAdmin
     .select({ year: memberCampYears.year })
     .from(memberCampYears)
@@ -612,7 +569,7 @@ export async function getDirectoryMemberDetail(orgId: string, memberId: string):
     )
     .orderBy(asc(memberCampYears.year));
 
-  const teamNames = await getAdminTeamNamesByProfile(orgId, activeYear?.year ?? new Date().getFullYear(), [memberId]);
+  const teamNames = await getAdminTeamNamesByProfile(orgId, teamYear, [memberId]);
 
   const showSocials = member.showSocialsInDirectory === true;
   return {
@@ -627,36 +584,8 @@ export async function getDirectoryMemberDetail(orgId: string, memberId: string):
     is747: member.is747,
     bio: member.bio,
     socialMedia: showSocials ? toStringMap(member.socialMedia) : null,
-    arrivalDate: campYear?.arrivalDate ?? null,
-    departureDate: campYear?.departureDate ?? null,
     yearsAttended: yearRows.map((r) => r.year),
   };
-}
-
-export async function canAccessMemberDirectory(orgId: string, profileId: string): Promise<boolean> {
-  const profile = await dbAdmin.query.profiles.findFirst({
-    columns: { role: true },
-    where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
-  });
-
-  if (!profile) return false;
-  if (profile.role === "admin" || profile.role === "super_admin") return true;
-
-  const activeYear = await dbAdmin.query.campYears.findFirst({
-    columns: { year: true },
-    where: and(eq(campYears.orgId, orgId), eq(campYears.status, "active")),
-  });
-  const year = activeYear?.year ?? new Date().getFullYear();
-
-  const [duesStatus] = await dbAdmin
-    .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
-    .from(memberDuesStatus)
-    .where(
-      and(eq(memberDuesStatus.userId, profileId), eq(memberDuesStatus.orgId, orgId), eq(memberDuesStatus.year, year)),
-    )
-    .limit(1);
-
-  return duesStatus?.hasPaidBaseDues === true;
 }
 
 export async function countProfilesByRoleAndStatus(

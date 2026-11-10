@@ -1,5 +1,11 @@
 import { dbAdmin } from "@playa-os/db/client";
-import { eventMemberDuesStatus, eventParticipations, memberCampYears, memberDuesStatus } from "@playa-os/db/schema";
+import {
+  eventMemberDuesStatus,
+  eventParticipations,
+  memberCampYears,
+  memberDuesStatus,
+  profiles,
+} from "@playa-os/db/schema";
 import { MEMBER_VISIBLE_PARTICIPATION_STATUSES } from "@playa-os/db/schema/event-participation";
 import { and, asc, eq, inArray } from "drizzle-orm";
 
@@ -45,6 +51,25 @@ export async function hasPaidBaseDuesInScope(orgId: string, profileId: string, s
           )
           .limit(1);
   return row?.hasPaidBaseDues === true;
+}
+
+/**
+ * Whether a viewer may read the member directory in the rendered scope: an admin always, anyone
+ * else once they have paid base dues in that scope. Never the server clock's year. Profile status
+ * is not checked, as in the portal directory (playa-0i3qp.11.73).
+ */
+export async function canAccessDirectoryInScope(
+  orgId: string,
+  profileId: string,
+  scope: DirectoryScope,
+): Promise<boolean> {
+  const profile = await dbAdmin.query.profiles.findFirst({
+    columns: { role: true },
+    where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
+  });
+  if (!profile) return false;
+  if (profile.role === "admin" || profile.role === "super_admin") return true;
+  return hasPaidBaseDuesInScope(orgId, profileId, scope);
 }
 
 /**

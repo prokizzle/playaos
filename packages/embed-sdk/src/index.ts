@@ -1,6 +1,12 @@
 import { type ApplicationInput, submitApplication } from "./applications";
 import type { DuesWidget, OrgConfig } from "./config";
-import { type DirectoryMember, getDirectory, getMemberDetail } from "./directory";
+import {
+  type DirectoryMember,
+  type DirectoryScope,
+  getDirectory,
+  getMemberDetail,
+  isEventRequiredError,
+} from "./directory";
 import { getMyDuesStatus } from "./dues-status";
 import { PlayaosElement } from "./playaos-element";
 
@@ -20,9 +26,11 @@ export {
   type DirectoryMember,
   type DirectoryMemberDetail,
   type DirectoryQuery,
+  type DirectoryScope,
   EmbedDirectoryError,
   getDirectory,
   getMemberDetail,
+  isEventRequiredError,
 } from "./directory";
 export { PlayaosElement };
 
@@ -232,8 +240,31 @@ class PlayaosDuesElement extends PlayaosElement {
   }
 }
 
+/** Shown instead of a retry when the camp year has several events and the embed names none. */
+const DIRECTORY_EVENT_REQUIRED =
+  "This camp has more than one event this year. The site owner needs to set the event-id attribute on <playaos-directory> to choose one.";
+
 class PlayaosDirectoryElement extends PlayaosElement {
+  static override readonly observedAttributes: readonly string[] = ["camp-key", "event-id", "year"];
+
+  /** Re-fetches a loaded directory with the current scope attributes; set by `render`. */
+  private reloadDirectory: (() => void) | null = null;
+
+  override attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
+    super.attributeChangedCallback(name, oldValue, newValue);
+    if ((name === "event-id" || name === "year") && newValue !== oldValue) this.reloadDirectory?.();
+  }
+
+  /** The `event-id` / `year` attributes, read at request time so a change applies to the next fetch. */
+  private directoryScope(): DirectoryScope {
+    const eventId = this.getAttribute("event-id")?.trim() || undefined;
+    const rawYear = this.getAttribute("year")?.trim();
+    const year = rawYear && /^\d{4}$/.test(rawYear) ? Number(rawYear) : undefined;
+    return { eventId, year };
+  }
+
   render(config: OrgConfig): void {
+    this.reloadDirectory = null;
     const root = _widgetContainer("directory", config.theme.fontFamily);
 
     if (!config.features.directory) {
@@ -333,7 +364,7 @@ class PlayaosDirectoryElement extends PlayaosElement {
       back.focus();
 
       try {
-        const d = await getMemberDetail(campKey, memberId);
+        const d = await getMemberDetail(campKey, memberId, this.directoryScope());
         if (seq !== detailSeq) return;
         body.textContent = "";
 
@@ -391,9 +422,11 @@ class PlayaosDirectoryElement extends PlayaosElement {
           }
           if (socials.childElementCount > 0) body.appendChild(socials);
         }
-      } catch {
+      } catch (err) {
         if (seq !== detailSeq) return;
-        body.textContent = "Couldn't load this member — please try again";
+        body.textContent = isEventRequiredError(err)
+          ? DIRECTORY_EVENT_REQUIRED
+          : "Couldn't load this member — please try again";
       }
     };
 
@@ -443,45 +476,78 @@ class PlayaosDirectoryElement extends PlayaosElement {
       }
     };
 
-    // Re-fetch with the current filter state. Used by the search/attending
-    // controls; failures leave the controls in place so the user can retry.
-    // A monotonic sequence guards against out-of-order responses: rapid filter
-    // changes fire concurrent requests, and a stale one resolving last must not
-    // overwrite the newest results.
+    const SIGN_IN_LABEL = signInBtn.textContent;
+    const LOAD_ERROR = "Couldn't load the directory — please try again";
+
+    // A signed-in load failed for a reason a retry can fix: keep the controls as
+    // they are and offer a retry that re-reads the current scope and filters.
+    const showLoadError = (): void => {
+      list.textContent = "";
+      const message = document.createElement("p");
+      message.textContent = LOAD_ERROR;
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.setAttribute("data-testid", "directory-retry");
+      retry.textContent = "Try again";
+      retry.addEventListener("click", () => void loadDirectory());
+      list.append(message, retry);
+    };
+
+    // Every directory fetch (the sign-in load, filters, retries and scope changes)
+    // runs here. A monotonic sequence drops out-of-order responses: a stale one
+    // resolving last, for an old filter or an old event-id/year, must not render.
+    // Before sign-in completes the sign-in button is the retry; after, `showLoadError`.
     let loadSeq = 0;
     const loadDirectory = async (): Promise<void> => {
       const seq = ++loadSeq;
+      const signedIn = signInBtn.hidden;
+      const query = signedIn
+        ? { ...this.directoryScope(), search: searchInput.value, attending: attendingCheckbox.checked }
+        : this.directoryScope();
       try {
-        const members = await getDirectory(campKey, {
-          search: searchInput.value,
-          attending: attendingCheckbox.checked,
-        });
+        const members = await getDirectory(campKey, query);
         if (seq !== loadSeq) return;
-        renderMembers(members);
-      } catch {
-        if (seq !== loadSeq) return;
-        list.textContent = "Couldn't load the directory — please try again";
-      }
-    };
-
-    signInBtn.addEventListener("click", async () => {
-      if (!campKey) {
-        list.textContent = "Couldn't load the directory — please try again";
-        return;
-      }
-      signInBtn.disabled = true;
-      const prev = signInBtn.textContent;
-      signInBtn.textContent = "Loading…";
-      try {
-        const members = await getDirectory(campKey);
         signInBtn.hidden = true;
         controls.hidden = false;
         renderMembers(members);
-      } catch {
-        signInBtn.disabled = false;
-        signInBtn.textContent = prev;
-        list.textContent = "Couldn't load the directory — please try again";
+      } catch (err) {
+        if (seq !== loadSeq) return;
+        if (isEventRequiredError(err)) {
+          // Retrying cannot help until the embedder names an event.
+          signInBtn.hidden = true;
+          controls.hidden = true;
+          list.textContent = DIRECTORY_EVENT_REQUIRED;
+          return;
+        }
+        if (!signInBtn.hidden) {
+          signInBtn.disabled = false;
+          signInBtn.textContent = SIGN_IN_LABEL;
+          list.textContent = LOAD_ERROR;
+          return;
+        }
+        showLoadError();
       }
+    };
+
+    // A changed event-id/year restarts a pending sign-in load or re-fetches a
+    // signed-in directory (closing an open detail). Before sign-in it does nothing.
+    this.reloadDirectory = () => {
+      const signInPending = !signInBtn.hidden && signInBtn.disabled;
+      if (!signInBtn.hidden && !signInPending) return;
+      detailSeq++;
+      detail.hidden = true;
+      list.hidden = false;
+      void loadDirectory();
+    };
+
+    signInBtn.addEventListener("click", () => {
+      if (!campKey) {
+        list.textContent = LOAD_ERROR;
+        return;
+      }
+      signInBtn.disabled = true;
+      signInBtn.textContent = "Loading…";
+      void loadDirectory();
     });
 
     // Debounce the name search; the attending toggle re-fetches immediately.
