@@ -30,7 +30,7 @@ vi.mock("@playa-os/portal-data/shifts/member-mobile", async (original) => ({
   getMobileShifts: m.mobile,
   runMemberShiftAction: m.action,
 }));
-const { ShiftEventReadOnlyError, ShiftNotParticipantError } = await import(
+const { ShiftEventReadOnlyError, ShiftNotParticipantError, ShiftSchedulingDisabledError } = await import(
   "@playa-os/portal-data/shifts/member-mobile"
 );
 const { shiftMemberViewRouter } = await import("../shift-member-view");
@@ -254,6 +254,21 @@ describe("POST /members/shifts/actions", () => {
     const response = await signup();
     expect(response.status).toBe(403);
     expect(await response.json()).toMatchObject({ code: "NOT_PARTICIPANT" });
+  });
+
+  it("returns 403 FORBIDDEN when the event's shift scheduling is off (playa-0i3qp.11.70)", async () => {
+    // Arrange
+    m.action.mockRejectedValue(new ShiftSchedulingDisabledError("Shift scheduling is disabled for this event"));
+
+    // Act
+    const response = await signup();
+
+    // Assert
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({
+      error: "Shift scheduling is disabled for this event",
+      code: "FORBIDDEN",
+    });
   });
 
   it("returns 403 EVENT_READ_ONLY, not FORBIDDEN, for a shift on an archived event", async () => {
