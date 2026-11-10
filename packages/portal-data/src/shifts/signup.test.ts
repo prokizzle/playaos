@@ -17,6 +17,7 @@ const signupMocks = vi.hoisted(() => ({
   promote: vi.fn(),
   participation: vi.fn(),
   eventStatus: vi.fn(),
+  org: vi.fn(),
 }));
 
 const cancelMocks = vi.hoisted(() => ({
@@ -66,6 +67,7 @@ function createDb() {
           shiftSignups: { findFirst: mockSignupFindFirst },
           eventParticipations: { findFirst: signupMocks.participation },
           events: { findFirst: signupMocks.eventStatus },
+          organizations: { findFirst: signupMocks.org },
         },
         delete: () => ({ where: cancelMocks.deleteWhere }),
         update: () => ({ set: () => ({ where: cancelMocks.updateWhere }) }),
@@ -337,8 +339,15 @@ describe("signUpForShift event participation (ADR-132)", () => {
     signupMocks.conflict.mockReturnValue({ returning: signupMocks.returning });
     signupMocks.returning.mockResolvedValue([{ id: "signup-1", waitlistedAt: null }]);
     mockInsert.mockReturnValue({ values: mockInsertValues });
-    signupMocks.participation.mockResolvedValue({ status: "confirmed", attendanceResponse: "attending" });
+    signupMocks.participation.mockResolvedValue({
+      status: "confirmed",
+      attendanceResponse: "attending",
+      arrivalDate: "2026-08-29",
+      departureDate: "2026-08-31",
+    });
     signupMocks.eventStatus.mockResolvedValue({ status: "published" });
+    // No preset and no explicit features: the legacy default turns every feature on.
+    signupMocks.org.mockResolvedValue({ features: null, preset: null });
   });
 
   afterEach(() => {
@@ -370,6 +379,59 @@ describe("signUpForShift event participation (ADR-132)", () => {
     expect(result).toEqual({ ok: true, value: { signupId: "signup-1", waitlisted: false } });
     // Read through lockShiftForSignup, which locks the row FOR SHARE (playa-0i3qp.5).
     expect(signupMocks.participation).toHaveBeenCalledWith({ orgId: "org-1", eventId: EVENT, profileId: "user-1" });
+  });
+
+  // The event path's gates, applied under the lock to shift-id-addressed writers (playa-0i3qp.11.70).
+  it("refuses with feature_disabled when the event's shift scheduling is off", async () => {
+    signupMocks.eventStatus.mockResolvedValue({
+      status: "published",
+      preset: null,
+      featureOverrides: { ShiftScheduling: false },
+    });
+
+    const result = await signUp();
+
+    expect(result).toEqual({
+      ok: false,
+      code: "feature_disabled",
+      error: "Shift scheduling is disabled for this event",
+    });
+    expect(mockInsert).not.toHaveBeenCalled();
+    expect(signupMocks.promote).not.toHaveBeenCalled();
+  });
+
+  it("refuses with attendance_required when the event needs travel dates the participation lacks", async () => {
+    signupMocks.participation.mockResolvedValue({ status: "confirmed", attendanceResponse: "attending" });
+
+    const result = await signUp();
+
+    expect(result).toMatchObject({ ok: false, code: "attendance_required" });
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("refuses with outside_attendance when the shift date is outside the participation's dates", async () => {
+    signupMocks.participation.mockResolvedValue({
+      status: "confirmed",
+      attendanceResponse: "attending",
+      arrivalDate: "2026-08-31",
+      departureDate: "2026-09-02",
+    });
+
+    const result = await signUp();
+
+    expect(result).toMatchObject({ ok: false, code: "outside_attendance" });
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("admits a participant without dates when the event does not manage shelter", async () => {
+    signupMocks.eventStatus.mockResolvedValue({
+      status: "published",
+      preset: null,
+      featureOverrides: { ShelterManagement: false },
+    });
+    signupMocks.participation.mockResolvedValue({ status: "confirmed", attendanceResponse: "attending" });
+
+    expect(await signUp()).toEqual({ ok: true, value: { signupId: "signup-1", waitlisted: false } });
   });
 
   it("answers a draft event's shift as not found before checking participation (ADR-128)", async () => {

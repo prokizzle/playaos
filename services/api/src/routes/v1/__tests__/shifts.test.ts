@@ -679,6 +679,28 @@ describe("archived-event shift writes answer 403 EVENT_READ_ONLY (ADR-128/132)",
     expect(await res.json()).toEqual({ error: READ_ONLY, code: "EVENT_READ_ONLY" });
   });
 
+  // The event path's gates on a shift-id-addressed self-signup (playa-0i3qp.11.70).
+  it.each([
+    ["feature_disabled", 403],
+    ["attendance_required", 400],
+    ["outside_attendance", 400],
+  ] as const)("maps a %s self-signup refusal to %i", async (code, status) => {
+    // Arrange
+    getProfileByIdMock.mockResolvedValue({ id: SELF_PROFILE_ID, orgId: ORG_ID });
+    signUpForShiftMock.mockResolvedValue({ ok: false, code, error: "gate" });
+
+    // Act
+    const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}/assign`, {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+
+    // Assert
+    expect(res.status).toBe(status);
+    expect(await res.json()).toMatchObject({ error: "gate" });
+  });
+
   it("refuses a cancel on an archived event with EVENT_READ_ONLY", async () => {
     // Arrange
     asMember();

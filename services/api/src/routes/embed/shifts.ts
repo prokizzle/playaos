@@ -20,6 +20,10 @@ const SIGNUP_ERROR_STATUS = {
   not_published: 400,
   not_participant: 403,
   event_read_only: 403,
+  // The event path's gates (playa-0i3qp.11.70): scheduling off is a permission outcome, travel is input.
+  feature_disabled: 403,
+  attendance_required: 400,
+  outside_attendance: 400,
   shift_not_found: 404,
   already_signed_up: 409,
   internal: 500,
