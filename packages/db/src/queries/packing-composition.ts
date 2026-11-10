@@ -1,4 +1,4 @@
-import { and, count, eq, inArray, or, sql } from "drizzle-orm";
+import { and, count, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
 import { packingListCategories, packingListItems, personalItems } from "../schema/packing";
@@ -536,16 +536,30 @@ export function personalItemIdFromSlug(slug: string): string | null {
 }
 
 /**
- * How many members in this org have a packing_item_status row for each slug
- * in `year`. Same idea as the old member_packing_items GROUP BY: a row exists
- * only after the member set a status.
+ * How many members in this org have a packing_item_status row for each slug in `year`. A row
+ * exists only after the member set a status.
+ *
+ * Status is personal and per year, not per camp (ADR-071, playa-0i3qp.11.64), so a member's rows
+ * for another camp's items sit in the same table. Count only what belongs to this org's list: base
+ * slugs, plus `camp:` slugs whose camp item is this org's. A `me:` slug is a personal add and
+ * never counted; a `camp:` slug of another org's item is never counted.
  */
 export async function countPackingStatusBySlug(orgId: string, year: number): Promise<Map<string, number>> {
+  const isBaseSlug = sql`(${packingItemStatus.slug} not ilike 'camp:%' and ${packingItemStatus.slug} not ilike 'me:%')`;
+  // A join, not a correlated EXISTS under the OR: the equality on the slug expression lets the
+  // planner hash this org's items once. The item id is unique, so a status row matches at most once.
   const rows = await dbAdmin
     .select({ slug: packingItemStatus.slug, n: count() })
     .from(packingItemStatus)
     .innerJoin(profiles, and(eq(profiles.supabaseUserId, packingItemStatus.supabaseUserId), eq(profiles.orgId, orgId)))
-    .where(eq(packingItemStatus.year, year))
+    .leftJoin(
+      packingListItems,
+      and(
+        eq(packingListItems.orgId, orgId),
+        sql`lower(${packingItemStatus.slug}) = 'camp:' || ${packingListItems.id}::text`,
+      ),
+    )
+    .where(and(eq(packingItemStatus.year, year), or(isBaseSlug, isNotNull(packingListItems.id))))
     .groupBy(packingItemStatus.slug);
 
   return new Map(rows.map((row) => [row.slug, Number(row.n)]));

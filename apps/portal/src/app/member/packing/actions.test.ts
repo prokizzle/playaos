@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
   mockSetPackingItemStatus: vi.fn(),
   mockCreatePersonalItem: vi.fn(),
   mockDeletePersonalItem: vi.fn(),
+  mockUnpackAllForYear: vi.fn(),
   mockTrack: vi.fn(),
   mockInvalidateMemberPacking: vi.fn(),
   memberEventOptions: { allowEvent: () => true },
@@ -41,6 +42,7 @@ vi.mock("@playa-os/portal-data/queries/packing", async () => {
     setPackingItemStatus: h.mockSetPackingItemStatus,
     createPersonalItem: h.mockCreatePersonalItem,
     deletePersonalItem: h.mockDeletePersonalItem,
+    unpackAllForYear: h.mockUnpackAllForYear,
   };
 });
 
@@ -59,7 +61,7 @@ vi.mock("@playa-os/portal-infra/cache", () => ({
   },
 }));
 
-import { addCustomItem, deleteCustomItem, type PackingStatus, updateItemStatus } from "./actions";
+import { addCustomItem, deleteCustomItem, type PackingStatus, unpackEverything, updateItemStatus } from "./actions";
 
 const CLOCK_YEAR = 2031;
 const EVENT_A = eventScopeFixture({ id: "event-a", name: "Main Burn" }, 2027);
@@ -86,6 +88,7 @@ describe("member packing actions", () => {
       h.mockSetPackingItemStatus,
       h.mockCreatePersonalItem,
       h.mockDeletePersonalItem,
+      h.mockUnpackAllForYear,
       h.mockTrack,
       h.mockInvalidateMemberPacking,
     ]) {
@@ -98,6 +101,7 @@ describe("member packing actions", () => {
     h.mockSetPackingItemStatus.mockResolvedValue(true);
     h.mockCreatePersonalItem.mockResolvedValue({ id: "custom-1" });
     h.mockDeletePersonalItem.mockResolvedValue(undefined);
+    h.mockUnpackAllForYear.mockResolvedValue({ unpacked: 3, unplaced: 2 });
   });
 
   afterEach(() => {
@@ -257,6 +261,35 @@ describe("member packing actions", () => {
       expect(h.mockResolveScope).not.toHaveBeenCalled();
       expect(h.mockInvalidateMemberPacking).toHaveBeenCalledOnce();
       expect(h.mockTrack).toHaveBeenCalledWith("member-1", "Custom Packing Item Added", { category: "Power" });
+    });
+  });
+
+  describe("unpackEverything", () => {
+    it("re-authorizes the token as a write and unpacks the scope's year, never the clock's", async () => {
+      const result = await unpackEverything("event-a");
+
+      expect(result).toEqual({ success: true, data: { unpacked: 3, unplaced: 2, year: 2027 } });
+      expect(h.mockResolveScope).toHaveBeenCalledWith(ACTOR, "event-a", "mutate_own", {
+        ...h.memberEventOptions,
+        access: "write",
+      });
+      expect(h.mockUnpackAllForYear).toHaveBeenCalledWith("sb-1", 2027);
+      expect(h.mockUnpackAllForYear).not.toHaveBeenCalledWith(expect.anything(), CLOCK_YEAR);
+      expect(h.mockInvalidateMemberPacking).toHaveBeenCalledOnce();
+    });
+
+    it("unpacks an annual scope's year", async () => {
+      h.mockResolveScope.mockResolvedValue({ kind: "annual", year: 2026 });
+      await unpackEverything("annual-2026");
+      expect(h.mockUnpackAllForYear).toHaveBeenCalledWith("sb-1", 2026);
+    });
+
+    it("refuses a forged, stale or archived token before any write", async () => {
+      h.mockResolveScope.mockRejectedValue(new ForbiddenError("Event is not available"));
+      const result = await unpackEverything("forged");
+      expect(result.success).toBe(false);
+      expect(h.mockUnpackAllForYear).not.toHaveBeenCalled();
+      expect(h.mockInvalidateMemberPacking).not.toHaveBeenCalled();
     });
   });
 

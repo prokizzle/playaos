@@ -1,11 +1,11 @@
-import { and, count, eq, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
 import type { Tx } from "../plan-limits";
 import { containers } from "../schema/packing";
 import { packingItemPlacements, packingItemStatus } from "../schema/packing-template";
 import { currentBmYear } from "./bm";
-import { canonicalPackingSlug, lockLiveCampItem } from "./packing-camp-lock";
+import { canonicalPackingSlug, lockLiveCampItem, lockPackingYear } from "./packing-camp-lock";
 import type { ResolvedItem } from "./packing-resolver";
 
 export const CONTAINER_TYPES = ["hdx_tote", "suitcase", "box", "bag", "other"] as const;
@@ -30,7 +30,8 @@ export interface ResolvedItemWithPlacement extends ResolvedItem {
 
 /**
  * Lock order (everywhere, to avoid deadlocks): (1) the owned container row, (2) camp-item
- * advisory locks in sorted canonical-slug order (camp slugs only), (3) the user's
+ * advisory locks in sorted canonical-slug order (camp slugs only), (2b) the user's per-year packing
+ * advisory lock (placement inserts and unpack-all only, see `packingYearLockKey`), (3) the user's
  * packing_item_placements row(s), (4) the matching packing_item_status row(s), each set in
  * (slug, year) order. `update` (container delete) conflicts with `share` (placing/moving into
  * the container), so a move and a delete serialize. Steps 3-4 cover every slug type: place/move
@@ -286,6 +287,9 @@ export async function placePackingItem(
     const slug = canonicalPackingSlug(input.slug);
     if (slug === null) return false;
     if (!(await lockLiveCampItem(tx, slug))) return false;
+    // Serializes with unpackAllForYear: a placement inserted during the reset would keep its bag
+    // while the reset turned its new `packed` status back to `have`.
+    await lockPackingYear(tx, supabaseUserId, year);
     await tx
       .insert(packingItemPlacements)
       .values({
@@ -333,6 +337,73 @@ export async function unpackPackingItem(
     // Item gone: the placement is removed above, but do not recreate a status row for it.
     if (live) await upsertStatusHave(tx, supabaseUserId, slug, year);
     return true;
+  });
+}
+
+export interface UnpackAllResult {
+  /** Status rows moved from `packed` to `have`. */
+  unpacked: number;
+  /** Placement rows deleted. */
+  unplaced: number;
+}
+
+/**
+ * "Unpack everything for the next event" (playa-0i3qp.11.64). Personal packing is per year and
+ * shared by every event and camp in it (ADR-071), so one transaction resets the year: every
+ * `packed` status becomes `have` and every placement is deleted. `need`, `nope`, `camp_has` and
+ * member notes are untouched, as are other years and other users. `year` comes from the caller's
+ * resolved scope; there is no clock default.
+ *
+ * Lock order matches the rest of this file: the per-year packing lock (step 2b), placement rows
+ * (step 3), then status rows (step 4), each in (slug) order. The year lock makes a concurrent
+ * place wait, so the reset never sees half of one; without it a placement inserted after the row
+ * locks would survive while its status was reset. No container or camp-item lock is taken, so it
+ * cannot cycle with deleteContainer or a camp-item delete (which removes placements before statuses).
+ */
+export async function unpackAllForYear(supabaseUserId: string, year: number): Promise<UnpackAllResult> {
+  return dbAdmin.transaction(async (tx) => {
+    await lockPackingYear(tx, supabaseUserId, year);
+    await tx.execute(
+      sql`select 1 from public.packing_item_placements
+        where supabase_user_id = ${supabaseUserId} and year = ${year}
+        order by slug for update`,
+    );
+    const unplaced = await tx
+      .delete(packingItemPlacements)
+      .where(and(eq(packingItemPlacements.supabaseUserId, supabaseUserId), eq(packingItemPlacements.year, year)))
+      .returning({ id: packingItemPlacements.id });
+
+    // Lock the packed rows in slug order (a top-level ORDER BY ... FOR UPDATE locks in that order),
+    // then update exactly the ids it locked. Status writers do not take the year lock, so an UPDATE
+    // that re-scanned by predicate would lock a row packed after the ordered SELECT, out of order (a
+    // deadlock with deleteContainer, whose status scan spans years). FOR UPDATE re-checks
+    // `status = 'packed'` after waiting for a lock (EvalPlanQual), so a row that stopped being
+    // packed meanwhile is skipped, not reset.
+    const locked = await tx
+      .select({ id: packingItemStatus.id })
+      .from(packingItemStatus)
+      .where(
+        and(
+          eq(packingItemStatus.supabaseUserId, supabaseUserId),
+          eq(packingItemStatus.year, year),
+          eq(packingItemStatus.status, "packed"),
+        ),
+      )
+      .orderBy(asc(packingItemStatus.slug))
+      .for("update");
+    if (locked.length > 0) {
+      await tx
+        .update(packingItemStatus)
+        .set({ status: "have", updatedAt: sql`now()` })
+        .where(
+          inArray(
+            packingItemStatus.id,
+            locked.map((row) => row.id),
+          ),
+        );
+    }
+
+    return { unpacked: locked.length, unplaced: unplaced.length };
   });
 }
 

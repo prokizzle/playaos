@@ -28,6 +28,8 @@ const h = vi.hoisted(() => ({
   mockUpdateItemStatus: vi.fn(),
   mockAddCustomItem: vi.fn(),
   mockDeleteCustomItem: vi.fn(),
+  mockUnpackEverything: vi.fn(),
+  unpackProps: [] as { year: number; actions: { unpackEverything: () => Promise<unknown> } }[],
   listProps: [] as { actions: CapturedActions }[],
   memberEventOptions: { allowEvent: () => true },
 }));
@@ -57,6 +59,13 @@ vi.mock("./actions", () => ({
   updateItemStatus: h.mockUpdateItemStatus,
   addCustomItem: h.mockAddCustomItem,
   deleteCustomItem: h.mockDeleteCustomItem,
+  unpackEverything: h.mockUnpackEverything,
+}));
+vi.mock("./unpack-everything-button", () => ({
+  UnpackEverythingButton: (props: (typeof h.unpackProps)[number]) => {
+    h.unpackProps.push(props);
+    return <button type="button">Unpack everything for the next event</button>;
+  },
 }));
 vi.mock("./packing-list", () => ({
   PackingList: (props: { actions: CapturedActions }) => {
@@ -101,10 +110,12 @@ describe("member packing page on the request scope", () => {
       h.mockUpdateItemStatus,
       h.mockAddCustomItem,
       h.mockDeleteCustomItem,
+      h.mockUnpackEverything,
     ]) {
       mock.mockReset();
     }
     h.listProps.length = 0;
+    h.unpackProps.length = 0;
     h.mockRequireOrgContext.mockResolvedValue({ ...ACTOR, supabaseUserId: "sb-1" });
     h.mockRequireFeature.mockResolvedValue(undefined);
     h.mockResolved.mockResolvedValue([]);
@@ -134,8 +145,9 @@ describe("member packing page on the request scope", () => {
     for (const year of [CLOCK_YEAR, EVENT_B_YEAR]) {
       expect(h.mockResolved).not.toHaveBeenCalledWith(expect.objectContaining({ year }));
     }
+    // Status is per year (playa-0i3qp.11.64): the copy names the year, every event in it, and other camps.
     expect(screen.getByText(/shared across events/).textContent).toBe(
-      "The camp list is shared across events. Your checklist status is for Main Burn.",
+      "Main Burn uses your 2027 packing status. Your packing status covers 2027. Every event that year shares it, and so does any other camp you belong to. The camp list is shared across events.",
     );
   });
 
@@ -168,9 +180,27 @@ describe("member packing page on the request scope", () => {
     expect(h.mockRequireFeature).toHaveBeenCalledWith("Packing", "org-1", null);
     expect(h.mockResolved).toHaveBeenCalledWith({ supabaseUserId: "sb-1", orgId: "org-1", year: 2026 });
     expect(h.mockResolved).not.toHaveBeenCalledWith(expect.objectContaining({ year: CLOCK_YEAR }));
-    expect(screen.getByText(/shared across events/).textContent).toContain("is for 2026.");
+    expect(screen.getByText(/shared across events/).textContent).toBe(
+      "Your packing status covers 2026. Every event that year shares it, and so does any other camp you belong to. The camp list is shared across events.",
+    );
     await h.listProps[0]?.actions.updateItemStatus("shelter-setup/tent", "have");
     expect(h.mockUpdateItemStatus).toHaveBeenCalledWith("annual:2026", "shelter-setup/tent", "have");
+  });
+
+  it.each([
+    ["event", EVENT_A, "event-a", 2027],
+    ["annual", { kind: "annual", year: 2026 }, "annual:2026", 2026],
+  ] as const)("binds the %s scope's token and year to Unpack everything", async (_kind, scope, token, year) => {
+    h.mockGetScope.mockResolvedValue(scope);
+    h.mockUnpackEverything.mockResolvedValue({ success: true, data: { unpacked: 1, unplaced: 1, year } });
+
+    render(await MemberPackingPage());
+
+    expect(screen.getByRole("button", { name: "Unpack everything for the next event" })).toBeTruthy();
+    expect(h.unpackProps).toHaveLength(1);
+    expect(h.unpackProps[0]?.year).toBe(year);
+    await h.unpackProps[0]?.actions.unpackEverything();
+    expect(h.mockUnpackEverything).toHaveBeenCalledWith(token);
   });
 
   it("renders the scope notice with no packing read when an event must be chosen", async () => {

@@ -48,3 +48,22 @@ export async function lockLiveCampItem(tx: Tx, slug: string): Promise<boolean> {
     .limit(1);
   return rows.length > 0;
 }
+
+/**
+ * Advisory-lock key for one user's packing: the first half of the two-int year lock, whose second
+ * half is the year itself. "Unpack everything" and every placement insert take that lock, so a
+ * placement committed mid-reset cannot be left in a bag with its status reset to `have`
+ * (playa-0i3qp.11.64). Taken after the camp-item locks (step 2b of the placement lock order).
+ */
+export function packingYearLockKey(supabaseUserId: string): string {
+  return `packing-year:${supabaseUserId}`;
+}
+
+/**
+ * Take one user's packing lock for one year. The two-int form keeps the year exact, so only users
+ * whose 32-bit key hashes collide can share a lock, and only in the same year; its key space is
+ * also separate from the one-key `hashtext` locks above.
+ */
+export async function lockPackingYear(tx: Tx, supabaseUserId: string, year: number): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${packingYearLockKey(supabaseUserId)}), ${year}::int)`);
+}

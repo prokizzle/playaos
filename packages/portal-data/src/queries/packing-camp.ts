@@ -216,8 +216,11 @@ async function deleteCampItem(orgId: string, target: CampItemTarget): Promise<bo
     if (item.overridesSlug === null) {
       // camp:<uuid> is globally unique; remove former members' rows too, across all years.
       const trackedSlug = `camp:${item.id}`;
-      await tx.delete(packingItemStatus).where(eq(packingItemStatus.slug, trackedSlug));
+      // Placements before statuses: the placement writers' lock order (steps 3-4 in
+      // packing-placement.ts). The reverse deadlocked against unpackAllForYear, which holds a
+      // placement while it waits for that slug's status (playa-0i3qp.11.64).
       await tx.delete(packingItemPlacements).where(eq(packingItemPlacements.slug, trackedSlug));
+      await tx.delete(packingItemStatus).where(eq(packingItemStatus.slug, trackedSlug));
     }
     return true;
   });

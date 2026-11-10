@@ -39,9 +39,15 @@ needs the member to take part in the event: a confirmed participation not answer
 Members track personal packing status as have / need / nope / packed / camp has (camp provides the
 item so they need not bring it). Progress treats “camp has” as ready alongside have and packed.
 Personal annotations on an item (member notes) are separate from the item’s own notes.
-Packing status is kept per camp year. Every surface that reads or writes it uses the year of the
-selected event: the member page, the portal member API and `/api/v1/packing`. A year with two events
-shares one checklist status until playa-0i3qp.11.64.
+Packing status is kept per camp year (decision D1, playa-0i3qp.11.64). Every surface that reads or
+writes it uses the year of the selected event: the member page, the portal member API and
+`/api/v1/packing`. Status is the member's own, keyed by year and slug with no event or camp: every event
+that year shares it, and so does every camp the member belongs to. The member page says so. A member
+who packs for a second event the same year uses "Unpack everything for the next event" (portal action
+and `POST /api/v1/packing/unpack-all`): packed returns to have and every bag placement for that year is
+removed, while need, nope, camp has and member notes stay. The year comes from the selected scope,
+never the clock. An admin's per-item usage counts only the shared base and that camp's own adds, so a
+member of two camps never inflates either camp's numbers.
 The camp packing layer (camp categories, camp items, template overrides and camp hides) is
 organization-wide: every event in the camp shares one camp list. Only the admin's member usage counts
 are kept per camp year, and `/api/v1/packing/camp-items` with no event or year uses the active camp year

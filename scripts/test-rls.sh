@@ -154,6 +154,7 @@ src/__tests__/kitchen-allergy-alerts-year.integration.test.ts \
   src/__tests__/broadcast-dispatch.integration.test.ts \
   src/__tests__/listings-grants.integration.test.ts \
   src/__tests__/packing-template-rls.integration.test.ts \
+  src/__tests__/packing-per-year.integration.test.ts \
   src/__tests__/rls-select-only-writes.integration.test.ts \
   src/__tests__/rls-privilege-escalation.integration.test.ts \
   src/__tests__/camp-services-rls.integration.test.ts \
@@ -210,6 +211,8 @@ src/__tests__/kitchen-allergy-alerts-year.integration.test.ts \
 # it never deadlocks an approval of the same application.
 # playa-0i3qp.11.28: profiles.status follows any paid active-year ledger; concurrent refunds on two
 # same-year events demote exactly once.
+# playa-0i3qp.11.64: unpack-all never deadlocks a camp-item delete, and a placement written
+# during the reset waits on the per-year packing lock.
 # playa-0i3qp.11.60: an organizer decision or a registration status change leaves a newer annual
 # answer carried onto the main event, because the carry compares fields_updated_at.
 # playa-0i3qp.11.4.10: an admin push to one of two same-year events reaches only its own participants.
@@ -240,6 +243,7 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/kitchen/archived-kitchen-shopping-write.integration.test.ts \
   src/bikes/archived-bike-write.integration.test.ts \
   src/bikes/same-year-bike-events.integration.test.ts \
+  src/queries/packing-unpack-all-races.integration.test.ts \
   src/applications/transition-lock-order.integration.test.ts \
   src/applications/approval-participation.integration.test.ts \
   src/applications/profile-lock-order.integration.test.ts \

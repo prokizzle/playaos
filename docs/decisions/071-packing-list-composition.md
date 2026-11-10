@@ -263,8 +263,41 @@ ungated public-SELECT policy was intentional here. Fixed by extending that audit
   Existing camps keep their frozen packing-list copy exactly as before until that
   follow-up lands — nothing about their data changes in this change.
 
+## Amendment (2026-11-09): status stays per year, not per event (playa-0i3qp.11.64)
+
+ADR-128 introduced canonical events, and ADR-132 put an event scope on published contracts. A camp
+can now run two events in one year, so it had to be decided whether `packing_item_status` and
+`packing_item_placements` gain an `event_id`. They do not. Personal packing stays keyed by
+`(supabase_user_id, slug, year)`, with no `event_id` and no `org_id`, as ADR-128 and ADR-132 already
+listed it among the annual surfaces. A member packs one set of gear per season, and the same personal
+list serves every camp they belong to.
+
+What changes around it:
+
+- Every read and write resolves the year from the selected event (`resolveOptionalEventStorageYear`
+  in the API, the rendered scope token in the portal). The member page states that the status covers
+  that year, every event in it and every camp the member belongs to.
+- `unpackAllForYear(supabaseUserId, year)` resets one member's one year in one transaction: `packed`
+  becomes `have` and the year's placements are deleted. `need`, `nope`, `camp_has` and member notes
+  are untouched. It first takes the member's per-year packing advisory lock (`lockPackingYear`), which
+  every placement insert also takes after its camp-item lock, so a placement written mid-reset waits
+  instead of keeping its bag while its status is reset. It then locks placement rows and status rows,
+  each in slug order, the same order item writes use. It takes no container or camp-item lock, and a
+  camp-item delete removes placements before statuses, so it cannot form a lock cycle. The portal
+  action and `POST /api/v1/packing/unpack-all` take the year from the scope and never from the
+  active year, and both refuse an archived event (403 `EVENT_READ_ONLY`). There is no MCP or public tool.
+- `countPackingStatusBySlug(orgId, year)` counts only base slugs and the `camp:` slugs whose
+  `packing_list_items` row belongs to `orgId`. Status rows carry no org, so before this a member of two
+  camps added the other camp's adds and their own `me:` adds to the counted rows.
+
+Re-keying status by event would have split one season's packing into copies that drift apart, and
+needed a backfill guess for every existing row. If per-event packing is ever needed, it belongs in a
+new event-scoped layer, not in this table.
+
 ## Related
 
+- [ADR-128: Canonical organization events and participation](128-canonical-organization-events-and-participation.md) — personal packing keeps its non-tenant, per-year key (amendment above)
+- [ADR-132: Event scope on published contracts](132-event-scope-on-published-contracts.md) — personal packing is an annual-only surface; events resolve to their year
 - [ADR-036: Packing status model](036-packing-status-model.md)
 - [ADR-061: RLS reachable from the browser must key on `sub`](061-rls-for-browser-sessions-must-key-on-sub.md)
 - [ADR-063: Public reference tables are not tenant-scoped](063-public-reference-tables-not-tenant-scoped.md)

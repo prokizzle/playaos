@@ -7,6 +7,7 @@ import {
   PACKING_ITEM_STATUSES,
   setPackingItemStatus,
   togglePersonalItemStatus,
+  unpackAllForYear,
 } from "@playa-os/db";
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { isKnownPackingSlug } from "@playa-os/portal-data/queries/packing";
@@ -361,6 +362,36 @@ const setStatusRoute = createRoute({
   },
 });
 
+const UnpackAllResponseSchema = z
+  .object({
+    ok: z.literal(true),
+    year: z.number().int(),
+    unpacked: z.number().int().nonnegative().openapi({ description: "Statuses moved from packed to have" }),
+    unplaced: z.number().int().nonnegative().openapi({ description: "Bag placements removed" }),
+  })
+  .openapi("PackingUnpackAllResponse");
+
+const unpackAllRoute = createRoute({
+  method: "post",
+  path: "/packing/unpack-all",
+  tags: ["Packing"],
+  summary: "Unpack everything for the acting member's camp year",
+  description: `Resets the acting member's packing for one camp year in one transaction: every \`packed\` status becomes \`have\` and every bag placement for that year is removed. \`need\`, \`nope\`, \`camp_has\` and member notes are untouched. Packing status is per year, not per event or camp (ADR-071 amendment), so this also resets the year for every other event that year and every other camp the member belongs to. \`year\` or \`eventId\` is required: the year is never taken from the camp's active year. Requires the members:write scope and a member token.`,
+  security: [{ apiKey: [], memberToken: [] }],
+  request: {
+    body: { content: { "application/json": { schema: z.object({ ...eventScopeBody }) } } },
+  },
+  responses: {
+    200: { content: { "application/json": { schema: UnpackAllResponseSchema } }, description: "Year unpacked" },
+    ...scopeResponses,
+    400: {
+      content: { "application/json": { schema: ErrorSchema } },
+      description: "Neither year nor eventId given, or invalid scope params",
+    },
+    ...memberAuthResponses,
+  },
+});
+
 const listPersonalRoute = createRoute({
   method: "get",
   path: "/packing/personal-items",
@@ -549,6 +580,27 @@ packingRouter.openapi(
       throw new NotFoundError("Packing item");
     }
     return c.json({ ok: true as const }, 200);
+  },
+  rejectInvalidScopeParams,
+);
+
+packingRouter.openapi(
+  unpackAllRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:write");
+    const { supabaseUserId } = requireMember(c);
+    const { year, eventId } = c.req.valid("json");
+    // A bulk reset must name its year. Falling back to the active year (as reads do) would let a
+    // stale client unpack a year it never showed the member.
+    if (year === undefined && !eventId) {
+      throw new ValidationError("year or eventId is required", { year: "Required when eventId is not given" });
+    }
+    // A reset is a write: an archived event (or a year whose only event is archived) is read-only
+    // (ADR-132), so it answers 403 EVENT_READ_ONLY like the portal action instead of resetting.
+    const scope = await resolveOptionalEventStorageYear(orgId, { year, eventId }, { access: "write" });
+    if (scope.year === undefined) throw new ValidationError("year or eventId is required");
+    const result = await unpackAllForYear(supabaseUserId, scope.year);
+    return c.json({ ok: true as const, year: scope.year, ...result }, 200);
   },
   rejectInvalidScopeParams,
 );

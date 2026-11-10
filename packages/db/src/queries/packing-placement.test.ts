@@ -130,8 +130,8 @@ describe("placePackingItem / unpackPackingItem", () => {
     const execute = campTx([{ id: "11111111-1111-4111-8111-111111111111" }]);
     const written = await placePackingItem("user-1", { slug: CAMP_SLUG, containerId: "bag-1", year: 2026 });
     expect(written).toBe(true);
-    // container share lock, then the camp-item advisory lock
-    expect(execute).toHaveBeenCalledTimes(2);
+    // container share lock, the camp-item advisory lock, then the user's per-year packing lock
+    expect(execute).toHaveBeenCalledTimes(3);
     expect(mockInsertValues).toHaveBeenCalledTimes(2);
   });
 
@@ -168,7 +168,7 @@ describe("placePackingItem / unpackPackingItem", () => {
   it("does not take the camp lock for a non-camp slug", async () => {
     const execute = campTx([]);
     await placePackingItem("user-1", { slug: "water/bottle", containerId: "bag-1", year: 2026 });
-    expect(execute).toHaveBeenCalledTimes(1); // container lock only
+    expect(execute).toHaveBeenCalledTimes(2); // container lock, then the per-year packing lock
     expect(mockInsertValues).toHaveBeenCalledTimes(2);
   });
 

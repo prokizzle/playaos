@@ -185,6 +185,7 @@ Putting the rule in `portal-data` keeps REST, embed and MCP identical. MCP tools
 
 - [ADR-128: Canonical organization events and participation](128-canonical-organization-events-and-participation.md)
 - [ADR-129: Event-scoped dues selection and provider attribution](129-event-scoped-dues-selection-and-provider-attribution.md)
+- [ADR-071: Packing list composition](071-packing-list-composition.md) — 2026-11-09 amendment: personal packing status stays per year
 - [ADR-054: REST /api/v1 is canonical](054-api-paradigm-rest-canonical-trpc-frozen.md)
 - [Event scope on published contracts index](../../context/decisions/067-event-scope-on-published-contracts.md)
 - [Public API and embeds intent](../../context/intent/feature-public-api-and-embeds.md)
