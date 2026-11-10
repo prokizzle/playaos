@@ -12,7 +12,8 @@ import { fetchConfig, type OrgConfig } from "./config";
  * Subclasses implement `render(config)` to produce their UI.
  */
 export abstract class PlayaosElement extends HTMLElement {
-  static readonly observedAttributes = ["camp-key"] as const;
+  /** Subclasses that observe more attributes extend this list and call `super.attributeChangedCallback`. */
+  static readonly observedAttributes: readonly string[] = ["camp-key"];
 
   protected shadow: ShadowRoot;
   protected config: OrgConfig | null = null;

@@ -398,6 +398,10 @@ const ACTIVE_YEAR_READERS: readonly string[] = [
   "packages/portal-data/src/shifts/signup-guards.ts",
   "services/api/src/lib/event-scope.ts",
   "services/api/src/routes/embed/applications.ts",
+  // New (playa-0i3qp.11.73): the member directory now takes eventId/year and keeps the configured
+  // camp year only as its no-param default, like dues.ts below. It replaced three direct active-year
+  // reads with server-clock fallbacks in packages/db queries/profiles.ts that this ratchet did not see.
+  "services/api/src/routes/embed/directory.ts",
   "services/api/src/routes/embed/dues.ts",
   // New, net −4 +1 (playa-0i3qp.11.5.3): the promote op moved off the active year in portal-data but
   // keeps its no-scope default here for the unscoped wafflecamp caller. Drop once that caller sends a scope.

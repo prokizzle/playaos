@@ -2,7 +2,7 @@ import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({ where: vi.fn(), rows: [] as unknown[] }));
+const h = vi.hoisted(() => ({ where: vi.fn(), rows: [] as unknown[], profile: vi.fn() }));
 
 vi.mock("@playa-os/db/client", () => {
   const chain = {
@@ -12,10 +12,15 @@ vi.mock("@playa-os/db/client", () => {
       return Object.assign(result, { limit: async () => h.rows, orderBy: async () => h.rows });
     },
   };
-  return { dbAdmin: { select: () => ({ from: () => chain }) } };
+  return { dbAdmin: { select: () => ({ from: () => chain }), query: { profiles: { findFirst: h.profile } } } };
 });
 
-import { getDirectoryAttendance, getDirectoryYearsAttended, hasPaidBaseDuesInScope } from "./directory";
+import {
+  canAccessDirectoryInScope,
+  getDirectoryAttendance,
+  getDirectoryYearsAttended,
+  hasPaidBaseDuesInScope,
+} from "./directory";
 
 const dialect = new PgDialect();
 const ORG = "org-1";
@@ -28,7 +33,43 @@ function whereSql() {
 
 beforeEach(() => {
   h.where.mockReset();
+  h.profile.mockReset();
   h.rows = [];
+});
+
+describe("canAccessDirectoryInScope (playa-0i3qp.11.73)", () => {
+  it.each(["admin", "super_admin"])("lets a %s in without reading dues", async (role) => {
+    h.profile.mockResolvedValue({ role });
+
+    await expect(canAccessDirectoryInScope(ORG, "m-1", EVENT_SCOPE)).resolves.toBe(true);
+
+    expect(h.where).not.toHaveBeenCalled();
+  });
+
+  it("reads a member's dues in the rendered scope, never the clock year", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2041-03-01T00:00:00Z"));
+    try {
+      h.profile.mockResolvedValue({ role: "member" });
+      h.rows = [{ hasPaidBaseDues: true }];
+
+      await expect(canAccessDirectoryInScope(ORG, "m-1", ANNUAL_SCOPE)).resolves.toBe(true);
+
+      const { params } = whereSql();
+      expect(params).toEqual(expect.arrayContaining([ORG, "m-1", 2031]));
+      expect(params).not.toContain(2041);
+    } finally {
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    }
+  });
+
+  it("refuses a member without paid dues, and a profile outside the org", async () => {
+    h.profile.mockResolvedValueOnce({ role: "member" }).mockResolvedValueOnce(undefined);
+
+    await expect(canAccessDirectoryInScope(ORG, "m-1", EVENT_SCOPE)).resolves.toBe(false);
+    await expect(canAccessDirectoryInScope(ORG, "m-2", EVENT_SCOPE)).resolves.toBe(false);
+  });
 });
 
 describe("hasPaidBaseDuesInScope (playa-0i3qp.11.2.21)", () => {

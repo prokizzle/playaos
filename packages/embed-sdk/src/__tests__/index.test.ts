@@ -4,7 +4,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OrgConfig } from "../config";
 
 vi.mock("../dues-status", () => ({ getMyDuesStatus: vi.fn() }));
-vi.mock("../directory", () => ({ getDirectory: vi.fn(), getMemberDetail: vi.fn() }));
+vi.mock("../directory", async (importOriginal) => ({
+  // The real 409 EVENT_REQUIRED check; only the requests are mocked.
+  isEventRequiredError: (await importOriginal<typeof import("../directory")>()).isEventRequiredError,
+  getDirectory: vi.fn(),
+  getMemberDetail: vi.fn(),
+}));
 vi.mock("../applications", () => ({ submitApplication: vi.fn() }));
 
 import { submitApplication } from "../applications";
@@ -442,7 +447,7 @@ describe("<playaos-directory>", () => {
       expect(detail?.hidden).toBe(false);
       expect(detail?.querySelector("[data-testid='directory-detail-bio']")?.textContent).toBe("hello there");
     });
-    expect(vi.mocked(getMemberDetail)).toHaveBeenCalledWith("camp-1", "m1");
+    expect(vi.mocked(getMemberDetail)).toHaveBeenCalledWith("camp-1", "m1", {});
     expect(detail?.querySelector("[data-testid='directory-detail-socials']")).not.toBeNull();
     expect(list?.hidden).toBe(true);
 
@@ -486,6 +491,204 @@ describe("<playaos-directory>", () => {
     const detail = el.shadowRoot?.querySelector<HTMLElement>("[data-testid='directory-detail']");
     await vi.waitFor(() => expect(detail?.querySelector("[data-testid='directory-detail-name']")).not.toBeNull());
     expect(detail?.querySelector("[data-testid='directory-detail-socials']")).toBeNull();
+  });
+});
+
+describe("<playaos-directory> event scope (playa-0i3qp.11.73)", () => {
+  const EVENT_ID = "33333333-3333-4333-8333-333333333333";
+  const member = {
+    id: "m1",
+    displayName: "Ada X.",
+    photoUrl: null,
+    homeCity: null,
+    role: "member",
+    adminTitle: null,
+    is747: false,
+  };
+  const eventRequired = Object.assign(new Error("directory request failed: 409"), {
+    status: 409,
+    code: "EVENT_REQUIRED",
+  });
+
+  afterEach(() => {
+    vi.mocked(getDirectory).mockReset();
+    vi.mocked(getMemberDetail).mockReset();
+  });
+
+  function scopedDirectory(attrs: Record<string, string>): HTMLElement {
+    const el = document.createElement("playaos-directory") as HTMLElement & { render: (c: OrgConfig) => void };
+    el.setAttribute("camp-key", "camp-1");
+    for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, value);
+    el.render(configWithDirectory);
+    return el;
+  }
+  const q = <T extends Element>(el: HTMLElement, testId: string) =>
+    el.shadowRoot?.querySelector<T>(`[data-testid='${testId}']`) ?? null;
+
+  it("observes event-id and year", () => {
+    const ctor = customElements.get("playaos-directory") as unknown as { observedAttributes: readonly string[] };
+    expect(ctor.observedAttributes).toEqual(expect.arrayContaining(["camp-key", "event-id", "year"]));
+  });
+
+  it("sends event-id and year on the initial load, the filters and the member detail", async () => {
+    vi.mocked(getDirectory).mockResolvedValue([member]);
+    vi.mocked(getMemberDetail).mockResolvedValue({
+      ...member,
+      bio: null,
+      socialMedia: null,
+      arrivalDate: null,
+      departureDate: null,
+      yearsAttended: [],
+    });
+    const el = scopedDirectory({ "event-id": EVENT_ID, year: "2031" });
+    const scope = { eventId: EVENT_ID, year: 2031 };
+
+    q<HTMLButtonElement>(el, "directory-signin")?.click();
+    await vi.waitFor(() => expect(getDirectory).toHaveBeenCalledWith("camp-1", scope));
+
+    const checkbox = q<HTMLInputElement>(el, "directory-attending");
+    if (!checkbox) throw new Error("attending checkbox missing");
+    checkbox.checked = true;
+    checkbox.dispatchEvent(new Event("change"));
+    await vi.waitFor(() =>
+      expect(getDirectory).toHaveBeenLastCalledWith("camp-1", { ...scope, search: "", attending: true }),
+    );
+
+    await vi.waitFor(() => expect(q(el, "directory-card")).not.toBeNull());
+    q<HTMLElement>(el, "directory-card")?.click();
+    await vi.waitFor(() => expect(getMemberDetail).toHaveBeenCalledWith("camp-1", "m1", scope));
+  });
+
+  it("ignores a year attribute that is not a four-digit year", async () => {
+    vi.mocked(getDirectory).mockResolvedValue([]);
+    const el = scopedDirectory({ year: "soon" });
+    q<HTMLButtonElement>(el, "directory-signin")?.click();
+    await vi.waitFor(() => expect(getDirectory).toHaveBeenCalled());
+    expect(vi.mocked(getDirectory).mock.calls[0]?.[1]).toEqual({ eventId: undefined, year: undefined });
+  });
+
+  it("shows the event-id fix, not a retry button, on 409 EVENT_REQUIRED", async () => {
+    vi.mocked(getDirectory).mockRejectedValue(eventRequired);
+    const el = scopedDirectory({});
+    const btn = q<HTMLButtonElement>(el, "directory-signin");
+    const list = q<HTMLElement>(el, "directory-list");
+
+    btn?.click();
+
+    await vi.waitFor(() => expect(list?.textContent).toContain("set the event-id attribute"));
+    expect(btn?.hidden).toBe(true);
+    expect(list?.textContent).not.toContain("try again");
+    expect(q<HTMLElement>(el, "directory-controls")?.hidden).toBe(true);
+  });
+
+  it("keeps the retry message for other failures", async () => {
+    vi.mocked(getDirectory).mockRejectedValue(Object.assign(new Error("x"), { status: 500, code: null }));
+    const el = scopedDirectory({});
+    const btn = q<HTMLButtonElement>(el, "directory-signin");
+    btn?.click();
+    await vi.waitFor(() => expect(q(el, "directory-list")?.textContent).toContain("please try again"));
+    expect(btn?.hidden).toBe(false);
+  });
+
+  it("re-fetches with the new event once the embedder sets event-id", async () => {
+    vi.mocked(getDirectory).mockRejectedValueOnce(eventRequired).mockResolvedValue([member]);
+    const el = scopedDirectory({});
+    q<HTMLButtonElement>(el, "directory-signin")?.click();
+    await vi.waitFor(() => expect(q(el, "directory-list")?.textContent).toContain("event-id"));
+
+    el.setAttribute("event-id", EVENT_ID);
+
+    await vi.waitFor(() =>
+      expect(getDirectory).toHaveBeenLastCalledWith("camp-1", { eventId: EVENT_ID, search: "", attending: false }),
+    );
+    await vi.waitFor(() => expect(q(el, "directory-card")).not.toBeNull());
+    expect(q<HTMLElement>(el, "directory-controls")?.hidden).toBe(false);
+  });
+
+  it("restarts a pending sign-in load when event-id changes and drops the stale result", async () => {
+    let rejectStale: ((err: unknown) => void) | undefined;
+    vi.mocked(getDirectory)
+      .mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            rejectStale = reject;
+          }),
+      )
+      .mockResolvedValue([member]);
+    const el = scopedDirectory({});
+    q<HTMLButtonElement>(el, "directory-signin")?.click();
+    await vi.waitFor(() => expect(getDirectory).toHaveBeenCalledTimes(1));
+
+    el.setAttribute("event-id", EVENT_ID);
+
+    await vi.waitFor(() => expect(getDirectory).toHaveBeenLastCalledWith("camp-1", { eventId: EVENT_ID }));
+    await vi.waitFor(() => expect(q(el, "directory-card")).not.toBeNull());
+    // The superseded no-event load now fails with EVENT_REQUIRED; it must not render.
+    rejectStale?.(eventRequired);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(q(el, "directory-card")).not.toBeNull();
+    expect(q(el, "directory-list")?.textContent).not.toContain("event-id");
+    expect(q<HTMLElement>(el, "directory-controls")?.hidden).toBe(false);
+    expect(q<HTMLButtonElement>(el, "directory-signin")?.hidden).toBe(true);
+  });
+
+  it("ignores an event-id change before the member signs in", () => {
+    const el = scopedDirectory({});
+    el.setAttribute("event-id", EVENT_ID);
+    expect(getDirectory).not.toHaveBeenCalled();
+  });
+
+  it("offers a retry when a reload after EVENT_REQUIRED fails, and restores the controls on success", async () => {
+    vi.mocked(getDirectory)
+      .mockRejectedValueOnce(eventRequired)
+      .mockRejectedValueOnce(Object.assign(new Error("x"), { status: 503, code: null }))
+      .mockResolvedValue([member]);
+    const el = scopedDirectory({});
+    q<HTMLButtonElement>(el, "directory-signin")?.click();
+    await vi.waitFor(() => expect(q(el, "directory-list")?.textContent).toContain("event-id"));
+
+    el.setAttribute("event-id", EVENT_ID);
+
+    await vi.waitFor(() => expect(q(el, "directory-retry")).not.toBeNull());
+    expect(q(el, "directory-list")?.textContent).toContain("please try again");
+    q<HTMLButtonElement>(el, "directory-retry")?.click();
+
+    await vi.waitFor(() => expect(q(el, "directory-card")).not.toBeNull());
+    expect(getDirectory).toHaveBeenLastCalledWith("camp-1", { eventId: EVENT_ID, search: "", attending: false });
+    expect(q<HTMLElement>(el, "directory-controls")?.hidden).toBe(false);
+    expect(q(el, "directory-retry")).toBeNull();
+  });
+
+  it("offers a retry that keeps scope and filters when a scope change from the open detail fails", async () => {
+    vi.mocked(getDirectory).mockResolvedValueOnce([member]).mockResolvedValueOnce([member]);
+    // A detail that never resolves keeps the detail view open.
+    vi.mocked(getMemberDetail).mockReturnValue(new Promise(() => undefined));
+    const el = scopedDirectory({});
+    q<HTMLButtonElement>(el, "directory-signin")?.click();
+    await vi.waitFor(() => expect(q(el, "directory-card")).not.toBeNull());
+    const checkbox = q<HTMLInputElement>(el, "directory-attending");
+    if (!checkbox) throw new Error("attending checkbox missing");
+    checkbox.checked = true;
+    checkbox.dispatchEvent(new Event("change"));
+    await vi.waitFor(() => expect(getDirectory).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(q(el, "directory-card")).not.toBeNull());
+    q<HTMLElement>(el, "directory-card")?.click();
+    expect(q<HTMLElement>(el, "directory-detail")?.hidden).toBe(false);
+
+    vi.mocked(getDirectory).mockRejectedValueOnce(Object.assign(new Error("x"), { status: 500, code: null }));
+    el.setAttribute("event-id", EVENT_ID);
+
+    await vi.waitFor(() => expect(q(el, "directory-retry")).not.toBeNull());
+    expect(q<HTMLElement>(el, "directory-detail")?.hidden).toBe(true);
+    expect(q<HTMLElement>(el, "directory-list")?.hidden).toBe(false);
+
+    vi.mocked(getDirectory).mockResolvedValueOnce([member]);
+    q<HTMLButtonElement>(el, "directory-retry")?.click();
+    await vi.waitFor(() =>
+      expect(getDirectory).toHaveBeenLastCalledWith("camp-1", { eventId: EVENT_ID, search: "", attending: true }),
+    );
+    await vi.waitFor(() => expect(q(el, "directory-card")).not.toBeNull());
   });
 });
 

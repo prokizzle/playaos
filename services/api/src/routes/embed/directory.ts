@@ -1,14 +1,19 @@
 import type { NextRequest } from "next/server";
 
+import { directoryDisplayName, getDirectoryMemberDetail, listDirectoryProfiles } from "@playa-os/db";
 import {
-  canAccessMemberDirectory,
-  directoryDisplayName,
-  getDirectoryMemberDetail,
-  listDirectoryProfiles,
-} from "@playa-os/db";
+  canAccessDirectoryInScope,
+  type DirectoryScope,
+  getDirectoryAttendance,
+} from "@playa-os/portal-data/members/directory";
 import { authenticateEmbedSubmissionRequest } from "@playa-os/portal-infra/embed/auth";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
+
+import { ValidationError } from "../../lib/errors";
+import { eventScopeQuery, rejectInvalidScopeParams, resolveEmbedYearedEventScope } from "../../lib/event-scope";
+
+const ScopeQuerySchema = z.object(eventScopeQuery);
 
 const DirectoryMemberSchema = z.object({
   id: z.string(),
@@ -30,11 +35,16 @@ const DirectoryMemberDetailSchema = DirectoryMemberSchema.extend({
 
 /**
  * Auth for the member-facing embed directory: ES256 popup token via
- * authenticateEmbedSubmissionRequest (X-Camp-Key + Bearer), a non-null profileId
- * (member auth), and directory access (paid dues). Returns the resolved
- * (orgId, profileId) or a ready-to-return error response.
+ * authenticateEmbedSubmissionRequest (X-Camp-Key + Bearer) and a non-null profileId (member auth).
+ * Then the scope (ADR-128, ADR-132, playa-0i3qp.11.73): optional `eventId` / `year` query params
+ * resolve like any member embed read. An explicit event wins, a year with several published events
+ * is 409 EVENT_REQUIRED, and no params read the configured camp year, never the server clock.
+ * Directory access is paid base dues in that scope (admins always). Profile status is not
+ * checked, as in the portal directory.
  */
-async function authorizeDirectory(c: Context): Promise<{ orgId: string; profileId: string } | { response: Response }> {
+async function authorizeDirectory(
+  c: Context,
+): Promise<{ orgId: string; profileId: string; scope: DirectoryScope } | { response: Response }> {
   const auth = await authenticateEmbedSubmissionRequest(c.req.raw as unknown as NextRequest);
   if (auth.error !== null) {
     return { response: c.json({ error: auth.error, code: "auth" }, auth.status) };
@@ -42,11 +52,17 @@ async function authorizeDirectory(c: Context): Promise<{ orgId: string; profileI
   if (!auth.profileId) {
     return { response: c.json({ error: "Member authentication required", code: "member_required" }, 401) };
   }
-  const canAccess = await canAccessMemberDirectory(auth.orgId, auth.profileId);
-  if (!canAccess) {
+  const params = ScopeQuerySchema.safeParse({ eventId: c.req.query("eventId"), year: c.req.query("year") });
+  if (!params.success) {
+    // Throws the standard 400 { error, code, fields } envelope; the throw below only narrows the type.
+    rejectInvalidScopeParams(params);
+    throw new ValidationError("Invalid request parameters");
+  }
+  const scope = await resolveEmbedYearedEventScope(auth.orgId, params.data);
+  if (!(await canAccessDirectoryInScope(auth.orgId, auth.profileId, scope))) {
     return { response: c.json({ error: "Directory access requires paid dues", code: "dues_required" }, 403) };
   }
-  return { orgId: auth.orgId, profileId: auth.profileId };
+  return { orgId: auth.orgId, profileId: auth.profileId, scope };
 }
 
 /**
@@ -61,10 +77,17 @@ embedDirectory.get("/", async (c) => {
   if ("response" in authed) return authed.response;
 
   // Optional filters (Slice 2): ?search=<name substring> and ?attending=true
-  // (members marked attending for the active camp year).
+  // (members attending the resolved scope: the event's participations, else the camp year's).
   const search = c.req.query("search")?.trim() || undefined;
-  const attendingOnly = c.req.query("attending") === "true";
-  const rows = await listDirectoryProfiles(authed.orgId, { search, attendingOnly });
+  const attendingProfileIds =
+    c.req.query("attending") === "true"
+      ? [...(await getDirectoryAttendance(authed.orgId, authed.scope)).keys()]
+      : undefined;
+  const rows = await listDirectoryProfiles(
+    authed.orgId,
+    { search, profileIds: attendingProfileIds },
+    authed.scope.year,
+  );
   const members = rows.map((r) =>
     DirectoryMemberSchema.parse({
       id: r.id,
@@ -81,8 +104,8 @@ embedDirectory.get("/", async (c) => {
   return c.json(members, 200);
 });
 
-// Per-member detail (Slice 3): bio, arrival/departure, camp-year history + year
-// badges, and socials (only when the member allows it).
+// Per-member detail (Slice 3): bio, arrival/departure in the resolved scope, camp-year
+// history + year badges, and socials (only when the member allows it).
 embedDirectory.get("/:memberId", async (c) => {
   const authed = await authorizeDirectory(c);
   if ("response" in authed) return authed.response;
@@ -95,10 +118,11 @@ embedDirectory.get("/:memberId", async (c) => {
     return notFound();
   }
 
-  const detail = await getDirectoryMemberDetail(authed.orgId, memberId);
+  const detail = await getDirectoryMemberDetail(authed.orgId, memberId, authed.scope.year);
   if (!detail) {
     return notFound();
   }
+  const dates = (await getDirectoryAttendance(authed.orgId, authed.scope, memberId)).get(memberId);
 
   return c.json(
     DirectoryMemberDetailSchema.parse({
@@ -111,8 +135,8 @@ embedDirectory.get("/:memberId", async (c) => {
       is747: detail.is747,
       bio: detail.bio,
       socialMedia: detail.socialMedia,
-      arrivalDate: detail.arrivalDate,
-      departureDate: detail.departureDate,
+      arrivalDate: dates?.arrivalDate ?? null,
+      departureDate: dates?.departureDate ?? null,
       yearsAttended: detail.yearsAttended,
     }),
     200,
