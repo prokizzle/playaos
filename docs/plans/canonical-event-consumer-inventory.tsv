@@ -327,7 +327,9 @@ apps/portal/src/app/admin/kitchen/ingredient-summary.tsx	apps/portal	source-cand
 apps/portal/src/app/admin/kitchen/inventory/page-gate.test.tsx	apps/portal	tests	annual-exception	ADR-132	ADR-132 annual-only: organization-owned inventory
 apps/portal/src/app/admin/kitchen/inventory/page.tsx	apps/portal	source-candidate	annual-exception	ADR-132	ADR-132 annual-only: organization-owned inventory
 apps/portal/src/app/admin/kitchen/kitchen-read-scope.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/admin/kitchen/menu-builder.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2.15	playa-0i3qp.11.2.15	admin kitchen and shopping read the selected event
 apps/portal/src/app/admin/kitchen/menu-builder.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.15	playa-0i3qp.11.2.15	admin kitchen and shopping read the selected event
+apps/portal/src/app/admin/kitchen/menu-planning/menu-planning-client.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2.15	playa-0i3qp.11.2.15	admin kitchen and shopping read the selected event
 apps/portal/src/app/admin/kitchen/menu-planning/menu-planning-client.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.15	playa-0i3qp.11.2.15	admin kitchen and shopping read the selected event
 apps/portal/src/app/admin/kitchen/menu-planning/page-scope.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/kitchen/menu-planning/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
