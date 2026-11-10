@@ -60,6 +60,9 @@ const drizzleMock = vi.hoisted(() => ({
 
 vi.mock("@playa-os/db/schema", () => schemaMock);
 vi.mock("drizzle-orm", () => drizzleMock);
+// The reversal lookup itself is tested in reversal-guard.test.ts; here it is controlled per test.
+const findReversal = vi.hoisted(() => vi.fn(async (): Promise<string | null> => null));
+vi.mock("../../payments/reversal-guard", () => ({ findPaymentReversal: findReversal }));
 
 import {
   CONTACT_NOT_FOUND_ERROR,
@@ -83,6 +86,8 @@ interface AddOnRow {
 
 interface MockConfig {
   payer?: { id: string };
+  /** The payment as the refund re-read sees it under its row lock. */
+  lockedPayment?: { paymentStatus: string; refundedAt: string | null };
   existingPayment?: PaymentRow;
   /** The checkout's row for the event's intent (crowded_intent_id). */
   intentRow?: PaymentRow & { userId: string | null; crowdedPaymentId: string | null };
@@ -134,10 +139,14 @@ function createDbMock(config: MockConfig) {
   };
 
   const builder = {
-    select: vi.fn(() => ({
+    select: vi.fn((fields?: Record<string, unknown>) => ({
       from: (table: unknown) => ({
         where: () => {
-          const rows = selectRowsFor(table);
+          // The refund re-read under the payment's row lock (playa-0i3qp.11.69 review).
+          const rows =
+            fields && "refundedAt" in fields
+              ? [config.lockedPayment ?? { paymentStatus: "succeeded", refundedAt: null }]
+              : selectRowsFor(table);
           const limit = (n: number) => {
             const page = rows.slice(0, n);
             const lock = (mode: string) => {
@@ -321,6 +330,50 @@ describe("processCrowdedPayment", () => {
     expect(markerResolved(updates)).toBe(true);
   });
 
+  it.each([
+    ["refunded", { paymentStatus: "refunded", refundedAt: "2041-08-14T00:00:00.000Z" }],
+    ["given a refund time", { paymentStatus: "succeeded", refundedAt: "2041-08-14T00:00:00.000Z" }],
+  ])("credits, links and closes nothing for a payment %s under its row lock", async (_label, lockedPayment) => {
+    const { db, inserts, updates, locks } = createDbMock({
+      ...recorded,
+      lockedPayment,
+      duesCollection: true,
+      addOnCandidates: [{ id: "addon-1", externalRef: "cw-collection-1", year: 2026 }],
+    });
+
+    await expect(processCrowdedPayment({ db }, EVENT, "org-1")).resolves.toEqual({
+      success: true,
+      userId: "profile-1",
+      skipped: "refunded",
+    });
+    // The intent probe, then the refund re-read of the recorded payment.
+    expect(locks).toEqual(["update", "update"]);
+    expect(credit(inserts)).toBeUndefined();
+    expect(marker(inserts)).toBeUndefined();
+    expect(updates).toEqual([]);
+  });
+
+  it("credits, links and closes nothing for a payment a void or manual refund reversed", async () => {
+    findReversal.mockResolvedValueOnce("already_reversed");
+    const { db, inserts, updates, locks } = createDbMock({
+      ...recorded,
+      duesCollection: true,
+      addOnCandidates: [{ id: "addon-1", externalRef: "cw-collection-1", year: 2026 }],
+    });
+
+    await expect(processCrowdedPayment({ db }, EVENT, "org-1")).resolves.toEqual({
+      success: true,
+      userId: "profile-1",
+      skipped: "reversed",
+    });
+    // The check runs under the payment's row lock, on the locked row.
+    expect(locks).toEqual(["update", "update"]);
+    expect(findReversal).toHaveBeenCalledWith(expect.anything(), "org-1", expect.anything());
+    expect(credit(inserts)).toBeUndefined();
+    expect(marker(inserts)).toBeUndefined();
+    expect(updates).toEqual([]);
+  });
+
   it("links an unlinked payment to the dues collection before closing its marker", async () => {
     const { db, updates } = createDbMock({ ...recorded, duesCollection: true });
 
@@ -413,7 +466,8 @@ describe("processCrowdedPayment", () => {
       });
 
       expect(payments(inserts)).toHaveLength(0);
-      expect(locks).toEqual(["update"]);
+      // The intent row, then the refund re-read of the same row.
+      expect(locks).toEqual(["update", "update"]);
       expect(drizzleMock.eq).toHaveBeenCalledWith(schemaMock.payments.crowdedIntentId, "cw-intent-1");
       // The settle, then the dues link (a no-op for an intent row born linked).
       expect(payments(updates)).toHaveLength(2);

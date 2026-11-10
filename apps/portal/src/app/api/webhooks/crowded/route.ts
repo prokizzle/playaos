@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
 import { organizations } from "@playa-os/db/schema";
+import { isCrowdedPaymentSucceededEvent } from "@playa-os/portal-data/crowded/processors/payment-event";
 import {
   CONTACT_NOT_FOUND_ERROR,
   type CrowdedUnattributedReason,
@@ -10,11 +11,7 @@ import {
   PAYMENT_ORG_MISMATCH_ERROR,
   processCrowdedPayment,
 } from "@playa-os/portal-data/crowded/processors/process-payment";
-import type {
-  CrowdedPaymentEventData,
-  CrowdedWebhookBatch,
-  CrowdedWebhookEventEnvelope,
-} from "@playa-os/portal-data/crowded/types";
+import type { CrowdedWebhookBatch, CrowdedWebhookEventEnvelope } from "@playa-os/portal-data/crowded/types";
 import { logError, logWarning } from "@playa-os/portal-infra/errors/logger";
 import { verifyCrowdedSignature } from "@playa-os/portal-infra/webhooks/givebutter";
 import { eq } from "drizzle-orm";
@@ -33,31 +30,6 @@ const ACKED_PROCESSOR_ERRORS: ReadonlySet<string> = new Set([
   // retrying cannot change it; the crowded_intent_already_paid warn line is the alert.
   INTENT_ALREADY_PAID_ERROR,
 ]);
-
-function isPaymentSucceededEvent(
-  event: CrowdedWebhookEventEnvelope,
-): event is CrowdedWebhookEventEnvelope<CrowdedPaymentEventData> {
-  if (event.eventType !== "collect.payment.succeeded") return false;
-  if (typeof event.context?.chapterId !== "string") return false;
-  // A malformed timestamp propagates to Date.UTC-derived writes in the processor
-  // (member_add_ons.year is NOT NULL integer) — reject here so it acks once instead
-  // of insert-failing into an endless retry loop.
-  if (!event.timestamp || Number.isNaN(Date.parse(event.timestamp))) return false;
-  const data = event.data as Record<string, unknown> | undefined;
-  // Validate every field the processor reads — an unsound predicate would let a malformed but
-  // signed payload through and 500-loop on the missing fields.
-  return (
-    !!data &&
-    typeof data.paymentId === "string" &&
-    typeof data.intentId === "string" &&
-    typeof data.collectionId === "string" &&
-    typeof data.contactId === "string" &&
-    typeof data.amount === "number" &&
-    Number.isFinite(data.amount) &&
-    data.amount > 0 &&
-    typeof data.method === "string"
-  );
-}
 
 function isWebhookBatch(value: unknown): value is CrowdedWebhookBatch {
   if (typeof value !== "object" || value === null) return false;
@@ -124,7 +96,7 @@ export async function POST(request: NextRequest) {
     }
 
     const candidateEvent = event as CrowdedWebhookEventEnvelope;
-    if (!isPaymentSucceededEvent(candidateEvent)) {
+    if (!isCrowdedPaymentSucceededEvent(candidateEvent)) {
       logWarning("Crowded webhook event unhandled or malformed", {
         action: "webhook:crowded",
         extra: { eventId: candidateEvent.eventId, eventType: candidateEvent.eventType },

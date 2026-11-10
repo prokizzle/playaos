@@ -28,6 +28,7 @@ import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, isNotNull, isNull, ne } from "drizzle-orm";
 
 import { flagPaymentMarker, paymentMarkerKey, resolvePaymentMarker } from "../../payments/attribution-markers";
+import { findPaymentReversal } from "../../payments/reversal-guard";
 import type { CrowdedPaymentEventData, CrowdedWebhookEventEnvelope } from "../types";
 import { INTENT_ALREADY_PAID_ERROR, recordCrowdedPayment } from "./record-crowded-payment";
 
@@ -52,6 +53,8 @@ export interface CrowdedPaymentResult {
   error?: string;
   /** Why a recorded payment credited nothing: its collection is unmapped or unusable. */
   unattributed?: CrowdedUnattributedReason;
+  /** Set when the payment was refunded before this delivery could credit it; nothing was written. */
+  skipped?: "refunded" | "reversed";
 }
 
 export type CrowdedUnattributedReason =
@@ -135,6 +138,33 @@ export async function processCrowdedPayment(
           }),
         );
         return { success: false, error: INTENT_ALREADY_PAID_ERROR };
+      }
+
+      // Re-read the refund status under the row lock the refund action also takes
+      // (payments/admin.ts). A replay or an admin re-run (playa-0i3qp.11.69) reuses the payment
+      // without a lock, so a refund committing after its unlocked checks would otherwise be
+      // re-credited. Payment before the add-on write's profile key share is the refund's
+      // ledger-then-profile order (playa-0i3qp.11.78).
+      const [locked] = await tx
+        .select({
+          id: payments.id,
+          amount: payments.amount,
+          rawWebhookData: payments.rawWebhookData,
+          paymentStatus: payments.paymentStatus,
+          refundedAt: payments.refundedAt,
+        })
+        .from(payments)
+        .where(and(eq(payments.id, payment.id), eq(payments.orgId, orgId)))
+        .limit(1)
+        .for("update");
+      if (!locked) return { success: false, error: "Failed to find or create payment for Crowded payment" };
+      if (locked.paymentStatus === "refunded" || locked.refundedAt) {
+        return { success: true, userId: payer.id, skipped: "refunded" };
+      }
+      // A void or manual refund nets the original to zero and leaves it succeeded; crediting it
+      // again would count the money twice. Its reversal locks this row first, so this cannot race.
+      if (await findPaymentReversal(tx, orgId, locked)) {
+        return { success: true, userId: payer.id, skipped: "reversed" };
       }
 
       // Add-on purchase verification: a Crowded event carries exactly one collectionId, so the

@@ -72,4 +72,5 @@ The `playa-0i3qp.11.2.5` member readiness cutover consumes the member's selected
 
 - **Created**: 2026-10-28 (Phase: Intent)
 - **Status**: Accepted direction; event requirement snapshots and completion evidence are implemented in source alongside the merged schema. Runtime preset/override resolution, a reusable portal-auth lifecycle/visibility guard and event scholarship capability/lifecycle enforcement are implemented. Backfill runners and the rollback-only local preflight/recovery rehearsal are implemented; unresolved mappings remain explicit blockers. Production-data preflight, coordinated consumer cutover, event UI and demo remain.
+- **Updated**: 2026-11-10. Org-level carve-out from admin event scoping for the unattributed payments queue (`playa-0i3qp.11.69`); see [067](./067-event-scope-on-published-contracts.md).
 - **Note**: Owner approved schema-first delivery in Beads `playa-0i3qp`. Existing runtime behavior remains until migration/cutover.

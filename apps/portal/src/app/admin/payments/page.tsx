@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { listDuesSummary } from "@playa-os/db";
@@ -54,6 +55,10 @@ export default async function AdminTransactionsPage() {
       <div className="space-y-6">
         <h1 className="font-bold text-2xl">Payments</h1>
         <AdminScopeUnavailable scope={scope} action="/admin/payments" feature="payments" />
+        {/* Unattributed payments belong to no event yet, so the queue stays reachable here. */}
+        <Link href="/admin/payments/unattributed" className="link text-sm">
+          Unattributed payments
+        </Link>
       </div>
     );
   }
@@ -257,7 +262,10 @@ export default async function AdminTransactionsPage() {
           <h1 className="font-bold text-2xl">Transactions</h1>
           <p className="text-base-content/60">Payment records from Givebutter and manual entries</p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href="/admin/payments/unattributed" className="link text-sm">
+            Unattributed payments
+          </Link>
           <MonarchExportButton actions={{ exportForMonarch }} />
           {refundablePayments.length > 0 && (
             <RecordRefundDialog

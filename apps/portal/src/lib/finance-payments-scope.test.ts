@@ -22,7 +22,9 @@ vi.mock("@/lib/request-event-scope", () => ({
 }));
 
 import {
+  getFinanceOrgCaller,
   getFinancePaymentsPageScope,
+  requireFinanceOrgCaller,
   requireFinancePaymentsScope,
   requireFinanceReconciliationScope,
   toPaymentScope,
@@ -72,6 +74,31 @@ describe("finance payments gate", () => {
   it("resolves the page scope with the same elevated actor", async () => {
     expect(await getFinancePaymentsPageScope()).toEqual({ orgId: "org-1", userId: "u-1", scope: eventScope() });
     expect(h.getRequestEventScope).toHaveBeenCalledWith(ELEVATED, "manage");
+  });
+});
+
+describe("org-wide finance gate (playa-0i3qp.11.69)", () => {
+  it("admits a finance delegate without resolving any event scope", async () => {
+    expect(await requireFinanceOrgCaller()).toEqual({ orgId: "org-1", profileId: "p-1" });
+    expect(await getFinanceOrgCaller()).toEqual({ orgId: "org-1", profileId: "p-1" });
+    expect(h.hasAdminRole).toHaveBeenCalledWith("finance");
+    expect(h.resolveRenderedEventScope).not.toHaveBeenCalled();
+    expect(h.getRequestEventScope).not.toHaveBeenCalled();
+  });
+
+  it("refuses an admin delegate without the finance role", async () => {
+    h.hasAdminRole.mockResolvedValue(false);
+
+    await expect(requireFinanceOrgCaller()).rejects.toThrow("Finance role required");
+    expect(await getFinanceOrgCaller()).toBeNull();
+  });
+
+  it("refuses a plain member at the admin gate, before checking the finance role", async () => {
+    h.requireAdminContext.mockRejectedValue(new Error("Admin access required"));
+
+    await expect(requireFinanceOrgCaller()).rejects.toThrow("Admin access required");
+    await expect(getFinanceOrgCaller()).rejects.toThrow("Admin access required");
+    expect(h.hasAdminRole).not.toHaveBeenCalled();
   });
 });
 

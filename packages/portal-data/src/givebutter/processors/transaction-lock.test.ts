@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 const schemaMock = vi.hoisted(() => ({
   payments: {
     id: "payments.id",
+    amount: "payments.amount",
+    rawWebhookData: "payments.rawWebhookData",
     paymentStatus: "payments.paymentStatus",
   },
 }));
@@ -47,7 +49,13 @@ describe("lockPaymentRow", () => {
 
     await expect(lockPaymentRow(tx as never, "pay-1")).resolves.toEqual({ paymentStatus: "succeeded" });
 
-    expect(select).toHaveBeenCalledWith({ paymentStatus: schemaMock.payments.paymentStatus });
+    // id, amount and raw data feed the reversal check that follows the lock (playa-0i3qp.11.69).
+    expect(select).toHaveBeenCalledWith({
+      id: schemaMock.payments.id,
+      amount: schemaMock.payments.amount,
+      rawWebhookData: schemaMock.payments.rawWebhookData,
+      paymentStatus: schemaMock.payments.paymentStatus,
+    });
     expect(from).toHaveBeenCalledWith(schemaMock.payments);
     expect(where).toHaveBeenCalledWith(drizzleMock.eq(schemaMock.payments.id, "pay-1"));
     expect(forUpdate).toHaveBeenCalledWith("update");
