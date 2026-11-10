@@ -162,6 +162,7 @@ describe("approveApplication", () => {
     });
     vi.mocked(sendEmail).mockImplementation(async () => {
       callOrder.push("approval_email");
+      return { success: true };
     });
 
     await approveApplication("app-1");

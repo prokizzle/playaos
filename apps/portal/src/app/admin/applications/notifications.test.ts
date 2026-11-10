@@ -4,7 +4,7 @@ const mockGetEmailSendProps = vi.hoisted(() => vi.fn());
 const mockGetOrgName = vi.hoisted(() => vi.fn());
 const mockGetOrgBrandingExtras = vi.hoisted(() => vi.fn());
 const mockSendEmail = vi.hoisted(() => vi.fn());
-const mockApplicationStatusEmail = vi.hoisted(() => vi.fn(() => "mocked-email"));
+const mockApplicationStatusEmail = vi.hoisted(() => vi.fn((_props: unknown) => "mocked-email"));
 
 vi.mock("@playa-os/portal-data/email/email-content", () => ({
   getEmailSendProps: (...a: unknown[]) => mockGetEmailSendProps(...a),
@@ -23,7 +23,7 @@ vi.mock("@playa-os/portal-data/email/client", () => ({
 }));
 
 vi.mock("@playa-os/portal-data/email/templates/application-status", () => ({
-  ApplicationStatusEmail: (...a: unknown[]) => mockApplicationStatusEmail(...a),
+  ApplicationStatusEmail: (props: unknown) => mockApplicationStatusEmail(props),
 }));
 
 import { sendApplicantStatusEmail } from "./notifications";
@@ -48,14 +48,14 @@ describe("sendApplicantStatusEmail", () => {
       orgId: "org-1",
       firstName: "Sam",
       status: "approved",
-      templateId: "application_approved",
+      templateId: "application_status_approved",
       templateVars: { firstName: "Sam" },
       defaultSubject: "You're approved!",
       emailType: "application_approved",
     });
 
     expect(mockGetEmailSendProps).toHaveBeenCalledWith(
-      "application_approved",
+      "application_status_approved",
       { firstName: "Sam" },
       expect.objectContaining({ orgId: "org-1", defaultSubject: "You're approved!" }),
     );
@@ -96,7 +96,7 @@ describe("sendApplicantStatusEmail", () => {
       orgId: "org-1",
       firstName: "Sam",
       status: "approved",
-      templateId: "application_approved",
+      templateId: "application_status_approved",
       templateVars: { firstName: "Sam" },
       defaultSubject: "You're approved!",
       emailType: "application_approved",
@@ -118,7 +118,7 @@ describe("sendApplicantStatusEmail", () => {
       orgId: "org-1",
       firstName: "Sam",
       status: "approved",
-      templateId: "application_approved",
+      templateId: "application_status_approved",
       templateVars: { firstName: "Sam", paymentLink: "https://camp.example/member/pay-dues" },
       defaultSubject: "You're approved!",
       emailType: "application_approved",
@@ -146,7 +146,7 @@ describe("sendApplicantStatusEmail", () => {
       orgId: "org-1",
       firstName: "Sam",
       status: "approved",
-      templateId: "application_approved",
+      templateId: "application_status_approved",
       templateVars: { firstName: "Sam" },
       defaultSubject: "You're approved!",
       emailType: "application_approved",
@@ -167,7 +167,7 @@ describe("sendApplicantStatusEmail", () => {
       orgId: "org-1",
       firstName: "Sam",
       status: "approved",
-      templateId: "application_approved",
+      templateId: "application_status_approved",
       templateVars: { firstName: "Sam" },
       defaultSubject: "You're approved!",
       emailType: "application_approved",

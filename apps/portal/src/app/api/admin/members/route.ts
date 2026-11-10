@@ -139,21 +139,18 @@ export async function GET(request: NextRequest) {
 
     if (useCursor && cursor?.createdAt && cursor.id) {
       // (created_at, id) keyset — matches orderBy below
-      if (sortOrder === "desc") {
-        conditions.push(
-          or(
-            lt(profiles.createdAt, cursor.createdAt),
-            and(eq(profiles.createdAt, cursor.createdAt), lt(profiles.id, cursor.id)),
-          )!,
-        );
-      } else {
-        conditions.push(
-          or(
-            gt(profiles.createdAt, cursor.createdAt),
-            and(eq(profiles.createdAt, cursor.createdAt), gt(profiles.id, cursor.id)),
-          )!,
-        );
-      }
+      const keyset =
+        sortOrder === "desc"
+          ? or(
+              lt(profiles.createdAt, cursor.createdAt),
+              and(eq(profiles.createdAt, cursor.createdAt), lt(profiles.id, cursor.id)),
+            )
+          : or(
+              gt(profiles.createdAt, cursor.createdAt),
+              and(eq(profiles.createdAt, cursor.createdAt), gt(profiles.id, cursor.id)),
+            );
+      // or() of defined conditions is always defined; the guard only narrows its type.
+      if (keyset) conditions.push(keyset);
     }
 
     const whereClause = and(...conditions);

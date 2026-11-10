@@ -282,9 +282,9 @@ describe("event cache isolation", () => {
       'import { unstable_cache as memoize } from "next/cache";\nconst a = memoize<typeof load>(load, ["a"]);',
       1,
     ],
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: the fixture source intentionally contains a template interpolation
     [
       "a cache call inside a template interpolation",
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the fixture source intentionally contains a template interpolation
       "export async function get() { return `${await unstable_cache(loadEvent, ['event'])()}`; }",
       1,
     ],

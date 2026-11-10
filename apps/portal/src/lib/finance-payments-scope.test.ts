@@ -1,6 +1,8 @@
 import { EventReadOnlyError } from "@playa-os/portal-infra/errors";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { eventScopeFixture } from "@/__tests__/event-scope-fixture";
+
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -28,11 +30,7 @@ import {
 
 const EVENT_A = "0b7c6a8e-1f2d-4c3b-9a8e-7d6c5b4a3f21";
 const ctx = { orgId: "org-1", profileId: "p-1", userId: "u-1", role: "member" };
-const eventScope = (status: "published" | "archived" = "published") => ({
-  kind: "event" as const,
-  year: 2026,
-  event: { id: EVENT_A, status },
-});
+const eventScope = (status: "published" | "archived" = "published") => eventScopeFixture({ id: EVENT_A, status });
 /** A finance delegate is scoped as an organizer for the manage check (financeScopeActor). */
 const ELEVATED = { orgId: "org-1", profileId: "p-1", role: "admin" };
 

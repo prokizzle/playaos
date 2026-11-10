@@ -38,7 +38,7 @@ const pendingApp: {
   id: string;
   status: string;
   event_id: string | null;
-  assigned_interviewer_id: null;
+  assigned_interviewer_id: string | null;
   interview_red_flags: never[];
 } = {
   id: "app-1",
@@ -317,7 +317,7 @@ describe("ApplicationActions — manual scheduling coordinates host pending stat
     "locks sibling actions during scheduling and releases them after success=%s",
     async (success) => {
       const { scheduleInterviewManually } = await import("../actions");
-      let resolve: (value: { success: true } | { error: string }) => void = () => {
+      let resolve: (value: Awaited<ReturnType<typeof scheduleInterviewManually>>) => void = () => {
         throw new Error("Request has not started");
       };
       vi.mocked(scheduleInterviewManually)
@@ -337,7 +337,7 @@ describe("ApplicationActions — manual scheduling coordinates host pending stat
       await waitFor(() => expect(scheduleInterviewManually).toHaveBeenCalledTimes(1));
       expect(screen.getByLabelText("Assign Interviewer")).toBeDisabled();
       await act(async () => {
-        resolve(success ? { success: true } : { error: "Schedule unavailable" });
+        resolve(success ? { success: true, bookingId: "booking-1" } : { error: "Schedule unavailable" });
       });
       expect(screen.getByLabelText("Assign Interviewer")).not.toBeDisabled();
       if (success) {

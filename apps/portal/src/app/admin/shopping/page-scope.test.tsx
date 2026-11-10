@@ -220,7 +220,7 @@ describe("shopping page event scope", () => {
   it("binds every action to A's scope token and keys the list by it", async () => {
     const tree = await Page();
     const list = findElement(tree, ShoppingList);
-    if (!list) throw new Error("ShoppingList was not rendered");
+    if (!list?.props) throw new Error("ShoppingList was not rendered");
     const fd = new FormData();
 
     (list.props.addAction as (f: FormData) => unknown)(fd);

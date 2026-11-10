@@ -1,6 +1,10 @@
 import type { NextRequest } from "next/server";
 
+import type { AuthenticatedUserResult } from "@playa-os/portal-infra/api/auth";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+/** Off-contract auth result: the route must still answer 401 if the helper ever returns neither a user nor an error. */
+const NO_USER_NO_ERROR = { user: null, error: null } as unknown as AuthenticatedUserResult;
 
 // --- Mocks ---
 
@@ -201,6 +205,7 @@ describe("GET /api/admin/members/:id", () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({
       user: null,
       error: "Missing or invalid authorization header",
+      status: 401,
     });
     const res = await GET(makeRequest("GET"), { params: promiseParams });
     expect(res.status).toBe(401);
@@ -227,10 +232,7 @@ describe("GET /api/admin/members/:id", () => {
   });
 
   it("returns 401 with fallback message when user is null and error is also null", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      user: null,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(NO_USER_NO_ERROR);
     const res = await GET(makeRequest("GET"), { params: promiseParams });
     expect(res.status).toBe(401);
     const body = await res.json();
@@ -341,6 +343,7 @@ describe("PATCH /api/admin/members/:id", () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({
       user: null,
       error: "Missing or invalid authorization header",
+      status: 401,
     });
     const res = await PATCH(makeRequest("PATCH", { action: "update_role", role: "admin" }), {
       params: promiseParams,
@@ -533,10 +536,7 @@ describe("PATCH /api/admin/members/:id", () => {
   });
 
   it("returns 401 with fallback message when user is null and error is also null", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      user: null,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(NO_USER_NO_ERROR);
     const res = await PATCH(makeRequest("PATCH", { action: "update_role", role: "admin" }), {
       params: promiseParams,
     });
@@ -759,6 +759,7 @@ describe("DELETE /api/admin/members/:id", () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({
       user: null,
       error: "Missing or invalid authorization header",
+      status: 401,
     });
     const res = await DELETE(makeRequest("DELETE"), { params: promiseParams });
     expect(res.status).toBe(401);
@@ -830,10 +831,7 @@ describe("DELETE /api/admin/members/:id", () => {
   });
 
   it("returns 401 with fallback message when user is null and error is also null", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      user: null,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(NO_USER_NO_ERROR);
     const res = await DELETE(makeRequest("DELETE"), { params: promiseParams });
     expect(res.status).toBe(401);
     const body = await res.json();

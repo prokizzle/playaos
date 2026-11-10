@@ -1,10 +1,14 @@
 import type { NextRequest } from "next/server";
 
+import type { AuthenticatedUserResult } from "@playa-os/portal-infra/api/auth";
 import { LOCK_CONFLICT_MESSAGE } from "@playa-os/portal-infra/db/errors";
 import { EventReadOnlyError } from "@playa-os/portal-infra/errors";
 import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+/** Off-contract auth result: the route must still answer 401 if the helper ever returns neither a user nor an error. */
+const NO_USER_NO_ERROR = { user: null, error: null } as unknown as AuthenticatedUserResult;
 
 // --- Mocks ---
 
@@ -252,16 +256,14 @@ describe("GET /api/member/shelter", () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({
       user: null,
       error: "Missing or invalid authorization header",
+      status: 401,
     });
     const res = await GET(makeRequest("GET"));
     expect(res.status).toBe(401);
   });
 
   it("returns 401 with default message when error is null but user is null", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      user: null,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(NO_USER_NO_ERROR);
     const res = await GET(makeRequest("GET"));
     expect(res.status).toBe(401);
     const body = await res.json();
@@ -554,13 +556,17 @@ describe("POST /api/member/shelter", () => {
   });
 
   it("returns 401 if not authenticated", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: "Missing or invalid authorization header" });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      user: null,
+      error: "Missing or invalid authorization header",
+      status: 401,
+    });
     const res = await POST(makeRequest("POST", { shelterType: "tent" }));
     expect(res.status).toBe(401);
   });
 
   it("returns 401 with default message when error is null but user is null", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(NO_USER_NO_ERROR);
     const res = await POST(makeRequest("POST", { shelterType: "tent" }));
     expect(res.status).toBe(401);
     expect((await res.json()).error).toBe("Unauthorized");
@@ -821,6 +827,7 @@ describe("PATCH /api/member/shelter", () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({
       user: null,
       error: "Missing or invalid authorization header",
+      status: 401,
     });
     const res = await PATCH(makeRequest("PATCH", { shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(401);
@@ -1329,13 +1336,14 @@ describe("DELETE /api/member/shelter", () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({
       user: null,
       error: "Missing or invalid authorization header",
+      status: 401,
     });
     const res = await DELETE(makeRequest("DELETE", { shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(401);
   });
 
   it("returns 401 with default Unauthorized message when error is null and user is null", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(NO_USER_NO_ERROR);
     const res = await DELETE(makeRequest("DELETE", { shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(401);
     const body = await res.json();

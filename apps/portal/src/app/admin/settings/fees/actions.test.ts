@@ -101,7 +101,7 @@ vi.mock("@playa-os/db/client", () => ({
         // caller uses.
         where: (...args: unknown[]) => {
           mockSelectWhere(...args);
-          let resolved: Array<{ id: string; name?: string }> | undefined;
+          let resolved: (typeof mockSelectQueue)[number] | undefined;
           const shift = () => {
             if (resolved === undefined) resolved = mockSelectQueue.shift() ?? [];
             return resolved;

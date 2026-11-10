@@ -80,7 +80,9 @@ const schema = vi.hoisted(
         if (!target[prop]) {
           target[prop] = new Proxy(
             { __table: prop },
-            { get: (t: Record<string, unknown>, col: string) => (col === "__table" ? prop : `${prop}.${String(col)}`) },
+            {
+              get: (_t: Record<string, unknown>, col: string) => (col === "__table" ? prop : `${prop}.${String(col)}`),
+            },
           );
         }
         return target[prop];

@@ -187,6 +187,7 @@ describe("GET /api/member/application", () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({
       user: null,
       error: "Invalid or expired token",
+      status: 401,
     });
 
     const res = await GET(makeGetRequest());

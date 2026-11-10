@@ -229,7 +229,7 @@ describe("portal middleware", () => {
     expect(res.headers.get("x-middleware-request-x-playaos-event-context-source")).toBeNull();
   });
 
-  it.each([{}, { rsc: "1" }])(
+  it.each<Record<string, string>>([{}, { rsc: "1" }])(
     "routes old account settings outside persistent member gates (%j)",
     async (requestHeaders) => {
       mockValidSupabaseClaims();

@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { eventScopeFixture } from "@/__tests__/event-scope-fixture";
+
 /**
  * ADR-132 scope for the admin vendor pages: reads follow the request's event (or the annual path),
  * every form binds the rendered scope token, and unrenderable scopes render a notice or 404.
@@ -141,8 +143,10 @@ function propsOf(name: string) {
 }
 
 const actor = { orgId: "org-1", profileId: "admin-1", role: "admin" };
-const eventA = { id: "event-a", name: "First 2030", slug: "first-2030", startDate: "2030-06-01", endDate: null };
-const scopeA = { kind: "event" as const, event: eventA, year: 2030 };
+const scopeA = eventScopeFixture(
+  { id: "event-a", name: "First 2030", slug: "first-2030", startDate: "2030-06-01" },
+  2030,
+);
 const annual2030 = { kind: "annual" as const, year: 2030 };
 const vendorRow = { id: "vendor-1", name: "Power Co", vendorType: "contractor", serviceType: "power" };
 

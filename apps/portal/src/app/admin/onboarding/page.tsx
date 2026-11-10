@@ -93,7 +93,7 @@ export default function AdminOnboardingPage() {
 
         <fieldset className="fieldset">
           <label className="fieldset-legend" htmlFor="password">
-            Password <span className="text-base-content/50 font-normal">(optional — set now or later)</span>
+            Password <span className="font-normal text-base-content/50">(optional — set now or later)</span>
           </label>
           <input
             id="password"
