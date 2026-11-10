@@ -7,8 +7,16 @@ import {
   memberSelfProfileSchema,
   updateMemberSelfProfile,
 } from "@playa-os/portal-data/members/self-profile";
+import { updateMemberSelfProfileForEvent } from "@playa-os/portal-data/members/self-profile-event";
 
 import { NotFoundError, ValidationError } from "../../lib/errors";
+import {
+  eventIdField,
+  eventRequired409,
+  eventScopeQuery,
+  rejectInvalidScopeParams,
+  resolveOptionalEventStorageYear,
+} from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireMember } from "../../middleware/member-auth";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
@@ -22,17 +30,30 @@ const errors = {
   404: { content: { "application/json": { schema: errorSchema } }, description: "Member not found" },
   429: rateLimit429(errorSchema),
 };
+const scopeErrors = {
+  ...errors,
+  403: {
+    content: { "application/json": { schema: errorSchema } },
+    description: "Insufficient scope, or EVENT_READ_ONLY: the event is archived",
+  },
+  404: { content: { "application/json": { schema: errorSchema } }, description: "Member or event not found" },
+  409: eventRequired409,
+};
+const scopeDescription =
+  "Scoped by `eventId`, or by `year` when exactly one event matches it (ADR-132). With neither, the org's active camp year, as before.";
+const profileResponseSchema = memberSelfProfileSchema.extend({ eventId: eventIdField });
 const security = [{ apiKey: [], memberToken: [] }];
 const getRoute = createRoute({
   method: "get",
   path: "/members/me/profile",
   tags: ["Members"],
   summary: "Read the acting member's editable profile and travel state",
+  description: `${scopeDescription} With an explicit \`eventId\`, \`campYear\` holds that event's travel state, or null for a non-participant; a \`year\` alone reads the annual row, the one a year-only PATCH writes, even when that year resolves to one event. \`yearsAttended\` stays annual.`,
   security,
-  request: { query: z.object({ year: z.coerce.number().int().optional() }) },
+  request: { query: z.object(eventScopeQuery) },
   responses: {
-    200: { content: { "application/json": { schema: memberSelfProfileSchema } }, description: "Member profile" },
-    ...errors,
+    200: { content: { "application/json": { schema: profileResponseSchema } }, description: "Member profile" },
+    ...scopeErrors,
   },
 });
 const patchRoute = createRoute({
@@ -40,14 +61,19 @@ const patchRoute = createRoute({
   path: "/members/me/profile",
   tags: ["Members"],
   summary: "Atomically update the acting member's profile, attendance history and camp-year travel fields",
+  description: `${scopeDescription} With an explicit \`eventId\` the travel fields write that event's participation; a \`year\` alone writes the annual row, even when that year resolves to one event. Refused with 400 rather than dropped: \`yearsAttended\` (annual only), camp-detail fields on an event without camp logistics, and a member with no participation in the event. An archived event answers 403 EVENT_READ_ONLY.`,
   security,
   request: { body: { required: true, content: { "application/json": { schema: memberSelfProfilePatchSchema } } } },
   responses: {
     200: {
-      content: { "application/json": { schema: z.object({ profileId: z.string(), year: z.number().nullable() }) } },
+      content: {
+        "application/json": {
+          schema: z.object({ profileId: z.string(), year: z.number().nullable(), eventId: eventIdField }),
+        },
+      },
       description: "Updated member",
     },
-    ...errors,
+    ...scopeErrors,
   },
 });
 const referrerSchema = z.object({ id: z.string(), name: z.string().nullable() });
@@ -80,22 +106,56 @@ const referrerRoute = createRoute({
 });
 export const memberSelfProfileRouter = new OpenAPIHono();
 memberSelfProfileRouter.use("*", ...withApiKeyAndMember());
-memberSelfProfileRouter.openapi(getRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "members:read");
-  const member = requireMember(c);
-  const result = await getMemberSelfProfile(orgId, member.profileId, c.req.valid("query").year);
-  if (!result) throw new NotFoundError("Member");
-  return c.json(memberSelfProfileSchema.parse(result), 200);
-});
+memberSelfProfileRouter.openapi(
+  getRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:read");
+    const member = requireMember(c);
+    // No `year` and no `eventId` is `{}`: the reader keeps its active-year default, so an org with
+    // no configured year still reads its profile. A sent param resolves (foreign event 404,
+    // ambiguous year 409, mismatch 400). An event's year is its storage camp year, the year the
+    // writer carries annual values from, not its start year (#2366 review).
+    const query = c.req.valid("query");
+    const resolved = await resolveOptionalEventStorageYear(orgId, query);
+    // Only an explicit `eventId` reads event participation. A year alone reads the annual row, the
+    // row a year-only PATCH writes, even when the year resolves to one event; otherwise a year-only
+    // save to an unmapped event would never read back (ADR-132, #2366 review).
+    const scope = query.eventId !== undefined ? resolved : query.year !== undefined ? { year: query.year } : {};
+    const result = await getMemberSelfProfile(orgId, member.profileId, scope);
+    if (!result) throw new NotFoundError("Member");
+    return c.json(profileResponseSchema.parse({ ...result, eventId: scope.eventId ?? null }), 200);
+  },
+  rejectInvalidScopeParams,
+);
 memberSelfProfileRouter.openapi(patchRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:write");
   const member = requireMember(c);
-  const result = await updateMemberSelfProfile(orgId, member.profileId, c.req.valid("json"));
+  const body = c.req.valid("json");
+  // `{}` without scope params: the annual writer defaults to the active camp year itself. An event
+  // answers with its storage camp year, as the read does.
+  const scope = await resolveOptionalEventStorageYear(
+    orgId,
+    { year: body.year, eventId: body.eventId },
+    { access: "write" },
+  );
+  // The event path only for an explicit `eventId` (ADR-132: a year never upgrades into event
+  // scope). A year-only PATCH still resolves, so an ambiguous year stays 409, but writes the annual
+  // row even when the year resolves to one event; the main-event mirror carries it there. This keeps
+  // callers that always send `year` with attendance history, such as Wafflecamp, working (#2366).
+  const result =
+    body.eventId !== undefined && scope.eventId !== undefined && scope.year !== undefined
+      ? await updateMemberSelfProfileForEvent(
+          orgId,
+          member.profileId,
+          { eventId: scope.eventId, year: scope.year },
+          body,
+        )
+      : await updateMemberSelfProfile(orgId, member.profileId, body);
   if (!result.ok) {
     if (result.code === "not_found") throw new NotFoundError("Member");
     throw new ValidationError(result.error);
   }
-  return c.json(result.value, 200);
+  return c.json({ eventId: null, ...result.value }, 200);
 });
 memberSelfProfileRouter.openapi(referrersRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");

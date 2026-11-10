@@ -1,20 +1,27 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import {
-  createMemberCustomChecklistItem,
-  deleteMemberCustomChecklistItem,
+  type createMemberCustomChecklistItem,
   listChecklistItems,
   listMemberCustomChecklistItems,
   listOnboardingProgress,
-  updateMemberCustomChecklistItem,
-  upsertOnboardingProgress,
 } from "@playa-os/db";
-import { dbAdmin } from "@playa-os/db/client";
-import { eventParticipations } from "@playa-os/db/schema";
-import { and, eq } from "drizzle-orm";
+import {
+  createOwnCustomChecklistItem,
+  deleteOwnCustomChecklistItem,
+  setOwnOnboardingProgress,
+  updateOwnCustomChecklistItem,
+} from "@playa-os/portal-data/onboarding/member-checklist-writes";
+import type { EventScopeAccess } from "@playa-os/portal-data/org/event-scope-write";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { ConflictError, isDatabaseConflictError, NotFoundError } from "../../lib/errors";
-import { requireConfiguredCampYear } from "../../lib/event-scope";
+import {
+  eventRequired409,
+  eventRequiredOrConflict409,
+  requireConfiguredCampYear,
+  resolveRequestEventScope,
+} from "../../lib/event-scope";
+import { withDomainNotFound } from "../../lib/event-writable";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireMember, scopeToMember } from "../../middleware/member-auth";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
@@ -79,18 +86,6 @@ const MemberCustomChecklistListResponseSchema = paginatedResponse(
 
 const ErrorSchema = z.object({ error: z.string(), code: z.string() }).openapi("OnboardingError");
 
-async function requireEventParticipation(orgId: string, eventId: string, profileId: string) {
-  const participation = await dbAdmin.query.eventParticipations.findFirst({
-    columns: { id: true },
-    where: and(
-      eq(eventParticipations.orgId, orgId),
-      eq(eventParticipations.eventId, eventId),
-      eq(eventParticipations.profileId, profileId),
-    ),
-  });
-  if (!participation) throw new NotFoundError("Event participation");
-}
-
 const checklistRoute = createRoute({
   method: "get",
   path: "/onboarding/checklist",
@@ -121,8 +116,11 @@ const progressRoute = createRoute({
   request: {
     query: z.object({
       userId: z.string().uuid().optional().openapi({ description: "Filter to a single member" }),
-      year: z.coerce.number().int().optional().openapi({ description: "Filter by camp year" }),
-      eventId: z.string().uuid().optional().openapi({ description: "Filter by canonical event ID" }),
+      year: z.coerce.number().int().optional().openapi({
+        description:
+          "Camp year, resolved as the writes resolve it (ADR-132): a year with one event reads that event's rows, a year with several is 409 EVENT_REQUIRED, a year with none reads its annual rows",
+      }),
+      eventId: z.string().uuid().optional().openapi({ description: "Canonical event ID; 404 when not the org's" }),
       ...paginationQuery,
     }),
   },
@@ -133,6 +131,8 @@ const progressRoute = createRoute({
     },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Event not found" },
+    409: eventRequired409,
     429: rateLimit429(ErrorSchema),
   },
 });
@@ -148,8 +148,11 @@ const customItemsRoute = createRoute({
   request: {
     query: z.object({
       userId: z.string().uuid().optional().openapi({ description: "Filter to a single member (admins only)" }),
-      year: z.coerce.number().int().optional().openapi({ description: "Filter by camp year" }),
-      eventId: z.string().uuid().optional().openapi({ description: "Filter by canonical event ID" }),
+      year: z.coerce.number().int().optional().openapi({
+        description:
+          "Camp year, resolved as the writes resolve it (ADR-132): a year with one event reads that event's rows, a year with several is 409 EVENT_REQUIRED, a year with none reads its annual rows",
+      }),
+      eventId: z.string().uuid().optional().openapi({ description: "Canonical event ID; 404 when not the org's" }),
       ...paginationQuery,
     }),
   },
@@ -160,6 +163,8 @@ const customItemsRoute = createRoute({
     },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Event not found" },
+    409: eventRequired409,
     429: rateLimit429(ErrorSchema),
   },
 });
@@ -208,11 +213,15 @@ const setProgressRoute = createRoute({
     },
     400: { content: { "application/json": { schema: ErrorSchema } }, description: "Validation error" },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
-    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    403: {
+      content: { "application/json": { schema: ErrorSchema } },
+      description: "Insufficient scope, or EVENT_READ_ONLY: the event is archived",
+    },
     404: {
       content: { "application/json": { schema: ErrorSchema } },
-      description: "Checklist item or event participation not found",
+      description: "Checklist item, event, or event participation not found",
     },
+    409: eventRequired409,
     429: rateLimit429(ErrorSchema),
   },
 });
@@ -253,8 +262,7 @@ onboardingRouter.openapi(progressRoute, async (c) => {
   // Member-scoped (PLA-1195): non-admins are pinned to their own progress rows.
   const rows = await listOnboardingProgress(orgId, {
     userId: scopeToMember(c, userId),
-    year,
-    eventId,
+    ...(await checklistReadFilter(orgId, { year, eventId })),
     limit: limit + 1,
     offset,
   });
@@ -283,8 +291,7 @@ onboardingRouter.openapi(customItemsRoute, async (c) => {
   // Member-scoped (PLA-1195): non-admins are pinned to their own rows.
   const rows = await listMemberCustomChecklistItems(orgId, {
     userId: scopeToMember(c, userId),
-    year,
-    eventId,
+    ...(await checklistReadFilter(orgId, { year, eventId })),
     limit: limit + 1,
     offset,
   });
@@ -307,20 +314,51 @@ onboardingRouter.openapi(customItemsRoute, async (c) => {
   );
 });
 
+/**
+ * The rows a checklist request reads or writes (ADR-132). An explicit eventId is that event, dated
+ * or not: these rows carry no year label, so none is required. A year with one event is that
+ * event's rows, an ambiguous year 409 EVENT_REQUIRED, and only a year with no event the annual
+ * rows. With `access: "write"` an archived event is 403 EVENT_READ_ONLY; the writers re-check
+ * ownership, archive state and participation inside their transaction.
+ */
+async function checklistScope(
+  orgId: string,
+  params: { year?: number; eventId?: string },
+  access: EventScopeAccess,
+): Promise<{ eventId: string } | { year: number }> {
+  const scope = await resolveRequestEventScope(orgId, params, { access });
+  return scope.kind === "event" ? { eventId: scope.event.id } : { year: scope.year };
+}
+
+/** A write with no scope lands in the configured camp year, then resolves like any year. */
+async function checklistWriteScope(orgId: string, params: { year?: number; eventId?: string }) {
+  const year = params.year ?? (params.eventId ? undefined : await requireConfiguredCampYear(orgId));
+  return checklistScope(orgId, { year, eventId: params.eventId }, "write");
+}
+
+/**
+ * The read filter, symmetric with the writes: a sent year or eventId resolves exactly as a write
+ * does, so a save made with a year reads back with that year. No params keeps the unfiltered list.
+ */
+async function checklistReadFilter(
+  orgId: string,
+  params: { year?: number; eventId?: string },
+): Promise<{ eventId?: string; year?: number }> {
+  if (params.year === undefined && params.eventId === undefined) return {};
+  return checklistScope(orgId, params, "read");
+}
+
 onboardingRouter.openapi(setProgressRoute, async (c) => {
   const { orgId } = requireApiScope(c, "onboarding:write");
   const member = requireMember(c);
   const { itemId } = c.req.valid("param");
   const { completed, year, eventId } = c.req.valid("json");
-  if (eventId) await requireEventParticipation(orgId, eventId, member.profileId);
-  const progressInput = {
-    orgId,
-    userId: member.profileId,
-    itemId,
-    completed,
-    ...(eventId ? { eventId } : { year: year ?? (await requireConfiguredCampYear(orgId)) }),
-  };
-  const result = await upsertOnboardingProgress(progressInput);
+  const scope = await checklistWriteScope(orgId, { year, eventId });
+  // Archived event: 403 EVENT_READ_ONLY; unknown event or no participation in it: 404 (one
+  // transaction, ADR-132).
+  const result = await withDomainNotFound(() =>
+    setOwnOnboardingProgress({ orgId, profileId: member.profileId }, { itemId, completed, scope }),
+  );
   if (!result.ok) throw new NotFoundError("Checklist item");
   return c.json(
     {
@@ -340,10 +378,13 @@ const customItemParams = z.object({ id: z.string().uuid() });
 const customWriteErrors = {
   400: { content: { "application/json": { schema: ErrorSchema } }, description: "Validation error" },
   401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
-  403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+  403: {
+    content: { "application/json": { schema: ErrorSchema } },
+    description: "Insufficient scope, or EVENT_READ_ONLY: the item's event is archived",
+  },
   404: {
     content: { "application/json": { schema: ErrorSchema } },
-    description: "Item, category, or event participation not found",
+    description: "Item, category, event, or event participation not found",
   },
   429: rateLimit429(ErrorSchema),
 };
@@ -382,6 +423,7 @@ const createCustomItemRoute = createRoute({
   responses: {
     201: { content: { "application/json": { schema: MemberCustomChecklistItemSchema } }, description: "Created item" },
     ...customWriteErrors,
+    409: eventRequiredOrConflict409(ErrorSchema, "A custom checklist item with this name already exists"),
   },
 });
 
@@ -437,10 +479,22 @@ onboardingRouter.openapi(createCustomItemRoute, async (c) => {
   const { orgId } = requireApiScope(c, "onboarding:write");
   const member = requireMember(c);
   const input = c.req.valid("json");
-  if ("eventId" in input) await requireEventParticipation(orgId, input.eventId, member.profileId);
+  const scope = await checklistWriteScope(
+    orgId,
+    "eventId" in input ? { eventId: input.eventId } : { year: input.year },
+  );
   let row: Awaited<ReturnType<typeof createMemberCustomChecklistItem>>;
   try {
-    row = await createMemberCustomChecklistItem({ ...input, orgId, userId: member.profileId });
+    row = await withDomainNotFound(() =>
+      createOwnCustomChecklistItem(
+        { orgId, profileId: member.profileId },
+        {
+          categoryId: input.categoryId,
+          name: input.name,
+          scope,
+        },
+      ),
+    );
   } catch (error) {
     if (isDatabaseConflictError(error) || (error instanceof Error && isDatabaseConflictError(error.cause))) {
       throw new ConflictError("A custom checklist item with this name already exists");
@@ -454,12 +508,12 @@ onboardingRouter.openapi(createCustomItemRoute, async (c) => {
 onboardingRouter.openapi(updateCustomItemRoute, async (c) => {
   const { orgId } = requireApiScope(c, "onboarding:write");
   const member = requireMember(c);
-  const row = await updateMemberCustomChecklistItem({
-    ...c.req.valid("json"),
-    itemId: c.req.valid("param").id,
-    orgId,
-    userId: member.profileId,
-  });
+  const row = await withDomainNotFound(() =>
+    updateOwnCustomChecklistItem(
+      { orgId, profileId: member.profileId },
+      { itemId: c.req.valid("param").id, completed: c.req.valid("json").completed },
+    ),
+  );
   if (!row) throw new NotFoundError("Custom checklist item");
   return c.json(customItemResponse(row), 200);
 });
@@ -467,11 +521,9 @@ onboardingRouter.openapi(updateCustomItemRoute, async (c) => {
 onboardingRouter.openapi(deleteCustomItemRoute, async (c) => {
   const { orgId } = requireApiScope(c, "onboarding:write");
   const member = requireMember(c);
-  const row = await deleteMemberCustomChecklistItem({
-    itemId: c.req.valid("param").id,
-    orgId,
-    userId: member.profileId,
-  });
+  const row = await withDomainNotFound(() =>
+    deleteOwnCustomChecklistItem({ orgId, profileId: member.profileId }, { itemId: c.req.valid("param").id }),
+  );
   if (!row) throw new NotFoundError("Custom checklist item");
   return c.json({ success: true as const }, 200);
 });

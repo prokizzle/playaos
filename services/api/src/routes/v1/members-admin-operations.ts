@@ -13,6 +13,7 @@ import { ValidationError as PortalValidationError } from "@playa-os/portal-infra
 
 import { ApiError, NotFoundError, ValidationError } from "../../lib/errors";
 import {
+  eventIdField,
   eventRequired409,
   eventRequiredOrConflict409,
   eventScopeQuery,
@@ -41,6 +42,7 @@ const SCOPE_NOTE =
   "Pass `eventId`, or `year` for a year with one event (ADR-132). With neither, the configured active camp year is used; 400 when none is configured. A year with several events returns 409 `EVENT_REQUIRED`.";
 
 /** A resolved scope as portal-data takes it: the event plus its camp year, or the annual year. */
+const adminDetailSchema = memberSelfProfileSchema.extend({ eventId: eventIdField });
 function readScope(scope: YearedEventScope) {
   return scope.kind === "event" ? { year: scope.year, eventId: scope.event.id } : { year: scope.year };
 }
@@ -167,7 +169,7 @@ membersAdminOperationsRouter.openapi(
       ...scoped,
       200: {
         description: "Member profile and travel fields",
-        content: { "application/json": { schema: memberSelfProfileSchema } },
+        content: { "application/json": { schema: adminDetailSchema } },
       },
     },
   }),
@@ -177,7 +179,9 @@ membersAdminOperationsRouter.openapi(
     const scope = await resolveYearedEventScope(orgId, c.req.valid("query"));
     const result = await getAdminMemberDetail(orgId, c.req.valid("param").id, readScope(scope));
     if (!result) throw new NotFoundError("Member");
-    return c.json(memberSelfProfileSchema.parse(result), 200);
+    // The resolved event, as the self-profile read returns it: the same MemberProfileDetails shape.
+    const eventId = scope.kind === "event" ? scope.event.id : null;
+    return c.json(adminDetailSchema.parse({ ...result, eventId }), 200);
   },
   rejectInvalidScopeParams,
 );

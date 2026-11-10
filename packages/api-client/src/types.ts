@@ -2151,7 +2151,9 @@ export interface MemberSelfProfilePatch {
   yearsAttended?: number[];
   profile?: MemberProfileUpdate;
   campYear?: MemberTravelUpdate;
+  /** With `eventId` (or a year matching one event) the travel fields write that event (ADR-132). */
   year?: number;
+  eventId?: string;
 }
 export interface MemberProfileDetails {
   profile: { [K in keyof MemberProfileUpdate]-?: Exclude<MemberProfileUpdate[K], undefined> | null } & {
@@ -2179,6 +2181,8 @@ export interface MemberProfileDetails {
       })
     | null;
   yearsAttended: number[];
+  /** The event read, or null on the annual path (ADR-132). Both `selfProfile` and `adminDetail` return it. */
+  eventId: string | null;
 }
 export interface MemberPushPreferences {
   shift_reminders: boolean;

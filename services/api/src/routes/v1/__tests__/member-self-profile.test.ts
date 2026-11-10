@@ -3,6 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const validateApiKeyMock = vi.fn();
 const updateMock = vi.fn();
 const readMock = vi.fn();
+const eventUpdateMock = vi.fn();
+const resolveScope = vi.fn();
+const eventCampYear = vi.fn();
+const activeYear = vi.fn();
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
@@ -31,8 +35,20 @@ vi.mock("@playa-os/portal-data/members/self-profile", async (importOriginal) => 
     getMemberReferrer: vi.fn().mockResolvedValue(null),
   };
 });
+vi.mock("@playa-os/portal-data/members/self-profile-event", () => ({
+  updateMemberSelfProfileForEvent: eventUpdateMock,
+}));
+vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
+  ...(await original<typeof import("@playa-os/portal-data/org/event-scope")>()),
+  resolveEventScope: resolveScope,
+  getEventCampYear: eventCampYear,
+}));
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: activeYear }));
 const { memberSelfProfileRouter: router } = await import("../member-self-profile");
 const { errorHandler } = await import("../../../middleware/error-handler");
+const { memberSelfCampYearSchema, memberSelfProfileFieldsSchema } = await import(
+  "@playa-os/portal-data/members/self-profile"
+);
 const { asAdmin, asMember, MEMBER_HEADER, SELF_PROFILE_ID } = await import("./member-token-helpers");
 
 router.onError(errorHandler);
@@ -44,6 +60,14 @@ const ORG_KEY_ONLY = { Authorization: "Bearer pk_live_test" };
 
 beforeEach(() => {
   vi.clearAllMocks();
+  activeYear.mockReset().mockResolvedValue({ year: 2026 });
+  resolveScope.mockReset().mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
+  // By default an event's storage camp year is its start year.
+  eventCampYear
+    .mockReset()
+    .mockImplementation(async (_orgId: string, event: { startDate: string | null }) =>
+      event.startDate ? Number(event.startDate.slice(0, 4)) : null,
+    );
   asAdmin();
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG,
@@ -106,7 +130,7 @@ describe("member self profile", () => {
   it("returns a missing member as 404", async () => {
     readMock.mockResolvedValue(null);
     expect((await router.request(url, { headers })).status).toBe(404);
-    expect(readMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, undefined);
+    expect(readMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, {});
   });
   it("returns a missing camp year as validation failure", async () => {
     updateMock.mockResolvedValue({ ok: false, code: "validation", error: "Camp year not found" });
@@ -114,5 +138,185 @@ describe("member self profile", () => {
       (await router.request(url, { method: "PATCH", headers, body: JSON.stringify({ campYear: { isStrike: true } }) }))
         .status,
     ).toBe(400);
+  });
+});
+
+describe("member self profile event scope (ADR-132, playa-0i3qp.11.3.6)", () => {
+  const url = "/members/me/profile";
+  const headers = { ...ORG_KEY_ONLY, ...MEMBER_HEADER, "Content-Type": "application/json" };
+  const EVENT_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const eventA = { id: EVENT_A, name: "Burn A", slug: "burn-a", startDate: "2026-08-25", endDate: "2026-09-02" };
+  // Every profile field nullable except the two below; build a schema-valid row from the shape.
+  const fields = Object.fromEntries(Object.keys(memberSelfProfileFieldsSchema.shape).map((key) => [key, null]));
+  const profile = {
+    profile: { ...fields, id: SELF_PROFILE_ID, referralCode: "REF" },
+    campYear: null,
+    yearsAttended: [],
+  };
+  const patch = (body: unknown) => router.request(url, { method: "PATCH", headers, body: JSON.stringify(body) });
+
+  beforeEach(() => asMember());
+
+  it("keeps the active-year default when no scope param is sent", async () => {
+    readMock.mockResolvedValue(profile);
+    const response = await router.request(url, { headers });
+    expect(response.status).toBe(200);
+    expect(resolveScope).not.toHaveBeenCalled();
+    expect(readMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, {});
+    expect((await response.json()).eventId).toBeNull();
+  });
+
+  it("reads an explicit event's travel state and reports the event", async () => {
+    resolveScope.mockResolvedValue({ status: "event", event: eventA });
+    readMock.mockResolvedValue(profile);
+    const response = await router.request(`${url}?eventId=${EVENT_A}`, { headers });
+    expect(response.status).toBe(200);
+    expect(readMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, { year: 2026, eventId: EVENT_A });
+    expect((await response.json()).eventId).toBe(EVENT_A);
+  });
+
+  it("reads and writes an event moved off its mapped camp year under the mapped year (#2366 review)", async () => {
+    // Mapped to camp year 2026, now starting in 2027: the reader carries 2026's annual values only
+    // when it is asked for 2026, so the start year would blank fields a save then overwrites.
+    const moved = { ...eventA, startDate: "2027-08-25", endDate: "2027-09-02" };
+    resolveScope.mockResolvedValue({ status: "event", event: moved });
+    eventCampYear.mockResolvedValue(2026);
+    readMock.mockResolvedValue(profile);
+    const read = await router.request(`${url}?eventId=${EVENT_A}`, { headers });
+    expect(read.status).toBe(200);
+    expect(readMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, { year: 2026, eventId: EVENT_A });
+    eventUpdateMock.mockResolvedValue({
+      ok: true,
+      value: { profileId: SELF_PROFILE_ID, year: 2026, eventId: EVENT_A },
+    });
+    const body = { eventId: EVENT_A, campYear: { arrivalDate: "2027-08-20" } };
+    expect((await patch(body)).status).toBe(200);
+    expect(eventUpdateMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, { eventId: EVENT_A, year: 2026 }, body);
+  });
+
+  it("reads a year-only GET from the annual row, as a year-only PATCH writes it (#2366 review)", async () => {
+    // One unmapped event in 2026: no main-event mirror reaches its participation, so a year-only
+    // read of the event would never show what a year-only save stored.
+    resolveScope.mockResolvedValue({ status: "event", event: eventA });
+    let annualArrival: string | null = null;
+    updateMock.mockImplementation(
+      async (_org: string, _profile: string, body: { campYear?: { arrivalDate?: string } }) => {
+        annualArrival = body.campYear?.arrivalDate ?? annualArrival;
+        return { ok: true, value: { profileId: SELF_PROFILE_ID, year: 2026 } };
+      },
+    );
+    const emptyYear = Object.fromEntries(Object.keys(memberSelfCampYearSchema.shape).map((key) => [key, null]));
+    readMock.mockImplementation(async (_org: string, _profile: string, scope: { eventId?: string }) => ({
+      ...profile,
+      campYear: scope.eventId ? null : { ...emptyYear, year: 2026, arrivalDate: annualArrival },
+    }));
+
+    expect((await patch({ year: 2026, campYear: { arrivalDate: "2026-08-20" } })).status).toBe(200);
+    const read = await router.request(`${url}?year=2026`, { headers });
+
+    expect(read.status).toBe(200);
+    expect(readMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, { year: 2026 });
+    const json = await read.json();
+    expect(json.eventId).toBeNull();
+    expect(json.campYear.arrivalDate).toBe("2026-08-20");
+    expect(eventUpdateMock).not.toHaveBeenCalled();
+  });
+
+  it("is 409 EVENT_REQUIRED for an ambiguous year", async () => {
+    resolveScope.mockResolvedValue({ status: "event_required", year: 2026, candidates: [eventA, eventA] });
+    const response = await router.request(`${url}?year=2026`, { headers });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: "EVENT_REQUIRED" });
+    expect(readMock).not.toHaveBeenCalled();
+  });
+
+  it("is 404 for another org's event and 400 for a malformed id", async () => {
+    resolveScope.mockResolvedValue({ status: "event_not_found", eventId: EVENT_A });
+    expect((await router.request(`${url}?eventId=${EVENT_A}`, { headers })).status).toBe(404);
+    expect((await router.request(`${url}?eventId=nope`, { headers })).status).toBe(400);
+    expect(readMock).not.toHaveBeenCalled();
+  });
+
+  it("writes an event's participation through the event writer", async () => {
+    resolveScope.mockResolvedValue({ status: "event", event: eventA });
+    eventUpdateMock.mockResolvedValue({
+      ok: true,
+      value: { profileId: SELF_PROFILE_ID, year: 2026, eventId: EVENT_A },
+    });
+    const body = { eventId: EVENT_A, campYear: { arrivalDate: "2026-08-20" } };
+    const response = await patch(body);
+    expect(response.status).toBe(200);
+    expect(eventUpdateMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, { eventId: EVENT_A, year: 2026 }, body);
+    expect(updateMock).not.toHaveBeenCalled();
+    expect(await response.json()).toEqual({ profileId: SELF_PROFILE_ID, year: 2026, eventId: EVENT_A });
+  });
+
+  it("resolves the write scope with write access", async () => {
+    resolveScope.mockResolvedValue({ status: "event", event: eventA });
+    eventUpdateMock.mockResolvedValue({
+      ok: true,
+      value: { profileId: SELF_PROFILE_ID, year: 2026, eventId: EVENT_A },
+    });
+    await patch({ eventId: EVENT_A, campYear: { arrivalDate: "2026-08-20" } });
+    expect(resolveScope).toHaveBeenCalledWith(expect.objectContaining({ eventId: EVENT_A }));
+  });
+
+  it("refuses an event-path validation failure with 400", async () => {
+    resolveScope.mockResolvedValue({ status: "event", event: eventA });
+    eventUpdateMock.mockResolvedValue({
+      ok: false,
+      code: "validation",
+      error: "This event does not collect camp details",
+    });
+    expect((await patch({ eventId: EVENT_A, campYear: { isStrike: true } })).status).toBe(400);
+  });
+
+  it("answers an archived event with 403 EVENT_READ_ONLY", async () => {
+    const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors");
+    resolveScope.mockResolvedValue({ status: "event", event: eventA });
+    eventUpdateMock.mockRejectedValue(new EventReadOnlyError(EVENT_A));
+    const response = await patch({ eventId: EVENT_A, campYear: { arrivalDate: "2026-08-20" } });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ code: "EVENT_READ_ONLY" });
+  });
+
+  it("writes a year-only PATCH with attendance history to the annual row when the year resolves to one event", async () => {
+    resolveScope.mockResolvedValue({ status: "event", event: eventA });
+    updateMock.mockResolvedValue({ ok: true, value: { profileId: SELF_PROFILE_ID, year: 2026 } });
+    const body = { year: 2026, yearsAttended: [2024, 2025], campYear: { arrivalDate: "2026-08-20" } };
+    const response = await patch(body);
+    expect(response.status).toBe(200);
+    expect(updateMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, body);
+    expect(eventUpdateMock).not.toHaveBeenCalled();
+    expect((await response.json()).eventId).toBeNull();
+  });
+
+  it("still refuses attendance history sent with an explicit eventId", async () => {
+    resolveScope.mockResolvedValue({ status: "event", event: eventA });
+    eventUpdateMock.mockResolvedValue({
+      ok: false,
+      code: "validation",
+      error: "Attendance history is annual: send yearsAttended without eventId",
+    });
+    const response = await patch({ eventId: EVENT_A, yearsAttended: [2025] });
+    expect(response.status).toBe(400);
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+
+  it("is 409 EVENT_REQUIRED for a year-only PATCH in an ambiguous year", async () => {
+    resolveScope.mockResolvedValue({ status: "event_required", year: 2026, candidates: [eventA, eventA] });
+    const response = await patch({ year: 2026, yearsAttended: [2025] });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: "EVENT_REQUIRED" });
+    expect(updateMock).not.toHaveBeenCalled();
+    expect(eventUpdateMock).not.toHaveBeenCalled();
+  });
+
+  it("writes the annual path when the year resolves to no event", async () => {
+    updateMock.mockResolvedValue({ ok: true, value: { profileId: SELF_PROFILE_ID, year: 2026 } });
+    const response = await patch({ year: 2026, campYear: { isStrike: true } });
+    expect(response.status).toBe(200);
+    expect(eventUpdateMock).not.toHaveBeenCalled();
+    expect((await response.json()).eventId).toBeNull();
   });
 });

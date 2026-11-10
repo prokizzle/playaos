@@ -30,6 +30,7 @@ Two transactions deadlock when each holds a row the other wants next. Postgres t
 | Registration (`lockRegistration`) | org KEY SHARE, profile, member year, event (UPDATE or SHARE), participation |
 | Participation write (`writeEventScope`) | org KEY SHARE, profile, member year, annual row, event SHARE, participation |
 | Year-scope mirror (`writeYearScope`, full update, onboarding) | org KEY SHARE, profile, member year, annual row, event SHARE |
+| Own checklist writes (`member-checklist-writes.ts`: progress, custom item create, update, delete) | org KEY SHARE, profile KEY SHARE, the custom item UPDATE (update and delete), event SHARE, participation check. The profile comes before the event because a first insert takes it FOR KEY SHARE through its foreign key, and taken late it deadlocked a registration (#2366 review) |
 | History save (`updateMemberSelfProfile`) | org KEY SHARE, profile, member years ascending, annual rows, every main event SHARE in id order, then each mirror |
 | Organizer decision (`decideEventParticipation`) | org FOR UPDATE, profile, event UPDATE (confirm), participation |
 | Admin member edit (`runWithOrgLock`) | org FOR UPDATE, profiles in id order, member year, annual row, event SHARE, participation |

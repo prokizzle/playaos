@@ -71,6 +71,27 @@ describe("member directory enrichment", () => {
     const result = await getMemberListEnrichment("org-1", ["p1"], 2030, { eventId: "event-1" });
     expect(result.get("p1")?.attendanceResponse).toBeNull();
   });
+  it("reads the selected event's shelters, never its year's (ADR-132)", async () => {
+    mocks.where.mockReturnValueOnce({ orderBy: mocks.orderBy }).mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+    await getMemberListEnrichment("org-1", ["p1"], 2030, { eventId: "event-1" });
+    const shelterQuery = new PgDialect().sqlToQuery(mocks.where.mock.calls[2][0]);
+    expect(shelterQuery.sql).toContain('"shelters"."event_id"');
+    expect(shelterQuery.sql).not.toContain('"shelters"."year"');
+    expect(shelterQuery.params).toEqual(["org-1", "event-1"]);
+  });
+  it("reads the year's shelters on the annual path", async () => {
+    mocks.where.mockReturnValueOnce({ orderBy: mocks.orderBy }).mockResolvedValueOnce([]);
+    await getMemberListEnrichment("org-1", ["p1"], 2030);
+    const shelterQuery = new PgDialect().sqlToQuery(mocks.where.mock.calls[1][0]);
+    expect(shelterQuery.sql).toContain('"shelters"."year"');
+    expect(shelterQuery.params).toEqual(["org-1", 2030]);
+  });
+  it("reads no shelter context with no configured year and no event", async () => {
+    mocks.where.mockReturnValueOnce({ orderBy: mocks.orderBy });
+    const result = await getMemberListEnrichment("org-1", ["p1"], null);
+    expect(result.get("p1")?.yearsAttended).toEqual([2023, 2024, 2025, 2030]);
+    expect(mocks.select).toHaveBeenCalledTimes(1);
+  });
   it("preserves the existing general list's all-annual-years behavior", async () => {
     mocks.where.mockReturnValueOnce({ orderBy: mocks.orderBy }).mockResolvedValueOnce([]);
     const result = await getMemberListEnrichment("org-1", ["p1"], 2030);

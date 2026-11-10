@@ -1356,6 +1356,20 @@ describe("event scope params (ADR-132)", () => {
 
     expect(JSON.parse(fetchMock.mock.calls[0]?.[1].body)).toEqual({ completed: true, eventId: EVENT });
   });
+
+  it("creates a custom item for an eventId, so a 409 EVENT_REQUIRED can be retried", async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => json({ id: "c1" }));
+    vi.stubGlobal("fetch", fetchMock);
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk" });
+
+    await c.onboarding.createCustomItem({ categoryId: "cat-1", name: "Socks", eventId: EVENT });
+    await c.onboarding.createCustomItem({ categoryId: "cat-1", name: "Socks", year: 2026 });
+
+    const [eventCall, yearCall] = fetchMock.mock.calls;
+    expect(eventCall?.[0]).toBe("https://x/api/v1/onboarding/custom-items");
+    expect(JSON.parse(eventCall?.[1].body)).toEqual({ categoryId: "cat-1", name: "Socks", eventId: EVENT });
+    expect(JSON.parse(yearCall?.[1].body)).toEqual({ categoryId: "cat-1", name: "Socks", year: 2026 });
+  });
 });
 
 describe("emails (PLA-1265)", () => {

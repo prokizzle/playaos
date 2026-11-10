@@ -9,7 +9,6 @@ import {
 import { campYears, profileEditLogs, profiles, summerCampRsvps } from "@playa-os/db/schema";
 import { ConflictError } from "@playa-os/portal-infra/errors/errors";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import type { z } from "zod";
 
 import { cancelMeetingRsvp, MeetingRsvpNotParticipantError, setMeetingRsvp } from "../meetings/rsvp";
 import { ANNUAL_CAMP_DETAILS_FIELDS, ANNUAL_PARTICIPATION_FIELDS } from "../participation/field-map";
@@ -26,7 +25,7 @@ import {
 } from "./admin-member-permissions";
 import { type AdminMemberOperation, adminMemberOperationSchema } from "./admin-operations-schema";
 import { lockProfilesForDelete } from "./profile-delete-lock";
-import { getMemberSelfProfile, MEMBER_CAMP_YEAR_FIELDS, memberSelfCampYearSchema } from "./self-profile";
+import { getMemberSelfProfile, MEMBER_CAMP_YEAR_FIELDS, toAnnualValue } from "./self-profile";
 
 export { AdminMemberError } from "./admin-member-permissions";
 export interface AdminMemberActor {
@@ -317,7 +316,7 @@ export async function getAdminMemberDetail(
   profileId: string,
   scope: { year: number; eventId?: string },
 ) {
-  const detail = await getMemberSelfProfile(orgId, profileId, scope.year);
+  const detail = await getMemberSelfProfile(orgId, profileId, { year: scope.year });
   if (!detail || !scope.eventId) return detail;
   const row = await readEventParticipationFields(dbAdmin, { orgId, eventId: scope.eventId, profileId });
   const campYear = row
@@ -327,17 +326,6 @@ export async function getAdminMemberDetail(
       }
     : null;
   return { ...detail, campYear: campYear as typeof detail.campYear };
-}
-/**
- * An event value in the annual contract. Event columns are wider than the annual ones (free-text
- * times such as "around noon"); a value the annual schema rejects reads as null, since the annual
- * contract cannot carry it.
- */
-function toAnnualValue(field: string, value: unknown): unknown {
-  const schema = (memberSelfCampYearSchema.shape as Record<string, z.ZodType | undefined>)[field];
-  if (!schema) return value ?? null;
-  const parsed = schema.safeParse(value ?? null);
-  return parsed.success ? parsed.data : null;
 }
 export async function getAdminMemberHistory(orgId: string, profileId: string) {
   const logs = await dbAdmin

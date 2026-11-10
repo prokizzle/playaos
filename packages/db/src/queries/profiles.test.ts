@@ -136,6 +136,23 @@ describe("profile queries", () => {
     expect(query.orderBy).toHaveLength(2);
   });
 
+  it.each([
+    ["an event's shifts", { eventId: "event-1", year: 2030 }, ["org-1", "type-1", "event-1"], '"shifts"."event_id" = '],
+    ["the year's event-less shifts", { year: 2030 }, ["org-1", "type-1", 2030], '"shifts"."event_id" is null'],
+  ])("the shift-type filter reads %s only (ADR-132)", async (_name, scope, params, sql) => {
+    mockFindMany.mockResolvedValue([]);
+    await listProfiles("org-1", { directory: true, shiftTypeId: "type-1", ...scope });
+    const shiftQuery = rendered(mockWhere.mock.calls[0][0]);
+    expect(shiftQuery.params).toEqual(params);
+    expect(shiftQuery.sql).toContain(sql);
+  });
+
+  it("skips the shift-type filter with neither an event nor a year", async () => {
+    mockFindMany.mockResolvedValue([]);
+    await listProfiles("org-1", { directory: true, shiftTypeId: "type-1" });
+    expect(mockWhere).not.toHaveBeenCalled();
+  });
+
   it("getProfileById queries by id and org", async () => {
     mockFindFirst.mockResolvedValue({ id: "p1" });
     const r = await getProfileById("p1", "org-1");
