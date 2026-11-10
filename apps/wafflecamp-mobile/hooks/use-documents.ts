@@ -5,6 +5,19 @@ import { useAuthStore } from '@/stores/auth-store';
 import type { Document, DocumentsResponse, SigningURLResponse } from '@/types/documents';
 import type { SignDocumentRequest, SignDocumentResponse } from '@/types/sign-document';
 
+/**
+ * The sign request for the document the member opened. Its `eventId` is the scope of the list that
+ * document was read in, captured with it, never the latest cache (a refetch may have moved on).
+ */
+export function signRequest(
+  doc: Pick<Document, 'id' | 'eventId'>,
+  signatureDataUrl: string,
+  legalName: string,
+): SignDocumentRequest {
+  const request = { documentId: doc.id, signatureDataUrl, legalName };
+  return doc.eventId === undefined ? request : { ...request, eventId: doc.eventId };
+}
+
 /** Maps API documents (camelCase or snake_case) to app `Document` shape. */
 export function mapDocumentFromApi(raw: Record<string, unknown>): Document {
   const r = raw;
@@ -35,10 +48,15 @@ export const documentsQueryOptions = (userId: string) =>
       const res = await api.get<{
         documents: Record<string, unknown>[];
         unsignedCount: number;
+        eventId?: string | null;
       }>('/api/member/documents');
       return {
         unsignedCount: res.unsignedCount,
-        documents: res.documents.map(mapDocumentFromApi),
+        documents: res.documents.map((raw) => {
+          const doc = mapDocumentFromApi(raw);
+          return res.eventId === undefined ? doc : { ...doc, eventId: res.eventId };
+        }),
+        ...(res.eventId === undefined ? {} : { eventId: res.eventId }),
       } satisfies DocumentsResponse;
     },
     enabled: !!userId,
@@ -60,6 +78,8 @@ export function useSignDocument() {
   const queryClient = useQueryClient();
   const userId = useAuthStore((s) => s.session?.user?.id);
   return useMutation({
+    // The caller passes the scope of the document it opened (`signRequest`); omitted, the server
+    // signs in its own documents scope.
     mutationFn: (data: SignDocumentRequest) =>
       api.post<SignDocumentResponse>('/api/member/documents/sign', data),
     onSuccess: () => {

@@ -6,6 +6,7 @@ import {
   documentSignatures,
   documents,
   duesPayments,
+  eventMemberDuesStatus,
   eventParticipations,
   interviewers,
   memberCampYears,
@@ -14,6 +15,7 @@ import {
   profiles,
   shelters,
 } from "@playa-os/db/schema";
+import { MEMBER_VISIBLE_PARTICIPATION_STATUSES } from "@playa-os/db/schema/event-participation";
 import { and, eq, ilike, inArray, isNotNull, isNull, or } from "drizzle-orm";
 
 import { isAdminRole } from "../contracts/profile-role";
@@ -83,6 +85,8 @@ export async function fetchGateCheckInput(
             eq(eventParticipations.profileId, profileId),
             eq(eventParticipations.orgId, orgId),
             eq(eventParticipations.eventId, eventId),
+            // A declined or cancelled row keeps its answers but is not attending.
+            inArray(eventParticipations.status, [...MEMBER_VISIBLE_PARTICIPATION_STATUSES]),
           ),
           columns: { id: true, arrivalDate: true, departureDate: true },
         })
@@ -114,7 +118,21 @@ export async function fetchGateCheckInput(
   // Fetch dues status from the member_dues_status view
   const duesStatus = eventId
     ? {
-        hasPaidBaseDues: false,
+        // The event's own base-dues state (event_member_dues_status), never hard-coded unpaid.
+        hasPaidBaseDues:
+          (
+            await dbAdmin
+              .select({ hasPaidBaseDues: eventMemberDuesStatus.hasPaidBaseDues })
+              .from(eventMemberDuesStatus)
+              .where(
+                and(
+                  eq(eventMemberDuesStatus.orgId, orgId),
+                  eq(eventMemberDuesStatus.eventId, eventId),
+                  eq(eventMemberDuesStatus.userId, profileId),
+                ),
+              )
+              .limit(1)
+          )[0]?.hasPaidBaseDues === true,
         hasPaidRvDues:
           (
             await dbAdmin

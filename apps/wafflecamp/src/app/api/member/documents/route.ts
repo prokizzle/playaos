@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
 import { hasHtmlContent } from "@/lib/documents/contract-html";
+import { loadMemberDocumentPage } from "@/lib/documents/member-document-page";
 import { logError } from "@/lib/errors/logger";
 import { authenticatePlayaosApi } from "@/lib/playaos/api-request";
 import { getPlayaos } from "@/lib/playaos/client";
@@ -24,9 +25,10 @@ export async function GET(request: NextRequest) {
 
   try {
     if (resolveBackend("documents") === "playaos") {
-      const page = await (
-        playaosAuth?.domains ?? getPlayaos(request.headers.get("authorization")?.slice(7) ?? "")
-      ).documents.getMemberPage(new Date().getFullYear(), user.id);
+      const page = await loadMemberDocumentPage(
+        (playaosAuth?.domains ?? getPlayaos(request.headers.get("authorization")?.slice(7) ?? "")).documents,
+        user.id,
+      );
       const documents = [...page.requiredDocuments, ...page.resourceDocuments]
         .sort((a, b) => a.document_type.localeCompare(b.document_type) || a.name.localeCompare(b.name))
         .map((doc) => ({
@@ -46,6 +48,8 @@ export async function GET(request: NextRequest) {
       return apiSuccess({
         documents,
         unsignedCount: documents.filter((doc) => doc.isRequired && doc.status !== "signed").length,
+        // The scope this list was read in (null on the annual path). A client signs with it.
+        eventId: page.eventId,
       });
     }
     if (!supabase) return apiError("Unauthorized", 401);
@@ -132,6 +136,7 @@ export async function GET(request: NextRequest) {
     return apiSuccess({
       documents: mapped,
       unsignedCount,
+      eventId: null,
     });
   } catch (error) {
     logError(error, { action: "member/documents" });

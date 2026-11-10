@@ -37,8 +37,13 @@ export async function setAttendanceResponse(response: Parameters<MemberOnboardin
 export async function updateRequiredFields(profile: Parameters<MemberOnboardingActions["updateRequiredFields"]>[0]) {
   return guarded((actions) => actions.updateRequiredFields(profile));
 }
-export async function signDocument(id: string, signature: string, legalName: string) {
-  return guarded((actions) => actions.signDocument(id, signature, legalName), true);
+export async function signDocument(
+  id: string,
+  signature: string,
+  legalName: string,
+  scope: Parameters<MemberOnboardingActions["signDocument"]>[3],
+) {
+  return guarded((actions) => actions.signDocument(id, signature, legalName, scope), true);
 }
 export async function getSignedCopyUrl(id: string) {
   return guarded(async (actions) => {

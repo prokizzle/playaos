@@ -28,12 +28,14 @@ const profile = {
 };
 const bootstrap: MemberBootstrap = {
   year: 2031,
+  eventId: null,
   profile,
   campYear: null,
   confirmedShelterAssignment: null,
   unsignedDocuments: [],
   gates: {
     year: 2031,
+    eventId: null,
     steps: [
       { id: "profile", status: "complete", skippable: false, requirements: [] },
       { id: "documents", status: "pending", skippable: false, requirements: [] },
@@ -45,6 +47,7 @@ const bootstrap: MemberBootstrap = {
 };
 const dashboard: MemberDashboard = {
   year: 2031,
+  eventId: null,
   profile,
   gateInput: {
     hasPaidBaseDues: false,

@@ -6,6 +6,7 @@ import type { DocumentsDomain } from "@/lib/playaos";
 export function toMemberDocumentPage(page: Awaited<ReturnType<DocumentsDomain["getMemberPage"]>>): MemberDocumentPage {
   return {
     defaultLegalName: page.defaultLegalName,
+    eventId: page.eventId,
     documents: [...page.requiredDocuments, ...page.resourceDocuments].map((document) => ({
       id: document.id,
       name: document.name,

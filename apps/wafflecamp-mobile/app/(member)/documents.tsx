@@ -12,7 +12,7 @@ import { LastUpdatedLabel } from '@/components/last-updated-label';
 import { DocumentRow } from '@/components/member/document-row';
 import { SignDocumentModal } from '@/components/member/sign-document-modal';
 import { QueryErrorState } from '@/components/ui/query-error-state';
-import { useDocuments, useSignDocument } from '@/hooks/use-documents';
+import { signRequest, useDocuments, useSignDocument } from '@/hooks/use-documents';
 import { useProfile } from '@/hooks/use-profile';
 import { logger } from '@/lib/logger';
 import type { CampThemeColors } from '@/lib/theme/colors';
@@ -66,7 +66,11 @@ export default function DocumentsScreen() {
     legalName: string,
   ): Promise<{ signatureId: string; signedPdfPath: string | null }> {
     try {
-      const result = await signDocument.mutateAsync({ documentId, signatureDataUrl, legalName });
+      // Sign in the scope of the document the member opened, not the list's latest refetch.
+      const opened = signingDocument?.id === documentId ? signingDocument : { id: documentId };
+      const result = await signDocument.mutateAsync(
+        signRequest(opened, signatureDataUrl, legalName),
+      );
       return { signatureId: result.signatureId, signedPdfPath: result.signedPdfPath ?? null };
     } catch (e: unknown) {
       logger.captureException(e, { context: 'document-sign', documentId });

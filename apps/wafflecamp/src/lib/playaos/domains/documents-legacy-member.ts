@@ -164,5 +164,6 @@ export async function getMemberPage(year: number, memberId: string) {
     });
   }
 
-  return { defaultLegalName, requiredDocuments, resourceDocuments, pastYearGroups };
+  // The legacy backend has no events; its page is always the annual read.
+  return { defaultLegalName, requiredDocuments, resourceDocuments, pastYearGroups, eventId: null as string | null };
 }

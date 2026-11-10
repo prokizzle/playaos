@@ -4,7 +4,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Text, useTheme } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { SignDocumentModal } from '@/components/member/sign-document-modal';
-import { useSignDocument } from '@/hooks/use-documents';
+import { signRequest, useSignDocument } from '@/hooks/use-documents';
 import { useProfile } from '@/hooks/use-profile';
 import { signOut } from '@/hooks/use-sign-out';
 import { logger } from '@/lib/logger';
@@ -52,7 +52,11 @@ export function DocumentSigningGate({ unsignedDocs }: DocumentSigningGateProps) 
     legalName: string,
   ): Promise<{ signatureId: string; signedPdfPath: string | null }> {
     try {
-      const result = await signDocument.mutateAsync({ documentId, signatureDataUrl, legalName });
+      // Sign in the scope of the document the member opened, not the list's latest refetch.
+      const opened = signingDocument?.id === documentId ? signingDocument : { id: documentId };
+      const result = await signDocument.mutateAsync(
+        signRequest(opened, signatureDataUrl, legalName),
+      );
       return { signatureId: result.signatureId, signedPdfPath: result.signedPdfPath ?? null };
     } catch (e: unknown) {
       logger.captureException(e, { context: 'document-gate-sign', documentId });

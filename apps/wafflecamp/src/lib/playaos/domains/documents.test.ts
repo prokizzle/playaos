@@ -126,6 +126,30 @@ describe("document writes — PlayaOS", () => {
     );
   });
 
+  it("signs in the event the documents page resolved to, with no unscoped gates() lookup (#2364 review)", async () => {
+    // The configured year has two events and the member takes part in one: the page resolves that
+    // event for them, while an unscoped members.gates() would be 409. The client has no `members`,
+    // so any gates() call would throw.
+    const memberPage = vi.fn().mockResolvedValue({
+      defaultLegalName: "Ada Member",
+      documents: [],
+      pastYearGroups: [],
+      eventId: "event-a",
+    });
+    const sign = vi.fn().mockResolvedValue({ id: "signature-1" });
+    const domain = buildDocumentsDomain(
+      () => ({ documents: { memberPage, sign } }) as unknown as PlayaOSClient,
+      "playaos",
+    );
+    const page = await domain.getMemberPage(2027, "legacy-member");
+    expect(page.eventId).toBe("event-a");
+    await expect(
+      domain.sign("doc", "data:image/png;base64,aA==", "Legal Name", "legacy-member", undefined, page.eventId),
+    ).resolves.toBe("signature-1");
+    expect(memberPage).toHaveBeenCalledWith({});
+    expect(sign).toHaveBeenCalledWith("doc", expect.objectContaining({ eventId: "event-a" }));
+  });
+
   it("requests strict signature artifact generation, retaining legal name and browser audit", async () => {
     const sign = vi.fn().mockResolvedValue({ id: "signature-1" });
     const domain = buildDocumentsDomain(() => ({ documents: { sign } }) as unknown as PlayaOSClient, "playaos");

@@ -23,11 +23,18 @@ export interface Document {
   signatureId: string | null;
   /** Storage path for the signed PDF (used to fetch download URL). */
   signedPdfPath: string | null;
+  /**
+   * The event of the list this document was read in (null on the annual path; undefined from a
+   * server without the field). Signing uses it, so a later list refetch cannot move the signature.
+   */
+  eventId?: string | null;
 }
 
 export interface DocumentsResponse {
   documents: Document[];
   unsignedCount: number;
+  /** The event the list was read in, null on the annual path; undefined from a server without the field. */
+  eventId?: string | null;
 }
 
 export interface SigningURLResponse {

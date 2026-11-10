@@ -24,6 +24,7 @@ import { MemberOnboarding, type MemberOnboardingActions } from "./member-onboard
 function snapshot(nextGate: "attendance" | "account" | "documents" | "profile" | "shelter" | null): MemberBootstrap {
   return {
     year: 2027,
+    eventId: "event-a",
     profile: {
       id: "self",
       name: "Test Member",
@@ -341,4 +342,19 @@ it("sends dietary and shirt size when the event's gate asks for them", async () 
   await waitFor(() => expect(gateActions.updateRequiredFields).toHaveBeenCalledTimes(1));
   const payload = vi.mocked(gateActions.updateRequiredFields).mock.calls[0]?.[0];
   expect(payload).toMatchObject({ dietary_restrictions: ["vegan"], tshirt_size: "M" });
+});
+
+it("signs for the event of the snapshot on screen, not the one it first rendered", async () => {
+  const a = actions();
+  const later = { ...snapshot("documents"), eventId: "event-b" };
+  const load = vi.fn().mockResolvedValueOnce(later).mockResolvedValue(snapshot("profile"));
+  render(<MemberOnboarding initialSnapshot={snapshot("account")} loadSnapshot={load} actions={a} />);
+  fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
+  await waitFor(() => expect(screen.getByRole("button", { name: /^sign$/i })).toBeDefined());
+  fireEvent.click(screen.getByRole("button", { name: /^sign$/i }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm signature" }));
+  await waitFor(() => expect(a.signDocument).toHaveBeenCalledOnce());
+  expect(a.signDocument).toHaveBeenCalledWith("contract", "data:image/png;base64,test", "Test Member", {
+    eventId: "event-b",
+  });
 });

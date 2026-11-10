@@ -102,20 +102,25 @@ export function memberOnboardingActions(ctx: BrcMemberContext, audit?: MemberReq
           transportMode: data.transport_mode,
         });
       }),
-    signDocument: (documentId, signature, legalName) =>
+    signDocument: (documentId, signature, legalName, scope) =>
       result(async () => {
         const data = z
           .object({
             documentId: id,
             signature: z.string().startsWith("data:image/png;base64,").max(2_000_000),
             legalName: text.min(1),
+            eventId: id.nullable(),
           })
           .strict()
-          .parse({ documentId, signature, legalName });
+          .parse({ documentId, signature, legalName, eventId: scope.eventId });
         const snapshot = await readMemberOnboarding(ctx);
         if (!snapshot.unsignedDocuments.some((document) => document.id === data.documentId))
           throw new Error("This document is no longer pending for the configured camp year.");
         const receipt = await ctx.client.documents.sign(data.documentId, {
+          // Sign for the event the member's rendered snapshot showed, so the signature completes that
+          // event's gate even if a refresh moved the bootstrap meanwhile (a legacy event-less waiver
+          // would otherwise get an annual signature the gate ignores). The API checks the event.
+          ...(data.eventId ? { eventId: data.eventId } : {}),
           signature: { dataUrl: data.signature, type: "drawn", signerName: data.legalName },
           strict: true,
           ...(audit ? { audit } : {}),

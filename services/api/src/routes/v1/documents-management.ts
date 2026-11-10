@@ -18,6 +18,7 @@ import { and, eq } from "drizzle-orm";
 
 import { EventRequiredError, NotFoundError, ValidationError } from "../../lib/errors";
 import {
+  eventIdField,
   eventReadOnlyOrForbidden403,
   eventRequired409,
   eventScopeQuery,
@@ -316,6 +317,10 @@ documentManagementRouter.openapi(
               pastYearGroups: z.array(
                 z.object({ year: z.number(), documents: z.array(z.object(memberDocumentFields)) }),
               ),
+              eventId: eventIdField.openapi({
+                description:
+                  "The event this page resolved to, or null for the annual read. Send it with `documents.sign` so the signature lands in the scope the page offered.",
+              }),
             }),
           },
         },
@@ -343,12 +348,10 @@ documentManagementRouter.openapi(
         eventId = undefined;
       }
     }
-    return c.json(
-      await documentOperation(() =>
-        memberDocumentPage(orgId, member.profileId, scope.year, eventId, { readableEventIds }),
-      ),
-      200,
+    const page = await documentOperation(() =>
+      memberDocumentPage(orgId, member.profileId, scope.year, eventId, { readableEventIds }),
     );
+    return c.json({ ...page, eventId: eventId ?? null }, 200);
   },
   rejectInvalidScopeParams,
 );

@@ -28,7 +28,8 @@ vi.mock('react-native-safe-area-context', () => ({
   SafeAreaView: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 
-vi.mock('@/hooks/use-documents', () => ({
+vi.mock('@/hooks/use-documents', async (importOriginal) => ({
+  signRequest: (await importOriginal<typeof import('@/hooks/use-documents')>()).signRequest,
   useSignDocument: () => ({
     mutateAsync: mockMutateAsync,
     isPending: false,
@@ -174,6 +175,26 @@ describe('DocumentSigningGate', () => {
         documentId: 'doc-2',
         signatureDataUrl: 'data:image/png;base64,abc',
         legalName: 'Alice Camper',
+      });
+    });
+  });
+
+  it('signs in the event of the document it opened', async () => {
+    render(
+      <DocumentSigningGate
+        unsignedDocs={[makeDocument({ id: 'doc-1', title: 'Camp Agreement', eventId: 'event-a' })]}
+      />,
+    );
+
+    fireEvent.click(screen.getByLabelText('Review and sign Camp Agreement'));
+    fireEvent.click(screen.getByText('Submit signature'));
+
+    await waitFor(() => {
+      expect(mockMutateAsync).toHaveBeenCalledWith({
+        documentId: 'doc-1',
+        signatureDataUrl: 'data:image/png;base64,abc',
+        legalName: 'Alice Camper',
+        eventId: 'event-a',
       });
     });
   });

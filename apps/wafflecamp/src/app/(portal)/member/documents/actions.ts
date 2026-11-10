@@ -20,13 +20,22 @@ export async function loadMemberDocumentPage(): Promise<MemberDocumentPage> {
   return toMemberDocumentPage(page);
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Sign a document. `eventId` is the event the page that offered it resolved to
+ * (`MemberDocumentPage.eventId`, the onboarding snapshot's `eventId`); the API re-authorizes it
+ * against the member's participation and the event's archived state. Absent or null signs annual.
+ */
 export async function signDocument(
   documentId: string,
   signatureDataUrl: string,
   legalName: string,
+  eventId?: string | null,
 ): Promise<Result<{ signatureId: string }>> {
   return withErrorHandling(
     async () => {
+      if (eventId != null && !UUID.test(eventId)) throw new ValidationError("Invalid event");
       const { domains, member } = await requirePlayaosMember();
 
       // Get audit trail data
@@ -35,10 +44,14 @@ export async function signDocument(
       const ip = rawIp.split(",")[0]?.trim() || "unknown";
       const userAgent = headersList.get("user-agent") || "unknown";
 
-      const signatureId = await domains.documents.sign(documentId, signatureDataUrl, legalName, member.id, {
-        ipAddress: ip,
-        userAgent,
-      });
+      const signatureId = await domains.documents.sign(
+        documentId,
+        signatureDataUrl,
+        legalName,
+        member.id,
+        { ipAddress: ip, userAgent },
+        eventId,
+      );
 
       invalidate.memberDocuments();
       track(member.id, EVENTS.DOCUMENT_SIGNED, { documentId });

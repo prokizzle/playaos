@@ -1,3 +1,4 @@
+import type { SignDocumentRequest } from '@/types/sign-document';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement, type ReactNode } from 'react';
@@ -155,5 +156,57 @@ describe('useSignDocument', () => {
         expect.objectContaining({ documentId: 'doc-1' }),
       );
     });
+  });
+});
+
+describe('document signing scope (#2364 review)', () => {
+  async function sign(request: SignDocumentRequest, cached?: Record<string, unknown>) {
+    apiMock.post.mockResolvedValueOnce({ success: true, signatureId: 'sig' });
+    const queryClient = new QueryClient();
+    if (cached) queryClient.setQueryData(['documents', 'user-1'], cached);
+    const { useSignDocument } = await import('@/hooks/use-documents');
+    const { result } = renderHook(() => useSignDocument(), {
+      wrapper: ({ children }: { children: ReactNode }) =>
+        createElement(QueryClientProvider, { client: queryClient }, children),
+    });
+    await act(async () => {
+      await result.current.mutateAsync(request);
+    });
+    return apiMock.post.mock.calls.at(-1)?.[1] as Record<string, unknown>;
+  }
+
+  it('signs for the opened document even after the list refetched into another event', async () => {
+    const { signRequest } = await import('@/hooks/use-documents');
+    // Opened while the list was event A; the cache has since moved to event B.
+    const request = signRequest({ id: 'doc-1', eventId: 'event-a' }, 'data:', 'Ada');
+    const body = await sign(request, { documents: [], unsignedCount: 0, eventId: 'event-b' });
+    expect(body).toMatchObject({ documentId: 'doc-1', eventId: 'event-a' });
+  });
+
+  it('sends null for a document read on the annual path', async () => {
+    const { signRequest } = await import('@/hooks/use-documents');
+    expect(signRequest({ id: 'doc-1', eventId: null }, 'data:', 'Ada')).toHaveProperty('eventId', null);
+  });
+
+  it('leaves eventId out when the server did not return one', async () => {
+    const { signRequest } = await import('@/hooks/use-documents');
+    const request = signRequest({ id: 'doc-1' }, 'data:', 'Ada');
+    expect(request).not.toHaveProperty('eventId');
+    expect(await sign(request, { documents: [], unsignedCount: 0, eventId: 'event-b' })).not.toHaveProperty('eventId');
+  });
+
+  it('stamps the list eventId on every document from GET /api/member/documents', async () => {
+    apiMock.get.mockResolvedValueOnce({ documents: [{ id: 'doc-1' }], unsignedCount: 1, eventId: 'event-a' });
+    const { documentsQueryOptions } = await import('@/hooks/use-documents');
+    const queryFn = documentsQueryOptions('user-1').queryFn as unknown as () => Promise<Record<string, unknown>>;
+    await expect(queryFn()).resolves.toMatchObject({ eventId: 'event-a', documents: [{ id: 'doc-1', eventId: 'event-a' }] });
+  });
+
+  it('leaves documents unstamped when the server returns no eventId', async () => {
+    apiMock.get.mockResolvedValueOnce({ documents: [{ id: 'doc-1' }], unsignedCount: 1 });
+    const { documentsQueryOptions } = await import('@/hooks/use-documents');
+    const queryFn = documentsQueryOptions('user-1').queryFn as unknown as () => Promise<{ documents: object[] }>;
+    const res = await queryFn();
+    expect(res.documents[0]).not.toHaveProperty('eventId');
   });
 });

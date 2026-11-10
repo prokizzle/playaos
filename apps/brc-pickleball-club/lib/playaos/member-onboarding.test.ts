@@ -7,6 +7,9 @@ vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }));
 
 const profileId = "11111111-1111-4111-8111-111111111111";
 const shelterId = "22222222-2222-4222-8222-222222222222";
+const eventA = "33333333-3333-4333-8333-333333333333";
+const eventB = "44444444-4444-4444-8444-444444444444";
+const ANNUAL = { eventId: null };
 function setup() {
   const requests: { url: string; init?: RequestInit }[] = [];
   const request = vi.fn(async (url: string, init?: RequestInit) => {
@@ -133,7 +136,7 @@ it("rechecks configured-year pending onboarding documents before signing a stale
   } as unknown as Awaited<ReturnType<typeof ctx.client.members.bootstrap>>);
   const sign = vi.spyOn(ctx.client.documents, "sign");
   const actions = memberOnboardingActions(ctx);
-  expect((await actions.signDocument(shelterId, "data:image/png;base64,test", "Test Member")).success).toBe(false);
+  expect((await actions.signDocument(shelterId, "data:image/png;base64,test", "Test Member", ANNUAL)).success).toBe(false);
   expect(bootstrap).toHaveBeenCalledOnce();
   expect(sign).not.toHaveBeenCalled();
   bootstrap.mockResolvedValue({
@@ -142,7 +145,7 @@ it("rechecks configured-year pending onboarding documents before signing a stale
     profile: { id: profileId },
     unsignedDocuments: [{ id: shelterId }],
   } as unknown as Awaited<ReturnType<typeof ctx.client.members.bootstrap>>);
-  expect((await actions.signDocument(shelterId, "data:image/png;base64,test", "Test Member")).success).toBe(false);
+  expect((await actions.signDocument(shelterId, "data:image/png;base64,test", "Test Member", ANNUAL)).success).toBe(false);
   expect(sign).not.toHaveBeenCalled();
   bootstrap.mockResolvedValue({
     year: 2028,
@@ -151,10 +154,58 @@ it("rechecks configured-year pending onboarding documents before signing a stale
     unsignedDocuments: [{ id: shelterId }],
   } as unknown as Awaited<ReturnType<typeof ctx.client.members.bootstrap>>);
   sign.mockResolvedValue({ id: "receipt" } as Awaited<ReturnType<typeof ctx.client.documents.sign>>);
-  expect(await actions.signDocument(shelterId, "data:image/png;base64,test", "Test Member")).toEqual({
+  expect(await actions.signDocument(shelterId, "data:image/png;base64,test", "Test Member", ANNUAL)).toEqual({
     success: true,
     data: { signatureId: "receipt" },
   });
+  // The bootstrap read no event, so the signature is annual.
+  expect(sign.mock.calls.at(-1)?.[1]).not.toHaveProperty("eventId");
+  // On an event, the signature is for the event the member's rendered snapshot showed.
+  bootstrap.mockResolvedValue({
+    year: 2028,
+    eventId: eventA,
+    gates: { year: 2028, eventId: eventA },
+    profile: { id: profileId },
+    unsignedDocuments: [{ id: shelterId }],
+  } as unknown as Awaited<ReturnType<typeof ctx.client.members.bootstrap>>);
+  await actions.signDocument(shelterId, "data:image/png;base64,test", "Test Member", { eventId: eventA });
+  expect(sign).toHaveBeenLastCalledWith(shelterId, expect.objectContaining({ eventId: eventA, strict: true }));
+});
+
+it("signs for the rendered event even after the bootstrap moved to another event", async () => {
+  const { ctx } = setup();
+  vi.spyOn(ctx.client.org, "get").mockResolvedValue({ id: "camp", configuredActiveCampYear: 2028 } as Awaited<
+    ReturnType<typeof ctx.client.org.get>
+  >);
+  vi.spyOn(ctx.client.members, "bootstrap").mockResolvedValue({
+    year: 2028,
+    eventId: eventB,
+    gates: { year: 2028, eventId: eventB },
+    profile: { id: profileId },
+    unsignedDocuments: [{ id: shelterId }],
+  } as unknown as Awaited<ReturnType<typeof ctx.client.members.bootstrap>>);
+  const sign = vi
+    .spyOn(ctx.client.documents, "sign")
+    .mockResolvedValue({ id: "receipt" } as Awaited<ReturnType<typeof ctx.client.documents.sign>>);
+
+  await memberOnboardingActions(ctx).signDocument(shelterId, "data:image/png;base64,test", "Test Member", {
+    eventId: eventA,
+  });
+
+  expect(sign).toHaveBeenLastCalledWith(shelterId, expect.objectContaining({ eventId: eventA }));
+});
+
+it("refuses a malformed rendered event id before any read", async () => {
+  const { ctx } = setup();
+  const bootstrap = vi.spyOn(ctx.client.members, "bootstrap");
+  const result = await memberOnboardingActions(ctx).signDocument(
+    shelterId,
+    "data:image/png;base64,test",
+    "Test Member",
+    { eventId: "not-a-uuid" },
+  );
+  expect(result.success).toBe(false);
+  expect(bootstrap).not.toHaveBeenCalled();
 });
 
 it("rejects an old shelter selection after rollover and only joins a currently discoverable target", async () => {
@@ -281,7 +332,7 @@ it("passes server-provided request audit through the bound signing transport", a
   });
   const audit = { ipAddress: "203.0.113.4", userAgent: "Browser" };
   expect(
-    (await memberOnboardingActions(ctx, audit).signDocument(shelterId, "data:image/png;base64,test", "Member")).success,
+    (await memberOnboardingActions(ctx, audit).signDocument(shelterId, "data:image/png;base64,test", "Member", ANNUAL)).success,
   ).toBe(true);
   const write = requests.find(({ url }) => url.endsWith(`/members/documents/${shelterId}/sign`));
   expect(write).toBeDefined();

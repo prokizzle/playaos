@@ -1,7 +1,9 @@
+import { MEMBER_VISIBLE_PARTICIPATION_STATUSES } from "@playa-os/db/schema/event-participation";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { profile, campYear, documents, signatures, assignment, findMany } = vi.hoisted(() => ({
+const { profile, campYear, documents, signatures, assignment, findMany, participation } = vi.hoisted(() => ({
+  participation: vi.fn(),
   profile: vi.fn(),
   campYear: vi.fn(),
   documents: vi.fn(),
@@ -17,26 +19,49 @@ vi.mock("@playa-os/db/client", () => ({
       documents: { findMany: documents },
       documentSignatures: { findMany: signatures },
     },
-    select: () => ({ from: () => ({ innerJoin: () => ({ where: assignment }) }) }),
+    select: () => ({
+      from: () => ({ innerJoin: () => ({ where: assignment }), leftJoin: () => ({ where: participation }) }),
+    }),
   },
 }));
-vi.mock("../queries/active-year", () => ({ getActiveCampYear: vi.fn().mockResolvedValue(2027) }));
 vi.mock("../waivers/vars", () => ({
   getWaiverVars: vi.fn().mockResolvedValue({ campName: "Canonical Camp", eventYear: 2027 }),
 }));
 vi.mock("../gates/server", () => ({ fetchGateCheckInput: vi.fn() }));
-const { profileFields } = vi.hoisted(() => ({ profileFields: vi.fn() }));
-vi.mock("./event-requirement-status", () => ({ loadYearMainEventProfileFieldApplicability: profileFields }));
-const { getMemberBootstrap, getMemberGatePlan } = await import("./bootstrap");
+const { profileFields, capability, applicability } = vi.hoisted(() => ({
+  profileFields: vi.fn(),
+  capability: vi.fn(),
+  applicability: vi.fn(),
+}));
+vi.mock("./event-requirement-status", () => ({
+  loadYearMainEventProfileFieldApplicability: profileFields,
+  loadEventCapabilityContext: capability,
+  profileFieldApplicability: applicability,
+}));
+const bootstrap = await import("./bootstrap");
 const context = { orgId: "org-a", profileId: "self" };
-beforeEach(() => {
+const ANNUAL = { kind: "annual", year: 2027 } as const;
+const EVENT = { kind: "event", eventId: "event-a", year: 2027 } as const;
+type Scope = typeof ANNUAL | typeof EVENT;
+const getMemberBootstrap = (ctx: typeof context, scope: Scope = ANNUAL) => bootstrap.getMemberBootstrap(ctx, scope);
+const getMemberGatePlan = (ctx: typeof context, scope: Scope = ANNUAL) => bootstrap.getMemberGatePlan(ctx, scope);
+beforeEach(async () => {
   vi.clearAllMocks();
+  const { getWaiverVars } = await import("../waivers/vars");
+  vi.mocked(getWaiverVars).mockReset().mockResolvedValue({ campName: "Canonical Camp", eventYear: 2027 });
   profile.mockResolvedValue({ id: "self", role: "member", onboardingPasswordDone: true });
   campYear.mockResolvedValue({ attendanceResponse: "attending", shelterWizardDone: false });
   assignment.mockReturnValue({ limit: vi.fn().mockResolvedValue([]) });
   signatures.mockResolvedValue([]);
   documents.mockResolvedValue([]);
   profileFields.mockReset().mockResolvedValue(undefined);
+  participation.mockReset().mockReturnValue({
+    limit: vi
+      .fn()
+      .mockResolvedValue([{ attendanceResponse: "attending", transportMode: null, shelterWizardDone: false }]),
+  });
+  capability.mockReset().mockResolvedValue({ preset: "theme_camp" });
+  applicability.mockReset().mockReturnValue({ dietary: false, tshirtSize: false });
 });
 describe("member bootstrap query", () => {
   it("scopes self profile, camp year, signatures and assignments to organization and acting member", async () => {
@@ -158,6 +183,35 @@ it("interpolates legal text from the authenticated camp and canonical year", asy
   expect(getWaiverVars).toHaveBeenCalledWith("org-a", { kind: "annual", year: 2027 });
 });
 
+it("renders each document's placeholders in its own scope, not the request's", async () => {
+  // A 2027 event's list holds its own document and a legacy event-less waiver stamped 2026.
+  const { getWaiverVars } = await import("../waivers/vars");
+  vi.mocked(getWaiverVars).mockImplementation(async (_orgId, scope) => ({
+    campName: "Canonical Camp",
+    eventYear: scope.year,
+  }));
+  participation.mockReturnValue({
+    limit: vi
+      .fn()
+      .mockResolvedValue([{ attendanceResponse: "attending", transportMode: null, shelterWizardDone: true }]),
+  });
+  documents.mockResolvedValue([
+    { id: "own", content: "Waiver {{eventYear}}", eventId: "event-a", year: null },
+    { id: "legacy", content: "Waiver {{eventYear}}", eventId: null, year: 2026 },
+  ]);
+
+  const result = await getMemberBootstrap(context, EVENT);
+
+  expect(result.unsignedDocuments.map((row) => [row.id, row.content])).toEqual([
+    ["own", "Waiver 2027"],
+    ["legacy", "Waiver 2026"],
+  ]);
+  expect(getWaiverVars).toHaveBeenCalledWith("org-a", { kind: "event", eventId: "event-a", year: 2027 });
+  expect(getWaiverVars).toHaveBeenCalledWith("org-a", { kind: "annual", year: 2026 });
+  expect(result.unsignedDocuments[0]).not.toHaveProperty("year");
+  expect(result.unsignedDocuments[0]).not.toHaveProperty("eventId");
+});
+
 describe("member gate plan profile fields", () => {
   const profileRequirementIds = async () =>
     (await getMemberGatePlan(context)).steps.find((step) => step.id === "profile")?.requirements.map((r) => r.id);
@@ -178,5 +232,92 @@ describe("member gate plan profile fields", () => {
 
   it("keeps requiring both when the year has no single main event", async () => {
     expect(await profileRequirementIds()).toEqual(expect.arrayContaining(["dietary_restrictions", "tshirt_size"]));
+  });
+});
+
+describe("member bootstrap on an event (ADR-132)", () => {
+  const dialect = new PgDialect();
+
+  it("reads the event's participation, capability, shelter, documents and signatures, not the year's", async () => {
+    documents.mockResolvedValue([{ id: "a-waiver", content: "Terms" }]);
+    const result = await getMemberBootstrap(context, EVENT);
+    expect(result.year).toBe(2027);
+    expect(result.campYear).toMatchObject({ attendanceResponse: "attending" });
+    expect(campYear).not.toHaveBeenCalled();
+    expect(profileFields).not.toHaveBeenCalled();
+    expect(capability).toHaveBeenCalledWith("org-a", "event-a");
+    expect(dialect.sqlToQuery(participation.mock.calls[0][0]).params).toEqual([
+      "org-a",
+      "event-a",
+      "self",
+      ...MEMBER_VISIBLE_PARTICIPATION_STATUSES,
+    ]);
+
+    const shelter = dialect.sqlToQuery(assignment.mock.calls[0][0]);
+    expect(shelter.sql).toContain('"shelters"."event_id" = $');
+    expect(shelter.sql).toContain('"shelter_assignments"."event_id" = $');
+    expect(shelter.sql).not.toContain('"shelters"."year"');
+
+    // The portal's document rule: A's own, plus the legacy waivers of A's source camp year.
+    const docs = dialect.sqlToQuery(documents.mock.calls[0][0].where);
+    expect(docs.sql).toContain('"documents"."event_id" = $');
+    expect(docs.sql).toContain("legacy_camp_year_details");
+    expect(docs.params).toEqual(expect.arrayContaining(["org-a", "event-a", 2027]));
+    // Only a signature made for event A satisfies it, never a same-year event B one.
+    const signed = dialect.sqlToQuery(signatures.mock.calls[0][0].where);
+    expect(signed.sql).toContain('"document_signatures"."event_id" = $');
+    expect(signed.params).toEqual(["org-a", "self", "event-a"]);
+  });
+
+  it("takes the event's profile-field applicability", async () => {
+    applicability.mockReturnValue({ dietary: true, tshirtSize: false });
+    const ids = (await getMemberGatePlan(context, EVENT)).steps
+      .find((step) => step.id === "profile")
+      ?.requirements.map((r) => r.id);
+    expect(applicability).toHaveBeenCalledWith({ preset: "theme_camp" });
+    expect(ids).toContain("dietary_restrictions");
+    expect(ids).not.toContain("tshirt_size");
+  });
+
+  it("gives a member with no participation in the event no camp state", async () => {
+    participation.mockReturnValue({ limit: vi.fn().mockResolvedValue([]) });
+    const result = await getMemberBootstrap(context, EVENT);
+    expect(result.campYear).toBeNull();
+    expect(result.gates.nextGate).toBe("attendance");
+  });
+
+  it.each(["declined", "cancelled"])(
+    "treats a %s participation as none: its kept answers never complete a gate",
+    async (status) => {
+      // The status filter keeps the row out; the read returns nothing for it.
+      participation.mockReturnValue({ limit: vi.fn().mockResolvedValue([]) });
+      const result = await getMemberBootstrap(context, EVENT);
+      const read = dialect.sqlToQuery(participation.mock.calls[0][0]);
+      expect(read.sql).toContain('"event_participations"."status" in');
+      expect(read.params).not.toContain(status);
+      expect(result.campYear).toBeNull();
+      expect(result.gates.nextGate).toBe("attendance");
+    },
+  );
+
+  it("asks for a legacy event-less waiver of the source camp year until it is signed for the event", async () => {
+    // memberDocumentScope returns the legacy waiver; only an event-A signature satisfies it.
+    documents.mockResolvedValue([{ id: "legacy-waiver", content: "Terms" }]);
+    signatures.mockResolvedValue([]);
+    const unsigned = await getMemberBootstrap(context, EVENT);
+    expect(unsigned.gates.steps.find((step) => step.id === "documents")?.status).toBe("pending");
+    expect(unsigned.unsignedDocuments.map((row) => row.id)).toEqual(
+      unsigned.gates.nextGate === "documents" ? ["legacy-waiver"] : [],
+    );
+    signatures.mockResolvedValue([{ documentId: "legacy-waiver" }]);
+    const signed = await getMemberBootstrap(context, EVENT);
+    expect(signed.gates.steps.find((step) => step.id === "documents")?.status).toBe("complete");
+  });
+
+  it("interpolates legal text with the event's variables", async () => {
+    documents.mockResolvedValue([{ id: "waiver", content: "{{campName}}", eventId: "event-a", year: null }]);
+    await getMemberBootstrap(context, EVENT);
+    const { getWaiverVars } = await import("../waivers/vars");
+    expect(getWaiverVars).toHaveBeenCalledWith("org-a", EVENT);
   });
 });

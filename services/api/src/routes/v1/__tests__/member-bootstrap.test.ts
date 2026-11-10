@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { validateApiKey, gatePlan, bootstrap, dashboard, mobile } = vi.hoisted(() => ({
+const { validateApiKey, gatePlan, bootstrap, dashboard, mobile, resolveScope, activeYear } = vi.hoisted(() => ({
   validateApiKey: vi.fn(),
+  resolveScope: vi.fn(),
+  activeYear: vi.fn(),
   bootstrap: vi.fn(),
   gatePlan: vi.fn(),
   dashboard: vi.fn(),
@@ -18,6 +20,11 @@ vi.mock("@playa-os/auth", async () => ({
   ...(await vi.importActual<typeof import("@playa-os/auth")>("@playa-os/auth")),
   verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
 }));
+vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
+  ...(await original<typeof import("@playa-os/portal-data/org/event-scope")>()),
+  resolveEventScope: resolveScope,
+}));
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: activeYear }));
 vi.mock("@playa-os/portal-data/members/bootstrap", () => ({
   getMemberBootstrap: bootstrap,
   getMemberGatePlan: gatePlan,
@@ -25,7 +32,6 @@ vi.mock("@playa-os/portal-data/members/bootstrap", () => ({
 }));
 vi.mock("@playa-os/portal-data/members/mobile-dashboard", () => ({
   getMobileMemberDashboard: mobile,
-  MissingMobileCampYearError: class extends Error {},
 }));
 const { memberBootstrapRouter } = await import("../member-bootstrap");
 const { errorHandler } = await import("../../../middleware/error-handler");
@@ -64,14 +70,72 @@ const gates = {
     { id: "attendance", status: "pending", skippable: false, requirements: [{ id: "attending", complete: false }] },
   ],
 };
+const ANNUAL_2026 = { kind: "annual", year: 2026 };
+const mobileBody = (role = "member") => ({
+  year: 2027,
+  failedSections: [],
+  profile: {
+    id: SELF_PROFILE_ID,
+    name: "Me",
+    email: null,
+    role,
+    status: "active",
+    playaName: null,
+    homeCity: null,
+    profilePhotoUrl: null,
+    isAttendingThisYear: true,
+  },
+  hasPaidBaseDues: true,
+  payment: null,
+  shelter: null,
+  upcomingShifts: [],
+  unsignedDocumentsCount: 0,
+  importantDates: [],
+  referralLink: null,
+});
+const dashboardBody = {
+  year: 2026,
+  profile,
+  gateInput: {
+    hasPaidBaseDues: false,
+    hasPaidRvDues: false,
+    ownsRvShelter: false,
+    hasSignedWaiver: false,
+    arrivalDate: null,
+    departureDate: null,
+    rvLengthFt: null,
+    rvAmperage: null,
+    name: "Member",
+    phone: null,
+    emergencyContactName: null,
+    emergencyContactPhone: null,
+    dietaryRestrictions: [],
+    dietaryApplicable: true,
+    tshirtSize: null,
+    tshirtSizeApplicable: true,
+    transportMode: null,
+    isAdmin: false,
+    hasInterviewerSetup: false,
+    hasProfilePhoto: false,
+  },
+  pendingDocuments: [],
+  hasShelterAssignment: false,
+  upcomingShiftCount: 0,
+  importantDates: [],
+  upcomingMeetings: [],
+  campSettings: {},
+  yearsAttended: [],
+};
 beforeEach(() => {
   vi.clearAllMocks();
   bootstrap.mockReset();
   gatePlan.mockReset().mockResolvedValue(gates);
-  dashboard.mockReset();
-  mobile.mockReset();
+  dashboard.mockReset().mockResolvedValue(dashboardBody);
+  mobile.mockReset().mockResolvedValue(mobileBody());
   asMember();
   validateApiKey.mockResolvedValue({ orgId: ORG_ID, scopes: ["members:read"], keyId: "key-1", plan: "free" });
+  activeYear.mockReset().mockResolvedValue({ year: 2026 });
+  resolveScope.mockReset().mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
   bootstrap.mockResolvedValue({
     year: 2026,
     profile,
@@ -93,7 +157,7 @@ describe("member bootstrap authorization", () => {
       headers: { ...key, ...MEMBER_HEADER },
     });
     expect(response.status).toBe(200);
-    expect(bootstrap).toHaveBeenCalledWith({ orgId: ORG_ID, profileId: SELF_PROFILE_ID });
+    expect(bootstrap).toHaveBeenCalledWith({ orgId: ORG_ID, profileId: SELF_PROFILE_ID }, ANNUAL_2026);
   });
   it("strips unexpected profile credentials from the response", async () => {
     bootstrap.mockResolvedValue({
@@ -120,37 +184,16 @@ describe("member bootstrap authorization", () => {
 });
 
 it.each(["member", "admin"] as const)(
-  "pins the mobile briefing for %s regardless of supplied profile/org/year",
+  "pins the mobile briefing for %s regardless of supplied profile/org",
   async (role) => {
     asMember(role);
-    mobile.mockResolvedValue({
-      year: 2027,
-      failedSections: [],
-      profile: {
-        id: SELF_PROFILE_ID,
-        name: "Me",
-        email: null,
-        role,
-        status: "active",
-        playaName: null,
-        homeCity: null,
-        profilePhotoUrl: null,
-        isAttendingThisYear: true,
-      },
-      hasPaidBaseDues: true,
-      payment: null,
-      shelter: null,
-      upcomingShifts: [],
-      unsignedDocumentsCount: 0,
-      importantDates: [],
-      referralLink: null,
-    });
+    mobile.mockResolvedValue(mobileBody(role));
     const response = await memberBootstrapRouter.request(
-      "/members/me/mobile-dashboard?dateFrom=2027-08-19&profileId=other&orgId=other&year=2040",
+      "/members/me/mobile-dashboard?dateFrom=2027-08-19&profileId=other&orgId=other",
       { headers: { ...key, ...MEMBER_HEADER } },
     );
     expect(response.status).toBe(200);
-    expect(mobile).toHaveBeenCalledWith(ORG_ID, SELF_PROFILE_ID, "2027-08-19");
+    expect(mobile).toHaveBeenCalledWith(ORG_ID, SELF_PROFILE_ID, "2027-08-19", ANNUAL_2026);
   },
 );
 it("requires a member and a valid calendar cutoff for mobile briefing", async () => {
@@ -168,20 +211,20 @@ it("requires a member and a valid calendar cutoff for mobile briefing", async ()
 });
 
 it("returns only the acting member gate plan and forbids caching it", async () => {
-  const response = await memberBootstrapRouter.request("/members/me/gates?profileId=other&orgId=other&year=2040", {
+  const response = await memberBootstrapRouter.request("/members/me/gates?profileId=other&orgId=other", {
     headers: { ...key, ...MEMBER_HEADER },
   });
   expect(response.status).toBe(200);
-  expect(await response.json()).toEqual(gates);
+  expect(await response.json()).toEqual({ ...gates, eventId: null });
   expect(bootstrap).not.toHaveBeenCalled();
-  expect(gatePlan).toHaveBeenCalledWith({ orgId: ORG_ID, profileId: SELF_PROFILE_ID });
+  expect(gatePlan).toHaveBeenCalledWith({ orgId: ORG_ID, profileId: SELF_PROFILE_ID }, ANNUAL_2026);
   expect(response.headers.get("cache-control")).toBe("private, no-store");
 });
 it("embeds the same canonical plan in uncached bootstrap", async () => {
   const response = await memberBootstrapRouter.request("/members/me/bootstrap", {
     headers: { ...key, ...MEMBER_HEADER },
   });
-  expect((await response.json()).gates).toEqual(gates);
+  expect((await response.json()).gates).toEqual({ ...gates, eventId: null });
   expect(response.headers.get("cache-control")).toBe("private, no-store");
 });
 it("fails the gate read closed when canonical records are unavailable", async () => {
@@ -214,4 +257,108 @@ it("preserves external-only document URLs in the bootstrap contract", async () =
   });
   expect(response.status).toBe(200);
   expect((await response.json()).unsignedDocuments[0].externalUrl).toBe("https://terms.example/agreement");
+});
+
+it("keeps the event's disabled dietary and shirt-size requirements in the dashboard gate input", async () => {
+  dashboard.mockResolvedValue({
+    ...dashboardBody,
+    gateInput: { ...dashboardBody.gateInput, dietaryApplicable: false, tshirtSizeApplicable: false },
+  });
+  const response = await memberBootstrapRouter.request("/members/me/dashboard", {
+    headers: { ...key, ...MEMBER_HEADER },
+  });
+  expect(response.status).toBe(200);
+  expect((await response.json()).gateInput).toMatchObject({ dietaryApplicable: false, tshirtSizeApplicable: false });
+});
+
+const EVENT_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const FOREIGN = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const eventA = { id: EVENT_A, name: "Burn A", slug: "burn-a", startDate: "2026-08-25", endDate: "2026-09-02" };
+const scoped = [
+  ["gates", "/members/me/gates", gatePlan, (scope: unknown) => [{ orgId: ORG_ID, profileId: SELF_PROFILE_ID }, scope]],
+  [
+    "bootstrap",
+    "/members/me/bootstrap",
+    bootstrap,
+    (scope: unknown) => [{ orgId: ORG_ID, profileId: SELF_PROFILE_ID }, scope],
+  ],
+  [
+    "dashboard",
+    "/members/me/dashboard",
+    dashboard,
+    (scope: unknown) => [{ orgId: ORG_ID, profileId: SELF_PROFILE_ID }, scope],
+  ],
+  [
+    "mobile-dashboard",
+    "/members/me/mobile-dashboard?dateFrom=2026-08-19",
+    mobile,
+    (scope: unknown) => [ORG_ID, SELF_PROFILE_ID, "2026-08-19", scope],
+  ],
+] as const;
+const get = (path: string, query: string) =>
+  memberBootstrapRouter.request(`${path}${path.includes("?") ? "&" : "?"}${query}`, {
+    headers: { ...key, ...MEMBER_HEADER },
+  });
+
+describe.each(scoped)("%s event scope (ADR-132)", (_name, path, loader, args) => {
+  it("reads an explicit eventId's event and reports it", async () => {
+    resolveScope.mockResolvedValue({ status: "event", event: eventA });
+    const response = await get(path, `eventId=${EVENT_A}`);
+    expect(response.status).toBe(200);
+    expect(resolveScope).toHaveBeenCalledWith({ orgId: ORG_ID, year: undefined, eventId: EVENT_A });
+    expect(loader).toHaveBeenCalledWith(...args({ kind: "event", eventId: EVENT_A, year: 2026 }));
+    expect((await response.json()).eventId).toBe(EVENT_A);
+  });
+
+  it("resolves an unambiguous year to its one event", async () => {
+    resolveScope.mockResolvedValue({ status: "event", event: eventA });
+    const response = await get(path, "year=2026");
+    expect(response.status).toBe(200);
+    expect(resolveScope).toHaveBeenCalledWith({ orgId: ORG_ID, year: 2026, eventId: undefined });
+    expect(loader).toHaveBeenCalledWith(...args({ kind: "event", eventId: EVENT_A, year: 2026 }));
+  });
+
+  it("uses the configured camp year with no scope, never the clock", async () => {
+    const response = await get(path, "");
+    expect(response.status).toBe(200);
+    expect(resolveScope).toHaveBeenCalledWith({ orgId: ORG_ID, year: 2026, eventId: undefined });
+    expect(loader).toHaveBeenCalledWith(...args(ANNUAL_2026));
+    expect((await response.json()).eventId).toBeNull();
+  });
+
+  it("is 409 EVENT_REQUIRED for a year with two events, reading nothing", async () => {
+    resolveScope.mockResolvedValue({
+      status: "event_required",
+      year: 2026,
+      candidates: [eventA, { ...eventA, id: FOREIGN, slug: "burn-b" }],
+    });
+    const response = await get(path, "year=2026");
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: "EVENT_REQUIRED", details: { year: 2026 } });
+    expect(loader).not.toHaveBeenCalled();
+  });
+
+  it("is 404 for another org's event", async () => {
+    resolveScope.mockResolvedValue({ status: "event_not_found", eventId: FOREIGN });
+    expect((await get(path, `eventId=${FOREIGN}`)).status).toBe(404);
+    expect(loader).not.toHaveBeenCalled();
+  });
+
+  it("is 400 when the year disagrees with eventId", async () => {
+    resolveScope.mockResolvedValue({ status: "year_mismatch", eventId: EVENT_A, year: 2025 });
+    expect((await get(path, `eventId=${EVENT_A}&year=2025`)).status).toBe(400);
+    expect(loader).not.toHaveBeenCalled();
+  });
+
+  it("is 400 with no scope when no camp year is configured", async () => {
+    activeYear.mockResolvedValue(null);
+    expect((await get(path, "")).status).toBe(400);
+    expect(resolveScope).not.toHaveBeenCalled();
+    expect(loader).not.toHaveBeenCalled();
+  });
+
+  it("is 400 for a malformed eventId", async () => {
+    expect((await get(path, "eventId=not-a-uuid")).status).toBe(400);
+    expect(loader).not.toHaveBeenCalled();
+  });
 });

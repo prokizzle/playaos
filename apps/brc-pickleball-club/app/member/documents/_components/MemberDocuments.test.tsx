@@ -27,7 +27,7 @@ vi.mock("../actions", () => ({
   getSignedDocumentUrl: receipt,
 }));
 import { MemberDocuments } from "./MemberDocuments";
-const page = { defaultLegalName: "Ada", documents: [], pastYearGroups: [] };
+const page = { defaultLegalName: "Ada", documents: [], pastYearGroups: [], eventId: null };
 beforeEach(() => {
   vi.clearAllMocks();
 });

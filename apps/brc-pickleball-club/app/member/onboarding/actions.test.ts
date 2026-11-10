@@ -56,7 +56,8 @@ it("turns an unavailable guard into an explicit mutation failure rather than rej
 
 it("obtains audit inside the server signing boundary instead of accepting caller metadata", async () => {
   sign.mockResolvedValue({ success: true, data: { signatureId: "receipt" } });
-  expect((await signDocument("document", "signature", "Member")).success).toBe(true);
+  expect((await signDocument("document", "signature", "Member", { eventId: "event-a" })).success).toBe(true);
   expect(memberOnboardingActions).toHaveBeenCalledWith(await session(), { userAgent: "Browser" });
-  expect(sign).toHaveBeenCalledWith("document", "signature", "Member");
+  // The rendered snapshot's event reaches the signer unchanged.
+  expect(sign).toHaveBeenCalledWith("document", "signature", "Member", { eventId: "event-a" });
 });

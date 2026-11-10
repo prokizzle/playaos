@@ -85,7 +85,10 @@ export function PlayaosOnboarding({
         acknowledgeAccount: skipPasswordGate,
         setAttendanceResponse,
         updateRequiredFields,
-        signDocument,
+        // The kit passes the event of the snapshot it is showing now, which follows a scope
+        // change after the first render.
+        signDocument: (documentId, signatureDataUrl, legalName, scope) =>
+          signDocument(documentId, signatureDataUrl, legalName, scope.eventId),
         getDocumentDownloadUrl,
         getSignedCopyUrl,
         shelter: {

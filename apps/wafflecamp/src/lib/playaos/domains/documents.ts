@@ -55,6 +55,8 @@ export interface DocumentsDomain extends DocumentWriteOperations {
     legalName: string,
     memberId: string,
     audit: { ipAddress: string; userAgent: string },
+    /** The event the signing page resolved to (`getMemberPage().eventId`); absent or null signs annual. */
+    eventId?: string | null,
   ): Promise<string>;
   sourceDownloadUrl(filePath: string, options?: { download?: boolean }): Promise<{ url: string }>;
   signedCopyUrl(signatureId: string, memberId: string): Promise<{ url: string }>;
@@ -122,6 +124,7 @@ function playaosDocuments(getClient: () => PlayaOSClient): DocumentsDomain {
       }));
       return {
         defaultLegalName: page.defaultLegalName,
+        eventId: page.eventId,
         requiredDocuments: documents.filter((doc) => doc.document_type === "required"),
         resourceDocuments: documents.filter((doc) => doc.document_type === "resource"),
         pastYearGroups: page.pastYearGroups.map((group) => ({
@@ -140,8 +143,11 @@ function playaosDocuments(getClient: () => PlayaOSClient): DocumentsDomain {
       const target = await getClient().documents.createUploadUrl(input);
       return { uploadUrl: target.uploadUrl, path: target.path };
     },
-    async sign(id, dataUrl, signerName, _memberId, audit) {
+    async sign(id, dataUrl, signerName, _memberId, audit, eventId) {
+      // Sign in the scope the page offered the document in: the API re-authorizes the event
+      // (the member's participation, archived state), so the signature completes that event's gate.
       const signature = await getClient().documents.sign(id, {
+        ...(eventId ? { eventId } : {}),
         signature: { dataUrl, type: "drawn", signerName },
         strict: true,
         audit,

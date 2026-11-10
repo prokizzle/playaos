@@ -1790,6 +1790,8 @@ export interface MemberGateStep {
 }
 export interface MemberGatePlan {
   year: number;
+  /** The event read, or null on the annual path (ADR-132). */
+  eventId: string | null;
   steps: MemberGateStep[];
   nextGate: MemberGateId | null;
   remainingCount: number;
@@ -1799,6 +1801,8 @@ export interface MemberGatePlan {
 export interface MemberBootstrap {
   gates: MemberGatePlan;
   year: number;
+  /** The event read, or null on the annual path (ADR-132). */
+  eventId: string | null;
   profile: MemberSelfProfile;
   campYear: {
     transportMode: string | null;
@@ -1842,6 +1846,8 @@ export interface MemberPaymentsOverview {
 
 export interface MemberDashboard {
   year: number;
+  /** The event read, or null on the annual path (ADR-132). */
+  eventId: string | null;
   profile: MemberSelfProfile;
   gateInput: {
     hasPaidBaseDues: boolean;
@@ -1857,7 +1863,11 @@ export interface MemberDashboard {
     emergencyContactName: string | null;
     emergencyContactPhone: string | null;
     dietaryRestrictions: string[] | null;
+    /** False when the event has kitchen management disabled: the dietary requirement does not apply. */
+    dietaryApplicable?: boolean;
     tshirtSize: string | null;
+    /** False when the event has camp logistics disabled: the shirt-size requirement does not apply. */
+    tshirtSizeApplicable?: boolean;
     transportMode: string | null;
     isAdmin: boolean;
     hasInterviewerSetup: boolean;
@@ -2202,6 +2212,8 @@ export interface MemberDocumentPage {
       externalUrl: string | null;
     }>;
   }>;
+  /** The event the page resolved to, or null for the annual read (ADR-132). Sign with it. */
+  eventId: string | null;
 }
 export interface MemberShiftView {
   /** Resolved scope year (ADR-132). */

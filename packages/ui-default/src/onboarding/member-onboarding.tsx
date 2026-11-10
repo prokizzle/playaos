@@ -19,7 +19,17 @@ export interface MemberOnboardingActions {
   acknowledgeAccount: () => Promise<Result<void>>;
   setAttendanceResponse: (response: AttendanceResponse) => Promise<Result<void>>;
   updateRequiredFields: (profile: RequiredProfileFields) => Promise<Result<void>>;
-  signDocument: (id: string, signature: string, legalName: string) => Promise<Result<{ signatureId: string }>>;
+  /**
+   * `scope` is the event of the snapshot on screen when the member signs (null on the annual path).
+   * The flow reloads its snapshot after every step, so a host must sign for this, not for the
+   * snapshot it rendered first.
+   */
+  signDocument: (
+    id: string,
+    signature: string,
+    legalName: string,
+    scope: { eventId: string | null },
+  ) => Promise<Result<{ signatureId: string }>>;
   getSignedCopyUrl?: (signatureId: string) => Promise<Result<{ url: string }>>;
   getDocumentDownloadUrl: (filePath: string) => Promise<Result<{ url: string }>>;
   shelter: ShelterWizardActions;
@@ -134,7 +144,7 @@ export function MemberOnboarding({
           }))}
           actions={{
             sign: guard(async (id: string, signature: string, name: string) => {
-              const result = await actions.signDocument(id, signature, name);
+              const result = await actions.signDocument(id, signature, name, { eventId: snapshot.eventId });
               if (result.success && actions.getSignedCopyUrl) {
                 const copy = {
                   signatureId: result.data.signatureId,

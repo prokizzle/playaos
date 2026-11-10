@@ -42,7 +42,7 @@ const agreement = {
   signatureId: null,
   signedAt: null,
 };
-const data = { defaultLegalName: "Ada", documents: [agreement], pastYearGroups: [] };
+const data = { defaultLegalName: "Ada", documents: [agreement], pastYearGroups: [], eventId: null };
 beforeEach(() => {
   for (const mock of [session, year, page, source, signed, sign, capture]) mock.mockReset();
   session.mockResolvedValue({
@@ -93,6 +93,11 @@ it("signs only through the acting member endpoint without an application ID and 
     strict: true,
     audit: { ipAddress: "203.0.113.1", userAgent: "Browser" },
   });
+});
+it("signs in the event the member's page resolved to (#2364 review)", async () => {
+  page.mockResolvedValue({ ...data, eventId: "11111111-1111-4111-8111-111111111111" });
+  expect(await signDocument(documentId, "data:image/png;base64,drawn", "Ada")).toMatchObject({ success: true });
+  expect(sign).toHaveBeenCalledWith(documentId, expect.objectContaining({ eventId: "11111111-1111-4111-8111-111111111111" }));
 });
 it("keeps API publication/ownership/duplicate rejection authoritative", async () => {
   sign.mockRejectedValue(new ApiClientError(409, "already_signed", "Already signed"));

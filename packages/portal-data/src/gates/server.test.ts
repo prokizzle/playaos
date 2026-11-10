@@ -33,6 +33,7 @@ vi.mock("@playa-os/db/schema", () =>
       "documentSignatures",
       "documents",
       "duesPayments",
+      "eventMemberDuesStatus",
       "eventParticipations",
       "interviewers",
       "memberCampYears",
@@ -43,6 +44,12 @@ vi.mock("@playa-os/db/schema", () =>
     ].map((name) => [name, m.table(name)]),
   ),
 );
+
+// The real module builds drizzle tables, which the drizzle-orm mock below cannot.
+const MEMBER_VISIBLE_PARTICIPATION_STATUSES = ["pending", "confirmed", "waitlisted", "legacy_unknown"] as const;
+vi.mock("@playa-os/db/schema/event-participation", () => ({
+  MEMBER_VISIBLE_PARTICIPATION_STATUSES: ["pending", "confirmed", "waitlisted", "legacy_unknown"],
+}));
 
 vi.mock("drizzle-orm", () => {
   const op =
@@ -191,6 +198,32 @@ describe("fetchGateCheckInput in an event scope (playa-0i3qp.11.4.8)", () => {
     expect(m.wheres.some((w) => w.table === "memberCampYears")).toBe(false);
   });
 
+  it.each(["declined", "cancelled"])("reads a %s participation as no attendance", async (status) => {
+    const row = { id: "part-a", status, arrivalDate: `${YEAR}-08-24`, departureDate: `${YEAR}-09-01` };
+    // Return the row only when the read's status filter admits it, as Postgres would.
+    m.findFirst.eventParticipations = ({ where }) => {
+      const statusIn = (where.p ?? []).find((c) => c.op === "inArray" && c.c === "eventParticipations.status");
+      return !statusIn || (statusIn.v as string[]).includes(row.status) ? row : undefined;
+    };
+
+    const input = await fetchGateCheckInput(SELF, ORG, scope);
+
+    expect(input.arrivalDate).toBeNull();
+    expect(input.departureDate).toBeNull();
+  });
+
+  it("filters the event participation read to member-visible statuses", async () => {
+    let statusIn: Cond | undefined;
+    m.findFirst.eventParticipations = ({ where }) => {
+      statusIn = (where.p ?? []).find((c) => c.op === "inArray" && c.c === "eventParticipations.status");
+      return undefined;
+    };
+
+    await fetchGateCheckInput(SELF, ORG, scope);
+
+    expect(statusIn?.v).toEqual([...MEMBER_VISIBLE_PARTICIPATION_STATUSES]);
+  });
+
   it("does not count a same-year waiver signed for event B", async () => {
     // The member signed event B's waiver; event A's is still unsigned.
     withSignedWaivers(signedWaiver("waiver-b", "event-b", YEAR));
@@ -221,6 +254,28 @@ describe("fetchGateCheckInput in an event scope (playa-0i3qp.11.4.8)", () => {
     withSignedWaivers(signedWaiver("waiver-reusable", null, YEAR - 3, "event-a"));
 
     expect((await fetchGateCheckInput(SELF, ORG, scope)).hasSignedWaiver).toBe(true);
+  });
+
+  it("reads a paid participant's base dues from the event's dues status (playa-0i3qp.11.3.6)", async () => {
+    m.rows = (table, where) =>
+      table === "eventMemberDuesStatus" && eqs(where)["eventMemberDuesStatus.eventId"] === "event-a"
+        ? [{ hasPaidBaseDues: true }]
+        : [];
+
+    const input = await fetchGateCheckInput(SELF, ORG, scope);
+
+    expect(input.hasPaidBaseDues).toBe(true);
+    const duesRead = m.wheres.find((w) => w.table === "eventMemberDuesStatus");
+    expect(eqs(duesRead?.where)).toMatchObject({
+      "eventMemberDuesStatus.orgId": ORG,
+      "eventMemberDuesStatus.eventId": "event-a",
+      "eventMemberDuesStatus.userId": SELF,
+    });
+    expect(m.wheres.some((w) => w.table === "memberDuesStatus")).toBe(false);
+  });
+
+  it("reads an event participant with no dues row as unpaid", async () => {
+    expect((await fetchGateCheckInput(SELF, ORG, scope)).hasPaidBaseDues).toBe(false);
   });
 
   it("reads admin teams for the scope's year, never the active camp year", async () => {

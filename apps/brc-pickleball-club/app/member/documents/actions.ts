@@ -81,6 +81,8 @@ export async function signDocument(documentId: string, signatureDataUrl: string,
     )
       throw new DocumentSelectionUnavailableError();
     const signature = await ctx.client.documents.sign(input.documentId, {
+      // Sign in the scope the page offered the document in (#2364 review); null is the annual read.
+      ...(current.eventId ? { eventId: current.eventId } : {}),
       signature: { dataUrl: input.signatureDataUrl, type: "drawn", signerName: input.legalName },
       strict: true,
       audit: await readRequestAudit(),

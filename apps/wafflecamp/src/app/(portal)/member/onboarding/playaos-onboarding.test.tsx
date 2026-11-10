@@ -3,6 +3,7 @@ import { MemberOnboarding } from "@playaos/ui-kit";
 import { render } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
+import { signDocument } from "../documents/actions";
 import { loadOnboardingSnapshot } from "./playaos-actions";
 import { PlayaosOnboarding } from "./playaos-onboarding";
 
@@ -53,6 +54,19 @@ it("passes API progress unchanged to the kit and supplies only camp presentation
   expect(props?.actions.getSignedCopyUrl).toBeTypeOf("function");
   props?.onReady?.();
   expect(refresh).toHaveBeenCalledOnce();
+});
+
+it("signs for the event the kit is showing, even after a refresh into another event (#2364 review)", async () => {
+  const first = "11111111-1111-4111-8111-111111111111";
+  const refreshed = "22222222-2222-4222-8222-222222222222";
+  const snapshot = { gates: { nextGate: "documents" }, eventId: first } as MemberBootstrap;
+  render(<PlayaosOnboarding snapshot={snapshot} header={null} readyContent={null} accountSettingsUrl="" />);
+  const props = vi.mocked(MemberOnboarding).mock.calls.at(-1)?.[0];
+  // The kit reloaded into another event; it passes that event, and the host must not use its own.
+  await props?.actions.signDocument("doc-1", "data:image/png;base64,aA==", "Ada Member", { eventId: refreshed });
+  expect(signDocument).toHaveBeenCalledWith("doc-1", "data:image/png;base64,aA==", "Ada Member", refreshed);
+  await props?.actions.signDocument("doc-1", "data:image/png;base64,aA==", "Ada Member", { eventId: null });
+  expect(signDocument).toHaveBeenLastCalledWith("doc-1", "data:image/png;base64,aA==", "Ada Member", null);
 });
 
 it("supplies authenticated host-specific name generation to the portable kit", async () => {

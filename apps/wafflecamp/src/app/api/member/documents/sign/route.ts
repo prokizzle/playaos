@@ -4,6 +4,7 @@ import { ApiClientError } from "@playaos/api-client";
 import { z } from "zod";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { loadMemberDocumentPage } from "@/lib/documents/member-document-page";
 import {
   MAX_SIGNATURE_DATA_URL_LENGTH,
   SIGNATURE_DATA_URL_PREFIX,
@@ -22,12 +23,18 @@ const signDocumentSchema = z.object({
     .startsWith(SIGNATURE_DATA_URL_PREFIX)
     .max(MAX_SIGNATURE_DATA_URL_LENGTH, "Signature data too large"),
   legalName: z.string().trim().min(1, "Legal name is required"),
+  /**
+   * The `eventId` GET /api/member/documents returned; null signs annual. Absent (a mobile build from
+   * before the field) signs in the scope that GET would read now, never annual by default.
+   */
+  eventId: z.string().uuid().nullish(),
 });
 
 /**
  * POST /api/member/documents/sign
  * Signs a document for the authenticated member with a drawn signature.
- * Body: { documentId: string, signatureDataUrl: string, legalName: string }
+ * Body: { documentId: string, signatureDataUrl: string, legalName: string, eventId?: string | null }
+ * With no eventId, signs in the scope of the member's documents page (the scope GET lists).
  */
 export async function POST(request: NextRequest) {
   if (globalBackend() === "playaos") {
@@ -37,12 +44,23 @@ export async function POST(request: NextRequest) {
       const parsed = signDocumentSchema.safeParse(await request.json());
       if (!parsed.success) return apiError(parsed.error.issues[0].message, 400);
       const { documentId, signatureDataUrl, legalName } = parsed.data;
-      const signatureId = await auth.domains.documents.sign(documentId, signatureDataUrl, legalName, auth.member.id, {
-        ipAddress: (request.headers.get("x-forwarded-for") || request.headers.get("x-real-ip") || "unknown")
-          .split(",")[0]
-          .trim(),
-        userAgent: request.headers.get("user-agent") || "unknown",
-      });
+      const eventId =
+        parsed.data.eventId !== undefined
+          ? parsed.data.eventId
+          : (await loadMemberDocumentPage(auth.domains.documents, auth.member.id)).eventId;
+      const signatureId = await auth.domains.documents.sign(
+        documentId,
+        signatureDataUrl,
+        legalName,
+        auth.member.id,
+        {
+          ipAddress: (request.headers.get("x-forwarded-for") || request.headers.get("x-real-ip") || "unknown")
+            .split(",")[0]
+            .trim(),
+          userAgent: request.headers.get("user-agent") || "unknown",
+        },
+        eventId,
+      );
       return apiSuccess({ success: true, signatureId }, 201);
     } catch (error) {
       if (error instanceof ApiClientError) return apiError(error.message, error.status);

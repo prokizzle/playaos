@@ -29,6 +29,7 @@ const profileId = "11111111-1111-4111-8111-111111111111";
 function snapshot(nextGate: MemberGateId | null): MemberBootstrap {
   return {
     year: 2027,
+    eventId: null,
     profile: {
       id: profileId,
       name: "Test Member",
@@ -60,6 +61,7 @@ function snapshot(nextGate: MemberGateId | null): MemberBootstrap {
     unsignedDocuments: [],
     gates: {
       year: 2027,
+      eventId: null,
       nextGate,
       remainingCount: nextGate ? 1 : 0,
       totalCount: 5,

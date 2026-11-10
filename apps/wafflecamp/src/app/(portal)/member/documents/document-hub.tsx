@@ -28,7 +28,9 @@ export function DocumentHub({ page }: { page: MemberDocumentPage }) {
       actions={{
         getDownloadUrl: getDocumentDownloadUrl,
         getDownloadAttachmentUrl: getDocumentAttachmentUrl,
-        sign: signDocument,
+        // Sign in the scope this page resolved to, not a fresh unscoped lookup (#2364 review).
+        sign: (documentId, signatureDataUrl, legalName) =>
+          signDocument(documentId, signatureDataUrl, legalName, page.eventId),
         getSignedCopyUrl,
       }}
     />
