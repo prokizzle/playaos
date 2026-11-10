@@ -28,6 +28,12 @@ export async function lockMemberRefund(
   memberId: string,
   ledger: RefundLedger,
 ): Promise<string | undefined> {
+  await lockMemberRefundLedger(tx, orgId, memberId, ledger);
+  return lockRefundProfiles(tx, orgId, memberId, []);
+}
+
+/** Steps 1 and 2 of `lockMemberRefund`: the organization, then the member's ledger rows. */
+export async function lockMemberRefundLedger(tx: Tx, orgId: string, memberId: string, ledger: RefundLedger) {
   await lockOrgKeyShare(tx, orgId);
   await tx.execute(sql`
     SELECT pay.id
@@ -40,5 +46,33 @@ export async function lockMemberRefund(
     ORDER BY pay.id, dp.id
     FOR UPDATE
   `);
-  return lockProfileForLifecycle(tx, orgId, memberId);
+}
+
+/**
+ * Step 3, widened to the other profiles the refund's rows reference (playa-0i3qp.11.78): the member
+ * FOR NO KEY UPDATE, each other profile KEY SHARE (what the payments_user_id_fkey check takes), one
+ * at a time in id order. A manual payment locks its payer and recipient FOR UPDATE in id order, so a
+ * void that held the member and then waited on the payer's key share would deadlock with it whenever
+ * the payer sorts first.
+ *
+ * Returns the member's status, or undefined when the member is not in the org.
+ */
+export async function lockRefundProfiles(
+  tx: Tx,
+  orgId: string,
+  memberId: string,
+  otherProfileIds: readonly string[],
+): Promise<string | undefined> {
+  const ids = [...new Set([memberId, ...otherProfileIds])].sort();
+  let memberStatus: string | undefined;
+  for (const id of ids) {
+    if (id === memberId) {
+      memberStatus = await lockProfileForLifecycle(tx, orgId, memberId);
+    } else {
+      await tx.execute(sql`
+        SELECT id FROM profiles WHERE id = ${id}::uuid AND org_id = ${orgId}::uuid FOR KEY SHARE
+      `);
+    }
+  }
+  return memberStatus;
 }

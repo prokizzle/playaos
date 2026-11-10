@@ -6,7 +6,7 @@ const m = vi.hoisted(() => ({ lockOrg: vi.fn(), lockProfile: vi.fn(), execute: v
 vi.mock("../participation/org-lock", () => ({ lockOrgKeyShare: m.lockOrg }));
 vi.mock("./dues-scope", () => ({ lockProfileForLifecycle: m.lockProfile }));
 
-const { lockMemberRefund } = await import("./refund-locks");
+const { lockMemberRefund, lockRefundProfiles } = await import("./refund-locks");
 
 const dialect = new PgDialect();
 const tx = { execute: m.execute } as unknown as Parameters<typeof lockMemberRefund>[0];
@@ -58,5 +58,32 @@ describe("lockMemberRefund (playa-0i3qp.11.28)", () => {
   it("returns undefined when the member is not in the org", async () => {
     m.lockProfile.mockResolvedValue(undefined);
     await expect(lockMemberRefund(tx, "org-1", "member-1", { year: 2026 })).resolves.toBeUndefined();
+  });
+
+  describe("lockRefundProfiles (playa-0i3qp.11.78)", () => {
+    // A manual payment locks payer and recipient FOR UPDATE in id order; a void must take the
+    // member and payer in the same order or the two deadlock.
+    it("locks the profiles one at a time in id order, the member for its lifecycle", async () => {
+      const order: string[] = [];
+      m.lockProfile.mockImplementation(async (_tx: unknown, _org: string, id: string) => {
+        order.push(`member:${id}`);
+        return "active";
+      });
+      m.execute.mockImplementation(async (query: SQL) => {
+        order.push(`key-share:${dialect.sqlToQuery(query).params[0]}`);
+        return [];
+      });
+
+      await expect(lockRefundProfiles(tx, "org-1", "b-member", ["a-payer"])).resolves.toBe("active");
+
+      expect(order).toEqual(["key-share:a-payer", "member:b-member"]);
+      expect(dialect.sqlToQuery(m.execute.mock.calls[0]?.[0] as SQL).sql).toMatch(/FOR KEY SHARE/);
+    });
+
+    it("locks only the member when the payer is the member", async () => {
+      await expect(lockRefundProfiles(tx, "org-1", "member-1", ["member-1"])).resolves.toBe("active");
+      expect(m.execute).not.toHaveBeenCalled();
+      expect(m.lockProfile).toHaveBeenCalledTimes(1);
+    });
   });
 });

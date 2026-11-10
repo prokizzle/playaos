@@ -22,7 +22,9 @@ export function buildRefundablePaymentOptions(rows: RefundLedgerRow[]): Refundab
     }
 
     const metadata = parseRefundMetadata(row.rawWebhookData);
-    if (totalCents < 0 && row.paymentStatus === "succeeded" && metadata?.refund) {
+    // A void (playa-0i3qp.11.78) reverses its original exactly as a refund does, so it consumes the
+    // refundable balance: a voided payment cannot be refunded or voided again.
+    if (totalCents < 0 && row.paymentStatus === "succeeded" && (metadata?.refund || metadata?.void)) {
       const refundAmountCents = Math.abs(totalCents);
 
       if (metadata.original_payment_id) {

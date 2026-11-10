@@ -390,6 +390,7 @@ apps/portal/src/app/admin/payments/page.tsx	apps/portal	source-candidate	owned:p
 apps/portal/src/app/admin/payments/payments-dashboard-wrapper.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.3.16	playa-0i3qp.11.3.16	admin payment Server Actions and reads become event-aware
 apps/portal/src/app/admin/payments/record-manual-payment.test.ts	apps/portal	tests	owned:playa-0i3qp.11.3.16	playa-0i3qp.11.3.16	admin payment Server Actions and reads become event-aware
 apps/portal/src/app/admin/payments/record-refund.test.ts	apps/portal	tests	owned:playa-0i3qp.11.3.16	playa-0i3qp.11.3.16	admin payment Server Actions and reads become event-aware
+apps/portal/src/app/admin/payments/void-payment.test.ts	apps/portal	tests	owned:playa-0i3qp.11.3.16	playa-0i3qp.11.3.16	admin payment Server Actions and reads become event-aware
 apps/portal/src/app/admin/reports/meals/meal-rows.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/reports/meals/meal-rows.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/reports/meals/page-scope.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
@@ -861,7 +862,7 @@ apps/portal/src/middleware.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.7	pl
 apps/portal/src/middleware.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver
 apps/wafflecamp-mobile/__tests__/components/member/document-preview.test.tsx	apps/wafflecamp-mobile	tests	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/__tests__/components/member/document-row.test.tsx	apps/wafflecamp-mobile	tests	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
-apps/wafflecamp-mobile/__tests__/components/member/event-picker-dialog.test.tsx	apps/wafflecamp-mobile	tests	removed	-	file deleted or no longer matches a discovery signal
+apps/wafflecamp-mobile/__tests__/components/member/event-picker-dialog.test.tsx	apps/wafflecamp-mobile	tests	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/__tests__/components/member/home-status.test.tsx	apps/wafflecamp-mobile	tests	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/__tests__/components/member/profile-clear-and-attendance.test.tsx	apps/wafflecamp-mobile	tests	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/__tests__/components/onboarding/document-signing-gate.test.tsx	apps/wafflecamp-mobile	tests	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
@@ -2081,6 +2082,8 @@ packages/portal-data/src/bikes/same-year-bike-events.integration.test.ts	package
 packages/portal-data/src/bikes/waiver-scope.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/bikes/writers.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/bikes/writers.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/billing/void-options.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/billing/void-options.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/calendar/ical.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/camp-services/index.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/commitments/save-member-commitments.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
@@ -2425,6 +2428,7 @@ packages/portal-data/src/payments/event-dues-status.ts	packages/portal-data	sour
 packages/portal-data/src/payments/lifecycle-any-ledger.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/payments/member-page.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/payments/member-page.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/payments/member-refund-ledger.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/payments/read-scope.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/payments/refund-inbox.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/payments/refund-inbox.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
@@ -2433,8 +2437,12 @@ packages/portal-data/src/payments/refund-locks.ts	packages/portal-data	source-ca
 packages/portal-data/src/payments/refund-scholarship-scope.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/payments/refund-scholarships.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/payments/refund-scholarships.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/payments/reversal-guard.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/payments/succeeded-payments.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/payments/succeeded-payments.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/payments/void-payment.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/payments/void-payment.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/payments/void-payment.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/queries/active-year.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.8	playa-0i3qp.11.5.8	active-year helpers retire as operational read authority
 packages/portal-data/src/queries/active-year.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.8	playa-0i3qp.11.5.8	active-year helpers retire as operational read authority
 packages/portal-data/src/queries/archived-sap-write.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
@@ -2645,6 +2653,8 @@ packages/portal-ui/src/admin/shift-table-view/shift-expanded-panel.tsx	packages/
 packages/portal-ui/src/admin/shift-table-view/status-badge.tsx	packages/portal-ui	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal UI components follow their route's event cutover
 packages/portal-ui/src/admin/shift-table-view/types.ts	packages/portal-ui	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal UI components follow their route's event cutover
 packages/portal-ui/src/admin/shift-table-view/use-shift-table-state.ts	packages/portal-ui	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal UI components follow their route's event cutover
+packages/portal-ui/src/admin/void-payment-dialog.test.tsx	packages/portal-ui	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal UI components follow their route's event cutover
+packages/portal-ui/src/admin/void-payment-dialog.tsx	packages/portal-ui	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal UI components follow their route's event cutover
 packages/queue/src/types.test.ts	packages/queue	tests	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	queued job payloads carry event identity
 packages/queue/src/types.ts	packages/queue	source-candidate	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	queued job payloads carry event identity
 packages/react/src/ApplicationForm.test.tsx	packages/react	tests	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	React bindings release event-aware contracts

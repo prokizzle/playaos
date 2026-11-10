@@ -4,8 +4,10 @@ import { listDuesSummary } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { duesPayments, payments, profiles } from "@playa-os/db/schema";
 import { buildRefundablePaymentOptions } from "@playa-os/portal-data/billing/refund-ledger";
+import { buildVoidablePaymentOptions } from "@playa-os/portal-data/billing/void-options";
 import { RecordPaymentDialog, type RecordPaymentDialogActions } from "@playa-os/portal-ui/admin/record-payment-dialog";
 import { RecordRefundDialog, type RecordRefundDialogActions } from "@playa-os/portal-ui/admin/record-refund-dialog";
+import { VoidPaymentDialog, type VoidPaymentDialogActions } from "@playa-os/portal-ui/admin/void-payment-dialog";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
@@ -14,7 +16,7 @@ import { listActiveEventParticipantIds } from "@/lib/active-event-participants";
 import { getFinancePaymentsPageScope, toPaymentScope } from "@/lib/finance-payments-scope";
 import { eventScopeToken } from "@/lib/request-event-scope";
 
-import { exportForMonarch, recordManualPayment, recordRefund } from "./actions";
+import { exportForMonarch, recordManualPayment, recordRefund, voidManualPayment } from "./actions";
 import { duesLinesInScope } from "./dues-lines-scope";
 import { MonarchExportButton } from "./monarch-export-button";
 import { PaymentsDashboardWrapper } from "./payments-dashboard-wrapper";
@@ -202,6 +204,9 @@ export default async function AdminTransactionsPage() {
 
   const refundablePayments = buildRefundablePaymentOptions(refundLedgerRows);
   const refundableMemberIds = new Set(refundablePayments.map((payment) => payment.memberId));
+  // Voidable payments are refundable manual ones, so their members are a subset of the refund list.
+  const voidablePayments = buildVoidablePaymentOptions(refundLedgerRows);
+  const voidableMemberIds = new Set(voidablePayments.map((payment) => payment.memberId));
 
   let refundEligibleMembers: Array<{ id: string; name: string; email: string | null; status: string }> = [];
   if (refundablePayments.length > 0) {
@@ -232,6 +237,10 @@ export default async function AdminTransactionsPage() {
     record: recordRefund.bind(null, scopeToken),
   };
 
+  const voidActions: VoidPaymentDialogActions = {
+    void: voidManualPayment.bind(null, scopeToken),
+  };
+
   // Breakdown by type
   const typeBreakdown = summary.map((s) => ({
     type: s.dues_type?.replace(/_/g, " ") || "Other",
@@ -255,6 +264,13 @@ export default async function AdminTransactionsPage() {
               members={refundEligibleMembers}
               refundablePayments={refundablePayments}
               actions={refundActions}
+            />
+          )}
+          {voidablePayments.length > 0 && (
+            <VoidPaymentDialog
+              members={refundEligibleMembers.filter((member) => voidableMemberIds.has(member.id))}
+              voidablePayments={voidablePayments}
+              actions={voidActions}
             />
           )}
           <RecordPaymentDialog members={membersForPayment} recipients={recipientsForPayment} actions={paymentActions} />
