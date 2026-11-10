@@ -474,6 +474,28 @@ describe("PlayaOSClient", () => {
       expect(url).toBe("https://x/api/embed/v1/waivers/org-1/signatures/sig-1/pdf?camp_key=pk_live_test");
       expect((init.headers as Record<string, string>).Authorization).toBe("Bearer jwt-1");
     });
+
+    it("sends the signingToken as X-Signing-Token, never in the URL (playa-0i3qp.11.75)", async () => {
+      const fetchMock = vi.fn().mockImplementation(
+        async () =>
+          new Response(JSON.stringify({ url: "https://signed/url" }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+
+      const c = createClient({ baseUrl: "https://x/", apiKey: "pk_live_test" });
+      await c.waivers.status("org-1", { applicationId: "app-1", signingToken: "tok-1" });
+      await c.waivers.signedPdf("org-1", "sig-1", { applicationId: "app-1", signingToken: "tok-1" });
+
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      for (const [url, init] of fetchMock.mock.calls) {
+        expect((init.headers as Record<string, string>)["X-Signing-Token"]).toBe("tok-1");
+        expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
+        expect(url).not.toContain("tok-1");
+      }
+    });
   });
 });
 

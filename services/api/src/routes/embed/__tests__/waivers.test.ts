@@ -17,6 +17,11 @@ const dbMock = vi.hoisted(() => ({
   transaction: vi.fn(),
 }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: dbMock }));
+// Real drizzle-orm with isNull spied, so a test can see the anonymous-only signature filter.
+vi.mock("drizzle-orm", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("drizzle-orm")>();
+  return { ...actual, isNull: vi.fn(actual.isNull) };
+});
 vi.mock("@playa-os/db/schema", () => ({
   documents: {},
   documentSignatures: {},
@@ -277,14 +282,54 @@ describe("POST /sign", () => {
   });
 });
 
+// Status and PDF reads need the same proof of the application as signing (playa-0i3qp.11.75).
+const APP = "22222222-2222-2222-2222-222222222222";
+const OTHER_APP = "33333333-3333-3333-3333-333333333333";
+const SECRET = "test-only-embed-signing-secret";
+
+function asMember(profileId: string) {
+  auth.fn.mockResolvedValue({ orgId: "org-1", profileId, ip: "1.2.3.4", error: null });
+}
+
+function withToken(token: string | null) {
+  return token ? { headers: { "X-Signing-Token": token } } : undefined;
+}
+
+async function expectDenied(res: Response, status: number, code: string) {
+  expect(res.status).toBe(status);
+  const json = await res.json();
+  expect(json.code).toBe(code);
+  expect(json).not.toHaveProperty("signatureId");
+  expect(json).not.toHaveProperty("url");
+}
+
+function expiredToken(applicationId: string): string {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.setSystemTime(new Date("2026-11-10T00:00:00Z"));
+  const token = signWaiverSigningToken("org-1", applicationId) as string;
+  vi.setSystemTime(new Date("2026-11-11T00:00:01Z"));
+  return token;
+}
+
 describe("GET /:orgId/status", () => {
   beforeEach(() => {
+    vi.stubEnv("EMBED_SIGNING_SECRET", SECRET);
+    resetWaiverSigningTokenWarningForTests();
     dbMock.query.documents.findFirst.mockResolvedValue({ id: "w1", version: 3 });
+    dbMock.query.applications.findFirst.mockResolvedValue({ userId: "member-1" });
+    dbMock.query.documentSignatures.findFirst.mockResolvedValue({ id: "sig-1", signedAt: "2026-06-01T00:00:00Z" });
   });
 
-  it("reports signed=true with signedAt when a matching signature exists", async () => {
-    dbMock.query.documentSignatures.findFirst.mockResolvedValue({ id: "sig-1", signedAt: "2026-06-01T00:00:00Z" });
-    const res = await req("/org-1/status?applicationId=app-1");
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.useRealTimers();
+  });
+
+  const status = (token: string | null, query = `?applicationId=${APP}`) =>
+    req(`/org-1/status${query}`, withToken(token));
+
+  it("reports signed=true with signedAt for an anonymous caller with the application's token", async () => {
+    const res = await status(signWaiverSigningToken("org-1", APP));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       waiverId: "w1",
@@ -297,67 +342,221 @@ describe("GET /:orgId/status", () => {
 
   it("reports signed=false when no signature exists", async () => {
     dbMock.query.documentSignatures.findFirst.mockResolvedValue(undefined);
-    const res = await req("/org-1/status?applicationId=app-1");
+    const res = await status(signWaiverSigningToken("org-1", APP));
     expect(await res.json()).toMatchObject({ signed: false, signatureId: null, signedAt: null });
   });
 
-  it("400s when no anchor (applicationId or Bearer) is provided", async () => {
-    const res = await req("/org-1/status");
-    expect(res.status).toBe(400);
-    expect((await res.json()).code).toBe("missing_anchor");
+  it("200s a member reading their own application", async () => {
+    asMember("member-1");
+    const res = await status(null);
+    expect(res.status).toBe(200);
+    expect((await res.json()).signatureId).toBe("sig-1");
+  });
+
+  it("200s a member with no applicationId, anchored on their own profile", async () => {
+    asMember("member-1");
+    const res = await status(null, "");
+    expect(res.status).toBe(200);
+    expect(dbMock.query.applications.findFirst).not.toHaveBeenCalled();
+  });
+
+  it("403s a member reading another member's application, with no signature lookup", async () => {
+    asMember("member-2");
+    await expectDenied(await status(null), 403, "forbidden");
+    expect(dbMock.query.documentSignatures.findFirst).not.toHaveBeenCalled();
+  });
+
+  it("403s a member naming an application outside the org, the same as another member's", async () => {
+    asMember("member-1");
+    dbMock.query.applications.findFirst.mockResolvedValue(undefined);
+    await expectDenied(await status(null), 403, "forbidden");
+    expect(dbMock.query.documentSignatures.findFirst).not.toHaveBeenCalled();
+  });
+
+  it("401s an anonymous caller with no token, before any lookup", async () => {
+    await expectDenied(await status(null), 401, "signing_token_required");
+    expect(dbMock.query.documents.findFirst).not.toHaveBeenCalled();
+    expect(dbMock.query.documentSignatures.findFirst).not.toHaveBeenCalled();
+  });
+
+  it("401s an anonymous caller with no applicationId", async () => {
+    await expectDenied(await status(signWaiverSigningToken("org-1", APP), ""), 401, "signing_token_required");
+  });
+
+  it("401s an anonymous caller whose token names another application", async () => {
+    await expectDenied(await status(signWaiverSigningToken("org-1", OTHER_APP)), 401, "signing_token_required");
+    expect(dbMock.query.documentSignatures.findFirst).not.toHaveBeenCalled();
+  });
+
+  it("401s an anonymous caller whose token has expired", async () => {
+    await expectDenied(await status(expiredToken(APP)), 401, "signing_token_required");
+  });
+
+  it("401s an anonymous caller when EMBED_SIGNING_SECRET is unset, even with a once-valid token", async () => {
+    const token = signWaiverSigningToken("org-1", APP);
+    vi.stubEnv("EMBED_SIGNING_SECRET", "");
+    await expectDenied(await status(token), 401, "signing_token_required");
+    expect(dbMock.query.documents.findFirst).not.toHaveBeenCalled();
+  });
+
+  it("401s an anonymous caller holding another org's token for the same application", async () => {
+    await expectDenied(await status(signWaiverSigningToken("org-2", APP)), 401, "signing_token_required");
+  });
+
+  it("anchors an anonymous read on anonymous signatures only, never a member's Bearer signature", async () => {
+    const { isNull } = await import("drizzle-orm");
+    const res = await status(signWaiverSigningToken("org-1", APP));
+    expect(res.status).toBe(200);
+    expect(vi.mocked(isNull)).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not filter a member's read to anonymous signatures", async () => {
+    asMember("member-1");
+    const { isNull } = await import("drizzle-orm");
+    await status(null);
+    expect(vi.mocked(isNull)).not.toHaveBeenCalled();
+  });
+
+  it("ignores a token passed in the query string", async () => {
+    const token = signWaiverSigningToken("org-1", APP) as string;
+    await expectDenied(
+      await status(null, `?applicationId=${APP}&signingToken=${encodeURIComponent(token)}`),
+      401,
+      "signing_token_required",
+    );
   });
 
   it("404s when there is no active waiver", async () => {
     dbMock.query.documents.findFirst.mockResolvedValue(undefined);
-    const res = await req("/org-1/status?applicationId=app-1");
+    const res = await status(signWaiverSigningToken("org-1", APP));
     expect(res.status).toBe(404);
     expect((await res.json()).code).toBe("no_active_waiver");
   });
 });
 
 describe("GET /:orgId/signatures/:signatureId/pdf", () => {
-  it("returns a signed url when the applicationId anchor matches", async () => {
-    dbMock.query.documentSignatures.findFirst.mockResolvedValue({
-      id: "sig-1",
-      userId: null,
-      applicationId: "app-1",
-      signedPdfPath: "org-1/w/sig-1.pdf",
-    });
+  const signature = (extra: Record<string, unknown> = {}) => ({
+    id: "sig-1",
+    userId: null,
+    applicationId: APP,
+    signedPdfPath: "org-1/w/sig-1.pdf",
+    ...extra,
+  });
+
+  beforeEach(async () => {
+    vi.stubEnv("EMBED_SIGNING_SECRET", SECRET);
+    resetWaiverSigningTokenWarningForTests();
+    dbMock.query.documentSignatures.findFirst.mockResolvedValue(signature());
+    dbMock.query.applications.findFirst.mockResolvedValue({ userId: "member-1" });
     const { getSignedDownloadUrl } = await import("@playa-os/portal-infra/storage/client");
     vi.mocked(getSignedDownloadUrl).mockResolvedValue("https://signed.example/url");
+  });
 
-    const res = await req("/org-1/signatures/sig-1/pdf?applicationId=app-1");
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.useRealTimers();
+  });
+
+  const pdf = (token: string | null, query = `?applicationId=${APP}`) =>
+    req(`/org-1/signatures/sig-1/pdf${query}`, withToken(token));
+
+  async function expectNoUrl(res: Response, status: number, code: string) {
+    await expectDenied(res, status, code);
+    const { getSignedDownloadUrl } = await import("@playa-os/portal-infra/storage/client");
+    expect(getSignedDownloadUrl).not.toHaveBeenCalled();
+  }
+
+  it("returns a signed url to an anonymous caller with the application's token", async () => {
+    const res = await pdf(signWaiverSigningToken("org-1", APP));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ url: "https://signed.example/url" });
   });
 
-  it("404s (no enumeration) when the anchor does not match", async () => {
-    dbMock.query.documentSignatures.findFirst.mockResolvedValue({
-      id: "sig-1",
-      userId: null,
-      applicationId: "someone-else",
-      signedPdfPath: "org-1/w/sig-1.pdf",
-    });
-    const res = await req("/org-1/signatures/sig-1/pdf?applicationId=app-1");
-    expect(res.status).toBe(404);
-    expect((await res.json()).code).toBe("not_found");
+  it("returns a signed url to the member who signed it", async () => {
+    asMember("member-1");
+    dbMock.query.documentSignatures.findFirst.mockResolvedValue(signature({ userId: "member-1" }));
+    const res = await pdf(null, "");
+    expect(res.status).toBe(200);
+    expect(dbMock.query.applications.findFirst).not.toHaveBeenCalled();
+  });
+
+  it("returns a signed url to the member who owns the signature's application", async () => {
+    asMember("member-1");
+    const res = await pdf(null, "");
+    expect(res.status).toBe(200);
+  });
+
+  it("403s another member, even when they name the signature's applicationId", async () => {
+    asMember("member-2");
+    await expectNoUrl(await pdf(null), 403, "forbidden");
+  });
+
+  it("checks the signature's application, not the member's applicationId query", async () => {
+    // member-1 names an application they own, but the signature sits on another member's.
+    asMember("member-1");
+    dbMock.query.documentSignatures.findFirst.mockResolvedValue(signature({ applicationId: OTHER_APP }));
+    dbMock.query.applications.findFirst.mockReset().mockResolvedValueOnce({ userId: "member-2" });
+    await expectNoUrl(await pdf(null, `?applicationId=${APP}`), 403, "forbidden");
+    expect(dbMock.query.applications.findFirst).toHaveBeenCalledTimes(1);
+  });
+
+  it("403s a member for another member's signature with no application", async () => {
+    asMember("member-1");
+    dbMock.query.documentSignatures.findFirst.mockResolvedValue(signature({ userId: "member-2", applicationId: null }));
+    await expectNoUrl(await pdf(null, ""), 403, "forbidden");
+    expect(dbMock.query.applications.findFirst).not.toHaveBeenCalled();
+  });
+
+  it("403s a token holder for a member's Bearer signature on the token's application", async () => {
+    // The submit can issue a token for an existing applicant's draft; it must not read their signature.
+    dbMock.query.documentSignatures.findFirst.mockResolvedValue(signature({ userId: "member-1" }));
+    await expectNoUrl(await pdf(signWaiverSigningToken("org-1", APP)), 403, "forbidden");
+  });
+
+  it("401s an anonymous caller with a token but no applicationId", async () => {
+    await expectNoUrl(await pdf(signWaiverSigningToken("org-1", APP), ""), 401, "signing_token_required");
+    expect(dbMock.query.documentSignatures.findFirst).not.toHaveBeenCalled();
+  });
+
+  it("401s an anonymous caller holding another org's token", async () => {
+    await expectNoUrl(await pdf(signWaiverSigningToken("org-2", APP)), 401, "signing_token_required");
+  });
+
+  it("401s an anonymous caller when EMBED_SIGNING_SECRET is unset, even with a once-valid token", async () => {
+    const token = signWaiverSigningToken("org-1", APP);
+    vi.stubEnv("EMBED_SIGNING_SECRET", "");
+    await expectNoUrl(await pdf(token), 401, "signing_token_required");
+    expect(dbMock.query.documentSignatures.findFirst).not.toHaveBeenCalled();
+  });
+
+  it("401s an anonymous caller with no token, before any lookup", async () => {
+    await expectNoUrl(await pdf(null), 401, "signing_token_required");
+    expect(dbMock.query.documentSignatures.findFirst).not.toHaveBeenCalled();
+  });
+
+  it("401s an anonymous caller whose token names another application", async () => {
+    await expectNoUrl(await pdf(signWaiverSigningToken("org-1", OTHER_APP)), 401, "signing_token_required");
+    expect(dbMock.query.documentSignatures.findFirst).not.toHaveBeenCalled();
+  });
+
+  it("403s an anonymous caller whose valid token is for a different application than the signature's", async () => {
+    dbMock.query.documentSignatures.findFirst.mockResolvedValue(signature({ applicationId: OTHER_APP }));
+    await expectNoUrl(await pdf(signWaiverSigningToken("org-1", APP)), 403, "forbidden");
+  });
+
+  it("401s an anonymous caller whose token has expired", async () => {
+    await expectNoUrl(await pdf(expiredToken(APP)), 401, "signing_token_required");
+  });
+
+  it("403s a missing signature exactly as it 403s someone else's (no enumeration)", async () => {
+    dbMock.query.documentSignatures.findFirst.mockResolvedValue(undefined);
+    await expectNoUrl(await pdf(signWaiverSigningToken("org-1", APP)), 403, "forbidden");
   });
 
   it("404s with pdf_not_ready when no PDF path is stored", async () => {
-    dbMock.query.documentSignatures.findFirst.mockResolvedValue({
-      id: "sig-1",
-      userId: null,
-      applicationId: "app-1",
-      signedPdfPath: null,
-    });
-    const res = await req("/org-1/signatures/sig-1/pdf?applicationId=app-1");
+    dbMock.query.documentSignatures.findFirst.mockResolvedValue(signature({ signedPdfPath: null }));
+    const res = await pdf(signWaiverSigningToken("org-1", APP));
     expect(res.status).toBe(404);
     expect((await res.json()).code).toBe("pdf_not_ready");
-  });
-
-  it("400s when no anchor is provided", async () => {
-    const res = await req("/org-1/signatures/sig-1/pdf");
-    expect(res.status).toBe(400);
-    expect((await res.json()).code).toBe("missing_anchor");
   });
 });

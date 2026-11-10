@@ -7,7 +7,7 @@ import { assertEventWritable } from "@playa-os/portal-data/org/event-writable";
 import { authenticateEmbedSubmissionRequest } from "@playa-os/portal-infra/embed/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { getSignedDownloadUrl, uploadFile } from "@playa-os/portal-infra/storage/client";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -23,6 +23,9 @@ import { parseEmbedJsonBody } from "./parse-body";
  * PlayaOS Bearer); it only reads request.headers, so c.req.raw is passed.
  * Signing needs proof of the application (playa-0i3qp.11.74): a Bearer member may sign only their
  * own application; an anonymous caller must send the signingToken the application submit returned.
+ * Reading a signature's status or PDF needs the same proof (playa-0i3qp.11.75): the PDF carries the
+ * signer's name, IP and signature image. The anonymous token travels in the X-Signing-Token header,
+ * not the query string, so it stays out of URLs and request logs.
  */
 
 const PNG_DATA_URL = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
@@ -36,6 +39,41 @@ const signSchema = z.object({
   /** Returned by the anonymous application submit; required when the request has no Bearer. */
   signingToken: z.string().min(1).max(1024).optional(),
 });
+
+const SIGNING_TOKEN_HEADER = "x-signing-token";
+
+type Denied = { status: 401 | 403 | 404; error: string; code: string };
+
+const TOKEN_REQUIRED: Denied = {
+  status: 401,
+  error: "Reading a waiver signature requires a Bearer token or the signingToken returned by the application submit",
+  code: "signing_token_required",
+};
+
+/** An anonymous read is allowed only with a signing token issued for this org and application. */
+function anonymousReadDenied(orgId: string, applicationId: string | null, token: string | undefined): Denied | null {
+  if (!applicationId || !token || !verifyWaiverSigningToken(token, orgId, applicationId)) return TOKEN_REQUIRED;
+  return null;
+}
+
+/**
+ * Every refusal after authentication. One response for "missing" and "not yours", so a caller cannot
+ * tell which application or signature ids exist.
+ */
+const FORBIDDEN: Denied = { status: 403, error: "Not allowed to read this waiver signature", code: "forbidden" };
+
+/** A member reads only an application in this org that they own. */
+async function memberApplicationDenied(
+  orgId: string,
+  profileId: string,
+  applicationId: string,
+): Promise<Denied | null> {
+  const application = await dbAdmin.query.applications.findFirst({
+    columns: { userId: true },
+    where: and(eq(applications.id, applicationId), eq(applications.orgId, orgId)),
+  });
+  return application?.userId === profileId ? null : FORBIDDEN;
+}
 
 function decodeDataUrl(dataUrl: string): Buffer {
   return Buffer.from(dataUrl.replace(/^data:image\/png;base64,/, ""), "base64");
@@ -213,9 +251,13 @@ embedWaivers.get("/:orgId/status", async (c) => {
   }
 
   const applicationId = c.req.query("applicationId") ?? null;
-  if (!applicationId && !authResult.profileId) {
-    return c.json({ error: "applicationId or Bearer token required", code: "missing_anchor" }, 400);
-  }
+  const denied =
+    authResult.profileId === null
+      ? anonymousReadDenied(authResult.orgId, applicationId, c.req.header(SIGNING_TOKEN_HEADER))
+      : applicationId
+        ? await memberApplicationDenied(authResult.orgId, authResult.profileId, applicationId)
+        : null;
+  if (denied) return c.json({ error: denied.error, code: denied.code }, denied.status);
 
   const year = new Date().getFullYear();
   const waiver = await dbAdmin.query.documents.findFirst({
@@ -231,13 +273,15 @@ embedWaivers.get("/:orgId/status", async (c) => {
     return c.json({ error: "No active waiver", code: "no_active_waiver" }, 404);
   }
 
-  // The supplied applicationId is not separately validated to belong to this org
-  // (unlike the sign route): the signature row itself is org-scoped below, and the
-  // (documentId, applicationId) unique index is global, so a foreign-org
-  // applicationId can never match an in-org signature — it just yields signed:false.
-  const anchor = applicationId
-    ? eq(documentSignatures.applicationId, applicationId)
-    : eq(documentSignatures.userId, authResult.profileId as string);
+  // An anonymous applicationId was proven by its token, and reads only anonymous signatures: the
+  // submit can issue a token for an existing applicant's draft, which a member may have signed with
+  // their Bearer. A member's applicationId was checked to be their own.
+  const anchor =
+    authResult.profileId === null
+      ? and(eq(documentSignatures.applicationId, applicationId as string), isNull(documentSignatures.userId))
+      : applicationId
+        ? eq(documentSignatures.applicationId, applicationId)
+        : eq(documentSignatures.userId, authResult.profileId);
 
   const signature = await dbAdmin.query.documentSignatures.findFirst({
     where: and(eq(documentSignatures.orgId, authResult.orgId), eq(documentSignatures.documentId, waiver.id), anchor),
@@ -266,8 +310,9 @@ embedWaivers.get("/:orgId/signatures/:signatureId/pdf", async (c) => {
   }
 
   const applicationId = c.req.query("applicationId") ?? null;
-  if (!applicationId && !authResult.profileId) {
-    return c.json({ error: "applicationId or Bearer token required", code: "missing_anchor" }, 400);
+  if (authResult.profileId === null) {
+    const denied = anonymousReadDenied(authResult.orgId, applicationId, c.req.header(SIGNING_TOKEN_HEADER));
+    if (denied) return c.json({ error: denied.error, code: denied.code }, denied.status);
   }
 
   const signatureId = c.req.param("signatureId");
@@ -276,10 +321,8 @@ embedWaivers.get("/:orgId/signatures/:signatureId/pdf", async (c) => {
     columns: { id: true, userId: true, applicationId: true, signedPdfPath: true },
   });
 
-  const ownsByApplication = applicationId !== null && signature?.applicationId === applicationId;
-  const ownsByMember = authResult.profileId !== null && signature?.userId === authResult.profileId;
-  if (!signature || (!ownsByApplication && !ownsByMember)) {
-    return c.json({ error: "Not found", code: "not_found" }, 404);
+  if (!signature || !(await canReadSignature(authResult.orgId, authResult.profileId, applicationId, signature))) {
+    return c.json({ error: FORBIDDEN.error, code: FORBIDDEN.code }, FORBIDDEN.status);
   }
 
   if (!signature.signedPdfPath) {
@@ -289,5 +332,26 @@ embedWaivers.get("/:orgId/signatures/:signatureId/pdf", async (c) => {
   const url = await getSignedDownloadUrl("signed-pdfs", signature.signedPdfPath, 3600);
   return c.json({ url }, 200);
 });
+
+/**
+ * Anonymous: an anonymous signature on the token's application. A member's Bearer signature is never
+ * readable by token, since the submit can issue one for that member's draft. Member: they signed it,
+ * or it belongs to an application they own. A Bearer caller's applicationId query is ignored.
+ */
+async function canReadSignature(
+  orgId: string,
+  profileId: string | null,
+  tokenApplicationId: string | null,
+  signature: { userId: string | null; applicationId: string | null },
+): Promise<boolean> {
+  if (profileId === null) {
+    return (
+      signature.userId === null && signature.applicationId !== null && signature.applicationId === tokenApplicationId
+    );
+  }
+  if (signature.userId === profileId) return true;
+  if (!signature.applicationId) return false;
+  return (await memberApplicationDenied(orgId, profileId, signature.applicationId)) === null;
+}
 
 export { embedWaivers };
