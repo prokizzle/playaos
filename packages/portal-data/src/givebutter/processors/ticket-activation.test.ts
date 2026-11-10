@@ -9,7 +9,12 @@ const schemaMock = vi.hoisted(() => ({
     userId: "emds.userId",
     hasPaidBaseDues: "emds.paid",
   },
-  transactionReconciliationSkipped: { orgId: "trs.orgId", markerKey: "trs.markerKey", lastSeenAt: "trs.lastSeenAt" },
+  transactionReconciliationSkipped: {
+    orgId: "trs.orgId",
+    markerKey: "trs.markerKey",
+    lastSeenAt: "trs.lastSeenAt",
+    resolvedAt: "trs.resolvedAt",
+  },
 }));
 const logger = vi.hoisted(() => ({ logError: vi.fn(), logWarning: vi.fn() }));
 const gate = vi.hoisted(() => ({ applyProfileLifecycle: vi.fn() }));
@@ -19,7 +24,11 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => logger);
 // The gate's own rules (lock, active-year ledgers, confirmed participation, paid) are in dues-scope.test.ts.
 vi.mock("../../payments/dues-scope", () => gate);
 
-import { activateAttendeeIfDuesCovered, EVENT_TICKET_NO_PARTICIPATION_REASON } from "./ticket-activation";
+import {
+  activateAttendeeIfDuesCovered,
+  activateTicketAttendees,
+  EVENT_TICKET_NO_PARTICIPATION_REASON,
+} from "./ticket-activation";
 
 function txWithDuesStatus(rows: { userId: string }[]) {
   const markers: { values: Record<string, unknown>; conflict: Record<string, unknown> }[] = [];
@@ -160,5 +169,98 @@ describe("activateAttendeeIfDuesCovered (ADR-129)", () => {
     await activateAttendeeIfDuesCovered(tx, scope, attendee, "payment-1");
 
     expect(gate.applyProfileLifecycle).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * Select results in call order: ticket lines in scope, then per attendee its profile and dues-status
+ * rows, then every event-ticket line on the payment and each other-event line's dues-status rows.
+ */
+function txWithSelects(results: unknown[][]) {
+  const queue = [...results];
+  const { tx: base, markers, updates } = txWithDuesStatus([]);
+  const tx = {
+    ...(base as object),
+    select: () => ({ from: () => ({ where: () => Promise.resolve(queue.shift() ?? []) }) }),
+  };
+  return { tx: tx as never, markers, updates };
+}
+
+describe("activateTicketAttendees marker (playa-0i3qp.11.69)", () => {
+  afterEach(() => vi.resetAllMocks());
+
+  it("closes the payment's ticket-activation marker when every attendee participates", async () => {
+    gate.applyProfileLifecycle.mockResolvedValue(true);
+    const { tx, markers, updates } = txWithSelects([
+      [{ userId: "attendee-1" }, { userId: "attendee-2" }],
+      [{ id: "attendee-1", status: "approved" }],
+      [{ userId: "attendee-1" }],
+      [{ id: "attendee-2", status: "active" }],
+      [{ userId: "attendee-2" }],
+    ]);
+
+    await activateTicketAttendees(tx, scope, "payment-1");
+
+    expect(markers).toEqual([]);
+    expect(updates).toEqual([expect.objectContaining({ resolution: "auto_resolved" })]);
+  });
+
+  it("keeps the marker open while any attendee still lacks a participation", async () => {
+    gate.applyProfileLifecycle.mockResolvedValue(true);
+    const { tx, markers, updates } = txWithSelects([
+      [{ userId: "attendee-1" }, { userId: "attendee-2" }],
+      [{ id: "attendee-1", status: "approved" }],
+      [{ userId: "attendee-1" }],
+      [{ id: "attendee-2", status: "approved" }],
+      [],
+    ]);
+
+    await activateTicketAttendees(tx, scope, "payment-1");
+
+    expect(markers).toHaveLength(1);
+    expect(updates.some((u) => u.resolution === "auto_resolved")).toBe(false);
+  });
+
+  it("keeps the marker open while another event's ticket attendee lacks a participation", async () => {
+    gate.applyProfileLifecycle.mockResolvedValue(true);
+    const { tx, markers, updates } = txWithSelects([
+      [{ userId: "attendee-1" }],
+      [{ id: "attendee-1", status: "approved" }],
+      [{ userId: "attendee-1" }],
+      // Every event-ticket line on the payment, then the other event's dues status: none.
+      [
+        { eventId: "event-1", userId: "attendee-1" },
+        { eventId: "event-2", userId: "attendee-3" },
+      ],
+      [],
+    ]);
+
+    await activateTicketAttendees(tx, scope, "payment-1");
+
+    // Activation stays in scope: the other event's attendee is neither activated nor flagged here.
+    expect(gate.applyProfileLifecycle).toHaveBeenCalledTimes(1);
+    expect(markers).toEqual([]);
+    expect(updates).toEqual([]);
+  });
+
+  it("closes from an annual pass only once every event-ticket line has a participation", async () => {
+    const { tx, updates } = txWithSelects([
+      [],
+      [{ eventId: "event-2", userId: "attendee-3" }],
+      [{ userId: "attendee-3" }],
+    ]);
+
+    await activateTicketAttendees(tx, { ...scope, eventId: null }, "payment-1");
+
+    expect(updates).toEqual([expect.objectContaining({ resolution: "auto_resolved" })]);
+  });
+
+  it("never closes the marker from a single ticket delivery", async () => {
+    const { tx, updates } = txWithDuesStatus([{ userId: "attendee-1" }]);
+    gate.applyProfileLifecycle.mockResolvedValue(true);
+
+    await activateAttendeeIfDuesCovered(tx, scope, attendee, "payment-1");
+
+    expect(updates).toEqual([]);
   });
 });

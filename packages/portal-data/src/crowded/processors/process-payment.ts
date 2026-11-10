@@ -23,17 +23,11 @@
  */
 
 import type { dbAdmin as DbType } from "@playa-os/db/client";
-import {
-  addOns,
-  duesCollections,
-  eventParticipations,
-  memberAddOns,
-  profiles,
-  transactionReconciliationSkipped,
-} from "@playa-os/db/schema";
+import { addOns, duesCollections, eventParticipations, memberAddOns, payments, profiles } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { and, eq, isNotNull, isNull, ne, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, ne } from "drizzle-orm";
 
+import { flagPaymentMarker, paymentMarkerKey, resolvePaymentMarker } from "../../payments/attribution-markers";
 import type { CrowdedPaymentEventData, CrowdedWebhookEventEnvelope } from "../types";
 import { INTENT_ALREADY_PAID_ERROR, recordCrowdedPayment } from "./record-crowded-payment";
 
@@ -77,13 +71,11 @@ async function flagCrowdedUnattributed(
   tx: Tx,
   input: { orgId: string; paymentId: string; collectionId: string; reason: CrowdedUnattributedReason },
 ): Promise<void> {
-  await tx
-    .insert(transactionReconciliationSkipped)
-    .values({ orgId: input.orgId, markerKey: `crowded-attribution:${input.paymentId}`, reason: input.reason })
-    .onConflictDoUpdate({
-      target: [transactionReconciliationSkipped.orgId, transactionReconciliationSkipped.markerKey],
-      set: { lastSeenAt: sql`now()` },
-    });
+  await flagPaymentMarker(tx, {
+    orgId: input.orgId,
+    markerKey: paymentMarkerKey("crowded-attribution", input.paymentId),
+    reason: input.reason,
+  });
   // biome-ignore lint/suspicious/noConsole: structured Vercel log line
   console.warn(JSON.stringify({ event: "crowded_unattributed", ...input }));
 }
@@ -166,6 +158,11 @@ export async function processCrowdedPayment(
         await flagCrowdedUnattributed(tx, { orgId, paymentId: payment.id, collectionId: data.collectionId, reason });
         return { success: true, userId: payer.id, unattributed: reason };
       };
+      // The collection claims the payment now: close the marker an earlier delivery raised.
+      const attributed = async (): Promise<CrowdedPaymentResult> => {
+        await resolvePaymentMarker(tx, orgId, paymentMarkerKey("crowded-attribution", payment.id));
+        return { success: true, userId: payer.id };
+      };
 
       if (matches.length > 1) return unattributed("ambiguous_collection");
       const [addOn] = matches;
@@ -178,7 +175,14 @@ export async function processCrowdedPayment(
           .where(and(eq(duesCollections.orgId, orgId), eq(duesCollections.crowdedCollectionId, data.collectionId)))
           .limit(1);
         if (!dues) return unattributed("unmapped_collection");
-        return { success: true, userId: payer.id };
+        // Only a checkout intent row is born linked. A payment recorded with no checkout row, or
+        // before the collection was mapped, links here, so the marker never closes on an unlinked
+        // payment. A row already linked keeps its collection: the intent decides who owes.
+        await tx
+          .update(payments)
+          .set({ duesCollectionId: dues.id })
+          .where(and(eq(payments.id, payment.id), eq(payments.orgId, orgId), isNull(payments.duesCollectionId)));
+        return attributed();
       }
 
       const { eventId, year } = addOn;
@@ -231,7 +235,7 @@ export async function processCrowdedPayment(
           setWhere: ne(memberAddOns.status, "refunded"),
         });
 
-      return { success: true, userId: payer.id };
+      return attributed();
     });
   } catch (err) {
     // Log the real error internally (Sentry-tracked); never surface internal/DB details to the caller.
