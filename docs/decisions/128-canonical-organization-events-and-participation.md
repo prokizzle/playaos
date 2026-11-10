@@ -223,3 +223,19 @@ The `playa-0i3qp.11.2.2` admin workspace lists canonical events only for the aut
 **Rejected.** Running the writer's reconcile before each status UPDATE, as approval does (`reconcile: true`, #2351). Decide and registration hold the participation FOR NO KEY UPDATE so a shift signup's FK KEY SHARE can proceed; the reconcile re-selects it FOR UPDATE. On a decline that upgrade waits on a signup holding a shift, while the seat release waits on that shift: a deadlock. The approval reconcile stays; it is now redundant for the stamp but harmless.
 
 **Consequences.** Any status-only writer, current or future, leaves the carry rule's comparison unchanged with no lock changes. Drizzle reads `fieldsUpdatedAt` as the participation carry stamp (`participation/mirror.ts`, `participation/member-profile-read.ts`).
+
+## Amendment (2026-11-09): profile lifecycle follows any paid active-year ledger
+
+**Context.** `profiles.status` is the org relationship (see "Organization and profile"), but the dues writers promoted and demoted it from one ledger: the year's single "current" event (playa-0i3qp.11.3.16). A year with two events had no current event (`ambiguous_current_event`), so no payment promoted and no refund demoted. Refunding one of two paid events also read only that event and demoted a member still paid for the other.
+
+**Decision.** Membership is driven by any paid ledger of the org's active camp year (playa-0i3qp.11.28). The active-year ledgers are every event the year-only resolver places in that year, plus the year's annual ledger (`activeYearLedgers`). One gate, `applyProfileLifecycle` in `packages/portal-data/src/payments/dues-scope.ts`, serves manual payment, refund and Givebutter ticket activation:
+
+- A ledger outside that set (another year, or an event outside the active year) records the payment and changes no status (`not_current_ledger`). `ambiguous_current_event` is gone.
+- Promotion (approved to active) needs a confirmed participation in the payment's event, and any paid active-year ledger.
+- Demotion (active to approved, on refund) happens only when no active-year ledger is paid any more. Paid means `payment_status = 'paid'` (an event with a confirmed participation) or `get_payment_status(...) = 'paid'` (annual). Both net refunds; `has_paid_base_dues` does not, so it is not used.
+- The gate takes the member's profile FOR NO KEY UPDATE before reading the ledgers. That lock serializes two gates. It does not conflict with the KEY SHARE that a ledger line insert takes on the profile, so writers that insert lines before reaching the gate (the Givebutter processors) cannot deadlock upgrading it. A refund writer (`lockMemberRefund`) locks the organization (KEY SHARE), then its ledger's payment and dues rows, then the profile. The org comes first, as in an admin member edit. The payment rows come before the profile, as in a Givebutter replay, which locks its payment row and then reaches the gate; a refund that held the profile while it waited for that payment row deadlocked with the replay. Two refunds for one member still serialize on the profile, the second reads the first's committed lines, and the member is demoted exactly once. Manual payment locks the organization, then the profiles, then inserts its lines; it locks no existing payment row. The rows for manual payment, refund and the gate are in `context/knowledge/patterns/event-row-lock-order.md`.
+
+`promoteToActive` stays an ungated admin override, and bookkeeping writes stay out of scope.
+
+**Consequences.** A Givebutter payment toward a year that is not active now promotes no one (`not_current_ledger`); before, an approved attendee paid for any year's event was activated. Archived events of the active year still count: archive is read-only, not out of the year (ADR-132).
+

@@ -61,16 +61,12 @@ const h = vi.hoisted(() => {
     executeResults: [] as unknown[][],
     /** The rendered scope the token re-authorizes to (ADR-132); annual unless a test sets eventId. */
     scope: { eventId: undefined as string | undefined },
-    /** Post-refund status on the annual ledger and on the event ledger. */
-    paymentStatus: "unpaid",
-    eventPaymentStatus: "unpaid",
     preflightCalls: [] as ChainCall[],
   };
 
   const mockPreflightSelect = vi.fn(() => queryChain(() => state.preflightRows, state.preflightCalls));
   const mockTxSelect = vi.fn(() => queryChain(() => state.ledgerRows, []));
   const mockTxExecute = vi.fn(() => Promise.resolve(state.executeResults.shift() ?? []));
-  const mockTxProfileFindFirst = vi.fn();
 
   const mockInsertReturning = vi.fn(() => Promise.resolve([{ id: "refund-payment-1" }]));
   const mockInsertValues = vi.fn(() => {
@@ -91,7 +87,6 @@ const h = vi.hoisted(() => {
 
   const mockTransaction = vi.fn(async (fn: (tx: unknown) => Promise<void>) =>
     fn({
-      query: { profiles: { findFirst: mockTxProfileFindFirst } },
       execute: mockTxExecute,
       select: mockTxSelect,
       insert: mockInsert,
@@ -106,7 +101,6 @@ const h = vi.hoisted(() => {
     mockPreflightSelect,
     mockTxSelect,
     mockTxExecute,
-    mockTxProfileFindFirst,
     mockInsert,
     mockInsertValues,
     mockInsertReturning,
@@ -125,12 +119,10 @@ const h = vi.hoisted(() => {
     mockLogInfo: vi.fn(),
     mockInvalidatePayments: vi.fn(),
     mockInvalidateProfiles: vi.fn(),
-    // Answers per ledger, so a test can make the annual ledger read unpaid while the event is paid.
-    mockMayChangeLifecycle: vi.fn(),
-    mockIsDuesPaid: vi.fn(
-      async (_tx: unknown, _orgId: string, _userId: string, scope: { eventId?: string }) =>
-        (scope.eventId ? state.eventPaymentStatus : state.paymentStatus) === "paid",
-    ),
+    // The lifecycle gate's own rules are covered in dues-scope.test.ts; here it is a seam.
+    // The refund's lock prelude is covered in refund-locks.test.ts; here it is a seam.
+    mockLockMemberRefund: vi.fn(),
+    mockApplyLifecycle: vi.fn(),
   };
 });
 
@@ -153,10 +145,9 @@ vi.mock("@/lib/finance-payments-scope", () => ({
 
 vi.mock("@playa-os/portal-data/payments/admin", () => ({ applyAdminPaymentOperation: vi.fn() }));
 
-vi.mock("@playa-os/portal-data/payments/dues-scope", () => ({
-  isDuesPaid: h.mockIsDuesPaid,
-  mayChangeProfileLifecycle: h.mockMayChangeLifecycle,
-}));
+vi.mock("@playa-os/portal-data/payments/refund-locks", () => ({ lockMemberRefund: h.mockLockMemberRefund }));
+
+vi.mock("@playa-os/portal-data/payments/dues-scope", () => ({ applyProfileLifecycle: h.mockApplyLifecycle }));
 
 vi.mock("@playa-os/portal-data/analytics", () => ({
   EVENTS: { REFUND_RECORDED: "refund_recorded", MANUAL_PAYMENT_RECORDED: "manual_payment_recorded" },
@@ -261,12 +252,6 @@ function givebutterTransaction(lines: Array<{ refunded?: boolean; refunded_at?: 
   };
 }
 
-/** Post-refund status on the annual ledger; the `tx.execute` queue only serves the FOR UPDATE lock. */
-function setPaymentStatus(paymentStatus: string) {
-  h.state.paymentStatus = paymentStatus;
-  h.state.executeResults = [[]];
-}
-
 function insertedPaymentValues() {
   return h.mockInsertValues.mock.calls[0]?.[0] as Record<string, unknown> | undefined;
 }
@@ -288,8 +273,8 @@ describe("recordRefund", () => {
         ? { kind: "event", year: 2026, event: { id: h.state.scope.eventId, status: "archived" } }
         : { kind: "annual", year: 2026 },
     }));
-    h.mockTxProfileFindFirst.mockResolvedValue({ id: "member-1", status: "active" });
-    h.mockMayChangeLifecycle.mockResolvedValue(true);
+    h.mockLockMemberRefund.mockResolvedValue("active");
+    h.mockApplyLifecycle.mockResolvedValue(true);
     h.mockGetGivebutterSecrets.mockResolvedValue({ apiKey: "gb-key", webhookSecret: "gb-secret" });
 
     // Default: a manual payment with no Givebutter linkage, fully refundable.
@@ -297,8 +282,8 @@ describe("recordRefund", () => {
     h.state.preflightRows = [{ givebutterTransactionId: null }];
     h.state.refundableOptions = [refundableOption()];
     h.state.scope = { eventId: undefined };
-    h.state.eventPaymentStatus = "unpaid";
-    setPaymentStatus("unpaid");
+    // The `tx.execute` queue only serves the ledger FOR UPDATE lock.
+    h.state.executeResults = [[]];
   });
 
   afterEach(() => {
@@ -468,7 +453,7 @@ describe("recordRefund", () => {
     });
 
     it("rejects a member that does not belong to the caller's org", async () => {
-      h.mockTxProfileFindFirst.mockResolvedValue(undefined);
+      h.mockLockMemberRefund.mockResolvedValue(undefined);
 
       const result = await recordRefund("token-a", refundFormData());
 
@@ -598,89 +583,58 @@ describe("recordRefund", () => {
   });
 
   describe("member status revert", () => {
-    it("reverts an active member to approved when the refund leaves them unpaid", async () => {
+    // playa-0i3qp.11.28: the lock prelude (org, ledger rows, profile) runs before the ledger is
+    // read, so the refundable balance is computed from rows no other writer can change.
+    it("takes the refund locks for the rendered ledger before it reads the ledger", async () => {
+      await recordRefund("token-a", refundFormData());
+
+      expect(h.mockLockMemberRefund).toHaveBeenCalledWith(expect.anything(), "org-1", "member-1", { year: 2026 });
+      const lockOrder = h.mockLockMemberRefund.mock.invocationCallOrder[0] ?? Infinity;
+      const ledgerOrder = h.mockTxSelect.mock.invocationCallOrder[0] ?? -Infinity;
+      expect(lockOrder).toBeLessThan(ledgerOrder);
+    });
+
+    it("asks the lifecycle gate to demote after the refund line is written", async () => {
       const result = await recordRefund("token-a", refundFormData());
 
       expect(result.success).toBe(true);
-      expect(h.mockUpdateSet).toHaveBeenCalledWith({ status: "approved" });
-    });
-
-    it("asks whether the refund's ledger drives the org-wide status before demoting", async () => {
-      await recordRefund("token-a", refundFormData());
-
-      expect(h.mockMayChangeLifecycle).toHaveBeenCalledWith(
+      expect(h.mockApplyLifecycle).toHaveBeenCalledWith(
         expect.anything(),
         "org-1",
         { year: 2026 },
-        {
-          action: "recordRefund",
-          memberId: "member-1",
-          to: "approved",
-        },
+        { action: "recordRefund", memberId: "member-1", to: "approved" },
       );
+      const insertOrder = Math.max(...h.mockInsert.mock.invocationCallOrder);
+      expect(h.mockApplyLifecycle.mock.invocationCallOrder[0]).toBeGreaterThan(insertOrder);
     });
 
-    // playa-0i3qp.11.3.16: profiles.status is org-wide, so refunding a past or archived event's
-    // payment must not demote a member who is paid for the current event.
-    it("records a refund on a non-current ledger without demoting the member", async () => {
+    it("passes the rendered event's scope to the gate", async () => {
       h.state.scope = { eventId: "event-1" };
-      h.state.eventPaymentStatus = "partial";
-      h.mockMayChangeLifecycle.mockResolvedValue(false);
 
-      const result = await recordRefund("token-a", refundFormData());
+      await recordRefund("token-a", refundFormData());
 
-      expect(result.success).toBe(true);
-      expect(h.mockMayChangeLifecycle).toHaveBeenCalledWith(
+      expect(h.mockApplyLifecycle).toHaveBeenCalledWith(
         expect.anything(),
         "org-1",
         { year: 2026, eventId: "event-1" },
         { action: "recordRefund", memberId: "member-1", to: "approved" },
       );
-      expect(h.mockUpdate).not.toHaveBeenCalled();
     });
 
-    it("leaves the member active when the refund still leaves them paid", async () => {
-      setPaymentStatus("paid");
+    it("records the refund when the gate keeps the member active", async () => {
+      h.mockApplyLifecycle.mockResolvedValue(false);
 
       const result = await recordRefund("token-a", refundFormData());
 
       expect(result.success).toBe(true);
-      expect(h.mockUpdate).not.toHaveBeenCalled();
+      expect(h.mockInsert).toHaveBeenCalled();
     });
 
-    // playa-0i3qp.29: the annual ledger excludes event rows, so reading it after an event refund
-    // would see owed 0 / paid 0 and demote a member whose event balance is still paid.
-    it("does not demote an event-year member whose event balance is still paid", async () => {
-      h.state.scope = { eventId: "event-1" };
-      h.state.eventPaymentStatus = "paid";
-      setPaymentStatus("unpaid");
-
-      const result = await recordRefund("token-a", refundFormData());
-
-      expect(result.success).toBe(true);
-      expect(h.mockIsDuesPaid).toHaveBeenCalledWith(expect.anything(), "org-1", "member-1", {
-        year: 2026,
-        eventId: "event-1",
-      });
-      expect(h.mockUpdate).not.toHaveBeenCalled();
-    });
-
-    it("demotes an event-year member once the refund leaves the event balance unpaid", async () => {
-      h.state.scope = { eventId: "event-1" };
-      h.state.eventPaymentStatus = "partial";
-      setPaymentStatus("paid");
-
-      const result = await recordRefund("token-a", refundFormData());
-
-      expect(result.success).toBe(true);
-      expect(h.mockUpdateSet).toHaveBeenCalledWith({ status: "approved" });
-    });
-
-    it("leaves the member active when the admin opts out via revert_status", async () => {
+    it("does not ask the gate when the admin opts out via revert_status", async () => {
       const result = await recordRefund("token-a", refundFormData({ revert_status: "false" }));
 
       expect(result.success).toBe(true);
-      expect(h.mockUpdate).not.toHaveBeenCalled();
+      expect(h.mockApplyLifecycle).not.toHaveBeenCalled();
       expect(h.mockTrack).toHaveBeenCalledWith(
         "member-1",
         "refund_recorded",
@@ -697,16 +651,7 @@ describe("recordRefund", () => {
       const result = await recordRefund("token-a", formData);
 
       expect(result.success).toBe(true);
-      expect(h.mockUpdateSet).toHaveBeenCalledWith({ status: "approved" });
-    });
-
-    it("does not revert a member who is not active", async () => {
-      h.mockTxProfileFindFirst.mockResolvedValue({ id: "member-1", status: "approved" });
-
-      const result = await recordRefund("token-a", refundFormData());
-
-      expect(result.success).toBe(true);
-      expect(h.mockUpdate).not.toHaveBeenCalled();
+      expect(h.mockApplyLifecycle).toHaveBeenCalledTimes(1);
     });
   });
 });

@@ -7,10 +7,8 @@ const m = vi.hoisted(() => ({
   resolveEventScope: vi.fn(),
   getActiveYear: vi.fn(),
   logInfo: vi.fn(),
-  findMainEvents: vi.fn(),
   resolveYearOnlyEvent: vi.fn(),
 }));
-vi.mock("../participation/mirror", () => ({ findMainEvents: m.findMainEvents }));
 vi.mock("@playa-os/db", () => ({ resolveYearOnlyEvent: m.resolveYearOnlyEvent }));
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logInfo: m.logInfo }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: { select: m.select, execute: m.execute } }));
@@ -21,8 +19,10 @@ const {
   DuesEventRequiredError,
   getActiveYearDuesBalance,
   getMemberDuesBalance,
+  activeYearLedgers,
+  applyProfileLifecycle,
+  hasAnyPaidActiveYearLedger,
   isDuesPaid,
-  mayChangeProfileLifecycle,
   profileLifecycleSkipReason,
   resolveDuesScope,
 } = await import("./dues-scope");
@@ -162,138 +162,218 @@ describe("isDuesPaid", () => {
 
 /** A writer's transaction: a distinct object, so a call made on the global client cannot pass for it. */
 const TX = { select: vi.fn(), query: {} } as never;
+const MAIN_2026 = { ...EVENT, id: "event-2026" };
+const SECOND_2026 = { ...EVENT, id: "event-2026-b" };
 
-// playa-0i3qp.11.3.16: profiles.status is org-wide, so only the current ledger may change it.
-describe("profileLifecycleSkipReason", () => {
-  const MAIN_2026 = { ...EVENT, id: "event-2026" };
-
-  beforeEach(() => m.getActiveYear.mockResolvedValue({ year: 2026 }));
-
-  it("lets the mapped main event apply and skips a side event in the same year", async () => {
-    m.findMainEvents.mockResolvedValue(["event-2026"]);
-    await expect(profileLifecycleSkipReason("org", { year: 2026, eventId: "event-2026" })).resolves.toBeNull();
-    await expect(profileLifecycleSkipReason("org", { year: 2026, eventId: "side-event" })).resolves.toBe(
-      "not_current_ledger",
-    );
-    expect(m.findMainEvents).toHaveBeenCalledWith(expect.anything(), "org", 2026);
-    // The mapping decides: the year's other events are never counted.
-    expect(m.resolveYearOnlyEvent).not.toHaveBeenCalled();
+// playa-0i3qp.11.28: profiles.status is org membership, driven by every ledger of the active year.
+describe("activeYearLedgers", () => {
+  it("lists every event the year-only resolver places in the year", async () => {
+    m.resolveYearOnlyEvent.mockResolvedValue({ status: "ambiguous", candidates: [MAIN_2026, SECOND_2026] });
+    await expect(activeYearLedgers("org", 2026, TX)).resolves.toEqual({
+      year: 2026,
+      eventIds: ["event-2026", "event-2026-b"],
+    });
+    expect(m.resolveYearOnlyEvent).toHaveBeenCalledWith("org", 2026, TX);
   });
 
-  it("keeps a 2025 event's or annual ledger's refund or payment ledger-only while 2026 is live", async () => {
-    m.findMainEvents.mockResolvedValue(["event-2026"]);
+  it("lists the year's only event, or none for an annual year", async () => {
+    m.resolveYearOnlyEvent.mockResolvedValueOnce({ status: "matched", event: MAIN_2026 });
+    await expect(activeYearLedgers("org", 2026)).resolves.toEqual({ year: 2026, eventIds: ["event-2026"] });
+    m.resolveYearOnlyEvent.mockResolvedValueOnce({ status: "missing" });
+    await expect(activeYearLedgers("org", 2026)).resolves.toEqual({ year: 2026, eventIds: [] });
+  });
+});
+
+describe("profileLifecycleSkipReason", () => {
+  beforeEach(() => m.getActiveYear.mockResolvedValue({ year: 2026 }));
+
+  it("lets each of two same-year events apply", async () => {
+    m.resolveYearOnlyEvent.mockResolvedValue({ status: "ambiguous", candidates: [MAIN_2026, SECOND_2026] });
+    await expect(profileLifecycleSkipReason("org", { year: 2026, eventId: "event-2026" })).resolves.toBeNull();
+    await expect(profileLifecycleSkipReason("org", { year: 2026, eventId: "event-2026-b" })).resolves.toBeNull();
+    await expect(profileLifecycleSkipReason("org", { year: 2026 })).resolves.toBeNull();
+  });
+
+  // playa-0i3qp.11.3.16: refunding a 2025 payment must not demote a member fully paid for 2026.
+  it("keeps another year's event or annual ledger ledger-only", async () => {
+    m.resolveYearOnlyEvent.mockResolvedValue({ status: "matched", event: MAIN_2026 });
     await expect(profileLifecycleSkipReason("org", { year: 2025, eventId: "event-2025" })).resolves.toBe(
       "not_current_ledger",
     );
-    await expect(profileLifecycleSkipReason("org", { year: 2025 })).resolves.toBe("not_current_ledger");
-    await expect(profileLifecycleSkipReason("org", { year: 2026 })).resolves.toBe("not_current_ledger");
-  });
-
-  it("names no main event when the year has two mappings", async () => {
-    m.findMainEvents.mockResolvedValue(["event-2026", "event-b"]);
-    await expect(profileLifecycleSkipReason("org", { year: 2026, eventId: "event-2026" })).resolves.toBe(
-      "ambiguous_current_event",
-    );
-  });
-
-  it("lets an unmapped year's only event apply", async () => {
-    m.findMainEvents.mockResolvedValue([]);
-    m.resolveYearOnlyEvent.mockResolvedValue({ status: "matched", event: MAIN_2026 });
-    await expect(profileLifecycleSkipReason("org", { year: 2026, eventId: "event-2026" })).resolves.toBeNull();
-    await expect(profileLifecycleSkipReason("org", { year: 2026, eventId: "event-b" })).resolves.toBe(
-      "not_current_ledger",
-    );
-    expect(m.resolveYearOnlyEvent).toHaveBeenCalledWith("org", 2026, expect.anything());
-  });
-
-  it("lets the active year's annual ledger apply when the year has no event", async () => {
-    m.findMainEvents.mockResolvedValue([]);
-    m.resolveYearOnlyEvent.mockResolvedValue({ status: "missing" });
-    await expect(profileLifecycleSkipReason("org", { year: 2026 })).resolves.toBeNull();
     await expect(profileLifecycleSkipReason("org", { year: 2025 })).resolves.toBe("not_current_ledger");
     await expect(profileLifecycleSkipReason("org", { year: 2026, eventId: "event-x" })).resolves.toBe(
       "not_current_ledger",
     );
   });
 
-  it("keeps an archived main or only event as the current ledger (archive is read-only, not out of the year)", async () => {
-    m.findMainEvents.mockResolvedValue([]);
+  it("keeps an archived event of the active year (archive is read-only, not out of the year)", async () => {
     m.resolveYearOnlyEvent.mockResolvedValue({ status: "matched", event: { ...MAIN_2026, status: "archived" } });
     await expect(profileLifecycleSkipReason("org", { year: 2026, eventId: "event-2026" })).resolves.toBeNull();
-  });
-
-  it("names no main event when an unmapped year has several events", async () => {
-    m.findMainEvents.mockResolvedValue([]);
-    m.resolveYearOnlyEvent.mockResolvedValue({ status: "ambiguous", candidates: [MAIN_2026, EVENT] });
-    await expect(profileLifecycleSkipReason("org", { year: 2026, eventId: "event-2026" })).resolves.toBe(
-      "ambiguous_current_event",
-    );
   });
 
   it("changes no status when no camp year is active", async () => {
     m.getActiveYear.mockResolvedValue(null);
     await expect(profileLifecycleSkipReason("org", { year: 2026 })).resolves.toBe("no_active_year");
-    expect(m.findMainEvents).not.toHaveBeenCalled();
+    expect(m.resolveYearOnlyEvent).not.toHaveBeenCalled();
   });
 });
 
-// A reconciliation calls this inside its transaction; a second pooled connection per call can
-// exhaust a small pool under concurrent refunds and hang (Copilot, #2306).
-describe("lifecycle reads inside a writer's transaction", () => {
-  it("run every read on the given transaction and never on the global client", async () => {
-    m.getActiveYear.mockResolvedValue({ year: 2026 });
-    m.findMainEvents.mockResolvedValue([]);
-    m.resolveYearOnlyEvent.mockResolvedValue({ status: "matched", event: { ...EVENT, id: "event-2026" } });
-
+describe("hasAnyPaidActiveYearLedger", () => {
+  it("checks the confirmed, paid events of the set or the year's annual ledger, as bound parameters", async () => {
+    const execute = vi.fn().mockResolvedValue([{ paid: true }]);
     await expect(
-      mayChangeProfileLifecycle(
-        TX,
-        "org",
-        { year: 2026, eventId: "event-2026" },
-        {
-          action: "recordRefund",
-          memberId: "member",
-          to: "approved",
-        },
-      ),
+      hasAnyPaidActiveYearLedger({ execute } as never, "org", "member", {
+        year: 2026,
+        eventIds: ["event-2026", "event-2026-b"],
+      }),
     ).resolves.toBe(true);
 
-    expect(m.getActiveYear).toHaveBeenCalledWith("org", TX);
-    expect(m.findMainEvents).toHaveBeenCalledWith(TX, "org", 2026);
-    expect(m.resolveYearOnlyEvent).toHaveBeenCalledWith("org", 2026, TX);
-    expect(m.select).not.toHaveBeenCalled();
-    expect(m.execute).not.toHaveBeenCalled();
+    const query = dialect.sqlToQuery(execute.mock.calls[0]?.[0]);
+    expect(query.sql).toContain("event_user_payment_status");
+    expect(query.sql).toContain("participation_status = 'confirmed'");
+    expect(query.sql).toContain("payment_status = 'paid'");
+    expect(query.sql).toContain("public.get_payment_status(");
+    expect(query.params).toEqual(expect.arrayContaining(["org", "member", "event-2026", "event-2026-b", 2026]));
+  });
+
+  it("reads only the annual ledger for a year with no event", async () => {
+    const execute = vi.fn().mockResolvedValue([{ paid: false }]);
+    await expect(
+      hasAnyPaidActiveYearLedger({ execute } as never, "org", "member", { year: 2026, eventIds: [] }),
+    ).resolves.toBe(false);
+    expect(dialect.sqlToQuery(execute.mock.calls[0]?.[0]).sql).not.toContain("event_user_payment_status");
   });
 });
 
-describe("mayChangeProfileLifecycle", () => {
-  const change = { action: "recordRefund", memberId: "member", to: "approved" } as const;
+/**
+ * A writer's transaction for the gate. `execute` answers in call order: the confirmed-participation
+ * check (promotions with an event scope only), then the any-paid read.
+ */
+function gateTx(opts: { status?: string; confirmed?: boolean; paid: boolean; updated?: boolean }) {
+  const calls: string[] = [];
+  const lock = { from: vi.fn(), where: vi.fn(), for: vi.fn() };
+  lock.from.mockReturnValue(lock);
+  lock.where.mockReturnValue(lock);
+  lock.for.mockImplementation(async (mode: string) => {
+    calls.push(`lock ${mode}`);
+    return opts.status ? [{ status: opts.status }] : [];
+  });
+  const execute = vi.fn(async (query: unknown) => {
+    const text = dialect.sqlToQuery(query as never).sql;
+    if (text.includes("event_participations")) {
+      calls.push("participation");
+      return [{ ok: opts.confirmed ?? true }];
+    }
+    calls.push("paid");
+    return [{ paid: opts.paid }];
+  });
+  const set = vi.fn();
+  const update = vi.fn(() => {
+    calls.push("update");
+    return { set };
+  });
+  set.mockReturnValue({
+    where: () => ({ returning: async () => (opts.updated === false ? [] : [{ id: "member" }]) }),
+  });
+  return { tx: { select: vi.fn(() => lock), query: {}, execute, update } as never, calls, set, lock };
+}
+
+describe("applyProfileLifecycle", () => {
+  const promote = { action: "recordManualPayment", memberId: "member", to: "active" } as const;
+  const demote = { action: "recordRefund", memberId: "member", to: "approved" } as const;
 
   beforeEach(() => {
     m.getActiveYear.mockResolvedValue({ year: 2026 });
-    m.findMainEvents.mockResolvedValue(["event-1"]);
+    m.resolveYearOnlyEvent.mockResolvedValue({ status: "ambiguous", candidates: [MAIN_2026, SECOND_2026] });
   });
 
-  it("allows the change on the current ledger without logging", async () => {
-    await expect(mayChangeProfileLifecycle(TX, "org", { year: 2026, eventId: "event-1" }, change)).resolves.toBe(true);
+  it("locks the profile, then reads the ledgers, then promotes a confirmed participant of one paid event", async () => {
+    const { tx, calls, set } = gateTx({ status: "approved", paid: true });
+
+    await expect(applyProfileLifecycle(tx, "org", { year: 2026, eventId: "event-2026" }, promote)).resolves.toBe(true);
+
+    expect(calls).toEqual(["lock no key update", "participation", "paid", "update"]);
+    expect(set).toHaveBeenCalledWith(expect.objectContaining({ status: "active" }));
     expect(m.logInfo).not.toHaveBeenCalled();
   });
 
-  it("refuses the change elsewhere and logs why", async () => {
-    await expect(mayChangeProfileLifecycle(TX, "org", { year: 2025, eventId: "event-2025" }, change)).resolves.toBe(
-      false,
-    );
+  it("does not promote a member whose participation in the event is not confirmed", async () => {
+    const { tx, calls } = gateTx({ status: "approved", confirmed: false, paid: true });
+
+    await expect(applyProfileLifecycle(tx, "org", { year: 2026, eventId: "event-2026" }, promote)).resolves.toBe(false);
+    expect(calls).toEqual(["lock no key update", "participation"]);
+  });
+
+  it("does not promote while no active-year ledger is paid", async () => {
+    const { tx, calls } = gateTx({ status: "approved", paid: false });
+
+    await expect(applyProfileLifecycle(tx, "org", { year: 2026 }, promote)).resolves.toBe(false);
+    expect(calls).toEqual(["lock no key update", "paid"]);
+  });
+
+  it("keeps a member active after refunding one of two paid events", async () => {
+    const { tx, calls } = gateTx({ status: "active", paid: true });
+
+    await expect(applyProfileLifecycle(tx, "org", { year: 2026, eventId: "event-2026" }, demote)).resolves.toBe(false);
+    expect(calls).toEqual(["lock no key update", "paid"]);
+  });
+
+  it("demotes once the refund leaves no active-year ledger paid", async () => {
+    const { tx, set } = gateTx({ status: "active", paid: false });
+
+    await expect(applyProfileLifecycle(tx, "org", { year: 2026, eventId: "event-2026-b" }, demote)).resolves.toBe(true);
+    expect(set).toHaveBeenCalledWith({ status: "approved" });
+  });
+
+  it("reports no change when a concurrent writer already moved the status", async () => {
+    const { tx } = gateTx({ status: "active", paid: false, updated: false });
+    await expect(applyProfileLifecycle(tx, "org", { year: 2026 }, demote)).resolves.toBe(false);
+  });
+
+  it.each([
+    ["a promotion for an active member", "active", promote],
+    ["a demotion for an approved member", "approved", demote],
+    ["a member outside the org", undefined, promote],
+  ] as const)("skips %s without reading any ledger", async (_label, status, change) => {
+    const { tx, calls } = gateTx({ status, paid: true });
+
+    await expect(applyProfileLifecycle(tx, "org", { year: 2026 }, change)).resolves.toBe(false);
+    expect(calls).toEqual(["lock no key update"]);
+    expect(m.getActiveYear).not.toHaveBeenCalled();
+  });
+
+  // playa-0i3qp.11.28 behaviour change: a Givebutter payment for a year that is not active promotes no one.
+  it("skips another year's ledger as not_current_ledger and logs why", async () => {
+    const { tx, calls } = gateTx({ status: "approved", paid: true });
+    const change = { action: "givebutterTicketActivation", memberId: "member", to: "active" } as const;
+
+    await expect(applyProfileLifecycle(tx, "org", { year: 2025 }, change)).resolves.toBe(false);
+
+    expect(calls).toEqual(["lock no key update"]);
     expect(m.logInfo).toHaveBeenCalledWith("payment_lifecycle_skipped", {
-      action: "recordRefund",
+      action: "givebutterTicketActivation",
       extra: {
         event: "payment_lifecycle_skipped",
         reason: "not_current_ledger",
         orgId: "org",
         memberId: "member",
-        to: "approved",
+        to: "active",
         year: 2025,
-        eventId: "event-2025",
+        eventId: null,
       },
     });
+  });
+
+  // A writer calls this inside its transaction; a second pooled connection per call can exhaust a
+  // small pool under concurrent refunds and hang (Copilot, #2306).
+  it("runs every read on the given transaction and never on the global client", async () => {
+    const { tx } = gateTx({ status: "active", paid: true });
+
+    await applyProfileLifecycle(tx, "org", { year: 2026, eventId: "event-2026" }, demote);
+
+    expect(m.getActiveYear).toHaveBeenCalledWith("org", tx);
+    expect(m.resolveYearOnlyEvent).toHaveBeenCalledWith("org", 2026, tx);
+    expect(m.select).not.toHaveBeenCalled();
+    expect(m.execute).not.toHaveBeenCalled();
   });
 });

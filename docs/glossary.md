@@ -65,6 +65,7 @@ The following terms describe the approved target in [ADR-128](decisions/128-cano
 | **Scholarship** | Financial aid that reduces or eliminates dues. States: `assigned` → `used` / `expired`. |
 | **Discount Code** | A promotional code for fee reduction. Distinct from scholarships (codes are self-serve, scholarships are assigned). |
 | **Payment Status** | States: `pending` → `paid` / `overdue` / `cancelled` |
+| **Active-Year Ledger** | A base-dues ledger that drives membership: each event of the org's active camp year, or that year's annual ledger. A member becomes `active` when any one is paid, and a refund demotes them only when none is (ADR-128 amendment). A payment toward any other ledger is recorded but changes no profile status. |
 | **Givebutter** | Third-party payment platform used for collecting dues and donations. Integrated via embeddable widgets. |
 
 ## Shelter & Accommodation
