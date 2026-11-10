@@ -83,6 +83,22 @@ export async function requireFinanceReconciliationScope(scopeToken: unknown): Pr
   return { orgId: caller.orgId, profileId: caller.profileId, scope };
 }
 
+/**
+ * Org-wide reconciliation entry (the unattributed payments queue, playa-0i3qp.11.69): the same
+ * finance gate, with no event scope. An unattributed payment belongs to no event yet, so binding
+ * the queue to a rendered event would hide it whenever no event scope resolves.
+ */
+export async function requireFinanceOrgCaller(): Promise<{ orgId: string; profileId: string }> {
+  const { orgId, profileId } = await requireFinanceCaller();
+  return { orgId, profileId };
+}
+
+/** Page form of requireFinanceOrgCaller: null when the caller lacks the finance role. */
+export async function getFinanceOrgCaller(): Promise<{ orgId: string; profileId: string } | null> {
+  const finance = await financeCaller();
+  return finance ? { orgId: finance.caller.orgId, profileId: finance.caller.profileId } : null;
+}
+
 /** The payment ledger of a rendered scope: the event's lines, or the year's annual lines. */
 export function toPaymentScope(scope: RenderableEventScope): PaymentReadScope {
   return scope.kind === "event" ? { year: scope.year, eventId: scope.event.id } : { year: scope.year };

@@ -13,6 +13,35 @@ export interface ReversalGuardMessages {
   alreadyReversed: string;
 }
 
+/** How a payment is tied to a manual reversal: it is one, or one already reversed it. */
+export type PaymentReversal = "reversal_entry" | "already_reversed";
+
+/**
+ * Find whether a payment is a void or manual refund entry, or was reversed by one
+ * (playa-0i3qp.11.78). It returns rather than throws, for a caller that skips the write, such as a
+ * payment processor (playa-0i3qp.11.69). Same lock requirement as {@link assertNotReversed}.
+ */
+export async function findPaymentReversal(
+  tx: Pick<Tx, "select">,
+  orgId: string,
+  payment: { id: string; amount: string; rawWebhookData: unknown },
+): Promise<PaymentReversal | null> {
+  const metadata = parseRefundMetadata(payment.rawWebhookData);
+  if (Number(payment.amount) < 0 || metadata?.refund || metadata?.void) return "reversal_entry";
+  const [reversal] = await tx
+    .select({ id: payments.id })
+    .from(payments)
+    .where(
+      and(
+        eq(payments.orgId, orgId),
+        sql`${payments.rawWebhookData}->>'original_payment_id' = ${payment.id}`,
+        sql`(${payments.rawWebhookData}->>'void' = 'true' OR ${payments.rawWebhookData}->>'refund' = 'true')`,
+      ),
+    )
+    .limit(1);
+  return reversal ? "already_reversed" : null;
+}
+
 /**
  * Refuse a write that would undo a manual reversal (playa-0i3qp.11.78). A void or manual refund is
  * append-only: a negative payment and dues line net the original to zero, and the original stays
@@ -29,20 +58,7 @@ export async function assertNotReversed(
   payment: { id: string; amount: string; rawWebhookData: unknown },
   messages: ReversalGuardMessages,
 ): Promise<void> {
-  const metadata = parseRefundMetadata(payment.rawWebhookData);
-  if (Number(payment.amount) < 0 || metadata?.refund || metadata?.void) {
-    throw new ConflictError(messages.reversalEntry);
-  }
-  const [reversal] = await tx
-    .select({ id: payments.id })
-    .from(payments)
-    .where(
-      and(
-        eq(payments.orgId, orgId),
-        sql`${payments.rawWebhookData}->>'original_payment_id' = ${payment.id}`,
-        sql`(${payments.rawWebhookData}->>'void' = 'true' OR ${payments.rawWebhookData}->>'refund' = 'true')`,
-      ),
-    )
-    .limit(1);
-  if (reversal) throw new ConflictError(messages.alreadyReversed);
+  const reversal = await findPaymentReversal(tx, orgId, payment);
+  if (reversal === "reversal_entry") throw new ConflictError(messages.reversalEntry);
+  if (reversal === "already_reversed") throw new ConflictError(messages.alreadyReversed);
 }

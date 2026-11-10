@@ -30,6 +30,7 @@ import { PAYMENT_STATUSES } from "../../contracts/dues";
 import { definitionScope } from "../../dues/definition-scope";
 import { matchByEmail } from "../../members/email-match";
 import { linkInboxRefundsToPayment } from "../../payments/refund-inbox";
+import { findPaymentReversal } from "../../payments/reversal-guard";
 import { logRevokedAddOnCredits, type RevokedAddOnCredit, revokeRescopedAddOnCredits } from "./addon-rescope";
 import {
   categorizeLineItem,
@@ -60,7 +61,8 @@ export interface PaymentDeps {
 export interface PaymentResult {
   success: boolean;
   userId?: string | null;
-  skipped?: boolean;
+  /** `true` for a refunded payment; `"reversed"` for one a void or manual refund reversed. */
+  skipped?: true | "reversed";
   /**
    * Set when the payer email matched more than one profile (exactly, or as Gmail
    * dot-variants — PLA-1186). The payment is recorded unattributed, like a public payer,
@@ -216,7 +218,12 @@ export async function processGivebutterPayment(
       // A success event for an already-refunded payment is an out-of-order replay — do NOT
       // resurrect the payment, its dues, or its add-on purchases (tier rules read these).
       if (locked.paymentStatus === "refunded") {
-        return { success: true, userId: payerId, skipped: true, ...unattributed };
+        return { success: true, userId: payerId, skipped: true as const, ...unattributed };
+      }
+      // A void or manual refund nets the original to zero and leaves it succeeded; crediting it
+      // again would count the money twice. Its reversal locks this row first, so this cannot race.
+      if (await findPaymentReversal(tx, orgId, locked)) {
+        return { success: true, userId: payerId, skipped: "reversed" as const, ...unattributed };
       }
 
       // Refresh amount/status. Omit userId when the payer is unknown so a

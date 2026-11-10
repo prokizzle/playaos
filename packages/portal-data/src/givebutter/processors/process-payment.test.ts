@@ -113,6 +113,9 @@ vi.mock("../../payments/attribution-markers", () => ({
   resolvePaymentMarker: resolveMarker,
 }));
 vi.mock("../../payments/refund-inbox", () => ({ linkInboxRefundsToPayment: linkInboxRefunds }));
+// The reversal lookup itself is tested in reversal-guard.test.ts; here it is controlled per test.
+const findReversal = vi.hoisted(() => vi.fn(async (): Promise<string | null> => null));
+vi.mock("../../payments/reversal-guard", () => ({ findPaymentReversal: findReversal }));
 vi.mock("drizzle-orm", () => drizzleMock);
 vi.mock("../../contracts/dues", () => ({ PAYMENT_STATUSES: ["pending", "succeeded", "failed", "refunded"] }));
 // Campaign attribution is unit-tested in dues-helpers.test.ts; here it is controlled per test.
@@ -742,6 +745,24 @@ describe("processGivebutterPayment", () => {
       success: true,
       userId: "profile-1",
       skipped: true,
+    });
+    expect(rowLocks).toEqual(["update"]);
+    expect(updates.some((u) => u.table === schemaMock.payments)).toBe(false);
+    expect(inserts.some((i) => i.table === schemaMock.duesPayments)).toBe(false);
+    expect(inserts.some((i) => i.table === schemaMock.memberAddOns)).toBe(false);
+  });
+
+  it("credits nothing for a payment a void or manual refund reversed, under its row lock", async () => {
+    findReversal.mockResolvedValueOnce("already_reversed");
+    const { db, inserts, updates, rowLocks } = createDbMock({
+      payer: { id: "profile-1" },
+      existingPayment: { id: "payment-1", orgId: "org-1", paymentStatus: "succeeded" },
+      addOnCandidates: [{ id: "addon-1", externalRef: "Swag Pack 2026" }],
+    });
+    await expect(processGivebutterPayment({ db }, PAYMENT, "org-1")).resolves.toEqual({
+      success: true,
+      userId: "profile-1",
+      skipped: "reversed",
     });
     expect(rowLocks).toEqual(["update"]);
     expect(updates.some((u) => u.table === schemaMock.payments)).toBe(false);
