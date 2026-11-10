@@ -54,7 +54,7 @@ function fakeResend(segmentMembers: Record<string, { id: string; email: string }
       missing.includes(email) ? { data: null, error: { statusCode: 404, message: "not found" } } : { data: {} },
     ),
     create: vi.fn(async () => ({ data: { id: "new" }, error: null })),
-    add: vi.fn(async () => ({ data: {}, error: null })),
+    add: vi.fn(async (_params: unknown) => ({ data: {}, error: null })),
     remove: vi.fn(async () => ({ data: {}, error: null })),
     list: vi.fn(async ({ segmentId }: { segmentId: string }) => ({
       data: { data: segmentMembers[segmentId] ?? [], has_more: false },

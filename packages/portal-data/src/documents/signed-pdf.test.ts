@@ -23,6 +23,7 @@ const GENERATED_DOC = {
   orgId: "org-1",
   source: "generated" as const,
   filePath: null,
+  eventId: null,
   year: 2026,
   content: {
     title: "2026 Camp Waiver",
@@ -36,6 +37,8 @@ const UPLOADED_DOC = {
   source: "uploaded" as const,
   filePath: "org-1/doc-2.pdf",
   content: null,
+  eventId: null,
+  year: 2026,
 };
 
 const SIGNATURE_DRAWN = {

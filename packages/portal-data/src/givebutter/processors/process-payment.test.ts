@@ -111,7 +111,12 @@ vi.mock("drizzle-orm", () => drizzleMock);
 vi.mock("../../contracts/dues", () => ({ PAYMENT_STATUSES: ["pending", "succeeded", "failed", "refunded"] }));
 // Campaign attribution is unit-tested in dues-helpers.test.ts; here it is controlled per test.
 // Default: no campaign, i.e. legacy annual activity.
-const resolveAttribution = vi.hoisted(() => vi.fn(async () => ({ eventId: null as string | null, unresolved: false })));
+const resolveAttribution = vi.hoisted(() =>
+  vi.fn(async (_tx: unknown, _campaignId: string, _orgId: string) => ({
+    eventId: null as string | null,
+    unresolved: false,
+  })),
+);
 vi.mock("./dues-helpers", async (importActual) => ({
   ...(await importActual<typeof import("./dues-helpers")>()),
   resolveGivebutterCampaignAttribution: resolveAttribution,
@@ -180,7 +185,7 @@ function createDbMock(config: MockConfig) {
     if (table === schemaMock.payments) {
       // The FOR UPDATE re-read (lockPaymentRow) sees the row as committed at lock time.
       const row = config.lockedPayment ?? config.existingPayment ?? config.insertedPayment;
-      return row ? [row] : [];
+      return row ? [{ ...row }] : [];
     }
     if (table === schemaMock.duesPayments) {
       if (JSON.stringify(condition).includes('{"type":"isNull","left":"duesPayments.year"}')) {
@@ -729,6 +734,7 @@ describe("processGivebutterPayment", () => {
       const before: unknown[][] = [];
       revokeCredits.mockImplementationOnce(async () => {
         before.push(inserts.map((insert) => insert.table));
+        return [];
       });
       return before;
     }
@@ -867,7 +873,7 @@ describe("processGivebutterPayment", () => {
       const actual = await vi.importActual<typeof import("./dues-helpers")>("./dues-helpers");
       const tierTx = { select: () => ({ from: () => ({ innerJoin: () => ({ where: async () => tiers }) }) }) };
       resolveAttribution.mockImplementationOnce((_tx, campaignId, orgId) =>
-        actual.resolveGivebutterCampaignAttribution(tierTx as never, campaignId as string, orgId as string),
+        actual.resolveGivebutterCampaignAttribution(tierTx as never, campaignId, orgId),
       );
     }
 

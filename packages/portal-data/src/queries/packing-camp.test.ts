@@ -16,7 +16,8 @@ const h = vi.hoisted(() => {
   const state = {
     category: null as { id: string; name?: string } | null,
     categoryByName: null as { id: string; name: string } | null,
-    categoryItem: null as { id: string } | null,
+    // Tests set the full row when the code under test reads more than the id.
+    categoryItem: null as ({ id: string } & Record<string, unknown>) | null,
     categoryCustomItem: null as { id: string } | null,
     template: null as { slug: string; name: string } | null,
     existingItem: null as {
@@ -164,7 +165,7 @@ vi.mock("@playa-os/db/client", () => {
         });
       },
     }),
-    transaction: async <T>(fn: (tx: typeof dbAdmin) => Promise<T>): Promise<T> => fn(dbAdmin),
+    transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> => fn(dbAdmin),
   };
   return { dbAdmin };
 });

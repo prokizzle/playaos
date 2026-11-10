@@ -23,7 +23,7 @@ import { lockGivebutterTransaction, lockPaymentRow } from "./transaction-lock";
 
 describe("lockGivebutterTransaction", () => {
   it("acquires a transaction-scoped advisory lock keyed on the Givebutter transaction id", async () => {
-    const execute = vi.fn(() => Promise.resolve([]));
+    const execute = vi.fn((_query: unknown) => Promise.resolve([]));
     const tx = { execute };
 
     await lockGivebutterTransaction(tx as never, "txn_abc123");

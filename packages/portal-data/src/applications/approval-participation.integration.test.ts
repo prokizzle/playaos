@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import * as relations from "@playa-os/db/relations";
 import * as schema from "@playa-os/db/schema";
 import { EventFullError } from "@playa-os/portal-infra/errors";
 import { sql as drizzleSql } from "drizzle-orm";
@@ -43,7 +44,7 @@ if (requested && (!databaseUrl || !localDatabase)) {
 }
 const enabled = requested && !!databaseUrl && localDatabase;
 const client = enabled && databaseUrl ? postgres(databaseUrl, { max: 6, prepare: false }) : null;
-const db = client ? drizzle(client, { schema }) : null;
+const db = client ? drizzle(client, { schema: { ...schema, ...relations } }) : null;
 
 const { transitionApplicationForOrg } = await import("./transition");
 const { writeParticipation } = await import("../participation/write");

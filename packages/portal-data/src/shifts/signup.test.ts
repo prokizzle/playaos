@@ -37,7 +37,10 @@ vi.mock("@playa-os/db", async () => ({
 
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
 
-function createDb() {
+/** The Drizzle client signUpForShift and cancelShiftSignup take; createDb fakes the calls they make. */
+type SignupDb = Parameters<typeof signUpForShift>[0]["db"];
+
+function createDb(): SignupDb {
   function makeSelectChain() {
     let pending: Promise<unknown> = Promise.resolve([]);
     const chain: Record<string, unknown> = {};
@@ -74,7 +77,7 @@ function createDb() {
         select: vi.fn(() => makeSelectChain()),
         insert: mockInsert,
       }),
-  };
+  } as unknown as SignupDb;
 }
 
 import { logError } from "@playa-os/portal-infra/errors/logger";

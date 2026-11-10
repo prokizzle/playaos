@@ -81,7 +81,7 @@ interface MockConfig {
   payer?: { id: string };
   existingPayment?: PaymentRow;
   insertedPayment?: PaymentRow;
-  addOnCandidates?: AddOnRow[];
+  addOnCandidates?: readonly AddOnRow[];
   duesCollection?: boolean;
   participant?: boolean;
 }

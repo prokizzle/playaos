@@ -75,7 +75,7 @@ describe("receiving adapters", () => {
       recipients: ["reply@example.com"],
     });
     expect(mocks.fetch).not.toHaveBeenCalled();
-    expect(await result.loadBody?.()).toBe("My reply");
+    expect(await result?.loadBody?.()).toBe("My reply");
     expect(mocks.fetch).toHaveBeenCalledWith(
       `https://api.resend.com/emails/receiving/${emailId}`,
       expect.objectContaining({ headers: { Authorization: "Bearer key" } }),
@@ -97,7 +97,7 @@ describe("receiving adapters", () => {
       recipients: receipt.receipt.recipients,
     });
     expect(mocks.s3).not.toHaveBeenCalled();
-    expect(await result.loadBody?.()).toBe("My reply");
+    expect(await result?.loadBody?.()).toBe("My reply");
     expect(mocks.s3).toHaveBeenCalledWith(
       expect.objectContaining({ input: expect.objectContaining({ Bucket: "incoming", Key: "replies/ses-message-1" }) }),
       expect.anything(),
@@ -140,6 +140,6 @@ describe("receiving adapters", () => {
   it("rejects oversized MIME before parsing", async () => {
     mocks.s3.mockResolvedValue({ ContentLength: 2_000_000 });
     const result = await getReceivingAdapter("ses").receive(JSON.stringify(sns), new Headers(), sesConfig);
-    await expect(result.loadBody?.()).rejects.toMatchObject({ status: 413 });
+    await expect(result?.loadBody?.()).rejects.toMatchObject({ status: 413 });
   });
 });
