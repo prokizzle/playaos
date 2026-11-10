@@ -112,7 +112,7 @@
           },
           "signingToken": {
             "type": "string",
-            "description": "Proof of this submission for signing its waiver without a Bearer: pass it as signingToken to POST /waivers/sign. Valid for 24 hours. Absent when the server has no signing key configured, in which case anonymous signing is refused."
+            "description": "Proof of this submission for its waiver without a Bearer: pass it as signingToken to POST /waivers/sign, and in the X-Signing-Token header to GET /waivers/{orgId}/status and /waivers/{orgId}/signatures/{signatureId}/pdf. Valid for 24 hours. Absent when the server has no signing key configured, in which case anonymous signing is refused."
           }
         }
       }

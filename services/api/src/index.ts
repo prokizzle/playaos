@@ -48,7 +48,7 @@ app.use(
   cors({
     origin: resolveCorsOrigin,
     allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowHeaders: ["Content-Type", "Authorization", "x-org-host", "x-camp-key"],
+    allowHeaders: ["Content-Type", "Authorization", "x-org-host", "x-camp-key", "x-signing-token"],
     exposeHeaders: ["X-Request-Id", "X-RateLimit-Limit", "X-RateLimit-Remaining", "Retry-After"],
     credentials: true,
     // Short preflight cache (5 min) bounds how long a browser reuses a positive embed CORS

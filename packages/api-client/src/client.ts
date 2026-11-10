@@ -291,10 +291,12 @@ async function getEmbed<T>(url: string, campKey: string, signal?: AbortSignal): 
 async function getEmbedAuthed<T>(
   url: string,
   campKey: string,
-  opts?: { accessToken?: string; signal?: AbortSignal },
+  opts?: { accessToken?: string; signingToken?: string; signal?: AbortSignal },
 ): Promise<T> {
   const headers: Record<string, string> = { "X-Camp-Key": campKey };
   if (opts?.accessToken) headers.Authorization = `Bearer ${opts.accessToken}`;
+  // A header, not a query param, so the token stays out of URLs and request logs.
+  if (opts?.signingToken) headers["X-Signing-Token"] = opts.signingToken;
   const res = await fetch(withCampKey(url, campKey), { headers, signal: opts?.signal });
   if (!res.ok) throw await parseError(res);
   return res.json() as Promise<T>;
@@ -980,20 +982,27 @@ export class PlayaOSClient {
         opts,
       ),
 
-    /** Has this applicant/member signed the active waiver? Anchor: applicationId query or Bearer accessToken. */
+    /**
+     * Has this applicant/member signed the active waiver? A Bearer `accessToken` reads the member's
+     * own signature, or `applicationId` when they own it. Without one, pass `applicationId` and the
+     * `signingToken` returned by `applications.create`.
+     */
     status: (
       orgId: string,
-      opts?: { applicationId?: string; accessToken?: string; signal?: AbortSignal },
+      opts?: { applicationId?: string; accessToken?: string; signingToken?: string; signal?: AbortSignal },
     ): Promise<WaiverStatus> => {
       const query = opts?.applicationId ? `?applicationId=${encodeURIComponent(opts.applicationId)}` : "";
       return getEmbedAuthed(buildEmbedUrl(this.embedBaseUrl, `/waivers/${orgId}/status${query}`), this.apiKey, opts);
     },
 
-    /** Get a short-lived download URL for a completed signature's PDF. Anchor: applicationId query or Bearer. */
+    /**
+     * Get a short-lived download URL for a completed signature's PDF. Same proof as `status`: a
+     * Bearer `accessToken` for the member who owns it, or `applicationId` plus its `signingToken`.
+     */
     signedPdf: (
       orgId: string,
       signatureId: string,
-      opts?: { applicationId?: string; accessToken?: string; signal?: AbortSignal },
+      opts?: { applicationId?: string; accessToken?: string; signingToken?: string; signal?: AbortSignal },
     ): Promise<{ url: string }> => {
       const query = opts?.applicationId ? `?applicationId=${encodeURIComponent(opts.applicationId)}` : "";
       return getEmbedAuthed(

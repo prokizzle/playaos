@@ -29,6 +29,7 @@ describe("Sentry request header scrubbing", () => {
           Authorization: "Bearer scheduled-jobs-key",
           cookie: "sb-access-token=1",
           "X-Camp-Key": "camp-key",
+          "X-Signing-Token": "signing-token",
           "x-supabase-webhook-secret": "webhook-secret",
           "content-type": "application/json",
           "x-request-id": "req-1",

@@ -19,11 +19,18 @@ let initialized = false;
 
 /**
  * Request headers that carry credentials: `Authorization` holds `/api/v1` API keys and the
- * scheduled job key, and the other two are shared secrets. Sentry copies every request header onto
+ * scheduled job key, `x-signing-token` proves an embed application (playa-0i3qp.11.75), and the
+ * other two are shared secrets. Sentry copies every request header onto
  * an error event and removes only cookies and IP headers itself (`extractNormalizedRequestData` in
  * @sentry/core), so these are dropped before an event is sent.
  */
-const SENSITIVE_HEADERS = new Set(["authorization", "cookie", "x-camp-key", "x-supabase-webhook-secret"]);
+const SENSITIVE_HEADERS = new Set([
+  "authorization",
+  "cookie",
+  "x-camp-key",
+  "x-signing-token",
+  "x-supabase-webhook-secret",
+]);
 
 function headerEntries(headers: NonNullable<Event["request"]>["headers"]): [string, string][] {
   if (!headers) return [];
