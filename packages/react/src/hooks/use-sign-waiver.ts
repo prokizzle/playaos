@@ -9,6 +9,8 @@ import { keys } from "../query-keys.js";
 interface UseSignWaiverOptions {
   /** Pass a PlayaOS IdP JWT (PLA-573 Bearer path) to attribute the signature to a known profile. */
   accessToken?: string;
+  /** Without an accessToken: the `signingToken` from the application submit response. */
+  signingToken?: string;
 }
 
 export function useSignWaiver(
@@ -18,7 +20,8 @@ export function useSignWaiver(
   const qc = useQueryClient();
 
   return useMutation({
-    mutationFn: (payload: WaiverSignPayload) => client.waivers.sign(payload, { accessToken: options?.accessToken }),
+    mutationFn: (payload: WaiverSignPayload) =>
+      client.waivers.sign(payload, { accessToken: options?.accessToken, signingToken: options?.signingToken }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: keys.waivers.all() });
     },

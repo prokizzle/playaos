@@ -560,6 +560,19 @@ describe("client.waivers.sign", () => {
       }),
     );
   });
+
+  it("sends the submit's signingToken in the body for an anonymous sign (playa-0i3qp.11.74)", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ signatureId: "sig-3" }), { status: 201 }),
+    );
+    const client = createClient({ baseUrl: "https://test.playaos.app", apiKey: "pk_live_abc" });
+
+    await client.waivers.sign(PAYLOAD, { signingToken: "tok.sig" });
+
+    const init = vi.mocked(globalThis.fetch).mock.calls.at(-1)?.[1] as RequestInit;
+    expect(JSON.parse(init.body as string)).toEqual({ ...PAYLOAD, signingToken: "tok.sig" });
+    expect(init.headers).not.toHaveProperty("Authorization");
+  });
 });
 
 describe("admin.applications annotations", () => {

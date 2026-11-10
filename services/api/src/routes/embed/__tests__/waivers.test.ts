@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // --- mocks ---
 const auth = vi.hoisted(() => ({ fn: vi.fn() }));
@@ -36,6 +36,7 @@ vi.mock("@playa-os/portal-data/org/event-writable", () => ({
 
 import { EventReadOnlyError } from "@playa-os/portal-infra/errors";
 
+import { resetWaiverSigningTokenWarningForTests, signWaiverSigningToken } from "../../../lib/waiver-signing-token";
 import { embedWaivers } from "../waivers";
 
 function req(path: string, init?: RequestInit) {
@@ -90,7 +91,9 @@ describe("POST /sign", () => {
     signatureImageData: "data:image/png;base64,iVBORw0KGgo=",
   };
 
-  function signReq(payload: unknown = body) {
+  const OTHER_APPLICATION = "33333333-3333-3333-3333-333333333333";
+
+  function signReq(payload: unknown = { ...body, signingToken: signWaiverSigningToken("org-1", body.applicationId) }) {
     return req("/sign", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -98,7 +101,14 @@ describe("POST /sign", () => {
     });
   }
 
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.useRealTimers();
+  });
+
   beforeEach(() => {
+    vi.stubEnv("EMBED_SIGNING_SECRET", "test-only-embed-signing-secret");
+    resetWaiverSigningTokenWarningForTests();
     dbMock.query.documents.findFirst.mockResolvedValue({
       id: body.waiverId,
       orgId: "org-1",
@@ -106,7 +116,7 @@ describe("POST /sign", () => {
       filePath: null,
       content: { title: "t", sections: [] },
     });
-    dbMock.query.applications.findFirst.mockResolvedValue({ id: body.applicationId });
+    dbMock.query.applications.findFirst.mockResolvedValue({ id: body.applicationId, userId: "member-1" });
     dbMock.insert.mockReturnValue({
       values: () => ({ returning: () => Promise.resolve([{ id: "sig-1" }]) }),
     });
@@ -215,6 +225,55 @@ describe("POST /sign", () => {
     auth.fn.mockResolvedValue({ orgId: null, profileId: null, ip: null, error: "Invalid camp key", status: 401 });
     const res = await signReq();
     expect(res.status).toBe(401);
+  });
+
+  describe("proof of the application (playa-0i3qp.11.74)", () => {
+    async function expectRefused(res: Response, status: number, code: string) {
+      expect(res.status).toBe(status);
+      expect((await res.json()).code).toBe(code);
+      expect(dbMock.insert).not.toHaveBeenCalled();
+      expect(dbMock.transaction).not.toHaveBeenCalled();
+    }
+
+    it("201s a member signing their own application", async () => {
+      auth.fn.mockResolvedValue({ orgId: "org-1", profileId: "member-1", ip: "1.2.3.4", error: null });
+      const res = await signReq(body);
+      expect(res.status).toBe(201);
+    });
+
+    it("403s a member signing another member's application, with no write", async () => {
+      auth.fn.mockResolvedValue({ orgId: "org-1", profileId: "member-2", ip: "1.2.3.4", error: null });
+      await expectRefused(await signReq(body), 403, "forbidden");
+    });
+
+    it("201s an anonymous caller with the signing token for that application", async () => {
+      const res = await signReq();
+      expect(res.status).toBe(201);
+    });
+
+    it("401s an anonymous caller with no signing token, before any lookup", async () => {
+      await expectRefused(await signReq(body), 401, "signing_token_required");
+      expect(dbMock.query.applications.findFirst).not.toHaveBeenCalled();
+    });
+
+    it("401s an anonymous caller whose token names another application", async () => {
+      const token = signWaiverSigningToken("org-1", OTHER_APPLICATION);
+      await expectRefused(await signReq({ ...body, signingToken: token }), 401, "signing_token_required");
+    });
+
+    it("401s an anonymous caller whose token has expired", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      vi.setSystemTime(new Date("2026-11-10T00:00:00Z"));
+      const token = signWaiverSigningToken("org-1", body.applicationId);
+      vi.setSystemTime(new Date("2026-11-11T00:00:01Z"));
+      await expectRefused(await signReq({ ...body, signingToken: token }), 401, "signing_token_required");
+    });
+
+    it("401s an anonymous caller when EMBED_SIGNING_SECRET is unset, even with a once-valid token", async () => {
+      const token = signWaiverSigningToken("org-1", body.applicationId);
+      vi.stubEnv("EMBED_SIGNING_SECRET", "");
+      await expectRefused(await signReq({ ...body, signingToken: token }), 401, "signing_token_required");
+    });
   });
 });
 
