@@ -26,9 +26,7 @@ import { dirname, join, relative, resolve } from "node:path";
  * Packages whose split bead is still open. Remove an entry when its bead closes; the last test
  * fails if an entry is already covered, so the list cannot go stale.
  */
-const NOT_YET_COVERED: Readonly<Record<string, string>> = {
-  "@playa-os/wafflecamp": "playa-0i3qp.11.57.6",
-};
+const NOT_YET_COVERED: Readonly<Record<string, string>> = {};
 
 const WORKSPACE_DIRS = ["packages", "apps", "services", "examples"] as const;
 const SKIP_DIRS = new Set(["node_modules", "dist", ".next", ".turbo", "coverage", ".expo"]);
