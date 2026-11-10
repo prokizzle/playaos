@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
 const mockValidate = vi.fn();
 const mockUpdateApplicationStatus = vi.fn();
 const mockSignupForShift = vi.fn();
@@ -94,7 +98,7 @@ import {
   scopeError,
   type ToolResultLike,
 } from "./__fixtures__/event-scope";
-import { registerWriteTools } from "./write";
+import { ANNUAL_EVENT_SHIFT_MESSAGE, registerWriteTools } from "./write";
 
 const ORIGINAL_ENV = process.env.PLAYAOS_API_KEY;
 const FULL_SCOPES = [
@@ -299,6 +303,7 @@ describe("registerWriteTools", () => {
         shiftId: "00000000-0000-0000-0000-000000000002",
         memberId: "00000000-0000-0000-0000-000000000003",
         role: "lead",
+        year: ANNUAL_YEAR,
       })) as { content: Array<{ text: string }>; isError?: boolean };
 
       expect(result.isError).toBeUndefined();
@@ -314,7 +319,10 @@ describe("registerWriteTools", () => {
         actorProfileId: null,
         shiftId: "00000000-0000-0000-0000-000000000002",
         role: "lead",
+        // A year with no event: the guard gets the resolved year and books only event-less shifts.
+        annualYear: ANNUAL_YEAR,
       });
+      expect(parsed.scope).toMatchObject({ kind: "annual", year: ANNUAL_YEAR });
     });
 
     it("returns error when shift is full (whitelisted user-facing message)", async () => {
@@ -324,6 +332,7 @@ describe("registerWriteTools", () => {
       const result = (await callTool(server, "playaos_signup_shift", {
         shiftId: "00000000-0000-0000-0000-000000000002",
         memberId: "00000000-0000-0000-0000-000000000003",
+        eventId: EVENT.id,
       })) as { content: Array<{ text: string }>; isError?: boolean };
 
       expect(result.isError).toBe(true);
@@ -344,6 +353,7 @@ describe("registerWriteTools", () => {
       const result = (await callTool(server, "playaos_signup_shift", {
         shiftId: "00000000-0000-4000-8000-000000000002",
         memberId: "00000000-0000-4000-8000-000000000003",
+        eventId: EVENT.id,
       })) as ToolResultLike;
 
       // Assert
@@ -351,6 +361,99 @@ describe("registerWriteTools", () => {
         error: "This event is archived and its shifts are read-only",
         code: "EVENT_READ_ONLY",
       });
+    });
+
+    // playa-0i3qp.11.27: the scope is resolved once here and handed to the guard, which never
+    // re-reads the active year.
+    const SIGNUP = {
+      shiftId: "00000000-0000-4000-8000-000000000002",
+      memberId: "00000000-0000-4000-8000-000000000003",
+    };
+
+    it("binds an eventId signup to that event", async () => {
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+      mockSignupForShift.mockResolvedValueOnce({ id: "signup-1" });
+
+      await callTool(server, "playaos_signup_shift", { ...SIGNUP, eventId: EVENT.id });
+
+      expect(mockSignupForShift).toHaveBeenCalledWith(expect.objectContaining({ eventId: EVENT.id }));
+      expect(mockSignupForShift.mock.calls[0]?.[0]).not.toHaveProperty("annualYear");
+    });
+
+    it("uses the configured camp year when neither param is sent, once, before the guard", async () => {
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+      mockGetActiveYear.mockResolvedValue({ year: ANNUAL_YEAR });
+      mockSignupForShift.mockResolvedValueOnce({ id: "signup-1" });
+
+      await callTool(server, "playaos_signup_shift", SIGNUP);
+
+      expect(mockGetActiveYear).toHaveBeenCalledTimes(1);
+      expect(mockSignupForShift).toHaveBeenCalledWith(expect.objectContaining({ annualYear: ANNUAL_YEAR }));
+    });
+
+    it("returns the annual refusal of an event's shift as a VALIDATION envelope, not Internal error", async () => {
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+      mockGetActiveYear.mockResolvedValue({ year: ANNUAL_YEAR });
+      // The real shape: a host-side portal-infra ValidationError, another module copy.
+      const refusal = Object.assign(new Error(ANNUAL_EVENT_SHIFT_MESSAGE), { name: "ActionError", code: "VALIDATION" });
+      mockSignupForShift.mockRejectedValueOnce(refusal);
+
+      const result = (await callTool(server, "playaos_signup_shift", SIGNUP)) as {
+        isError?: boolean;
+        content: Array<{ text: string }>;
+      };
+
+      expect(result.isError).toBe(true);
+      expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
+        error: ANNUAL_EVENT_SHIFT_MESSAGE,
+        code: "VALIDATION",
+        details: { year: ANNUAL_YEAR },
+      });
+    });
+
+    it("keeps sanitizing any other ActionError from the guard", async () => {
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+      mockGetActiveYear.mockResolvedValue({ year: ANNUAL_YEAR });
+      const other = Object.assign(new Error('relation "shifts" does not exist'), {
+        name: "ActionError",
+        code: "VALIDATION",
+      });
+      mockSignupForShift.mockRejectedValueOnce(other);
+
+      const result = (await callTool(server, "playaos_signup_shift", SIGNUP)) as { content: Array<{ text: string }> };
+
+      expect(result.content[0]?.text).toBe("Internal error");
+    });
+
+    it("mirrors the guard's annual refusal copy exactly", () => {
+      const guards = readFileSync(
+        resolve(dirname(fileURLToPath(import.meta.url)), "../../../portal-data/src/shifts/signup-guards.ts"),
+        "utf8",
+      );
+      expect(/export const ANNUAL_EVENT_SHIFT = "([^"]+)"/.exec(guards)?.[1]).toBe(ANNUAL_EVENT_SHIFT_MESSAGE);
+    });
+
+    it("resolves a camp year with one event to that event", async () => {
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+      mockGetActiveYear.mockResolvedValue({ year: MATCHED_YEAR });
+      mockSignupForShift.mockResolvedValueOnce({ id: "signup-1" });
+
+      await callTool(server, "playaos_signup_shift", SIGNUP);
+
+      expect(mockSignupForShift).toHaveBeenCalledWith(expect.objectContaining({ eventId: EVENT.id }));
+    });
+
+    it.each([
+      ["a year shared by several events", { year: AMBIGUOUS_YEAR }, "EVENT_REQUIRED"],
+      ["an archived event", { eventId: ARCHIVED_EVENT.id }, "EVENT_READ_ONLY"],
+      ["no scope and no configured camp year", {}, "VALIDATION"],
+    ])("refuses %s before reaching the guard", async (_label, params, code) => {
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+
+      const result = (await callTool(server, "playaos_signup_shift", { ...SIGNUP, ...params })) as ToolResultLike;
+
+      expect(scopeError(result)).toMatchObject({ code });
+      expect(mockSignupForShift).not.toHaveBeenCalled();
     });
   });
 
