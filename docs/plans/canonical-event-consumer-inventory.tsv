@@ -1786,6 +1786,7 @@ packages/api-client/src/applications-schema.ts	packages/api-client	source-candid
 packages/api-client/src/client.test.ts	packages/api-client	tests	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	typed client releases event-aware contracts
 packages/api-client/src/client.ts	packages/api-client	source-candidate	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	typed client releases event-aware contracts
 packages/api-client/src/cutover.test.ts	packages/api-client	tests	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	typed client releases event-aware contracts
+packages/api-client/src/email-contacts-scope.test.ts	packages/api-client	tests	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	typed client releases event-aware contracts
 packages/api-client/src/error.ts	packages/api-client	source-candidate	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	typed client releases event-aware contracts
 packages/api-client/src/event-camp-ops.test.ts	packages/api-client	tests	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	typed client releases event-aware contracts
 packages/api-client/src/event-logistics-reads.test.ts	packages/api-client	tests	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	typed client releases event-aware contracts
