@@ -32,6 +32,7 @@ const CLASSIFIED: Record<string, Classification> = {
   "embed/applications.ts": { kind: "refuses" },
   "embed/waivers.ts": { kind: "refuses" },
   "v1/accounts-admin.ts": { kind: "refuses" },
+  "v1/application-messaging.ts": { kind: "refuses", via: "@playa-os/portal-data/applications/messaging" },
   "v1/applications-admin.ts": { kind: "refuses" },
   "v1/bike-rentals.ts": { kind: "not-event-scoped", why: "bike rentals are annual" },
   "v1/bikes.ts": { kind: "refuses", via: "@playa-os/portal-data/bikes/cancel-rental" },

@@ -46,7 +46,9 @@ const GUARDED: Record<string, string> = {
   // know the invitation was not already delivered (an accepted, unrecorded one is only recorded).
   [`${D}/workflow.ts:runApplicationWorkflow`]:
     'eventWritable: operation.action !== "invite" && operation.action !== "assign_interviewer"',
-  // Before the send; the message row written after it is the audit of a delivered message.
+  // External side effect; refusal is the pre-send check; the send/archive race is accepted, and no
+  // tx is held across the provider call (.11.2.59). The message row written after it is the audit
+  // of a delivered message.
   [`${D}/messaging.ts:sendApplicationMessageForOrg`]: "assertEventWritable(",
   [`${P}/interview-actions.ts:assignInterviewer`]: "lockApplicationProfilesForWrite(",
   [`${P}/interview-actions.ts:writeUnlessArchived`]: "assertEventWritable(",

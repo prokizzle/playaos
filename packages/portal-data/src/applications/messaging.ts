@@ -51,10 +51,12 @@ export async function sendApplicationMessageForOrg(input: {
 }): Promise<{ success: true }> {
   const { orgId, applicationId, actorProfileId, subject, body } = input;
   const application = await requireApplication(orgId, applicationId);
-  // Archived events are read-only (ADR-132). The refusal point is before the send, not in a
-  // transaction: once the email is accepted, the message row below is the audit of a delivered
-  // message and is written even if an archive lands in between (EXEMPT in
-  // applications/archived-event-writers.test.ts).
+  // Archived events are read-only (ADR-132). The email is an external side effect, so the refusal
+  // is this pre-send check, not a transaction: none is held across the provider call, since that
+  // would tie connection-pool use and archive latency to the provider's timeouts. A send that lands
+  // as an archive commits is accepted (playa-0i3qp.11.2.59). Once the email is accepted, the message
+  // row below is the audit of a delivered message and is written even if an archive landed in between
+  // (applications/archived-event-writers.test.ts).
   await assertEventWritable(dbAdmin, orgId, application.eventId ?? null);
   const profile = await dbAdmin.query.profiles.findFirst({
     columns: { name: true, email: true },

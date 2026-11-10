@@ -113,6 +113,17 @@ describe("application activity and messages authorization", () => {
     }
     expect(mocks.send).not.toHaveBeenCalled();
   });
+  it("refuses a send for an archived event with 403 EVENT_READ_ONLY (ADR-132, playa-0i3qp.11.2.59)", async () => {
+    const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors/errors");
+    mocks.send.mockRejectedValue(new EventReadOnlyError("event-a"));
+    const response = await applicationMessagingRouter.request(`${base}/messages`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ subject: "Hi", body: "Hello" }),
+    });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual(expect.objectContaining({ code: "EVENT_READ_ONLY" }));
+  });
   it("preserves the not-found error without leaking other-org application data", async () => {
     mocks.activity.mockRejectedValue(new ApplicationMessagingError("not_found", "Application not found"));
     const response = await applicationMessagingRouter.request(`${base}/activity`, { headers });

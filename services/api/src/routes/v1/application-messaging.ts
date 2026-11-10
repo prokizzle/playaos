@@ -6,6 +6,7 @@ import {
 } from "@playa-os/portal-data/applications/messaging";
 
 import { ApiError } from "../../lib/errors";
+import { eventReadOnlyOrForbidden403 } from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
@@ -71,6 +72,8 @@ const messageRoute = createRoute({
   },
   responses: {
     ...errorResponses,
+    // An archived event refuses the send before any email goes out (ADR-132).
+    403: eventReadOnlyOrForbidden403(ErrorSchema, "Forbidden"),
     200: {
       description: "Email accepted",
       content: { "application/json": { schema: z.object({ success: z.literal(true) }) } },
