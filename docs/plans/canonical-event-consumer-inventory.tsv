@@ -236,11 +236,12 @@ apps/portal/src/app/admin/dashboard/sections/needs-attention.tsx	apps/portal	sou
 apps/portal/src/app/admin/dashboard/sections/onboarding-section.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
 apps/portal/src/app/admin/dashboard/sections/onboarding-section.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
 apps/portal/src/app/admin/documents/[id]/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
-apps/portal/src/app/admin/documents/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
-apps/portal/src/app/admin/documents/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
-apps/portal/src/app/admin/documents/archived-writes.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
+apps/portal/src/app/admin/documents/actions.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/admin/documents/actions.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/admin/documents/archived-writes.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/documents/documents-table.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
 apps/portal/src/app/admin/documents/page-auth.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/admin/documents/page-scope.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/documents/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
 apps/portal/src/app/admin/documents/signatures/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
 apps/portal/src/app/admin/documents/signatures/signatures-table.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event

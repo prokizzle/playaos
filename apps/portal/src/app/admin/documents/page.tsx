@@ -7,9 +7,10 @@ import { Button, Card } from "@playaos/ui-kit";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { FileSignature, Sparkles } from "lucide-react";
 
+import { AdminScopeUnavailable } from "@/components/admin-scope-unavailable";
 import { delegatedScopeActor } from "@/lib/delegated-event-scope";
-import { requireEventFeature } from "@/lib/event-features";
-import { getRequestEventContext } from "@/lib/request-event-context";
+import { requireEventFeatureInScope } from "@/lib/event-features";
+import { eventScopeToken, getRequestEventScope } from "@/lib/request-event-scope";
 
 import { createDocument, deleteDocument, getDocumentDownloadUrl, toggleDocumentActive } from "./actions";
 import { DocumentsTable, type DocumentsTableActions } from "./documents-table";
@@ -17,10 +18,20 @@ import { UploadDocumentDialog, type UploadDocumentDialogActions } from "./upload
 
 export default async function AdminDocumentsPage() {
   const context = await requireAdminContext();
-  await requireEventFeature("DocumentManagement", "admin");
   const { orgId } = context;
-  const selectedEvent = await getRequestEventContext(delegatedScopeActor(context, true), "manage");
-  const year = selectedEvent?.startDate ? Number(selectedEvent.startDate.slice(0, 4)) : new Date().getFullYear();
+  // ADR-132 (playa-0i3qp.11.14): list and upload in the scope the request resolved, never the
+  // clock year. Several events this year ask the admin to choose; an unknown event is a 404.
+  const scope = await getRequestEventScope(delegatedScopeActor(context, true), "manage");
+  // Guard the event the page resolved, which can be the year's only event with no selection made.
+  await requireEventFeatureInScope("DocumentManagement", orgId, scope.kind === "event" ? scope.event.id : null);
+  if (scope.kind !== "event" && scope.kind !== "annual") {
+    return (
+      <div className="space-y-6">
+        <h1 className="font-bold text-2xl">Documents</h1>
+        <AdminScopeUnavailable scope={scope} action="/admin/documents" feature="documents" />
+      </div>
+    );
+  }
 
   const docsData = await dbAdmin
     .select({
@@ -38,9 +49,9 @@ export default async function AdminDocumentsPage() {
     .where(
       and(
         eq(documents.orgId, orgId),
-        selectedEvent
-          ? eq(documents.eventId, selectedEvent.id)
-          : and(eq(documents.year, year), isNull(documents.eventId)),
+        scope.kind === "event"
+          ? eq(documents.eventId, scope.event.id)
+          : and(eq(documents.year, scope.year), isNull(documents.eventId)),
       ),
     )
     .orderBy(desc(documents.createdAt));
@@ -65,8 +76,9 @@ export default async function AdminDocumentsPage() {
     requires_esignature: d.requiresEsignature ?? false,
   }));
 
+  const scopeToken = eventScopeToken(scope);
   const uploadActions: UploadDocumentDialogActions = {
-    create: createDocument.bind(null, selectedEvent?.id ?? null),
+    create: createDocument.bind(null, scopeToken),
   };
 
   const tableActions: DocumentsTableActions = {
@@ -92,7 +104,8 @@ export default async function AdminDocumentsPage() {
               Signed Documents
             </Link>
           </Button>
-          <UploadDocumentDialog actions={uploadActions} />
+          {/* Keyed by the scope: a draft for one event must not survive a switch to another. */}
+          <UploadDocumentDialog key={scopeToken} year={scope.year} actions={uploadActions} />
         </div>
       </div>
 

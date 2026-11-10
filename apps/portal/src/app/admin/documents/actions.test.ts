@@ -16,9 +16,17 @@ vi.mock("@playa-os/portal-auth/context", () => ({
   requireAdminContext: mockRequireAdminContext,
 }));
 
-vi.mock("@/lib/request-event-context", () => ({
-  resolveRenderedAdminEvent: vi.fn().mockResolvedValue({ id: "event-1", startDate: "2030-08-01" }),
+// The scope year (2029, a legacy camp-year provenance) differs from the start date's year on
+// purpose: the document's year must come from the resolved scope (ADR-132, playa-0i3qp.11.14).
+const { RENDERED_SCOPE } = vi.hoisted(() => ({
+  RENDERED_SCOPE: { kind: "event", event: { id: "event-1", startDate: "2030-08-01" }, year: 2029 },
 }));
+vi.mock("@/lib/request-event-scope", () => ({
+  resolveRenderedEventScope: vi.fn().mockResolvedValue(RENDERED_SCOPE),
+}));
+
+const { mockEventFeatures } = vi.hoisted(() => ({ mockEventFeatures: vi.fn() }));
+vi.mock("@playa-os/portal-data/org/event-features", () => ({ getEffectiveEventFeatures: mockEventFeatures }));
 
 // The archived-event checks are covered in lib/row-event-writable.test.ts and archived-writes.test.ts.
 vi.mock("@/lib/row-event-writable", () => ({
@@ -66,12 +74,13 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { EventReadOnlyError } from "@playa-os/portal-infra/errors/errors";
 
-import { resolveRenderedAdminEvent } from "@/lib/request-event-context";
+import { resolveRenderedEventScope } from "@/lib/request-event-scope";
 
 import { createDocument, deleteDocument, getDocumentDownloadUrl, toggleDocumentActive } from "./actions";
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockEventFeatures.mockReset().mockResolvedValue({ DocumentManagement: true });
   mockDeleteWhere.mockResolvedValue([]);
   mockInsertValues.mockResolvedValue([]);
 });
@@ -176,9 +185,24 @@ describe("document publication", () => {
   it("publishes an admin-created active document immediately", async () => {
     await createDocument("event-1", { name: "Camp guide", document_type: "resource", file_path: "org-1/guide.pdf" });
     expect(mockInsertValues).toHaveBeenCalledWith(
-      expect.objectContaining({ eventId: "event-1", year: 2030, isActive: true, publishedAt: expect.any(String) }),
+      expect.objectContaining({ eventId: "event-1", year: 2029, isActive: true, publishedAt: expect.any(String) }),
     );
-    expect(resolveRenderedAdminEvent).toHaveBeenCalledWith(expect.anything(), "event-1", "manage");
+    expect(resolveRenderedEventScope).toHaveBeenCalledWith(expect.anything(), "event-1", "manage");
+  });
+  it("refuses an event whose own features disable document management, without writing", async () => {
+    mockEventFeatures.mockResolvedValueOnce({ DocumentManagement: false });
+
+    const result = await createDocument("event-1", { name: "Camp guide", document_type: "resource" });
+
+    expect(result).toMatchObject({ success: false });
+    expect(mockEventFeatures).toHaveBeenCalledWith("org-1", "event-1");
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+  it("refuses the annual scope: a document belongs to an event", async () => {
+    vi.mocked(resolveRenderedEventScope).mockResolvedValueOnce({ kind: "annual", year: 2030 } as never);
+    const result = await createDocument("annual:2030", { name: "Camp guide", document_type: "resource" });
+    expect(result).toMatchObject({ success: false, error: "Select an event before publishing a document." });
+    expect(mockInsertValues).not.toHaveBeenCalled();
   });
   it("establishes publication when activating a document", async () => {
     await toggleDocumentActive("doc-1", true);
@@ -193,17 +217,15 @@ describe("document publication", () => {
 });
 
 describe("createDocument on an archived event (ADR-132 read-only)", () => {
-  const RENDERED_EVENT = { id: "event-1", startDate: "2030-08-01" };
-
   beforeEach(() => {
     // The rendered event was archived after the page rendered: the resolver refuses the write.
-    vi.mocked(resolveRenderedAdminEvent).mockReset();
-    vi.mocked(resolveRenderedAdminEvent).mockRejectedValue(new EventReadOnlyError());
+    vi.mocked(resolveRenderedEventScope).mockReset();
+    vi.mocked(resolveRenderedEventScope).mockRejectedValue(new EventReadOnlyError());
   });
 
   afterEach(() => {
-    vi.mocked(resolveRenderedAdminEvent).mockReset();
-    vi.mocked(resolveRenderedAdminEvent).mockResolvedValue(RENDERED_EVENT as never);
+    vi.mocked(resolveRenderedEventScope).mockReset();
+    vi.mocked(resolveRenderedEventScope).mockResolvedValue(RENDERED_SCOPE as never);
   });
 
   it("refuses with EVENT_READ_ONLY and inserts nothing", async () => {
@@ -217,9 +239,9 @@ describe("createDocument on an archived event (ADR-132 read-only)", () => {
   it("re-authorizes the rendered event for a write (default access)", async () => {
     await createDocument("event-1", { name: "Waiver", document_type: "waiver" });
 
-    // Exactly (actor, renderedEventId, operation): no options object, so access defaults to "write".
-    expect(resolveRenderedAdminEvent).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(resolveRenderedAdminEvent).mock.calls[0]).toHaveLength(3);
-    expect(vi.mocked(resolveRenderedAdminEvent).mock.calls[0]?.slice(1)).toEqual(["event-1", "manage"]);
+    // Exactly (actor, token, operation): no options object, so access defaults to "write".
+    expect(resolveRenderedEventScope).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(resolveRenderedEventScope).mock.calls[0]).toHaveLength(3);
+    expect(vi.mocked(resolveRenderedEventScope).mock.calls[0]?.slice(1)).toEqual(["event-1", "manage"]);
   });
 });

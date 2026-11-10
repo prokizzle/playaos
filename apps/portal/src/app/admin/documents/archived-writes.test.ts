@@ -25,7 +25,7 @@ vi.mock("@playa-os/portal-auth/context", () => ({
   requireAdminContext: h.mockRequireAdminContext,
   requireOrgContext: h.mockRequireAdminContext,
 }));
-vi.mock("@/lib/request-event-context", () => ({ resolveRenderedAdminEvent: vi.fn() }));
+vi.mock("@/lib/request-event-scope", () => ({ resolveRenderedEventScope: vi.fn() }));
 vi.mock("@/lib/row-event-writable", () => ({
   assertDocumentWritable: h.mockAssertDocumentWritable,
   assertSignatureWritable: h.mockAssertSignatureWritable,
