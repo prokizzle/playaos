@@ -367,18 +367,21 @@ emailsAdminRouter.openapi(
     method: "post",
     path: "/email/contacts/sync",
     description:
-      "Sync this camp's active/approved members into its own Resend account (properties + managed segments). Each call works for a bounded time. When it stops at that limit it returns `skipped: true` and an opaque `cursor`; send it back as the `cursor` query parameter on the next call to resume after the last processed member (members are processed in a stable order) rather than starting over, and repeat until a response has `skipped: false` and `cursor: null`, which means the sync is complete. `synced`/`failed` count this call only. Omit `cursor` to start a fresh sync.",
+      "Sync this camp's active/approved members into its own Resend account (properties + managed segments). The scope-dependent properties and segments (dues, RV fees, ticket, attendance, build week) follow `eventId` or `year` (ADR-132): an event writes its own suffixed properties (`is_attending_<slug letters and digits>_<first 8 hex of the event id>`) into the segments its setup created, so two events never share one; a year with no event writes the unsuffixed properties as before, and only for the configured active camp year (another year is 400, since the annual dues view reads only that year). With neither, the configured active camp year; a year matching several events is 409 EVENT_REQUIRED. `allMembers` and `admins` stay camp-wide. Each call works for a bounded time. When it stops at that limit it returns `skipped: true` and an opaque `cursor`; send it back as the `cursor` query parameter on the next call to resume after the last processed member (members are processed in a stable order) rather than starting over, and repeat until a response has `skipped: false` and `cursor: null`, which means the sync is complete. `synced`/`failed` count this call only. Omit `cursor` to start a fresh sync.",
     request: {
       query: z.object({
+        ...eventScopeQuery,
         cursor: z
           .string()
           .min(1)
           .max(512)
           .optional()
-          .describe("Opaque `cursor` from a previous partial sync response, to resume it."),
+          .describe(
+            "Opaque `cursor` from a previous partial sync response, to resume it. It must come from a sync of the same scope; a cursor from before scoped sync is refused.",
+          ),
       }),
     },
-    responses: response(
+    responses: scopedResponse(
       z.object({
         synced: z.number(),
         failed: z.number(),
@@ -396,9 +399,11 @@ emailsAdminRouter.openapi(
     const actor = requireAdminMember(c);
     if (!(await hasCampEmailSuperCapability(orgId, actor.profileId)))
       throw new ForbiddenError("Super admin access required");
-    const cursor = c.req.valid("query").cursor ?? null;
-    return c.json(await operation(() => syncEmailContacts(orgId, { cursor })), 200);
+    const { cursor, year, eventId } = c.req.valid("query");
+    const scope = await requiredAudienceScope(orgId, { year, eventId });
+    return c.json(await operation(() => syncEmailContacts(orgId, scope, { cursor: cursor ?? null })), 200);
   },
+  rejectInvalidScopeParams,
 );
 emailsAdminRouter.openapi(
   createRoute({
@@ -421,8 +426,15 @@ emailsAdminRouter.openapi(
     ...common,
     method: "post",
     path: "/email/contacts/setup",
-    responses: response(
-      z.object({ segmentIds: z.record(z.string(), z.string()), failedSegments: z.array(z.string()) }),
+    description:
+      "Create this camp's Resend contact properties and segments for one scope (ADR-132). A year with no event creates every segment, as before events existed. An `eventId` creates that event's own dues, RV fees, ticket and build-week segments, named with the event, and its suffixed properties; the camp-wide `allMembers` and `admins` segments are created only if missing. A year with no event must be the configured active camp year (another year is 400). With neither, the configured active camp year; a year matching several events is 409 EVENT_REQUIRED. Each scope's segment ids are stored separately, so setting up one event never replaces another's.",
+    request: { query: z.object(eventScopeQuery) },
+    responses: scopedResponse(
+      z.object({
+        segmentIds: z.record(z.string(), z.string()),
+        failedSegments: z.array(z.string()),
+        scope: z.string().describe("The stored scope: `event:<id>` or `year:<n>`."),
+      }),
     ),
   }),
   async (c) => {
@@ -430,8 +442,10 @@ emailsAdminRouter.openapi(
     const actor = requireAdminMember(c);
     if (!(await hasCampEmailSuperCapability(orgId, actor.profileId)))
       throw new ForbiddenError("Super admin access required");
-    return c.json(await operation(() => setupEmailContacts(orgId)), 200);
+    const scope = await requiredAudienceScope(orgId, c.req.valid("query"));
+    return c.json(await operation(() => setupEmailContacts(orgId, scope)), 200);
   },
+  rejectInvalidScopeParams,
 );
 emailsAdminRouter.openapi(
   createRoute({

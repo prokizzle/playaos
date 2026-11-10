@@ -15581,17 +15581,40 @@
             "memberToken": []
           }
         ],
-        "description": "Sync this camp's active/approved members into its own Resend account (properties + managed segments). Each call works for a bounded time. When it stops at that limit it returns `skipped: true` and an opaque `cursor`; send it back as the `cursor` query parameter on the next call to resume after the last processed member (members are processed in a stable order) rather than starting over, and repeat until a response has `skipped: false` and `cursor: null`, which means the sync is complete. `synced`/`failed` count this call only. Omit `cursor` to start a fresh sync.",
+        "description": "Sync this camp's active/approved members into its own Resend account (properties + managed segments). The scope-dependent properties and segments (dues, RV fees, ticket, attendance, build week) follow `eventId` or `year` (ADR-132): an event writes its own suffixed properties (`is_attending_<slug letters and digits>_<first 8 hex of the event id>`) into the segments its setup created, so two events never share one; a year with no event writes the unsuffixed properties as before, and only for the configured active camp year (another year is 400, since the annual dues view reads only that year). With neither, the configured active camp year; a year matching several events is 409 EVENT_REQUIRED. `allMembers` and `admins` stay camp-wide. Each call works for a bounded time. When it stops at that limit it returns `skipped: true` and an opaque `cursor`; send it back as the `cursor` query parameter on the next call to resume after the last processed member (members are processed in a stable order) rather than starting over, and repeat until a response has `skipped: false` and `cursor: null`, which means the sync is complete. `synced`/`failed` count this call only. Omit `cursor` to start a fresh sync.",
         "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+            },
+            "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
+            "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
+            "in": "query"
+          },
           {
             "schema": {
               "type": "string",
               "minLength": 1,
               "maxLength": 512,
-              "description": "Opaque `cursor` from a previous partial sync response, to resume it."
+              "description": "Opaque `cursor` from a previous partial sync response, to resume it. It must come from a sync of the same scope; a cursor from before scoped sync is refused."
             },
             "required": false,
-            "description": "Opaque `cursor` from a previous partial sync response, to resume it.",
+            "description": "Opaque `cursor` from a previous partial sync response, to resume it. It must come from a sync of the same scope; a cursor from before scoped sync is refused.",
             "name": "cursor",
             "in": "query"
           }
@@ -15704,20 +15727,11 @@
             }
           },
           "409": {
-            "description": "Conflict",
+            "description": "The year matches more than one event; resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    },
-                    "code": {
-                      "type": "string"
-                    }
-                  },
-                  "required": ["error", "code"]
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -15908,6 +15922,32 @@
             "memberToken": []
           }
         ],
+        "description": "Create this camp's Resend contact properties and segments for one scope (ADR-132). A year with no event creates every segment, as before events existed. An `eventId` creates that event's own dues, RV fees, ticket and build-week segments, named with the event, and its suffixed properties; the camp-wide `allMembers` and `admins` segments are created only if missing. A year with no event must be the configured active camp year (another year is 400). With neither, the configured active camp year; a year matching several events is 409 EVENT_REQUIRED. Each scope's segment ids are stored separately, so setting up one event never replaces another's.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+            },
+            "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
+            "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
+            "in": "query"
+          }
+        ],
         "responses": {
           "200": {
             "description": "Result",
@@ -15927,9 +15967,13 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "scope": {
+                      "type": "string",
+                      "description": "The stored scope: `event:<id>` or `year:<n>`."
                     }
                   },
-                  "required": ["segmentIds", "failedSegments"]
+                  "required": ["segmentIds", "failedSegments", "scope"]
                 }
               }
             }
@@ -16011,20 +16055,11 @@
             }
           },
           "409": {
-            "description": "Conflict",
+            "description": "The year matches more than one event; resend with eventId",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    },
-                    "code": {
-                      "type": "string"
-                    }
-                  },
-                  "required": ["error", "code"]
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
