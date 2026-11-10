@@ -47,6 +47,32 @@ depends on `portal-infra`, so importing the class here would be a cycle. Only
 `precondition` is mapped; `postcondition` / `invariant` violations are bugs and stay
 `UNKNOWN`. The same helper is exported for API routes to map to `400` (PLA-1152).
 
+## Update — 2026-11-10 (lock aborts are retryable conflicts, playa-0i3qp.11.2.38)
+
+A deadlock (SQLSTATE `40P01`) or serialization failure (`40001`) rolls the whole transaction back,
+so the same request can run again. It is not a bug and should not be a Sentry event. Every error
+boundary now maps it the same way, using `isLockConflict` and `LOCK_CONFLICT_MESSAGE` from
+`packages/portal-infra/src/db/errors.ts`. The check walks the `cause` chain, because Drizzle wraps
+the driver error.
+
+- **Server actions:** `withErrorHandling` returns `CONFLICT` with `LOCK_CONFLICT_MESSAGE` and calls
+  `logWarning`, not `logError`. No new `ErrorCode`; the `Result<T>` shape is unchanged.
+- **`services/api`:** the error handler answers 409 `CONFLICT` with the same copy. It emits an
+  `event: "lock_conflict"` warn line and sends nothing to Sentry.
+- **Portal REST routes:** `apiErrorFromThrown(err, { action, fallbackMessage })` in
+  `packages/portal-infra/src/api/error-response.ts` is the routes' counterpart of
+  `withErrorHandling`:
+  - a lock abort answers 409 with a warning;
+  - a contract precondition answers 400;
+  - an `ActionError` with user-facing copy answers its own status;
+  - anything else calls `logError` and answers 500 with `fallbackMessage`, never the raw message.
+
+  `apps/portal/src/app/api/member/shelter/route.ts` adopts it first. Other routes move to it as
+  they are touched.
+
+A domain helper that already returns its own retryable result keeps its own copy, for example
+`packages/portal-data/src/shelters/membership.ts`, which matches registration's wording.
+
 ## Consequences
 
 **Positive**:

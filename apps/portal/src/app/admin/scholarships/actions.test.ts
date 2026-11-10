@@ -50,7 +50,11 @@ vi.mock("@playa-os/portal-data/services/scholarship-sync", () => ({
 vi.mock("@playa-os/portal-infra/cache", () => ({
   invalidate: { adminScholarships: vi.fn(), settingsDiscounts: vi.fn() },
 }));
-vi.mock("@playa-os/portal-infra/db/errors", () => ({ isUniqueViolation: vi.fn() }));
+vi.mock("@playa-os/portal-infra/db/errors", async (importOriginal) => ({
+  // Partial: the error boundary also reads isLockConflict from this module.
+  ...(await importOriginal<typeof import("@playa-os/portal-infra/db/errors")>()),
+  isUniqueViolation: vi.fn(),
+}));
 vi.mock("@playa-os/portal-infra/errors/errors", () => ({
   ConflictError: class extends Error {},
   ForbiddenError: class extends Error {},

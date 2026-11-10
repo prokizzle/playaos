@@ -1,3 +1,4 @@
+import { LOCK_CONFLICT_MESSAGE } from "@playa-os/portal-infra/db/errors";
 import {
   EventFullError as DomainEventFullError,
   EventReadOnlyError as DomainEventReadOnlyError,
@@ -327,6 +328,22 @@ describe("errorHandler", () => {
       const response = await errorHandler(new EventRequiredError(2027, []), ctx("/api/embed/v1/dues"));
 
       expect(await response.json()).toMatchObject({ code: "EVENT_REQUIRED" });
+    });
+
+    it.each([
+      ["40P01", "deadlock"],
+      ["40001", "serialization failure"],
+    ])("maps a wrapped %s (%s) to 409 CONFLICT with the shared copy, a warn line and no Sentry", async (code) => {
+      const aborted = Object.assign(new Error("Failed query: update ..."), { cause: { code } });
+
+      const response = await errorHandler(aborted, ctx());
+
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual({ error: LOCK_CONFLICT_MESSAGE, code: "CONFLICT" });
+      expect(captureException).not.toHaveBeenCalled();
+      expect(consoleWarn).toHaveBeenCalledTimes(1);
+      const line = JSON.parse(String(consoleWarn.mock.calls[0]?.[0])) as Record<string, unknown>;
+      expect(line).toMatchObject({ level: "warn", event: "lock_conflict", requestId: "req_ro", orgId: "org_y" });
     });
 
     it("leaves every other domain ForbiddenError unmapped", async () => {

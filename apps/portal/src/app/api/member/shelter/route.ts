@@ -25,14 +25,8 @@ import { hasEventShelterEligibility } from "@playa-os/portal-data/shelters/event
 import { addonFeeWhere } from "@playa-os/portal-data/shelters/owner";
 import { lockShelterProfiles } from "@playa-os/portal-data/shelters/profile-lock";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
-import {
-  ConflictError,
-  contractPreconditionMessage,
-  EventReadOnlyError,
-  NotFoundError,
-  ValidationError,
-} from "@playa-os/portal-infra/errors";
-import { logError } from "@playa-os/portal-infra/errors/logger";
+import { apiErrorFromThrown } from "@playa-os/portal-infra/api/error-response";
+import { ConflictError, EventReadOnlyError, NotFoundError } from "@playa-os/portal-infra/errors";
 import { and, count, eq, inArray, isNull, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
@@ -205,8 +199,7 @@ export async function GET(request: NextRequest) {
 
     return apiSuccess({ shelters: shelterList, myAssignments });
   } catch (err) {
-    logError(err, { action: "member/shelter" });
-    return apiError("Failed to fetch shelters", 500);
+    return apiErrorFromThrown(err, { action: "member/shelter", fallbackMessage: "Failed to fetch shelters" });
   }
 }
 
@@ -363,17 +356,9 @@ export async function POST(request: NextRequest) {
 
     return apiSuccess({ shelterId: shelter.id }, 201);
   } catch (err) {
-    // Missing/invalid contract fields (e.g. height on a dimensioned shelter) are
-    // a 400, not a 500 — mirror the server action's ValidationError mapping.
-    const contractMessage = contractPreconditionMessage(err);
-    if (contractMessage) return apiError(contractMessage, 400);
-    if (err instanceof ConflictError) return apiError(err.message, 409);
-    if (err instanceof NotFoundError) return apiError(err.message, 404);
-    if (err instanceof EventReadOnlyError) return apiError(err.message, 403);
-    if (err instanceof ValidationError || isFeeTierNotFoundError(err)) return apiError(err.message, 400);
-    logError(err, { action: "member/shelter" });
-    const message = err instanceof Error ? err.message : "Failed to create shelter";
-    return apiError(message, 500);
+    // Contract preconditions (e.g. height on a dimensioned shelter) answer 400, a lock abort 409.
+    if (isFeeTierNotFoundError(err)) return apiError(err.message, 400);
+    return apiErrorFromThrown(err, { action: "member/shelter", fallbackMessage: "Failed to create shelter" });
   }
 }
 
@@ -497,13 +482,8 @@ export async function PATCH(request: NextRequest) {
 
     return apiSuccess({ success: true });
   } catch (err) {
-    const contractMessage = contractPreconditionMessage(err);
-    if (contractMessage) return apiError(contractMessage, 400);
-    if (err instanceof EventReadOnlyError) return apiError(err.message, 403);
-    if (err instanceof ValidationError || isFeeTierNotFoundError(err)) return apiError(err.message, 400);
-    logError(err, { action: "member/shelter" });
-    const message = err instanceof Error ? err.message : "Failed to update shelter";
-    return apiError(message, 500);
+    if (isFeeTierNotFoundError(err)) return apiError(err.message, 400);
+    return apiErrorFromThrown(err, { action: "member/shelter", fallbackMessage: "Failed to update shelter" });
   }
 }
 
@@ -577,9 +557,6 @@ export async function DELETE(request: NextRequest) {
 
     return apiSuccess({ success: true });
   } catch (err) {
-    if (err instanceof EventReadOnlyError) return apiError(err.message, 403);
-    logError(err, { action: "member/shelter" });
-    const message = err instanceof Error ? err.message : "Failed to delete shelter";
-    return apiError(message, 500);
+    return apiErrorFromThrown(err, { action: "member/shelter", fallbackMessage: "Failed to delete shelter" });
   }
 }

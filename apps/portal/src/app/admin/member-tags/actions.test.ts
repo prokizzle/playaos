@@ -44,7 +44,10 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 
-vi.mock("@playa-os/portal-infra/db/errors", () => ({
+vi.mock("@playa-os/portal-infra/db/errors", async (importOriginal) => ({
+  // Partial: the error boundary also reads isLockConflict from this module.
+  ...(await importOriginal<typeof import("@playa-os/portal-infra/db/errors")>()),
+
   isUniqueViolation: (error: unknown) => error instanceof Error && error.message === "unique",
 }));
 

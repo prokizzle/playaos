@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 
+import { LOCK_CONFLICT_MESSAGE } from "@playa-os/portal-infra/db/errors";
 import { EventReadOnlyError } from "@playa-os/portal-infra/errors";
 import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
@@ -60,6 +61,7 @@ vi.mock("@playa-os/portal-data/notifications/logistics", () => ({
 
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logError: vi.fn(),
+  logWarning: vi.fn(),
 }));
 
 vi.mock("@playa-os/portal-data/services/fee-calculator", () => ({
@@ -1164,7 +1166,22 @@ describe("PATCH /api/member/shelter", () => {
     );
     expect(res.status).toBe(500);
     const body = await res.json();
-    expect(body.error).toBe("DB error");
+    expect(body.error).toBe("Failed to update shelter");
+  });
+
+  it("answers a lock abort with a retryable 409 and the shared copy (playa-0i3qp.11.2.38)", async () => {
+    setAnnualScope();
+    mockAuth();
+    mockFindFirstShelter.mockRejectedValueOnce(Object.assign(new Error("Failed query"), { cause: { code: "40P01" } }));
+
+    const res = await PATCH(
+      makeRequest("PATCH", {
+        shelterId: "00000000-0000-4000-8000-000000000001",
+        name: "Updated",
+      }),
+    );
+    expect(await res.json()).toEqual({ error: LOCK_CONFLICT_MESSAGE });
+    expect(res.status).toBe(409);
   });
 
   it("returns 500 with generic message for non-Error throws in PATCH", async () => {
@@ -1514,7 +1531,7 @@ describe("DELETE /api/member/shelter", () => {
     const res = await DELETE(makeRequest("DELETE", { shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(500);
     const body = await res.json();
-    expect(body.error).toBe("DB error");
+    expect(body.error).toBe("Failed to delete shelter");
   });
 
   it("returns 500 with generic message for non-Error throws", async () => {

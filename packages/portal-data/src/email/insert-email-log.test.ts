@@ -11,7 +11,10 @@ vi.mock("@playa-os/db/schema", () => ({ emailLogs: { _: "emailLogs" } }));
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logWarning: (...args: unknown[]) => mockLogWarning(...args),
 }));
-vi.mock("@playa-os/portal-infra/db/errors", () => ({
+vi.mock("@playa-os/portal-infra/db/errors", async (importOriginal) => ({
+  // Partial: the error boundary also reads isLockConflict from this module.
+  ...(await importOriginal<typeof import("@playa-os/portal-infra/db/errors")>()),
+
   isUniqueViolation: (error: unknown) =>
     typeof error === "object" && error !== null && "code" in error && (error as { code: string }).code === "23505",
 }));

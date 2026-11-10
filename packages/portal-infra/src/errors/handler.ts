@@ -1,3 +1,4 @@
+import { isLockConflict, LOCK_CONFLICT_MESSAGE } from "../db/errors";
 import { contractPreconditionMessage } from "./contract-error";
 import { ActionError } from "./errors";
 import { logError, logWarning } from "./logger";
@@ -52,6 +53,13 @@ export async function withErrorHandling<T>(fn: () => Promise<T>, ctx: ActionCont
     if (contractMessage !== null) {
       logWarning(contractMessage, ctx);
       return err(contractMessage, "VALIDATION");
+    }
+
+    // A deadlock or serialization abort rolled the whole transaction back: a retryable CONFLICT
+    // with shared copy and a warning, not a Sentry event (ADR-001, playa-0i3qp.11.2.38).
+    if (isLockConflict(error)) {
+      logWarning("Lock conflict: transaction aborted, safe to retry", ctx);
+      return err(LOCK_CONFLICT_MESSAGE, "CONFLICT");
     }
 
     logError(error, ctx);
