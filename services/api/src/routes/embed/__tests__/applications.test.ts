@@ -80,6 +80,7 @@ const dbMock = vi.hoisted(() => {
     insert,
     applicationUpdateReturning,
     profileInsertReturning,
+    profileInsertValues,
     profileSelectWhere,
     profileUpdateSet,
     profileUpdateReturning,
@@ -118,8 +119,15 @@ vi.mock("@playa-os/portal-data/org/event-writable", () => ({
   },
 }));
 vi.mock("@playa-os/db/schema", () => dbMock.schema);
-vi.mock("@playa-os/portal-infra/embed/camp-key", () => ({
-  resolveCampKey: vi.fn().mockResolvedValue("org-1"),
+// Anonymous by default; a test signs in by setting signedIn.profileId (a verified Bearer).
+const signedIn = vi.hoisted(() => ({ profileId: null as string | null }));
+vi.mock("@playa-os/portal-infra/embed/auth", () => ({
+  authenticateEmbedSubmissionRequest: vi.fn(async () => ({
+    orgId: "org-1",
+    profileId: signedIn.profileId,
+    ip: "203.0.113.1",
+    error: null,
+  })),
 }));
 vi.mock("drizzle-orm", () => ({
   and: (...args: unknown[]) => ({ and: args }),
@@ -132,6 +140,7 @@ vi.mock("drizzle-orm", () => ({
 import { canApprove } from "@playa-os/portal-data/contracts/application-status";
 import { resolveEventScope } from "@playa-os/portal-data/org/event-scope";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
+import { authenticateEmbedSubmissionRequest } from "@playa-os/portal-infra/embed/auth";
 import { EventReadOnlyError } from "@playa-os/portal-infra/errors/errors";
 
 import { verifyWaiverSigningToken } from "../../../lib/waiver-signing-token";
@@ -167,6 +176,7 @@ beforeEach(() => {
   dbMock.applicationUpdateReturning.mockResolvedValue([{ id: "app-draft" }]);
   locks.calls = [];
   locks.eventWritable.mockReset();
+  signedIn.profileId = null;
 });
 
 describe("POST /", () => {
@@ -192,7 +202,8 @@ describe("POST /", () => {
       );
     });
 
-    it("looks for an existing application in the resolved event, not the whole year", async () => {
+    it("signed in: looks for an existing application in the resolved event, not the whole year", async () => {
+      signedIn.profileId = "profile-1";
       vi.mocked(resolveEventScope).mockResolvedValue({ status: "event", event });
       dbMock.query.profiles.findFirst.mockResolvedValue({ id: "profile-1", role: "applicant", status: "registered" });
       await submit();
@@ -281,7 +292,8 @@ describe("POST /", () => {
     });
   });
 
-  it("rejects existing non-applicant profiles without demoting their status", async () => {
+  it("signed in: rejects existing non-applicant profiles without demoting their status", async () => {
+    signedIn.profileId = "profile-1";
     dbMock.query.profiles.findFirst.mockResolvedValue({ id: "member-1", role: "member", status: "active" });
 
     const res = await submit();
@@ -292,7 +304,8 @@ describe("POST /", () => {
     expect(dbMock.insert).not.toHaveBeenCalled();
   });
 
-  it("rejects member profiles even when their status is still registered", async () => {
+  it("signed in: rejects member profiles even when their status is still registered", async () => {
+    signedIn.profileId = "profile-1";
     dbMock.query.profiles.findFirst.mockResolvedValue({ id: "member-1", role: "member", status: "registered" });
 
     const res = await submit();
@@ -303,7 +316,8 @@ describe("POST /", () => {
     expect(dbMock.insert).not.toHaveBeenCalled();
   });
 
-  it("rejects admin profiles", async () => {
+  it("signed in: rejects admin profiles", async () => {
+    signedIn.profileId = "profile-1";
     dbMock.query.profiles.findFirst.mockResolvedValue({ id: "admin-1", role: "admin", status: "active" });
 
     const res = await submit();
@@ -314,7 +328,8 @@ describe("POST /", () => {
     expect(dbMock.insert).not.toHaveBeenCalled();
   });
 
-  it("rejects super_admin profiles", async () => {
+  it("signed in: rejects super_admin profiles", async () => {
+    signedIn.profileId = "profile-1";
     dbMock.query.profiles.findFirst.mockResolvedValue({
       id: "sa-1",
       role: "super_admin",
@@ -329,7 +344,8 @@ describe("POST /", () => {
     expect(dbMock.insert).not.toHaveBeenCalled();
   });
 
-  it("rejects profiles with a null role (fail closed)", async () => {
+  it("signed in: rejects profiles with a null role (fail closed)", async () => {
+    signedIn.profileId = "profile-1";
     dbMock.query.profiles.findFirst.mockResolvedValue({ id: "unknown-1", role: null, status: "pending" });
 
     const res = await submit();
@@ -340,7 +356,8 @@ describe("POST /", () => {
     expect(dbMock.insert).not.toHaveBeenCalled();
   });
 
-  it("rejects applicants whose status is no longer submittable", async () => {
+  it("signed in: rejects applicants whose status is no longer submittable", async () => {
+    signedIn.profileId = "profile-1";
     dbMock.query.profiles.findFirst.mockResolvedValue({ id: "profile-1", role: "applicant", status: "active" });
 
     const res = await submit();
@@ -381,7 +398,8 @@ describe("POST /", () => {
     expect(await response.json()).toMatchObject({ applicationId: receipt.applicationId, replayed: true });
   });
 
-  it("updates an existing draft application instead of inserting a duplicate row", async () => {
+  it("signed in: updates an existing draft application instead of inserting a duplicate row", async () => {
+    signedIn.profileId = "profile-1";
     dbMock.query.profiles.findFirst.mockResolvedValue({ id: "profile-1", role: "applicant", status: "pending" });
     dbMock.query.applications.findFirst.mockResolvedValue({ id: "app-draft", status: "draft" });
 
@@ -393,7 +411,8 @@ describe("POST /", () => {
     expect(dbMock.applicationInsertValues).not.toHaveBeenCalled();
   });
 
-  it("conflicts without rewriting state when the draft advances before the transaction writes", async () => {
+  it("signed in: conflicts without rewriting state when the draft advances before the transaction writes", async () => {
+    signedIn.profileId = "profile-1";
     dbMock.query.profiles.findFirst.mockResolvedValue({ id: "profile-1", role: "applicant", status: "pending" });
     dbMock.query.applications.findFirst.mockResolvedValue({ id: "app-draft", status: "draft" });
     dbMock.applicationUpdateReturning.mockResolvedValueOnce([]);
@@ -464,7 +483,8 @@ describe("archived event inside the transaction (playa-0i3qp.11.2.39)", () => {
     expect(dbMock.transaction).toHaveBeenCalledOnce();
   });
 
-  it("409s when the locked profile is no longer a submittable applicant", async () => {
+  it("signed in: 409s when the locked profile is no longer a submittable applicant", async () => {
+    signedIn.profileId = "profile-1";
     dbMock.query.profiles.findFirst.mockResolvedValue({ id: "profile-1", role: "applicant", status: "pending" });
     dbMock.profileLock.mockResolvedValueOnce([{ role: "member", status: "active" }]);
     const response = await submit();
@@ -489,7 +509,8 @@ describe("referrer lock order (playa-0i3qp.11.2.39 PR3b-B review)", () => {
     vi.mocked(findEligibleReferrerByCode).mockReset().mockResolvedValue(null);
   });
 
-  it("locks an existing applicant and the referrer in id order, before the event", async () => {
+  it("signed in: locks an existing applicant and the referrer in id order, before the event", async () => {
+    signedIn.profileId = "profile-1";
     dbMock.query.profiles.findFirst.mockResolvedValue({ id: "profile-1", role: "applicant", status: "pending" });
     expect((await submit({ ...validBody, referral_code: "FRIEND42" })).status).toBe(201);
     expect(locks.calls).toEqual(["org", "profile:no key update", "profile:update", "event"]);
@@ -652,9 +673,10 @@ describe("opt-in public submission receipts", () => {
     });
   });
 
-  it("recovers an accepted receipt when a concurrent request already sees a duplicate", async () => {
+  it("signed in: recovers an accepted receipt when a concurrent request already sees a duplicate", async () => {
     const receipt = await accept();
     vi.clearAllMocks();
+    signedIn.profileId = "profile-1";
     dbMock.query.profiles.findFirst.mockResolvedValue({ id: "profile-1", role: "applicant", status: "pending" });
     dbMock.query.applications.findFirst.mockResolvedValue({ id: receipt.applicationId, status: "pending" });
     dbMock.query.publicApplicationSubmissionReceipts.findFirst
@@ -726,7 +748,8 @@ describe("opt-in public submission receipts", () => {
     );
   });
 
-  it("preserves existing draft profile facts when optional answers were not collected", async () => {
+  it("signed in: preserves existing draft profile facts when optional answers were not collected", async () => {
+    signedIn.profileId = "profile-1";
     dbMock.query.profiles.findFirst.mockResolvedValue({ id: "profile-1", role: "applicant", status: "pending" });
     dbMock.query.applications.findFirst.mockResolvedValue({ id: "draft-1", status: "draft" });
     const response = await submit({ first_name: "Cher", last_name: "", email: "cher@example.com" });
@@ -854,7 +877,8 @@ describe("opt-in public submission receipts", () => {
 describe("POST / signing token (playa-0i3qp.11.74)", () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  it("returns a signingToken that proves this application for waiver signing", async () => {
+  it("signed in: returns a signingToken that proves this application for waiver signing", async () => {
+    signedIn.profileId = "profile-1";
     vi.stubEnv("EMBED_SIGNING_SECRET", "test-only-embed-signing-secret");
     dbMock.query.profiles.findFirst.mockResolvedValue({ id: "profile-1", role: "applicant", status: "pending" });
     dbMock.query.applications.findFirst.mockResolvedValue({ id: "app-draft", status: "draft" });
@@ -886,5 +910,166 @@ describe("POST / signing token (playa-0i3qp.11.74)", () => {
 
     expect(response.status).toBe(201);
     expect(await response.json()).not.toHaveProperty("signingToken");
+  });
+});
+
+describe("POST / anonymous submits never take over an existing profile (playa-0i3qp.11.76)", () => {
+  const VICTIM = { id: "profile-victim", role: "applicant", status: "registered" };
+  afterEach(() => vi.unstubAllEnvs());
+
+  function insertedApplicationId(): string {
+    const call = dbMock.applicationInsertValues.mock.calls.at(-1);
+    if (!call) throw new Error("no application inserted");
+    return (call[0] as { id: string }).id;
+  }
+
+  function lastReceipt() {
+    const call = dbMock.receiptInsertValues.mock.calls.at(-1);
+    if (!call) throw new Error("no receipt stored");
+    return call[0] as { submissionKey: string; applicationId: string; acceptedYear: number; payloadHash: string };
+  }
+
+  it("creates a separate applicant and token when the email matches a member's draft", async () => {
+    vi.stubEnv("EMBED_SIGNING_SECRET", "test-only-embed-signing-secret");
+    // What an email lookup would find: the victim's profile and their draft.
+    dbMock.query.profiles.findFirst.mockResolvedValue(VICTIM);
+    dbMock.query.applications.findFirst.mockResolvedValue({ id: "app-draft", status: "draft" });
+
+    const response = await submit();
+    const body = (await response.json()) as { applicationId: string; signingToken?: string };
+
+    expect(response.status).toBe(201);
+    expect(dbMock.query.profiles.findFirst).not.toHaveBeenCalled();
+    expect(dbMock.query.applications.findFirst).not.toHaveBeenCalled();
+    expect(dbMock.applicationUpdateSet).not.toHaveBeenCalled();
+    expect(dbMock.profileInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({ email: "jane@example.com", role: "applicant", status: "pending" }),
+    );
+    expect(locks.calls).not.toContain("profile:update");
+    expect(body.applicationId).not.toBe("app-draft");
+    expect(body.applicationId).toBe(insertedApplicationId());
+    expect(verifyWaiverSigningToken(body.signingToken ?? "", "org-1", body.applicationId)).toBe(true);
+    expect(verifyWaiverSigningToken(body.signingToken ?? "", "org-1", "app-draft")).toBe(false);
+  });
+
+  it.each([
+    ["an admin", { id: "profile-admin", role: "admin", status: "active" }],
+    ["an applicant who already applied", { id: "profile-applied", role: "applicant", status: "pending" }],
+  ])("answers an email that belongs to %s exactly like a new email", async (_label, profile) => {
+    const fresh = await submit();
+    const freshBody = await fresh.json();
+    vi.clearAllMocks();
+    dbMock.query.profiles.findFirst.mockResolvedValue(profile);
+    dbMock.query.applications.findFirst.mockResolvedValue({ id: "app-existing", status: "pending" });
+
+    const matched = await submit();
+
+    expect(fresh.status).toBe(201);
+    expect(matched.status).toBe(201);
+    expect(Object.keys(await matched.json()).sort()).toEqual(Object.keys(freshBody).sort());
+    expect(dbMock.query.profiles.findFirst).not.toHaveBeenCalled();
+  });
+
+  it("never replays an identical anonymous resubmit that sent no submission_id", async () => {
+    expect((await submit()).status).toBe(201);
+    const firstApp = insertedApplicationId();
+
+    vi.clearAllMocks();
+    const second = await submit();
+    const body = (await second.json()) as { applicationId: string };
+
+    expect(second.status).toBe(201);
+    expect(body.applicationId).not.toBe(firstApp);
+    expect(dbMock.query.publicApplicationSubmissionReceipts.findFirst).not.toHaveBeenCalled();
+    expect(dbMock.receiptInsertValues).not.toHaveBeenCalled();
+    expect(JSON.stringify(body)).not.toContain(firstApp);
+  });
+
+  it("replays the original only for the same submission_id, never for another one", async () => {
+    const keyA = "0b9f4a8e-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
+    const keyB = "7c3e9d21-5a4b-4c8d-9e0f-1a2b3c4d5e6f";
+    expect((await submit({ ...validBody, submission_id: keyA })).status).toBe(201);
+    const receipt = lastReceipt();
+
+    vi.clearAllMocks();
+    dbMock.query.publicApplicationSubmissionReceipts.findFirst.mockImplementation(
+      async (query: { where: { and: Array<{ eq: [string, string] }> } }) =>
+        query.where.and.some(({ eq }) => eq[0] === "receipts.submission_key" && eq[1] === keyA) ? receipt : undefined,
+    );
+    const replay = await submit({ ...validBody, submission_id: keyA });
+    expect(replay.status).toBe(200);
+    expect(await replay.json()).toMatchObject({ applicationId: receipt.applicationId, replayed: true });
+
+    const other = await submit({ ...validBody, submission_id: keyB });
+    const otherBody = (await other.json()) as { applicationId: string; replayed?: boolean };
+    expect(other.status).toBe(201);
+    expect(otherBody).toMatchObject({ replayed: false });
+    expect(otherBody.applicationId).not.toBe(receipt.applicationId);
+  });
+
+  it.each(["not-a-uuid", "1234", ""])("rejects a submission_id that is not a UUID (%j)", async (submissionId) => {
+    const response = await submit({ ...validBody, submission_id: submissionId });
+    expect(response.status).toBe(400);
+    expect(dbMock.query.publicApplicationSubmissionReceipts.findFirst).not.toHaveBeenCalled();
+    expect(dbMock.transaction).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST / signed-in resubmits (playa-0i3qp.11.76)", () => {
+  it("resubmits the caller's own draft and ignores the body email", async () => {
+    signedIn.profileId = "profile-1";
+    dbMock.query.profiles.findFirst.mockResolvedValue({ id: "profile-1", role: "applicant", status: "registered" });
+    dbMock.query.applications.findFirst.mockResolvedValue({ id: "app-draft", status: "draft" });
+
+    const response = await submit({ ...validBody, email: "someone-else@example.com" });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ applicationId: "app-draft" });
+    expect(dbMock.query.profiles.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { and: [{ eq: ["profiles.id", "profile-1"] }, { eq: ["profiles.org_id", "org-1"] }] },
+      }),
+    );
+    expect(dbMock.profileInsertValues).not.toHaveBeenCalled();
+    expect(dbMock.profileUpdateSet).toHaveBeenCalledWith(expect.not.objectContaining({ email: expect.anything() }));
+    // A signed-in submit has a unique (profile, scope) row, so no derived replay key is needed.
+    expect(dbMock.query.publicApplicationSubmissionReceipts.findFirst).not.toHaveBeenCalled();
+    expect(dbMock.receiptInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("409s when the verified profile is gone from the org", async () => {
+    signedIn.profileId = "profile-gone";
+    const response = await submit();
+    expect(response.status).toBe(409);
+    expect(dbMock.transaction).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [400, "missing_camp_key", false],
+    [401, "invalid_camp_key", false],
+    [401, "invalid_camp_key", true],
+    [401, "invalid_token", true],
+    [429, "rate_limited", false],
+  ] as const)("forwards the auth failure %i %s unchanged (Bearer: %s)", async (status, code, withBearer) => {
+    vi.mocked(authenticateEmbedSubmissionRequest).mockResolvedValueOnce({
+      orgId: null,
+      profileId: null,
+      ip: null,
+      error: "denied",
+      status,
+      code,
+    });
+    const response = await embedApplications.request("/", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-camp-key": "camp_public_key",
+        ...(withBearer ? { Authorization: "Bearer bad" } : {}),
+      },
+      body: JSON.stringify(validBody),
+    });
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({ error: "denied", code });
+    expect(dbMock.transaction).not.toHaveBeenCalled();
   });
 });

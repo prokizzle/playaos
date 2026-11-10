@@ -123,7 +123,7 @@
       "post": {
         "tags": ["Applications"],
         "summary": "Submit an application",
-        "description": "Anonymous endpoint. Submits an application on behalf of an applicant who does not hold PlayaOS credentials. Creates the applicant's auth user and DB profile if needed, upserts the application for the current year, and dispatches the confirmation email and push notifications. Rate-limited per camp (60 req/min) and per (camp, IP) (20 req/min).",
+        "description": "Anonymous endpoint. Submits an application on behalf of an applicant who does not hold PlayaOS credentials. Creates the applicant's auth user and DB profile if needed, upserts the application for the current year, and dispatches the confirmation email and push notifications. Rate-limited per camp (60 req/min) and per (camp, IP) (20 req/min). Anonymous submits never match the email to an existing profile: each creates a new applicant. Only the same client-generated submission_id (a UUID) replays an accepted submit (200, replayed: true); matching answers never do. An optional Authorization: Bearer <PlayaOS IdP JWT> resubmits as that verified profile and ignores the body email.",
         "operationId": "submitEmbedApplication",
         "security": [{ "campKey": [] }],
         "requestBody": {
@@ -152,7 +152,7 @@
             }
           },
           "401": {
-            "description": "X-Camp-Key is malformed, revoked, or unknown. (A completely missing header returns 400.)",
+            "description": "X-Camp-Key is malformed, revoked, or unknown (code invalid_camp_key), or a supplied Bearer token is invalid or expired (code invalid_token). A completely missing header returns 400.",
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/Error" }
@@ -160,7 +160,7 @@
             }
           },
           "409": {
-            "description": "An application for this email already exists in this org for the current year.",
+            "description": "The application state changed (application_conflict), the camp has several events (EVENT_REQUIRED) or the referral changed (referral_changed). A signed-in caller also gets duplicate (already applied) or profile_not_applicant.",
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/Error" }

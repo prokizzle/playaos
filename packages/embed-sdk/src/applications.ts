@@ -13,6 +13,12 @@ export interface ApplicationInput {
   hometown?: string;
   about_yourself?: string;
   referral_code?: string;
+  /**
+   * Unpredictable per-form UUID, reused when the same form retries (playa-0i3qp.11.76). The server
+   * replays an accepted submit only for this key, so a double-click or network retry never creates
+   * a second applicant.
+   */
+  submission_id?: string;
 }
 
 export interface ApplicationResult {

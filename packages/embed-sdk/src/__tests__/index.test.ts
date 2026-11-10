@@ -556,11 +556,12 @@ describe("<playaos-apply>", () => {
       first_name: "Ada",
       last_name: "Lovelace",
       email: "ada@example.com",
+      submission_id: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/),
     });
     expect(form?.hidden).toBe(true);
   });
 
-  it("shows a duplicate message and re-enables the button on 409", async () => {
+  it("asks for a retry and re-enables the button on 409", async () => {
     vi.mocked(submitApplication).mockRejectedValueOnce(Object.assign(new Error("dup"), { status: 409 }));
     const el = renderApplyWithKey("camp-1", baseConfig());
     fillCoreFields(el);
@@ -568,9 +569,57 @@ describe("<playaos-apply>", () => {
     const btn = el.shadowRoot?.querySelector<HTMLButtonElement>("[data-testid='apply-submit']");
     btn?.click();
     await vi.waitFor(() => {
-      expect(result?.textContent).toContain("already applied");
+      expect(result?.textContent).toContain("refresh and try again");
     });
     expect(btn?.disabled).toBe(false);
+  });
+
+  it("retries with the same submission_id, and a new form gets a new one (playa-0i3qp.11.76)", async () => {
+    vi.mocked(submitApplication)
+      .mockRejectedValueOnce(Object.assign(new Error("conflict"), { status: 409 }))
+      .mockResolvedValueOnce({ applicationId: "app-1", status: "pending" });
+    const el = renderApplyWithKey("camp-1", baseConfig());
+    fillCoreFields(el);
+    const btn = el.shadowRoot?.querySelector<HTMLButtonElement>("[data-testid='apply-submit']");
+    btn?.click();
+    await vi.waitFor(() => expect(btn?.disabled).toBe(false));
+    btn?.click();
+    await vi.waitFor(() => expect(submitApplication).toHaveBeenCalledTimes(2));
+
+    const [first, second] = vi.mocked(submitApplication).mock.calls.map(([, input]) => input.submission_id);
+    expect(first).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(second).toBe(first);
+
+    vi.mocked(submitApplication).mockResolvedValueOnce({ applicationId: "app-2", status: "pending" });
+    const other = renderApplyWithKey("camp-1", baseConfig());
+    fillCoreFields(other);
+    other.shadowRoot?.querySelector<HTMLButtonElement>("[data-testid='apply-submit']")?.click();
+    await vi.waitFor(() => expect(submitApplication).toHaveBeenCalledTimes(3));
+    expect(vi.mocked(submitApplication).mock.calls[2]?.[1].submission_id).not.toBe(first);
+  });
+
+  it("sends a new submission_id when the answers change after a failed attempt (playa-0i3qp.11.76)", async () => {
+    // Reusing a key with different answers is a 409 submission_conflict, so an edit needs a new key.
+    vi.mocked(submitApplication)
+      .mockRejectedValueOnce(Object.assign(new Error("bad"), { status: 400 }))
+      .mockRejectedValueOnce(Object.assign(new Error("down"), { status: 503 }))
+      .mockResolvedValueOnce({ applicationId: "app-1", status: "pending" });
+    const el = renderApplyWithKey("camp-1", baseConfig());
+    fillCoreFields(el);
+    const btn = el.shadowRoot?.querySelector<HTMLButtonElement>("[data-testid='apply-submit']");
+    btn?.click();
+    await vi.waitFor(() => expect(btn?.disabled).toBe(false));
+
+    getRequiredInput(el, "apply-email").value = "ada.lovelace@example.com";
+    btn?.click();
+    await vi.waitFor(() => expect(submitApplication).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(btn?.disabled).toBe(false));
+    btn?.click();
+    await vi.waitFor(() => expect(submitApplication).toHaveBeenCalledTimes(3));
+
+    const [first, edited, retried] = vi.mocked(submitApplication).mock.calls.map(([, input]) => input.submission_id);
+    expect(edited).not.toBe(first);
+    expect(retried).toBe(edited);
   });
 
   it("shows a validation message and re-enables the button on 400", async () => {
@@ -629,6 +678,7 @@ describe("<playaos-apply>", () => {
       email: "ada@example.com",
       phone: "5551234567",
       referral_code: "FRIEND10",
+      submission_id: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/),
     });
   });
 });

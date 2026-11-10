@@ -56,7 +56,7 @@ API client. On success it calls `onSubmitted` with `{ applicationId, status }` a
 | `theme` | `ApplicationFormTheme` | Token overrides, mapped to `--paf-*` CSS custom properties. |
 | `referralCode` | `string` | Prefills the referral code. |
 | `acknowledgmentContent` | `ReactNode` | Override the step-0 expectations copy with your camp's wording. |
-| `accessToken` | `string` | PlayaOS IdP JWT to submit on behalf of a known profile (otherwise anonymous). |
+| `accessToken` | `string` | PlayaOS IdP JWT to submit as a known profile, which resubmits that profile's own draft; the form's email is then ignored. Without it the submit is anonymous and always creates a new applicant. |
 | `className` | `string` | Appended to the scoped root element. |
 
 ## Steps
