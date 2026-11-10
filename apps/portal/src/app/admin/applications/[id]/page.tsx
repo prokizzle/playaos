@@ -280,7 +280,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
           </Card>
 
           {/* Activity Feed */}
-          <ActivityFeedWrapper initialActivity={activity} applicationId={id} />
+          <ActivityFeedWrapper initialActivity={activity.items} loadError={activity.loadError} applicationId={id} />
         </div>
 
         {/* Sidebar */}

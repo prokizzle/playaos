@@ -7,6 +7,7 @@ import { ActivityFeed } from "./activity-feed";
 
 interface ActivityFeedWrapperProps {
   initialActivity: ActivityItem[];
+  loadError?: boolean;
   applicationId: string;
 }
 
@@ -20,7 +21,7 @@ interface ActivityFeedWrapperProps {
  * This "signal" pattern avoids the unsafe cast from raw Realtime rows to
  * enriched ActivityItem (which requires server-side joins).
  */
-export function ActivityFeedWrapper({ initialActivity, applicationId }: ActivityFeedWrapperProps) {
+export function ActivityFeedWrapper({ initialActivity, loadError = false, applicationId }: ActivityFeedWrapperProps) {
   useRealtimeRefresh({
     tables: [
       { table: "application_audit_logs", filter: { column: "application_id", value: applicationId } },
@@ -29,5 +30,5 @@ export function ActivityFeedWrapper({ initialActivity, applicationId }: Activity
     ],
   });
 
-  return <ActivityFeed items={initialActivity} />;
+  return <ActivityFeed items={initialActivity} loadError={loadError} />;
 }

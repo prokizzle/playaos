@@ -51,6 +51,8 @@ const actionIconsByKey: Partial<Record<string, React.ReactNode>> = actionIcons;
 
 interface ActivityFeedProps {
   items: ActivityItem[];
+  /** The feed could not be read; say so instead of showing an empty feed. */
+  loadError?: boolean;
 }
 
 // Audit rows from before PLA-93 only stored `interviewer_id` / `previous_interviewer_id`,
@@ -62,7 +64,7 @@ function resolveInterviewerLabel(id: unknown, name: unknown): string {
   return "Unassigned";
 }
 
-export function ActivityFeed({ items }: ActivityFeedProps) {
+export function ActivityFeed({ items, loadError = false }: ActivityFeedProps) {
   const entries: AdminActivityEntry[] = items.map((item) => ({
     id: item.id,
     timestamp: item.timestamp,
@@ -91,6 +93,7 @@ export function ActivityFeed({ items }: ActivityFeedProps) {
   return (
     <AdminActivityFeed
       entries={entries}
+      error={loadError ? "Couldn't load activity. Refresh to try again." : null}
       formatDate={(timestamp) => formatDistanceToNow(new Date(timestamp), { addSuffix: true })}
     />
   );
