@@ -176,8 +176,18 @@ calling the processor.
 The processor:
 
 - finds the paying profile by `crowdedContactId + orgId`;
-- records the succeeded payment idempotently using the globally unique
-  `payments.crowdedPaymentId`;
+- records the succeeded payment once (`record-crowded-payment.ts`):
+  - a payment already carrying the globally unique `payments.crowdedPaymentId`
+    is a replay and is reused;
+  - otherwise the checkout's pending row for `crowdedIntentId` is locked
+    `FOR UPDATE` and completed in place: payment id, amount, method, date and
+    `succeeded`. Its `userId` and `duesCollectionId` stay, because the intent
+    decides who owes. A paying contact that resolves to another profile only
+    logs `crowded_intent_payer_mismatch`;
+  - with no checkout row (an add-on collection), a new succeeded row is
+    inserted;
+  - `payments_crowded_intent_id_key` (partial unique) keeps one payment per
+    intent, so concurrent replays converge on one row;
 - verifies a replayed payment belongs to the resolved org;
 - credits matching add-on purchases when `add_ons.purchase_method = "crowded"`
   and `add_ons.external_ref = event.data.collectionId`;
@@ -193,7 +203,10 @@ not retry forever. These include:
 - unresolvable `chapterId`;
 - contact-not-found processor results;
 - payment-org-mismatch processor results;
-- invalid timestamp processor results.
+- invalid timestamp processor results;
+- intent-already-paid processor results: a second Crowded payment on an intent
+  another payment completed. It credits nothing and logs
+  `crowded_intent_already_paid` for an operator.
 
 The route returns `500` when org lookup throws or the processor reports a
 retryable failure. A retry replays the whole batch, which is safe because payment
@@ -212,9 +225,9 @@ and add-on writes are idempotent.
   uses only `external_reference`.
 - **Only succeeded payment events are wired today.** Failed and refunded Crowded
   events are currently logged/acked as unhandled.
-- **Pending intent rows are not the success ledger.** Intent creation inserts a
-  pending `payments` row; the succeeded webhook processor records by
-  `crowdedPaymentId`. Be explicit about which row a change reads or writes.
+- **One payments row per intent.** Intent creation inserts a pending
+  `payments` row, and the succeeded webhook completes that same row. Never
+  insert a second row for an intent: the unique index refuses it.
 
 ## Targeted verification
 

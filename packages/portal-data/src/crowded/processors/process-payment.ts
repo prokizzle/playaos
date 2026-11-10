@@ -5,7 +5,7 @@
  * member_add_ons (via add_ons.external_ref = the Crowded collectionId), mirroring
  * the add-on block of the Givebutter processor
  * (packages/portal-data/src/givebutter/processors/process-payment.ts). Idempotent
- * on payments.crowded_payment_id (unique constraint, PLA-679 migration) and on
+ * on payments.crowded_payment_id and crowded_intent_id (unique keys) and on
  * member_add_ons' event key (org, event, member, add-on) or annual key
  * (org, member, add-on, year).
  *
@@ -14,10 +14,12 @@
  * collection no single active Crowded add-on claims, or an event add-on bought by a member who
  * does not take part in the event, records the payment and credits nothing.
  *
- * OUT OF SCOPE: dues_payments recording (Crowded dues collection intents are
- * already recorded as "pending" payments by createIntentsForCollection —
- * reconciling that row on success is a separate, dues-specific concern) and
- * refund handling (collect.payment.refunded is not wired here).
+ * A dues collection's intent is already a "pending" payment from createIntentsForCollection; the
+ * success completes that row in place (record-crowded-payment.ts, playa-0i3qp.11.68), one payment
+ * per intent (payments_crowded_intent_id_key).
+ *
+ * OUT OF SCOPE: dues_payments recording and refund handling (collect.payment.refunded is not
+ * wired here).
  */
 
 import type { dbAdmin as DbType } from "@playa-os/db/client";
@@ -26,7 +28,6 @@ import {
   duesCollections,
   eventParticipations,
   memberAddOns,
-  payments,
   profiles,
   transactionReconciliationSkipped,
 } from "@playa-os/db/schema";
@@ -34,6 +35,9 @@ import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, isNotNull, isNull, ne, sql } from "drizzle-orm";
 
 import type { CrowdedPaymentEventData, CrowdedWebhookEventEnvelope } from "../types";
+import { INTENT_ALREADY_PAID_ERROR, recordCrowdedPayment } from "./record-crowded-payment";
+
+export { INTENT_ALREADY_PAID_ERROR } from "./record-crowded-payment";
 
 /** Returned when the contact has no matching synced profile in the org — won't resolve on retry, so acked. */
 export const CONTACT_NOT_FOUND_ERROR = "Profile not found for Crowded contact";
@@ -120,36 +124,26 @@ export async function processCrowdedPayment(
 
       if (!payer) return { success: false, error: CONTACT_NOT_FOUND_ERROR };
 
-      // Find-or-create by the GLOBALLY-unique Crowded payment id (no org filter), then validate
-      // ownership — mirrors the Givebutter processor's payments upsert exactly.
-      const findPayment = () =>
-        tx.query.payments.findFirst({
-          where: (p, ops) => ops.eq(p.crowdedPaymentId, data.paymentId),
-          columns: { id: true, orgId: true },
-        });
-
-      let payment = await findPayment();
-      if (!payment) {
-        const inserted = await tx
-          .insert(payments)
-          .values({
-            orgId,
-            userId: payer.id,
-            crowdedIntentId: data.intentId,
-            crowdedPaymentId: data.paymentId,
-            amount: String(data.amount / 100),
-            paymentMethod: data.method,
-            paymentStatus: "succeeded",
-            paymentDate: event.timestamp,
-            rawWebhookData: data,
-          })
-          .onConflictDoNothing({ target: payments.crowdedPaymentId })
-          .returning({ id: payments.id, orgId: payments.orgId });
-        payment = inserted[0] ?? (await findPayment());
+      // Completes the checkout's pending intent row, or reuses / creates the payment (playa-0i3qp.11.68),
+      // then validates ownership: both Crowded ids are global, so the row may belong to another org.
+      const recorded = await recordCrowdedPayment(tx, { orgId, payerId: payer.id, event });
+      if (recorded.kind === "missing") {
+        return { success: false, error: "Failed to find or create payment for Crowded payment" };
       }
-
-      if (!payment) return { success: false, error: "Failed to find or create payment for Crowded payment" };
+      const { payment } = recorded;
       if (payment.orgId !== orgId) return { success: false, error: PAYMENT_ORG_MISMATCH_ERROR };
+      if (recorded.kind === "intent_already_paid") {
+        // biome-ignore lint/suspicious/noConsole: structured Vercel log line
+        console.warn(
+          JSON.stringify({
+            event: "crowded_intent_already_paid",
+            orgId,
+            paymentId: payment.id,
+            crowdedPaymentId: data.paymentId,
+          }),
+        );
+        return { success: false, error: INTENT_ALREADY_PAID_ERROR };
+      }
 
       // Add-on purchase verification: a Crowded event carries exactly one collectionId, so the
       // match goes straight into the WHERE clause. No year filter: the add-on's own event or camp

@@ -5,6 +5,7 @@ import { organizations } from "@playa-os/db/schema";
 import {
   CONTACT_NOT_FOUND_ERROR,
   type CrowdedUnattributedReason,
+  INTENT_ALREADY_PAID_ERROR,
   INVALID_PAYLOAD_ERROR,
   PAYMENT_ORG_MISMATCH_ERROR,
   processCrowdedPayment,
@@ -28,6 +29,9 @@ const ACKED_PROCESSOR_ERRORS: ReadonlySet<string> = new Set([
   CONTACT_NOT_FOUND_ERROR,
   PAYMENT_ORG_MISMATCH_ERROR,
   INVALID_PAYLOAD_ERROR,
+  // A second Crowded payment on an intent another payment already completed (playa-0i3qp.11.68):
+  // retrying cannot change it; the crowded_intent_already_paid warn line is the alert.
+  INTENT_ALREADY_PAID_ERROR,
 ]);
 
 function isPaymentSucceededEvent(
