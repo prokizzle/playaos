@@ -45,6 +45,7 @@ support quiet, dignified variation in what different members owe.
 - [x] Jobs exist to refresh each camp's Givebutter catalog and to alert on base-dues tier drift (no tier, inactive campaign or item, catalog older than 48h).
 - [ ] Those Givebutter jobs run on a schedule. The registry entries exist, but no pg_cron migration schedules them yet.
 - [x] A dues line keeps its member attribution: `dues_payments.user_id` is ON DELETE RESTRICT, so removing a profile cannot silently null who the row belongs to; the duplicate-profile merge moves the attribution to the surviving profile first (PLA-1153)
+- [x] An admin dues edit can only move a payment status along the ledger: pending to succeeded or failed, failed back to pending, succeeded to refunded. Refunded is final. The check runs under the payment row lock, and any other move is refused (400 on the REST API and embed). Correcting a bounced check or a mistaken entry needs an audited void or reversal, not a status rewrite (playa-0i3qp.11.78) (playa-0i3qp.11.2.52)
 - [ ] A member can choose dues independently for each event, and event checkout, widgets, and payment reconciliation all retain the authorized event identity (playa-0i3qp.11.6)
 - [ ] Dues summaries and member obligations are scoped to the selected canonical event; same-year event fees and donations remain separate, while existing annual summaries retain their current projection during the cutover.
 
@@ -332,4 +333,5 @@ Application, payment configuration, webhook and database failures remain visible
 - **Updated**: 2026-11-06 (admin payments page and its actions follow the rendered event scope; reconciliation stays open on archived events — playa-0i3qp.11.3.16)
 - **Updated**: 2026-11-08 (finance configuration writes resolve scope in write mode and check the event in-transaction — playa-0i3qp.11.2.42)
 - **Updated**: 2026-11-10 (scholarship codes sync to their own scope's Givebutter campaign; event codes sync and reconcile — playa-0i3qp.11.4.12)
+- **Updated**: 2026-11-10 (admin dues edits enforce the payment status transition table under the row lock — playa-0i3qp.11.2.52)
 - **Status**: Active (already implemented)
