@@ -110,6 +110,12 @@ const RENDERED_SCOPE = "resolveRenderedEventScope";
  */
 const READ_ACCESS_ALLOWED: readonly ReadAllowEntry[] = [
   {
+    file: "apps/portal/src/app/admin/scholarships/actions.ts",
+    callee: RENDERED_SCOPE,
+    action: "getScholarshipStats",
+    reason: "counts the scope's scholarships and returns totals, writes nothing (playa-0i3qp.11.2.19)",
+  },
+  {
     file: "apps/portal/src/app/admin/members/actions.ts",
     callee: RENDERED_SCOPE,
     action: "getProfileById",

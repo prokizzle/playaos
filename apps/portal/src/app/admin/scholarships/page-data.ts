@@ -1,8 +1,13 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { duesPayments, profiles, scholarships } from "@playa-os/db/schema";
+import type { PaymentReadScope } from "@playa-os/portal-data/payments/read-scope";
 import { tryUsersWithSucceededPayment } from "@playa-os/portal-data/payments/succeeded-payments";
-import { and, asc, desc, eq, gt, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+
+import { listActiveEventParticipantIds } from "@/lib/active-event-participants";
+
+import { duesLinesInScope } from "../payments/dues-lines-scope";
 
 /**
  * Pure data loader for the admin Scholarships page (PLA-814, parity with waffles-admin
@@ -58,7 +63,20 @@ export interface AdminScholarshipsData {
   paymentLookupErrorMessage: string | null;
 }
 
-export async function loadAdminScholarshipsData(orgId: string, year: number): Promise<AdminScholarshipsData> {
+/**
+ * The scholarships that belong to `scope` (ADR-132, playa-0i3qp.11.2.19): the event's awards, or
+ * the year's annual (`event_id IS NULL`) awards, so two same-year events never mix.
+ */
+export function scholarshipsInScope(scope: PaymentReadScope): SQL {
+  return scope.eventId
+    ? eq(scholarships.eventId, scope.eventId)
+    : (and(eq(scholarships.year, scope.year), isNull(scholarships.eventId)) as SQL);
+}
+
+export async function loadAdminScholarshipsData(
+  orgId: string,
+  scope: PaymentReadScope,
+): Promise<AdminScholarshipsData> {
   const scholarshipProfiles = alias(profiles, "scholarship_profiles");
   const scholarshipRows: ScholarshipRow[] = await dbAdmin
     .select({
@@ -81,7 +99,7 @@ export async function loadAdminScholarshipsData(orgId: string, year: number): Pr
       scholarshipProfiles,
       and(eq(scholarships.userId, scholarshipProfiles.id), eq(scholarshipProfiles.orgId, orgId)),
     )
-    .where(and(eq(scholarships.year, year), eq(scholarships.orgId, orgId)))
+    .where(and(scholarshipsInScope(scope), eq(scholarships.orgId, orgId)))
     .orderBy(desc(scholarships.createdAt));
 
   const memberRows = await dbAdmin
@@ -91,7 +109,18 @@ export async function loadAdminScholarshipsData(orgId: string, year: number): Pr
     .orderBy(asc(profiles.name));
 
   const membersWithScholarship = new Set(scholarshipRows.map((s) => s.profileId).filter(Boolean));
-  const availableMembers = memberRows.filter((m) => !membersWithScholarship.has(m.id));
+  // An event scholarship needs the member's participation in that event (the writer refuses
+  // anyone else), so the picker offers only the event's active participants.
+  const eventParticipants = scope.eventId
+    ? await listActiveEventParticipantIds(
+        orgId,
+        scope.eventId,
+        memberRows.map((m) => m.id),
+      )
+    : null;
+  const availableMembers = memberRows.filter(
+    (m) => !membersWithScholarship.has(m.id) && (!eventParticipants || eventParticipants.has(m.id)),
+  );
 
   const discountProfiles = alias(profiles, "discount_profiles");
   const discountsApplied: DiscountApplied[] = await dbAdmin
@@ -105,7 +134,7 @@ export async function loadAdminScholarshipsData(orgId: string, year: number): Pr
     })
     .from(duesPayments)
     .leftJoin(discountProfiles, and(eq(duesPayments.userId, discountProfiles.id), eq(discountProfiles.orgId, orgId)))
-    .where(and(eq(duesPayments.year, year), eq(duesPayments.orgId, orgId), gt(duesPayments.discount, "0")))
+    .where(and(duesLinesInScope(scope), eq(duesPayments.orgId, orgId), gt(duesPayments.discount, "0")))
     .orderBy(desc(duesPayments.createdAt));
 
   const stats: ScholarshipStats = {

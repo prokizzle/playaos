@@ -12,7 +12,6 @@ import {
   NO_SUCCEEDED_PAYMENT_MESSAGE,
   PAYMENT_LOOKUP_DEGRADED_MESSAGE,
 } from "@playa-os/portal-data/payments/succeeded-payments";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import {
   createScholarship as createScholarshipRecord,
   deleteScholarship as deleteScholarshipRecord,
@@ -26,14 +25,18 @@ import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 
+import { financeScopeActor } from "@/lib/finance-event-scope";
+import { toPaymentScope } from "@/lib/finance-payments-scope";
+import { type RenderableEventScope, resolveRenderedEventScope } from "@/lib/request-event-scope";
 import { assertScholarshipWritable } from "@/lib/row-event-writable";
+
+import { scholarshipsInScope } from "./page-data";
 
 interface CreateScholarshipInput {
   userId: string;
   promoCode: string;
   discountAmount: number;
   reason?: string;
-  year?: number;
 }
 
 /**
@@ -62,25 +65,33 @@ function throwScholarshipError(code: ScholarshipWriteErrorCode, error: string): 
 }
 
 /**
- * V3: derive year from the camp's active year, not server clock. Returns
- * null when no active year exists — callers should short-circuit.
+ * Finance gate, then re-authorize the scope the page rendered, never the event cookie or the
+ * active year (ADR-132, playa-0i3qp.11.2.19). The resolver's default write access refuses an
+ * archived event.
  */
-async function activeYearOrNull(orgId: string): Promise<number | null> {
-  const activeYear = await getActiveYear(orgId);
-  return activeYear?.year ?? null;
+async function requireFinanceScholarshipScope(
+  scopeToken: unknown,
+): Promise<{ orgId: string; scope: RenderableEventScope }> {
+  const { orgId, profileId, role } = await requireFinanceAdminContext();
+  const scope = await resolveRenderedEventScope(
+    financeScopeActor({ orgId, profileId, role }, true),
+    scopeToken,
+    "manage",
+  );
+  return { orgId, scope };
 }
 
-export async function createScholarship(input: CreateScholarshipInput) {
+export async function createScholarship(scopeToken: string, input: CreateScholarshipInput) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireFinanceAdminContext();
-
-      // Annual scope for the year this action resolves today; event-aware creation lands with the
-      // portal scholarships conversion (ADR-132).
-      const { year: requestedYear, ...data } = input;
-      const year = requestedYear ?? (await activeYearOrNull(orgId));
-      if (!year) throw new ConflictError("No active camp year");
-      const result = await createScholarshipRecord({ db: dbAdmin, orgId, scope: { kind: "annual", year }, data });
+      const { orgId, scope } = await requireFinanceScholarshipScope(scopeToken);
+      const result = await createScholarshipRecord({
+        db: dbAdmin,
+        orgId,
+        scope:
+          scope.kind === "event" ? { kind: "event", eventId: scope.event.id } : { kind: "annual", year: scope.year },
+        data: input,
+      });
       if (!result.ok) throwScholarshipError(result.code, result.error);
 
       invalidateScholarshipCaches();
@@ -95,7 +106,7 @@ export async function createScholarship(input: CreateScholarshipInput) {
   );
 }
 
-export async function createScholarshipFromForm(formData: FormData): Promise<void> {
+export async function createScholarshipFromForm(scopeToken: string, formData: FormData): Promise<void> {
   // Validate FormData fields — blind casts let an empty userId, empty
   // promo code, or non-numeric amount slip through to the underlying
   // action and produce a noisy DB-shaped error.
@@ -118,7 +129,7 @@ export async function createScholarshipFromForm(formData: FormData): Promise<voi
     return;
   }
 
-  const result = await createScholarship({
+  const result = await createScholarship(scopeToken, {
     userId,
     promoCode,
     discountAmount,
@@ -235,17 +246,21 @@ export async function deleteScholarship(scholarshipId: string) {
   );
 }
 
-export async function getScholarshipStats(year?: number) {
+export async function getScholarshipStats(scopeToken: string) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireFinanceAdminContext();
-
-      const targetYear = year ?? (await activeYearOrNull(orgId));
-      if (!targetYear) return { totalAssigned: 0, totalUsed: 0, totalExpired: 0, totalAmount: 0, usedAmount: 0 };
+      const { orgId, profileId, role } = await requireFinanceAdminContext();
+      // Read access: an archived event's totals stay readable, and this action writes nothing.
+      const scope = await resolveRenderedEventScope(
+        financeScopeActor({ orgId, profileId, role }, true),
+        scopeToken,
+        "manage",
+        { access: "read" },
+      );
 
       const scholarshipRows = await dbAdmin.query.scholarships.findMany({
         // V1: scope the read by orgId.
-        where: and(eq(scholarships.year, targetYear), eq(scholarships.orgId, orgId)),
+        where: and(scholarshipsInScope(toPaymentScope(scope)), eq(scholarships.orgId, orgId)),
         columns: {
           id: true,
           status: true,

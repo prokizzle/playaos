@@ -2,20 +2,20 @@ import type { ReactElement, ReactNode } from "react";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockRequireAdminContext, mockHasAdminRole, mockGetActiveYear, mockGetPlanningYear, mockRedirect } = vi.hoisted(
-  () => ({
+const { mockRequireAdminContext, mockHasAdminRole, mockGetRequestEventScope, mockGetPlanningYear, mockRedirect } =
+  vi.hoisted(() => ({
     mockRequireAdminContext: vi.fn(),
     mockHasAdminRole: vi.fn(),
-    mockGetActiveYear: vi.fn(),
+    mockGetRequestEventScope: vi.fn(),
     mockGetPlanningYear: vi.fn(),
     mockRedirect: vi.fn((path: string) => {
       throw new Error(`REDIRECT:${path}`);
     }),
-  }),
-);
+  }));
 
 // The capability guard has its own tests (lib/event-features.test.ts); keep it inert here.
-vi.mock("@/lib/event-features", () => ({ requireEventFeature: vi.fn() }));
+vi.mock("@/lib/event-features", () => ({ requireEventFeatureInScope: vi.fn() }));
+vi.mock("@/lib/request-event-scope", () => ({ getRequestEventScope: mockGetRequestEventScope }));
 vi.mock("next/navigation", () => ({ redirect: mockRedirect }));
 
 vi.mock("@playa-os/portal-auth/context", () => ({
@@ -26,10 +26,7 @@ vi.mock("@playa-os/portal-auth/roles", () => ({
   hasAdminRole: mockHasAdminRole,
 }));
 
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
-  getActiveYear: mockGetActiveYear,
-  getPlanningYear: mockGetPlanningYear,
-}));
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getPlanningYear: mockGetPlanningYear }));
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: new Proxy(
@@ -85,9 +82,9 @@ function findByTag(node: unknown, tag: symbol): ReactElement | null {
 describe("admin dues page gates", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockRequireAdminContext.mockResolvedValue({ orgId: "org-1" });
+    mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "admin-1", role: "admin" });
     mockHasAdminRole.mockResolvedValue(true);
-    mockGetActiveYear.mockResolvedValue(null);
+    mockGetRequestEventScope.mockResolvedValue({ kind: "year_required", reason: "no_active_year" });
     mockGetPlanningYear.mockResolvedValue(null);
   });
 
@@ -106,7 +103,6 @@ describe("admin dues page gates", () => {
   });
 
   it("renders NoActiveYearBanner when no active year exists", async () => {
-    mockGetActiveYear.mockResolvedValueOnce(null);
     mockGetPlanningYear.mockResolvedValueOnce({ year: 2027 });
     const tree = await AdminDuesPage();
     const banner = findByTag(tree, BANNER_TAG);
