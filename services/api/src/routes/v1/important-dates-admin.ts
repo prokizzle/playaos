@@ -42,7 +42,7 @@ const get = createRoute({
   tags: ["Important dates"],
   summary: "Read camp dates for an event or year, including system and reminder metadata",
   description:
-    "Scope with `eventId` or `year` (ADR-132): an event lists its own dates plus the year's unscoped (annual and system) dates, never another event's; a year with no event lists that year's dates. With neither, the active camp year (409 when none). An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
+    "Scope with `eventId` or `year` (ADR-132): an event lists its own dates plus unlinked dates of the year its camp-year provenance names (the portal rule), never another event's; a year with no event lists that year's dates. With neither, the active camp year (409 when none). An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
   security: [{ apiKey: [], memberToken: [] }],
   request: { query: z.object(eventScopeQuery) },
   responses: {
@@ -60,7 +60,7 @@ const post = createRoute({
   tags: ["Important dates"],
   summary: "Create, edit, or delete a custom camp date",
   description:
-    "A create may send `eventId` to attach the date to that event (ADR-132); an event outside the organization is 404, and an archived event is 403 EVENT_READ_ONLY (ADR-128). Without it the date is an annual camp date. An update or delete of a date that belongs to an archived event is also 403 EVENT_READ_ONLY.",
+    "A create may send `eventId` to attach the date to that event (ADR-132); an event outside the organization is 404, and an archived event is 403 EVENT_READ_ONLY (ADR-128). Without it the date joins the one event its year resolves to, as a year-only request would (409 EVENT_REQUIRED when several match, 403 EVENT_READ_ONLY when it is archived), and is an annual camp date only when its year has no event. An update or delete of a date that belongs to an archived event is also 403 EVENT_READ_ONLY.",
   security: [{ apiKey: [], memberToken: [] }],
   request: { body: { required: true, content: { "application/json": { schema: dateOperationSchema } } } },
   responses: {
@@ -76,6 +76,24 @@ function reject(error: unknown): never {
   }
   throw error;
 }
+type CreateOperation = Extract<z.infer<typeof dateOperationSchema>, { action: "create" }>;
+
+/**
+ * The event a created date joins (ADR-132, playa-0i3qp.11.19). An explicit `eventId` must be an
+ * event the organization owns (404) that is not archived (403). Without one, the date's year
+ * resolves like a year-only request, the rule the portal create follows: the year's one event,
+ * 409 EVENT_REQUIRED when several match, 403 when it is archived, and an annual date only when
+ * the year has no event. A date in an event year is never stored unlinked.
+ */
+async function withCreateEvent(orgId: string, operation: CreateOperation): Promise<CreateOperation> {
+  const scope = await resolveRequestEventScope(
+    orgId,
+    operation.eventId ? { eventId: operation.eventId } : { year: Number(operation.input.date.slice(0, 4)) },
+    { access: "write" },
+  );
+  return scope.kind === "event" ? { ...operation, eventId: scope.event.id } : operation;
+}
+
 export const importantDatesAdminRouter = new OpenAPIHono();
 importantDatesAdminRouter.use("*", ...withApiKeyAndMember());
 importantDatesAdminRouter.openapi(
@@ -107,10 +125,8 @@ importantDatesAdminRouter.openapi(
   async (c) => {
     const { orgId } = requireApiScope(c, "members:write");
     requireAdminMember(c);
-    const operation = c.req.valid("json");
-    // A date may only join an event the organization owns (404 otherwise) that is not archived (403).
-    if (operation.action === "create" && operation.eventId)
-      await resolveRequestEventScope(orgId, { eventId: operation.eventId }, { access: "write" });
+    const requested = c.req.valid("json");
+    const operation = requested.action === "create" ? await withCreateEvent(orgId, requested) : requested;
     try {
       return c.json(await updateAdminImportantDates(orgId, operation), 200);
     } catch (error) {

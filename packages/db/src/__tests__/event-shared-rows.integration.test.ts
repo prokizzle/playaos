@@ -132,7 +132,7 @@ describe.skipIf(!client)("event reads keep the year's unscoped rows", () => {
     const annualMeetings = await listMeetings(ids.org, { scope: { kind: "annual", year: YEAR } });
     expect(sortedIds(annualMeetings)).toEqual([ids.legacyMeeting]);
 
-    const mainDates = await listImportantDates(ids.org, YEAR, ids.mainEvent);
+    const mainDates = await listImportantDates(ids.org, { kind: "event", eventId: ids.mainEvent });
     expect(sortedIds(mainDates)).toEqual([ids.mainDate, ids.systemDate].sort());
 
     const mainVendors = await listVendors(ids.org, { eventId: ids.mainEvent, year: YEAR });

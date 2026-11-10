@@ -19637,7 +19637,7 @@
       "get": {
         "tags": ["Important Dates"],
         "summary": "List important dates",
-        "description": "Visible camp dates (build/strike, dues, documents, events, …) for the org. Org-level read (PLA-1268). Scope with `eventId` or `year` (ADR-132): an event lists its own dates plus the year's unscoped (annual and system) dates, never another event's; a year with no event lists that year's dates; with neither, every visible date. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
+        "description": "Visible camp dates (build/strike, dues, documents, events, …) for the org. Org-level read (PLA-1268). Scope with `eventId` or `year` (ADR-132): an event lists its own dates plus unlinked dates of the year its camp-year provenance names (the portal rule), never another event's; a year with no event lists that year's unlinked dates; with neither, every visible date. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
         "security": [
           {
             "apiKey": []
@@ -53740,7 +53740,7 @@
       "get": {
         "tags": ["Important dates"],
         "summary": "Read camp dates for an event or year, including system and reminder metadata",
-        "description": "Scope with `eventId` or `year` (ADR-132): an event lists its own dates plus the year's unscoped (annual and system) dates, never another event's; a year with no event lists that year's dates. With neither, the active camp year (409 when none). An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
+        "description": "Scope with `eventId` or `year` (ADR-132): an event lists its own dates plus unlinked dates of the year its camp-year provenance names (the portal rule), never another event's; a year with no event lists that year's dates. With neither, the active camp year (409 when none). An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
         "security": [
           {
             "apiKey": [],
@@ -53966,7 +53966,7 @@
       "post": {
         "tags": ["Important dates"],
         "summary": "Create, edit, or delete a custom camp date",
-        "description": "A create may send `eventId` to attach the date to that event (ADR-132); an event outside the organization is 404, and an archived event is 403 EVENT_READ_ONLY (ADR-128). Without it the date is an annual camp date. An update or delete of a date that belongs to an archived event is also 403 EVENT_READ_ONLY.",
+        "description": "A create may send `eventId` to attach the date to that event (ADR-132); an event outside the organization is 404, and an archived event is 403 EVENT_READ_ONLY (ADR-128). Without it the date joins the one event its year resolves to, as a year-only request would (409 EVENT_REQUIRED when several match, 403 EVENT_READ_ONLY when it is archived), and is an annual camp date only when its year has no event. An update or delete of a date that belongs to an archived event is also 403 EVENT_READ_ONLY.",
         "security": [
           {
             "apiKey": [],
