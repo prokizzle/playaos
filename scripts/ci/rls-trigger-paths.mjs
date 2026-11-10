@@ -30,6 +30,8 @@ export const SOURCE_TRIGGERS = [
   /^packages\/portal-data\/src\/.+-lock\.ts$/,
   /^packages\/portal-data\/src\/org\/event-writable\.ts$/,
   /^apps\/portal\/src\/lib\/row-event-writable\.ts$/,
+  // The canonical-event backfill's lock acquisition (canonical-event-backfill-locks suite).
+  /^scripts\/backfill-locks\.ts$/,
 ];
 
 const GROUPS = ["apps", "packages", "services"];

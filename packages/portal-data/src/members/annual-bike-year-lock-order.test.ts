@@ -24,7 +24,7 @@ const read = (file: string) => readFileSync(join(REPO_ROOT, file), "utf8");
 /** The source of `name`, ending where the next top-level declaration starts. */
 function fn(file: string, name: string): string {
   const text = read(file);
-  const start = text.search(new RegExp(`^export (async )?function ${name}\\b`, "m"));
+  const start = text.search(new RegExp(`^(export )?(async )?function ${name}\\b`, "m"));
   expect(start, `${file} must declare ${name}`).toBeGreaterThan(-1);
   const rest = text.slice(start + 1);
   const next = rest.search(/^(export )?(async )?function /m);
@@ -46,7 +46,9 @@ describe("annual bike reservations and the event backfill (playa-0i3qp.11.39)", 
   });
 
   it("locks every org FOR NO KEY UPDATE, in id order, before the backfill's table locks", () => {
-    const body = fn("scripts/backfill-canonical-events.ts", "backfillCanonicalEvents");
+    // The backfill takes its locks through acquireBackfillLocks (playa-0i3qp.11.44); lockOnce is one attempt.
+    expect(fn("scripts/backfill-canonical-events.ts", "backfillCanonicalEvents")).toContain("acquireBackfillLocks(tx");
+    const body = fn("scripts/backfill-locks.ts", "lockOnce");
     expect(body).not.toMatch(/organizations ORDER BY id FOR UPDATE/);
     const orgs = body.search(/SELECT id FROM public\.organizations ORDER BY id FOR NO KEY UPDATE/);
     const tables = body.indexOf("LOCK TABLE");

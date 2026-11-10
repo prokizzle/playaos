@@ -5,6 +5,7 @@ import {
 } from "@playa-os/portal-data/participation/field-map";
 import postgres, { type Sql, type TransactionSql } from "postgres";
 
+import { acquireBackfillLocks, type BackfillLockOptions, parseLockAttempts } from "./backfill-locks";
 import { inEventBackfillTransaction } from "./event-backfill-transaction";
 import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
@@ -762,7 +763,11 @@ async function upsertSummerRsvp(tx: Sql, row: LegacyRow, counts: BackfillCounts)
   addCount(counts, "summer_camp_rsvps", "mapped");
 }
 
-export async function backfillCanonicalEvents(database: Sql | TransactionSql, apply = false) {
+export async function backfillCanonicalEvents(
+  database: Sql | TransactionSql,
+  apply = false,
+  lockOptions: BackfillLockOptions = {},
+) {
   const counts: BackfillCounts = {};
   let report: BackfillReport = { mappings: counts, cutover: { ready: false, unresolvedMappings: 0 } };
   try {
@@ -773,8 +778,10 @@ export async function backfillCanonicalEvents(database: Sql | TransactionSql, ap
       // to events (playa-0i3qp.11.39). Not FOR UPDATE: that also blocks the FOR KEY SHARE a profile
       // insert's org_id foreign-key check takes while it holds ROW EXCLUSIVE on profiles, and this
       // run's SHARE lock on profiles below would then deadlock with it.
-      await tx`SELECT id FROM public.organizations ORDER BY id FOR NO KEY UPDATE`;
-      await tx`LOCK TABLE public.camp_years, public.member_camp_years, public.summer_camp_events, public.summer_camp_rsvps, public.applications, public.profiles, public.organizations IN SHARE MODE`;
+      // Then SHARE on the legacy tables. A member write holding one of them that writes another closes
+      // a cycle with these locks, so they are taken NOWAIT and retried, rather than
+      // left to the deadlock detector (playa-0i3qp.11.44).
+      await acquireBackfillLocks(tx, lockOptions);
       const years = await sourceRows(tx, "camp_years");
       const members = await sourceRows(tx, "member_camp_years");
       const summerEvents = await sourceRows(tx, "summer_camp_events");
@@ -809,9 +816,11 @@ async function main() {
   if (apply && process.env.ALLOW_CANONICAL_EVENT_BACKFILL !== "1") {
     throw new Error("Applying requires ALLOW_CANONICAL_EVENT_BACKFILL=1 after source preflight and quiescence.");
   }
+  // biome-ignore lint/suspicious/noUndeclaredEnvVars: Operator override for a busy target database.
+  const maxAttempts = parseLockAttempts(process.env.CANONICAL_EVENT_BACKFILL_LOCK_ATTEMPTS);
   const database = postgres(databaseUrl, { max: 1, prepare: false, idle_timeout: 5 });
   try {
-    const report = await backfillCanonicalEvents(database, apply);
+    const report = await backfillCanonicalEvents(database, apply, { maxAttempts });
     process.stdout.write(`${JSON.stringify({ mode: apply ? "apply" : "dry-run-rolled-back", report }, null, 2)}\n`);
     if (!report.cutover.ready || Object.values(report.mappings).some((item) => item.unresolved > 0))
       process.exitCode = 2;
