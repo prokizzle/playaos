@@ -55,7 +55,11 @@ const h = vi.hoisted(() => {
   const state = {
     /** Rows returned by the org+member-scoped pre-flight lookup in recordRefund. */
     preflightRows: [] as Array<{ givebutterTransactionId: string | null }>,
+    /** The member's ledger rows `readMemberRefundLedger` reads: the first tx select. */
     ledgerRows: [] as unknown[],
+    /** The original payment's payer: the second tx select (playa-0i3qp.11.87). */
+    originalRows: [] as Array<{ userId: string | null }>,
+    txSelects: 0,
     refundableOptions: [] as unknown[],
     /** FIFO queue for `tx.execute` — drizzle-orm/postgres-js returns rows as a plain array. */
     executeResults: [] as unknown[][],
@@ -65,7 +69,10 @@ const h = vi.hoisted(() => {
   };
 
   const mockPreflightSelect = vi.fn(() => queryChain(() => state.preflightRows, state.preflightCalls));
-  const mockTxSelect = vi.fn(() => queryChain(() => state.ledgerRows, []));
+  const mockTxSelect = vi.fn(() => {
+    const call = state.txSelects++;
+    return queryChain(() => (call === 0 ? state.ledgerRows : state.originalRows), []);
+  });
   const mockTxExecute = vi.fn(() => Promise.resolve(state.executeResults.shift() ?? []));
 
   const mockInsertReturning = vi.fn(() => Promise.resolve([{ id: "refund-payment-1" }]));
@@ -121,7 +128,8 @@ const h = vi.hoisted(() => {
     mockInvalidateProfiles: vi.fn(),
     // The lifecycle gate's own rules are covered in dues-scope.test.ts; here it is a seam.
     // The refund's lock prelude is covered in refund-locks.test.ts; here it is a seam.
-    mockLockMemberRefund: vi.fn(),
+    mockLockLedger: vi.fn(),
+    mockLockProfiles: vi.fn(),
     mockApplyLifecycle: vi.fn(),
   };
 });
@@ -145,7 +153,10 @@ vi.mock("@/lib/finance-payments-scope", () => ({
 
 vi.mock("@playa-os/portal-data/payments/admin", () => ({ applyAdminPaymentOperation: vi.fn() }));
 
-vi.mock("@playa-os/portal-data/payments/refund-locks", () => ({ lockMemberRefund: h.mockLockMemberRefund }));
+vi.mock("@playa-os/portal-data/payments/refund-locks", () => ({
+  lockMemberRefundLedger: h.mockLockLedger,
+  lockRefundProfiles: h.mockLockProfiles,
+}));
 
 vi.mock("@playa-os/portal-data/payments/dues-scope", () => ({ applyProfileLifecycle: h.mockApplyLifecycle }));
 
@@ -256,8 +267,30 @@ function insertedPaymentValues() {
   return h.mockInsertValues.mock.calls[0]?.[0] as Record<string, unknown> | undefined;
 }
 
+function insertedDuesLines() {
+  return (h.mockInsertValues.mock.calls[1]?.[0] ?? []) as Record<string, unknown>[];
+}
+
 function insertedDuesValues() {
-  return h.mockInsertValues.mock.calls[1]?.[0] as Record<string, unknown> | undefined;
+  return insertedDuesLines()[0];
+}
+
+/** One of the original payment's dues lines, shaped like `readMemberRefundLedger`'s rows. */
+function ledgerLine(overrides: Record<string, unknown> = {}) {
+  return {
+    paymentId: "pay-1",
+    memberId: "member-1",
+    description: "Base dues",
+    total: "100.00",
+    duesType: "base_dues",
+    category: "base_dues",
+    paymentDate: "2026-04-01T00:00:00.000Z",
+    paymentMethod: "card",
+    paymentStatus: "succeeded",
+    rawWebhookData: { manual: true },
+    payerName: "Ada Member",
+    ...overrides,
+  };
 }
 
 describe("recordRefund", () => {
@@ -273,7 +306,7 @@ describe("recordRefund", () => {
         ? { kind: "event", year: 2026, event: { id: h.state.scope.eventId, status: "archived" } }
         : { kind: "annual", year: 2026 },
     }));
-    h.mockLockMemberRefund.mockResolvedValue("active");
+    h.mockLockProfiles.mockResolvedValue("active");
     h.mockApplyLifecycle.mockResolvedValue(true);
     h.mockGetGivebutterSecrets.mockResolvedValue({ apiKey: "gb-key", webhookSecret: "gb-secret" });
 
@@ -281,6 +314,9 @@ describe("recordRefund", () => {
     h.state.preflightCalls = [];
     h.state.preflightRows = [{ givebutterTransactionId: null }];
     h.state.refundableOptions = [refundableOption()];
+    h.state.ledgerRows = [ledgerLine()];
+    h.state.originalRows = [{ userId: "member-1" }];
+    h.state.txSelects = 0;
     h.state.scope = { eventId: undefined };
     // The `tx.execute` queue only serves the ledger FOR UPDATE lock.
     h.state.executeResults = [[]];
@@ -453,7 +489,7 @@ describe("recordRefund", () => {
     });
 
     it("rejects a member that does not belong to the caller's org", async () => {
-      h.mockLockMemberRefund.mockResolvedValue(undefined);
+      h.mockLockProfiles.mockResolvedValue(undefined);
 
       const result = await recordRefund("token-a", refundFormData());
 
@@ -519,7 +555,7 @@ describe("recordRefund", () => {
       expect(result.success).toBe(true);
       expect(insertedPaymentValues()).toMatchObject({
         userId: "member-1",
-        amount: "-25",
+        amount: "-25.00",
         paymentMethod: "refund",
         paymentStatus: "succeeded",
         orgId: "org-1",
@@ -539,8 +575,11 @@ describe("recordRefund", () => {
         // notes are trimmed and appended to the reason
         description: "Duplicate charge: refunded at the gate",
         itemType: "refund",
-        price: "-25",
-        total: "-25",
+        price: "-25.00",
+        total: "-25.00",
+        duesType: "base_dues",
+        category: "base_dues",
+        paidByUserId: null,
         year: 2026,
         eventId: null,
         orgId: "org-1",
@@ -554,7 +593,7 @@ describe("recordRefund", () => {
       const result = await recordRefund("token-a", refundFormData({ amount: "25" }));
 
       expect(result.success).toBe(true);
-      expect(insertedDuesValues()).toMatchObject({ eventId: "event-1", year: null, price: "-25" });
+      expect(insertedDuesValues()).toMatchObject({ eventId: "event-1", year: null, price: "-25.00" });
       // The pre-flight join is keyed on the event, not the year.
       const join = preflightCall("innerJoin");
       expect(boundValues(join?.args[1])).toEqual(expect.arrayContaining(["member-1", "event-1", "org-1"]));
@@ -582,16 +621,95 @@ describe("recordRefund", () => {
     });
   });
 
+  // playa-0i3qp.11.87: a refund mirrors the original's attribution and dues types.
+  describe("attribution", () => {
+    it("books the refund payment to the payer who paid on the member's behalf", async () => {
+      h.state.originalRows = [{ userId: "parent-1" }];
+
+      const result = await recordRefund("token-a", refundFormData());
+
+      expect(result.success).toBe(true);
+      expect(insertedPaymentValues()).toMatchObject({ userId: "parent-1" });
+      expect(insertedDuesLines()).toEqual([expect.objectContaining({ userId: "member-1", paidByUserId: "parent-1" })]);
+    });
+
+    it("leaves paid_by_user_id empty when the member paid", async () => {
+      await recordRefund("token-a", refundFormData());
+
+      expect(insertedPaymentValues()).toMatchObject({ userId: "member-1" });
+      expect(insertedDuesValues()).toMatchObject({ userId: "member-1", paidByUserId: null });
+    });
+
+    it("reverses each dues type of a base+RV payment on a full refund", async () => {
+      h.state.ledgerRows = [
+        ledgerLine({ total: "200.00" }),
+        ledgerLine({ total: "120.00", duesType: "rv_30amp", category: "rv_dues" }),
+      ];
+      h.state.refundableOptions = [refundableOption({ originalAmount: 320, remainingRefundable: 320 })];
+
+      await recordRefund("token-a", refundFormData({ amount: "320" }));
+
+      expect(insertedPaymentValues()).toMatchObject({ amount: "-320.00" });
+      expect(insertedDuesLines()).toMatchObject([
+        { duesType: "base_dues", category: "base_dues", total: "-200.00" },
+        { duesType: "rv_30amp", category: "rv_dues", total: "-120.00" },
+      ]);
+    });
+
+    it("splits a partial refund of a base+RV payment pro-rata", async () => {
+      h.state.ledgerRows = [
+        ledgerLine({ total: "200.00" }),
+        ledgerLine({ total: "120.00", duesType: "rv_30amp", category: "rv_dues" }),
+      ];
+      h.state.refundableOptions = [refundableOption({ originalAmount: 320, remainingRefundable: 320 })];
+
+      await recordRefund("token-a", refundFormData({ amount: "80" }));
+
+      expect(insertedDuesLines()).toMatchObject([{ total: "-50.00" }, { total: "-30.00" }]);
+    });
+
+    it("splits a second partial refund by what the first left of each type", async () => {
+      const first = {
+        paymentId: "refund-0",
+        rawWebhookData: { manual: true, refund: true, original_payment_id: "pay-1" },
+      };
+      h.state.ledgerRows = [
+        ledgerLine({ total: "200.00" }),
+        ledgerLine({ total: "120.00", duesType: "rv_30amp", category: "rv_dues" }),
+        ledgerLine({ ...first, total: "-50.00" }),
+        ledgerLine({ ...first, total: "-30.00", duesType: "rv_30amp", category: "rv_dues" }),
+      ];
+      h.state.refundableOptions = [refundableOption({ originalAmount: 320, remainingRefundable: 240 })];
+
+      await recordRefund("token-a", refundFormData({ amount: "120" }));
+
+      expect(insertedDuesLines()).toMatchObject([{ total: "-75.00" }, { total: "-45.00" }]);
+    });
+  });
+
   describe("member status revert", () => {
     // playa-0i3qp.11.28: the lock prelude (org, ledger rows, profile) runs before the ledger is
     // read, so the refundable balance is computed from rows no other writer can change.
     it("takes the refund locks for the rendered ledger before it reads the ledger", async () => {
       await recordRefund("token-a", refundFormData());
 
-      expect(h.mockLockMemberRefund).toHaveBeenCalledWith(expect.anything(), "org-1", "member-1", { year: 2026 });
-      const lockOrder = h.mockLockMemberRefund.mock.invocationCallOrder[0] ?? Infinity;
+      expect(h.mockLockLedger).toHaveBeenCalledWith(expect.anything(), "org-1", "member-1", { year: 2026 });
+      const lockOrder = h.mockLockLedger.mock.invocationCallOrder[0] ?? Infinity;
       const ledgerOrder = h.mockTxSelect.mock.invocationCallOrder[0] ?? -Infinity;
       expect(lockOrder).toBeLessThan(ledgerOrder);
+    });
+
+    // playa-0i3qp.11.87: the refund's payment row references the payer, so the payer's profile is
+    // locked with the member's, after the ledger rows and before any write.
+    it("locks the member and the original's payer after the ledger, before writing", async () => {
+      h.state.originalRows = [{ userId: "parent-1" }];
+
+      await recordRefund("token-a", refundFormData());
+
+      expect(h.mockLockProfiles).toHaveBeenCalledWith(expect.anything(), "org-1", "member-1", ["parent-1"]);
+      const profilesOrder = h.mockLockProfiles.mock.invocationCallOrder[0] ?? Infinity;
+      expect(profilesOrder).toBeGreaterThan(h.mockLockLedger.mock.invocationCallOrder[0] ?? Infinity);
+      expect(profilesOrder).toBeLessThan(Math.min(...h.mockInsert.mock.invocationCallOrder));
     });
 
     it("asks the lifecycle gate to demote after the refund line is written", async () => {

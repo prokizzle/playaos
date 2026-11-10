@@ -1,5 +1,5 @@
 import { dbAdmin } from "@playa-os/db/client";
-import { duesPayments, payments } from "@playa-os/db/schema";
+import { payments } from "@playa-os/db/schema";
 import { ConflictError, ForbiddenError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { logInfo } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
@@ -7,8 +7,10 @@ import { and, eq } from "drizzle-orm";
 import { buildRefundablePaymentOptions } from "../billing/refund-ledger";
 import { parseRefundMetadata } from "../billing/refund-metadata";
 import { applyProfileLifecycle } from "./dues-scope";
+import { insertManualReversal, reversibleDuesLines } from "./manual-reversal";
 import { readMemberRefundLedger } from "./member-refund-ledger";
 import { lockMemberRefundLedger, lockRefundProfiles, type RefundLedger } from "./refund-locks";
+import { toCents } from "./reversal-allocation";
 
 export interface VoidManualPaymentInput {
   orgId: string;
@@ -52,7 +54,7 @@ function isManualPayment(row: PaymentRow) {
 
 /**
  * Void a manual dues payment recorded by mistake (a bounced check, a payment marked paid in error;
- * playa-0i3qp.11.78). Append-only, like a refund: a negative payment and dues line reverse the
+ * playa-0i3qp.11.78). Append-only, like a refund: a negative payment and dues lines reverse the
  * whole remaining balance, and the original row stays `succeeded`. Every dues view sums line totals,
  * so the pair nets to zero, and the reversal row (actor, reason, link to the original) is the audit
  * record.
@@ -67,9 +69,8 @@ export async function voidManualPayment(input: VoidManualPaymentInput) {
   return dbAdmin.transaction(async (tx) => {
     await lockMemberRefundLedger(tx, orgId, memberId, ledger);
 
-    const option = buildRefundablePaymentOptions(await readMemberRefundLedger(tx, orgId, memberId, ledger)).find(
-      (candidate) => candidate.paymentId === paymentId,
-    );
+    const ledgerRows = await readMemberRefundLedger(tx, orgId, memberId, ledger);
+    const option = buildRefundablePaymentOptions(ledgerRows).find((candidate) => candidate.paymentId === paymentId);
     if (!option) throw new ConflictError("This payment has nothing left to void for this member");
 
     const [original] = await tx
@@ -96,14 +97,17 @@ export async function voidManualPayment(input: VoidManualPaymentInput) {
     const memberStatus = await lockRefundProfiles(tx, orgId, memberId, [payerId]);
     if (!memberStatus) throw new ForbiddenError("Member not found in this organization");
 
-    const negative = (-option.remainingRefundable).toFixed(2);
-    const [reversal] = await tx
-      .insert(payments)
-      .values({
-        userId: payerId,
-        amount: negative,
+    // A full reversal: each of the original's dues types gives back what is left of it (.11.87).
+    const remainingCents = toCents(option.remainingRefundable);
+    const voidPaymentId = await insertManualReversal(tx, {
+      orgId,
+      memberId,
+      payerId,
+      ledger,
+      amountCents: remainingCents,
+      lines: reversibleDuesLines(ledgerRows, paymentId, remainingCents),
+      payment: {
         paymentMethod: "void",
-        paymentStatus: "succeeded",
         paymentDate: new Date().toISOString(),
         rawWebhookData: {
           manual: true,
@@ -115,27 +119,11 @@ export async function voidManualPayment(input: VoidManualPaymentInput) {
           reason: input.reason,
           notes: input.notes,
         },
-        orgId,
-      })
-      .returning({ id: payments.id });
-    if (!reversal) throw new Error("Failed to record void");
-
-    // The reversal line joins the original's ledger: the event's lines, or the annual year.
-    await tx.insert(duesPayments).values({
-      paymentId: reversal.id,
-      userId: memberId,
-      paidByUserId: payerId !== memberId ? payerId : null,
-      description: input.notes ? `Void: ${input.reason}: ${input.notes}` : `Void: ${input.reason}`,
-      itemType: "void",
-      price: negative,
-      discount: "0",
-      total: negative,
-      quantity: 1,
-      category: "base_dues",
-      duesType: "base_dues",
-      eventId: ledger.eventId ?? null,
-      year: ledger.eventId ? null : ledger.year,
-      orgId,
+      },
+      line: {
+        itemType: "void",
+        description: input.notes ? `Void: ${input.reason}: ${input.notes}` : `Void: ${input.reason}`,
+      },
     });
 
     // The refund's rule: demote only when no paid active-year ledger remains, and only when the
@@ -150,7 +138,7 @@ export async function voidManualPayment(input: VoidManualPaymentInput) {
         orgId,
         memberId,
         paymentId,
-        voidPaymentId: reversal.id,
+        voidPaymentId,
         amount: option.remainingRefundable,
         actorProfileId: input.actorProfileId,
         eventId: ledger.eventId ?? null,
@@ -158,6 +146,6 @@ export async function voidManualPayment(input: VoidManualPaymentInput) {
         demoted,
       },
     });
-    return { voidPaymentId: reversal.id, amount: option.remainingRefundable, demoted };
+    return { voidPaymentId, amount: option.remainingRefundable, demoted };
   });
 }

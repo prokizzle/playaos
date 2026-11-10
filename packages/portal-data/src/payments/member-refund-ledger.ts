@@ -6,6 +6,12 @@ import { alias } from "drizzle-orm/pg-core";
 import type { RefundLedgerRow } from "../billing/refund-ledger-types";
 import type { RefundLedger } from "./refund-locks";
 
+/** A ledger row plus its dues type, which a manual reversal splits by (playa-0i3qp.11.87). */
+export interface MemberRefundLedgerRow extends RefundLedgerRow {
+  duesType: (typeof duesPayments.$inferSelect)["duesType"];
+  category: string | null;
+}
+
 /**
  * One member's ledger rows in a refund ledger (an event's lines, or a year's annual lines), the
  * input `buildRefundablePaymentOptions` caps a reversal by. Refund and void read it under
@@ -16,7 +22,7 @@ export async function readMemberRefundLedger(
   orgId: string,
   memberId: string,
   ledger: RefundLedger,
-): Promise<RefundLedgerRow[]> {
+): Promise<MemberRefundLedgerRow[]> {
   const payers = alias(profiles, "refund_payers");
   const lines = ledger.eventId
     ? eq(duesPayments.eventId, ledger.eventId)
@@ -27,6 +33,8 @@ export async function readMemberRefundLedger(
       memberId: duesPayments.userId,
       description: duesPayments.description,
       total: duesPayments.total,
+      duesType: duesPayments.duesType,
+      category: duesPayments.category,
       paymentDate: payments.paymentDate,
       paymentMethod: payments.paymentMethod,
       paymentStatus: payments.paymentStatus,
