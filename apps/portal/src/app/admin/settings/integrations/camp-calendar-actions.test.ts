@@ -131,11 +131,12 @@ describe("saveCampCalendar", () => {
       orgId: "org-1",
       profileId: "user-1",
       userId: "user-1",
-      clerkUserId: "clerk-1",
-      clerkOrgId: "clerk-org-1",
+      orgSlug: "camp",
+      supabaseUserId: "sb-1",
       role: "admin",
       email: "test@example.com",
-    } as Awaited<ReturnType<typeof requireAdminContext>>);
+      features: null,
+    } as unknown as Awaited<ReturnType<typeof requireAdminContext>>);
 
     const result = await saveCampCalendar("cal-123", "Test");
 
@@ -170,11 +171,12 @@ describe("getWritableCalendars", () => {
       orgId: "org-1",
       profileId: "user-1",
       userId: "user-1",
-      clerkUserId: "clerk-1",
-      clerkOrgId: "clerk-org-1",
+      orgSlug: "camp",
+      supabaseUserId: "sb-1",
       role: "admin",
       email: "test@example.com",
-    } as Awaited<ReturnType<typeof requireAdminContext>>);
+      features: null,
+    } as unknown as Awaited<ReturnType<typeof requireAdminContext>>);
 
     const result = await getWritableCalendars();
 
@@ -214,11 +216,12 @@ describe("createAndSaveCampCalendar", () => {
       orgId: "org-1",
       profileId: "user-1",
       userId: "user-1",
-      clerkUserId: "clerk-1",
-      clerkOrgId: "clerk-org-1",
+      orgSlug: "camp",
+      supabaseUserId: "sb-1",
       role: "admin",
       email: "test@example.com",
-    } as Awaited<ReturnType<typeof requireAdminContext>>);
+      features: null,
+    } as unknown as Awaited<ReturnType<typeof requireAdminContext>>);
 
     const result = await createAndSaveCampCalendar("Waffles 2026");
 

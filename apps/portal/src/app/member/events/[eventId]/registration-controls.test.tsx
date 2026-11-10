@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+
+import type { MemberChecklistItem } from "@playa-os/portal-data/members/event-checklist";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -111,7 +113,7 @@ describe("RegistrationControls", () => {
 });
 
 describe("PreparationChecklist", () => {
-  const item = {
+  const item: MemberChecklistItem = {
     id: "r-1",
     title: "Read the safety briefing",
     description: null,

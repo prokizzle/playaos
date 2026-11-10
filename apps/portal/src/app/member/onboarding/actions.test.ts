@@ -233,7 +233,7 @@ vi.mock("@playa-os/portal-data/org/event-writable", () => ({
   assertEventWritable: (...args: unknown[]) => mockAssertEventWritable(...args),
 }));
 
-import { EventReadOnlyError } from "@playa-os/portal-infra/errors";
+import { EventReadOnlyError, type Result } from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 
 import {
@@ -248,6 +248,12 @@ import {
   updateQuestionnaire,
   updateRequiredFields,
 } from "./actions";
+
+/** The error of a failed Result; throws if it succeeded, so the assertion cannot pass vacuously. */
+function errorOf(result: Result<unknown>): string {
+  if (result.success) throw new Error("expected a failed Result");
+  return result.error;
+}
 
 describe("updateQuestionnaire", () => {
   beforeEach(() => {
@@ -493,7 +499,7 @@ describe("setPasswordAndMarkDone", () => {
     const result = await setPasswordAndMarkDone("short");
 
     expect(result.success).toBe(false);
-    expect(result.error).toMatch(/8 characters/);
+    expect(errorOf(result)).toMatch(/8 characters/);
     expect(mockUpdateUser).not.toHaveBeenCalled();
   });
 
@@ -610,7 +616,7 @@ describe("createShelterAndMarkWizardDone", () => {
     });
 
     expect(result.success).toBe(false);
-    expect(result.error).toMatch(/already/i);
+    expect(errorOf(result)).toMatch(/already/i);
     expect(mockInsertReturning).not.toHaveBeenCalled();
   });
 
@@ -648,7 +654,7 @@ describe("createShelterAndMarkWizardDone", () => {
     });
 
     expect(result.success).toBe(false);
-    expect(result.error).toContain("not found");
+    expect(errorOf(result)).toContain("not found");
   });
 
   it("locks the org, then the owner's profile, then the event, before any insert", async () => {
@@ -680,7 +686,7 @@ describe("createShelterAndMarkWizardDone", () => {
     });
 
     expect(result.success).toBe(false);
-    expect(result.error).toBe(EventReadOnlyError.MESSAGE);
+    expect(errorOf(result)).toBe(EventReadOnlyError.MESSAGE);
     expect(mockInsertValues).not.toHaveBeenCalled();
     expect(mockEventDetails).not.toHaveBeenCalled();
   });
@@ -780,7 +786,7 @@ describe("createRvShelterAndMarkWizardDone", () => {
     });
 
     expect(result.success).toBe(false);
-    expect(result.error).toMatch(/create your rv shelter first/i);
+    expect(errorOf(result)).toMatch(/create your rv shelter first/i);
     expect(mockInsertValues).not.toHaveBeenCalled();
   });
 
@@ -796,7 +802,7 @@ describe("createRvShelterAndMarkWizardDone", () => {
     });
 
     expect(result.success).toBe(false);
-    expect(result.error).toMatch(/accept an invitation/i);
+    expect(errorOf(result)).toMatch(/accept an invitation/i);
     expect(mockInsertValues).not.toHaveBeenCalled();
   });
 
@@ -830,7 +836,7 @@ describe("createRvShelterAndMarkWizardDone", () => {
     });
 
     expect(result.success).toBe(false);
-    expect(result.error).toMatch(/already/i);
+    expect(errorOf(result)).toMatch(/already/i);
     expect(mockInsertReturning).not.toHaveBeenCalled();
   });
 
@@ -846,7 +852,7 @@ describe("createRvShelterAndMarkWizardDone", () => {
     });
 
     expect(result.success).toBe(false);
-    expect(result.error).toMatch(/too many occupants/i);
+    expect(errorOf(result)).toMatch(/too many occupants/i);
     expect(mockInsertReturning).not.toHaveBeenCalled();
   });
 
@@ -880,7 +886,7 @@ describe("createRvShelterAndMarkWizardDone", () => {
     });
 
     expect(result.success).toBe(false);
-    expect(result.error).toContain("not found");
+    expect(errorOf(result)).toContain("not found");
   });
 
   const rvData: RvShelterData = {
@@ -915,7 +921,7 @@ describe("createRvShelterAndMarkWizardDone", () => {
     const result = await createRvShelterAndMarkWizardDone("event-1", rvData);
 
     expect(result.success).toBe(false);
-    expect(result.error).toBe(EventReadOnlyError.MESSAGE);
+    expect(errorOf(result)).toBe(EventReadOnlyError.MESSAGE);
     expect(mockInsertValues).not.toHaveBeenCalled();
     expect(mockEventDetails).not.toHaveBeenCalled();
   });
@@ -1005,7 +1011,7 @@ describe("requestShelterJoin", () => {
     const result = await requestShelterJoin("event-1", SHELTER_ID);
 
     expect(result.success).toBe(false);
-    expect(result.error).toBe("Shelter is at capacity");
+    expect(errorOf(result)).toBe("Shelter is at capacity");
     expect(invalidate.memberProfile).not.toHaveBeenCalled();
   });
 
@@ -1015,6 +1021,6 @@ describe("requestShelterJoin", () => {
     const result = await requestShelterJoin("event-1", SHELTER_ID);
 
     expect(result.success).toBe(false);
-    expect(result.error).toBe("Failed to send shelter confirmation email");
+    expect(errorOf(result)).toBe("Failed to send shelter confirmation email");
   });
 });

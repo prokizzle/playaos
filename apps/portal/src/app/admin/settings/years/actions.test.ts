@@ -11,6 +11,8 @@ interface Condition {
   left?: unknown;
   right?: unknown;
   conditions?: Condition[];
+  strings?: readonly string[];
+  values?: unknown[];
 }
 
 const h = vi.hoisted(() => {

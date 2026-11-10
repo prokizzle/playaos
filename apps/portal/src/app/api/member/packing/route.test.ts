@@ -154,6 +154,7 @@ describe("GET /api/member/packing", () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({
       user: null,
       error: "Invalid or expired token",
+      status: 401,
     });
 
     const res = await GET(makeGetRequest());
@@ -226,6 +227,7 @@ describe("POST /api/member/packing", () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({
       user: null,
       error: "Invalid or expired token",
+      status: 401,
     });
 
     const res = await POST(makePostRequest({ name: "Tent", category: "Shelter" }));
@@ -278,6 +280,7 @@ describe("PATCH /api/member/packing", () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({
       user: null,
       error: "Invalid or expired token",
+      status: 401,
     });
 
     const res = await PATCH(makeJsonRequest("PATCH", { slug: "item-1", status: "packed" }));
@@ -333,6 +336,7 @@ describe("DELETE /api/member/packing", () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({
       user: null,
       error: "Invalid or expired token",
+      status: 401,
     });
 
     const res = await DELETE(makeDeleteRequest("me:item-1"));

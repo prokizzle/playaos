@@ -49,7 +49,7 @@ beforeEach(() => {
 
 describe("POST invite", () => {
   it("returns 401 if not authenticated", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: "Unauthorized" });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: "Unauthorized", status: 401 });
     expect((await POST(makeRequest(VALID))).status).toBe(401);
   });
 

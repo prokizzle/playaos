@@ -1,6 +1,10 @@
 import type { NextRequest } from "next/server";
 
+import type { AuthenticatedUserResult } from "@playa-os/portal-infra/api/auth";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+/** Off-contract auth result: the route must still answer 401 if the helper ever returns neither a user nor an error. */
+const NO_USER_NO_ERROR = { user: null, error: null } as unknown as AuthenticatedUserResult;
 
 // --- Mocks ---
 
@@ -137,6 +141,7 @@ describe("GET /api/member/bikes", () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({
       user: null,
       error: "Invalid or expired token",
+      status: 401,
     });
 
     const res = await GET(makeGetRequest());
@@ -272,10 +277,7 @@ describe("POST /api/member/bikes", () => {
   });
 
   it("returns 401 with 'Unauthorized' when user is null and error is null", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      user: null,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(NO_USER_NO_ERROR);
     const res = await POST(makePostRequest({ bikeTypeId: "550e8400-e29b-41d4-a716-446655440000" }));
     expect(res.status).toBe(401);
     const body = await res.json();
@@ -341,10 +343,7 @@ describe("GET /api/member/bikes — additional branches", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("returns 401 with 'Unauthorized' when user is null and error is null", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      user: null,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(NO_USER_NO_ERROR);
     const res = await GET(makeGetRequest());
     expect(res.status).toBe(401);
     const body = await res.json();

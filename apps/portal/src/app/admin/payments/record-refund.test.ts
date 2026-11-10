@@ -69,7 +69,7 @@ const h = vi.hoisted(() => {
   const mockTxExecute = vi.fn(() => Promise.resolve(state.executeResults.shift() ?? []));
 
   const mockInsertReturning = vi.fn(() => Promise.resolve([{ id: "refund-payment-1" }]));
-  const mockInsertValues = vi.fn(() => {
+  const mockInsertValues = vi.fn((_values: unknown) => {
     const result = {
       returning: mockInsertReturning,
       // The dues insert awaits `.values()` directly; the payment insert chains `.returning()`.

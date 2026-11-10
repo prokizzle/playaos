@@ -585,7 +585,7 @@ describe("getProfile / getMember", () => {
 });
 
 /** Create a File-like object with arrayBuffer() support for jsdom environments. */
-function makeFile(content: string | Uint8Array, name: string, type: string): File {
+function makeFile(content: string | Uint8Array<ArrayBuffer>, name: string, type: string): File {
   const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content;
   const file = new File([content], name, { type });
   if (typeof file.arrayBuffer !== "function") {
@@ -895,7 +895,13 @@ describe("updateCommunicationPreferences", () => {
 });
 
 describe("updateAdminNotificationPreferences", () => {
-  const validPrefs = { applications: true, payments: false, shifts: true };
+  const validPrefs = {
+    applications: true,
+    payments: false,
+    shifts: true,
+    logistics: false,
+    shiftCoverageAlerts: false,
+  };
 
   it("returns error when not authenticated", async () => {
     // Arrange

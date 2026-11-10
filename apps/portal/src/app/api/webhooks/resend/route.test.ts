@@ -9,7 +9,7 @@ const verifyResendWebhook = vi.hoisted(() => vi.fn());
 const emailLogFindFirst = vi.hoisted(() => vi.fn());
 const webhookFindFirst = vi.hoisted(() => vi.fn());
 const insertValues = vi.hoisted(() => vi.fn());
-const updateWhere = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+const updateWhere = vi.hoisted(() => vi.fn((..._args: unknown[]) => Promise.resolve()));
 const setPayloads = vi.hoisted(() => [] as Array<Record<string, unknown>>);
 
 vi.mock("@playa-os/portal-infra/webhooks/resend", () => ({
