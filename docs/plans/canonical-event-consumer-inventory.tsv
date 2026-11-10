@@ -219,8 +219,12 @@ apps/portal/src/app/admin/checkin/actions.test.ts	apps/portal	tests	owned:playa-
 apps/portal/src/app/admin/checkin/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
 apps/portal/src/app/admin/contacts-sync/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
 apps/portal/src/app/admin/contacts-sync/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
+apps/portal/src/app/admin/contacts-sync/page-auth.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/admin/contacts-sync/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/contacts/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
-apps/portal/src/app/admin/contacts/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
+apps/portal/src/app/admin/contacts/actions.ts	apps/portal	source-candidate	removed	-	file deleted or no longer matches a discovery signal
+apps/portal/src/app/admin/contacts/page-auth.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/admin/contacts/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/dashboard/dashboard-queries.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
 apps/portal/src/app/admin/dashboard/dashboard-queries.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
 apps/portal/src/app/admin/dashboard/dashboard-scope.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
@@ -265,8 +269,8 @@ apps/portal/src/app/admin/email/actions.ts	apps/portal	source-candidate	owned:pl
 apps/portal/src/app/admin/email/analytics/delivery-stats.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
 apps/portal/src/app/admin/email/analytics/delivery-stats.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
 apps/portal/src/app/admin/email/delivery/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
-apps/portal/src/app/admin/email/history/page-auth.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
-apps/portal/src/app/admin/email/history/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
+apps/portal/src/app/admin/email/history/page-auth.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/admin/email/history/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/email/preview/[templateId]/preview-client.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
 apps/portal/src/app/admin/events/[eventId]/edit/page.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/events/[eventId]/edit/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
@@ -287,8 +291,9 @@ apps/portal/src/app/admin/events/participation-roster.tsx	apps/portal	source-can
 apps/portal/src/app/admin/export/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
 apps/portal/src/app/admin/export/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
 apps/portal/src/app/admin/export/export-buttons.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
-apps/portal/src/app/admin/export/page-auth.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
-apps/portal/src/app/admin/export/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
+apps/portal/src/app/admin/export/export-scope.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
+apps/portal/src/app/admin/export/page-auth.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/admin/export/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/export/sheets-actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
 apps/portal/src/app/admin/headcounts/[date]/page.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/headcounts/[date]/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.8	playa-0i3qp.11.2.8	admin headcount, roster and logistics read the selected event
@@ -803,6 +808,7 @@ apps/portal/src/components/shelters/shelter-card.tsx	apps/portal	source-candidat
 apps/portal/src/hooks/use-r2-upload.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/hooks/use-r2-upload.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/lib/active-event-participants.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
+apps/portal/src/lib/admin-rendered-scope.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/lib/content/camp-info.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
 apps/portal/src/lib/content/camp-info.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
 apps/portal/src/lib/content/onboarding-steps.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
@@ -828,6 +834,8 @@ apps/portal/src/lib/request-event-scope.ts	apps/portal	source-candidate	owned:pl
 apps/portal/src/lib/resolved-read-scope.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
 apps/portal/src/lib/row-event-writable.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
 apps/portal/src/lib/row-event-writable.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
+apps/portal/src/lib/scope-attendees.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
+apps/portal/src/lib/scope-attendees.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
 apps/portal/src/lib/scope-participation.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
 apps/portal/src/lib/scope-team-names.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
 apps/portal/src/lib/scope-team-names.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
@@ -2149,6 +2157,7 @@ packages/portal-data/src/email/admin-recipients.test.ts	packages/portal-data	tes
 packages/portal-data/src/email/admin-recipients.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.13	playa-0i3qp.11.4.13	event-scoped email contact properties, segments and templates
 packages/portal-data/src/email/broadcast-preparation.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.13	playa-0i3qp.11.4.13	event-scoped email contact properties, segments and templates
 packages/portal-data/src/email/broadcast-preparation.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.13	playa-0i3qp.11.4.13	event-scoped email contact properties, segments and templates
+packages/portal-data/src/email/broadcast-scope.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.13	playa-0i3qp.11.4.13	event-scoped email contact properties, segments and templates
 packages/portal-data/src/email/client.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.13	playa-0i3qp.11.4.13	event-scoped email contact properties, segments and templates
 packages/portal-data/src/email/contact-segment-ids.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.13	playa-0i3qp.11.4.13	event-scoped email contact properties, segments and templates
 packages/portal-data/src/email/contact-sync-admin.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.13	playa-0i3qp.11.4.13	event-scoped email contact properties, segments and templates

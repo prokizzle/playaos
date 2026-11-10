@@ -7,6 +7,10 @@ import { Button, Card } from "@playaos/ui-kit";
 import { ExternalLink, Users } from "lucide-react";
 import type { Metadata } from "next";
 
+import { AdminScopeUnavailable } from "@/components/admin-scope-unavailable";
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
+import { eventScopeToken, getRequestEventScope } from "@/lib/request-event-scope";
+
 import { getContactsSyncPreview } from "./actions";
 import { SyncStatus } from "./sync-status";
 export const metadata: Metadata = {
@@ -16,7 +20,7 @@ export const metadata: Metadata = {
 
 export default async function AdminContactsSyncPage() {
   // V2 entry-gate (admin only).
-  const { userId } = await requireAdminContext();
+  const { userId, orgId, profileId, role } = await requireAdminContext();
 
   const connected = await hasAllScopes(userId, GOOGLE_CONTACTS_SCOPES);
 
@@ -47,7 +51,22 @@ export default async function AdminContactsSyncPage() {
     );
   }
 
-  const previewResult = await getContactsSyncPreview();
+  // ADR-132: preview and sync the selected event's attendees, or the annual year's.
+  const scope = await getRequestEventScope(delegatedScopeActor({ orgId, profileId, role }, true), "manage");
+  if (scope.kind !== "event" && scope.kind !== "annual") {
+    return (
+      <div className="space-y-8">
+        <h1 className="flex items-center gap-2 font-bold text-2xl">
+          <Users className="h-6 w-6 text-primary" />
+          Contacts Sync
+        </h1>
+        <AdminScopeUnavailable scope={scope} action="/admin/contacts-sync" feature="contact sync" />
+      </div>
+    );
+  }
+  const scopeToken = eventScopeToken(scope);
+
+  const previewResult = await getContactsSyncPreview(scopeToken);
   const { preview, totalCount } = previewResult.success ? previewResult.data : { preview: [], totalCount: 0 };
 
   return (
@@ -62,8 +81,8 @@ export default async function AdminContactsSyncPage() {
         </p>
       </div>
 
-      <Card>
-        <SyncStatus preview={preview} totalCount={totalCount} />
+      <Card key={scopeToken}>
+        <SyncStatus preview={preview} totalCount={totalCount} scopeToken={scopeToken} />
       </Card>
     </div>
   );
