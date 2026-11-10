@@ -316,7 +316,24 @@ describe("members domain — listDirectory (PLA-1189)", () => {
       expect(params.get("directory")).toBe("true");
       expect(params.get("q")).toBe("Sparkle");
       expect(params.get("homeCity")).toBe("Oak");
+      expect(params.has("eventId")).toBe(false);
       expect(new Headers(init?.headers).get("X-PlayaOS-Member-Token")).toBe("member-jwt");
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+
+  it("directory mode sends the mobile app's eventId on the URL (playa-0i3qp.11.83)", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json({ data: [], total: 0, nextCursor: null }));
+    try {
+      const client = createApiClient({ baseUrl: "https://canonical.test", apiKey: "pk" }).withMember("member-jwt");
+      const domain = buildMembersDomain(() => client, "playaos");
+      await domain.listDirectoryPage({ directoryMode: true, eventId: "event-2041", limit: 50, offset: 0 });
+      const params = new URL(String(fetchMock.mock.calls[0][0])).searchParams;
+      expect(params.get("directory")).toBe("true");
+      expect(params.get("eventId")).toBe("event-2041");
     } finally {
       fetchMock.mockRestore();
     }

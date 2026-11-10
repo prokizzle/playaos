@@ -6,6 +6,7 @@ import { z } from "zod";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
 import { logError } from "@/lib/errors/logger";
 import { getPlayaos } from "@/lib/playaos";
+import { apiClientErrorResponse } from "@/lib/playaos/api-client-error-response";
 import { authenticatePlayaosApi } from "@/lib/playaos/api-request";
 import { globalBackend, resolveBackend } from "@/lib/playaos/flag";
 import { getProfileById } from "@/lib/queries";
@@ -45,6 +46,8 @@ export async function GET(request: NextRequest) {
       ).shifts.mobile({
         type: type === "my-shifts" ? "my-shifts" : "available",
         date: dateFilter,
+        // The mobile app's chosen event (playa-0i3qp.11.83). The API validates it.
+        eventId: searchParams.get("eventId") || undefined,
       });
       return apiSuccess(type === "my-shifts" ? { shifts: data.shifts } : data);
     }
@@ -199,7 +202,7 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
-    if (error instanceof ApiClientError) return apiError(error.message, error.status);
+    if (error instanceof ApiClientError) return apiClientErrorResponse(error);
     logError(error, { action: "member/shifts" });
     return apiError("Failed to fetch shifts", 500);
   }
@@ -328,7 +331,7 @@ export async function POST(request: NextRequest) {
 
     return apiSuccess({ success: true }, 201);
   } catch (error) {
-    if (error instanceof ApiClientError) return apiError(error.message, error.status);
+    if (error instanceof ApiClientError) return apiClientErrorResponse(error);
     logError(error, { action: "member/shifts" });
     return apiError("Failed to sign up for shift", 500);
   }
@@ -382,7 +385,7 @@ export async function DELETE(request: NextRequest) {
 
     return apiSuccess({ success: true });
   } catch (error) {
-    if (error instanceof ApiClientError) return apiError(error.message, error.status);
+    if (error instanceof ApiClientError) return apiClientErrorResponse(error);
     logError(error, { action: "member/shifts" });
     return apiError("Failed to cancel shift signup", 500);
   }

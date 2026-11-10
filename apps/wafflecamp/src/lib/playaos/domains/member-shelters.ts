@@ -41,7 +41,10 @@ export interface WizardRvShelterInput {
 }
 
 export interface MemberShelterCreate {
+  /** Sent only when `eventId` is absent: an event's scope wins (ADR-132). */
   year: number;
+  /** The mobile app's chosen event (playa-0i3qp.11.83). */
+  eventId?: string;
   name: string;
   shelterType: string;
   maxOccupants: number;
@@ -78,7 +81,8 @@ export interface MemberShelterOperations {
     Array<{ id: string; name: string; shelter_type: string; owner_name: string | null; current_occupants: number }>
   >;
 
-  getMemberPage(userId: string, year: number): Promise<MemberShelterPageData>;
+  /** `eventId`, when sent, scopes the page instead of `year` (playa-0i3qp.11.83). */
+  getMemberPage(userId: string, year: number, eventId?: string): Promise<MemberShelterPageData>;
   requestJoin(userId: string, shelterId: string): Promise<void>;
   createWizardShelter(userId: string, input: WizardShelterInput, year: number): Promise<{ shareUrl: string | null }>;
   createWizardRvShelter(
@@ -89,7 +93,8 @@ export interface MemberShelterOperations {
 
   create(userId: string, input: MemberShelterCreate): Promise<{ shelterId: string }>;
   update(userId: string, shelterId: string, input: MemberShelterUpdate): Promise<void>;
-  delete(userId: string, shelterId: string): Promise<{ shelterType: string }>;
+  /** Without `eventId` only annual shelters match (ADR-132). */
+  delete(userId: string, shelterId: string, eventId?: string): Promise<{ shelterType: string }>;
 
   requestPayer(userId: string, payerUserId: string, year: number): Promise<{ existingShelterId: string | null }>;
   pendingPayerRequests(
@@ -182,10 +187,11 @@ export function buildMemberShelterOperations(
         });
         return { shelterId: result.shelterId, shareUrl: result.shareUrl ?? null };
       },
-      async create(_userId, input) {
+      async create(_userId, { year, eventId, ...input }) {
         assertValidShelterType(input.shelterType);
         return getClient().shelters.createForMember({
           ...input,
+          ...(eventId ? { eventId } : { year }),
           shelterType: input.shelterType,
           rvAmperage: apiAmperage(input.rvAmperage),
         });
@@ -204,7 +210,8 @@ export function buildMemberShelterOperations(
           shelterDescription: input.shelter_description,
         });
       },
-      delete: (_userId, shelterId) => getClient().shelters.deleteForMember(shelterId),
+      delete: (_userId, shelterId, eventId) =>
+        getClient().shelters.deleteForMember(shelterId, eventId ? { eventId } : undefined),
       requestPayer: (_userId, payerUserId, year) => getClient().shelters.requestPayer({ payerUserId, year }),
       async pendingPayerRequests(_userId, year) {
         return (await getClient().shelters.pendingPayerRequests({ year })).data;

@@ -56,10 +56,14 @@ function fromApiShelter(shelter: ApiShelter): MemberShelterCard {
 }
 
 export function memberShelterPage(getClient: () => PlayaOSClient, backend: PlayaosBackend) {
-  return async (userId: string, year: number): Promise<MemberShelterPageData> => {
+  return async (userId: string, year: number, eventId?: string): Promise<MemberShelterPageData> => {
     if (backend === "legacy") return getMemberShelterPageLegacy(userId, year);
     const client = getClient();
-    const [page, dashboard] = await Promise.all([client.shelters.memberPage({ year }), client.members.dashboard()]);
+    // The gate reads the same event as the page: an unscoped dashboard can 409 in a multi-event year.
+    const [page, dashboard] = await Promise.all([
+      client.shelters.memberPage(eventId ? { eventId } : { year }),
+      client.members.dashboard(eventId ? { eventId } : undefined),
+    ]);
     return {
       currentShelter: page.currentAssignment ? fromApiShelter(page.currentAssignment.shelter) : null,
       availableShelters: page.availableShelters.map(fromApiShelter),

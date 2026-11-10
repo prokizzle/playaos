@@ -128,6 +128,8 @@ export interface DirectoryPageParams {
   attending?: boolean;
   search?: string;
   attendingOnly?: boolean;
+  /** Directory mode only: the event to read; without it the API resolves its camp year (ADR-132). */
+  eventId?: string;
   limit: number;
   offset: number;
 }
@@ -266,6 +268,7 @@ function playaosMembers(getClient: () => PlayaOSClient): MembersDomain {
       shelterId,
       shiftTypeId,
       attending,
+      eventId,
     }) {
       if (directoryMode) {
         // SDK 0.56 serializes additive list params unchanged. Use this bridge until
@@ -278,6 +281,7 @@ function playaosMembers(getClient: () => PlayaOSClient): MembersDomain {
           shelterId,
           shiftTypeId,
           attending: attending === undefined ? undefined : attending ? ("true" as const) : ("false" as const),
+          eventId,
           limit,
           offset,
         };

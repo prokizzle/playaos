@@ -118,7 +118,39 @@ describe("member shelter owner and wizard REST operations", () => {
       expect.objectContaining({ name: null, rvAmperage: 30, needsPower: false }),
     );
     expect(await domain.delete("legacy-id", "shelter")).toEqual({ shelterType: "rv" });
-    expect(deleteForMember).toHaveBeenCalledWith("shelter");
+    // No event sent: no scope, so only annual shelters match (ADR-132).
+    expect(deleteForMember).toHaveBeenCalledWith("shelter", undefined);
+  });
+  // playa-0i3qp.11.83
+  it("scopes create and delete to the mobile app's event, sending no year with it", async () => {
+    const createForMember = vi.fn().mockResolvedValue({ shelterId: "shelter", shareUrl: null });
+    const deleteForMember = vi.fn().mockResolvedValue({ shelterType: "tent" });
+    const domain = buildMemberShelterOperations(
+      () => ({ shelters: { createForMember, deleteForMember } }) as unknown as PlayaOSClient,
+      "playaos",
+    );
+    const input = {
+      year: 2041,
+      name: "Tent",
+      shelterType: "tent",
+      maxOccupants: 2,
+      rvLengthFt: null,
+      rvAmperage: null,
+      shelterLengthFt: null,
+      shelterWidthFt: null,
+      shelterHeightFt: null,
+      needsPower: false,
+      needsPumping: false,
+      shelterDescription: null,
+    };
+    await domain.create("legacy-id", { ...input, eventId: "event-2041" });
+    expect(createForMember.mock.calls[0][0]).toMatchObject({ eventId: "event-2041", name: "Tent" });
+    expect(createForMember.mock.calls[0][0]).not.toHaveProperty("year");
+    await domain.create("legacy-id", input);
+    expect(createForMember.mock.calls[1][0]).toMatchObject({ year: 2041 });
+    expect(createForMember.mock.calls[1][0]).not.toHaveProperty("eventId");
+    await domain.delete("legacy-id", "shelter", "event-2041");
+    expect(deleteForMember).toHaveBeenCalledWith("shelter", { eventId: "event-2041" });
   });
   it("preserves invite-candidate display names and scopes member lookup at API", async () => {
     const shelters = {

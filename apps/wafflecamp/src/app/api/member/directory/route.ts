@@ -7,6 +7,7 @@ import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
 import { asOneToManyRows } from "@/lib/api/postgrest-embed-relations";
 import { logError } from "@/lib/errors/logger";
 import { getPlayaos } from "@/lib/playaos";
+import { apiClientErrorResponse } from "@/lib/playaos/api-client-error-response";
 import { authenticatePlayaosApi } from "@/lib/playaos/api-request";
 import { globalBackend, resolveBackend } from "@/lib/playaos/flag";
 import { buildIlikeOrFilter } from "@/lib/supabase/search-filter";
@@ -103,6 +104,8 @@ export async function GET(request: NextRequest) {
         attending,
         limit,
         offset,
+        // The mobile app's chosen event (playa-0i3qp.11.83). The API validates it.
+        eventId: searchParams.get("eventId") || undefined,
       });
       return apiSuccess({
         members: items.map((row) => {
@@ -262,7 +265,7 @@ export async function GET(request: NextRequest) {
       offset,
     });
   } catch (err) {
-    if (err instanceof ApiClientError) return apiError(err.message, err.status);
+    if (err instanceof ApiClientError) return apiClientErrorResponse(err);
     logError(err, { action: "member/directory" });
     return apiError("Failed to fetch directory", 500);
   }

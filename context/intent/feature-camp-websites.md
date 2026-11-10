@@ -41,6 +41,8 @@ authenticated staged rollout remain separately controlled. See [dues intent](fea
 
 Waffles members retain the native companion's existing identity, offline information, sign-in behavior and release channels during repository consolidation. Importing its source does not publish an update or switch account/data services. Native backend migration and real-device release acceptance remain separate.
 
+The event a member picks in the companion reaches PlayaOS for the directory, shifts and shelter. When PlayaOS needs a choice of event, the companion receives the code and the events to choose from. Shift signup and cancel follow the shift's own event. Dues on this host stay refused as a retained mobile route (playa-0i3qp.11.83).
+
 See [mobile intent](../../apps/wafflecamp-mobile/context/intent/project-intent.md) and [workspace decision](../decisions/064-wafflecamp-mobile-workspace.md).
 
 ## Related

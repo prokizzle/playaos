@@ -9,6 +9,11 @@ export class ApiClientError extends Error {
      * Undefined when the header is absent or in HTTP-date form.
      */
     public readonly retryAfter?: number,
+    /**
+     * The error body's `details`, unvalidated: parse it before use. A 409 `EVENT_REQUIRED` carries
+     * `{ candidates: [{ id, name, startDate, endDate }] }` (ADR-132). Undefined when the body has none.
+     */
+    public readonly details?: unknown,
   ) {
     super(message);
     this.name = "ApiClientError";
@@ -87,8 +92,14 @@ function parseRetryAfter(res: Response): number | undefined {
 export async function parseError(res: Response): Promise<ApiClientError> {
   const retryAfter = parseRetryAfter(res);
   try {
-    const body = (await res.json()) as { error?: string; code?: string };
-    return new ApiClientError(res.status, body.code ?? "UNKNOWN", body.error ?? res.statusText, retryAfter);
+    const body = (await res.json()) as { error?: string; code?: string; details?: unknown };
+    return new ApiClientError(
+      res.status,
+      body.code ?? "UNKNOWN",
+      body.error ?? res.statusText,
+      retryAfter,
+      body.details,
+    );
   } catch {
     return new ApiClientError(res.status, "UNKNOWN", res.statusText, retryAfter);
   }

@@ -92,3 +92,22 @@ it.each([
   expect((await GET(request(query))).status).toBe(400);
   expect(mocks.directory).not.toHaveBeenCalled();
 });
+
+// playa-0i3qp.11.83: the mobile app's event scope reaches the API, and its 409 reaches the app.
+it("forwards the mobile app's ?eventId= to the API", async () => {
+  expect((await GET(request("eventId=event-2041"))).status).toBe(200);
+  expect(mocks.directory).toHaveBeenCalledWith(expect.objectContaining({ directoryMode: true, eventId: "event-2041" }));
+});
+it("sends no eventId when the app sent none", async () => {
+  await GET(request());
+  expect(mocks.directory.mock.calls[0][0].eventId).toBeUndefined();
+});
+it("passes a 409 EVENT_REQUIRED on with its code and candidates", async () => {
+  const candidates = [{ id: "event-2041", name: "Burn 2041", startDate: "2041-08-30", endDate: null }];
+  mocks.directory.mockRejectedValueOnce(
+    new ApiClientError(409, "EVENT_REQUIRED", "Pick an event", undefined, { candidates }),
+  );
+  const response = await GET(request());
+  expect(response.status).toBe(409);
+  expect(await response.json()).toEqual({ error: "Pick an event", code: "EVENT_REQUIRED", details: { candidates } });
+});

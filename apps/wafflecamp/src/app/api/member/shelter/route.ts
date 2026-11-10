@@ -15,6 +15,7 @@ import {
 } from "@/lib/contracts/shelters";
 import { logError } from "@/lib/errors/logger";
 import { notifyAdminsOfMemberChange } from "@/lib/notifications/logistics";
+import { apiClientErrorResponse } from "@/lib/playaos/api-client-error-response";
 import { authenticatePlayaosApi } from "@/lib/playaos/api-request";
 import { getPlayaos } from "@/lib/playaos/client";
 import { globalBackend, resolveBackend } from "@/lib/playaos/flag";
@@ -53,6 +54,11 @@ const updateShelterSchema = z.object({
   shelterDescription: z.string().optional().nullable(),
 });
 
+/** The mobile app's chosen event, `?eventId=` (playa-0i3qp.11.83). The API validates it. */
+function requestEventId(request: NextRequest): string | undefined {
+  return new URL(request.url).searchParams.get("eventId") || undefined;
+}
+
 const deleteShelterSchema = z.object({
   shelterId: z.string().uuid(),
 });
@@ -72,7 +78,8 @@ export async function GET(request: NextRequest) {
       const domains = playaosAuth?.domains ?? getPlayaos(request.headers.get("authorization")?.slice(7) ?? "");
       const member = await domains.session.getCurrentMember();
       if (!member) return apiError("Unauthorized", 401);
-      const page = await domains.shelters.getMemberPage(member.id, new Date().getFullYear());
+      // Server-clock year only when the app sent no event, as before (playa-0i3qp.11.83).
+      const page = await domains.shelters.getMemberPage(member.id, new Date().getFullYear(), requestEventId(request));
       const rows = [...page.availableShelters].sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""));
       return apiSuccess({
         shelters: rows.map((row) => ({
@@ -169,7 +176,7 @@ export async function GET(request: NextRequest) {
 
     return apiSuccess({ shelters: shelterList, myAssignments });
   } catch (err) {
-    if (err instanceof ApiClientError) return apiError(err.message, err.status);
+    if (err instanceof ApiClientError) return apiClientErrorResponse(err);
     logError(err, { action: "member/shelter" });
     return apiError("Failed to fetch shelters", 500);
   }
@@ -223,7 +230,9 @@ export async function POST(request: NextRequest) {
       const result = await (
         playaosAuth?.domains ?? getPlayaos(request.headers.get("authorization")?.slice(7) ?? "")
       ).shelters.create(user.id, {
+        // Server-clock year only when the app sent no event, as before (playa-0i3qp.11.83).
         year: new Date().getFullYear(),
+        eventId: requestEventId(request),
         name: name ?? "",
         shelterType,
         maxOccupants,
@@ -301,7 +310,7 @@ export async function POST(request: NextRequest) {
 
     return apiSuccess({ shelterId: shelter.id }, 201);
   } catch (err) {
-    if (err instanceof ApiClientError) return apiError(err.message, err.status);
+    if (err instanceof ApiClientError) return apiClientErrorResponse(err);
     logError(err, { action: "member/shelter" });
     const message = err instanceof Error ? err.message : "Failed to create shelter";
     return apiError(message, 500);
@@ -425,7 +434,7 @@ export async function PATCH(request: NextRequest) {
 
     return apiSuccess({ success: true });
   } catch (err) {
-    if (err instanceof ApiClientError) return apiError(err.message, err.status);
+    if (err instanceof ApiClientError) return apiClientErrorResponse(err);
     logError(err, { action: "member/shelter" });
     const message = err instanceof Error ? err.message : "Failed to update shelter";
     return apiError(message, 500);
@@ -453,6 +462,7 @@ export async function DELETE(request: NextRequest) {
       await (playaosAuth?.domains ?? getPlayaos(request.headers.get("authorization")?.slice(7) ?? "")).shelters.delete(
         user.id,
         shelterId,
+        requestEventId(request),
       );
       return apiSuccess({ success: true });
     }
@@ -493,7 +503,7 @@ export async function DELETE(request: NextRequest) {
 
     return apiSuccess({ success: true });
   } catch (err) {
-    if (err instanceof ApiClientError) return apiError(err.message, err.status);
+    if (err instanceof ApiClientError) return apiClientErrorResponse(err);
     logError(err, { action: "member/shelter" });
     const message = err instanceof Error ? err.message : "Failed to delete shelter";
     return apiError(message, 500);

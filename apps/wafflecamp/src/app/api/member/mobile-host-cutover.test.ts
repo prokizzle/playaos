@@ -51,3 +51,19 @@ describe.each(endpoints)("%s retained mobile host", (_name, load, method) => {
     expect(mocks.legacy).not.toHaveBeenCalled();
   });
 });
+
+// playa-0i3qp.11.83: dues has no PlayaOS adapter on this host, so an event scope changes nothing.
+it("dues still answers 410 when the mobile app sends ?eventId=", async () => {
+  mocks.bearer.mockResolvedValue({ member: { id: "m1", role: "member" }, domains: {} });
+  const { POST } = await import("./dues/route");
+  const response = await POST(
+    new Request("https://web.test/api/member/dues?eventId=event-2041", {
+      method: "POST",
+      headers: { authorization: "Bearer good", "Content-Type": "application/json" },
+      body: JSON.stringify({ duesType: "base_dues" }),
+    }) as unknown as Parameters<typeof POST>[0],
+  );
+  expect(response.status).toBe(410);
+  expect((await response.json()).code).toBe("LEGACY_MOBILE_HOST_REQUIRED");
+  expect(mocks.legacy).not.toHaveBeenCalled();
+});

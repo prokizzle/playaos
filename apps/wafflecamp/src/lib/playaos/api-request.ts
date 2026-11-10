@@ -3,6 +3,8 @@ import { ApiClientError } from "@playaos/api-client";
 import { apiError } from "@/lib/api/auth";
 import { AuthError } from "@/lib/errors/errors";
 
+import { apiClientErrorResponse } from "./api-client-error-response";
+
 /** Cookie access is deliberately limited to explicitly opted-in browser adapters. */
 export async function authenticatePlayaosApi(
   request: Request,
@@ -35,7 +37,7 @@ export async function authenticatePlayaosApi(
     return auth;
   } catch (error) {
     if (error instanceof AuthError) return apiError("Unauthorized", 401);
-    if (error instanceof ApiClientError) return apiError(error.message, error.status);
+    if (error instanceof ApiClientError) return apiClientErrorResponse(error);
     return apiError("Failed to authenticate member", 500);
   }
 }

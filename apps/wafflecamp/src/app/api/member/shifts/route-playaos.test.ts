@@ -48,3 +48,29 @@ it("preserves canonical API rejection without legacy fallback", async () => {
   expect((await GET(request("available"))).status).toBe(403);
   expect(mocks.legacyAuth).not.toHaveBeenCalled();
 });
+
+// playa-0i3qp.11.83: the mobile app's event scope reaches the API, and its 409 reaches the app.
+const candidates = [{ id: "event-2041", name: "Burn 2041", startDate: "2041-08-30", endDate: null }];
+it("forwards the mobile app's ?eventId= to the API", async () => {
+  mocks.mobile.mockResolvedValue({ shifts: [], profile: null });
+  const scoped = new Request(
+    "https://example.test/api/member/shifts?type=available&date=2041-08-30&eventId=event-2041",
+    {
+      headers: { Authorization: "Bearer member-token" },
+    },
+  ) as NextRequest;
+  expect((await GET(scoped)).status).toBe(200);
+  expect(mocks.mobile).toHaveBeenCalledWith({ type: "available", date: "2041-08-30", eventId: "event-2041" });
+});
+it("passes a 409 EVENT_REQUIRED on with its code and candidates", async () => {
+  mocks.mobile.mockRejectedValue(new ApiClientError(409, "EVENT_REQUIRED", "Pick an event", undefined, { candidates }));
+  const response = await GET(request("available"));
+  expect(response.status).toBe(409);
+  expect(await response.json()).toEqual({ error: "Pick an event", code: "EVENT_REQUIRED", details: { candidates } });
+});
+it("passes a 409 without details on with its code", async () => {
+  mocks.mobile.mockRejectedValue(new ApiClientError(409, "EVENT_REQUIRED", "Pick an event"));
+  const response = await GET(request("available"));
+  expect(response.status).toBe(409);
+  expect(await response.json()).toEqual({ error: "Pick an event", code: "EVENT_REQUIRED" });
+});

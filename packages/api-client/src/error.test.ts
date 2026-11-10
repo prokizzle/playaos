@@ -37,6 +37,17 @@ describe("parseError", () => {
     expect(err.status).toBe(400);
     expect(err.code).toBe("E1");
     expect(err.message).toBe("nope");
+    expect(err.details).toBeUndefined();
+  });
+
+  it("carries the body's details, e.g. a 409 EVENT_REQUIRED's candidates (playa-0i3qp.11.83)", async () => {
+    const details = { candidates: [{ id: "event-1", name: "Burn 2041", startDate: "2041-08-30", endDate: null }] };
+    const res = new Response(JSON.stringify({ error: "Pick an event", code: "EVENT_REQUIRED", details }), {
+      status: 409,
+    });
+    const err = await parseError(res);
+    expect(err.code).toBe(ApiErrorCode.EVENT_REQUIRED);
+    expect(err.details).toEqual(details);
   });
 
   it("falls back to UNKNOWN and statusText when JSON fields missing", async () => {
