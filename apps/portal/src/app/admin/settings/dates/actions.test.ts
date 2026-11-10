@@ -196,7 +196,7 @@ describe("createImportantDate", () => {
     expect(h.mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ endDate: "2027-01-02", year: 2026 }));
   });
 
-  it.each([{ date: "2026-08-25", end_date: "2026-08-24" }, { date: "not-a-date" }])(
+  it.each<Record<string, string>>([{ date: "2026-08-25", end_date: "2026-08-24" }, { date: "not-a-date" }])(
     "rejects malformed or inverted dates %o with VALIDATION",
     async (overrides) => {
       const result = await createImportantDate("event-a", form(overrides));

@@ -724,6 +724,7 @@ apps/portal/src/app/member/pay-dues/actions.test.ts	apps/portal	tests	owned:play
 apps/portal/src/app/member/pay-dues/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
 apps/portal/src/app/member/pay-dues/copy.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
 apps/portal/src/app/member/pay-dues/data.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
+apps/portal/src/app/member/pay-dues/derivations.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
 apps/portal/src/app/member/pay-dues/derivations.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
 apps/portal/src/app/member/pay-dues/eligibility.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
 apps/portal/src/app/member/pay-dues/eligibility.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope

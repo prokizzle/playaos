@@ -12,6 +12,7 @@ import {
 const row = (overrides: Partial<CommitmentDefRow> & { id: string; dataType: string }): CommitmentDefRow => ({
   name: overrides.name ?? overrides.id,
   displayName: overrides.displayName ?? overrides.id,
+  eventId: overrides.eventId ?? null,
   description: overrides.description ?? null,
   minValue: overrides.minValue ?? null,
   maxValue: overrides.maxValue ?? null,

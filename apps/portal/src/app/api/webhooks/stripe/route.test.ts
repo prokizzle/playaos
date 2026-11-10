@@ -7,7 +7,7 @@ const insertValues = vi.hoisted(() => vi.fn());
 const webhookFindFirst = vi.hoisted(() => vi.fn());
 const orgFindFirst = vi.hoisted(() => vi.fn());
 const getOrgIdByCustomer = vi.hoisted(() => vi.fn());
-const updateWhere = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+const updateWhere = vi.hoisted(() => vi.fn((..._args: unknown[]) => Promise.resolve()));
 const orgReturning = vi.hoisted(() => vi.fn());
 const setPayloads = vi.hoisted(() => [] as Array<Record<string, unknown>>);
 

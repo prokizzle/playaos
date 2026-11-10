@@ -62,6 +62,7 @@ describe("DELETE /api/member/bikes/:id", () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({
       user: null,
       error: "Invalid or expired token",
+      status: 401,
     });
 
     const res = await DELETE(makeDeleteRequest(), { params });

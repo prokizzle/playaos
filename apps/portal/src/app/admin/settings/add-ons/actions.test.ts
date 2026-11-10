@@ -667,16 +667,19 @@ describe("add-on writes use the rendered event scope (ADR-129/132)", () => {
 });
 
 describe("finance delegates keep add-on access (role member + adminRoles finance)", () => {
+  type AdminCtx = Awaited<ReturnType<typeof requireAdminContext>>;
+  // `ability` is omitted: the add-on actions never read it.
   const ADMIN_CTX = {
     orgId: "org-1",
+    orgSlug: "camp",
     profileId: "admin-user",
     userId: "admin-user",
-    clerkUserId: "clerk-admin",
-    clerkOrgId: "clerk-org-1",
+    supabaseUserId: "sb-admin",
     role: "admin",
     email: "admin@test.com",
-  };
-  const MEMBER_CTX = { ...ADMIN_CTX, profileId: "delegate-1", userId: "delegate-1", role: "member" };
+    features: null,
+  } as unknown as AdminCtx;
+  const MEMBER_CTX: AdminCtx = { ...ADMIN_CTX, profileId: "delegate-1", userId: "delegate-1", role: "member" };
   const createFields = {
     name: "rv_full_hookup",
     display_name: "RV Full Hookup",

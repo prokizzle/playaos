@@ -349,7 +349,6 @@ export default async function MemberLayout({ children }: { children: React.React
     mainContent = (
       <ShelterWizard
         memberName={firstName}
-        currentUserId={profileId}
         actions={{
           markShelterWizardDone: markShelterWizardDone.bind(null, renderedEventId),
           createShelterAndMarkWizardDone: createShelterAndMarkWizardDone.bind(null, renderedEventId),

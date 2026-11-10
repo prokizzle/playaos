@@ -28,7 +28,7 @@ export default async function AdminDatesPage() {
   const webcalUrl = `webcal://${host}${feedPath}`;
   const feed = host && (
     <Card title="Calendar subscription">
-      <p className="text-sm text-base-content/70">
+      <p className="text-base-content/70 text-sm">
         Members can subscribe to this camp's important dates in their calendar app — new and changed dates show up
         automatically. Share this link or add a Subscribe button to your site. Regenerating the link revokes the old
         one.

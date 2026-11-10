@@ -66,7 +66,7 @@ export default async function BrandingSettingsPage() {
                 {org.logoUrl}
               </a>
             ) : (
-              <p className="mt-1 text-base-content/40 italic text-sm">Not set</p>
+              <p className="mt-1 text-base-content/40 text-sm italic">Not set</p>
             )}
           </div>
 
@@ -82,7 +82,7 @@ export default async function BrandingSettingsPage() {
                 {org.heroUrl}
               </a>
             ) : (
-              <p className="mt-1 text-base-content/40 italic text-sm">Not set</p>
+              <p className="mt-1 text-base-content/40 text-sm italic">Not set</p>
             )}
           </div>
         </div>

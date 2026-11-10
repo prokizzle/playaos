@@ -14,7 +14,7 @@ const {
   mockRequireOrgContext,
 } = vi.hoisted(() => {
   const mockUpdateReturning = vi.fn().mockResolvedValue([{ id: "year-1" }]);
-  const mockUpdate = vi.fn(() => ({
+  const mockUpdate = vi.fn((..._args: unknown[]) => ({
     set: vi.fn(() => ({
       where: vi.fn(() => ({
         returning: mockUpdateReturning,
@@ -22,7 +22,7 @@ const {
     })),
   }));
   const mockInsertValues = vi.fn().mockResolvedValue(undefined);
-  const mockInsert = vi.fn(() => ({ values: mockInsertValues }));
+  const mockInsert = vi.fn((..._args: unknown[]) => ({ values: mockInsertValues }));
   const mockExecute = vi.fn();
   const mockTransaction = vi.fn(async (fn: (tx: unknown) => Promise<void>) => {
     const tx = {

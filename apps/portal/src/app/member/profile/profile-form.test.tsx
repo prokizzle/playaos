@@ -17,7 +17,7 @@ vi.mock("next/image", () => ({
 
 // Mock the server actions
 vi.mock("./actions", () => ({
-  updateProfile: vi.fn(async () => ({ success: true })),
+  updateProfile: vi.fn(async () => ({ success: true as const, data: undefined })),
   searchMembers: vi.fn(async () => []),
 }));
 
@@ -84,7 +84,7 @@ describe("ProfileForm", () => {
   });
 
   it("calls onSave with form data on submit", async () => {
-    const onSave = vi.fn(async () => ({ success: true }));
+    const onSave = vi.fn(async () => ({ success: true as const, data: undefined }));
 
     render(<ProfileForm member={makeProfile()} initialReferrer={null} onSave={onSave} />);
 
@@ -96,7 +96,7 @@ describe("ProfileForm", () => {
   });
 
   it("displays success message after save", async () => {
-    const onSave = vi.fn(async () => ({ success: true }));
+    const onSave = vi.fn(async () => ({ success: true as const, data: undefined }));
 
     render(<ProfileForm member={makeProfile()} initialReferrer={null} onSave={onSave} />);
 
@@ -108,7 +108,11 @@ describe("ProfileForm", () => {
   });
 
   it("displays error message when save fails", async () => {
-    const onSave = vi.fn(async () => ({ error: "Something went wrong" }));
+    const onSave = vi.fn(async () => ({
+      success: false as const,
+      error: "Something went wrong",
+      code: "UNKNOWN" as const,
+    }));
 
     render(<ProfileForm member={makeProfile()} initialReferrer={null} onSave={onSave} />);
 
@@ -138,7 +142,7 @@ describe("ProfileForm", () => {
   });
 
   it("allows an admin to submit successfully (no self-edit title field)", async () => {
-    const onSave = vi.fn(async () => ({ success: true }));
+    const onSave = vi.fn(async () => ({ success: true as const, data: undefined }));
     render(<ProfileForm member={makeProfile({ role: "admin" })} initialReferrer={null} onSave={onSave} />);
 
     fireEvent.click(screen.getByText("Save Profile"));

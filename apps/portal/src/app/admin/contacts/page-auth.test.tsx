@@ -89,20 +89,20 @@ describe("admin contacts page gates", () => {
   // (rendered inside the page's Suspense boundary), so those assertions target it.
   it("renders ContactsSyncPanel when Google Contacts scopes are connected", async () => {
     mockHasAllScopes.mockResolvedValueOnce(true);
-    const tree = await ContactsContent({ userId: "user-1", scopeToken: "annual:2030" });
+    const tree = await ContactsContent({ userId: "user-1", scopeToken: "annual:2030", keepsContacts: false });
     expect(findByTag(tree, PANEL_TAG)).not.toBeNull();
   });
 
   it("renders the not-connected branch when scopes are missing", async () => {
     mockHasAllScopes.mockResolvedValueOnce(false);
-    const tree = await ContactsContent({ userId: "user-1", scopeToken: "annual:2030" });
+    const tree = await ContactsContent({ userId: "user-1", scopeToken: "annual:2030", keepsContacts: false });
     expect(findByTag(tree, PANEL_TAG)).toBeNull();
     expect(collectText(tree)).toContain("Google Contacts is not connected.");
   });
 
   it("calls requireAdminContext BEFORE hasAllScopes (ordering)", async () => {
     await AdminContactsPage();
-    await ContactsContent({ userId: "user-1", scopeToken: "annual:2030" });
+    await ContactsContent({ userId: "user-1", scopeToken: "annual:2030", keepsContacts: false });
     const ctxOrder = mockRequireAdminContext.mock.invocationCallOrder[0];
     const scopesOrder = mockHasAllScopes.mock.invocationCallOrder[0];
     expect(ctxOrder).toBeLessThan(scopesOrder);
@@ -127,7 +127,7 @@ describe("admin contacts page gates", () => {
     const content = JSON.stringify(tree, (_k, v) => (typeof v === "function" ? undefined : v));
     expect(content).toContain('"scopeToken":"event-a"');
 
-    const panelTree = await ContactsContent({ userId: "user-1", scopeToken: "event-a" });
-    expect(findByTag(panelTree, PANEL_TAG)?.props).toMatchObject({ scopeToken: "event-a" });
+    const panelTree = await ContactsContent({ userId: "user-1", scopeToken: "event-a", keepsContacts: true });
+    expect(findByTag(panelTree, PANEL_TAG)?.props).toMatchObject({ scopeToken: "event-a", keepsContacts: true });
   });
 });

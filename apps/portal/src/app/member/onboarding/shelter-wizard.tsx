@@ -55,12 +55,10 @@ const PATHS: { value: ShelterPath; emoji: string; label: string; description: st
 
 export function ShelterWizard({
   memberName,
-  currentUserId,
   actions,
   logoSrc,
 }: {
   memberName: string;
-  currentUserId: string;
   actions: ShelterWizardActions;
   logoSrc?: string;
 }) {

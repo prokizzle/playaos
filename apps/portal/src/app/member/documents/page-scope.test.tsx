@@ -21,7 +21,11 @@ const h = vi.hoisted(() => ({
   mockFeatureGuard: vi.fn(),
   mockLoad: vi.fn(),
   mockWaiverVars: vi.fn(),
-  listProps: [] as { signerName: string; requiredDocuments: unknown[] }[],
+  listProps: [] as {
+    signerName: string;
+    requiredDocuments: unknown[];
+    actions: { sign: (...args: unknown[]) => unknown };
+  }[],
   memberOptions: { allowEvent: () => true },
 }));
 

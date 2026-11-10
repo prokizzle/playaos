@@ -13,7 +13,7 @@ const { groupBy, limit, where, select } = vi.hoisted(() => {
   const orderBy = vi.fn(() => ({ limit }));
   const where = vi.fn(() => ({ groupBy, orderBy }));
   const from = vi.fn(() => ({ where }));
-  const select = vi.fn(() => ({ from }));
+  const select = vi.fn((..._args: unknown[]) => ({ from }));
   return { groupBy, limit, orderBy, where, from, select };
 });
 

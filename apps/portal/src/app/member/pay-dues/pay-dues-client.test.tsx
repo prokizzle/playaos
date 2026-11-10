@@ -42,6 +42,7 @@ const baseProps = {
   commitments: [],
   commitmentValues: {},
   saveCommitmentsAction: vi.fn(),
+  saveDuesTierAction: vi.fn(async () => undefined),
   nonprofitNoteHtml: "<p>note</p>",
 };
 

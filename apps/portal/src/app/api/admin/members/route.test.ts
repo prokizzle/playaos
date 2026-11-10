@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 
+import { encodeMemberCursor } from "@playa-os/portal-data/members/list-cursor";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -588,6 +589,37 @@ describe("GET /api/admin/members event scope (playa-0i3qp.11.2.20, ADR-132)", ()
     expect(sql).toContain('exists (select 1 from "event_participations"');
     expect(params).toContain("event-a");
     expect(mockQueryMemberCampYearsFindMany).not.toHaveBeenCalled();
+  });
+
+  describe("cursor keyset (PLA-347)", () => {
+    const cursor = { createdAt: "2026-03-01T12:00:00.000Z", id: "member-9" };
+    /** The rendered WHERE with every `$n` placeholder replaced by `?`, so the keyset reads as text. */
+    const renderedWhere = () => {
+      const { sql, params } = new PgDialect().sqlToQuery(mockQueryProfilesFindMany.mock.calls[0][0].where);
+      return { sql: sql.replace(/\$\d+/g, "?"), params };
+    };
+
+    it.each([
+      ["desc", "<"],
+      ["asc", ">"],
+    ] as const)("pages %s strictly after the cursor's (created_at, id)", async (sortOrder, op) => {
+      const res = await GET(makeGetRequest({ cursor: encodeMemberCursor(cursor), sortOrder }));
+      expect(res.status).toBe(200);
+
+      const { sql, params } = renderedWhere();
+      expect(sql).toContain(
+        `("profiles"."created_at" ${op} ? or ("profiles"."created_at" = ? and "profiles"."id" ${op} ?))`,
+      );
+      expect(params).toEqual(expect.arrayContaining([cursor.createdAt, cursor.id]));
+    });
+
+    it("skips the keyset when the client pages by offset", async () => {
+      await GET(makeGetRequest({ cursor: encodeMemberCursor(cursor), offset: "50" }));
+
+      const { sql, params } = renderedWhere();
+      expect(sql).not.toContain('"profiles"."created_at" < ?');
+      expect(params).not.toContain(cursor.id);
+    });
   });
 
   it("returns 409 EVENT_REQUIRED with candidates when the year matches several events", async () => {
