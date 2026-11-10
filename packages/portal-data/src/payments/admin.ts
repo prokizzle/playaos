@@ -35,6 +35,17 @@ import { lockShelterProfiles } from "../shelters/profile-lock";
 import { applyProfileLifecycle } from "./dues-scope";
 import type { PaymentReadScope } from "./read-scope";
 import { reverseRefundedScholarships } from "./refund-scholarships";
+import { assertNotReversed, type ReversalGuardMessages } from "./reversal-guard";
+
+/**
+ * A provider refund (refund / link_refund) marks the whole payment refunded, so it must not undo a
+ * manual reversal (playa-0i3qp.11.78; see `assertNotReversed`).
+ */
+const REFUND_REVERSAL_MESSAGES: ReversalGuardMessages = {
+  reversalEntry: "A refund or void entry cannot itself be refunded",
+  alreadyReversed: "This payment was already voided or refunded in the ledger; it cannot be refunded again",
+};
+
 export type AdminPaymentOperation =
   | {
       action: "manual_payment";
@@ -527,6 +538,7 @@ export async function applyAdminPaymentOperation(
       .limit(1);
     if (!payment) throw new NotFoundError("Payment");
     if (payment.paymentStatus !== "succeeded") throw new ConflictError("Only succeeded payments can be refunded");
+    await assertNotReversed(tx, orgId, payment, REFUND_REVERSAL_MESSAGES);
     if (!payment.userId) throw new ValidationError("Payment has no associated member");
     const member = await tx.query.profiles.findFirst({
       where: and(eq(profiles.orgId, orgId), eq(profiles.id, payment.userId)),

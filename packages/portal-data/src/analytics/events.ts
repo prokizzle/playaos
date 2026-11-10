@@ -75,6 +75,7 @@ export const EVENTS = {
   // Admin — Payments
   MANUAL_PAYMENT_RECORDED: "Manual Payment Recorded",
   REFUND_RECORDED: "Refund Recorded",
+  MANUAL_PAYMENT_VOIDED: "Manual Payment Voided",
   FEE_TIER_ASSIGNED: "Fee Tier Assigned",
   DISCOUNT_APPLIED: "Discount Applied",
 

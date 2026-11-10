@@ -23,6 +23,7 @@ import { requireVerifiedGivebutterRefund } from "@playa-os/portal-data/givebutte
 import { applyAdminPaymentOperation } from "@playa-os/portal-data/payments/admin";
 import { applyProfileLifecycle } from "@playa-os/portal-data/payments/dues-scope";
 import { lockMemberRefund } from "@playa-os/portal-data/payments/refund-locks";
+import { voidManualPayment as voidManualPaymentWrite } from "@playa-os/portal-data/payments/void-payment";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { isUniqueViolation } from "@playa-os/portal-infra/db/errors";
 import { ConflictError, ForbiddenError, ValidationError } from "@playa-os/portal-infra/errors/errors";
@@ -286,6 +287,54 @@ export async function recordRefund(scopeToken: string, formData: FormData) {
       track(memberId, EVENTS.REFUND_RECORDED, { amount, reason, revertStatus });
     },
     { action: "recordRefund" },
+  );
+}
+
+/**
+ * Void a manual payment recorded by mistake (a bounced check, marked paid in error) in the ledger the
+ * page rendered (playa-0i3qp.11.78). Reconciliation, like recording or refunding it, so an archived
+ * event stays open (ADR-132 carve-out). The writer reverses the whole remaining balance.
+ */
+export async function voidManualPayment(scopeToken: string, formData: FormData) {
+  return withErrorHandling(
+    async () => {
+      const { orgId, profileId, scope: rendered } = await requireFinanceReconciliationScope(scopeToken);
+      const parsed = z
+        .object({
+          member_id: z.string().min(1, "Member is required"),
+          payment_id: z.string().min(1, "Payment is required"),
+          reason: z.string().trim().min(1, "Reason is required"),
+          notes: z.string().nullish(),
+          revert_status: z.enum(["true", "false"]).nullish(),
+        })
+        .safeParse({
+          member_id: formData.get("member_id"),
+          payment_id: formData.get("payment_id"),
+          reason: formData.get("reason"),
+          notes: formData.get("notes"),
+          revert_status: formData.get("revert_status"),
+        });
+      if (!parsed.success) {
+        throw new ValidationError(parsed.error.issues.map((i) => i.message).join("; "));
+      }
+      // As for a refund: an absent flag (member not active) leaves the gate's own rule to decide.
+      const revertStatus = parsed.data.revert_status !== "false";
+      const result = await voidManualPaymentWrite({
+        orgId,
+        actorProfileId: profileId,
+        memberId: parsed.data.member_id,
+        paymentId: parsed.data.payment_id,
+        ledger: toPaymentScope(rendered),
+        reason: parsed.data.reason,
+        notes: parsed.data.notes?.trim() ?? "",
+        revertStatus,
+      });
+
+      invalidate.adminPayments();
+      invalidate.adminProfiles();
+      track(parsed.data.member_id, EVENTS.MANUAL_PAYMENT_VOIDED, { amount: result.amount, revertStatus });
+    },
+    { action: "voidManualPayment" },
   );
 }
 

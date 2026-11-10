@@ -315,7 +315,7 @@ const patchRouteDef = createRoute({
   tags: ["Dues"],
   summary: "Update a dues record",
   description:
-    "Admin-only. Requires dues:write and a member token (ADR-087 / PLA-1203). Edits the organization-wide payment root (ADR-129) and takes no event or year. On an archived event (reached through the record's collection or its dues lines) a new `amount`, or `paymentStatus` back to `pending`, is new billing and is 403 EVENT_READ_ONLY (ADR-132); marking a record succeeded, failed or refunded and changing `paymentMethod` stay writable. A field sent with its current value is not an edit. A billing edit on a record whose collection reference is missing is 409 CONFLICT; reconciliation edits still pass. `paymentStatus` moves only along pending to succeeded or failed, failed to pending, and succeeded to refunded; refunded is final. Any other move is 400 (playa-0i3qp.11.2.52).",
+    "Admin-only. Requires dues:write and a member token (ADR-087 / PLA-1203). Edits the organization-wide payment root (ADR-129) and takes no event or year. On an archived event (reached through the record's collection or its dues lines) a new `amount`, or `paymentStatus` back to `pending`, is new billing and is 403 EVENT_READ_ONLY (ADR-132); marking a record succeeded, failed or refunded and changing `paymentMethod` stay writable. A field sent with its current value is not an edit. A billing edit on a record whose collection reference is missing is 409 CONFLICT; reconciliation edits still pass. `paymentStatus` moves only along pending to succeeded or failed, failed to pending, and succeeded to refunded; refunded is final. Any other move is 400 (playa-0i3qp.11.2.52). A `paymentStatus` change on a void or manual refund entry, or on a payment that a void or manual refund already reversed, is 409 CONFLICT: marking either refunded would undo the reversal (playa-0i3qp.11.78).",
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     params: z.object({ id: z.string().uuid() }),
@@ -335,7 +335,8 @@ const patchRouteDef = createRoute({
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Not found" },
     409: {
       content: { "application/json": { schema: ErrorSchema } },
-      description: "CONFLICT: a billing edit on a record whose collection reference is missing",
+      description:
+        "CONFLICT: a billing edit on a record whose collection reference is missing, or a status change that would undo a manual void or refund",
     },
     429: rateLimit429(ErrorSchema),
   },

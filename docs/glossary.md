@@ -66,6 +66,7 @@ The following terms describe the approved target in [ADR-128](decisions/128-cano
 | **Discount Code** | A promotional code for fee reduction. Distinct from scholarships (codes are self-serve, scholarships are assigned). |
 | **Payment Status** | States: `pending` → `paid` / `overdue` / `cancelled` |
 | **Active-Year Ledger** | A base-dues ledger that drives membership: each event of the org's active camp year, or that year's annual ledger. A member becomes `active` when any one is paid, and a refund demotes them only when none is (ADR-128 amendment). A payment toward any other ledger is recorded but changes no profile status. |
+| **Void** | An admin's reversal of a manual payment recorded by mistake, such as a bounced check. No money moves: a negative payment and dues line nets the payment's remaining balance out, and the original stays on record. Distinct from a **Refund**, which returns money. Only manual payments can be voided; a Givebutter or Crowded payment is refunded through its provider. |
 | **Givebutter** | Third-party payment platform used for collecting dues and donations. Integrated via embeddable widgets. |
 
 ## Shelter & Accommodation

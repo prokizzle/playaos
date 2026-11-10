@@ -111,7 +111,9 @@ describe("requireFinanceReconciliationScope callers", () => {
     expect(callers).toEqual([PAYMENTS_ACTIONS, "lib/finance-payments-scope.ts"]);
   });
 
-  it("is called only from the money-movement actions, recordManualPayment and recordRefund", () => {
+  // A void corrects a manual payment recorded by mistake: reconciliation, like the two it undoes
+  // (playa-0i3qp.11.78).
+  it("is called only from the reconciliation actions, recordManualPayment, recordRefund and voidManualPayment", () => {
     const source = readFileSync(join(PORTAL_SRC, PAYMENTS_ACTIONS), "utf8");
     const callers = source
       .split(/^export async function /m)
@@ -119,6 +121,6 @@ describe("requireFinanceReconciliationScope callers", () => {
       .filter((body) => body.includes("requireFinanceReconciliationScope("))
       .map((body) => body.slice(0, body.indexOf("(")))
       .sort();
-    expect(callers).toEqual(["recordManualPayment", "recordRefund"]);
+    expect(callers).toEqual(["recordManualPayment", "recordRefund", "voidManualPayment"]);
   });
 });

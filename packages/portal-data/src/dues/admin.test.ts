@@ -1,3 +1,4 @@
+import { duesCollections } from "@playa-os/db/schema";
 import { ConflictError, EventReadOnlyError } from "@playa-os/portal-infra/errors/errors";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -177,16 +178,19 @@ interface PaymentRow {
   paymentStatus: string | null;
   paymentMethod: string | null;
   duesCollectionId: string | null;
+  rawWebhookData?: unknown;
 }
 
 /**
  * A client for `updateDuesRecord`: the payment and collection reads record their lock mode, the
- * line read records `lines`, and the update records its values, all in `m.order`.
+ * reversal lookup (an unlocked read) records `reversal`, the line read records `lines`, and the
+ * update records its values, all in `m.order`. `reversals` are the rows that lookup returns.
  */
 function updateClient(
   payment: PaymentRow | undefined,
   collectionEventId: string | null | undefined,
   lineEventIds: (string | null)[],
+  reversals: { id: string }[] = [],
 ) {
   const set = vi.fn();
   const locked = (label: string, rows: unknown[]) => ({
@@ -197,15 +201,23 @@ function updateClient(
       },
     }),
   });
-  let reads = 0;
+  /** The reversal lookup is the second read of `payments`, and the only unlocked one. */
+  const reversalLookup = () => ({
+    limit: () => {
+      m.order.push("reversal");
+      return Promise.resolve(reversals);
+    },
+  });
+  let paymentReads = 0;
   const tx = {
     select: () => ({
-      from: () => ({
+      from: (table: unknown) => ({
         where: () => {
-          reads += 1;
-          return reads === 1
-            ? locked("payment", payment ? [payment] : [])
-            : locked("collection", collectionEventId === undefined ? [] : [{ eventId: collectionEventId }]);
+          if (table === duesCollections) {
+            return locked("collection", collectionEventId === undefined ? [] : [{ eventId: collectionEventId }]);
+          }
+          paymentReads += 1;
+          return paymentReads === 1 ? locked("payment", payment ? [payment] : []) : reversalLookup();
         },
       }),
     }),
@@ -296,7 +308,9 @@ describe("updateDuesRecord (playa-0i3qp.11.2.47, ADR-132)", () => {
     expect(await updateDuesRecord(db, "org-1", "pay-1", input)).toEqual({ paymentId: "pay-1" });
 
     expect(m.writableMany).not.toHaveBeenCalled();
-    expect(m.order).toEqual(["payment:no key update", "update"]);
+    // A status change also looks for a manual reversal of the payment (playa-0i3qp.11.78).
+    const reversal = "paymentStatus" in input ? ["reversal"] : [];
+    expect(m.order).toEqual(["payment:no key update", ...reversal, "update"]);
     expect(set).toHaveBeenCalledWith(input);
   });
 
@@ -450,6 +464,70 @@ describe("updateDuesRecord (playa-0i3qp.11.2.47, ADR-132)", () => {
 
       await updateDuesRecord(db, "org-1", "pay-1", { paymentMethod: "venmo" });
       expect(set).toHaveBeenCalledWith({ paymentMethod: "venmo" });
+    });
+  });
+
+  describe("manual reversals (playa-0i3qp.11.78)", () => {
+    const voidRow = row({
+      id: "void-1",
+      amount: "-250.00",
+      paymentStatus: "succeeded",
+      paymentMethod: "void",
+      rawWebhookData: { manual: true, void: true, original_payment_id: "pay-1" },
+    });
+    const refundRow = row({
+      id: "refund-1",
+      amount: "-250.00",
+      paymentStatus: "succeeded",
+      paymentMethod: "refund",
+      rawWebhookData: { manual: true, refund: true, original_payment_id: "pay-1" },
+    });
+
+    it.each([
+      ["void", voidRow],
+      ["manual refund", refundRow],
+    ])("refuses marking a %s entry refunded, which would restore the money it reversed", async (_label, entry) => {
+      const { db, set } = updateClient(entry, "ev-1", ["ev-1"]);
+
+      const result = updateDuesRecord(db, "org-1", entry.id, { paymentStatus: "refunded" });
+      await expect(result).rejects.toBeInstanceOf(ConflictError);
+      await expect(result).rejects.toThrow("A void or refund entry's status cannot be changed");
+      expect(m.order).toEqual(["payment:no key update"]);
+      expect(set).not.toHaveBeenCalled();
+    });
+
+    it("refuses marking an original refunded after a void, which would reverse it twice", async () => {
+      const { db, set } = updateClient(
+        row({ paymentStatus: "succeeded", rawWebhookData: { manual: true } }),
+        "ev-1",
+        ["ev-1"],
+        [{ id: "void-1" }],
+      );
+
+      const result = updateDuesRecord(db, "org-1", "pay-1", { paymentStatus: "refunded" });
+      await expect(result).rejects.toBeInstanceOf(ConflictError);
+      await expect(result).rejects.toThrow("already voided or refunded in the ledger; its status cannot be changed");
+      // Looked up under the payment's row lock, before any event lock or write.
+      expect(m.order).toEqual(["payment:no key update", "reversal"]);
+      expect(set).not.toHaveBeenCalled();
+    });
+
+    it("marks an unreversed payment refunded after checking for a reversal", async () => {
+      const { db, set } = updateClient(row({ paymentStatus: "succeeded" }), "ev-1", []);
+
+      expect(await updateDuesRecord(db, "org-1", "pay-1", { paymentStatus: "refunded" })).toEqual({
+        paymentId: "pay-1",
+      });
+      expect(m.order.slice(0, 2)).toEqual(["payment:no key update", "reversal"]);
+      expect(set).toHaveBeenCalledWith({ paymentStatus: "refunded" });
+    });
+
+    it("lets a reversal entry be resent with its current status, which is no status change", async () => {
+      const { db, set } = updateClient(voidRow, "ev-1", []);
+
+      await updateDuesRecord(db, "org-1", "void-1", { paymentStatus: "succeeded", paymentMethod: "check" });
+      expect(m.order).not.toContain("reversal");
+      expect(set).toHaveBeenCalledWith({ paymentMethod: "check" });
     });
   });
 });

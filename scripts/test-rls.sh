@@ -245,6 +245,7 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/payments/assign-fee-shelter-race.integration.test.ts \
   src/payments/assign-fee-delete-race.integration.test.ts \
   src/payments/lifecycle-any-ledger.integration.test.ts \
+  src/payments/void-payment.integration.test.ts \
   src/payments/refund-scholarship-scope.integration.test.ts \
   src/scholarships/refund-lock-order.integration.test.ts \
   src/givebutter/processors/addon-rescope.integration.test.ts \
