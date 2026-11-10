@@ -2133,8 +2133,10 @@ packages/portal-data/src/crowded/__tests__/client.test.ts	packages/portal-data	t
 packages/portal-data/src/crowded/__tests__/dues.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.6	playa-0i3qp.11.4.6	Crowded payments attribute to the payment's event
 packages/portal-data/src/crowded/client.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.6	playa-0i3qp.11.4.6	Crowded payments attribute to the payment's event
 packages/portal-data/src/crowded/dues.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.6	playa-0i3qp.11.4.6	Crowded payments attribute to the payment's event
+packages/portal-data/src/crowded/processors/intent-dedupe.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.6	playa-0i3qp.11.4.6	Crowded payments attribute to the payment's event
 packages/portal-data/src/crowded/processors/process-payment.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.6	playa-0i3qp.11.4.6	Crowded payments attribute to the payment's event
 packages/portal-data/src/crowded/processors/process-payment.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.6	playa-0i3qp.11.4.6	Crowded payments attribute to the payment's event
+packages/portal-data/src/crowded/processors/record-crowded-payment.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.6	playa-0i3qp.11.4.6	Crowded payments attribute to the payment's event
 packages/portal-data/src/crowded/types.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.6	playa-0i3qp.11.4.6	Crowded payments attribute to the payment's event
 packages/portal-data/src/dates/important-dates-scope.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/documents/admin.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory

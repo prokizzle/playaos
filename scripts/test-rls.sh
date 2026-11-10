@@ -227,6 +227,8 @@ src/__tests__/kitchen-allergy-alerts-year.integration.test.ts \
 # purchased add-on credits in the old scope; attestations, refunds and other payments stay.
 # playa-0i3qp.11.4.12: reassigning an expired event scholarship re-creates its Givebutter code after
 # the status transaction commits, never inside it (the link write would wait on its own row lock).
+# playa-0i3qp.11.68: a Crowded success completes the checkout's pending intent payment in place, and
+# payments_crowded_intent_id_key keeps one payment per intent under concurrent replays.
 pnpm --filter @playa-os/portal-data exec vitest run \
   src/participation/write.integration.test.ts \
   src/email/retry-executor.integration.test.ts \
@@ -272,6 +274,7 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/documents/signing-lock-order.integration.test.ts \
   src/notifications/event-admin-push.integration.test.ts \
   src/scholarships/reassign-provider-sync.integration.test.ts \
+  src/crowded/processors/intent-dedupe.integration.test.ts \
   --pool=forks --maxWorkers=1
 
 # playa-0i3qp.11.2.39 PR3b-B: the applicant create paths record their event and refuse an archived
