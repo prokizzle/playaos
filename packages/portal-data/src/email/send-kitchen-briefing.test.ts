@@ -26,7 +26,8 @@ const dbMock = vi.hoisted(() => {
   const selectFrom = vi.fn((table: { __name: string }) => {
     const where = vi.fn((filter: Filter) => {
       const rows = rowsFor(table.__name, filter);
-      return Object.assign(Promise.resolve(rows), { limit: vi.fn().mockResolvedValue(rows) });
+      const result = Promise.resolve(rows);
+      return Object.assign(result, { limit: vi.fn().mockResolvedValue(rows), orderBy: vi.fn(() => result) });
     });
     return { where };
   });
@@ -90,6 +91,7 @@ vi.mock("@playa-os/db/schema", () => ({
 }));
 vi.mock("drizzle-orm", () => ({
   and: vi.fn((...args: unknown[]) => ({ type: "and", args })),
+  asc: vi.fn((column: unknown) => ({ type: "asc", column })),
   eq: vi.fn((left: unknown, right: unknown) => ({ type: "eq", left, right })),
   inArray: vi.fn((left: unknown, right: unknown) => ({ type: "inArray", left, right })),
   sql: vi.fn((strings: TemplateStringsArray, ...values: unknown[]) => ({

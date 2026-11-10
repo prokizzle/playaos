@@ -59,6 +59,35 @@ export function eventCoversDate(event: EventWindow, localDate: string): boolean 
   return event.windowStart <= localDate && localDate <= event.windowEnd;
 }
 
+// An event with no phases has NULL phase aggregates; COALESCE each aggregate to the event's own
+// dates so least/greatest never sees NULL from the left join. A missing end date is a one-day event.
+// Built per call rather than at module load, so importing this module touches no schema column
+// (a test that mocks `@playa-os/db/schema` without `events` can still import it).
+const envelopeStart = () =>
+  sql<string | null>`least(${events.startDate}, coalesce(min(${eventPhases.startDate}), ${events.startDate}))::text`;
+const envelopeEnd = () =>
+  sql<
+    string | null
+  >`greatest(coalesce(${events.endDate}, ${events.startDate}), coalesce(max(${eventPhases.endDate}), ${events.endDate}, ${events.startDate}))::text`;
+
+/**
+ * One org event's operating envelope (main dates plus explicit phases), the window the scheduled
+ * kitchen briefing covers. Null for an event with no dates yet. Any status: an admin previews a
+ * draft's days too (playa-0i3qp.11.17).
+ */
+export async function readEventWindow(
+  orgId: string,
+  eventId: string,
+): Promise<{ windowStart: string; windowEnd: string } | null> {
+  const [row] = await dbAdmin
+    .select({ windowStart: envelopeStart(), windowEnd: envelopeEnd() })
+    .from(events)
+    .leftJoin(eventPhases, and(eq(eventPhases.orgId, events.orgId), eq(eventPhases.eventId, events.id)))
+    .where(and(eq(events.orgId, orgId), eq(events.id, eventId)))
+    .groupBy(events.orgId, events.id);
+  return row?.windowStart && row.windowEnd ? { windowStart: row.windowStart, windowEnd: row.windowEnd } : null;
+}
+
 /**
  * Every published event across all orgs, with its operating envelope. Privileged system-job read:
  * the org slug is joined on the event's own org, and phases are joined on (org, event).
@@ -71,14 +100,8 @@ export async function listPublishedEventWindows(): Promise<EventWindow[]> {
       eventId: events.id,
       eventName: events.name,
       timezone: events.timezone,
-      // An event with no phases has NULL phase aggregates; COALESCE each aggregate to the event's own
-      // dates so least/greatest never sees NULL from the left join. A missing end date is a one-day event.
-      windowStart: sql<
-        string | null
-      >`least(${events.startDate}, coalesce(min(${eventPhases.startDate}), ${events.startDate}))::text`,
-      windowEnd: sql<
-        string | null
-      >`greatest(coalesce(${events.endDate}, ${events.startDate}), coalesce(max(${eventPhases.endDate}), ${events.endDate}, ${events.startDate}))::text`,
+      windowStart: envelopeStart(),
+      windowEnd: envelopeEnd(),
     })
     .from(events)
     .innerJoin(organizations, eq(organizations.id, events.orgId))
