@@ -19,7 +19,7 @@ import {
   type ProfileStatus,
 } from "@playa-os/portal-data/contracts";
 import { checkPlanLimit, PlanLimitError, type Tx } from "@playa-os/portal-data/gates/plan-limits";
-import { ConflictError, EventReadOnlyError, NotFoundError } from "@playa-os/portal-infra/errors/errors";
+import { ConflictError, EventFullError, EventReadOnlyError, NotFoundError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 
@@ -31,7 +31,7 @@ import { sendEmail } from "../email/client";
 import { getEmailBaseDefaults } from "../email/email-content";
 import { ApplicationStatusEmail, applicationStatusSubject } from "../email/templates/application-status";
 import { assertEventWritable } from "../org/event-writable";
-import { assertEventSeats, seatEventOf } from "../participation/event-seats";
+import { APPROVAL_CONFIRMS, assertEventSeats, seatEventOf } from "../participation/event-seats";
 import { writeApprovalParticipation } from "./approval-participation";
 import { getApplicationCapacity, getApprovedApplicationCount, getCampCapacity } from "./capacity";
 import { selectNextInterviewer } from "./next-interviewer";
@@ -50,12 +50,16 @@ const NOTIFIABLE_STATUSES = new Set<ApplicationStatus>(["invite_sent", "approved
  * are read-only). Returned before any write; each adapter maps it to its read-only refusal.
  * `conflict`: the application's applicant or event changed between the unlocked read and the row
  * lock, so the profiles locked first are the wrong ones. Nothing was written; the caller may retry.
+ * `event_full`: an approval would confirm a seat the event does not have (`EventFullError`). Nothing
+ * was written; retrying will not help until a seat frees, the capacity rises, or the applicant is
+ * waitlisted instead (playa-0i3qp.11.59).
  */
 export type TransitionApplicationErrorCode =
   | "not_found"
   | "invalid_transition"
   | "capacity"
   | "event_read_only"
+  | "event_full"
   | "conflict"
   | "internal";
 
@@ -236,7 +240,7 @@ export async function transitionApplicationForOrg(input: {
           eventId: application.eventId ?? null,
           year: application.year,
         });
-        if (seatEvent) await assertEventSeats(tx, orgId, seatEvent, [application.userId]);
+        if (seatEvent) await assertEventSeats(tx, orgId, seatEvent, [application.userId], APPROVAL_CONFIRMS);
       } else {
         await assertEventWritable(tx, orgId, application.eventId ?? null);
       }
@@ -363,6 +367,10 @@ export async function transitionApplicationForOrg(input: {
   } catch (err) {
     if (err instanceof EventReadOnlyError) {
       return { ok: false, code: "event_read_only", error: err.message };
+    }
+    // EventFullError is a ConflictError, but not a retryable one: map it first.
+    if (err instanceof EventFullError) {
+      return { ok: false, code: "event_full", error: err.message };
     }
     if (err instanceof ConflictError) {
       return { ok: false, code: "conflict", error: err.message };

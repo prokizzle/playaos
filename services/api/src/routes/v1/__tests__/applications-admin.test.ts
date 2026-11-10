@@ -150,6 +150,19 @@ describe("PATCH /applications/:id (PLA-1203)", () => {
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: "This event is archived and read-only", code: "EVENT_READ_ONLY" });
   });
+
+  it("answers 409 EVENT_FULL when the approval would take a seat the event lacks (playa-0i3qp.11.59)", async () => {
+    transitionMock.mockResolvedValue({ ok: false, code: "event_full", error: "This event is full." });
+
+    const res = await applicationsAdminRouter.request(`/applications/${APP_ID}`, {
+      method: "PATCH",
+      headers: { ...ADMIN_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify({ to: "approved" }),
+    });
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "This event is full.", code: "EVENT_FULL" });
+  });
 });
 
 describe("GET /admin/applications (PLA-1322)", () => {

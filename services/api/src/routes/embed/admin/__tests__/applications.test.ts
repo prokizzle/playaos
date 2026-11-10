@@ -91,6 +91,15 @@ describe("PATCH /:id (admin transition)", () => {
     expect(await res.json()).toEqual({ error: "This event is archived and read-only", code: "event_read_only" });
   });
 
+  it("409 event_full when the approval would take a seat the event lacks (playa-0i3qp.11.59)", async () => {
+    core.fn.mockResolvedValue({ ok: false, code: "event_full", error: "This event is full." });
+
+    const res = await patch("app-1", { to: "approved" });
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "This event is full.", code: "event_full" });
+  });
+
   it("500 when core returns internal", async () => {
     // Arrange
     core.fn.mockResolvedValue({ ok: false, code: "internal", error: "Failed to transition application" });

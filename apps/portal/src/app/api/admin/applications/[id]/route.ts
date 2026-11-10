@@ -3,8 +3,11 @@ import type { NextRequest } from "next/server";
 import { dbAdmin } from "@playa-os/db/client";
 import { applicationAuditLogs, applications, profiles } from "@playa-os/db/schema";
 import { lockApplicationProfilesForWrite } from "@playa-os/portal-data/applications/profile-write-lock";
+import {
+  type TransitionApplicationErrorCode,
+  transitionApplicationForOrg,
+} from "@playa-os/portal-data/applications/transition";
 import { assertApplicationProfileSync } from "@playa-os/portal-data/contracts";
-import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { ConflictError, EventReadOnlyError, NotFoundError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -18,6 +21,17 @@ import { ADMIN_APPLICATION_ACTIONS, AUDIT_ACTION_FOR } from "./audit-action";
 
 const STALE_ANNUAL_APPLICATION =
   "This application is for the camp year, but that year now has an event; reload and decide it from the event";
+
+/** HTTP status per `transitionApplicationForOrg` failure, for the approve action. */
+const APPROVE_FAILURE_STATUS = {
+  not_found: 404,
+  invalid_transition: 400,
+  capacity: 409,
+  event_read_only: 403,
+  event_full: 409,
+  conflict: 409,
+  internal: 500,
+} as const satisfies Record<TransitionApplicationErrorCode, number>;
 
 const actionSchema = z.object({
   action: z.enum(ADMIN_APPLICATION_ACTIONS),
@@ -187,21 +201,38 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       return apiError("Application not found", 404);
     }
 
-    // The camp year an annual approval records, resolved before any write (ADR-132): the configured
-    // active year, never the server clock. The scope comes from the application, not the request's
-    // event selection: an event another tab remembered must not turn an annual approval into one that
-    // silently records no camp year (#2352 review). An event application records no camp year here;
-    // its event participation is written by the membership-lifecycle conversion (playa-0i3qp.11.5.3).
-    let annualCampYear: number | null = null;
+    // An annual application whose configured year now belongs to an event is stale: the annual path
+    // it was made on is gone (ADR-132). The scope comes from the application, not the request's
+    // event selection (#2352 review).
     if (action === "approve" && !application.eventId) {
       const scope = await getRequestEventScope({ orgId, profileId: user.id, role: user.role }, "manage", {
         ignoreSelection: true,
       });
       const scopeError = apiEventScopeError(scope);
       if (scopeError) return scopeError;
-      // The configured year now belongs to an event: the annual path this application was made on is gone.
       if (scope.kind !== "annual") return apiError(STALE_ANNUAL_APPLICATION, 409);
-      annualCampYear = scope.year;
+    }
+
+    // Approval is the shared transition approveApplication runs (playa-0i3qp.11.59): it takes the seat
+    // event FOR UPDATE, refuses a full one with EVENT_FULL, confirms a pending or waitlisted
+    // participation, and writes the annual row. Before, this route approved past a full event.
+    if (action === "approve") {
+      const result = await transitionApplicationForOrg({
+        db: dbAdmin,
+        orgId,
+        applicationId: id,
+        to: "approved",
+        actorProfileId: user.id,
+        // The approval note lands in the transition's audit entry as `reason` (#2369 review).
+        ...(note ? { reason: note } : {}),
+        notify: false,
+      });
+      if (result.ok) return apiSuccess({ success: true, action });
+      if (result.code === "event_full") {
+        return Response.json({ error: result.error, code: "EVENT_FULL" }, { status: 409 });
+      }
+      if (result.code === "internal") return apiError("Failed to perform action", 500);
+      return apiError(result.error, APPROVE_FAILURE_STATUS[result.code]);
     }
 
     const now = new Date().toISOString();
@@ -209,16 +240,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     let profileUpdate: Partial<typeof profiles.$inferInsert> = {};
 
     switch (action) {
-      case "approve":
-        updateData = {
-          status: "approved",
-          decision: "approved",
-          decisionMadeAt: now,
-          decisionMadeByUserId: user.id,
-        };
-        profileUpdate = { status: "approved", role: "member" };
-        break;
-
       case "reject":
         if (!rejectionReason) {
           return apiError("Rejection reason is required", 400);
@@ -319,18 +340,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         orgId,
       });
     });
-
-    // On an annual approval, record the applicant's member_camp_years row for the scope's year
-    if (annualCampYear !== null) {
-      try {
-        await upsertCampYear(application.userId, annualCampYear, orgId);
-      } catch (campYearError) {
-        logError(campYearError, {
-          action: "admin/applications.createCampYear",
-          extra: { applicationId: id, userId: application.userId, year: annualCampYear },
-        });
-      }
-    }
 
     return apiSuccess({ success: true, action });
   } catch (error) {

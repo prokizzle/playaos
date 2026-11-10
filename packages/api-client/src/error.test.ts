@@ -1,6 +1,13 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 
-import { ApiClientError, ApiErrorCode, type EventReadOnlyApiError, isEventReadOnlyError, parseError } from "./error.js";
+import {
+  ApiClientError,
+  ApiErrorCode,
+  type EventReadOnlyApiError,
+  isEventFullError,
+  isEventReadOnlyError,
+  parseError,
+} from "./error.js";
 
 describe("ApiClientError", () => {
   it("sets name, status, code, and message", () => {
@@ -126,6 +133,14 @@ describe("isEventReadOnlyError", () => {
 
   it("does not match a non-ApiClientError", () => {
     expect(isEventReadOnlyError(Object.assign(new Error("x"), { status: 403, code: "EVENT_READ_ONLY" }))).toBe(false);
+  });
+
+  // playa-0i3qp.11.59
+  it("isEventFullError matches 409 EVENT_FULL and embed's event_full, not a plain CONFLICT", () => {
+    expect(isEventFullError(new ApiClientError(409, ApiErrorCode.EVENT_FULL, "full"))).toBe(true);
+    expect(isEventFullError(new ApiClientError(409, "event_full", "full"))).toBe(true);
+    expect(isEventFullError(new ApiClientError(409, "CONFLICT", "changed"))).toBe(false);
+    expect(isEventFullError(new ApiClientError(403, ApiErrorCode.EVENT_FULL, "odd"))).toBe(false);
   });
 
   it("matches what parseError builds from a read-only response", async () => {

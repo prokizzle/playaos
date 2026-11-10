@@ -10,7 +10,10 @@ const m = vi.hoisted(() => ({
 }));
 vi.mock("../participation/write", () => ({ writeParticipation: m.write }));
 vi.mock("../participation/member-profile-read", () => ({ readReconciledEventParticipationFields: m.readEvent }));
-vi.mock("../participation/event-seats", () => ({ seatEventOf: async () => m.mainEvent }));
+vi.mock("../participation/event-seats", () => ({
+  APPROVAL_CONFIRMS: ["pending", "waitlisted"],
+  seatEventOf: async () => m.mainEvent,
+}));
 vi.mock("../shifts/release-event-seats", () => ({ releaseEventShiftSeats: m.release }));
 vi.mock("@playa-os/db/schema", () => ({
   eventParticipations: { orgId: "ep-org", id: "ep-id", status: "ep-status" },
@@ -26,6 +29,7 @@ vi.mock("@playa-os/db/schema", () => ({
 vi.mock("drizzle-orm", () => ({
   and: (...a: unknown[]) => ["and", ...a],
   eq: (...a: unknown[]) => ["eq", ...a],
+  inArray: (...a: unknown[]) => ["inArray", ...a],
   sql: (strings: TemplateStringsArray) => strings.join(""),
 }));
 
@@ -105,7 +109,7 @@ describe("writeApprovalParticipation (playa-0i3qp.11.5.3)", () => {
     expect(m.write.mock.calls[0][2]).toEqual({ isBuildWeek: true });
   });
 
-  it("confirms only a pending participation, scoped to the org and the written row", async () => {
+  it("confirms only a pending or waitlisted participation, scoped to the org and the written row", async () => {
     m.readEvent.mockResolvedValue({});
     await writeApprovalParticipation(tx, EVENT_INPUT);
     expect(m.updates).toHaveLength(1);
@@ -114,7 +118,8 @@ describe("writeApprovalParticipation (playa-0i3qp.11.5.3)", () => {
       "and",
       ["eq", "ep-org", "org"],
       ["eq", "ep-id", "part-1"],
-      ["eq", "ep-status", "pending"],
+      // playa-0i3qp.11.59: approval admits a waitlisted applicant too (APPROVAL_CONFIRMS).
+      ["inArray", "ep-status", ["pending", "waitlisted"]],
     ]);
   });
 

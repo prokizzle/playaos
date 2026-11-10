@@ -70,6 +70,23 @@ export class ConflictError extends ActionError {
   }
 }
 
+/**
+ * A confirm that would take more seats than the event has (playa-0i3qp.11.59). Every organizer-facing
+ * capacity refusal throws it: application approval, promote-to-active and the organizer's confirm.
+ * A ConflictError, so every existing 409 mapping still applies; the distinct code lets a surface
+ * offer the event waitlist instead. A full event never waitlists anyone silently.
+ */
+export class EventFullError extends ConflictError {
+  static readonly MESSAGE =
+    "This event is full. Free a confirmed seat, raise the event's capacity, or add them to the event waitlist.";
+
+  constructor(details: { eventId: string; confirmed: number; capacity: number }) {
+    super(EventFullError.MESSAGE);
+    this.code = "EVENT_FULL";
+    this.extra = { ...details };
+  }
+}
+
 /** Input validation failed */
 export class ValidationError extends ActionError {
   fields?: Record<string, string>;

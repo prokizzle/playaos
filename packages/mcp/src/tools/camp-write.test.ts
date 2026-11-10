@@ -190,6 +190,23 @@ describe("playaos_approve_member", () => {
     });
   });
 
+  it("refuses a full event's approval with the non-retryable EVENT_FULL envelope (playa-0i3qp.11.59)", async () => {
+    const full =
+      "This event is full. Free a confirmed seat, raise the event's capacity, or add them to the event waitlist.";
+    mockTransition.mockResolvedValue({ ok: false, code: "event_full", error: full });
+
+    const r = await callTool(
+      makeServer(),
+      "playaos_approve_member",
+      { orgSlug: "waffles", applicationId: APP_ID, confirm: true },
+      AUTHED,
+    );
+
+    expect(r.isError).toBe(true);
+    const body = JSON.parse(r.content[0].text);
+    expect(body).toEqual({ error: full, code: "EVENT_FULL" });
+  });
+
   it("sanitizes a thrown DB error (no internals leak)", async () => {
     mockTransition.mockRejectedValueOnce(new Error("db exploded: secret connstring"));
     const r = await callTool(

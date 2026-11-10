@@ -147,6 +147,7 @@ vi.mock("@playa-os/db/client", () => ({
 
 vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: h.mockRequireAdminContext }));
 vi.mock("@playa-os/portal-data/applications/transition", () => ({ transitionApplicationForOrg: h.mockTransition }));
+vi.mock("@playa-os/portal-data/applications/event-waitlist", () => ({ waitlistApplicantForEvent: vi.fn() }));
 vi.mock("@playa-os/portal-data/applications/capacity", () => ({
   getApprovedApplicationCount: h.mockApprovedCount,
   getApplicationCapacityForOrg: h.mockCapacity,

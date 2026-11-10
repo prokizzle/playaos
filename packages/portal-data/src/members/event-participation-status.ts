@@ -3,7 +3,7 @@ import { dbAdmin } from "@playa-os/db/client";
 import { runWithOrgLock } from "@playa-os/db/plan-limits";
 import { eventParticipations, events, profileEditLogs, profiles } from "@playa-os/db/schema";
 import { isDeadlockDetected } from "@playa-os/portal-infra/db/errors";
-import { ConflictError, NotFoundError } from "@playa-os/portal-infra/errors/errors";
+import { ConflictError, EventFullError, NotFoundError } from "@playa-os/portal-infra/errors/errors";
 import { and, asc, eq, sql } from "drizzle-orm";
 
 import { releaseEventShiftSeats } from "../shifts/release-event-seats";
@@ -52,7 +52,7 @@ export interface ParticipationDecisionResult {
  *
  * Confirming respects the event's capacity (null = unlimited): the event row is locked FOR UPDATE
  * and the confirmed rows are counted under that lock. At or over capacity the confirm is refused
- * with a ConflictError, so two organizers (or an organizer and a volunteer) can never fill the
+ * with `EventFullError` (EVENT_FULL), so two organizers (or an organizer and a volunteer) can never fill the
  * last seat twice.
  *
  * Lock order: the org row (`runWithOrgLock`), then the participant's profiles row FOR UPDATE, then
@@ -111,8 +111,9 @@ export async function decideEventParticipation(
       if (!canDecideParticipation(row.status, decision)) {
         throw new ConflictError(`A ${row.status} participation cannot be ${decision}.`);
       }
-      if (capacity !== null && (await countConfirmedParticipations(tx, orgId, eventId)) >= capacity) {
-        throw new ConflictError("This event is full. Free a confirmed seat before confirming anyone else.");
+      if (capacity !== null) {
+        const confirmed = await countConfirmedParticipations(tx, orgId, eventId);
+        if (confirmed >= capacity) throw new EventFullError({ eventId, confirmed, capacity });
       }
 
       await tx

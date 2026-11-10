@@ -66,11 +66,20 @@ type TransitionErrorCode = Extract<ApproveResult, { ok: false }>["code"];
 /**
  * A failed approval as tool error text. An archived event (ADR-128/132) is the same
  * `{ error, code: "EVENT_READ_ONLY" }` JSON envelope the other tools send, so an agent can tell
- * "read-only" apart from a retryable failure; every other code is plain copy.
+ * "read-only" apart from a retryable failure. A full event (playa-0i3qp.11.59) is the same envelope
+ * with `EVENT_FULL`; every other code is plain copy.
  */
-function approveErrorText(code: TransitionErrorCode): string {
-  const error = approveErrorMessage(code);
-  return code === "event_read_only" ? JSON.stringify({ error, code: "EVENT_READ_ONLY" }, null, 2) : error;
+const ENVELOPE_CODES: Partial<Record<TransitionErrorCode, string>> = {
+  event_read_only: "EVENT_READ_ONLY",
+  event_full: "EVENT_FULL",
+};
+
+function approveErrorText(code: TransitionErrorCode, domainError: string): string {
+  // A full event passes the domain's shared organizer copy (EventFullError.MESSAGE) through: it is
+  // not retryable, and it names the remedies, the event waitlist among them (playa-0i3qp.11.59).
+  const error = code === "event_full" ? domainError : approveErrorMessage(code);
+  const envelope = ENVELOPE_CODES[code];
+  return envelope ? JSON.stringify({ error, code: envelope }, null, 2) : error;
 }
 
 async function approveApplication(account: OrgAccountWrite, applicationId: string): Promise<ToolResult> {
@@ -92,7 +101,7 @@ async function approveApplication(account: OrgAccountWrite, applicationId: strin
   } catch (err) {
     return toolError(sanitizeError(err));
   }
-  if (!result.ok) return toolError(approveErrorText(result.code));
+  if (!result.ok) return toolError(approveErrorText(result.code, result.error));
   return toolSuccess({ ok: true, applicationId: result.value.applicationId, status: result.value.status });
 }
 
