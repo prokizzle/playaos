@@ -62,6 +62,8 @@ function ledgerRows(reversed = 0) {
       memberId: "member-1",
       description: "Base dues",
       total: "250.00",
+      duesType: "base_dues",
+      category: "base_dues",
       paymentDate: "2041-05-01T00:00:00Z",
       paymentMethod: "check",
       paymentStatus: "succeeded",
@@ -136,16 +138,20 @@ describe("voidManualPayment (playa-0i3qp.11.78)", () => {
       },
     });
     expect(line?.table).toBe(duesPayments);
-    expect(line?.values).toMatchObject({
-      paymentId: "void-1",
-      itemType: "void",
-      total: "-250.00",
-      eventId: "event-1",
-      year: null,
-      description: "Void: Check bounced: NSF",
-      userId: "member-1",
-      paidByUserId: null,
-    });
+    expect(line?.values).toEqual([
+      expect.objectContaining({
+        paymentId: "void-1",
+        itemType: "void",
+        total: "-250.00",
+        duesType: "base_dues",
+        category: "base_dues",
+        eventId: "event-1",
+        year: null,
+        description: "Void: Check bounced: NSF",
+        userId: "member-1",
+        paidByUserId: null,
+      }),
+    ]);
   });
 
   it("books the reversal to the payer who paid on the member's behalf, and its line to the member", async () => {
@@ -153,13 +159,44 @@ describe("voidManualPayment (playa-0i3qp.11.78)", () => {
     await run();
     const [payment, line] = m.inserted;
     expect(payment?.values).toMatchObject({ userId: "parent-1" });
-    expect(line?.values).toMatchObject({ userId: "member-1", paidByUserId: "parent-1" });
+    expect(line?.values).toMatchObject([{ userId: "member-1", paidByUserId: "parent-1" }]);
   });
 
   it("reverses only what a partial refund left, on the annual ledger when there is no event", async () => {
     m.ledger.mockResolvedValue(ledgerRows(100));
     await expect(run({ ledger: { year: 2041 } })).resolves.toMatchObject({ amount: 150 });
-    expect(m.inserted[1]?.values).toMatchObject({ total: "-150.00", eventId: null, year: 2041 });
+    expect(m.inserted[1]?.values).toMatchObject([{ total: "-150.00", eventId: null, year: 2041 }]);
+  });
+
+  it("void of a base+RV payment zeroes both types (playa-0i3qp.11.87)", async () => {
+    const [base] = ledgerRows();
+    m.ledger.mockResolvedValue([
+      { ...base, total: "200.00" },
+      { ...base, total: "120.00", duesType: "rv_30amp", category: "rv_dues" },
+    ]);
+    await expect(run()).resolves.toMatchObject({ amount: 320 });
+    expect(m.inserted[0]?.values).toMatchObject({ amount: "-320.00" });
+    expect(m.inserted[1]?.values).toMatchObject([
+      { duesType: "base_dues", category: "base_dues", total: "-200.00" },
+      { duesType: "rv_30amp", category: "rv_dues", total: "-120.00" },
+    ]);
+  });
+
+  it("voids what each type has left after a typed partial refund", async () => {
+    const [base] = ledgerRows();
+    const refund = {
+      ...base,
+      paymentId: "refund-1",
+      rawWebhookData: { manual: true, refund: true, original_payment_id: "pay-1" },
+    };
+    m.ledger.mockResolvedValue([
+      { ...base, total: "200.00" },
+      { ...base, total: "120.00", duesType: "rv_30amp", category: "rv_dues" },
+      { ...refund, total: "-50.00" },
+      { ...refund, total: "-30.00", duesType: "rv_30amp", category: "rv_dues" },
+    ]);
+    await expect(run()).resolves.toMatchObject({ amount: 240 });
+    expect(m.inserted[1]?.values).toMatchObject([{ total: "-150.00" }, { total: "-90.00" }]);
   });
 
   it("demotes by the refund's rule only when the admin confirmed it", async () => {

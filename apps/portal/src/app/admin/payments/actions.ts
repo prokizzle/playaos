@@ -22,7 +22,10 @@ import { getGivebutterSecrets } from "@playa-os/portal-data/givebutter/credentia
 import { requireVerifiedGivebutterRefund } from "@playa-os/portal-data/givebutter/verify-refund";
 import { applyAdminPaymentOperation } from "@playa-os/portal-data/payments/admin";
 import { applyProfileLifecycle } from "@playa-os/portal-data/payments/dues-scope";
-import { lockMemberRefund } from "@playa-os/portal-data/payments/refund-locks";
+import { insertManualReversal, reversibleDuesLines } from "@playa-os/portal-data/payments/manual-reversal";
+import { readMemberRefundLedger } from "@playa-os/portal-data/payments/member-refund-ledger";
+import { lockMemberRefundLedger, lockRefundProfiles } from "@playa-os/portal-data/payments/refund-locks";
+import { toCents } from "@playa-os/portal-data/payments/reversal-allocation";
 import { voidManualPayment as voidManualPaymentWrite } from "@playa-os/portal-data/payments/void-payment";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { isUniqueViolation } from "@playa-os/portal-infra/db/errors";
@@ -30,7 +33,6 @@ import { ConflictError, ForbiddenError, ValidationError } from "@playa-os/portal
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { logError, logInfo } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, eq, gte, inArray, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
 import {
@@ -147,7 +149,6 @@ export async function recordRefund(scopeToken: string, formData: FormData) {
 
       // Refunds act on the rendered scope's ledger: its event's lines, or its year's annual lines.
       const scope = toPaymentScope(rendered);
-      const ledgerYear = scope.year;
       const scopeLines = duesLinesInScope(scope);
 
       // Scope the pre-flight lookup to this member's dues, not just the org. The transaction
@@ -188,32 +189,12 @@ export async function recordRefund(scopeToken: string, formData: FormData) {
       }
 
       await dbAdmin.transaction(async (tx) => {
-        // Organization, the member's ledger rows, then the profile (`lockMemberRefund`): the same
-        // payment-before-profile order as a Givebutter replay, and org first like an admin member
-        // edit. It also verifies the member belongs to this org (playa-0i3qp.11.28).
-        const memberStatus = await lockMemberRefund(tx, orgId, memberId, scope);
-        if (!memberStatus) {
-          throw new ForbiddenError("Member not found in this organization");
-        }
-
-        const payerProfiles = alias(profiles, "refund_payers");
-        const refundLedgerRows = await tx
-          .select({
-            paymentId: payments.id,
-            memberId: duesPayments.userId,
-            description: duesPayments.description,
-            total: duesPayments.total,
-            paymentDate: payments.paymentDate,
-            paymentMethod: payments.paymentMethod,
-            paymentStatus: payments.paymentStatus,
-            rawWebhookData: payments.rawWebhookData,
-            payerName: payerProfiles.name,
-          })
-          .from(duesPayments)
-          .innerJoin(payments, and(eq(duesPayments.paymentId, payments.id), eq(payments.orgId, orgId)))
-          .leftJoin(payerProfiles, and(eq(payments.userId, payerProfiles.id), eq(payerProfiles.orgId, orgId)))
-          .where(and(eq(duesPayments.userId, memberId), scopeLines, eq(duesPayments.orgId, orgId)));
-
+        // Organization, the member's ledger rows, then the profiles (`lockMemberRefundLedger`,
+        // `lockRefundProfiles`): the same payment-before-profile order as a Givebutter replay, and org
+        // first like an admin member edit (playa-0i3qp.11.28). The profiles are the member's and the
+        // original's payer's, since the refund's payment row is the payer's (.11.87).
+        await lockMemberRefundLedger(tx, orgId, memberId, scope);
+        const refundLedgerRows = await readMemberRefundLedger(tx, orgId, memberId, scope);
         const originalPayment = buildRefundablePaymentOptions(refundLedgerRows).find(
           (option) => option.paymentId === originalPaymentId,
         );
@@ -228,16 +209,28 @@ export async function recordRefund(scopeToken: string, formData: FormData) {
           );
         }
 
-        const negativeAmount = -amount;
+        const [original] = await tx
+          .select({ userId: payments.userId })
+          .from(payments)
+          .where(and(eq(payments.id, originalPaymentId), eq(payments.orgId, orgId)))
+          .limit(1);
+        const payerId = original?.userId ?? memberId;
+        const memberStatus = await lockRefundProfiles(tx, orgId, memberId, [payerId]);
+        if (!memberStatus) {
+          throw new ForbiddenError("Member not found in this organization");
+        }
 
-        // Insert a payment record with negative amount
-        const [payment] = await tx
-          .insert(payments)
-          .values({
-            userId: memberId,
-            amount: negativeAmount.toString(),
+        // The refund mirrors the original: the payer's payment row, the member's dues lines split
+        // across the original's dues types (playa-0i3qp.11.87).
+        await insertManualReversal(tx, {
+          orgId,
+          memberId,
+          payerId,
+          ledger: scope,
+          amountCents: toCents(amount),
+          lines: reversibleDuesLines(refundLedgerRows, originalPaymentId, toCents(originalPayment.remainingRefundable)),
+          payment: {
             paymentMethod: "refund",
-            paymentStatus: "succeeded",
             paymentDate,
             rawWebhookData: {
               manual: true,
@@ -248,29 +241,8 @@ export async function recordRefund(scopeToken: string, formData: FormData) {
               reason,
               notes,
             },
-            orgId,
-          })
-          .returning({ id: payments.id });
-
-        if (!payment) {
-          throw new Error("Failed to record refund");
-        }
-
-        // The refund line joins the original's ledger: the rendered event, or the annual year.
-        await tx.insert(duesPayments).values({
-          paymentId: payment.id,
-          userId: memberId,
-          description: notes ? `${reason}: ${notes}` : reason,
-          itemType: "refund",
-          price: negativeAmount.toString(),
-          discount: "0",
-          total: negativeAmount.toString(),
-          quantity: 1,
-          category: "base_dues",
-          duesType: "base_dues",
-          eventId: scope.eventId ?? null,
-          year: scope.eventId ? null : ledgerYear,
-          orgId,
+          },
+          line: { itemType: "refund", description: notes ? `${reason}: ${notes}` : reason },
         });
 
         // A refund demotes only when no paid active-year ledger remains: the member's membership
