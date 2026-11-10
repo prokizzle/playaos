@@ -27,6 +27,7 @@ const SCANNED = [
   ADMIN,
   MEMBER,
   "packages/portal-data/src/bikes/cancel-rental.ts",
+  "packages/portal-data/src/bikes/bike-status.ts",
   "packages/portal-data/src/members/bikes.ts",
   "apps/portal/src/app/api/member/bikes/route.ts",
 ];
@@ -46,6 +47,10 @@ const EXEMPT: Record<string, string> = {
   [`${ADMIN}:returnBike`]: "reconciliation: returns and deposit refunds happen after the event (playa-0i3qp.11.2.32)",
   [`${ADMIN}:addBikeToInventory`]: "bike inventory is org-level stock, with no event",
   [`${ADMIN}:updateBikeStatus`]: "bike inventory is org-level stock, with no event",
+  "packages/portal-data/src/bikes/bike-status.ts:setBikeInventoryStatus":
+    "bike inventory is org-level stock, with no event; shared by updateBikeStatus and v1 bike_status (playa-0i3qp.11.40)",
+  "packages/portal-data/src/bikes/bike-status.ts:settleBikeReturn":
+    "the bike half of a return, reconciliation: called by returnBike and v1 return inside their transaction (#2392)",
   "packages/portal-data/src/members/bikes.ts:reserveMemberFleetBike":
     "annual only: no event_id; a year migrated to an event is playa-0i3qp.11.39",
   "apps/portal/src/app/api/member/bikes/route.ts:POST":
