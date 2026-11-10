@@ -63,7 +63,8 @@ describe("member devices", () => {
   it("refreshes platform/environment when a token is re-registered with new metadata", async () => {
     // A device moving sandbox → production (or iOS rebuild changing platform reporting) must not
     // keep stale routing metadata: the conflict arm is a re-registration, not just a re-activation.
-    const db = mockDb() as unknown as {
+    const db = mockDb();
+    const { captured } = db as unknown as {
       captured: { conflictSet?: Record<string, unknown>; values?: Record<string, unknown> };
     };
     const res = await registerMemberDevice({
@@ -74,8 +75,8 @@ describe("member devices", () => {
       environment: "production",
     });
     expect(res).toEqual({ ok: true, value: { id: "d1" } });
-    expect(db.captured.values).toMatchObject({ platform: "android", environment: "production" });
-    expect(db.captured.conflictSet).toMatchObject({ platform: "android", environment: "production" });
+    expect(captured.values).toMatchObject({ platform: "android", environment: "production" });
+    expect(captured.conflictSet).toMatchObject({ platform: "android", environment: "production" });
   });
 
   it("deactivates a device", async () => {

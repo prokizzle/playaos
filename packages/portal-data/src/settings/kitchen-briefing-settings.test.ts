@@ -98,7 +98,7 @@ describe("setKitchenBriefingSetting", () => {
 
   it("propagates database failures instead of wrapping them as validation errors", async () => {
     const onConflictDoUpdate = vi.fn().mockRejectedValue(new Error("relation does not exist"));
-    dbMock.insertChain.values.mockReturnValueOnce({ onConflictDoUpdate });
+    dbMock.insertChain.values.mockReturnValueOnce(Object.assign(Promise.resolve(undefined), { onConflictDoUpdate }));
     await expect(
       setKitchenBriefingSetting("org-1", { enabled: true, recipientEmail: "lead@camp.example" }),
     ).rejects.toThrow("relation does not exist");

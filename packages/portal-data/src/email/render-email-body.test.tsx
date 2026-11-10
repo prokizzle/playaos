@@ -7,9 +7,10 @@ function renderToHtml(body: string, vars: Record<string, string | number> = {}):
   const node = renderEmailBody(body, vars);
   // renderEmailBody returns a React element — serialize to check sanitized HTML
   // We extract the __html from the dangerouslySetInnerHTML prop
-  const element = node as React.ReactElement;
-  const div = element.props.children as React.ReactElement;
-  return div.props.dangerouslySetInnerHTML.__html as string;
+  type HtmlDiv = React.ReactElement<{ dangerouslySetInnerHTML: { __html: string } }>;
+  const element = node as React.ReactElement<{ children: HtmlDiv }>;
+  const div = element.props.children;
+  return div.props.dangerouslySetInnerHTML.__html;
 }
 
 describe("renderEmailBody", () => {

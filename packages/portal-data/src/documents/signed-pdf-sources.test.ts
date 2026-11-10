@@ -23,6 +23,8 @@ const GENERATED_DOC: SignedPdfDocument = {
   orgId: "org-1",
   source: "generated",
   filePath: null,
+  eventId: null,
+  year: 2026,
   content: {
     title: "Waiver — {{campName}} {{eventYear}}",
     sections: [

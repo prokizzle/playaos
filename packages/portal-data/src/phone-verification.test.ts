@@ -92,6 +92,7 @@ import {
 } from "./phone-verification";
 
 const ENV = {
+  NODE_ENV: "test",
   PHONE_VERIFICATION_ENABLED: "true",
   PHONE_VERIFICATION_HMAC_SECRET: "test-secret",
 } as NodeJS.ProcessEnv;
@@ -117,7 +118,9 @@ beforeEach(() => {
 describe("isPhoneVerificationEnabled", () => {
   it("is off unless the flag AND provider AND secret are all present", () => {
     expect(isPhoneVerificationEnabled({} as NodeJS.ProcessEnv)).toBe(false);
-    expect(isPhoneVerificationEnabled({ PHONE_VERIFICATION_ENABLED: "true" } as NodeJS.ProcessEnv)).toBe(false);
+    expect(
+      isPhoneVerificationEnabled({ NODE_ENV: "test", PHONE_VERIFICATION_ENABLED: "true" } as NodeJS.ProcessEnv),
+    ).toBe(false);
     expect(isPhoneVerificationEnabled(ENV)).toBe(true);
   });
 });

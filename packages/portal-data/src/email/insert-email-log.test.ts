@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockValues = vi.fn();
-const mockInsert = vi.fn(() => ({ values: mockValues }));
+const mockInsert = vi.fn((_table: unknown) => ({ values: mockValues }));
 const mockLogWarning = vi.fn();
 
 vi.mock("@playa-os/db/client", () => ({
-  dbAdmin: { insert: (...args: unknown[]) => mockInsert(...args) },
+  dbAdmin: { insert: (table: unknown) => mockInsert(table) },
 }));
 vi.mock("@playa-os/db/schema", () => ({ emailLogs: { _: "emailLogs" } }));
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({

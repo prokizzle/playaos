@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import * as relations from "@playa-os/db/relations";
 import * as schema from "@playa-os/db/schema";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -37,7 +38,7 @@ if (requested && (!databaseUrl || !localDatabase)) {
 }
 const enabled = requested && !!databaseUrl && localDatabase;
 const client = enabled && databaseUrl ? postgres(databaseUrl, { max: 4, prepare: false }) : null;
-const db = client ? drizzle(client, { schema }) : null;
+const db = client ? drizzle(client, { schema: { ...schema, ...relations } }) : null;
 
 const { transitionApplicationForOrg } = await import("./transition");
 const { selectNextInterviewer } = await import("./next-interviewer");

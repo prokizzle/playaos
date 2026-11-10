@@ -80,7 +80,7 @@ function makeDb(
     status: "assigned",
   },
   /** What the unlocked pre-read sees, when it differs from the locked row (a concurrent move). */
-  preRead: { eventId: string | null } | null = existing,
+  preRead: { eventId?: string | null } | null = existing,
 ) {
   const db = {
     query: {

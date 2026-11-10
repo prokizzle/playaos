@@ -66,7 +66,9 @@ describe("createMemberForOrg", () => {
   });
 
   it("returns plan_limit when the cap is hit (before any auth write)", async () => {
-    planLimit.check.mockRejectedValue(new PlanLimitError("full"));
+    planLimit.check.mockRejectedValue(
+      new PlanLimitError({ limitName: "members", currentCount: 50, maxAllowed: 50, planName: "Camp" }),
+    );
     const res = await createMemberForOrg({
       db: createDb({}),
       ...actor,
