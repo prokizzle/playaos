@@ -18,7 +18,7 @@ vi.mock("@/lib/playaos/request", () => ({
   },
 }));
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 
 const mockFrom = vi.fn();
 const mockUpdate = vi.fn();
@@ -79,6 +79,7 @@ import { invalidate } from "@/lib/cache";
 import { sendEmail } from "@/lib/email/client";
 import { ForbiddenError } from "@/lib/errors/errors";
 import { requireAdminProfile } from "@/lib/queries";
+import type { AdminProfileRow } from "@/lib/queries/profiles";
 
 import {
   addBikeToInventory,
@@ -91,6 +92,7 @@ import {
 } from "./actions";
 
 const mockRequireAdminProfile = vi.mocked(requireAdminProfile);
+const ADMIN_PROFILE: AdminProfileRow = { id: "admin-1", role: "admin", status: "active" };
 
 function setupUpdateChain(result: unknown) {
   const chain = {
@@ -140,7 +142,7 @@ function makeSimpleUpdateChain(result: unknown) {
 describe("checkoutBike", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockRequireAdminProfile.mockResolvedValue({ role: "admin" });
+    mockRequireAdminProfile.mockResolvedValue(ADMIN_PROFILE);
   });
 
   it("checks out an available bike and tracks the assignment", async () => {
@@ -233,7 +235,7 @@ describe("checkoutBike", () => {
 describe("markBikeRentalPaid", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockRequireAdminProfile.mockResolvedValue({ role: "admin" });
+    mockRequireAdminProfile.mockResolvedValue(ADMIN_PROFILE);
   });
 
   it("marks a pending bike rental paid and stores the confirmation number", async () => {
@@ -436,7 +438,7 @@ describe("returnBike", () => {
 describe("addBikeToInventory", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockRequireAdminProfile.mockResolvedValue({ role: "admin" });
+    mockRequireAdminProfile.mockResolvedValue(ADMIN_PROFILE);
   });
 
   it("adds a camp-owned bike with normalized input", async () => {
@@ -645,8 +647,16 @@ describe("updateRentalStatus", () => {
   });
 });
 
+interface NudgeListChain {
+  select: Mock<() => NudgeListChain>;
+  eq: Mock<() => NudgeListChain>;
+  is: Mock<() => NudgeListChain>;
+  not: Mock<(column: string) => NudgeListChain | Promise<{ data: unknown; error: unknown }>>;
+  neq: Mock<() => NudgeListChain>;
+}
+
 function makeNudgeListChain(result: { data: unknown; error: unknown }) {
-  const chain = {
+  const chain: NudgeListChain = {
     select: vi.fn(() => chain),
     eq: vi.fn(() => chain),
     is: vi.fn(() => chain),
@@ -724,7 +734,7 @@ describe("nudgeUnansweredBikeInterest", () => {
   });
 
   it("sends an email per unanswered member and returns counts", async () => {
-    mockRequireAdminProfile.mockResolvedValueOnce({ role: "admin" });
+    mockRequireAdminProfile.mockResolvedValueOnce(ADMIN_PROFILE);
     const listChain = makeNudgeListChain({
       data: withShelterWizardDone([
         { user_id: "u1", profiles: { name: "A Person", email: "a@example.com", first_name: "A" } },
@@ -768,7 +778,7 @@ describe("nudgeUnansweredBikeInterest", () => {
   });
 
   it("counts failed sends without throwing", async () => {
-    mockRequireAdminProfile.mockResolvedValueOnce({ role: "admin" });
+    mockRequireAdminProfile.mockResolvedValueOnce(ADMIN_PROFILE);
     const listChain = makeNudgeListChain({
       data: withShelterWizardDone([
         { user_id: "u1", profiles: { name: "A Person", email: "a@example.com", first_name: "A" } },
@@ -802,7 +812,7 @@ describe("nudgeUnansweredBikeInterest", () => {
   });
 
   it("counts rows with missing email as failed without calling sendEmail", async () => {
-    mockRequireAdminProfile.mockResolvedValueOnce({ role: "admin" });
+    mockRequireAdminProfile.mockResolvedValueOnce(ADMIN_PROFILE);
     const listChain = makeNudgeListChain({
       data: withShelterWizardDone([
         { user_id: "u1", profiles: { name: "A Person", email: null, first_name: "A" } },
@@ -833,7 +843,7 @@ describe("nudgeUnansweredBikeInterest", () => {
   });
 
   it("contains sendEmail throws (rejection) without crashing the batch", async () => {
-    mockRequireAdminProfile.mockResolvedValueOnce({ role: "admin" });
+    mockRequireAdminProfile.mockResolvedValueOnce(ADMIN_PROFILE);
     const listChain = makeNudgeListChain({
       data: withShelterWizardDone([
         { user_id: "u1", profiles: { name: "A Person", email: "a@example.com", first_name: "A" } },
@@ -864,7 +874,7 @@ describe("nudgeUnansweredBikeInterest", () => {
   });
 
   it("returns DATABASE when the list query errors and never sends mail", async () => {
-    mockRequireAdminProfile.mockResolvedValueOnce({ role: "admin" });
+    mockRequireAdminProfile.mockResolvedValueOnce(ADMIN_PROFILE);
     const listChain = makeNudgeListChain({
       data: null,
       error: { code: "42501", message: "permission denied" },

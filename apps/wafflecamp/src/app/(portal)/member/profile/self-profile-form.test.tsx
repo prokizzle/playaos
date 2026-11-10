@@ -51,6 +51,7 @@ function profile(): MemberProfileDetails {
     },
     campYear: null,
     yearsAttended: [2026],
+    eventId: null,
   };
 }
 

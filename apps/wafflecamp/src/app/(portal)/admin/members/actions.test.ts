@@ -1,3 +1,4 @@
+import { PostgrestError } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Mock next/cache
@@ -1735,7 +1736,14 @@ describe("updateAttendanceResponse", () => {
 
   it("returns error when upsertCampYear fails", async () => {
     const { upsertCampYear } = await import("@/lib/queries/camp-years");
-    vi.mocked(upsertCampYear).mockResolvedValueOnce({ data: null, error: { message: "DB write failed" } as never });
+    vi.mocked(upsertCampYear).mockResolvedValueOnce({
+      success: false,
+      data: null,
+      count: null,
+      status: 500,
+      statusText: "Internal Server Error",
+      error: new PostgrestError({ message: "DB write failed", details: "", hint: "", code: "" }),
+    });
     mockServiceFrom.mockImplementation(makeServiceFromMock(null));
 
     const result = await updateAttendanceResponse("profile-1", "attending");

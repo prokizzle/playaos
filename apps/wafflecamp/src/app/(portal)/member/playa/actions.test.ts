@@ -144,7 +144,7 @@ describe("getPlayaResources", () => {
 describe("getPlayaEvents / Burning Man API logging", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    global.fetch = vi.fn();
+    vi.stubGlobal("fetch", vi.fn());
     process.env.BURNING_MAN_API_KEY = "test-key";
   });
 
@@ -234,7 +234,7 @@ describe("getPlayaEvents / Burning Man API logging", () => {
 describe("getPlayaArt", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    global.fetch = vi.fn();
+    vi.stubGlobal("fetch", vi.fn());
     process.env.BURNING_MAN_API_KEY = "test-key";
   });
 

@@ -4,11 +4,13 @@ import { describe, expect, it, vi } from "vitest";
 import { SUPPORT_TOPICS } from "./constants";
 import { SupportForm, type SupportFormActions } from "./support-form";
 
+type SubmitSupportRequest = SupportFormActions["submitSupportRequest"];
+
 function renderSupportForm(actions: Partial<SupportFormActions> = {}) {
   return render(
     <SupportForm
       actions={{
-        submitSupportRequest: vi.fn(async () => ({ success: true, data: undefined })),
+        submitSupportRequest: vi.fn<SubmitSupportRequest>(async () => ({ success: true, data: undefined })),
         ...actions,
       }}
     />,
@@ -46,7 +48,7 @@ describe("SupportForm", () => {
 
   it("shows server-action validation errors", async () => {
     renderSupportForm({
-      submitSupportRequest: vi.fn(async () => ({
+      submitSupportRequest: vi.fn<SubmitSupportRequest>(async () => ({
         success: false as const,
         error: "Message must be at least 10 characters.",
         code: "VALIDATION",
@@ -62,7 +64,7 @@ describe("SupportForm", () => {
   it("keeps visible text while submit is pending", async () => {
     let resolveAction: ((value: { success: true; data: undefined }) => void) | undefined;
     renderSupportForm({
-      submitSupportRequest: vi.fn(
+      submitSupportRequest: vi.fn<SubmitSupportRequest>(
         () =>
           new Promise((resolve) => {
             resolveAction = resolve;

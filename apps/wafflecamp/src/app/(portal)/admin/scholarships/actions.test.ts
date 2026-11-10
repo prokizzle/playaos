@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, assert, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 
 // ── Hoisted variables (available inside vi.mock factories) ──────────────────
 
@@ -27,12 +27,12 @@ const {
   const mockInvalidate = {
     adminScholarships: vi.fn(),
   };
-  const mockHasAdminRole = vi.fn(() => Promise.resolve(true));
+  const mockHasAdminRole = vi.fn((..._args: unknown[]) => Promise.resolve(true));
   const mockAssertValidScholarshipTransition = vi.fn();
-  const mockAssertScholarshipPaymentConsistency = vi.fn();
-  const mockSyncDiscountCodeUsage = vi.fn(() => Promise.resolve());
-  const mockDeactivateDiscountCode = vi.fn(() => Promise.resolve());
-  const mockReactivateDiscountCode = vi.fn(() => Promise.resolve());
+  const mockAssertScholarshipPaymentConsistency = vi.fn<(...args: unknown[]) => void>();
+  const mockSyncDiscountCodeUsage = vi.fn((..._args: unknown[]) => Promise.resolve());
+  const mockDeactivateDiscountCode = vi.fn((..._args: unknown[]) => Promise.resolve());
+  const mockReactivateDiscountCode = vi.fn((..._args: unknown[]) => Promise.resolve());
   const mockListDiscountCodes = vi.fn();
   const mockGetDiscountCode = vi.fn();
   const mockCreateDiscountCode = vi.fn();
@@ -66,30 +66,44 @@ const {
     return { data: null, error: null };
   }
 
+  interface MockChain {
+    select: Mock;
+    insert: Mock;
+    update: Mock;
+    delete: Mock;
+    upsert: Mock;
+    eq: Mock;
+    in: Mock;
+    limit: Mock;
+    single: Mock;
+    then: (resolve: (v: unknown) => void) => void;
+  }
+
   function makeChain(table: string) {
-    const chain: Record<string, unknown> = {};
-    chain.select = vi.fn(() => chain);
-    chain.insert = vi.fn(() => chain);
-    chain.update = vi.fn(() => chain);
-    chain.delete = vi.fn(() => chain);
-    chain.upsert = vi.fn(() => {
-      const result = shiftResult(table);
-      return {
-        // biome-ignore lint/suspicious/noThenProperty: mock thenable for Supabase await
-        then: (resolve: (v: unknown) => void) => resolve(result),
-      };
-    });
-    chain.eq = vi.fn(() => chain);
-    chain.in = vi.fn(() => chain);
-    chain.limit = vi.fn(() => chain);
-    chain.single = vi.fn(() => {
-      const result = shiftResult(table);
-      return Promise.resolve(result);
-    });
-    // biome-ignore lint/suspicious/noThenProperty: mock thenable for Supabase await
-    chain.then = (resolve: (v: unknown) => void) => {
-      const result = shiftResult(table);
-      return resolve(result);
+    const chain: MockChain = {
+      select: vi.fn(() => chain),
+      insert: vi.fn(() => chain),
+      update: vi.fn(() => chain),
+      delete: vi.fn(() => chain),
+      upsert: vi.fn(() => {
+        const result = shiftResult(table);
+        return {
+          // biome-ignore lint/suspicious/noThenProperty: mock thenable for Supabase await
+          then: (resolve: (v: unknown) => void) => resolve(result),
+        };
+      }),
+      eq: vi.fn(() => chain),
+      in: vi.fn(() => chain),
+      limit: vi.fn(() => chain),
+      single: vi.fn(() => {
+        const result = shiftResult(table);
+        return Promise.resolve(result);
+      }),
+      // biome-ignore lint/suspicious/noThenProperty: mock thenable for Supabase await
+      then: (resolve: (v: unknown) => void) => {
+        const result = shiftResult(table);
+        return resolve(result);
+      },
     };
     return chain;
   }
@@ -104,7 +118,9 @@ const {
   }
 
   const mockFrom = vi.fn((table: string) => getTableChain(table));
-  const mockRpc = vi.fn(() => Promise.resolve({ error: null }));
+  const mockRpc = vi.fn((..._args: unknown[]) =>
+    Promise.resolve<{ error: { message: string } | null }>({ error: null }),
+  );
   const mockLogError = vi.fn();
   const mockLogWarning = vi.fn();
   // Mirror Next.js behavior: redirect() throws so the action stops executing.
@@ -329,6 +345,7 @@ describe("createScholarship", () => {
     });
 
     expect(result.success).toBe(true);
+    assert(result.success);
     expect(result.data).toEqual(
       expect.objectContaining({
         id: "sch-1",
@@ -376,6 +393,7 @@ describe("createScholarship", () => {
     });
 
     expect(result.success).toBe(false);
+    assert(!result.success);
     expect(result.error).toContain('Promo code "DUPE" already exists in Givebutter');
     expect(mockFrom).not.toHaveBeenCalledWith("scholarships");
   });
@@ -398,6 +416,7 @@ describe("createScholarship", () => {
     });
 
     expect(result.success).toBe(false);
+    assert(!result.success);
     expect(result.error).toContain('Promo code "DUPE2" already exists in Givebutter');
   });
 
@@ -416,6 +435,7 @@ describe("createScholarship", () => {
     });
 
     expect(result.success).toBe(false);
+    assert(!result.success);
     expect(result.error).not.toContain("already exists in Givebutter");
     expect(result.error).toContain("amount invalid");
   });
@@ -519,6 +539,7 @@ describe("createScholarship", () => {
     });
 
     expect(result.success).toBe(false);
+    assert(!result.success);
     expect(result.error).toContain("Finance admin access required");
   });
 
@@ -587,6 +608,7 @@ describe("updateScholarshipStatus", () => {
     const result = await updateScholarshipStatus("sch-unredeemed", "used");
 
     expect(result.success).toBe(false);
+    assert(!result.success);
     expect(result.error).toContain("Givebutter code has not been redeemed yet");
     expect(getTableChain("scholarships").update).not.toHaveBeenCalled();
   });
@@ -702,6 +724,7 @@ describe("updateScholarshipStatus", () => {
     const result = await updateScholarshipStatus("sch-4", "used");
 
     expect(result.success).toBe(false);
+    assert(!result.success);
     expect(result.error).toContain("Scholarship has no Givebutter code linked");
     expect(getTableChain("scholarships").update).not.toHaveBeenCalled();
   });
@@ -728,6 +751,7 @@ describe("updateScholarshipStatus", () => {
     const result = await updateScholarshipStatus("sch-1", "used");
 
     expect(result.success).toBe(false);
+    assert(!result.success);
     expect(result.error).toContain("Failed to check payment status");
   });
 
@@ -962,6 +986,7 @@ describe("getScholarshipStats", () => {
     const result = await getScholarshipStats(2025);
 
     expect(result.success).toBe(true);
+    assert(result.success);
     expect(result.data).toEqual({
       totalAssigned: 2,
       totalUsed: 1,
@@ -977,6 +1002,7 @@ describe("getScholarshipStats", () => {
     const result = await getScholarshipStats();
 
     expect(result.success).toBe(true);
+    assert(result.success);
     expect(result.data).toEqual({
       totalAssigned: 0,
       totalUsed: 0,
@@ -1412,6 +1438,7 @@ describe("refreshScholarshipFromGivebutter", () => {
     const result = await refreshScholarshipFromGivebutter("sch-refresh");
 
     expect(result.success).toBe(true);
+    assert(result.success);
     expect(result.data).toEqual({ givebutter_active: false, givebutter_used: 1 });
     expect(mockGetDiscountCode).toHaveBeenCalledWith(999, 9010);
     expect(getTableChain("scholarships").update).toHaveBeenCalledWith(
@@ -1430,6 +1457,7 @@ describe("refreshScholarshipFromGivebutter", () => {
     const result = await refreshScholarshipFromGivebutter("sch-refresh");
 
     expect(result.success).toBe(false);
+    assert(!result.success);
     expect(result.error).toContain("No Givebutter code linked");
     expect(mockGetDiscountCode).not.toHaveBeenCalled();
     expect(getTableChain("scholarships").update).not.toHaveBeenCalled();
@@ -1442,6 +1470,7 @@ describe("refreshScholarshipFromGivebutter", () => {
     const result = await refreshScholarshipFromGivebutter("sch-refresh");
 
     expect(result.success).toBe(false);
+    assert(!result.success);
     expect(result.error).toContain("Scholarship refresh update affected 0 rows");
     expect(mockInvalidate.adminScholarships).not.toHaveBeenCalled();
   });
@@ -1464,6 +1493,7 @@ describe("refreshScholarshipFromGivebutter", () => {
     const result = await refreshScholarshipFromGivebutter("sch-refresh");
 
     expect(result.success).toBe(false);
+    assert(!result.success);
     expect(result.error).toContain("update failed");
     expect(mockInvalidate.adminScholarships).not.toHaveBeenCalled();
   });

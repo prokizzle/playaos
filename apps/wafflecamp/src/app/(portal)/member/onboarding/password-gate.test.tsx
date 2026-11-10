@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Result } from "@/lib/errors/result";
 
+import type { PasswordGateActions } from "./password-gate";
 import { PasswordGate } from "./password-gate";
 
 const mockRefresh = vi.fn();
@@ -17,8 +18,8 @@ function makeActions(overrides?: {
   skip?: () => Promise<Result<void>>;
 }) {
   return {
-    setPassword: vi.fn<[string], Promise<Result<void>>>().mockResolvedValue({ success: true, data: undefined }),
-    skip: vi.fn<[], Promise<Result<void>>>().mockResolvedValue({ success: true, data: undefined }),
+    setPassword: vi.fn<PasswordGateActions["setPassword"]>().mockResolvedValue({ success: true, data: undefined }),
+    skip: vi.fn<PasswordGateActions["skip"]>().mockResolvedValue({ success: true, data: undefined }),
     ...overrides,
   };
 }

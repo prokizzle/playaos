@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 
 import type { ApplySignupBlok } from "@/lib/storyblok/apply-signup";
 
@@ -17,7 +17,7 @@ import { SignupEmailForm, type SignupEmailFormActions } from "./signup-email-for
 
 const blok: ApplySignupBlok = { _uid: "x", component: "apply_signup" };
 
-let mockSendMagicLink: ReturnType<typeof vi.fn>;
+let mockSendMagicLink: Mock<SignupEmailFormActions["sendMagicLink"]>;
 let actions: SignupEmailFormActions;
 
 function fillFormFields() {
@@ -34,7 +34,7 @@ function submitForm() {
 
 describe("SignupEmailForm", () => {
   beforeEach(() => {
-    mockSendMagicLink = vi.fn();
+    mockSendMagicLink = vi.fn<SignupEmailFormActions["sendMagicLink"]>();
     actions = { sendMagicLink: mockSendMagicLink };
     delete process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
   });

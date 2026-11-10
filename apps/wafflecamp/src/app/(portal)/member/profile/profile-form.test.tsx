@@ -2,6 +2,9 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { ProfileForm } from "./profile-form";
+import type { ProfileFormProps } from "./types/profile-form-props";
+
+type OnSave = ProfileFormProps["onSave"];
 
 // Mock next/image to render a plain img
 vi.mock("next/image", () => ({
@@ -75,7 +78,7 @@ const testEventDates = {
   burnWeekEnd: "2026-09-07",
 };
 
-const createOnSave = () => vi.fn(async () => ({ success: true, data: undefined }));
+const createOnSave = () => vi.fn<OnSave>(async () => ({ success: true, data: undefined }));
 
 describe("ProfileForm", () => {
   it("renders basic form fields", () => {
@@ -160,7 +163,7 @@ describe("ProfileForm", () => {
   });
 
   it("calls onSave with form data on submit", async () => {
-    const onSave = vi.fn(async () => ({ success: true }));
+    const onSave = vi.fn<OnSave>(async () => ({ success: true, data: undefined }));
 
     render(
       <ProfileForm member={makeMember() as never} initialReferrer={null} onSave={onSave} eventDates={testEventDates} />,
@@ -174,7 +177,7 @@ describe("ProfileForm", () => {
   });
 
   it("displays success message after save", async () => {
-    const onSave = vi.fn(async () => ({ success: true }));
+    const onSave = vi.fn<OnSave>(async () => ({ success: true, data: undefined }));
 
     render(
       <ProfileForm member={makeMember() as never} initialReferrer={null} onSave={onSave} eventDates={testEventDates} />,
@@ -188,7 +191,7 @@ describe("ProfileForm", () => {
   });
 
   it("displays error message when save fails", async () => {
-    const onSave = vi.fn(async () => ({ error: "Something went wrong" }));
+    const onSave = vi.fn<OnSave>(async () => ({ success: false, error: "Something went wrong", code: "UNKNOWN" }));
 
     render(
       <ProfileForm member={makeMember() as never} initialReferrer={null} onSave={onSave} eventDates={testEventDates} />,
@@ -202,7 +205,7 @@ describe("ProfileForm", () => {
   });
 
   it("saves successfully for admin users without a team selected", async () => {
-    const onSave = vi.fn(async () => ({ success: true }));
+    const onSave = vi.fn<OnSave>(async () => ({ success: true, data: undefined }));
 
     render(
       <ProfileForm

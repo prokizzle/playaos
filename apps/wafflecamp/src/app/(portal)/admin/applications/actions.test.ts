@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 
 // Mock next/cache (storyblok/email-content uses unstable_cache)
 vi.mock("next/cache", () => ({
@@ -126,6 +126,15 @@ const mockOrderResult = vi.fn();
 const mockGetUser = vi.fn();
 
 // Create a chainable mock for Supabase queries
+/** A filter chain that is awaitable at any point, like a Supabase query builder. */
+interface FilterChain {
+  eq: Mock;
+  not: Mock;
+  is: Mock;
+  order: Mock;
+  then: (resolve: (val: unknown) => void) => Promise<void>;
+}
+
 function createChainableMock() {
   const chain: Record<string, ReturnType<typeof vi.fn>> = {};
 
@@ -945,7 +954,12 @@ function createMockServiceClient(overrides: Record<string, () => unknown> = {}) 
       }
       return {};
     }),
-    rpc: vi.fn(() => Promise.resolve({ data: "interviewer-1", error: null })),
+    rpc: vi.fn(() =>
+      Promise.resolve<{ data: string | null; error: { message: string } | null }>({
+        data: "interviewer-1",
+        error: null,
+      }),
+    ),
     auth: {
       getUser: mockGetUser,
     },
@@ -1573,13 +1587,14 @@ describe("getApplications - filter branches", () => {
       error: null,
     };
     const createChain = () => {
-      const chain: Record<string, ReturnType<typeof vi.fn>> = {};
-      chain.eq = vi.fn(() => chain);
-      chain.not = vi.fn(() => chain);
-      chain.is = vi.fn(() => chain);
-      chain.order = vi.fn(() => Object.assign(Promise.resolve(chainableResult), chain));
-      // biome-ignore lint/suspicious/noThenProperty: mock Supabase thenable chain
-      chain.then = (resolve: (val: unknown) => void) => Promise.resolve(chainableResult).then(resolve);
+      const chain: FilterChain = {
+        eq: vi.fn(() => chain),
+        not: vi.fn(() => chain),
+        is: vi.fn(() => chain),
+        order: vi.fn(() => Object.assign(Promise.resolve(chainableResult), chain)),
+        // biome-ignore lint/suspicious/noThenProperty: mock Supabase thenable chain
+        then: (resolve: (val: unknown) => void) => Promise.resolve(chainableResult).then(resolve),
+      };
       return chain;
     };
 
@@ -1604,13 +1619,14 @@ describe("getApplications - filter branches", () => {
       error: null,
     };
     const createChain = () => {
-      const chain: Record<string, ReturnType<typeof vi.fn>> = {};
-      chain.eq = vi.fn(() => chain);
-      chain.not = vi.fn(() => chain);
-      chain.is = vi.fn(() => chain);
-      chain.order = vi.fn(() => Object.assign(Promise.resolve(chainableResult), chain));
-      // biome-ignore lint/suspicious/noThenProperty: mock Supabase thenable chain
-      chain.then = (resolve: (val: unknown) => void) => Promise.resolve(chainableResult).then(resolve);
+      const chain: FilterChain = {
+        eq: vi.fn(() => chain),
+        not: vi.fn(() => chain),
+        is: vi.fn(() => chain),
+        order: vi.fn(() => Object.assign(Promise.resolve(chainableResult), chain)),
+        // biome-ignore lint/suspicious/noThenProperty: mock Supabase thenable chain
+        then: (resolve: (val: unknown) => void) => Promise.resolve(chainableResult).then(resolve),
+      };
       return chain;
     };
 
@@ -1634,13 +1650,14 @@ describe("getApplications - filter branches", () => {
       error: null,
     };
     const createChain = () => {
-      const chain: Record<string, ReturnType<typeof vi.fn>> = {};
-      chain.eq = vi.fn(() => chain);
-      chain.not = vi.fn(() => chain);
-      chain.is = vi.fn(() => chain);
-      chain.order = vi.fn(() => Object.assign(Promise.resolve(chainableResult), chain));
-      // biome-ignore lint/suspicious/noThenProperty: mock Supabase thenable chain
-      chain.then = (resolve: (val: unknown) => void) => Promise.resolve(chainableResult).then(resolve);
+      const chain: FilterChain = {
+        eq: vi.fn(() => chain),
+        not: vi.fn(() => chain),
+        is: vi.fn(() => chain),
+        order: vi.fn(() => Object.assign(Promise.resolve(chainableResult), chain)),
+        // biome-ignore lint/suspicious/noThenProperty: mock Supabase thenable chain
+        then: (resolve: (val: unknown) => void) => Promise.resolve(chainableResult).then(resolve),
+      };
       return chain;
     };
 

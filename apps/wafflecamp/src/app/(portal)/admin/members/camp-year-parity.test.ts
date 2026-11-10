@@ -9,14 +9,15 @@ import type { ProfileFormData } from "@/app/(portal)/member/profile/profile-form
  */
 describe("admin camp-year parity drift guard", () => {
   it("buildCampYearPayload includes departure transport fields members can save", () => {
-    const data = {
+    const data: ProfileFormData = {
       first_name: "A",
       last_name: "B",
       departure_transport_mode: "burner_bus",
       burner_bus_departure_date: "2026-09-01",
       burner_bus_departure_time: "10:00",
-      transport_mode: "drive",
-    } as ProfileFormData;
+      transport_mode: "personal_vehicle",
+      container_item_count: 0,
+    };
 
     const payload = buildCampYearPayload(data);
 
@@ -24,7 +25,7 @@ describe("admin camp-year parity drift guard", () => {
       departure_transport_mode: "burner_bus",
       burner_bus_departure_date: "2026-09-01",
       burner_bus_departure_time: "10:00",
-      transport_mode: "drive",
+      transport_mode: "personal_vehicle",
     });
 
     // Required keys for admin/member parity — if this fails, updateProfileFull's shared helper drifted.

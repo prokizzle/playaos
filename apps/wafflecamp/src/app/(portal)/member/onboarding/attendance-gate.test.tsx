@@ -13,12 +13,13 @@ vi.mock("next/image", () => ({
   default: ({ alt }: { alt: string }) => <img alt={alt} />,
 }));
 
+import type { AttendanceGateActions } from "./attendance-gate";
 import { AttendanceGate } from "./attendance-gate";
 
 function makeActions(overrides?: { setAttendanceResponse?: (r: string) => Promise<Result<void>> }) {
   return {
     setAttendanceResponse: vi
-      .fn<[string], Promise<Result<void>>>()
+      .fn<AttendanceGateActions["setAttendanceResponse"]>()
       .mockResolvedValue({ success: true, data: undefined }),
     ...overrides,
   };

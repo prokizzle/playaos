@@ -1,3 +1,4 @@
+import { PostgrestError } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // ── Hoisted variables (available inside vi.mock factories) ──────────────────
@@ -17,7 +18,7 @@ const {
     adminPayments: vi.fn(),
     adminProfiles: vi.fn(),
   };
-  const mockHasAdminRole = vi.fn(() => Promise.resolve(true));
+  const mockHasAdminRole = vi.fn((..._args: unknown[]) => Promise.resolve(true));
   const mockSelectResults: Record<string, { data: unknown; error: unknown }> = {};
   const mockInsertResults: Record<string, { data: unknown; error: unknown }> = {};
   const mockUpsertResults: Record<string, { data: unknown; error: unknown }> = {};
@@ -926,7 +927,14 @@ describe("linkRefundToPayment", () => {
       error: null,
     };
 
-    vi.mocked(getProfileById).mockResolvedValueOnce({ data: null, error: null });
+    vi.mocked(getProfileById).mockResolvedValueOnce({
+      success: false,
+      data: null,
+      count: null,
+      status: 406,
+      statusText: "Not Acceptable",
+      error: new PostgrestError({ message: "No rows found", details: "", hint: "", code: "PGRST116" }),
+    });
 
     const result = await linkRefundToPayment("ref-1", "pay-1");
 

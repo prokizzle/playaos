@@ -52,13 +52,14 @@ describe("shelter wizard selectors", () => {
   });
 
   it("filters mate search results by already selected ids", () => {
+    const selectedMates: Array<{ id: string; name: string }> = [{ id: "a", name: "A" }];
     expect(
       computeAvailableMateSearchResults(
         [
           { id: "a", name: "A" },
           { id: "b", name: "B" },
         ],
-        [{ id: "a", name: "A" }],
+        selectedMates,
       ),
     ).toEqual([{ id: "b", name: "B" }]);
   });

@@ -37,7 +37,11 @@ describe("RetryAllButton", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retry All (0)" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Nothing to retry");
 
-    vi.mocked(actions.retryAllFailed).mockResolvedValueOnce({ success: false, error: "Retry unavailable" });
+    vi.mocked(actions.retryAllFailed).mockResolvedValueOnce({
+      success: false,
+      error: "Retry unavailable",
+      code: "UNKNOWN",
+    });
     rerender(<RetryAllButton actions={actions} totalRetryable={2} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Retry All (2)" }));

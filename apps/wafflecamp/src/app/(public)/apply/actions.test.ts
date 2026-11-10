@@ -56,7 +56,12 @@ const mockUpsert = vi.fn();
 // Kept separate from mockSelectSingle so the guard queries added by
 // refuseIfEstablishedAccount do not shift the .single() ordering the existing
 // tests depend on. Defaults to "no such profile", i.e. an ordinary new applicant.
-const mockSelectMaybeSingle = vi.fn(() => Promise.resolve({ data: null, error: null }));
+/** Shared by every `.maybeSingle()` lookup, so rows of several tables flow through it. */
+interface MaybeSingleResult {
+  data: Record<string, unknown> | null;
+  error: { message: string } | null;
+}
+const mockSelectMaybeSingle = vi.fn(() => Promise.resolve<MaybeSingleResult>({ data: null, error: null }));
 
 // Create a chainable mock for Supabase queries
 function createChainableMock() {

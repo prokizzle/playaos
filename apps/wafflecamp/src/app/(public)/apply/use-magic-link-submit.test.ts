@@ -1,17 +1,17 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 
 import { type MagicLinkActions, useMagicLinkSubmit } from "./use-magic-link-submit";
 
 const submitInput = { email: "j@x", firstName: "Jane", lastName: "Doe", marketingOptIn: false };
 
-let mockSendMagicLink: ReturnType<typeof vi.fn>;
+let mockSendMagicLink: Mock<MagicLinkActions["sendMagicLink"]>;
 let actions: MagicLinkActions;
 
 describe("useMagicLinkSubmit", () => {
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    mockSendMagicLink = vi.fn();
+    mockSendMagicLink = vi.fn<MagicLinkActions["sendMagicLink"]>();
     actions = { sendMagicLink: mockSendMagicLink };
     delete process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
   });

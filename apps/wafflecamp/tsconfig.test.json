@@ -3,20 +3,10 @@
   "compilerOptions": {
     "incremental": false
   },
-  // The build excludes, without the test and vitest-globals ones.
-  // Temporary (playa-0i3qp.11.57.6): the (portal) and (public) tests are excluded until
-  // PR3 fixes them.
-  "exclude": [
-    "node_modules",
-    "supabase/functions",
-    "e2e",
-    "drizzle.config.ts",
-    "lambda",
-    "scripts",
-    "skills",
-    "src/app/(portal)/**/*.test.ts",
-    "src/app/(portal)/**/*.test.tsx",
-    "src/app/(public)/**/*.test.ts",
-    "src/app/(public)/**/*.test.tsx"
-  ]
+  // The build excludes, without the test and vitest-globals ones. supabase/functions is Deno code;
+  // its one Vitest test (with a dependency-free handler) is listed in "files" so it is still checked.
+  // This program (~7,050 files) needs about 2.6 GB of heap, above Node's default on the CI
+  // runner, so the package.json typecheck script raises --max-old-space-size for this tsc only.
+  "files": ["supabase/functions/apple-auth-webhook/handler.test.ts"],
+  "exclude": ["node_modules", "supabase/functions", "e2e", "drizzle.config.ts", "lambda", "scripts", "skills"]
 }

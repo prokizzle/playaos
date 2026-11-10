@@ -1155,7 +1155,7 @@ describe("deleteShelter", () => {
 
     const result = await deleteShelter("shelter-1");
     expect(result.success).toBe(false);
-    expect(result.error).toContain("Delete failed");
+    if (!result.success) expect(result.error).toContain("Delete failed");
   });
 
   it("cleans up RV addon fee assignment when deleting RV shelter", async () => {
@@ -1290,7 +1290,7 @@ describe("createShelter — additional branches", () => {
 
     const result = await createShelter(makeShelterFormData());
     expect(result.success).toBe(false);
-    expect(result.error).toContain("You already have a shelter registered for this year");
+    if (!result.success) expect(result.error).toContain("You already have a shelter registered for this year");
   });
 
   it("uses 'A member' fallback when profile name is not available", async () => {
@@ -1370,7 +1370,7 @@ describe("joinShelter — additional branches", () => {
     const result = await joinShelter("shelter-1");
     // count=1 >= maxOccupants=1 → at capacity
     expect(result.success).toBe(false);
-    expect(result.error).toContain("capacity");
+    if (!result.success) expect(result.error).toContain("capacity");
   });
 
   it("returns error when insert into shelter_assignments fails", async () => {
@@ -1395,7 +1395,7 @@ describe("joinShelter — additional branches", () => {
 
     const result = await joinShelter("shelter-1");
     expect(result.success).toBe(false);
-    expect(result.error).toContain("Insert failed");
+    if (!result.success) expect(result.error).toContain("Insert failed");
   });
 });
 
@@ -1417,7 +1417,7 @@ describe("leaveShelter — additional branches", () => {
 
     const result = await leaveShelter("assign-1");
     expect(result.success).toBe(false);
-    expect(result.error).toContain("Delete error");
+    if (!result.success) expect(result.error).toContain("Delete error");
   });
 });
 
@@ -1436,7 +1436,7 @@ describe("inviteToShelter — additional branches", () => {
 
     const result = await inviteToShelter("nonexistent", "invitee-1");
     expect(result.success).toBe(false);
-    expect(result.error).toContain("not found");
+    if (!result.success) expect(result.error).toContain("not found");
   });
 
   it("returns 'Already assigned' error when invitee is confirmed (not invited)", async () => {
@@ -1462,7 +1462,7 @@ describe("inviteToShelter — additional branches", () => {
 
     const result = await inviteToShelter("shelter-1", "invitee-1");
     expect(result.success).toBe(false);
-    expect(result.error).toBe("Already assigned to this shelter");
+    if (!result.success) expect(result.error).toBe("Already assigned to this shelter");
   });
 
   it("returns error when insert into shelter_assignments fails", async () => {
@@ -1487,7 +1487,7 @@ describe("inviteToShelter — additional branches", () => {
 
     const result = await inviteToShelter("shelter-1", "invitee-1");
     expect(result.success).toBe(false);
-    expect(result.error).toContain("Insert failed");
+    if (!result.success) expect(result.error).toContain("Insert failed");
   });
 });
 
@@ -1511,7 +1511,7 @@ describe("respondToInvite — additional branches", () => {
 
     const result = await respondToInvite("assign-1", true);
     expect(result.success).toBe(false);
-    expect(result.error).toContain("Update failed");
+    if (!result.success) expect(result.error).toContain("Update failed");
   });
 
   it("returns error when decline delete fails", async () => {
@@ -1528,7 +1528,7 @@ describe("respondToInvite — additional branches", () => {
 
     const result = await respondToInvite("assign-1", false);
     expect(result.success).toBe(false);
-    expect(result.error).toContain("Delete failed");
+    if (!result.success) expect(result.error).toContain("Delete failed");
   });
 });
 
@@ -1587,7 +1587,7 @@ describe("updateShelter — additional branches", () => {
     makeShelterMock("tent");
     const result = await updateShelter("s-1", {});
     expect(result.success).toBe(false);
-    expect(result.error).toContain("No fields to update");
+    if (!result.success) expect(result.error).toContain("No fields to update");
   });
 
   it("returns error when db update fails", async () => {
@@ -1608,7 +1608,7 @@ describe("updateShelter — additional branches", () => {
 
     const result = await updateShelter("s-1", { name: "New Name" });
     expect(result.success).toBe(false);
-    expect(result.error).toContain("Update error");
+    if (!result.success) expect(result.error).toContain("Update error");
   });
 
   it("updates RV length without recalculating fees when no amperage change", async () => {

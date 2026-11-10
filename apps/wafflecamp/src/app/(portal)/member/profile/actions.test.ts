@@ -143,14 +143,14 @@ describe("updateProfile", () => {
   it("returns error when user is not authenticated", async () => {
     mockRequireAuth.mockRejectedValueOnce(new Error("Not authenticated"));
 
-    const result = await updateProfile({ first_name: "Test", last_name: "User" });
+    const result = await updateProfile({ first_name: "Test", last_name: "User", container_item_count: 0 });
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("Not authenticated");
   });
 
   it("returns error when first_name is empty", async () => {
-    const result = await updateProfile({ first_name: "", last_name: "User" });
+    const result = await updateProfile({ first_name: "", last_name: "User", container_item_count: 0 });
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("First name is required");
@@ -159,7 +159,7 @@ describe("updateProfile", () => {
   it("updates profile successfully with minimal data", async () => {
     mockGetUser.mockResolvedValue({ data: { user: { id: "user-123" } } });
 
-    const result = await updateProfile({ first_name: "Test", last_name: "User" });
+    const result = await updateProfile({ first_name: "Test", last_name: "User", container_item_count: 0 });
 
     expect(result.success).toBe(true);
     expect(mockUpdate).toHaveBeenCalledWith(
@@ -177,6 +177,7 @@ describe("updateProfile", () => {
     await updateProfile({
       first_name: "Test",
       last_name: "User",
+      container_item_count: 0,
       transport_mode: "unsure",
     });
 
@@ -195,6 +196,7 @@ describe("updateProfile", () => {
     await updateProfile({
       first_name: "Test",
       last_name: "User",
+      container_item_count: 0,
       transport_mode: "burner_air",
     });
 
@@ -213,6 +215,7 @@ describe("updateProfile", () => {
     await updateProfile({
       first_name: "Test",
       last_name: "User",
+      container_item_count: 0,
       transport_mode: "private_plane",
     });
 
@@ -310,7 +313,7 @@ describe("updateProfile", () => {
     mockGetUser.mockResolvedValue({ data: { user: { id: "user-123" } } });
     mockEq.mockResolvedValue({ error: { message: "Database error" } });
 
-    const result = await updateProfile({ first_name: "Test", last_name: "User" });
+    const result = await updateProfile({ first_name: "Test", last_name: "User", container_item_count: 0 });
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("Database error");
@@ -322,6 +325,7 @@ describe("updateProfile", () => {
     await updateProfile({
       first_name: "Test",
       last_name: "User",
+      container_item_count: 0,
       phone: "",
       emergency_contact_name: "",
       emergency_contact_relationship: "",
@@ -883,7 +887,7 @@ describe("updateProfile — pre-fetch error branches", () => {
     // Override once so getProfileById returns an error
     mockSelectSingle.mockResolvedValueOnce({ data: null, error: { message: "Profile prefetch failed" } });
 
-    const result = await updateProfile({ first_name: "Test", last_name: "User" });
+    const result = await updateProfile({ first_name: "Test", last_name: "User", container_item_count: 0 });
 
     expect(result.success).toBe(true);
     const { logError } = await import("@/lib/errors/logger");
@@ -894,7 +898,7 @@ describe("updateProfile — pre-fetch error branches", () => {
     mockGetUser.mockResolvedValue({ data: { user: { id: "user-123" } } });
     mockCampYearMaybeSingle.mockResolvedValueOnce({ data: null, error: { message: "Camp year prefetch failed" } });
 
-    const result = await updateProfile({ first_name: "Test", last_name: "User" });
+    const result = await updateProfile({ first_name: "Test", last_name: "User", container_item_count: 0 });
 
     expect(result.success).toBe(true);
     const { logError } = await import("@/lib/errors/logger");
@@ -907,6 +911,7 @@ describe("updateProfile — pre-fetch error branches", () => {
     await updateProfile({
       first_name: "Test",
       last_name: "User",
+      container_item_count: 0,
       departure_transport_mode: "unsure",
     });
 
@@ -921,7 +926,7 @@ describe("updateProfile — pre-fetch error branches", () => {
     // oldProfile = null → logistics change block is skipped
     mockSelectSingle.mockResolvedValueOnce({ data: null, error: null });
 
-    const result = await updateProfile({ first_name: "Test", last_name: "User" });
+    const result = await updateProfile({ first_name: "Test", last_name: "User", container_item_count: 0 });
 
     expect(result.success).toBe(true);
     const { notifyAdminsOfMemberChange } = await import("@/lib/notifications/logistics");
@@ -1111,6 +1116,7 @@ describe("updateProfile — logistics change where normalizedNew is null (B60 ar
     const result = await updateProfile({
       first_name: "Test",
       last_name: "User",
+      container_item_count: 0,
       phone: "555-1234",
     });
 

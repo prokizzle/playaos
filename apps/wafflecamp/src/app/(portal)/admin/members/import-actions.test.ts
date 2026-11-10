@@ -1,3 +1,4 @@
+import { PostgrestError } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -509,7 +510,14 @@ describe("bulkCreateUsers", () => {
     const mockEq = vi.fn().mockResolvedValue({ error: null });
     const mockUpdate = vi.fn().mockReturnValue({ eq: mockEq });
     const mockFrom = mockFromAdminThenUpdate(mockUpdate);
-    vi.mocked(upsertCampYear).mockResolvedValueOnce({ error: { message: "camp year failed" } });
+    vi.mocked(upsertCampYear).mockResolvedValueOnce({
+      success: false,
+      data: null,
+      count: null,
+      status: 500,
+      statusText: "Internal Server Error",
+      error: new PostgrestError({ message: "camp year failed", details: "", hint: "", code: "" }),
+    });
     vi.mocked(createServiceClient).mockReturnValue({
       auth: { admin: { createUser: mockCreateUser, deleteUser: mockDeleteUser } },
       from: mockFrom,

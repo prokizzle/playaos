@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PackingListActions } from "./packing-list";
 import { PackingList } from "./packing-list";
+import type { PackingListItem } from "./types/packing-list-item";
 
 const mockActions: PackingListActions = {
   updateItemStatus: vi.fn().mockResolvedValue({ success: true }),
@@ -21,7 +22,7 @@ const LONG_NOTE =
 const OTHER_LONG_NOTE =
   "Propane canisters are provided by camp for all members. Bring your own stove attachment if you have one. Also check fuel levels before departure day";
 
-const BASE_ITEMS = [
+const BASE_ITEMS: readonly PackingListItem[] = [
   {
     id: "item-1",
     category_id: "cat-1",
@@ -52,9 +53,9 @@ const BASE_ITEMS = [
     status: "need",
     isCustom: false,
   },
-] as const;
+];
 
-type PackingItem = (typeof BASE_ITEMS)[number];
+type PackingItem = PackingListItem;
 
 const makeItems = (overrides: Partial<PackingItem>[] = []) => {
   const items: PackingItem[] = [...BASE_ITEMS];

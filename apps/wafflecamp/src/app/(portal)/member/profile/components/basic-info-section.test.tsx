@@ -14,6 +14,11 @@ import { BasicInfoSection } from "./basic-info-section";
 type BasicInfoForm = ComponentProps<typeof BasicInfoSection>["form"];
 type BasicInfoMember = ComponentProps<typeof BasicInfoSection>["member"];
 
+/** Partial form mock: it implements only `setFieldValue` and `Field`, which BasicInfoSection uses. */
+function asForm(mock: { setFieldValue: unknown; Field: unknown }): BasicInfoForm {
+  return mock as unknown as BasicInfoForm;
+}
+
 /** Build a minimal form mock that renders render-prop children with test state. */
 function makeForm(fieldValues: Record<string, string | null | undefined> = {}) {
   const setFieldValue = vi.fn();
@@ -50,13 +55,7 @@ function makeProfile(overrides: Record<string, unknown> = {}) {
 describe("BasicInfoSection", () => {
   it("renders the Basic Information heading", () => {
     const { form } = makeForm();
-    render(
-      <BasicInfoSection
-        form={form as BasicInfoForm}
-        member={makeProfile() as BasicInfoMember}
-        initialReferrer={null}
-      />,
-    );
+    render(<BasicInfoSection form={asForm(form)} member={makeProfile() as BasicInfoMember} initialReferrer={null} />);
     expect(screen.getByText("Basic Information")).toBeDefined();
   });
 
@@ -64,7 +63,7 @@ describe("BasicInfoSection", () => {
     const { form } = makeForm();
     render(
       <BasicInfoSection
-        form={form as BasicInfoForm}
+        form={asForm(form)}
         member={makeProfile({ email: "test@example.com" }) as BasicInfoMember}
         initialReferrer={null}
       />,
@@ -78,7 +77,7 @@ describe("BasicInfoSection", () => {
     const { form } = makeForm();
     render(
       <BasicInfoSection
-        form={form as BasicInfoForm}
+        form={asForm(form)}
         member={makeProfile({ email: null }) as BasicInfoMember}
         initialReferrer={null}
       />,
@@ -92,24 +91,14 @@ describe("BasicInfoSection", () => {
     const { form } = makeForm();
     const referrer = { id: "u1", displayName: "Bob B.", fullName: "Bob Brown" };
     render(
-      <BasicInfoSection
-        form={form as BasicInfoForm}
-        member={makeProfile() as BasicInfoMember}
-        initialReferrer={referrer}
-      />,
+      <BasicInfoSection form={asForm(form)} member={makeProfile() as BasicInfoMember} initialReferrer={referrer} />,
     );
     expect(screen.getByText(/referred by Bob B\./i)).toBeDefined();
   });
 
   it("shows referrer search when initialReferrer is null", () => {
     const { form } = makeForm();
-    render(
-      <BasicInfoSection
-        form={form as BasicInfoForm}
-        member={makeProfile() as BasicInfoMember}
-        initialReferrer={null}
-      />,
-    );
+    render(<BasicInfoSection form={asForm(form)} member={makeProfile() as BasicInfoMember} initialReferrer={null} />);
     expect(screen.getByPlaceholderText(/search for a member/i)).toBeDefined();
   });
 
@@ -117,11 +106,7 @@ describe("BasicInfoSection", () => {
     const { form } = makeForm();
     const referrer = { id: "u1", displayName: "Bob B.", fullName: "Bob Brown" };
     render(
-      <BasicInfoSection
-        form={form as BasicInfoForm}
-        member={makeProfile() as BasicInfoMember}
-        initialReferrer={referrer}
-      />,
+      <BasicInfoSection form={asForm(form)} member={makeProfile() as BasicInfoMember} initialReferrer={referrer} />,
     );
     fireEvent.click(screen.getByRole("button"));
     expect(screen.getByPlaceholderText(/search for a member/i)).toBeDefined();
@@ -132,7 +117,7 @@ describe("BasicInfoSection", () => {
     const { form } = makeForm();
     render(
       <BasicInfoSection
-        form={form as BasicInfoForm}
+        form={asForm(form)}
         member={makeProfile({ years_attended: [2022, 2023, 2024] }) as BasicInfoMember}
         initialReferrer={null}
       />,
@@ -146,7 +131,7 @@ describe("BasicInfoSection", () => {
     const { form } = makeForm();
     render(
       <BasicInfoSection
-        form={form as BasicInfoForm}
+        form={asForm(form)}
         member={makeProfile({ years_attended: null }) as BasicInfoMember}
         initialReferrer={null}
       />,
@@ -157,13 +142,7 @@ describe("BasicInfoSection", () => {
   it("triggers search when query >= 2 chars", async () => {
     const { form } = makeForm();
     vi.mocked(searchMembers).mockResolvedValue([{ id: "u2", displayName: "Charlie C.", fullName: "Charlie Chen" }]);
-    render(
-      <BasicInfoSection
-        form={form as BasicInfoForm}
-        member={makeProfile() as BasicInfoMember}
-        initialReferrer={null}
-      />,
-    );
+    render(<BasicInfoSection form={asForm(form)} member={makeProfile() as BasicInfoMember} initialReferrer={null} />);
     const searchInput = screen.getByPlaceholderText(/search for a member/i);
     fireEvent.change(searchInput, { target: { value: "ch" } });
     await waitFor(() => {
@@ -174,13 +153,7 @@ describe("BasicInfoSection", () => {
   it("shows search results and allows selecting a referrer", async () => {
     const { form } = makeForm();
     vi.mocked(searchMembers).mockResolvedValue([{ id: "u3", displayName: "Diana D.", fullName: "Diana Davis" }]);
-    render(
-      <BasicInfoSection
-        form={form as BasicInfoForm}
-        member={makeProfile() as BasicInfoMember}
-        initialReferrer={null}
-      />,
-    );
+    render(<BasicInfoSection form={asForm(form)} member={makeProfile() as BasicInfoMember} initialReferrer={null} />);
     fireEvent.change(screen.getByPlaceholderText(/search for a member/i), { target: { value: "di" } });
     await waitFor(() => screen.getByText("Diana D."));
     fireEvent.click(screen.getByText("Diana D."));
@@ -192,13 +165,7 @@ describe("BasicInfoSection", () => {
   it("clears search results when query is less than 2 chars", async () => {
     const { form } = makeForm();
     vi.mocked(searchMembers).mockResolvedValue([{ id: "u4", displayName: "Eve E.", fullName: "Eve Evans" }]);
-    render(
-      <BasicInfoSection
-        form={form as BasicInfoForm}
-        member={makeProfile() as BasicInfoMember}
-        initialReferrer={null}
-      />,
-    );
+    render(<BasicInfoSection form={asForm(form)} member={makeProfile() as BasicInfoMember} initialReferrer={null} />);
     const input = screen.getByPlaceholderText(/search for a member/i);
     fireEvent.change(input, { target: { value: "ev" } });
     await waitFor(() => expect(searchMembers).toHaveBeenCalled());
@@ -229,13 +196,7 @@ describe("BasicInfoSection", () => {
           handleBlur: vi.fn(),
         }),
     };
-    render(
-      <BasicInfoSection
-        form={form as BasicInfoForm}
-        member={makeProfile() as BasicInfoMember}
-        initialReferrer={null}
-      />,
-    );
+    render(<BasicInfoSection form={asForm(form)} member={makeProfile() as BasicInfoMember} initialReferrer={null} />);
     const input = screen.getByLabelText(/first name/i);
     fireEvent.change(input, { target: { value: "Jane" } });
     expect(handleChange).toHaveBeenCalledWith("Jane");
@@ -262,13 +223,7 @@ describe("BasicInfoSection", () => {
           handleBlur: vi.fn(),
         }),
     };
-    render(
-      <BasicInfoSection
-        form={form as BasicInfoForm}
-        member={makeProfile() as BasicInfoMember}
-        initialReferrer={null}
-      />,
-    );
+    render(<BasicInfoSection form={asForm(form)} member={makeProfile() as BasicInfoMember} initialReferrer={null} />);
     const select = screen.getByLabelText(/t-shirt size/i);
     fireEvent.change(select, { target: { value: "M" } });
     expect(handleChange).toHaveBeenCalledWith("M");
@@ -295,13 +250,7 @@ describe("BasicInfoSection", () => {
           handleBlur: vi.fn(),
         }),
     };
-    render(
-      <BasicInfoSection
-        form={form as BasicInfoForm}
-        member={makeProfile() as BasicInfoMember}
-        initialReferrer={null}
-      />,
-    );
+    render(<BasicInfoSection form={asForm(form)} member={makeProfile() as BasicInfoMember} initialReferrer={null} />);
     const select = screen.getByLabelText(/directory display name/i);
     fireEvent.change(select, { target: { value: "playa_name" } });
     expect(handleChange).toHaveBeenCalledWith("playa_name");
@@ -309,25 +258,13 @@ describe("BasicInfoSection", () => {
 
   it("shows zero character count when bio is empty", () => {
     const { form } = makeForm({ bio: "" });
-    render(
-      <BasicInfoSection
-        form={form as BasicInfoForm}
-        member={makeProfile() as BasicInfoMember}
-        initialReferrer={null}
-      />,
-    );
+    render(<BasicInfoSection form={asForm(form)} member={makeProfile() as BasicInfoMember} initialReferrer={null} />);
     expect(screen.getByText(/0\/500 characters/i)).toBeDefined();
   });
 
   it("shows correct character count when bio has content", () => {
     const { form } = makeForm({ bio: "Hello" });
-    render(
-      <BasicInfoSection
-        form={form as BasicInfoForm}
-        member={makeProfile() as BasicInfoMember}
-        initialReferrer={null}
-      />,
-    );
+    render(<BasicInfoSection form={asForm(form)} member={makeProfile() as BasicInfoMember} initialReferrer={null} />);
     expect(screen.getByText(/5\/500 characters/i)).toBeDefined();
   });
 
@@ -335,7 +272,7 @@ describe("BasicInfoSection", () => {
     const { form } = makeForm();
     render(
       <BasicInfoSection
-        form={form as BasicInfoForm}
+        form={asForm(form)}
         member={makeProfile({ years_attended: [2021, 2023, 2022] }) as BasicInfoMember}
         initialReferrer={null}
       />,
@@ -348,11 +285,7 @@ describe("BasicInfoSection", () => {
   it("fires onChange on emergency contact fields", () => {
     const { form } = makeForm();
     const { container } = render(
-      <BasicInfoSection
-        form={form as BasicInfoForm}
-        member={makeProfile() as BasicInfoMember}
-        initialReferrer={null}
-      />,
+      <BasicInfoSection form={asForm(form)} member={makeProfile() as BasicInfoMember} initialReferrer={null} />,
     );
     // Use id selectors to avoid ambiguity with multiple similarly-labelled fields
     const emergencyName = container.querySelector("#emergency_contact_name");
@@ -365,24 +298,14 @@ describe("BasicInfoSection", () => {
 
   it("fires onChange on last_name input", () => {
     const { form } = makeForm();
-    render(
-      <BasicInfoSection
-        form={form as BasicInfoForm}
-        member={makeProfile() as BasicInfoMember}
-        initialReferrer={null}
-      />,
-    );
+    render(<BasicInfoSection form={asForm(form)} member={makeProfile() as BasicInfoMember} initialReferrer={null} />);
     fireEvent.change(screen.getByLabelText(/last name/i), { target: { value: "Smith" } });
   });
 
   it("fires onChange on phone input", () => {
     const { form } = makeForm();
     const { container } = render(
-      <BasicInfoSection
-        form={form as BasicInfoForm}
-        member={makeProfile() as BasicInfoMember}
-        initialReferrer={null}
-      />,
+      <BasicInfoSection form={asForm(form)} member={makeProfile() as BasicInfoMember} initialReferrer={null} />,
     );
     const phoneInput = container.querySelector("#phone");
     if (phoneInput) fireEvent.change(phoneInput, { target: { value: "555-1234" } });
@@ -390,49 +313,25 @@ describe("BasicInfoSection", () => {
 
   it("fires onChange on playa_name input", () => {
     const { form } = makeForm();
-    render(
-      <BasicInfoSection
-        form={form as BasicInfoForm}
-        member={makeProfile() as BasicInfoMember}
-        initialReferrer={null}
-      />,
-    );
+    render(<BasicInfoSection form={asForm(form)} member={makeProfile() as BasicInfoMember} initialReferrer={null} />);
     fireEvent.change(screen.getByLabelText(/playa name/i), { target: { value: "Dusty" } });
   });
 
   it("fires onChange on home_city input", () => {
     const { form } = makeForm();
-    render(
-      <BasicInfoSection
-        form={form as BasicInfoForm}
-        member={makeProfile() as BasicInfoMember}
-        initialReferrer={null}
-      />,
-    );
+    render(<BasicInfoSection form={asForm(form)} member={makeProfile() as BasicInfoMember} initialReferrer={null} />);
     fireEvent.change(screen.getByLabelText(/where are you from/i), { target: { value: "Portland, OR" } });
   });
 
   it("fires onChange on birthday input", () => {
     const { form } = makeForm();
-    render(
-      <BasicInfoSection
-        form={form as BasicInfoForm}
-        member={makeProfile() as BasicInfoMember}
-        initialReferrer={null}
-      />,
-    );
+    render(<BasicInfoSection form={asForm(form)} member={makeProfile() as BasicInfoMember} initialReferrer={null} />);
     fireEvent.change(screen.getByLabelText(/birthday/i), { target: { value: "1990-01-01" } });
   });
 
   it("fires onChange on bio textarea", () => {
     const { form } = makeForm();
-    render(
-      <BasicInfoSection
-        form={form as BasicInfoForm}
-        member={makeProfile() as BasicInfoMember}
-        initialReferrer={null}
-      />,
-    );
+    render(<BasicInfoSection form={asForm(form)} member={makeProfile() as BasicInfoMember} initialReferrer={null} />);
     fireEvent.change(screen.getByLabelText(/about me/i), { target: { value: "Hello world" } });
   });
 
@@ -456,13 +355,7 @@ describe("BasicInfoSection", () => {
           handleBlur: vi.fn(),
         }),
     };
-    render(
-      <BasicInfoSection
-        form={form as BasicInfoForm}
-        member={makeProfile() as BasicInfoMember}
-        initialReferrer={null}
-      />,
-    );
+    render(<BasicInfoSection form={asForm(form)} member={makeProfile() as BasicInfoMember} initialReferrer={null} />);
     expect(screen.getByText(/0\/500 characters/i)).toBeDefined();
   });
 });
@@ -473,13 +366,7 @@ describe("BasicInfoSection — debounced search branches", () => {
     vi.mocked(searchMembers).mockClear();
     try {
       const { form } = makeForm();
-      render(
-        <BasicInfoSection
-          form={form as BasicInfoForm}
-          member={makeProfile() as BasicInfoMember}
-          initialReferrer={null}
-        />,
-      );
+      render(<BasicInfoSection form={asForm(form)} member={makeProfile() as BasicInfoMember} initialReferrer={null} />);
       const input = screen.getByPlaceholderText(/search for a member/i);
       fireEvent.change(input, { target: { value: "a" } });
       // Advance past the 300ms debounce — search() fires with "a" (length 1 < 2)
@@ -504,13 +391,7 @@ describe("BasicInfoSection — debounced search branches", () => {
 
     try {
       const { form } = makeForm();
-      render(
-        <BasicInfoSection
-          form={form as BasicInfoForm}
-          member={makeProfile() as BasicInfoMember}
-          initialReferrer={null}
-        />,
-      );
+      render(<BasicInfoSection form={asForm(form)} member={makeProfile() as BasicInfoMember} initialReferrer={null} />);
       const input = screen.getByPlaceholderText(/search for a member/i);
       fireEvent.change(input, { target: { value: "ab" } });
       // Fire the debounce → setIsSearching(true) → spinner appears

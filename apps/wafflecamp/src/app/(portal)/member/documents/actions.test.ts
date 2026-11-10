@@ -73,6 +73,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 import { invalidate } from "@/lib/cache";
+import type { TablesInsert } from "@/types/database";
 
 import { getDocumentAttachmentUrl, getDocumentDownloadUrl, getSignedCopyUrl, signDocument } from "./actions";
 
@@ -110,7 +111,7 @@ function setupSigningMocks(options?: {
     error: insertError,
   });
   const mockInsertSelect = vi.fn(() => ({ single: mockInsertSingle }));
-  const mockInsert = vi.fn(() => ({ select: mockInsertSelect }));
+  const mockInsert = vi.fn((_row: TablesInsert<"document_signatures">) => ({ select: mockInsertSelect }));
 
   mockAuthFrom.mockImplementation((table: string) => {
     if (table === "documents") {
@@ -198,7 +199,8 @@ describe("signDocument", () => {
     );
 
     const insertedSignature = mockInsert.mock.calls[0]?.[0];
-    expect(insertedSignature.signed_pdf_path).toBe(insertedSignature.signature_image_path.replace(/\.png$/, ".pdf"));
+    if (!insertedSignature) throw new Error("expected a document_signatures insert");
+    expect(insertedSignature.signed_pdf_path).toBe(insertedSignature.signature_image_path?.replace(/\.png$/, ".pdf"));
   });
 
   it("stores null signed_html_content for file-backed documents", async () => {

@@ -54,7 +54,7 @@
     "sanity:build": "sanity build",
     "sanity:deploy": "SANITY_STUDIO_BASE_PATH=/ sanity deploy",
     "sanity:undeploy": "sanity undeploy",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
+    "typecheck": "tsc --noEmit && NODE_OPTIONS=\"${NODE_OPTIONS:+$NODE_OPTIONS }--max-old-space-size=8192\" tsc --noEmit -p tsconfig.test.json",
     "build:dependencies": "pnpm --fail-if-no-match --filter @playa-os/wafflecamp^... run build"
   },
   "lint-staged": {

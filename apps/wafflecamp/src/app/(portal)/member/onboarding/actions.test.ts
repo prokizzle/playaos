@@ -343,6 +343,7 @@ describe("setPasswordAndMarkDone", () => {
     const result = await setPasswordAndMarkDone("securepassword");
 
     expect(result.success).toBe(false);
+    if (result.success) throw new Error("expected a failure result");
     expect(result.error).toMatch(/Password saved, but we couldn't update your profile/i);
   });
 
@@ -476,6 +477,7 @@ describe("createShelterAndMarkWizardDone", () => {
     });
 
     expect(result.success).toBe(true);
+    if (!result.success) throw new Error("expected a success result");
     expect(result.data).toEqual({ shareUrl: null });
     expect(mockShelterInsert).toHaveBeenCalled();
     expect(mockShelterAssignmentInsert).toHaveBeenCalledWith(
@@ -510,6 +512,7 @@ describe("createShelterAndMarkWizardDone", () => {
     });
 
     expect(result.success).toBe(true);
+    if (!result.success) throw new Error("expected a success result");
     expect(result.data).toEqual({ shareUrl: null });
     expect(mockCampYearUpsert).toHaveBeenCalledWith(expect.objectContaining({ shelter_wizard_done: true }), {
       onConflict: "user_id,year",
@@ -538,6 +541,7 @@ describe("createShelterAndMarkWizardDone", () => {
     });
 
     expect(result.success).toBe(true);
+    if (!result.success) throw new Error("expected a success result");
     expect(result.data).toEqual({ shareUrl: "https://camp-list.test/shelter" });
   });
 
@@ -731,6 +735,7 @@ describe("createRvShelterAndMarkWizardDone", () => {
     });
 
     expect(result.success).toBe(true);
+    if (!result.success) throw new Error("expected a success result");
     expect(result.data).toEqual({ shareUrl: "https://camp-list.test/rv", shelterId });
     expect(mockCreateCampListShelterListing).toHaveBeenCalledWith(
       expect.objectContaining({ askingPrice: null, shelterType: "rv" }),

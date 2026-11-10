@@ -34,13 +34,42 @@ vi.mock("@/lib/email/client", () => ({
 }));
 
 // Mock data
-const mockApplication = {
+interface QueryResult<T> {
+  data: T | null;
+  error: { message: string } | null;
+}
+
+interface MockApplication {
+  id: string;
+  user_id: string;
+  profile: { name: string; email: string };
+}
+
+interface MockAuditLog {
+  id: string;
+  action: string;
+  details: Record<string, unknown>;
+  created_at: string | null;
+  actor_user_id: string | null;
+}
+
+interface MockMessage {
+  id: string;
+  direction: string;
+  subject: string;
+  body: string;
+  from_email: string;
+  sent_at: string | null;
+  sender_user_id: string | null;
+}
+
+const mockApplication: MockApplication = {
   id: "app-123",
   user_id: "user-123",
   profile: { name: "Test Applicant", email: "applicant@example.com" },
 };
 
-const mockAuditLogs = [
+const mockAuditLogs: MockAuditLog[] = [
   {
     id: "audit-1",
     action: "approved",
@@ -50,7 +79,7 @@ const mockAuditLogs = [
   },
 ];
 
-const mockMessages = [
+const mockMessages: MockMessage[] = [
   {
     id: "msg-1",
     direction: "outbound",
@@ -67,9 +96,11 @@ const mockProfiles = [{ id: "admin-1", name: "Admin User" }];
 const mockGetUser = vi.fn();
 const mockInsertAuditLog = vi.fn();
 const mockInsertMessage = vi.fn();
-const mockApplicationSingle = vi.fn(() => Promise.resolve({ data: mockApplication, error: null }));
-const mockAuditOrder = vi.fn(() => Promise.resolve({ data: mockAuditLogs, error: null }));
-const mockMessagesOrder = vi.fn(() => Promise.resolve({ data: mockMessages, error: null }));
+const mockApplicationSingle = vi.fn(() =>
+  Promise.resolve<QueryResult<MockApplication>>({ data: mockApplication, error: null }),
+);
+const mockAuditOrder = vi.fn(() => Promise.resolve<QueryResult<MockAuditLog[]>>({ data: mockAuditLogs, error: null }));
+const mockMessagesOrder = vi.fn(() => Promise.resolve<QueryResult<MockMessage[]>>({ data: mockMessages, error: null }));
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(() =>

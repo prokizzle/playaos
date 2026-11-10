@@ -18,6 +18,7 @@ vi.mock("../onboarding/photo-gate-step", () => ({ PhotoGateStep: () => <p>Upload
 function response() {
   const publicDashboard: DashboardData = {
     year: 2027,
+    eventId: null,
     profile: {
       id: "self",
       name: "Jane Doe",

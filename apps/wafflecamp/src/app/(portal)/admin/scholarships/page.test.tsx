@@ -17,7 +17,7 @@ const {
   mockCreateClient,
 } = vi.hoisted(() => {
   return {
-    mockHasAdminRole: vi.fn(() => Promise.resolve(true)),
+    mockHasAdminRole: vi.fn((..._args: unknown[]) => Promise.resolve(true)),
     mockRedirect: vi.fn((_url: string): never => {
       throw new Error("NEXT_REDIRECT");
     }),

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Set TOKEN_SECRET before any imports that may trigger the module
 process.env.TOKEN_SECRET = "test-secret-for-actions-tests";
@@ -95,6 +95,7 @@ describe("confirmShelterRequest", () => {
     const result = await confirmShelterRequest("not-a-valid-token");
 
     expect(result.success).toBe(false);
+    assert(!result.success);
     expect(result.error).toMatch(/invalid or expired/i);
   });
 
@@ -116,6 +117,7 @@ describe("confirmShelterRequest", () => {
       const result = await confirmShelterRequest(token);
 
       expect(result.success).toBe(false);
+      assert(!result.success);
       expect(result.error).toMatch(/invalid or expired/i);
     });
   });
@@ -200,6 +202,7 @@ describe("declineShelterRequest", () => {
     const result = await declineShelterRequest("bad-token-value");
 
     expect(result.success).toBe(false);
+    assert(!result.success);
     expect(result.error).toMatch(/invalid or expired/i);
   });
 
@@ -234,6 +237,7 @@ describe("declineShelterRequest", () => {
       const result = await declineShelterRequest(token);
 
       expect(result.success).toBe(false);
+      assert(!result.success);
       expect(result.error).toMatch(/invalid or expired/i);
     });
   });

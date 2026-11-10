@@ -8,7 +8,7 @@ vi.mock("@/lib/playaos/request", () => ({
   }),
 }));
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { assert, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Mock next/cache
 vi.mock("next/cache", () => ({
@@ -1947,6 +1947,7 @@ describe("fetchRosterWithQuotas", () => {
 
     expect(result.error).toBeUndefined();
     const member = result.roster?.[0].members[0];
+    assert(member);
     // Only the current year confirmed waffle signup counts
     expect(member.quota.waffleComplete).toBe(true);
     expect(member.quota.waffleCount).toBe(1);
@@ -2109,6 +2110,7 @@ describe("fetchRosterWithQuotas", () => {
 
     expect(result.error).toBeUndefined();
     const members = result.roster?.[0].members;
+    assert(members);
     expect(members[0].name).toBe("Anna");
     expect(members[1].name).toBe("Zara");
   });
@@ -3273,7 +3275,9 @@ describe("assignUserToShift — validation.error null fallback (branch 20)", () 
   it('uses "Member unavailable for this date" when validation returns { valid: false } with no error field', async () => {
     // Override validateShiftAssignment to return { valid: false } without an error property.
     const { validateShiftAssignment } = await import("./utils");
-    vi.mocked(validateShiftAssignment).mockReturnValueOnce({ valid: false }); // no .error field → ?? right side
+    // The type always carries `error` when invalid; this models a runtime value without it.
+    const invalidWithoutError = { valid: false } as unknown as ReturnType<typeof validateShiftAssignment>;
+    vi.mocked(validateShiftAssignment).mockReturnValueOnce(invalidWithoutError); // no .error field → ?? right side
 
     const { createClient } = await import("@/lib/supabase/server");
     (createClient as ReturnType<typeof vi.fn>).mockResolvedValueOnce({

@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { Profile } from "@/app/(portal)/member/profile/profile.types";
+
 import { AdminProfileEditor } from "./admin-profile-editor";
 
 const mockRefresh = vi.fn();
@@ -13,7 +15,7 @@ vi.mock("@/app/(portal)/member/profile/profile-form", () => ({
   ProfileForm: () => <div data-testid="profile-form" />,
 }));
 
-const baseMember = {
+const baseMember: Profile = {
   id: "user-1",
   role: "member",
   status: "active",
@@ -32,10 +34,13 @@ const baseMember = {
   is_developer: false,
   created_at: "2024-01-01T00:00:00Z",
   updated_at: "2024-01-01T00:00:00Z",
-  avatar_url: null,
   birthday: null,
   home_city: null,
-} as Parameters<typeof AdminProfileEditor>[0]["member"];
+  profile_photo_path: null,
+  is_747_alumni: null,
+  year_joined: null,
+  is_attending_this_year: false,
+};
 
 const defaultActions = {
   updateProfileRole: vi.fn().mockResolvedValue({ success: true }),

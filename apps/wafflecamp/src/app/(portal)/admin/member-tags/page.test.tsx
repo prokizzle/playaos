@@ -42,7 +42,7 @@ describe("AdminMemberTagsPage", () => {
   });
 
   it("passes loaded tags and members to the manager", async () => {
-    const tree = (await AdminMemberTagsPage()) as ReactElement;
+    const tree = (await AdminMemberTagsPage()) as ReactElement<{ children?: unknown }>;
     const pageChildren = tree.props.children;
     const managerEl = Array.isArray(pageChildren) ? pageChildren[1] : pageChildren;
     const props = (managerEl as ReactElement<{ tags: unknown; members: unknown }>).props;

@@ -16,6 +16,8 @@ vi.mock("@/lib/playaos/request", () => ({
 }));
 
 const data: MemberShiftView = {
+  year: 2027,
+  eventId: null,
   arrivalDate: "2027-08-20",
   departureDate: "2027-09-02",
   shifts: [

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { assert, beforeEach, describe, expect, it, vi } from "vitest";
 
 // ── Hoisted variables (available inside vi.mock factories) ──────────────────
 
@@ -12,10 +12,10 @@ const {
   mockHasAdminRole,
   mockUnwrap,
 } = vi.hoisted(() => {
-  const mockSendEmail = vi.fn(() => Promise.resolve({ success: true }));
-  const mockSendBulkEmails = vi.fn(() => Promise.resolve({ succeeded: 2, failed: 0, total: 2 }));
-  const mockSendPush = vi.fn(() => Promise.resolve());
-  const mockHasAdminRole = vi.fn(() => Promise.resolve(true));
+  const mockSendEmail = vi.fn((..._args: unknown[]) => Promise.resolve({ success: true }));
+  const mockSendBulkEmails = vi.fn((..._args: unknown[]) => Promise.resolve({ succeeded: 2, failed: 0, total: 2 }));
+  const mockSendPush = vi.fn((..._args: unknown[]) => Promise.resolve());
+  const mockHasAdminRole = vi.fn((..._args: unknown[]) => Promise.resolve(true));
   const mockUnwrap = vi.fn((result: { data: unknown; error: unknown } | null, _label: string) => {
     if (result?.error) throw new Error("Database error");
     return result?.data ?? null;
@@ -199,6 +199,7 @@ describe("sendPaymentNudge", () => {
     const result = await sendPaymentNudge("nonexistent");
 
     expect(result.success).toBe(false);
+    assert(!result.success);
     expect(result.error).toBe("Member not found");
     expect(mockSendEmail).not.toHaveBeenCalled();
     expect(mockSendPush).not.toHaveBeenCalled();
@@ -219,6 +220,7 @@ describe("sendPaymentNudge", () => {
     const result = await sendPaymentNudge("user-2");
 
     expect(result.success).toBe(false);
+    assert(!result.success);
     expect(result.error).toBe("Member missing email or name");
     expect(mockSendEmail).not.toHaveBeenCalled();
   });
@@ -238,6 +240,7 @@ describe("sendPaymentNudge", () => {
     const result = await sendPaymentNudge("user-3");
 
     expect(result.success).toBe(false);
+    assert(!result.success);
     expect(result.error).toBe("Member missing email or name");
   });
 
@@ -296,6 +299,7 @@ describe("sendBulkPaymentNudge", () => {
     const result = await sendBulkPaymentNudge(["u1", "u2"]);
 
     expect(result.success).toBe(true);
+    assert(result.success);
     expect(result.data).toEqual({ sent: 2, failed: 0 });
     expect(mockSendBulkEmails).toHaveBeenCalledOnce();
     expect(mockSendPush).toHaveBeenCalledTimes(2);
@@ -310,6 +314,7 @@ describe("sendBulkPaymentNudge", () => {
     const result = await sendBulkPaymentNudge(["u1"]);
 
     expect(result.success).toBe(false);
+    assert(!result.success);
     expect(result.error).toBe("Failed to fetch member payment data");
     expect(mockSendBulkEmails).not.toHaveBeenCalled();
   });
@@ -418,6 +423,7 @@ describe("getDuesTypePayors", () => {
     const result = await getDuesTypePayors("base_dues", 2024);
 
     expect(result.success).toBe(true);
+    assert(result.success);
     expect(result.data).toHaveLength(2);
     expect(result.data?.[0].name).toBe("Alice Jones");
     expect(result.data?.[1].name).toBe("Bob Smith");
@@ -445,6 +451,7 @@ describe("getDuesTypePayors", () => {
     const result = await getDuesTypePayors("base_dues", 2024);
 
     expect(result.success).toBe(true);
+    assert(result.success);
     expect(result.data).toHaveLength(1);
     expect(result.data?.[0].name).toBe("Bob");
   });
@@ -465,6 +472,7 @@ describe("getDuesTypePayors", () => {
     const result = await getDuesTypePayors("base_dues", 2024);
 
     expect(result.success).toBe(true);
+    assert(result.success);
     expect(result.data).toHaveLength(0);
   });
 
@@ -472,6 +480,7 @@ describe("getDuesTypePayors", () => {
     const result = await getDuesTypePayors("invalid_type", 2024);
 
     expect(result.success).toBe(false);
+    assert(!result.success);
     expect(result.error).toContain("Invalid dues type");
   });
 
@@ -479,6 +488,7 @@ describe("getDuesTypePayors", () => {
     const result = await getDuesTypePayors("base_dues", 1999);
 
     expect(result.success).toBe(false);
+    assert(!result.success);
     expect(result.error).toContain("Invalid year");
   });
 
@@ -488,6 +498,7 @@ describe("getDuesTypePayors", () => {
     const result = await getDuesTypePayors("base_dues", 2024);
 
     expect(result.success).toBe(false);
+    assert(!result.success);
     expect(result.error).toContain("Finance admin access required");
   });
 
@@ -518,6 +529,7 @@ describe("getDuesTypePayors", () => {
     const result = await getDuesTypePayors("patron_dues", 2024);
 
     expect(result.success).toBe(true);
+    assert(result.success);
     expect(result.data?.[0]).toMatchObject({
       id: "payment-id-1",
       user_id: "user-id-1",
@@ -551,6 +563,7 @@ describe("getDuesTypePayors — branch coverage", () => {
     mockUnwrap.mockImplementation(() => null); // no error, but returns null → ?? []
     const result = await getDuesTypePayors("base_dues", 2024);
     expect(result.success).toBe(true);
+    assert(result.success);
     expect(result.data).toEqual([]);
   });
 
@@ -569,6 +582,7 @@ describe("getDuesTypePayors — branch coverage", () => {
     };
     const result = await getDuesTypePayors("base_dues", 2024);
     expect(result.success).toBe(true);
+    assert(result.success);
     expect(result.data?.[0].name).toBe("Array Person");
     expect(result.data?.[0].paid_at).toBe("2024-08-01");
   });
@@ -590,6 +604,7 @@ describe("getDuesTypePayors — branch coverage", () => {
     };
     const result = await getDuesTypePayors("base_dues", 2024);
     expect(result.success).toBe(true);
+    assert(result.success);
     expect(result.data?.[0].user_id).toBe("u-partial");
     expect(result.data?.[0].name).toBe("Unknown"); // ?? "Unknown" right branch
     expect(result.data?.[0].email).toBeNull(); // ?? null right branch

@@ -51,7 +51,7 @@ function ok(data: unknown = null): SupabaseResponse {
 
 function setupSupabase(responses: SupabaseResponse[], terminals: TerminalMethod[]) {
   const queue = responses.map((response, i) => ({ response, terminal: terminals[i] ?? ("order" as TerminalMethod) }));
-  const from = vi.fn(() => {
+  const from = vi.fn((_table: string) => {
     const item = queue.shift() ?? { response: ok(), terminal: "order" as TerminalMethod };
     return new SupabaseQueryMock(item.response, item.terminal);
   });

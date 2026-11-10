@@ -9,7 +9,7 @@ vi.mock("@/lib/playaos/request", () => ({
   },
 }));
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { assert, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 
 // Mock next/cache
 vi.mock("next/cache", () => ({
@@ -17,45 +17,63 @@ vi.mock("next/cache", () => ({
 }));
 
 // Track calls per table
-const mockSelectResults: Record<string, { data: unknown; error: unknown }> = {};
+interface MockQueryResult {
+  data?: unknown;
+  error: unknown;
+  count?: number | null;
+}
+
+const mockSelectResults: Record<string, MockQueryResult> = {};
 // Overrides for .single() calls specifically (e.g. role-check queries)
 const mockSingleResults: Record<string, { data: unknown; error: unknown }> = {};
 const mockInsertResults: Record<string, { data: unknown; error: unknown }> = {};
 
-function makeChain(table: string) {
-  const chain: Record<string, ReturnType<typeof vi.fn>> = {};
+interface MockChain {
+  select: Mock;
+  insert: Mock;
+  update: Mock;
+  in: Mock;
+  eq: Mock;
+  ilike: Mock;
+  is: Mock;
+  order: Mock;
+  limit: Mock;
+  single: Mock;
+  then: (resolve: (v: unknown) => void) => void;
+}
 
+function makeChain(table: string) {
   // All methods return chain for chaining, except terminal methods
-  chain.select = vi.fn(() => chain);
-  chain.insert = vi.fn(() => {
-    const result = mockInsertResults[table] ?? { data: null, error: null };
-    // Return a thenable that also has .select()
-    return {
-      select: vi.fn(() => ({
-        single: vi.fn(() => Promise.resolve(result)),
-      })),
-      // biome-ignore lint/suspicious/noThenProperty: mock thenable for Supabase await
-      then: (resolve: (v: unknown) => void) => resolve(result),
-    };
-  });
-  chain.update = vi.fn(() => chain);
-  chain.in = vi.fn(() => chain);
-  chain.eq = vi.fn(() => chain);
-  chain.ilike = vi.fn(() => chain);
-  chain.is = vi.fn(() => chain);
-  chain.order = vi.fn(() => chain);
-  chain.limit = vi.fn(() => chain);
-  chain.update = vi.fn(() => chain);
-  chain.is = vi.fn(() => chain);
-  chain.single = vi.fn(() => {
-    const result = mockSingleResults[table] ?? mockSelectResults[table] ?? { data: null, error: null };
-    return Promise.resolve(result);
-  });
-  // Terminal: when awaited, return the select result
-  // biome-ignore lint/suspicious/noThenProperty: mock thenable for Supabase await
-  chain.then = (resolve: (v: unknown) => void) => {
-    const result = mockSelectResults[table] ?? { data: null, error: null };
-    return resolve(result);
+  const chain: MockChain = {
+    select: vi.fn(() => chain),
+    insert: vi.fn(() => {
+      const result = mockInsertResults[table] ?? { data: null, error: null };
+      // Return a thenable that also has .select()
+      return {
+        select: vi.fn(() => ({
+          single: vi.fn(() => Promise.resolve(result)),
+        })),
+        // biome-ignore lint/suspicious/noThenProperty: mock thenable for Supabase await
+        then: (resolve: (v: unknown) => void) => resolve(result),
+      };
+    }),
+    update: vi.fn(() => chain),
+    in: vi.fn(() => chain),
+    eq: vi.fn(() => chain),
+    ilike: vi.fn(() => chain),
+    is: vi.fn(() => chain),
+    order: vi.fn(() => chain),
+    limit: vi.fn(() => chain),
+    single: vi.fn(() => {
+      const result = mockSingleResults[table] ?? mockSelectResults[table] ?? { data: null, error: null };
+      return Promise.resolve(result);
+    }),
+    // Terminal: when awaited, return the select result
+    // biome-ignore lint/suspicious/noThenProperty: mock thenable for Supabase await
+    then: (resolve: (v: unknown) => void) => {
+      const result = mockSelectResults[table] ?? { data: null, error: null };
+      return resolve(result);
+    },
   };
 
   return chain;
@@ -1249,6 +1267,7 @@ describe("getSegmentCounts — branch coverage", () => {
     const result = await getSegmentCounts();
 
     expect(result.success).toBe(true);
+    assert(result.success);
     expect(result.data).toMatchObject({
       unpaidDues: expect.any(Number),
       admins: expect.any(Number),
@@ -1269,6 +1288,7 @@ describe("getSegmentCounts — branch coverage", () => {
     const result = await getSegmentCounts();
 
     expect(result.success).toBe(true);
+    assert(result.success);
     expect(result.data?.attendingSummerCamp).toBeNull();
     expect(logError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ action: "getSegmentCounts" }));
   });
@@ -1293,6 +1313,7 @@ describe("triggerContactSync — branch coverage", () => {
     const result = await triggerContactSync();
 
     expect(result.success).toBe(true);
+    assert(result.success);
     expect(result.data).toMatchObject({ synced: 10, failed: 0 });
   });
 
@@ -1303,6 +1324,7 @@ describe("triggerContactSync — branch coverage", () => {
     const result = await triggerContactSync();
 
     expect(result.success).toBe(false);
+    assert(!result.success);
     expect(result.error).toContain("Super admin");
   });
 });
@@ -1335,6 +1357,7 @@ describe("setupContactSync — branch coverage", () => {
     const result = await setupContactSync();
 
     expect(result.success).toBe(false);
+    assert(!result.success);
     expect(result.error).toContain("Super admin");
   });
 });
@@ -1358,6 +1381,7 @@ describe("syncEmailTemplates — branch coverage", () => {
     const result = await syncEmailTemplates();
 
     expect(result.success).toBe(true);
+    assert(result.success);
     expect(result.data).toMatchObject({ synced: 5, failed: 0 });
   });
 
@@ -1470,6 +1494,7 @@ describe("getSegmentCounts — count null and error.message null branches", () =
     const result = await getSegmentCounts();
 
     expect(result.success).toBe(true);
+    assert(result.success);
     expect(result.data?.unpaidDues).toBe(0); // null ?? 0 = 0
   });
 
@@ -1485,6 +1510,7 @@ describe("getSegmentCounts — count null and error.message null branches", () =
     const result = await getSegmentCounts();
 
     expect(result.success).toBe(true);
+    assert(result.success);
     expect(result.data?.attendingSummerCamp).toBeNull();
     expect(logError).toHaveBeenCalled();
   });

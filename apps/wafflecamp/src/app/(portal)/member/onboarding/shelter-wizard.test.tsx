@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Result } from "@/lib/errors/result";
 
 import type { CreateShelterInput, RvShelterData } from "./actions";
-import type { ShelterSearchResult } from "./shelter-wizard";
+import type { ShelterSearchResult, ShelterWizardActions } from "./shelter-wizard";
 import { ShelterWizard } from "./shelter-wizard";
 
 const mockRefresh = vi.fn();
@@ -31,24 +31,26 @@ function makeActions(overrides?: {
   ) => Promise<Result<void>>;
 }) {
   return {
-    markShelterWizardDone: vi.fn<[], Promise<Result<void>>>().mockResolvedValue({ success: true, data: undefined }),
+    markShelterWizardDone: vi
+      .fn<ShelterWizardActions["markShelterWizardDone"]>()
+      .mockResolvedValue({ success: true, data: undefined }),
     createShelterAndMarkWizardDone: vi
-      .fn<[CreateShelterInput], Promise<ShelterResult>>()
+      .fn<ShelterWizardActions["createShelterAndMarkWizardDone"]>()
       .mockResolvedValue({ success: true, data: { shareUrl: null } }),
     createRvShelterAndMarkWizardDone: vi
-      .fn<[RvShelterData], Promise<RvShelterResult>>()
+      .fn<ShelterWizardActions["createRvShelterAndMarkWizardDone"]>()
       .mockResolvedValue({ success: true, data: { shareUrl: null, shelterId: "shelter-1" } }),
-    searchMembers: vi.fn<[string], Promise<Array<{ id: string; name: string }>>>().mockResolvedValue([]),
-    searchShelters: vi.fn<[string], Promise<ShelterSearchResult[]>>().mockResolvedValue([]),
-    requestJoinShelter: vi.fn<[string], Promise<Result<void>>>().mockResolvedValue({ success: true, data: undefined }),
+    searchMembers: vi.fn<ShelterWizardActions["searchMembers"]>().mockResolvedValue([]),
+    searchShelters: vi.fn<ShelterWizardActions["searchShelters"]>().mockResolvedValue([]),
+    requestJoinShelter: vi
+      .fn<ShelterWizardActions["requestJoinShelter"]>()
+      .mockResolvedValue({ success: true, data: undefined }),
     requestPayerShelter: vi
-      .fn<[string], Promise<Result<{ existingShelterId: string | null }>>>()
+      .fn<ShelterWizardActions["requestPayerShelter"]>()
       .mockResolvedValue({ success: true, data: { existingShelterId: null } }),
-    getPendingPayerRequests: vi
-      .fn<[], Promise<Array<{ assignmentId: string; userId: string; name: string }>>>()
-      .mockResolvedValue([]),
+    getPendingPayerRequests: vi.fn<ShelterWizardActions["getPendingPayerRequests"]>().mockResolvedValue([]),
     resolvePendingPayerRequests: vi
-      .fn<[string, Array<{ assignmentId: string; approved: boolean }>], Promise<Result<void>>>()
+      .fn<ShelterWizardActions["resolvePendingPayerRequests"]>()
       .mockResolvedValue({ success: true, data: undefined }),
     ...overrides,
   };

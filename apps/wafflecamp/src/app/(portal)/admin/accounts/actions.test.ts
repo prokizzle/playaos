@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 
 // Mock next/cache
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -73,14 +73,35 @@ import {
 
 // ── Helpers ──────────────────────────────────────────────
 
+interface MockChain {
+  select: Mock;
+  eq: Mock;
+  neq: Mock;
+  in: Mock;
+  order: Mock;
+  single: Mock;
+  delete: Mock;
+  insert: Mock;
+  update: Mock;
+  upsert: Mock;
+  then: (resolve: (val: unknown) => void) => Promise<void>;
+}
+
 function mockChain(resolvedValue: { data: unknown; error: unknown }) {
-  const chain: Record<string, ReturnType<typeof vi.fn>> = {};
-  const methods = ["select", "eq", "neq", "in", "order", "single", "delete", "insert", "update", "upsert"];
-  for (const m of methods) {
-    chain[m] = vi.fn().mockReturnValue(chain);
-  }
-  // biome-ignore lint/suspicious/noThenProperty: mock Supabase thenable chain
-  chain.then = (resolve: (val: unknown) => void) => Promise.resolve(resolvedValue).then(resolve);
+  const chain: MockChain = {
+    select: vi.fn(() => chain),
+    eq: vi.fn(() => chain),
+    neq: vi.fn(() => chain),
+    in: vi.fn(() => chain),
+    order: vi.fn(() => chain),
+    single: vi.fn(() => chain),
+    delete: vi.fn(() => chain),
+    insert: vi.fn(() => chain),
+    update: vi.fn(() => chain),
+    upsert: vi.fn(() => chain),
+    // biome-ignore lint/suspicious/noThenProperty: mock Supabase thenable chain
+    then: (resolve: (val: unknown) => void) => Promise.resolve(resolvedValue).then(resolve),
+  };
   Object.assign(chain, Promise.resolve(resolvedValue));
   return chain;
 }
@@ -98,7 +119,7 @@ function adminProfileChain() {
 }
 
 /** Build a from() implementation that routes by table name */
-function _mockFromRouter(routes: Record<string, ReturnType<typeof mockChain>>) {
+function _mockFromRouter(routes: Partial<Record<string, ReturnType<typeof mockChain>>>) {
   // Default: verifyAdmin profiles check
   return (table: string) => {
     if (routes[table]) return routes[table];

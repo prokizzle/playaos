@@ -25,7 +25,7 @@ const defaultEventDates = {
 };
 
 function makeForm(values: Record<string, unknown> = {}) {
-  const defaults = {
+  const defaults: Record<string, unknown> = {
     arrival_date: "",
     departure_date: "",
     is_build_week: false,
@@ -40,7 +40,7 @@ function makeForm(values: Record<string, unknown> = {}) {
 
   // useSelector returns different slices depending on what the component requests
   vi.mocked(useSelector).mockImplementation((_store, selector) => {
-    return selector({ values: defaults } as never);
+    return selector?.({ values: defaults } as never);
   });
 
   const form = {

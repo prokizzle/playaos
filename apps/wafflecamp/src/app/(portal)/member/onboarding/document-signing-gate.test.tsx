@@ -13,15 +13,19 @@ vi.mock("next/image", () => ({
   default: ({ alt }: { alt: string }) => <img alt={alt} />,
 }));
 
+const { signDialogMock } = vi.hoisted(() => ({
+  signDialogMock: vi.fn<(props: SignDialogProps) => null>(() => null),
+}));
+
 vi.mock("@/components/documents/sign-dialog", () => ({
-  SignDialog: vi.fn(() => null),
+  SignDialog: signDialogMock,
 }));
 
 vi.mock("@/lib/documents/classify-content", () => ({
   classifyContent: vi.fn(() => ({ kind: "none" as const })),
 }));
 
-import { SignDialog } from "@/components/documents/sign-dialog";
+import type { SignDialogProps } from "@/components/documents/sign-dialog";
 import { classifyContent } from "@/lib/documents/classify-content";
 
 import { DocumentSigningGate } from "./document-signing-gate";
@@ -34,12 +38,14 @@ function makeActions(overrides?: {
   getDownloadUrl?: (filePath: string) => Promise<DownloadResult>;
 }) {
   return {
-    sign: vi.fn<[string, string, string], Promise<SignResult>>().mockResolvedValue({
-      success: true,
-      data: { signatureId: "sig-1" },
-    }),
+    sign: vi
+      .fn<(documentId: string, signatureDataUrl: string, legalName: string) => Promise<SignResult>>()
+      .mockResolvedValue({
+        success: true,
+        data: { signatureId: "sig-1" },
+      }),
     getDownloadUrl: vi
-      .fn<[string], Promise<DownloadResult>>()
+      .fn<(filePath: string) => Promise<DownloadResult>>()
       .mockResolvedValue({ success: true, data: { url: "https://example.com/file.pdf" } }),
     ...overrides,
   };
@@ -69,7 +75,7 @@ const twoDocuments = [
 describe("DocumentSigningGate", () => {
   beforeEach(() => {
     mockRefresh.mockClear();
-    vi.mocked(SignDialog).mockClear();
+    signDialogMock.mockClear();
     vi.mocked(classifyContent).mockReturnValue({ kind: "none" });
   });
 
@@ -104,7 +110,7 @@ describe("DocumentSigningGate", () => {
   it("opens SignDialog when Sign button is clicked", () => {
     render(<DocumentSigningGate documents={[singleDoc]} actions={makeActions()} />);
     fireEvent.click(screen.getByRole("button", { name: /sign/i }));
-    const calls = vi.mocked(SignDialog).mock.calls;
+    const calls = signDialogMock.mock.calls;
     const lastProps = calls[calls.length - 1]?.[0];
     expect(lastProps).toMatchObject({ open: true });
     expect(lastProps?.document.id).toBe("doc-1");
@@ -131,7 +137,7 @@ describe("DocumentSigningGate", () => {
   it("passes defaultLegalName prop to SignDialog", () => {
     render(<DocumentSigningGate documents={[singleDoc]} actions={makeActions()} defaultLegalName="Alice Smith" />);
     fireEvent.click(screen.getByRole("button", { name: /sign/i }));
-    const calls = vi.mocked(SignDialog).mock.calls;
+    const calls = signDialogMock.mock.calls;
     const lastProps = calls[calls.length - 1]?.[0];
     expect(lastProps?.defaultLegalName).toBe("Alice Smith");
   });
@@ -142,7 +148,7 @@ describe("DocumentSigningGate", () => {
     fireEvent.click(screen.getByRole("button", { name: /sign/i }));
 
     // SignDialog should be rendered open at this point
-    const callsBefore = vi.mocked(SignDialog).mock.calls;
+    const callsBefore = signDialogMock.mock.calls;
     const propsBefore = callsBefore[callsBefore.length - 1]?.[0];
     expect(propsBefore?.open).toBe(true);
 
@@ -153,7 +159,7 @@ describe("DocumentSigningGate", () => {
 
     // After state update, any new SignDialog call would have open=false OR it is not called again
     // Either way the key behavior is that no error is thrown and the component remains stable
-    const totalCallsAfter = vi.mocked(SignDialog).mock.calls.length;
+    const totalCallsAfter = signDialogMock.mock.calls.length;
     // It was rendered at least once (when the button was clicked)
     expect(totalCallsAfter).toBeGreaterThanOrEqual(1);
   });
@@ -165,24 +171,24 @@ describe("DocumentSigningGate", () => {
     fireEvent.click(screen.getByRole("button", { name: /sign/i }));
 
     // Extract the wrapped sign function passed to SignDialog
-    const calls = vi.mocked(SignDialog).mock.calls;
+    const calls = signDialogMock.mock.calls;
     const lastProps = calls[calls.length - 1]?.[0];
     expect(lastProps).toBeDefined();
 
     // Call the wrapped sign function directly
-    await lastProps?.actions.sign("doc-1", "data:image/png;base64,abc", "Alice");
+    await lastProps?.actions?.sign("doc-1", "data:image/png;base64,abc", "Alice");
 
     expect(actions.sign).toHaveBeenCalledWith("doc-1", "data:image/png;base64,abc", "Alice");
   });
 
   it("calls router.refresh() when all documents are signed (unsignedCount reaches 0)", async () => {
     // Immediately mark doc as signed by resolving sign action and triggering re-render
-    let signCallback: ((id: string) => void) | null = null;
+    const signCallback: { current: ((id: string) => void) | null } = { current: null };
 
-    vi.mocked(SignDialog).mockImplementation(({ actions: signActions, document: doc, open }) => {
-      if (open && !signCallback) {
-        signCallback = (id: string) => {
-          signActions.sign(id, "data:image/png;base64,test", "Bob");
+    signDialogMock.mockImplementation(({ actions: signActions, document: doc, open }) => {
+      if (open && !signCallback.current) {
+        signCallback.current = (id: string) => {
+          signActions?.sign(id, "data:image/png;base64,test", "Bob");
         };
       }
       return null;
@@ -194,10 +200,10 @@ describe("DocumentSigningGate", () => {
     fireEvent.click(screen.getByRole("button", { name: /sign/i }));
 
     await waitFor(() => {
-      expect(signCallback).not.toBeNull();
+      expect(signCallback.current).not.toBeNull();
     });
 
-    signCallback?.("doc-1");
+    signCallback.current?.("doc-1");
 
     await waitFor(() => {
       expect(mockRefresh).toHaveBeenCalledOnce();
@@ -206,21 +212,21 @@ describe("DocumentSigningGate", () => {
 
   it("refreshes only after both agreements succeed, including updated unsigned document props", async () => {
     const { act } = await import("react");
-    vi.mocked(SignDialog).mockImplementation(() => null);
+    signDialogMock.mockImplementation(() => null);
     const actions = makeActions();
     const { rerender } = render(<DocumentSigningGate documents={twoDocuments} actions={actions} />);
     fireEvent.click(screen.getAllByRole("button", { name: /^sign$/i })[0]);
-    const first = vi.mocked(SignDialog).mock.calls.at(-1)?.[0];
+    const first = signDialogMock.mock.calls.at(-1)?.[0];
     await act(async () => {
-      await first?.actions.sign("doc-1", "data:image/png;base64,first", "Member");
+      await first?.actions?.sign("doc-1", "data:image/png;base64,first", "Member");
     });
     expect(mockRefresh).not.toHaveBeenCalled();
     rerender(<DocumentSigningGate documents={[twoDocuments[1]]} actions={actions} />);
     expect(screen.getByText("1 of 2 signed")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /^sign$/i }));
-    const second = vi.mocked(SignDialog).mock.calls.at(-1)?.[0];
+    const second = signDialogMock.mock.calls.at(-1)?.[0];
     await act(async () => {
-      await second?.actions.sign("doc-2", "data:image/png;base64,second", "Member");
+      await second?.actions?.sign("doc-2", "data:image/png;base64,second", "Member");
     });
     expect(actions.sign).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(mockRefresh).toHaveBeenCalledExactlyOnceWith());
@@ -232,11 +238,11 @@ describe("DocumentSigningGate", () => {
   });
 
   it("shows progress as '1 of 2 signed' after one document is signed", async () => {
-    let signFn: ((id: string) => void) | null = null;
+    const signFn: { current: ((id: string) => void) | null } = { current: null };
 
-    vi.mocked(SignDialog).mockImplementation(({ actions: signActions, document: doc, open }) => {
+    signDialogMock.mockImplementation(({ actions: signActions, document: doc, open }) => {
       if (open) {
-        signFn = (id: string) => signActions.sign(id, "data:image/png;base64,x", "Carol");
+        signFn.current = (id: string) => signActions?.sign(id, "data:image/png;base64,x", "Carol");
       }
       return null;
     });
@@ -246,8 +252,8 @@ describe("DocumentSigningGate", () => {
     const signButtons = screen.getAllByRole("button", { name: /sign/i });
     fireEvent.click(signButtons[0]);
 
-    await waitFor(() => expect(signFn).not.toBeNull());
-    signFn?.("doc-1");
+    await waitFor(() => expect(signFn.current).not.toBeNull());
+    signFn.current?.("doc-1");
 
     await waitFor(() => {
       expect(screen.getByText(/1 of 2 signed/i)).toBeDefined();
@@ -258,7 +264,7 @@ describe("DocumentSigningGate", () => {
     const actions = makeActions();
     render(<DocumentSigningGate documents={[singleDoc]} actions={actions} />);
     fireEvent.click(screen.getByRole("button", { name: /sign/i }));
-    const calls = vi.mocked(SignDialog).mock.calls;
+    const calls = signDialogMock.mock.calls;
     const lastProps = calls[calls.length - 1]?.[0];
     expect(lastProps?.getDownloadUrl).toBe(actions.getDownloadUrl);
   });
@@ -278,12 +284,12 @@ describe("DocumentSigningGate", () => {
     render(<DocumentSigningGate documents={[singleDoc]} actions={actions} />);
     fireEvent.click(screen.getByRole("button", { name: /sign/i }));
 
-    const calls = vi.mocked(SignDialog).mock.calls;
+    const calls = signDialogMock.mock.calls;
     const lastProps = calls[calls.length - 1]?.[0];
 
     // Call the wrapped sign fn — the failure case means signedIds stays empty
-    const result = await lastProps?.actions.sign("doc-1", "data:image/png;base64,abc", "Alice");
-    expect(result.success).toBe(false);
+    const result = await lastProps?.actions?.sign("doc-1", "data:image/png;base64,abc", "Alice");
+    expect(result?.success).toBe(false);
     // Sign button should still be present (document not marked as signed)
     expect(screen.getByRole("button", { name: /sign/i })).toBeDefined();
   });
@@ -293,7 +299,7 @@ describe("DocumentSigningGate", () => {
     render(<DocumentSigningGate documents={[singleDoc]} actions={makeActions()} />);
     fireEvent.click(screen.getByRole("button", { name: /sign/i }));
 
-    const calls = vi.mocked(SignDialog).mock.calls;
+    const calls = signDialogMock.mock.calls;
     const lastProps = calls[calls.length - 1]?.[0];
     // Calling onOpenChange(true) hits the `if (!open)` false branch — nothing changes
     await act(async () => {

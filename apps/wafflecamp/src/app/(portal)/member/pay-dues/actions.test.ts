@@ -138,7 +138,7 @@ describe("saveDuesTier", () => {
   it("uses 'required' when getMinimumTierForTransport returns null (line 31 false branch)", async () => {
     const { isTierAllowedForTransport, getMinimumTierForTransport } = await import("@/lib/content");
     vi.mocked(isTierAllowedForTransport).mockReturnValueOnce(false);
-    vi.mocked(getMinimumTierForTransport).mockReturnValueOnce(null as unknown as string);
+    vi.mocked(getMinimumTierForTransport).mockReturnValueOnce(null);
 
     mockCampYearMaybeSingle.mockResolvedValue({ data: { transport_mode: "burner_air" } });
 
