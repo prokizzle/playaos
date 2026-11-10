@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockFindMany = vi.fn();
 const mockUpdateReturning = vi.fn();
-const mockUpdateWhere = vi.fn(() => ({ returning: (...args: unknown[]) => mockUpdateReturning(...args) }));
-const mockUpdateSet = vi.fn(() => ({ where: (...args: unknown[]) => mockUpdateWhere(...args) }));
-const mockUpdate = vi.fn(() => ({ set: (...args: unknown[]) => mockUpdateSet(...args) }));
+const mockUpdateWhere = vi.fn((..._args: unknown[]) => ({
+  returning: (...args: unknown[]) => mockUpdateReturning(...args),
+}));
+const mockUpdateSet = vi.fn((..._args: unknown[]) => ({ where: (...args: unknown[]) => mockUpdateWhere(...args) }));
+const mockUpdate = vi.fn((..._args: unknown[]) => ({ set: (...args: unknown[]) => mockUpdateSet(...args) }));
 
 vi.mock("../client", () => ({
   dbAdmin: {

@@ -160,6 +160,13 @@ function campYearEvent(mappings: CampYearEvents, orgId: string, year: number) {
   return mappings.get(`${orgId}:${year}`) ?? null;
 }
 
+/** Where a legacy row lands. The callers downgrade it to unresolved after their own checks. */
+interface ResolvedEvent {
+  eventId: string | null;
+  status: "mapped" | "unresolved" | "excluded";
+  reason: string | null;
+}
+
 type ParentMapping = { event_id: string | null; status: string | null; blocking_reason: string | null } | null;
 
 async function mappedParent(tx: TransactionSql, source: Source, row: Row, cache: Map<string, Promise<ParentMapping>>) {
@@ -187,7 +194,7 @@ async function resolveEvent(
   row: Row,
   campYearEvents: CampYearEvents,
   parentCache: Map<string, Promise<ParentMapping>>,
-) {
+): Promise<ResolvedEvent> {
   if (source.parent && row[source.parent.idColumn] !== null && row[source.parent.idColumn] !== undefined) {
     const parent = await mappedParent(tx, source, row, parentCache);
     if (!parent) return { eventId: null, status: "unresolved" as const, reason: "parent_record_missing" };
@@ -245,7 +252,7 @@ async function validEvents(tx: TransactionSql, targets: { org_id: string; event_
   if (targets.length === 0) return new Set<string>();
   const rows = await tx<{ org_id: string; event_id: string }[]>`
     SELECT event.org_id::text, event.id::text AS event_id
-    FROM jsonb_to_recordset(${targets}::jsonb) AS target(org_id uuid, event_id uuid)
+    FROM jsonb_to_recordset(${tx.json(targets)}::jsonb) AS target(org_id uuid, event_id uuid)
     JOIN public.events event ON event.org_id = target.org_id AND event.id = target.event_id`;
   return new Set(rows.map((row) => `${row.org_id}:${row.event_id}`));
 }
@@ -257,7 +264,7 @@ async function eventParticipants(
   if (targets.length === 0) return new Set<string>();
   const rows = await tx<{ org_id: string; event_id: string; profile_id: string }[]>`
     SELECT participation.org_id::text, participation.event_id::text, participation.profile_id::text
-    FROM jsonb_to_recordset(${targets}::jsonb) AS target(org_id uuid, event_id uuid, profile_id uuid)
+    FROM jsonb_to_recordset(${tx.json(targets)}::jsonb) AS target(org_id uuid, event_id uuid, profile_id uuid)
     JOIN public.event_participations participation
       ON participation.org_id = target.org_id
       AND participation.event_id = target.event_id
@@ -303,7 +310,7 @@ async function invalidLegacyReferences(tx: TransactionSql, source: Source, rows:
   if (profileTargets.length > 0) {
     const valid = await tx<{ org_id: string; row_id: string; reference_id: string }[]>`
       SELECT target.org_id::text, target.row_id::text, target.reference_id::text
-      FROM jsonb_to_recordset(${profileTargets}::jsonb) AS target(org_id uuid, row_id uuid, reference_id uuid)
+      FROM jsonb_to_recordset(${tx.json(profileTargets)}::jsonb) AS target(org_id uuid, row_id uuid, reference_id uuid)
       JOIN public.profiles profile
         ON profile.org_id = target.org_id AND profile.id = target.reference_id`;
     const validReferences = new Set(valid.map((row) => `${row.org_id}:${row.row_id}:${row.reference_id}`));
@@ -322,7 +329,7 @@ async function invalidLegacyReferences(tx: TransactionSql, source: Source, rows:
   if (documentTargets.length > 0) {
     const valid = await tx<{ org_id: string; row_id: string; reference_id: string }[]>`
       SELECT target.org_id::text, target.row_id::text, target.reference_id::text
-      FROM jsonb_to_recordset(${documentTargets}::jsonb) AS target(org_id uuid, row_id uuid, reference_id uuid)
+      FROM jsonb_to_recordset(${tx.json(documentTargets)}::jsonb) AS target(org_id uuid, row_id uuid, reference_id uuid)
       JOIN public.documents document
         ON document.org_id = target.org_id AND document.id = target.reference_id`;
     const validReferences = new Set(valid.map((row) => `${row.org_id}:${row.row_id}:${row.reference_id}`));
@@ -356,7 +363,7 @@ async function invalidLegacyReferences(tx: TransactionSql, source: Source, rows:
   if (targets.length === 0) return invalid;
   const valid = await tx<{ org_id: string; row_id: string }[]>`
     SELECT target.org_id::text, target.row_id::text
-    FROM jsonb_to_recordset(${targets}::jsonb) AS target(org_id uuid, row_id uuid, reference_id uuid)
+    FROM jsonb_to_recordset(${tx.json(targets)}::jsonb) AS target(org_id uuid, row_id uuid, reference_id uuid)
     JOIN ${tx(referenceTable)} reference
       ON reference.org_id = target.org_id AND reference.id = target.reference_id`;
   const validRows = new Set(valid.map((row) => `${row.org_id}:${row.row_id}`));
@@ -466,7 +473,7 @@ async function saveMapping(
   if (previous[0]?.status === "mapped" && previous[0].target_event_id !== mappingEventId) {
     throw new Error(`Target event changed after mapping: ${source.table}/${row.org_id}/${row.id}`);
   }
-  const sourceData = JSON.parse(row.source_json) as Record<string, unknown>;
+  const sourceData = JSON.parse(row.source_json) as Record<string, postgres.JSONValue>;
   const sourceSnapshot = ["member_checklist_progress", "member_custom_checklist_items"].includes(source.table)
     ? { created_at: sourceData.created_at ?? null, updated_at: sourceData.updated_at ?? null }
     : null;
@@ -478,7 +485,7 @@ async function saveMapping(
       source_snapshot
     ) VALUES (
       ${source.table}, ${row.id}, ${row.org_id}, 'events', ${mappingStatus === "excluded" ? null : mappingEventId},
-      NULL, NULL, ${mappingStatus}, ${mappingReason}, ${sourceFingerprint}, ${sourceSnapshot}::jsonb
+      NULL, NULL, ${mappingStatus}, ${mappingReason}, ${sourceFingerprint}, ${sourceSnapshot === null ? null : tx.json(sourceSnapshot)}::jsonb
     )
     ON CONFLICT (source_table, org_id, source_key) DO UPDATE SET
       target_table = EXCLUDED.target_table,
@@ -799,7 +806,7 @@ async function saveSnapshotMapping(
 async function migrateCompletions(tx: TransactionSql, tally: CountTally) {
   let after: { org_id: string; event_id: string; user_id: string; item_id: string; id: string } | null = null;
   while (true) {
-    const pagePredicate = after
+    const pagePredicate: postgres.PendingQuery<postgres.Row[]> = after
       ? tx`AND (progress.org_id, progress.event_id, progress.user_id, progress.item_id, progress.id)
         > (${after.org_id}, ${after.event_id}, ${after.user_id}, ${after.item_id}, ${after.id})`
       : tx``;
@@ -810,6 +817,9 @@ async function migrateCompletions(tx: TransactionSql, tally: CountTally) {
         snapshot_updated_at: string | null;
         snapshot_created_at: string | null;
         has_source_snapshot: boolean;
+        // timestamptz: postgres.js parses these to Date.
+        created_at: Date | null;
+        updated_at: Date | null;
       })[]
     >`
       SELECT progress.*, to_jsonb(progress)::text AS source_json,
@@ -926,7 +936,7 @@ async function migrateCompletions(tx: TransactionSql, tally: CountTally) {
 async function reconcileIncompleteCompletions(tx: TransactionSql, tally: CountTally) {
   let after: { org_id: string; event_id: string; user_id: string; item_id: string; id: string } | null = null;
   while (true) {
-    const pagePredicate = after
+    const pagePredicate: postgres.PendingQuery<postgres.Row[]> = after
       ? tx`AND (progress.org_id, progress.event_id, progress.user_id, progress.item_id, progress.id)
         > (${after.org_id}, ${after.event_id}, ${after.user_id}, ${after.item_id}, ${after.id})`
       : tx``;

@@ -33,7 +33,9 @@ describe("kitchen_daily_notes event-aware uniqueness", () => {
       "kitchen_daily_notes_legacy_org_year_date_key",
       "kitchen_daily_notes_event_date_key",
     ]);
-    expect(uniqueIndexes.map(({ config }) => config.columns.map((column) => column.name))).toEqual([
+    expect(
+      uniqueIndexes.map(({ config }) => config.columns.map((column) => ("name" in column ? column.name : undefined))),
+    ).toEqual([
       ["org_id", "year", "date"],
       ["org_id", "event_id", "date"],
     ]);

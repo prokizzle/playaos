@@ -46,8 +46,7 @@ async function loadAllergyAlerts(orgId: string, scope: RenderableEventScope): Pr
     .where(and(eq(kitchenAllergyAlerts.orgId, orgId), eq(kitchenAllergyAlerts.year, scope.year)));
   return rows.map((row) => ({
     date: row.date,
-    // The legacy view returns a text[] that drizzle-kit pulled as text.
-    dietaryRestrictions: row.dietaryRestrictions as string[] | null,
+    dietaryRestrictions: row.dietaryRestrictions,
     epipenCount: row.epipenCount,
     totalWithRestrictions: row.totalWithRestrictions,
   }));

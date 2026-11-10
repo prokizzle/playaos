@@ -25,6 +25,7 @@ vi.mock("./client", () => ({
 }));
 
 import {
+  type ApiKeyContext,
   createApiKey,
   generateApiKey,
   hashApiKey,
@@ -186,17 +187,17 @@ describe("validateApiKey", () => {
 
 describe("requireScope", () => {
   it("returns silently when the scope is present", () => {
-    const ctx = { orgId: "org-1", scopes: ["members:read", "dues:write"] as const, keyId: "key-1", plan: "free" };
+    const ctx: ApiKeyContext = { orgId: "org-1", scopes: ["members:read", "dues:write"], keyId: "key-1", plan: "free" };
     expect(() => requireScope(ctx, "members:read")).not.toThrow();
   });
 
   it("throws InsufficientScopeError when the scope is missing", () => {
-    const ctx = { orgId: "org-1", scopes: ["members:read"] as const, keyId: "key-1", plan: "free" };
+    const ctx: ApiKeyContext = { orgId: "org-1", scopes: ["members:read"], keyId: "key-1", plan: "free" };
     expect(() => requireScope(ctx, "dues:write")).toThrow(InsufficientScopeError);
   });
 
   it("error message includes the missing scope name", () => {
-    const ctx = { orgId: "org-1", scopes: [] as const, keyId: "key-1", plan: "free" };
+    const ctx: ApiKeyContext = { orgId: "org-1", scopes: [], keyId: "key-1", plan: "free" };
     expect(() => requireScope(ctx, "shifts:write")).toThrow(/shifts:write/);
   });
 });
