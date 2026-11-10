@@ -387,4 +387,69 @@ describe("updateDuesRecord (playa-0i3qp.11.2.47, ADR-132)", () => {
     );
     expect(transaction).not.toHaveBeenCalled();
   });
+
+  describe("payment status transitions (playa-0i3qp.11.2.52)", () => {
+    it.each([
+      ["refunded", "pending"],
+      ["succeeded", "pending"],
+      ["refunded", "succeeded"],
+      ["pending", "refunded"],
+      ["failed", "succeeded"],
+    ])("refuses %s → %s under the payment lock and writes nothing", async (from, to) => {
+      const { db, set } = updateClient(row({ paymentStatus: from }), "ev-1", ["ev-1"]);
+
+      await expect(updateDuesRecord(db, "org-1", "pay-1", { paymentStatus: to })).rejects.toMatchObject({
+        name: "ContractError",
+        message: expect.stringContaining(`Invalid payment status transition from '${from}' to '${to}'`),
+      });
+
+      // Checked against the locked row, before any event lock or write.
+      expect(m.order).toEqual(["payment:no key update"]);
+      expect(set).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["pending", "succeeded"],
+      ["pending", "failed"],
+      ["succeeded", "refunded"],
+      ["failed", "pending"],
+    ])("allows %s → %s", async (from, to) => {
+      const { db, set } = updateClient(row({ paymentStatus: from }), "ev-1", []);
+
+      expect(await updateDuesRecord(db, "org-1", "pay-1", { paymentStatus: to })).toEqual({ paymentId: "pay-1" });
+      expect(set).toHaveBeenCalledWith({ paymentStatus: to });
+    });
+
+    it("lets a terminal row be resent with its current status, which is no edit", async () => {
+      const { db, set } = updateClient(row({ paymentStatus: "refunded" }), "ev-1", []);
+
+      expect(
+        await updateDuesRecord(db, "org-1", "pay-1", { paymentStatus: "refunded", paymentMethod: "check" }),
+      ).toEqual({ paymentId: "pay-1" });
+      expect(set).toHaveBeenCalledWith({ paymentMethod: "check" });
+    });
+
+    it("lets a row with no status take any valid status", async () => {
+      const { db, set } = updateClient(row({ paymentStatus: null }), "ev-1", []);
+
+      await updateDuesRecord(db, "org-1", "pay-1", { paymentStatus: "succeeded" });
+      expect(set).toHaveBeenCalledWith({ paymentStatus: "succeeded" });
+    });
+
+    it("refuses to change a row whose stored status is not recognised", async () => {
+      const { db, set } = updateClient(row({ paymentStatus: "completed" }), "ev-1", []);
+
+      await expect(updateDuesRecord(db, "org-1", "pay-1", { paymentStatus: "succeeded" })).rejects.toMatchObject({
+        name: "ContractError",
+      });
+      expect(set).not.toHaveBeenCalled();
+    });
+
+    it("leaves an edit without paymentStatus unchecked, even on a terminal row", async () => {
+      const { db, set } = updateClient(row({ paymentStatus: "refunded" }), "ev-1", []);
+
+      await updateDuesRecord(db, "org-1", "pay-1", { paymentMethod: "venmo" });
+      expect(set).toHaveBeenCalledWith({ paymentMethod: "venmo" });
+    });
+  });
 });
