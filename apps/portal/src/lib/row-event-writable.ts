@@ -10,7 +10,7 @@
  */
 
 import { dbAdmin } from "@playa-os/db/client";
-import { documentSignatures, documents, givebutterWidgets, meetings, scholarships, tasks } from "@playa-os/db/schema";
+import { documentSignatures, documents, givebutterWidgets, scholarships, tasks } from "@playa-os/db/schema";
 import { assertEventWritable } from "@playa-os/portal-data/org/event-writable";
 import { and, eq, isNotNull } from "drizzle-orm";
 
@@ -24,16 +24,6 @@ export async function assertTaskWritable(orgId: string, taskId: string): Promise
   const eventId = task?.eventId ?? null;
   await assertEventWritable(dbAdmin, orgId, eventId);
   return eventId;
-}
-
-/** Refuse a write to an archived event's meeting. */
-export async function assertMeetingWritable(orgId: string, meetingId: string): Promise<void> {
-  const [meeting] = await dbAdmin
-    .select({ eventId: meetings.eventId })
-    .from(meetings)
-    .where(and(eq(meetings.id, meetingId), eq(meetings.orgId, orgId)))
-    .limit(1);
-  await assertEventWritable(dbAdmin, orgId, meeting?.eventId ?? null);
 }
 
 /** Refuse a write to an archived event's document. */

@@ -1,19 +1,15 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { getMeetingById, listMeetings } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import {
-  cancelMeetingRsvp,
-  createMeeting,
-  deactivateMeeting,
-  MeetingRsvpNotParticipantError,
-  sendMeetingInvitations,
-  setMeetingRsvp,
-} from "@playa-os/portal-data/meetings";
+import { sendMeetingInvitations } from "@playa-os/portal-data/meetings";
+import { cancelMeetingRsvp, MeetingRsvpNotParticipantError, setMeetingRsvp } from "@playa-os/portal-data/meetings/rsvp";
+import { createMeeting, deactivateMeeting } from "@playa-os/portal-data/meetings/write";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors";
 import {
+  eventReadOnlyOrForbidden403,
   eventRequired409,
   eventScopeBody,
   eventScopeQuery,
@@ -145,7 +141,7 @@ const createMeetingRoute = createRoute({
     201: { content: { "application/json": { schema: MeetingSchema } }, description: "Created meeting" },
     400: { content: { "application/json": { schema: ErrorSchema } }, description: "Validation error" },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
-    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Forbidden" },
+    403: eventReadOnlyOrForbidden403(ErrorSchema, "Forbidden"),
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Event not found" },
     409: {
       content: { "application/json": { schema: ErrorSchema.or(eventRequired409.content["application/json"].schema) } },
@@ -169,7 +165,7 @@ const deleteMeetingRoute = createRoute({
       description: "Archived",
     },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
-    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Forbidden" },
+    403: eventReadOnlyOrForbidden403(ErrorSchema, "Forbidden"),
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Meeting not found" },
     429: rateLimit429(ErrorSchema),
   },
@@ -180,10 +176,10 @@ export const meetingsRouter = new OpenAPIHono();
 const rsvpResponses = {
   200: { content: { "application/json": { schema: z.object({ ok: z.literal(true) }) } }, description: "Saved" },
   401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
-  403: {
-    content: { "application/json": { schema: ErrorSchema } },
-    description: "Insufficient scope, or the member does not take part in the meeting's event",
-  },
+  403: eventReadOnlyOrForbidden403(
+    ErrorSchema,
+    "Insufficient scope, or the member does not take part in the meeting's event",
+  ),
   404: { content: { "application/json": { schema: ErrorSchema } }, description: "Meeting date option not found" },
   429: rateLimit429(ErrorSchema),
 };

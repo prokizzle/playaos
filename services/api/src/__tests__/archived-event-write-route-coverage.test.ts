@@ -44,7 +44,7 @@ const CLASSIFIED: Record<string, Classification> = {
   "v1/givebutter-catalog-admin.ts": { kind: "refuses" },
   "v1/givebutter-widgets-admin.ts": { kind: "refuses" },
   "v1/important-dates-admin.ts": { kind: "refuses" },
-  "v1/meetings.ts": { kind: "deferred", bead: "playa-0i3qp.11.2.35", why: "meetings (Q8)" },
+  "v1/meetings.ts": { kind: "refuses", via: "@playa-os/portal-data/meetings/write" },
   "v1/members-admin-operations.ts": {
     kind: "deferred",
     bead: "playa-0i3qp.11.2.35",
