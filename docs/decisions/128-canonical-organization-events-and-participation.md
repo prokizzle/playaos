@@ -197,6 +197,7 @@ Event kitchen ingredient needs join the selected event's menu rows to event dail
 - [Event operations intent](../../context/intent/feature-event-operations.md)
 - [Decision index](../../context/decisions/065-canonical-event-operations.md)
 - [ADR-132: Event scope on published contracts](132-event-scope-on-published-contracts.md)
+- [ADR-071: Packing list composition](071-packing-list-composition.md) — 2026-11-09 amendment keeps personal packing per year
 - [Migration inventory](../plans/canonical-event-migration-inventory.md)
 - [Migration preflight and recovery runbook](../runbooks/canonical-event-migration.md)
 - [Demo specification](../plans/canonical-event-demo-spec.md)

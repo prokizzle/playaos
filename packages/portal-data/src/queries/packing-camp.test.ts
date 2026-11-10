@@ -298,11 +298,12 @@ describe("deletePackingCampItemBySlug", () => {
     expect(boundPairs(h.state.itemLookups[0])).toContainEqual(["packingListItems.id", id]);
     expect(h.state.writes.map((write) => write.table)).toEqual([
       "packingListItems",
-      "packingItemStatus",
+      // Placements before statuses, the placement writers' lock order (playa-0i3qp.11.64).
       "packingItemPlacements",
+      "packingItemStatus",
     ]);
-    expect(boundPairs(h.state.writes[1].condition)).toEqual([["packingItemStatus.slug", `camp:${id}`]]);
-    expect(boundPairs(h.state.writes[2].condition)).toEqual([["packingItemPlacements.slug", `camp:${id}`]]);
+    expect(boundPairs(h.state.writes[1].condition)).toEqual([["packingItemPlacements.slug", `camp:${id}`]]);
+    expect(boundPairs(h.state.writes[2].condition)).toEqual([["packingItemStatus.slug", `camp:${id}`]]);
   });
 
   it("preserves tracking when removing template override", async () => {
@@ -341,8 +342,9 @@ describe("updatePackingCampItem / deletePackingCampItem", () => {
     expect(dbAdmin.execute).toHaveBeenCalledWith(expect.objectContaining({ values: [`packing-camp-item:camp:${id}`] }));
     expect(h.state.writes.map((write) => write.table)).toEqual([
       "packingListItems",
-      "packingItemStatus",
+      // Placements before statuses, the placement writers' lock order (playa-0i3qp.11.64).
       "packingItemPlacements",
+      "packingItemStatus",
     ]);
     expect(boundPairs(h.state.writes[0].condition)).toEqual(
       expect.arrayContaining([
@@ -350,7 +352,7 @@ describe("updatePackingCampItem / deletePackingCampItem", () => {
         ["packingListItems.orgId", "org-1"],
       ]),
     );
-    expect(boundPairs(h.state.writes[1].condition)).toEqual([["packingItemStatus.slug", `camp:${id}`]]);
+    expect(boundPairs(h.state.writes[1].condition)).toEqual([["packingItemPlacements.slug", `camp:${id}`]]);
   });
 
   it("keeps tracking rows when deleting a template override by id", async () => {

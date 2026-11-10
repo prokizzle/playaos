@@ -7,8 +7,9 @@ import { requireEventFeatureInScope } from "@/lib/event-features";
 import { MEMBER_EVENT_OPTIONS } from "@/lib/request-event-context";
 import { eventScopeToken, getRequestEventScope } from "@/lib/request-event-scope";
 
-import { addCustomItem, deleteCustomItem, updateItemStatus } from "./actions";
+import { addCustomItem, deleteCustomItem, unpackEverything, updateItemStatus } from "./actions";
 import { PackingList } from "./packing-list";
+import { UnpackEverythingButton } from "./unpack-everything-button";
 
 function PackingHeader() {
   return (
@@ -33,10 +34,10 @@ export default async function MemberPackingPage() {
     );
   }
 
-  // ADR-071/132: the camp layer is org-wide (it has no event column). The scope's year, never the
-  // clock, binds the year-keyed reads: checklist status, placements and the shelter filter.
+  // ADR-071/132: the camp layer is org-wide (it has no event column). Personal status and placements
+  // are per year (playa-0i3qp.11.64): every event that year, and every camp, shares them. The scope's
+  // year, never the clock, binds the year-keyed reads: checklist status, placements and the shelter filter.
   const token = eventScopeToken(scope);
-  const scopeLabel = scope.kind === "event" ? scope.event.name : String(scope.year);
   const resolved = await getResolvedPackingList({ supabaseUserId, orgId, year: scope.year });
   const { categories, items } = toPortalPackingList(resolved);
 
@@ -44,9 +45,14 @@ export default async function MemberPackingPage() {
   return (
     <div key={token} className="container space-y-6 py-6">
       <PackingHeader />
-      <p className="text-base-content/60 text-sm">
-        The camp list is shared across events. Your checklist status is for {scopeLabel}.
-      </p>
+      <div className="space-y-3">
+        <p className="text-base-content/60 text-sm">
+          {scope.kind === "event" ? `${scope.event.name} uses your ${scope.year} packing status. ` : null}
+          Your packing status covers {scope.year}. Every event that year shares it, and so does any other camp you
+          belong to. The camp list is shared across events.
+        </p>
+        <UnpackEverythingButton year={scope.year} actions={{ unpackEverything: unpackEverything.bind(null, token) }} />
+      </div>
 
       <Card>
         <PackingList
