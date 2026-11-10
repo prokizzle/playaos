@@ -22,7 +22,7 @@ const ORGANIZATION_SLUG = /^[a-z0-9-]+$/;
 /**
  * Root SDK Provider. Wrap your app once at the root, then descendants
  * can call SDK hooks (`useDuesStatus`, `useRealtime`) and render drop-in
- * components (`<DuesPaymentWidget>`, etc).
+ * components (`<DuesStatusBadge>`, `<GivebutterPaymentWidget>`, etc).
  *
  * Same shape as Stripe's `<Elements>` or a session provider — a single
  * root that builds + memoizes a client and exposes it to descendants via

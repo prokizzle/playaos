@@ -64,11 +64,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 "use client";
 import { DuesStatusBadge } from "@playaos/sdk";
 
-export default function MemberCard({ memberId }: { memberId: string }) {
+export default function MemberCard({ memberId, eventId }: { memberId: string; eventId: string }) {
   return (
     <div>
       <h2>Dues</h2>
-      <DuesStatusBadge memberId={memberId} />
+      <DuesStatusBadge memberId={memberId} eventId={eventId} />
     </div>
   );
 }
@@ -111,16 +111,24 @@ Wrap your app once at the root.
 
 ## Hooks
 
-### `useDuesStatus(memberId?)`
+### `useDuesStatus(memberId?, scope?)`
 
-Fetches dues status for a member. Pass `memberId` to scope to one member, or omit to fetch the full list scoped to the calling API key.
+Fetches dues status for a member. Pass `memberId` to scope to one member, or omit to fetch the full list scoped to the calling API key. Pass `scope` to choose which dues the API reads. It applies the `/dues` scope rules:
+
+| `scope` | What `/dues` returns |
+|---|---|
+| `{ eventId }` | That event's dues. Add `year` only as the label for an event with no start date; it must agree with the event. |
+| `{ year }` | The one event in that year, if exactly one matches. With no matching event, that year's annual dues (rows with no event). When several events match, the request fails with **409 `EVENT_REQUIRED`**, and `details.candidates` lists the events; pass one as `{ eventId }`. |
+| none | The camp's configured active year, resolved the same way as `{ year }`. |
+
+Event rows carry their `eventId`. The dues widgets (`DuesStatusBadge`, `CrowdedPaymentWidget`) are stricter. They show the row for exactly the scope you pass: `{ eventId }` matches only that event's row, and `{ year }` matches only an annual row.
 
 ```tsx
 "use client";
 import { useDuesStatus } from "@playaos/sdk";
 
-function DuesPanel({ memberId }: { memberId: string }) {
-  const { data, status, error, refetch } = useDuesStatus(memberId);
+function DuesPanel({ memberId, eventId }: { memberId: string; eventId: string }) {
+  const { data, status, error, refetch } = useDuesStatus(memberId, { eventId });
 
   if (status === "idle" || status === "loading") return <Spinner />;
   if (status === "error") return <ErrorBanner error={error} onRetry={refetch} />;
@@ -166,17 +174,21 @@ Low-level hook returning `{ client, organization, appearance }` — useful for o
 
 ## Components
 
-### `<DuesStatusBadge memberId>`
+### `<DuesStatusBadge memberId eventId>`
 
-Read-only pill showing a member's current dues status. The smallest end-to-end consumer of the SDK.
+Read-only pill showing a member's dues for one event. The smallest end-to-end consumer of the SDK.
 
 ```tsx
-<DuesStatusBadge memberId={member.id} />
+<DuesStatusBadge memberId={member.id} eventId={event.id} />
 ```
+
+Pass `eventId`, or `year` alone for a camp that runs on annual dues with no events. Two events can fall in the same year, so the badge never guesses: it shows the row for the event you name. An event with no start date also needs `year` as its label (the API returns 400 without it); the row is still chosen by `eventId`.
 
 | Prop | Type | Required | Description |
 |---|---|---|---|
 | `memberId` | `string` | yes | Camp member id whose dues to display. Empty string is treated as "not loaded yet" and renders `No dues`. |
+| `eventId` | `string` | `eventId` or `year` | The event whose dues to show. |
+| `year` | `number` | `eventId` or `year` | Alone: a year's annual dues (a row with no event), never an event's row in that year. With `eventId`: the year label an undated event needs. |
 | `className` | `string` | no | Applied to the outer pill, after defaults + appearance slot. |
 
 **Render states** (six, all visually distinct, all carry `data-variant` for styling). The label and amount render in separate `<span>` elements separated by CSS gap — there's no literal separator character between them, so the rendered output is e.g. `Paid` `$100`, not `Paid · $100`.
@@ -266,7 +278,7 @@ The `organization` prop must be a camp slug — lowercase letters, digits, and h
 Three common causes:
 1. The API key doesn't have the `dues:read` scope. Check the key's scopes in the PlayaOS portal.
 2. The `memberId` you passed doesn't match a profile in the camp. Verify the id.
-3. The latest year's `amountOwed` is `0`. The badge shows the latest year only — if dues weren't assessed for the current year, the badge correctly renders `No dues`.
+3. The scope has no dues row, or its `amountOwed` is `0`. The badge shows only the `eventId` (or annual `year`) you pass. Passing `year` for a camp whose dues belong to events renders `No dues`; pass the event's id instead.
 
 ### Empty `memberId` shows "No dues" instead of fetching
 

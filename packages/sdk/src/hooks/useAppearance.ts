@@ -14,7 +14,7 @@ import { usePlayaOSContext } from "../context";
  * components don't need optional chaining at every consumption site:
  *
  * ```tsx
- * function DuesPaymentWidget() {
+ * function DuesCard() {
  *   const { elements } = useAppearance();
  *   return (
  *     <Card className={cn("my-default-card", elements.duesCard)}>

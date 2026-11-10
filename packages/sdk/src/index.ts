@@ -6,6 +6,7 @@ export type {
 } from "./components";
 export { CrowdedPaymentWidget, DuesStatusBadge, GivebutterPaymentWidget } from "./components";
 export { usePlayaOSContext } from "./context";
+export type { DuesScope } from "./dues-scope";
 export type {
   UseDuesStatusResult,
   UseDuesStatusStatus,
