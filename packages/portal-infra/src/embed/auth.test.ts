@@ -76,13 +76,13 @@ describe("authenticateEmbedRequest", () => {
       },
     });
     // biome-ignore lint/suspicious/noExplicitAny: test mock
-    mockFindFirst.mockResolvedValue({ id: "profile-1" } as any);
+    mockFindFirst.mockResolvedValue({ id: "profile-1", status: "active" } as any);
   });
 
   it("returns orgId + profileId on fully valid request", async () => {
     const req = makeRequest({ "x-camp-key": "pk_live_abc", authorization: "Bearer token123" });
     const result = await authenticateEmbedRequest(req);
-    expect(result).toEqual({ orgId: "org-1", profileId: "profile-1", error: null });
+    expect(result).toEqual({ orgId: "org-1", profileId: "profile-1", profileStatus: "active", error: null });
   });
 
   it("returns 400 when X-Camp-Key is missing", async () => {

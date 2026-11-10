@@ -29,9 +29,16 @@ const SIGNUP_ERROR_STATUS = {
   internal: 500,
 } as const satisfies Record<SignupFailureCode, 400 | 403 | 404 | 409 | 500>;
 
+/**
+ * Embed auth admits pending and other non-active profiles; the portal's shift writers require
+ * `active`, so the embed writes do too (playa-0i3qp.11.71). Checked before any writer runs.
+ */
+export const INACTIVE_MEMBER_SHIFT_ERROR = "Only active members can sign up for or cancel shifts";
+
 embedShifts.post("/signup", async (c) => {
   const auth = await authenticateEmbedRequest(c.req.raw as unknown as NextRequest);
   if (auth.error !== null) return c.json({ error: auth.error, code: "auth" }, auth.status);
+  if (auth.profileStatus !== "active") return c.json({ error: INACTIVE_MEMBER_SHIFT_ERROR, code: "FORBIDDEN" }, 403);
 
   const parsed = await parseEmbedJsonBody(c, signupSchema);
   if (!parsed.ok) return parsed.response;
@@ -52,6 +59,7 @@ embedShifts.post("/signup", async (c) => {
 embedShifts.delete("/signups/:signupId", async (c) => {
   const auth = await authenticateEmbedRequest(c.req.raw as unknown as NextRequest);
   if (auth.error !== null) return c.json({ error: auth.error, code: "auth" }, auth.status);
+  if (auth.profileStatus !== "active") return c.json({ error: INACTIVE_MEMBER_SHIFT_ERROR, code: "FORBIDDEN" }, 403);
 
   const result = await cancelShiftSignup({
     db: dbAdmin,

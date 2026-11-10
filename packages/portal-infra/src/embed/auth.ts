@@ -16,8 +16,14 @@ import { resolveCampKey } from "./camp-key";
 import { checkAnonymousEmbedRateLimit, checkEmbedRateLimit } from "./rate-limit";
 
 export type EmbedAuthResult =
-  | { orgId: string; profileId: string; error: null }
+  | { orgId: string; profileId: string; profileStatus: EmbedProfileStatus; error: null }
   | { orgId: null; profileId: null; error: string; status: 400 | 401 | 429 };
+
+/**
+ * The caller's membership status. Auth admits every status except inactive and rejected, so a
+ * route that writes member data must check for `active` itself (playa-0i3qp.11.71).
+ */
+export type EmbedProfileStatus = typeof profiles.$inferSelect.status;
 
 /**
  * Authenticate an embed API request that requires a member identity.
@@ -76,7 +82,7 @@ export async function authenticateEmbedRequest(request: NextRequest): Promise<Em
     return { orgId: null, profileId: null, error: "This membership is no longer active", status: 401 };
   }
 
-  return { orgId, profileId: profile.id, error: null };
+  return { orgId, profileId: profile.id, profileStatus: profile.status, error: null };
 }
 
 export type AnonymousEmbedAuthResult =
