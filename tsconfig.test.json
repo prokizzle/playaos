@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "incremental": false
+  },
+  "exclude": [
+    "node_modules",
+    "supabase/functions",
+    "e2e",
+    "scripts",
+    "drizzle.config.ts",
+    "apps",
+    "packages",
+    "services",
+    "skills"
+  ]
+}
