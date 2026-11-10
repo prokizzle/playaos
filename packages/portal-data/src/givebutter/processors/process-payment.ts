@@ -37,7 +37,7 @@ import {
   resolveGivebutterCampaignAttribution,
   resolveTierDues,
 } from "./dues-helpers";
-import { flagUnresolvedAttribution } from "./event-attribution";
+import { flagUnresolvedAttribution, resolveUnresolvedAttribution } from "./event-attribution";
 import { activateTicketAttendees } from "./ticket-activation";
 import { lockGivebutterTransaction, lockPaymentRow } from "./transaction-lock";
 
@@ -306,23 +306,22 @@ export async function processGivebutterPayment(
         });
         return { success: true, userId: payerId, ...unattributed };
       }
-
-      // A ticket that arrived first left its line unresolved: no event, no year. The loop above
-      // only re-attributes lines named in this payload, so a settlement without that line item
-      // would leave it unscoped forever. Attribute every still-unresolved ticket line here.
-      const unresolvedTicketLines = await tx
+      // A line recorded while the campaign was unresolved has no event and no year: a ticket that
+      // arrived first, or a dues line an earlier unresolved delivery recorded. The loop above only
+      // re-attributes lines named in this payload, so a settlement that omits one would leave it
+      // unscoped forever. Attribute every still-unresolved line of the payment here.
+      const unresolvedLines = await tx
         .select({ id: duesPayments.id, description: duesPayments.description })
         .from(duesPayments)
         .where(
           and(
             eq(duesPayments.paymentId, payment.id),
             eq(duesPayments.orgId, orgId),
-            isNotNull(duesPayments.givebutterTicketId),
             isNull(duesPayments.eventId),
             isNull(duesPayments.year),
           ),
         );
-      for (const line of unresolvedTicketLines) {
+      for (const line of unresolvedLines) {
         const { duesType, feeTierId } = await resolveTierDues(
           tx,
           determineDuesType(line.description),
@@ -335,6 +334,9 @@ export async function processGivebutterPayment(
           .set({ eventId, duesType, feeTierId, year: duesYear })
           .where(and(eq(duesPayments.id, line.id), eq(duesPayments.orgId, orgId)));
       }
+      // Every line now carries the payment's scope, so the marker an earlier delivery raised closes
+      // (playa-0i3qp.11.69).
+      await resolveUnresolvedAttribution(tx, orgId, payment.id);
 
       // A ticket that arrived before this transaction could not activate its attendee: the
       // payment was still pending and unattributed. Re-check every ticket-linked attendee now

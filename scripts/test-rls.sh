@@ -230,6 +230,8 @@ src/__tests__/kitchen-allergy-alerts-year.integration.test.ts \
 # the status transaction commits, never inside it (the link write would wait on its own row lock).
 # playa-0i3qp.11.68: a Crowded success completes the checkout's pending intent payment in place, and
 # payments_crowded_intent_id_key keeps one payment per intent under concurrent replays.
+# playa-0i3qp.11.69: payment attribution markers close when a later delivery attributes the payment,
+# reopen when it does not, and a dismissed marker stays closed only for the reason it was dismissed for.
 pnpm --filter @playa-os/portal-data exec vitest run \
   src/participation/write.integration.test.ts \
   src/email/retry-executor.integration.test.ts \
@@ -249,6 +251,7 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/payments/refund-scholarship-scope.integration.test.ts \
   src/scholarships/refund-lock-order.integration.test.ts \
   src/givebutter/processors/addon-rescope.integration.test.ts \
+  src/payments/attribution-markers.integration.test.ts \
   src/email/contact-segment-ids.integration.test.ts \
   src/dues/create-archived.integration.test.ts \
   src/dues/update-archived.integration.test.ts \

@@ -9,10 +9,11 @@
  */
 
 import type { dbAdmin as DbType } from "@playa-os/db/client";
-import { duesPayments, eventMemberDuesStatus, profiles, transactionReconciliationSkipped } from "@playa-os/db/schema";
+import { duesPayments, eventMemberDuesStatus, profiles } from "@playa-os/db/schema";
 import { logError, logWarning } from "@playa-os/portal-infra/errors/logger";
-import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull } from "drizzle-orm";
 
+import { flagPaymentMarker, paymentMarkerKey, resolvePaymentMarker } from "../../payments/attribution-markers";
 import { applyProfileLifecycle } from "../../payments/dues-scope";
 
 type Tx = Parameters<Parameters<typeof DbType.transaction>[0]>[0];
@@ -44,9 +45,20 @@ export async function activateAttendeeIfDuesCovered(
   attendee: TicketAttendee,
   paymentId: string,
 ): Promise<boolean> {
+  return (await activateOrFlagAttendee(tx, scope, attendee, paymentId)) === "activated";
+}
+
+type AttendeeOutcome = "activated" | "skipped" | "flagged";
+
+async function activateOrFlagAttendee(
+  tx: Tx,
+  scope: DuesScope,
+  attendee: TicketAttendee,
+  paymentId: string,
+): Promise<AttendeeOutcome> {
   const { orgId, eventId, year } = scope;
   // The annual path has nothing to flag, so skip its lookup for anyone who cannot be activated.
-  if (!eventId && attendee.status !== "approved") return false;
+  if (!eventId && attendee.status !== "approved") return "skipped";
   if (eventId) {
     const [participant] = await tx
       .select({ userId: eventMemberDuesStatus.userId })
@@ -64,13 +76,13 @@ export async function activateAttendeeIfDuesCovered(
     // the profile status (an invited attendee or an already-active member is flagged too).
     if (!participant) {
       await flagTicketWithoutParticipation(tx, { orgId, eventId, profileId: attendee.id, paymentId });
-      return false;
+      return "flagged";
     }
   }
 
   // Only an approved applicant can be auto-activated (PLA-1068). It also keeps a replay
   // idempotent: an already-active attendee is skipped.
-  if (attendee.status !== "approved") return false;
+  if (attendee.status !== "approved") return "skipped";
 
   // The one lifecycle gate shared with manual payment and refund (playa-0i3qp.11.28): it locks
   // the profile, skips a ledger outside the active year (`not_current_ledger`, so a payment
@@ -78,17 +90,23 @@ export async function activateAttendeeIfDuesCovered(
   // promotes only when a paid active-year ledger exists. We deliberately do NOT assert
   // application<->profile sync here: this is a dues side-effect, and a postcondition throw would
   // roll back the whole transaction, including the dues line just recorded (Cursor review on #1032).
-  return applyProfileLifecycle(tx, orgId, eventId ? { year, eventId } : { year }, {
+  const activated = await applyProfileLifecycle(tx, orgId, eventId ? { year, eventId } : { year }, {
     action: "givebutterTicketActivation",
     memberId: attendee.id,
     to: "active",
   });
+  return activated ? "activated" : "skipped";
 }
 
 /**
  * Re-check every attendee whose ticket line on `paymentId` belongs to `scope`. The payer may
  * be a nonmember buying for members, so attendees come from the ticket lines, never the
  * payer. A line outside the scope (still unresolved, or another event) activates no one.
+ *
+ * Activation stays in this scope, but the payment's one ticket-activation marker covers every
+ * scope: it closes (playa-0i3qp.11.69) only when no attendee here was flagged and every
+ * event-ticket line in any other event has a participation too. A single ticket delivery
+ * (process-ticket.ts) never closes it: other attendees may still lack one.
  */
 export async function activateTicketAttendees(tx: Tx, scope: DuesScope, paymentId: string): Promise<void> {
   const ticketLines = await tx
@@ -106,13 +124,50 @@ export async function activateTicketAttendees(tx: Tx, scope: DuesScope, paymentI
     );
   const attendeeIds = new Set(ticketLines.flatMap((line) => (line.userId ? [line.userId] : [])));
 
+  let flagged = false;
   for (const attendeeId of attendeeIds) {
     const [attendee] = await tx
       .select({ id: profiles.id, status: profiles.status })
       .from(profiles)
       .where(and(eq(profiles.id, attendeeId), eq(profiles.orgId, scope.orgId)));
-    if (attendee) await activateAttendeeIfDuesCovered(tx, scope, attendee, paymentId);
+    if (attendee && (await activateOrFlagAttendee(tx, scope, attendee, paymentId)) === "flagged") flagged = true;
   }
+  if (flagged || (await hasEventTicketWithoutParticipation(tx, scope, paymentId))) return;
+  await resolvePaymentMarker(tx, scope.orgId, paymentMarkerKey("ticket-activation", paymentId));
+}
+
+/**
+ * True when an event-ticket line of `paymentId` outside `scope` names an attendee with no
+ * participation in that line's event. Lines in `scope` were just checked by the caller.
+ */
+async function hasEventTicketWithoutParticipation(tx: Tx, scope: DuesScope, paymentId: string): Promise<boolean> {
+  const lines = await tx
+    .select({ eventId: duesPayments.eventId, userId: duesPayments.userId })
+    .from(duesPayments)
+    .where(
+      and(
+        eq(duesPayments.paymentId, paymentId),
+        eq(duesPayments.orgId, scope.orgId),
+        isNotNull(duesPayments.givebutterTicketId),
+        isNotNull(duesPayments.eventId),
+        isNotNull(duesPayments.userId),
+      ),
+    );
+  for (const { eventId, userId } of lines) {
+    if (!eventId || !userId || eventId === scope.eventId) continue;
+    const [participant] = await tx
+      .select({ userId: eventMemberDuesStatus.userId })
+      .from(eventMemberDuesStatus)
+      .where(
+        and(
+          eq(eventMemberDuesStatus.orgId, scope.orgId),
+          eq(eventMemberDuesStatus.eventId, eventId),
+          eq(eventMemberDuesStatus.userId, userId),
+        ),
+      );
+    if (!participant) return true;
+  }
+  return false;
 }
 
 interface TicketWithoutParticipation {
@@ -128,17 +183,11 @@ interface TicketWithoutParticipation {
  * status management (playa-0i3qp.17).
  */
 async function flagTicketWithoutParticipation(tx: Tx, input: TicketWithoutParticipation): Promise<void> {
-  await tx
-    .insert(transactionReconciliationSkipped)
-    .values({
-      orgId: input.orgId,
-      markerKey: `ticket-activation:${input.paymentId}`,
-      reason: EVENT_TICKET_NO_PARTICIPATION_REASON,
-    })
-    .onConflictDoUpdate({
-      target: [transactionReconciliationSkipped.orgId, transactionReconciliationSkipped.markerKey],
-      set: { lastSeenAt: sql`now()` },
-    });
+  await flagPaymentMarker(tx, {
+    orgId: input.orgId,
+    markerKey: paymentMarkerKey("ticket-activation", input.paymentId),
+    reason: EVENT_TICKET_NO_PARTICIPATION_REASON,
+  });
 
   const context = {
     action: "givebutter.ticket_activation",

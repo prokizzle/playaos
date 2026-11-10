@@ -13,6 +13,7 @@ const schemaMock = vi.hoisted(() => ({
     crowdedPaymentId: "payments.crowdedPaymentId",
     crowdedIntentId: "payments.crowdedIntentId",
     userId: "payments.userId",
+    duesCollectionId: "payments.duesCollectionId",
   },
   addOns: {
     id: "addOns.id",
@@ -95,6 +96,7 @@ interface Write {
   table: unknown;
   values: Record<string, unknown>;
   conflict?: { target?: unknown; targetWhere?: unknown };
+  where?: unknown;
 }
 
 function createDbMock(config: MockConfig) {
@@ -157,8 +159,8 @@ function createDbMock(config: MockConfig) {
     })),
     update: vi.fn((table: unknown) => ({
       set: (values: Record<string, unknown>) => ({
-        where: () => {
-          updates.push({ table, values });
+        where: (where: unknown) => {
+          updates.push({ table, values, where });
           return Promise.resolve(undefined);
         },
       }),
@@ -198,9 +200,14 @@ describe("processCrowdedPayment", () => {
   const recorded = { payer: { id: "profile-1" }, insertedPayment: { id: "payment-1", orgId: "org-1" } };
   const marker = (inserts: Write[]) => inserts.find((i) => i.table === schemaMock.transactionReconciliationSkipped);
   const credit = (inserts: Write[]) => inserts.find((i) => i.table === schemaMock.memberAddOns);
+  // An attributed delivery closes the payment's marker (playa-0i3qp.11.69).
+  const markerResolved = (updates: Write[]) =>
+    updates.some(
+      (u) => u.table === schemaMock.transactionReconciliationSkipped && u.values.resolution === "auto_resolved",
+    );
 
   it("records the payment and credits an annual add-on in the add-on's own year, not the timestamp's", async () => {
-    const { db, inserts } = createDbMock({
+    const { db, inserts, updates } = createDbMock({
       ...recorded,
       addOnCandidates: [{ id: "addon-1", externalRef: "cw-collection-1", year: 2027 }],
     });
@@ -231,6 +238,7 @@ describe("processCrowdedPayment", () => {
     expect(credit(inserts)?.conflict?.targetWhere).toEqual({ type: "isNull", left: schemaMock.memberAddOns.eventId });
     // The add-on match carries no year filter: the timestamp never picks the year.
     expect(drizzleMock.eq).not.toHaveBeenCalledWith(schemaMock.addOns.year, expect.anything());
+    expect(markerResolved(updates)).toBe(true);
   });
 
   it("credits an event add-on to its event for a participant, on the event key", async () => {
@@ -277,7 +285,7 @@ describe("processCrowdedPayment", () => {
     ],
   ] as const)("records the payment, credits nothing and flags %s", async (reason, config) => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    const { db, inserts } = createDbMock({ ...recorded, ...config });
+    const { db, inserts, updates } = createDbMock({ ...recorded, ...config });
 
     await expect(processCrowdedPayment({ db }, EVENT, "org-1")).resolves.toEqual({
       success: true,
@@ -298,10 +306,11 @@ describe("processCrowdedPayment", () => {
       collectionId: "cw-collection-1",
       reason,
     });
+    expect(markerResolved(updates)).toBe(false);
   });
 
   it("leaves a dues collection's payment to the dues side, unflagged", async () => {
-    const { db, inserts } = createDbMock({ ...recorded, duesCollection: true });
+    const { db, inserts, updates } = createDbMock({ ...recorded, duesCollection: true });
 
     await expect(processCrowdedPayment({ db }, EVENT, "org-1")).resolves.toEqual({
       success: true,
@@ -309,6 +318,29 @@ describe("processCrowdedPayment", () => {
     });
     expect(credit(inserts)).toBeUndefined();
     expect(marker(inserts)).toBeUndefined();
+    expect(markerResolved(updates)).toBe(true);
+  });
+
+  it("links an unlinked payment to the dues collection before closing its marker", async () => {
+    const { db, updates } = createDbMock({ ...recorded, duesCollection: true });
+
+    await processCrowdedPayment({ db }, EVENT, "org-1");
+
+    const link = updates.findIndex((w) => w.table === schemaMock.payments);
+    expect(updates[link]).toEqual({
+      table: schemaMock.payments,
+      values: { duesCollectionId: "dues-1" },
+      where: {
+        type: "and",
+        conditions: [
+          { type: "eq", left: schemaMock.payments.id, right: "payment-1" },
+          { type: "eq", left: schemaMock.payments.orgId, right: "org-1" },
+          { type: "isNull", left: schemaMock.payments.duesCollectionId },
+        ],
+      },
+    });
+    const close = updates.findIndex((w) => w.table === schemaMock.transactionReconciliationSkipped);
+    expect(link).toBeLessThan(close);
   });
 
   it("rejects a malformed timestamp as non-retryable (no DB writes)", async () => {
@@ -383,7 +415,9 @@ describe("processCrowdedPayment", () => {
       expect(payments(inserts)).toHaveLength(0);
       expect(locks).toEqual(["update"]);
       expect(drizzleMock.eq).toHaveBeenCalledWith(schemaMock.payments.crowdedIntentId, "cw-intent-1");
-      expect(payments(updates)).toHaveLength(1);
+      // The settle, then the dues link (a no-op for an intent row born linked).
+      expect(payments(updates)).toHaveLength(2);
+      expect(payments(updates)[1]?.values).toEqual({ duesCollectionId: "dues-1" });
       expect(payments(updates)[0]?.values).toEqual({
         crowdedPaymentId: "cw-payment-1",
         amount: "50",

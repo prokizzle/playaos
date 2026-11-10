@@ -106,6 +106,12 @@ vi.mock("../../payments/dues-scope", () => ({
   ),
 }));
 const linkInboxRefunds = vi.hoisted(() => vi.fn());
+const resolveMarker = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("../../payments/attribution-markers", () => ({
+  flagPaymentMarker: vi.fn(async () => undefined),
+  paymentMarkerKey: (prefix: string, paymentId: string) => `${prefix}:${paymentId}`,
+  resolvePaymentMarker: resolveMarker,
+}));
 vi.mock("../../payments/refund-inbox", () => ({ linkInboxRefundsToPayment: linkInboxRefunds }));
 vi.mock("drizzle-orm", () => drizzleMock);
 vi.mock("../../contracts/dues", () => ({ PAYMENT_STATUSES: ["pending", "succeeded", "failed", "refunded"] }));
@@ -123,7 +129,11 @@ vi.mock("./dues-helpers", async (importActual) => ({
 }));
 
 const flagUnresolved = vi.hoisted(() => vi.fn(async () => undefined));
-vi.mock("./event-attribution", () => ({ flagUnresolvedAttribution: flagUnresolved }));
+const resolveUnresolved = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("./event-attribution", () => ({
+  flagUnresolvedAttribution: flagUnresolved,
+  resolveUnresolvedAttribution: resolveUnresolved,
+}));
 // The revoke's row filter runs against Postgres in addon-rescope.integration.test.ts; here only its
 // scope and its place in the transaction are checked.
 const revokeCredits = vi.hoisted(() => vi.fn(async (_tx: unknown, _input: unknown): Promise<unknown[]> => []));
@@ -162,7 +172,7 @@ interface MockConfig {
   /** Ticket-linked dues lines on this payment (attendee re-check after settlement). */
   ticketLines?: { userId: string | null }[];
   /** Ticket lines still unresolved (no event, no year) — e.g. a ticket that beat its transaction. */
-  unresolvedTicketLines?: { id: string; description: string }[];
+  unresolvedLines?: { id: string; description: string }[];
   /** Returned by the attendee lookup by profile id. */
   attendee?: { id: string; status: string };
   /** Annual and event dues-status view rows for the attendee. */
@@ -189,7 +199,7 @@ function createDbMock(config: MockConfig) {
     }
     if (table === schemaMock.duesPayments) {
       if (JSON.stringify(condition).includes('{"type":"isNull","left":"duesPayments.year"}')) {
-        return config.unresolvedTicketLines ?? [];
+        return config.unresolvedLines ?? [];
       }
       if (mentions(condition, schemaMock.duesPayments.givebutterTicketId)) {
         ticketLineConditions.push(condition);
@@ -365,7 +375,7 @@ describe("processGivebutterPayment", () => {
       const { db, updates } = createDbMock({
         payer: { id: "profile-1" },
         existingPayment: pendingPayment,
-        unresolvedTicketLines: [{ id: "dues-ticket-1", description: "Camp Dues" }],
+        unresolvedLines: [{ id: "dues-ticket-1", description: "Camp Dues" }],
         ticketLines: [{ userId: "attendee-1" }],
         attendee: { id: "attendee-1", status: "approved" },
         eventDuesStatus: { hasPaidBaseDues: true },
@@ -434,6 +444,35 @@ describe("processGivebutterPayment", () => {
       expect(duesInsert?.values).toMatchObject({ eventId: null, year: null });
       expect(duesInsert?.values.feeTierId ?? null).toBeNull();
       expect(inserts.some((i) => i.table === schemaMock.memberAddOns)).toBe(false);
+      expect(resolveUnresolved).not.toHaveBeenCalled();
+    });
+
+    it("attributes a recorded non-ticket line a mapped replay omits, before closing the marker", async () => {
+      resolveAttribution.mockResolvedValueOnce({ eventId: "event-1", unresolved: false });
+      const mapped = withCampaign("camp-event");
+      const omitted = {
+        ...mapped,
+        data: { ...mapped.data, transactions: [{ ...PAYMENT.data.transactions[0], line_items: [] }] },
+      };
+      const { db, updates } = createDbMock({
+        payer: { id: "profile-1" },
+        existingPayment: succeeded,
+        // Recorded by an earlier unresolved delivery: a plain dues line, no ticket.
+        unresolvedLines: [{ id: "dues-line-1", description: "Camp Dues" }],
+      });
+      let writesBeforeClose = -1;
+      resolveUnresolved.mockImplementationOnce(async () => {
+        writesBeforeClose = updates.length;
+      });
+
+      await processGivebutterPayment({ db }, omitted, "org-1");
+
+      const lineIndex = updates.findIndex(
+        (u) => u.table === schemaMock.duesPayments && u.values.eventId === "event-1" && u.values.year === null,
+      );
+      expect(lineIndex).toBeGreaterThanOrEqual(0);
+      expect(resolveUnresolved).toHaveBeenCalledTimes(1);
+      expect(lineIndex).toBeLessThan(writesBeforeClose);
     });
 
     it("attributes a replay that omits campaign_id from the campaign already stored on the payment", async () => {
@@ -451,6 +490,8 @@ describe("processGivebutterPayment", () => {
       // Captured mock writes survive a thrown processor; a real transaction would roll them back.
       expect(result).toEqual({ success: true, userId: "profile-1" });
       expect(resolveAttribution).toHaveBeenCalledWith(tx, "camp-stored", "org-1");
+      // A mapped campaign closes the marker an earlier unmapped delivery raised (playa-0i3qp.11.69).
+      expect(resolveUnresolved).toHaveBeenCalledWith(tx, "org-1", stored.id);
       const duesInsert = inserts.find((i) => i.table === schemaMock.duesPayments);
       expect(duesInsert?.values).toMatchObject({ eventId: "event-1", year: null });
       const addOnCredit = inserts.find((i) => i.table === schemaMock.memberAddOns);
