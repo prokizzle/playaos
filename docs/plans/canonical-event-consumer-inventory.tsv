@@ -2465,8 +2465,10 @@ packages/portal-data/src/scholarships/no-year-default.test.ts	packages/portal-da
 packages/portal-data/src/scholarships/provider-write.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.11	playa-0i3qp.11.4.11	scholarship scope resolves through the ADR-132 event resolver
 packages/portal-data/src/scholarships/provider-write.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.11	playa-0i3qp.11.4.11	scholarship scope resolves through the ADR-132 event resolver
 packages/portal-data/src/scholarships/reassign-provider-sync.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.11	playa-0i3qp.11.4.11	scholarship scope resolves through the ADR-132 event resolver
+packages/portal-data/src/scholarships/refund-lock-order.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.11	playa-0i3qp.11.4.11	scholarship scope resolves through the ADR-132 event resolver
 packages/portal-data/src/scholarships/tier-mapping.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.11	playa-0i3qp.11.4.11	scholarship scope resolves through the ADR-132 event resolver
 packages/portal-data/src/scholarships/tier-mapping.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.11	playa-0i3qp.11.4.11	scholarship scope resolves through the ADR-132 event resolver
+packages/portal-data/src/scholarships/write-locks.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.11	playa-0i3qp.11.4.11	scholarship scope resolves through the ADR-132 event resolver
 packages/portal-data/src/scholarships/write.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.11	playa-0i3qp.11.4.11	scholarship scope resolves through the ADR-132 event resolver
 packages/portal-data/src/scholarships/write.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.11	playa-0i3qp.11.4.11	scholarship scope resolves through the ADR-132 event resolver
 packages/portal-data/src/services/eligibility.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory

@@ -57,7 +57,7 @@ vi.mock("@playa-os/portal-data/scholarships/write", () => ({
 const { scholarshipsRouter } = await import("../scholarships");
 const { scholarshipsAdminRouter } = await import("../scholarships-admin");
 const { errorHandler } = await import("../../../middleware/error-handler");
-const { ConflictError, ForbiddenError } = await import("@playa-os/portal-infra/errors");
+const { ConflictError, EventReadOnlyError, ForbiddenError } = await import("@playa-os/portal-infra/errors");
 const { asAdmin, asMember, MEMBER_HEADER, SELF_PROFILE_ID } = await import("./member-token-helpers");
 scholarshipsRouter.onError(errorHandler);
 scholarshipsAdminRouter.onError(errorHandler);
@@ -123,6 +123,27 @@ describe("finance role on scholarship writes", () => {
 });
 
 describe("providerManaged writes", () => {
+  it("answers 403 EVENT_READ_ONLY when the provider writer refuses an archived event (playa-0i3qp.11.2.58)", async () => {
+    const refusal = new EventReadOnlyError("66666666-6666-4666-8666-666666666666");
+    m.providerCreate.mockRejectedValue(refusal);
+    m.providerUpdate.mockRejectedValue(refusal);
+    m.providerDelete.mockRejectedValue(refusal);
+    const responses = [
+      await send("/scholarships", "POST", {
+        userId: USER,
+        promoCode: "CAMP50",
+        discountAmount: 50,
+        providerManaged: true,
+      }),
+      await send(`/scholarships/${ID}`, "PATCH", { status: "expired", providerManaged: true }),
+      await send(`/scholarships/${ID}?providerManaged=true`, "DELETE"),
+    ];
+    for (const res of responses) {
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY" });
+    }
+  });
+
   it("routes a provider-managed create, status change and delete through the Givebutter writer", async () => {
     const body = { userId: USER, promoCode: "CAMP50", discountAmount: 50, providerManaged: true };
     const created = await send("/scholarships", "POST", body);

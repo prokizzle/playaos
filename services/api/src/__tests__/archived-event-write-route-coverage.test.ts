@@ -63,8 +63,11 @@ const CLASSIFIED: Record<string, Classification> = {
   "v1/payments-admin.ts": { kind: "refuses" },
   "v1/photo-exports.ts": { kind: "reconciliation", why: "an export reads an archived event's photos" },
   "v1/sap.ts": { kind: "refuses" },
-  "v1/scholarships-admin.ts": { kind: "deferred", bead: "playa-0i3qp.11.2.35", why: "scholarships admin (Q8)" },
-  "v1/scholarships.ts": { kind: "deferred", bead: "playa-0i3qp.11.2.35", why: "scholarships (Q8)" },
+  "v1/scholarships-admin.ts": {
+    kind: "reconciliation",
+    why: "refresh mirrors Givebutter's active and use counts onto the code",
+  },
+  "v1/scholarships.ts": { kind: "refuses", via: "@playa-os/portal-data/scholarships/write" },
   "v1/sheetdb.ts": { kind: "reconciliation", why: "bookkeeping sheets sync is an export" },
   "v1/shelter-payer-requests.ts": { kind: "refuses" },
   "v1/shelter-self.ts": { kind: "refuses", via: "@playa-os/portal-data/shelters/owner" },

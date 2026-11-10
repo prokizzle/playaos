@@ -10,7 +10,7 @@
  */
 
 import { dbAdmin } from "@playa-os/db/client";
-import { documentSignatures, documents, givebutterWidgets, scholarships, tasks } from "@playa-os/db/schema";
+import { documentSignatures, documents, givebutterWidgets, tasks } from "@playa-os/db/schema";
 import { assertEventWritable } from "@playa-os/portal-data/org/event-writable";
 import { and, eq, isNotNull } from "drizzle-orm";
 
@@ -85,14 +85,4 @@ export async function assertGivebutterWidgetWritable(orgId: string, widgetId: st
     .where(and(eq(givebutterWidgets.id, widgetId), eq(givebutterWidgets.orgId, orgId)))
     .limit(1);
   await assertEventWritable(dbAdmin, orgId, widget?.eventId ?? null);
-}
-
-/** Refuse a write to an archived event's scholarship. */
-export async function assertScholarshipWritable(orgId: string, scholarshipId: string): Promise<void> {
-  const [scholarship] = await dbAdmin
-    .select({ eventId: scholarships.eventId })
-    .from(scholarships)
-    .where(and(eq(scholarships.id, scholarshipId), eq(scholarships.orgId, orgId)))
-    .limit(1);
-  await assertEventWritable(dbAdmin, orgId, scholarship?.eventId ?? null);
 }

@@ -32204,11 +32204,18 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Forbidden; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ScholarshipError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ScholarshipError"
+                    }
+                  ]
                 }
               }
             }
@@ -32343,7 +32350,7 @@
       "patch": {
         "tags": ["Scholarships"],
         "summary": "Update a scholarship status",
-        "description": "Admin-only. Moves a scholarship between assigned/used/expired, syncing its discount code. Requires scholarships:write and a member token (PLA-1266).",
+        "description": "Admin-only. Moves a scholarship between assigned/used/expired, syncing its discount code. Requires scholarships:write and a member token (PLA-1266). An archived event's scholarship cannot move to assigned or expired (403 EVENT_READ_ONLY, ADR-132); marking it used stays allowed, since it records a payment that already succeeded.",
         "security": [
           {
             "apiKey": [],
@@ -32405,11 +32412,18 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Forbidden; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ScholarshipError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ScholarshipError"
+                    }
+                  ]
                 }
               }
             }
@@ -32509,11 +32523,18 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Forbidden; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ScholarshipError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ScholarshipError"
+                    }
+                  ]
                 }
               }
             }
