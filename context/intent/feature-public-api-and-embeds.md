@@ -22,6 +22,7 @@ automate the parts specific to them.
 - Members can retrieve their own original photo for recropping without administrator access. Missing originals remain visible failures, and recropping the avatar preserves the original photograph.
 
 - External applications can recover an exact accepted submission using a camp-scoped receipt; changed answers conflict, and fresh submissions use the configured camp year.
+- An anonymous application submit never matches its email to an existing profile: it always creates its own applicant, so it can neither overwrite someone's draft nor reveal that an email exists. Only the same client-generated `submission_id` replays an accepted submit, and the drop-in forms reuse it only while the answers are unchanged (the same id with edited answers is 409 `submission_conflict`). A verified IdP Bearer resubmits as that profile and ignores the body email (playa-0i3qp.11.76).
 
 - Administrators can select actual active interview booking links and read back saved camp branding through camp-scoped contracts; missing configuration remains distinguishable from a read failure.
 
@@ -227,7 +228,7 @@ Logistics, reports and bookkeeping reads take `eventId` or `year` (playa-0i3qp.1
 - **Updated**: 2026-10-07 (Waffles cutover operations on `/api/v1`, server-only calendar feed token); 2026-10-06 (admin in-house bike reads); 2026-10-06 (documents admin read contract); 2026-10-05 (admin tag counts + bulk assignments read); 2026-10-05 (PLA-1323 first-party developer docs); 2026-09-28 (PLA-1149 tsdown type-only export guard); 2026-09-28 (PLA-1233 SAP slot-reduction/assignment-write serialization); 2026-09-15 (PLA-1202 SAP on `/api/v1`, gap G14; G15 contacts sync resolved as portal-only, no code); 2026-09-15 (PLA-1232 fleet rental cancel on `/api/v1`); 2026-09-15 (PLA-1203 embed-admin + member writes → `/api/v1`); 2026-09-14 (PLA-1204 camp packing camp-items); 2026-09-14 (PLA-1206 fleet `GET /bikes/{id}`); 2026-09-14 (PLA-1207 idempotent v1 middleware)
 - **Updated**: 2026-10-09 (WAF-380 nondestructive attendance history)
 - **Updated**: 2026-11-05 (ADR-132 adopted by logistics, reports, bookkeeping and sheet sync)
-- **Updated**: 2026-11-10 (embed waiver status and PDF reads require application ownership or the submit's signingToken — playa-0i3qp.11.75)
+- **Updated**: 2026-11-10 (anonymous application submits never reuse an existing profile — playa-0i3qp.11.76; waiver status and PDF reads require ownership or the signingToken — playa-0i3qp.11.75)
 - **Status**: Active (already implemented)
 
 ## Related camp consumers

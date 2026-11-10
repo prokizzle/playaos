@@ -557,6 +557,11 @@ class PlayaosApplyElement extends PlayaosElement {
     result.setAttribute("aria-live", "polite");
 
     const readField = (name: keyof ApplicationInput) => (inputs.get(name)?.value ?? "").trim();
+    // One key per set of answers: a retry with the same answers replays the accepted submit. The
+    // server answers a reused key with different answers with 409 submission_conflict, so edited
+    // answers after a failed attempt get a fresh key (playa-0i3qp.11.76).
+    let submissionId = crypto.randomUUID();
+    let lastSentAnswers: string | null = null;
 
     const handleSubmit = async () => {
       if (submitBtn.disabled) return;
@@ -576,7 +581,11 @@ class PlayaosApplyElement extends PlayaosElement {
         return;
       }
 
-      const payload: ApplicationInput = { first_name: firstName, last_name: lastName, email };
+      const payload: ApplicationInput = {
+        first_name: firstName,
+        last_name: lastName,
+        email,
+      };
       const phone = readField("phone");
       const hometown = readField("hometown");
       const about = readField("about_yourself");
@@ -586,6 +595,10 @@ class PlayaosApplyElement extends PlayaosElement {
       // Read referral-code fresh at submit time so a late attribute change isn't stale.
       const referralCode = this.getAttribute("referral-code");
       if (referralCode) payload.referral_code = referralCode;
+      const answers = JSON.stringify(payload);
+      if (lastSentAnswers !== null && answers !== lastSentAnswers) submissionId = crypto.randomUUID();
+      lastSentAnswers = answers;
+      payload.submission_id = submissionId;
 
       submitBtn.disabled = true;
       const prev = submitBtn.textContent;
@@ -600,7 +613,9 @@ class PlayaosApplyElement extends PlayaosElement {
       } catch (err) {
         const status = (err as { status?: number })?.status;
         if (status === 409) {
-          result.textContent = "You've already applied with this email.";
+          // Anonymous submits never 409 for an existing email (playa-0i3qp.11.76); a 409 here is a
+          // state change mid-submit, so ask for a retry rather than claim the person already applied.
+          result.textContent = "Your application couldn't be submitted. Please refresh and try again.";
         } else if (status === 400) {
           result.textContent = "Please check your details and try again.";
         } else {

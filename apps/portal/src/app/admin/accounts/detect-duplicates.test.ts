@@ -66,6 +66,20 @@ describe("detectDuplicates", () => {
     fuzzyRows.length = 0;
   });
 
+  it("surfaces the separate applicant an anonymous embed submit creates for an existing email (playa-0i3qp.11.76)", async () => {
+    // An anonymous submit never reuses the matching profile; the person's second profile must still
+    // reach the merge tool.
+    profileRows.push(profile("existing", "Jane", "Doe", { email: "jane@example.com", status: "registered" }), {
+      ...profile("forked", "Jane", "Doe", { email: "jane@example.com", status: "pending" }),
+      role: "applicant",
+    });
+
+    const groups = await detectDuplicates();
+
+    expect(groups).toHaveLength(1);
+    expect(groups[0].profiles.map((p) => p.id).sort()).toEqual(["existing", "forked"]);
+  });
+
   it("groups profiles with the same normalized name as distance-0 duplicates", async () => {
     profileRows.push(profile("p1", "Jane", "Doe"), profile("p2", "Jane", "Doe"));
     appRows.push(

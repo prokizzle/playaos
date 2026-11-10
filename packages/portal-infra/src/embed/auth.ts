@@ -227,9 +227,39 @@ export async function authenticateEmbedAdminRequest(request: NextRequest): Promi
   };
 }
 
+/** Why a submission request was refused, so a route can forward it without guessing from status. */
+export type EmbedSubmissionAuthCode =
+  | "missing_camp_key"
+  | "invalid_camp_key"
+  | "invalid_token"
+  | "rate_limited"
+  | "profile_not_in_org"
+  | "membership_inactive";
+
 export type EmbedSubmissionAuthResult =
   | { orgId: string; profileId: string | null; ip: string; error: null }
-  | { orgId: null; profileId: null; ip: null; error: string; status: 400 | 401 | 429 };
+  | {
+      orgId: null;
+      profileId: null;
+      ip: null;
+      error: string;
+      status: 400 | 401 | 429;
+      code: EmbedSubmissionAuthCode;
+    };
+
+const ANONYMOUS_FAILURE_CODE = {
+  400: "missing_camp_key",
+  401: "invalid_camp_key",
+  429: "rate_limited",
+} as const satisfies Record<400 | 401 | 429, EmbedSubmissionAuthCode>;
+
+function submissionFailure(
+  error: string,
+  status: 400 | 401 | 429,
+  code: EmbedSubmissionAuthCode,
+): EmbedSubmissionAuthResult {
+  return { orgId: null, profileId: null, ip: null, error, status, code };
+}
 
 /**
  * Hybrid authenticator for the embed application-submission endpoint (PLA-573 T25).
@@ -251,39 +281,39 @@ export async function authenticateEmbedSubmissionRequest(request: NextRequest): 
 
   if (authHeader === null) {
     const anon = await authenticateAnonymousEmbedRequest(request);
-    if (anon.error !== null) return { ...anon, profileId: null };
+    if (anon.error !== null) return submissionFailure(anon.error, anon.status, ANONYMOUS_FAILURE_CODE[anon.status]);
     return { orgId: anon.orgId, profileId: null, ip: anon.ip, error: null };
   }
 
   if (!hasBearer) {
     // Authorization header present but not a valid Bearer scheme — fail closed
     // rather than silently downgrading to the anonymous path.
-    return { orgId: null, profileId: null, ip: null, error: "Invalid Authorization header", status: 401 };
+    return submissionFailure("Invalid Authorization header", 401, "invalid_token");
   }
 
   const token = authHeader.slice("bearer ".length).trim();
 
   const campKey = request.headers.get("x-camp-key");
   if (!campKey) {
-    return { orgId: null, profileId: null, ip: null, error: "X-Camp-Key header is required", status: 400 };
+    return submissionFailure("X-Camp-Key header is required", 400, "missing_camp_key");
   }
 
   const orgId = await resolveCampKey(campKey);
   if (!orgId) {
-    return { orgId: null, profileId: null, ip: null, error: "Invalid camp key", status: 401 };
+    return submissionFailure("Invalid camp key", 401, "invalid_camp_key");
   }
 
   const ip = extractClientIp(request);
   const verifyResult = await verifyPlayaOSToken(token, { expectedAud: orgId });
   if (!verifyResult.ok) {
-    return { orgId: null, profileId: null, ip: null, error: "Invalid or expired token", status: 401 };
+    return submissionFailure("Invalid or expired token", 401, "invalid_token");
   }
 
   // Rate-limit only after JWT verification succeeds — a request with a
   // forged/expired token shouldn't consume bucket capacity (ES256
   // verification is itself bounded work).
   if (!checkAnonymousEmbedRateLimit(orgId, ip)) {
-    return { orgId: null, profileId: null, ip: null, error: "Too many requests", status: 429 };
+    return submissionFailure("Too many requests", 429, "rate_limited");
   }
 
   // Defense-in-depth: JWT signature + iss + aud already prove this token was issued
@@ -293,10 +323,10 @@ export async function authenticateEmbedSubmissionRequest(request: NextRequest): 
     where: and(eq(profiles.id, verifyResult.claims.sub), eq(profiles.orgId, orgId)),
   });
   if (!profile) {
-    return { orgId: null, profileId: null, ip: null, error: "Profile not in org", status: 401 };
+    return submissionFailure("Profile not in org", 401, "profile_not_in_org");
   }
   if (profile.status === "inactive" || profile.status === "rejected") {
-    return { orgId: null, profileId: null, ip: null, error: "This membership is no longer active", status: 401 };
+    return submissionFailure("This membership is no longer active", 401, "membership_inactive");
   }
 
   return { orgId, profileId: verifyResult.claims.sub, ip, error: null };
