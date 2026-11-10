@@ -1,10 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * Tier 1 coverage (PLA-211): getAccountCounts feeds the accounts tabs (duplicate
- * merge is destructive) and reads on `dbAdmin` (RLS bypassed). Every branch must
- * carry the session org — the where conditions and the RPC parameter are
- * inspected, not assumed. The group/fuzzy dedupe is the part worth pinning.
+ * Tier 1 coverage (PLA-211): getAccountCounts feeds the accounts tab badges and reads on
+ * `dbAdmin` (RLS bypassed). Every select must carry the session org — the where conditions are
+ * inspected, not assumed. The Duplicates badge is derived from detectDuplicates' groups instead.
  */
 
 interface Condition {
@@ -18,7 +17,7 @@ interface Condition {
 
 const h = vi.hoisted(() => {
   const state = {
-    /** FIFO: dismissed pairs, profile rows, attention count, orphan count. */
+    /** FIFO: attention count, orphan count. */
     selectRows: [] as unknown[][],
     selectWheres: [] as unknown[],
     executeArgs: [] as unknown[],
@@ -116,95 +115,33 @@ beforeEach(() => {
 });
 
 describe("getAccountCounts", () => {
-  it("returns zero counts when there are no duplicates, attention rows or orphans", async () => {
-    h.state.selectRows.push([], [], [{ value: 0 }], [{ value: 0 }]);
-    h.state.executeRows.push([]);
+  it("returns the attention and orphan counts", async () => {
+    h.state.selectRows.push([{ value: 4 }], [{ value: 2 }]);
 
     const result = await getAccountCounts();
 
     expect(result.success).toBe(true);
-    if (result.success) expect(result.data).toEqual({ duplicateCount: 0, attentionCount: 0, orphanCount: 0 });
+    if (result.success) expect(result.data).toEqual({ attentionCount: 4, orphanCount: 2 });
   });
 
-  it("counts one exact-name group with an undismissed pair", async () => {
-    h.state.selectRows.push(
-      [],
-      [
-        { id: "a", normalizedName: "ada lovelace" },
-        { id: "b", normalizedName: "ada lovelace" },
-      ],
-      [{ value: 4 }],
-      [{ value: 2 }],
-    );
-    h.state.executeRows.push([]);
-
-    const result = await getAccountCounts();
-
-    expect(result.success).toBe(true);
-    if (result.success) expect(result.data).toEqual({ duplicateCount: 1, attentionCount: 4, orphanCount: 2 });
-  });
-
-  it("does not count a group whose only pair is dismissed", async () => {
-    h.state.selectRows.push(
-      [{ a: "a", b: "b" }],
-      [
-        { id: "a", normalizedName: "ada lovelace" },
-        { id: "b", normalizedName: "ada lovelace" },
-      ],
-      [{ value: 0 }],
-      [{ value: 0 }],
-    );
-    h.state.executeRows.push([]);
-
-    const result = await getAccountCounts();
-
-    expect(result.success).toBe(true);
-    if (result.success) expect(result.data.duplicateCount).toBe(0);
-  });
-
-  it("counts a fuzzy pair (distance 1–2) as its own group", async () => {
-    h.state.selectRows.push([], [], [{ value: 0 }], [{ value: 0 }]);
-    h.state.executeRows.push([{ profile_id_a: "x", profile_id_b: "y", distance: 1 }]);
-
-    const result = await getAccountCounts();
-
-    expect(result.success).toBe(true);
-    if (result.success) expect(result.data.duplicateCount).toBe(1);
-  });
-
-  it("counts a pair returned by BOTH the exact and fuzzy sources once", async () => {
-    h.state.selectRows.push(
-      [],
-      [
-        { id: "a", normalizedName: "ada lovelace" },
-        { id: "b", normalizedName: "ada lovelace" },
-      ],
-      [{ value: 0 }],
-      [{ value: 0 }],
-    );
-    // The RPC also reports the same a:b pair — the exactPairKeys exclusion must
-    // keep it from being double-counted.
-    h.state.executeRows.push([{ profile_id_a: "a", profile_id_b: "b", distance: 1 }]);
-
-    const result = await getAccountCounts();
-
-    expect(result.success).toBe(true);
-    if (result.success) expect(result.data.duplicateCount).toBe(1);
-  });
-
-  it("scopes every branch to the session org, including the RPC parameter", async () => {
-    h.state.selectRows.push([], [], [{ value: 0 }], [{ value: 0 }]);
-    h.state.executeRows.push([]);
+  it("does not re-run duplicate detection: the badge comes from the loaded groups (playa-0i3qp.11.77)", async () => {
+    h.state.selectRows.push([{ value: 0 }], [{ value: 0 }]);
 
     await getAccountCounts();
 
-    // Dismissed pairs, profile rows, attention, orphan — all four selects.
-    expect(h.state.selectWheres).toHaveLength(4);
+    expect(h.mockSelect).toHaveBeenCalledTimes(2);
+    expect(h.mockExecute).not.toHaveBeenCalled();
+  });
+
+  it("scopes every select to the session org", async () => {
+    h.state.selectRows.push([{ value: 0 }], [{ value: 0 }]);
+
+    await getAccountCounts();
+
+    expect(h.state.selectWheres).toHaveLength(2);
     for (const where of h.state.selectWheres) {
       expect(boundValues(where)).toContain("org-1");
     }
-    // The find_potential_member_duplicates RPC receives the org id.
-    expect(boundValues(h.state.executeArgs[0])).toContain("org-1");
   });
 
   it("is admin-gated", async () => {
