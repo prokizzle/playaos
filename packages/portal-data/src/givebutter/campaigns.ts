@@ -144,30 +144,6 @@ export async function listDiscountCodesForOrg(input: {
   });
 }
 
-/**
- * Resolve the org's Givebutter dues campaign (PLA-939 decision: reuse the existing
- * `givebutter_tier_mappings.campaign_id`, which admins already configure per fee tier).
- * Returns the earliest-mapped campaign id, or `null` when the org has no tier mappings
- * (→ scholarships stay local-only, no Givebutter code). Orgs run a single dues campaign in
- * practice; if multiple distinct campaigns are mapped this takes the first and logs.
- */
-export async function resolveDuesCampaignId(db: Db, orgId: string): Promise<string | null> {
-  const rows = await db.query.givebutterTierMappings.findMany({
-    where: eq(givebutterTierMappings.orgId, orgId),
-    columns: { campaignId: true },
-    orderBy: [asc(givebutterTierMappings.createdAt)],
-  });
-  if (rows.length === 0) return null;
-  const distinct = [...new Set(rows.map((r) => r.campaignId))];
-  if (distinct.length > 1) {
-    logError(new Error("Multiple Givebutter campaigns mapped; using the first for scholarship codes"), {
-      action: "givebutter/resolveDuesCampaignId",
-      extra: { orgId, campaigns: distinct },
-    });
-  }
-  return distinct[0] ?? null;
-}
-
 export async function createTicketForOrg(input: {
   db: Db;
   orgId: string;

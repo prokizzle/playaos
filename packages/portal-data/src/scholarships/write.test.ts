@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockSyncGivebutter, mockDeactivate, mockReactivate, mockSyncUsage } = vi.hoisted(() => ({
+const { mockSyncGivebutter, mockDeactivate, mockReactivate, mockSyncReactivated, mockSyncUsage } = vi.hoisted(() => ({
   mockSyncGivebutter: vi.fn(),
   mockDeactivate: vi.fn(),
   mockReactivate: vi.fn(),
+  mockSyncReactivated: vi.fn(),
   mockSyncUsage: vi.fn(),
 }));
 
@@ -15,6 +16,7 @@ vi.mock("../services/scholarship-sync", () => ({
   syncScholarshipCodeToGivebutter: mockSyncGivebutter,
   deactivateDiscountCode: mockDeactivate,
   reactivateDiscountCode: mockReactivate,
+  syncReactivatedDiscountCode: mockSyncReactivated,
   syncDiscountCodeUsage: mockSyncUsage,
 }));
 
@@ -106,7 +108,7 @@ describe("createScholarship", () => {
     });
     expect(res.ok).toBe(true);
     if (res.ok) expect(res.value.promoCode).toBe("CAMP50");
-    expect(mockSyncGivebutter).toHaveBeenCalledWith("dc1", ORG);
+    expect(mockSyncGivebutter).toHaveBeenCalledWith("dc1", ORG, { year: 2026 });
   });
 
   it("creates an event scholarship without a year and explicitly enables its code for that event", async () => {
@@ -127,7 +129,8 @@ describe("createScholarship", () => {
       scholarships,
       expect.objectContaining({ year: null, eventId: "event-1" }),
     );
-    expect(mockSyncGivebutter).not.toHaveBeenCalled();
+    // The event code syncs to its event's Base Dues campaign (playa-0i3qp.11.4.12).
+    expect(mockSyncGivebutter).toHaveBeenCalledWith("dc1", ORG, { eventId: "event-1" });
   });
 
   it("rejects a draft event scholarship", async () => {
@@ -223,6 +226,20 @@ describe("createScholarship", () => {
     expect(mockDeleteWhere).toHaveBeenCalled();
   });
 
+  it("rolls an event code back when its Givebutter sync fails, as for an annual one", async () => {
+    mockSyncGivebutter.mockRejectedValue(new Error("givebutter down"));
+    const res = await createScholarship({
+      db: makeDb(),
+      orgId: ORG,
+      scope: EVENT,
+      data: { userId: "u1", promoCode: "event50", discountAmount: 50 },
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.code).toBe("upstream");
+    expect(mockDeleteWhere).toHaveBeenCalled();
+    expect(mockInsertValues).not.toHaveBeenCalledWith(scholarships, expect.anything());
+  });
+
   it("writes the resolved annual year to the code and the scholarship", async () => {
     const res = await createScholarship({
       db: makeDb(),
@@ -259,7 +276,7 @@ describe("updateScholarshipStatus", () => {
     expect(mockSyncUsage).toHaveBeenCalledWith("dc1", "u1", 2026, ORG, expect.anything(), null);
   });
 
-  it("reactivates an expired event scholarship locally without provider sync", async () => {
+  it("reactivates an expired event scholarship in the transaction and re-creates its code after commit", async () => {
     const res = await updateScholarshipStatus({
       db: makeDb({
         id: "s1",
@@ -274,7 +291,10 @@ describe("updateScholarshipStatus", () => {
       status: "assigned",
     });
     expect(res.ok).toBe(true);
-    expect(mockReactivate).toHaveBeenCalledWith("dc1", ORG, expect.anything(), "event-1");
+    expect(mockReactivate).toHaveBeenCalledWith("dc1", ORG, expect.anything());
+    expect(mockSyncReactivated).toHaveBeenCalledWith("dc1", ORG, "event-1");
+    // After the transaction resolved, never inside it (#2380 review: the sync writes via dbAdmin).
+    expect(mockSyncReactivated.mock.invocationCallOrder[0]).toBeGreaterThan(mockReactivate.mock.invocationCallOrder[0]);
     expect(mockSyncGivebutter).not.toHaveBeenCalled();
   });
 
@@ -348,7 +368,20 @@ describe("updateScholarshipStatus", () => {
       status: "assigned",
     });
     expect(res.ok).toBe(true);
-    expect(mockReactivate).toHaveBeenCalledWith("dc1", ORG, expect.anything(), undefined);
+    expect(mockReactivate).toHaveBeenCalledWith("dc1", ORG, expect.anything());
+    expect(mockSyncReactivated).toHaveBeenCalledWith("dc1", ORG, undefined);
+  });
+
+  it("does not re-create the code when the reassign transaction fails", async () => {
+    mockReactivate.mockRejectedValueOnce(new Error("write failed"));
+    const res = await updateScholarshipStatus({
+      db: makeDb({ id: "s1", userId: "u1", year: 2026, discountCodeId: "dc1", status: "expired" }),
+      orgId: ORG,
+      scholarshipId: "s1",
+      status: "assigned",
+    });
+    expect(res.ok).toBe(false);
+    expect(mockSyncReactivated).not.toHaveBeenCalled();
   });
 
   it("returns internal when a side effect throws so the status write rolls back (PLA-1280)", async () => {

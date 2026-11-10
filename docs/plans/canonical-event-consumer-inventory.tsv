@@ -2439,6 +2439,9 @@ packages/portal-data/src/scholarships/admin-read.ts	packages/portal-data	source-
 packages/portal-data/src/scholarships/no-year-default.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.11	playa-0i3qp.11.4.11	scholarship scope resolves through the ADR-132 event resolver
 packages/portal-data/src/scholarships/provider-write.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.11	playa-0i3qp.11.4.11	scholarship scope resolves through the ADR-132 event resolver
 packages/portal-data/src/scholarships/provider-write.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.11	playa-0i3qp.11.4.11	scholarship scope resolves through the ADR-132 event resolver
+packages/portal-data/src/scholarships/reassign-provider-sync.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.11	playa-0i3qp.11.4.11	scholarship scope resolves through the ADR-132 event resolver
+packages/portal-data/src/scholarships/tier-mapping.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.11	playa-0i3qp.11.4.11	scholarship scope resolves through the ADR-132 event resolver
+packages/portal-data/src/scholarships/tier-mapping.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.11	playa-0i3qp.11.4.11	scholarship scope resolves through the ADR-132 event resolver
 packages/portal-data/src/scholarships/write.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.11	playa-0i3qp.11.4.11	scholarship scope resolves through the ADR-132 event resolver
 packages/portal-data/src/scholarships/write.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.11	playa-0i3qp.11.4.11	scholarship scope resolves through the ADR-132 event resolver
 packages/portal-data/src/services/eligibility.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
@@ -2900,6 +2903,8 @@ supabase/functions/process-queue/consumers/admin-notif.ts	supabase	source-candid
 supabase/functions/process-queue/consumers/document-signing.ts	supabase	source-candidate	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	queue consumers and scheduled jobs carry event identity
 supabase/functions/process-queue/consumers/event-scope.test.ts	supabase	tests	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	queue consumers and scheduled jobs carry event identity
 supabase/functions/process-queue/consumers/event-scope.ts	supabase	source-candidate	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	queue consumers and scheduled jobs carry event identity
+supabase/functions/process-queue/consumers/givebutter-discount-cleanup.test.ts	supabase	tests	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	queue consumers and scheduled jobs carry event identity
+supabase/functions/process-queue/consumers/givebutter-discount-cleanup.ts	supabase	source-candidate	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	queue consumers and scheduled jobs carry event identity
 supabase/functions/process-queue/consumers/givebutter-orphan-cleanup.test.ts	supabase	tests	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	queue consumers and scheduled jobs carry event identity
 supabase/functions/process-queue/consumers/givebutter-orphan-cleanup.ts	supabase	source-candidate	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	queue consumers and scheduled jobs carry event identity
 supabase/functions/process-queue/consumers/outbound-webhook.ts	supabase	source-candidate	external-id	ADR-128	event id is a provider, calendar, catalog or webhook delivery id, not a tenant event

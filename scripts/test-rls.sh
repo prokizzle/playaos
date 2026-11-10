@@ -218,6 +218,8 @@ src/__tests__/kitchen-allergy-alerts-year.integration.test.ts \
 # playa-0i3qp.11.60: an organizer decision or a registration status change leaves a newer annual
 # answer carried onto the main event, because the carry compares fields_updated_at.
 # playa-0i3qp.11.4.10: an admin push to one of two same-year events reaches only its own participants.
+# playa-0i3qp.11.4.12: reassigning an expired event scholarship re-creates its Givebutter code after
+# the status transaction commits, never inside it (the link write would wait on its own row lock).
 pnpm --filter @playa-os/portal-data exec vitest run \
   src/participation/write.integration.test.ts \
   src/email/retry-executor.integration.test.ts \
@@ -260,6 +262,7 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/documents/event-signature.integration.test.ts \
   src/documents/signing-lock-order.integration.test.ts \
   src/notifications/event-admin-push.integration.test.ts \
+  src/scholarships/reassign-provider-sync.integration.test.ts \
   --pool=forks --maxWorkers=1
 
 # playa-0i3qp.11.2.39 PR3b-B: the applicant create paths record their event and refuse an archived

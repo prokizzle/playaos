@@ -152,6 +152,19 @@ rows with no event, so a backfilled row that keeps its year is never mixed in.
 Nothing in the scholarship reads or writes falls back to the active year or the
 clock.
 
+Scholarship discount codes sync to the Givebutter campaign of their own scope
+(playa-0i3qp.11.4.12): an event code to the campaign mapped to that event's
+Base Dues tier, an annual code to the one mapped to that year's annual Base
+Dues tier. A scope with no mapping keeps its code local-only; there is no
+org-wide "first mapping" fallback, so a code never lands in another scope's
+campaign. Event codes now sync on create (rolled back on a Givebutter failure,
+as annual ones are) and are re-created in their event's campaign when an
+expired scholarship is reassigned. The admin Givebutter refresh reconciles
+every scope that has an active code against its own campaign, listing a
+campaign shared by two scopes once without miscounting either scope's codes as
+orphans. A provider code cleanup job carries the event's id when it has one,
+for logs only; a job without one is processed the same way.
+
 The annual ledger functions (`get_amount_owed`, `get_amount_paid`,
 `get_payment_status`) and `user_payment_status` count only `event_id IS NULL`
 rows (playa-0i3qp.29). Backfilled event rows keep `year` as provenance, so a
@@ -309,4 +322,5 @@ Application, payment configuration, webhook and database failures remain visible
 - **Updated**: 2026-11-06 (admin budget and vendors follow the rendered event scope; scoped vendor delete — playa-0i3qp.11.2.14)
 - **Updated**: 2026-11-06 (admin payments page and its actions follow the rendered event scope; reconciliation stays open on archived events — playa-0i3qp.11.3.16)
 - **Updated**: 2026-11-08 (finance configuration writes resolve scope in write mode and check the event in-transaction — playa-0i3qp.11.2.42)
+- **Updated**: 2026-11-10 (scholarship codes sync to their own scope's Givebutter campaign; event codes sync and reconcile — playa-0i3qp.11.4.12)
 - **Status**: Active (already implemented)
