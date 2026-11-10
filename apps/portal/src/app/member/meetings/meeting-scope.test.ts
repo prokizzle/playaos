@@ -27,6 +27,15 @@ describe("meetingScopeCondition", () => {
     expect(params).not.toContain("event-b");
   });
 
+  it("binds same-year event B to its own id only", () => {
+    const a = render("org-1", eventScopeFixture({ id: "event-a" }, 2026));
+    const b = render("org-1", eventScopeFixture({ id: "event-b" }, 2026));
+
+    expect(b.sql).toBe(a.sql);
+    expect(b.params).toEqual(["event-b", "org-1", "event-b"]);
+    expect(b.params).not.toContain("event-a");
+  });
+
   it("carries the caller's org into the provenance lookup", () => {
     const { params } = render("org-2", eventScopeFixture({ id: "event-a", orgId: "org-2" }));
     expect(params).toEqual(["event-a", "org-2", "event-a"]);

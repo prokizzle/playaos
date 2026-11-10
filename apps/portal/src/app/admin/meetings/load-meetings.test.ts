@@ -20,14 +20,27 @@ import { type AdminMeetingView, loadAdminMeetings, summarizeMeetings } from "./l
 const render = (where: unknown) => new PgDialect().sqlToQuery(where as SQL);
 
 describe("loadAdminMeetings scope", () => {
-  it("reads one event's meetings, not other same-year events'", async () => {
+  it("reads one event's meetings plus its migrated legacy year, by the shared rule (playa-0i3qp.11.22)", async () => {
     wheres.length = 0;
     await loadAdminMeetings("org-1", { year: 2026, eventId: "event-a" });
 
     const query = render(wheres[0]);
-    expect(query.sql).toContain('"meetings"."event_id" = $1');
-    expect(query.sql).not.toContain('"meetings"."year"');
-    expect(query.params).toEqual(["event-a", true, "org-1"]);
+    expect(query.sql).toContain('"meetings"."event_id" = $1 or ("meetings"."event_id" is null and exists (');
+    expect(query.sql).toMatch(/lcy\.org_id = \$2 and lcy\.event_id = \$3 and lcy\.source_year = "meetings"\."year"/);
+    // The page's year is never bound: a same-year event B's legacy rows need B's own provenance row.
+    expect(query.params).toEqual(["event-a", "org-1", "event-a", true, "org-1"]);
+    expect(query.params).not.toContain(2026);
+  });
+
+  it("gives same-year events A and B the same rule bound only to their own id", async () => {
+    wheres.length = 0;
+    await loadAdminMeetings("org-1", { year: 2026, eventId: "event-a" });
+    await loadAdminMeetings("org-1", { year: 2026, eventId: "event-b" });
+
+    const [a, b] = [render(wheres[0]), render(wheres[1])];
+    expect(b.sql).toBe(a.sql);
+    expect(b.params).toEqual(["event-b", "org-1", "event-b", true, "org-1"]);
+    expect(b.params).not.toContain("event-a");
   });
 
   it("reads the annual year's meetings that belong to no event", async () => {

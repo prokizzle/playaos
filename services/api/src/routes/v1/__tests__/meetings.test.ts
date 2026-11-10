@@ -114,7 +114,10 @@ describe("GET /meetings", () => {
     expect(body.data[0].createdAt).toBe("2026-05-01T00:00:00.000Z");
     expect(body.data[0].dateOptions[0].location).toBe("Zoom");
     expect(body.data[0].dateOptions[0].rsvps[0].user).toEqual({ id: "u1", name: "Ada" });
-    expect(listMeetingsMock).toHaveBeenCalledWith(ORG, expect.objectContaining({ year: 2026, limit: 51, offset: 0 }));
+    expect(listMeetingsMock).toHaveBeenCalledWith(
+      ORG,
+      expect.objectContaining({ scope: { kind: "annual", year: 2026 }, limit: 51, offset: 0 }),
+    );
   });
 
   it("returns 403 when the key lacks meetings:read", async () => {
@@ -224,23 +227,46 @@ describe("meetings with an event scope (ADR-132)", () => {
     listMeetingsMock.mockResolvedValueOnce([]);
     await meetingsRouter.request("/meetings", { headers: AUTH_HEADER });
     expect(resolveEventScopeMock).not.toHaveBeenCalled();
-    expect(listMeetingsMock).toHaveBeenCalledWith(ORG, expect.objectContaining({ year: undefined }));
+    expect(listMeetingsMock).toHaveBeenCalledWith(ORG, expect.objectContaining({ scope: undefined }));
   });
 
-  it("lists an explicit event's meetings plus its year's unscoped ones and labels them", async () => {
+  it("lists an explicit event's meetings by the shared provenance rule and labels them (playa-0i3qp.11.22)", async () => {
     resolveEventScopeMock.mockResolvedValueOnce({ status: "event", event });
     listMeetingsMock.mockResolvedValueOnce([meetingRow({ eventId: EVENT })]);
     const res = await meetingsRouter.request(`/meetings?eventId=${EVENT}`, { headers: AUTH_HEADER });
     expect(res.status).toBe(200);
-    expect(listMeetingsMock.mock.calls[0][1]).toEqual({ eventId: EVENT, year: 2027, limit: 51, offset: 0 });
+    // No year rides along: legacy rows come only from the event's provenance, never "the same year".
+    expect(listMeetingsMock.mock.calls[0][1]).toEqual({
+      scope: { kind: "event", eventId: EVENT },
+      limit: 51,
+      offset: 0,
+    });
     expect(((await res.json()) as { data: Array<{ eventId: string }> }).data[0].eventId).toBe(EVENT);
+  });
+
+  it("reads same-year events A and B each by their own id, never the shared year", async () => {
+    const OTHER = "66666666-6666-4666-8666-666666666666";
+    resolveEventScopeMock
+      .mockResolvedValueOnce({ status: "event", event })
+      .mockResolvedValueOnce({ status: "event", event: { ...event, id: OTHER, slug: "main" } });
+    listMeetingsMock.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+    await meetingsRouter.request(`/meetings?eventId=${EVENT}`, { headers: AUTH_HEADER });
+    // A year that resolves to one event takes the event rule too.
+    await meetingsRouter.request("/meetings?year=2027", { headers: AUTH_HEADER });
+    expect(listMeetingsMock.mock.calls.map((call) => call[1].scope)).toEqual([
+      { kind: "event", eventId: EVENT },
+      { kind: "event", eventId: OTHER },
+    ]);
   });
 
   it("keeps a year with no event on the annual read", async () => {
     listMeetingsMock.mockResolvedValueOnce([meetingRow()]);
     const res = await meetingsRouter.request("/meetings?year=2026", { headers: AUTH_HEADER });
     expect(((await res.json()) as { data: Array<{ eventId: null }> }).data[0].eventId).toBeNull();
-    expect(listMeetingsMock).toHaveBeenCalledWith(ORG, expect.objectContaining({ year: 2026 }));
+    expect(listMeetingsMock).toHaveBeenCalledWith(
+      ORG,
+      expect.objectContaining({ scope: { kind: "annual", year: 2026 } }),
+    );
   });
 
   it("returns 409 EVENT_REQUIRED for an ambiguous year on read and create", async () => {
