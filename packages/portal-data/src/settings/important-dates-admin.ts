@@ -1,10 +1,12 @@
 import type { Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { importantDates } from "@playa-os/db/schema";
-import { and, asc, eq, isNull, or, type SQL } from "drizzle-orm";
+import { and, asc, eq, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
+import { importantDatesScopeCondition } from "../dates/important-dates-scope";
 import { assertEventWritable } from "../org/event-writable";
+import { lockOrgKeyShare } from "../participation/org-lock";
 import { getActiveYear } from "../queries/active-year";
 import { SettingsError } from "./admin";
 
@@ -61,9 +63,11 @@ export const dateOperationSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("delete"), id: z.string().uuid() }).strict(),
 ]);
 /**
- * Admin camp dates for a resolved scope (ADR-132): with `eventId`, that event's dates plus the
- * scope year's unscoped (annual and system) dates, never another event's; else the scope's year,
- * defaulting to the active camp year. Never the server clock.
+ * Admin camp dates for a resolved scope (ADR-132): the shared `importantDatesScopeCondition`, the
+ * rule the portal pages use, so REST and the portal list the same rows (playa-0i3qp.11.19). With
+ * `eventId`, that event's dates plus legacy year-keyed dates (no `event_id`) whose year is the
+ * event's camp-year provenance, never another event's; else the scope's year's dates no event has
+ * claimed, defaulting to the active camp year. Never the server clock.
  */
 export async function listAdminImportantDates(orgId: string, scope?: { year: number; eventId?: string }) {
   const active = scope ?? (await getActiveYear(orgId));
@@ -86,21 +90,36 @@ export async function listAdminImportantDates(orgId: string, scope?: { year: num
     .where(
       and(
         eq(importantDates.orgId, orgId),
-        eventId
-          ? or(
-              eq(importantDates.eventId, eventId),
-              and(isNull(importantDates.eventId), eq(importantDates.year, active.year)),
-            )
-          : eq(importantDates.year, active.year),
+        importantDatesScopeCondition(
+          orgId,
+          eventId ? { kind: "event", eventId } : { kind: "annual", year: active.year },
+        ),
       ),
     )
     .orderBy(asc(importantDates.date));
 }
+/**
+ * Insert a custom date, refusing an archived event at the insert, not only at scope resolution
+ * (ADR-132, playa-0i3qp.11.19). A resolved scope is a pre-check: the event can be archived before
+ * the insert. Lock order (event-row-lock-order.md): the org KEY SHARE for the `org_id` foreign key,
+ * then the event FOR SHARE, held to commit so an archive waits for this insert. An annual date
+ * (`eventId` null) takes only the org lock.
+ */
+export async function insertImportantDate(
+  orgId: string,
+  values: Omit<typeof importantDates.$inferInsert, "orgId">,
+): Promise<void> {
+  await dbAdmin.transaction(async (tx) => {
+    await lockOrgKeyShare(tx, orgId);
+    await assertEventWritable(tx, orgId, values.eventId ?? null);
+    await tx.insert(importantDates).values({ ...values, orgId });
+  });
+}
+
 export async function updateAdminImportantDates(orgId: string, operation: z.infer<typeof dateOperationSchema>) {
   if (operation.action === "create") {
-    await dbAdmin.insert(importantDates).values({
+    await insertImportantDate(orgId, {
       ...operation.input,
-      orgId,
       eventId: operation.eventId ?? null,
       year: Number(operation.input.date.slice(0, 4)),
       isSystem: false,

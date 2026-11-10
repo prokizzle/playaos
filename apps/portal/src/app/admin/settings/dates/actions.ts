@@ -4,7 +4,7 @@ import { dbAdmin } from "@playa-os/db/client";
 import { importantDates } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { regenerateCalendarFeedToken } from "@playa-os/portal-data/calendar/feed-token";
-import { lockWritableImportantDate } from "@playa-os/portal-data/settings/important-dates-admin";
+import { insertImportantDate, lockWritableImportantDate } from "@playa-os/portal-data/settings/important-dates-admin";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
@@ -83,12 +83,12 @@ export async function createImportantDate(scopeToken: unknown, formData: FormDat
             .filter((n) => !Number.isNaN(n))
         : [];
 
-      await dbAdmin.insert(importantDates).values({
+      // The rendered scope is a pre-check; the insert re-checks the event under its lock.
+      await insertImportantDate(orgId, {
         ...fields,
         notifyDaysBefore,
         eventId: scope.kind === "event" ? scope.event.id : null,
         year: scope.year,
-        orgId,
       });
 
       invalidate.settingsDates();

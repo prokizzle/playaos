@@ -6,7 +6,6 @@ import {
   eventScopeQuery,
   rejectInvalidScopeParams,
   resolveRequestEventScope,
-  sharedRowsYear,
 } from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
@@ -39,7 +38,7 @@ const listRoute = createRoute({
   tags: ["Important Dates"],
   summary: "List important dates",
   description:
-    "Visible camp dates (build/strike, dues, documents, events, …) for the org. Org-level read (PLA-1268). Scope with `eventId` or `year` (ADR-132): an event lists its own dates plus the year's unscoped (annual and system) dates, never another event's; a year with no event lists that year's dates; with neither, every visible date. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
+    "Visible camp dates (build/strike, dues, documents, events, …) for the org. Org-level read (PLA-1268). Scope with `eventId` or `year` (ADR-132): an event lists its own dates plus unlinked dates of the year its camp-year provenance names (the portal rule), never another event's; a year with no event lists that year's unlinked dates; with neither, every visible date. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
   security: [{ apiKey: [] }],
   request: { query: z.object(eventScopeQuery) },
   responses: {
@@ -64,10 +63,14 @@ importantDatesRouter.openapi(
     const { year, eventId } = c.req.valid("query");
     // Neither param is the documented organization-wide read.
     const scope = year === undefined && !eventId ? undefined : await resolveRequestEventScope(orgId, { year, eventId });
-    const dates =
-      scope?.kind === "event"
-        ? await listImportantDates(orgId, sharedRowsYear(scope.event, year), scope.event.id)
-        : await listImportantDates(orgId, scope?.year);
+    const dates = await listImportantDates(
+      orgId,
+      scope === undefined
+        ? undefined
+        : scope.kind === "event"
+          ? { kind: "event", eventId: scope.event.id }
+          : { kind: "annual", year: scope.year },
+    );
     return c.json(dates, 200);
   },
   rejectInvalidScopeParams,

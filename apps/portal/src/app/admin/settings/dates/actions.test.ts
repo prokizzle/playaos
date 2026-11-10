@@ -50,7 +50,11 @@ vi.mock("@playa-os/db/client", () => {
   return { dbAdmin: { ...writer, transaction: (run: (tx: unknown) => unknown) => run(writer) } };
 });
 /** The row lock and archived check (playa-0i3qp.11.2.35); `options.where` is the rendered scope. */
-vi.mock("@playa-os/portal-data/settings/important-dates-admin", () => ({ lockWritableImportantDate: h.mockLock }));
+// The insert's own locking and archived-event refusal are tested in important-dates-admin.test.ts.
+vi.mock("@playa-os/portal-data/settings/important-dates-admin", () => ({
+  lockWritableImportantDate: h.mockLock,
+  insertImportantDate: (orgId: string, values: Record<string, unknown>) => h.mockInsertValues({ ...values, orgId }),
+}));
 
 vi.mock("@playa-os/portal-auth/context", () => ({
   requireAdminContext: h.mockRequireAdminContext,

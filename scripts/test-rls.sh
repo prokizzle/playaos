@@ -166,6 +166,7 @@ src/__tests__/kitchen-allergy-alerts-year.integration.test.ts \
   src/__tests__/pla1185-org-aware-cron-audits.integration.test.ts \
   src/__tests__/pla1185-scheduled-job-path.integration.test.ts \
   src/__tests__/pla1295-org-scope-rollover-year.integration.test.ts \
+  src/__tests__/rollover-year-important-dates-event.integration.test.ts \
   src/__tests__/member-tags-count.integration.test.ts \
   src/__tests__/member-name-search.integration.test.ts \
   src/__tests__/dues-summary-discount-codes-rls.integration.test.ts \

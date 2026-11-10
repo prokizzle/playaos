@@ -22,6 +22,7 @@ export * from "./event-tickets";
 export * from "./events";
 export * from "./finance-summary";
 export * from "./important-dates";
+export * from "./important-dates-scope";
 export * from "./inventory";
 export * from "./kitchen";
 export * from "./logistics";
