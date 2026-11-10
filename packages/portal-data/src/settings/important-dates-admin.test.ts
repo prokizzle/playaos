@@ -1,16 +1,16 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
 const m = vi.hoisted(() => ({
-  find: vi.fn(),
   remove: vi.fn(),
   update: vi.fn(),
   insert: vi.fn(),
   select: vi.fn(),
   where: vi.fn(),
+  lockFor: vi.fn(),
+  assertWritable: vi.fn(),
 }));
 vi.mock("@playa-os/db/client", () => {
   const db = {
-    query: { importantDates: { findFirst: m.find } },
     delete: m.remove,
     update: m.update,
     insert: m.insert,
@@ -19,8 +19,10 @@ vi.mock("@playa-os/db/client", () => {
   return { dbAdmin: { ...db, transaction: async (fn: (tx: unknown) => unknown) => fn(db) } };
 });
 vi.mock("../queries/active-year", () => ({ getActiveYear: vi.fn() }));
+vi.mock("../org/event-writable", () => ({ assertEventWritable: m.assertWritable }));
 const { PgDialect } = await import("drizzle-orm/pg-core");
 const { getActiveYear } = await import("../queries/active-year");
+const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors/errors");
 const { listAdminImportantDates, updateAdminImportantDates } = await import("./important-dates-admin");
 const EVENT = "33333333-3333-4333-8333-333333333333";
 beforeEach(() => {
@@ -31,7 +33,8 @@ beforeEach(() => {
     from: () => ({
       where: (condition: unknown) => {
         m.where(condition);
-        return { orderBy: async () => [] };
+        // A list orders; a write's row lock reads one row FOR (NO KEY) UPDATE.
+        return { orderBy: async () => [], limit: () => ({ for: m.lockFor }) };
       },
     }),
   });
@@ -69,21 +72,81 @@ it("creates a date for the requested event with its own calendar year", async ()
   expect(values).toHaveBeenLastCalledWith(expect.objectContaining({ eventId: null }));
 });
 it("does not delete protected system dates", async () => {
-  m.find.mockResolvedValue({ id: "date", isSystem: true });
+  m.lockFor.mockResolvedValue([{ id: "date", eventId: null, isSystem: true }]);
   await expect(updateAdminImportantDates("org", { action: "delete", id: "date" })).rejects.toThrow(
     "System dates cannot be deleted",
   );
   expect(m.remove).not.toHaveBeenCalled();
 });
 it("does not edit missing or foreign dates", async () => {
-  m.find.mockResolvedValue(undefined);
+  m.lockFor.mockResolvedValue([]);
   await expect(updateAdminImportantDates("org", { action: "delete", id: "other" })).rejects.toMatchObject({
     code: "not_found",
   });
   expect(m.remove).not.toHaveBeenCalled();
 });
 it("deletes ordinary dates", async () => {
-  m.find.mockResolvedValue({ id: "date", isSystem: false });
+  m.lockFor.mockResolvedValue([{ id: "date", eventId: null, isSystem: false }]);
   await expect(updateAdminImportantDates("org", { action: "delete", id: "date" })).resolves.toEqual({ success: true });
   expect(m.remove).toHaveBeenCalledOnce();
+  expect(m.lockFor).toHaveBeenCalledWith("update");
+});
+const INPUT = {
+  title: "Gate",
+  description: "",
+  date: "2027-03-02",
+  endDate: null,
+  category: "event" as const,
+  notifyDaysBefore: [],
+};
+it.each([
+  ["update", { action: "update" as const, id: "date", input: INPUT }, "no key update"],
+  ["delete", { action: "delete" as const, id: "date" }, "update"],
+])(
+  "checks the %s row's event inside the transaction, after its row lock (playa-0i3qp.11.2.35)",
+  async (_n, op, lock) => {
+    m.lockFor.mockResolvedValue([{ id: "date", eventId: EVENT, isSystem: false }]);
+    await updateAdminImportantDates("org", op);
+    expect(m.lockFor).toHaveBeenCalledWith(lock);
+    expect(m.assertWritable).toHaveBeenCalledWith(expect.anything(), "org", EVENT);
+    expect(m.lockFor.mock.invocationCallOrder[0]).toBeLessThan(m.assertWritable.mock.invocationCallOrder[0] ?? 0);
+  },
+);
+it.each([
+  ["update", { action: "update" as const, id: "date", input: INPUT }],
+  ["delete", { action: "delete" as const, id: "date" }],
+])("refuses to %s an archived event's date and writes nothing", async (_n, op) => {
+  m.lockFor.mockResolvedValue([{ id: "date", eventId: EVENT, isSystem: false }]);
+  m.assertWritable.mockRejectedValue(new EventReadOnlyError(EVENT));
+  await expect(updateAdminImportantDates("org", op)).rejects.toBeInstanceOf(EventReadOnlyError);
+  expect(m.update).not.toHaveBeenCalled();
+  expect(m.remove).not.toHaveBeenCalled();
+});
+
+it("checks the rendered event for a legacy NULL-event date reached through an event scope", async () => {
+  const { lockWritableImportantDate } = await import("./important-dates-admin");
+  m.lockFor.mockResolvedValue([{ id: "date", eventId: null, isSystem: false }]);
+  m.assertWritable.mockRejectedValue(new EventReadOnlyError(EVENT));
+  const tx = { select: m.select } as unknown as Parameters<typeof lockWritableImportantDate>[0];
+
+  await expect(
+    lockWritableImportantDate(tx, "org", "date", { lock: "update", scopeEventId: EVENT }),
+  ).rejects.toBeInstanceOf(EventReadOnlyError);
+  expect(m.assertWritable).toHaveBeenCalledWith(tx, "org", EVENT);
+});
+it("keeps a NULL-event date annual when no event scope is passed", async () => {
+  const { lockWritableImportantDate } = await import("./important-dates-admin");
+  m.lockFor.mockResolvedValue([{ id: "date", eventId: null, isSystem: false }]);
+  const tx = { select: m.select } as unknown as Parameters<typeof lockWritableImportantDate>[0];
+
+  await lockWritableImportantDate(tx, "org", "date", { lock: "update" });
+  expect(m.assertWritable).toHaveBeenCalledWith(tx, "org", null);
+});
+it("prefers the row's own event over the rendered scope", async () => {
+  const { lockWritableImportantDate } = await import("./important-dates-admin");
+  m.lockFor.mockResolvedValue([{ id: "date", eventId: "row-event", isSystem: false }]);
+  const tx = { select: m.select } as unknown as Parameters<typeof lockWritableImportantDate>[0];
+
+  await lockWritableImportantDate(tx, "org", "date", { lock: "update", scopeEventId: EVENT });
+  expect(m.assertWritable).toHaveBeenCalledWith(tx, "org", "row-event");
 });

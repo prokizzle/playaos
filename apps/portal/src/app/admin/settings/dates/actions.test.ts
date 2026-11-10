@@ -22,10 +22,11 @@ const h = vi.hoisted(() => ({
   mockResolveRendered: vi.fn(),
   mockSettingsDates: vi.fn(),
   mockRegenerate: vi.fn(),
+  mockLock: vi.fn(),
 }));
 
-vi.mock("@playa-os/db/client", () => ({
-  dbAdmin: {
+vi.mock("@playa-os/db/client", () => {
+  const writer = {
     insert: () => ({ values: h.mockInsertValues }),
     update: () => ({
       set: (values: unknown) => {
@@ -44,8 +45,12 @@ vi.mock("@playa-os/db/client", () => ({
         return { returning: h.mockDeleteReturning };
       },
     }),
-  },
-}));
+  };
+  // The update and delete run in a transaction; the fake hands the same writer to the callback.
+  return { dbAdmin: { ...writer, transaction: (run: (tx: unknown) => unknown) => run(writer) } };
+});
+/** The row lock and archived check (playa-0i3qp.11.2.35); `options.where` is the rendered scope. */
+vi.mock("@playa-os/portal-data/settings/important-dates-admin", () => ({ lockWritableImportantDate: h.mockLock }));
 
 vi.mock("@playa-os/portal-auth/context", () => ({
   requireAdminContext: h.mockRequireAdminContext,
@@ -105,7 +110,16 @@ beforeEach(() => {
   h.mockUpdateReturning.mockResolvedValue([{ id: "date-1" }]);
   h.mockDeleteReturning.mockResolvedValue([{ id: "date-1" }]);
   h.mockRegenerate.mockResolvedValue(undefined);
+  h.mockLock.mockResolvedValue({ id: "date-1", eventId: "event-a", isSystem: false });
 });
+
+/** The scope predicate the action handed the row lock, and the id it locked. */
+function lockedScope() {
+  const [, orgId, id, options] = h.mockLock.mock.calls[0] ?? [];
+  return { orgId, id, lock: options?.lock, scopeEventId: options?.scopeEventId, ...render(options?.where) };
+}
+
+const EVENT_A_SCOPE = `("important_dates"."event_id" = $1 or ("important_dates"."event_id" is null and ${LEGACY_PROVENANCE.replace("$4", "$2").replace("$5", "$3")}))`;
 
 afterEach(() => {
   vi.clearAllTimers();
@@ -227,13 +241,14 @@ describe("updateImportantDate", () => {
     const result = await updateImportantDate("event-a", "date-1", form({ date: "2025-12-01" }));
 
     expect(result.success).toBe(true);
-    const query = render(h.mockUpdateWhere.mock.calls[0]?.[0]);
-    expect(query.sql).toContain('"important_dates"."id" = $1');
-    expect(query.sql).toContain('"important_dates"."org_id" = $2');
-    expect(query.sql).toContain(
-      `("important_dates"."event_id" = $3 or ("important_dates"."event_id" is null and ${LEGACY_PROVENANCE}))`,
-    );
-    expect(query.params).toEqual(["date-1", "org-1", "event-a", "org-1", "event-a"]);
+    const locked = lockedScope();
+    expect(locked).toMatchObject({ orgId: "org-1", id: "date-1", lock: "no key update" });
+    expect(locked.sql).toContain(EVENT_A_SCOPE);
+    expect(locked.params).toEqual(["event-a", "org-1", "event-a"]);
+    // The write itself is pinned to the locked row and the session org.
+    const write = render(h.mockUpdateWhere.mock.calls[0]?.[0]);
+    expect(write.sql).toBe('("important_dates"."id" = $1 and "important_dates"."org_id" = $2)');
+    expect(write.params).toEqual(["date-1", "org-1"]);
     // The year comes from the scope, not the edited date.
     expect(h.mockUpdateSet).toHaveBeenCalledWith(expect.objectContaining({ date: "2025-12-01", year: 2026 }));
     expect(h.mockSettingsDates).toHaveBeenCalledOnce();
@@ -244,36 +259,41 @@ describe("updateImportantDate", () => {
 
     await updateImportantDate("annual:2026", "date-1", form({ date: "2026-08-24" }));
 
-    const query = render(h.mockUpdateWhere.mock.calls[0]?.[0]);
-    expect(query.sql).toContain('("important_dates"."event_id" is null and "important_dates"."year" = $3)');
-    expect(query.sql).not.toContain("legacy_camp_year_details");
-    expect(query.params).toEqual(["date-1", "org-1", 2026]);
+    const locked = lockedScope();
+    expect(locked.sql).toContain('("important_dates"."event_id" is null and "important_dates"."year" = $1)');
+    expect(locked.sql).not.toContain("legacy_camp_year_details");
+    expect(locked.params).toEqual([2026]);
+    expect(locked.scopeEventId).toBeUndefined();
   });
 
   it("reaches a legacy NULL-event row only through the event's org-pinned camp-year provenance", async () => {
     await updateImportantDate("event-a", "legacy-date-2026", form());
 
-    const query = render(h.mockUpdateWhere.mock.calls[0]?.[0]);
-    expect(query.sql).toContain(`"important_dates"."event_id" is null and ${LEGACY_PROVENANCE}`);
-    expect(query.params).toEqual(["legacy-date-2026", "org-1", "event-a", "org-1", "event-a"]);
+    const locked = lockedScope();
+    expect(locked.id).toBe("legacy-date-2026");
+    expect(locked.sql).toContain(EVENT_A_SCOPE);
+    expect(locked.params).toEqual(["event-a", "org-1", "event-a"]);
+    // A NULL-event row has no event of its own; the lock checks the rendered event instead.
+    expect(locked.scopeEventId).toBe("event-a");
   });
 
   it("binds a same-year event B's own id, so event A's legacy rows cannot match", async () => {
     h.mockResolveRendered.mockResolvedValue(eventScopeFixture({ id: "event-b", name: "Event B" }, 2026));
-    h.mockUpdateReturning.mockResolvedValue([]);
+    h.mockLock.mockResolvedValue(undefined);
 
     const result = await updateImportantDate("event-b", "legacy-date-2026", form());
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.code).toBe("NOT_FOUND");
-    const query = render(h.mockUpdateWhere.mock.calls[0]?.[0]);
-    expect(query.sql).toContain(LEGACY_PROVENANCE);
-    expect(query.params).toEqual(["legacy-date-2026", "org-1", "event-b", "org-1", "event-b"]);
-    expect(query.params).not.toContain("event-a");
+    const locked = lockedScope();
+    expect(locked.sql).toContain("legacy_camp_year_details");
+    expect(locked.params).toEqual(["event-b", "org-1", "event-b"]);
+    expect(locked.params).not.toContain("event-a");
+    expectNoWrites();
   });
 
   it("is NOT_FOUND when the id is outside the rendered scope", async () => {
-    h.mockUpdateReturning.mockResolvedValue([]);
+    h.mockLock.mockResolvedValue(undefined);
 
     const result = await updateImportantDate("event-a", "date-of-event-b", form());
 
@@ -294,22 +314,27 @@ describe("updateImportantDate", () => {
 });
 
 describe("deleteImportantDate", () => {
+  it("checks the rendered event when deleting through an event scope", async () => {
+    await deleteImportantDate("event-a", "legacy-date-2026");
+
+    expect(lockedScope()).toMatchObject({ id: "legacy-date-2026", lock: "update", scopeEventId: "event-a" });
+  });
+
   it("deletes only the id in the session org and the rendered event", async () => {
     const result = await deleteImportantDate("event-a", "date-1");
 
     expect(result.success).toBe(true);
-    const query = render(h.mockDeleteWhere.mock.calls[0]?.[0]);
-    expect(query.sql).toContain('"important_dates"."id" = $1');
-    expect(query.sql).toContain('"important_dates"."org_id" = $2');
-    expect(query.sql).toContain(
-      `("important_dates"."event_id" = $3 or ("important_dates"."event_id" is null and ${LEGACY_PROVENANCE}))`,
-    );
-    expect(query.params).toEqual(["date-1", "org-1", "event-a", "org-1", "event-a"]);
+    const locked = lockedScope();
+    expect(locked).toMatchObject({ orgId: "org-1", id: "date-1", lock: "update" });
+    expect(locked.sql).toContain(EVENT_A_SCOPE);
+    const write = render(h.mockDeleteWhere.mock.calls[0]?.[0]);
+    expect(write.sql).toBe('("important_dates"."id" = $1 and "important_dates"."org_id" = $2)');
+    expect(write.params).toEqual(["date-1", "org-1"]);
     expect(h.mockSettingsDates).toHaveBeenCalledOnce();
   });
 
   it("is NOT_FOUND when the id is outside the rendered scope", async () => {
-    h.mockDeleteReturning.mockResolvedValue([]);
+    h.mockLock.mockResolvedValue(undefined);
 
     const result = await deleteImportantDate("event-a", "date-of-event-b");
 
@@ -332,6 +357,19 @@ describe("archived events are read-only", () => {
     expect(result).toEqual({ success: false, error: EventReadOnlyError.MESSAGE, code: "EVENT_READ_ONLY" });
     // No access option: the resolver's default write access is what refuses the archived event.
     expect(h.mockResolveRendered).toHaveBeenCalledWith(expect.anything(), "event-old", "manage");
+    expectNoWrites();
+  });
+
+  it.each([
+    ["updateImportantDate", () => updateImportantDate("event-a", "date-1", form())],
+    ["deleteImportantDate", () => deleteImportantDate("event-a", "date-1")],
+  ])("%s refuses, with no write, an event archived after the scope check (in-tx check)", async (_name, run) => {
+    // The token still resolved, but the row's event is archived by the time its lock is taken.
+    h.mockLock.mockRejectedValue(new EventReadOnlyError("event-a"));
+
+    const result = await run();
+
+    expect(result).toEqual({ success: false, error: EventReadOnlyError.MESSAGE, code: "EVENT_READ_ONLY" });
     expectNoWrites();
   });
 });

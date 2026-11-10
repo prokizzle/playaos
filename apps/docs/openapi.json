@@ -53938,7 +53938,7 @@
       "post": {
         "tags": ["Important dates"],
         "summary": "Create, edit, or delete a custom camp date",
-        "description": "A create may send `eventId` to attach the date to that event (ADR-132); an event outside the organization is 404, and an archived event is 403 EVENT_READ_ONLY (ADR-128). Without it the date is an annual camp date.",
+        "description": "A create may send `eventId` to attach the date to that event (ADR-132); an event outside the organization is 404, and an archived event is 403 EVENT_READ_ONLY (ADR-128). Without it the date is an annual camp date. An update or delete of a date that belongs to an archived event is also 403 EVENT_READ_ONLY.",
         "security": [
           {
             "apiKey": [],
