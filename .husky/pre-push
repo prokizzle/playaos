@@ -8,14 +8,17 @@ set -e
 # self-hosted runner fleet has none, and the GitHub-hosted alternative measured ~4,810 Actions
 # minutes/month against a 3,000-minute allowance. So the enforcement point is here.
 #
-# Fires only when the commits being pushed touch something that can change a policy's behaviour:
+# Fires only when the commits being pushed touch a trigger path. scripts/ci/rls-trigger-paths.mjs
+# derives the list from scripts/test-rls.sh (playa-0i3qp.11.36), so a suite added to the runner
+# triggers the hook the moment it is added:
 #   supabase/migrations/   every policy + SECURITY DEFINER resolver is defined here
 #   packages/db/           the RLS client, the queries the suites import, the schema, the tests
 #   supabase/config.toml   the suites read the db port from it
 #   scripts/test-rls.sh    the runner itself: which suites run and how the stack starts
-#   packages/portal-data/src/email/retry-executor*, circuit-breaker*
-#                          the email retry executor's claim, ranking and release SQL runs only in
-#                          retry-executor.integration.test.ts, which scripts/test-rls.sh runs (PLA-1185)
+#   scripts/ci/rls-trigger-paths.mjs
+#                          this derivation
+#   every test file scripts/test-rls.sh runs
+#   the portal-data lock and event-writability source those suites guard (SOURCE_TRIGGERS)
 #
 # Escape hatch (Docker down, offline, pushing a WIP branch):
 #   SKIP_RLS_TESTS=1 git push
@@ -75,10 +78,22 @@ if [ -z "$(printf '%s' "$changed" | tr -d '[:space:]')" ]; then
   exit 0
 fi
 
-if ! printf '%s\n' "$changed" | grep -qE '^supabase/migrations/|^packages/db/|^supabase/config\.toml$|^scripts/test-rls\.sh$|^packages/portal-data/src/email/(retry-executor|circuit-breaker)'; then
+# A derivation that cannot run is not a reason to skip: run the suites and say why. Only stdout
+# is a hit; stderr (a Node warning, say) is kept apart and shown only when the derivation fails.
+derive_err="$(mktemp)"
+if ! hits="$(printf '%s\n' "$changed" | node scripts/ci/rls-trigger-paths.mjs --match 2>"$derive_err")"; then
+  echo "pre-push: cannot derive the RLS trigger paths ($(head -n 3 "$derive_err" | tr '\n' ' ')) — running runtime RLS suites."
+  rm -f "$derive_err"
+  echo "          (skip with SKIP_RLS_TESTS=1 git push)"
+  bash scripts/test-rls.sh
+  exit $?
+fi
+rm -f "$derive_err"
+
+if [ -z "$hits" ]; then
   exit 0
 fi
 
-echo "pre-push: push touches migrations, packages/db, scripts/test-rls.sh or the email retry executor — running runtime RLS suites."
+echo "pre-push: push touches a runtime RLS trigger ($(printf '%s\n' "$hits" | head -n 1)) — running runtime RLS suites."
 echo "          (skip with SKIP_RLS_TESTS=1 git push)"
 bash scripts/test-rls.sh
