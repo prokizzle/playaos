@@ -22,10 +22,13 @@ type TransitionFailure = Extract<Awaited<ReturnType<typeof transitionApplication
 
 /**
  * A failed transition as the action's `{ error }` result. An archived event (ADR-128/132) also
- * carries `code: "EVENT_READ_ONLY"`, the code the portal's other read-only refusals return.
+ * carries `code: "EVENT_READ_ONLY"`, the code the portal's other read-only refusals return. A full
+ * event carries `code: "event_full"`, so the UI can offer the event waitlist (playa-0i3qp.11.59).
  */
-function transitionFailure(result: TransitionFailure): { error: string; code?: "EVENT_READ_ONLY" } {
-  return result.code === "event_read_only" ? { error: result.error, code: "EVENT_READ_ONLY" } : { error: result.error };
+function transitionFailure(result: TransitionFailure): { error: string; code?: "EVENT_READ_ONLY" | "event_full" } {
+  if (result.code === "event_read_only") return { error: result.error, code: "EVENT_READ_ONLY" };
+  if (result.code === "event_full") return { error: result.error, code: "event_full" };
+  return { error: result.error };
 }
 
 export async function approveApplication(applicationId: string) {

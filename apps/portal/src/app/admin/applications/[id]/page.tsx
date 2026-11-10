@@ -377,6 +377,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
             application={{
               id: application.id,
               status: application.status,
+              event_id: application.eventId ?? null,
               assigned_interviewer_id: application.assignedInterviewerId ?? null,
               interview_red_flags:
                 (application.interviewRedFlags as { flag: string; logged_by: string; logged_at: string }[]) || [],

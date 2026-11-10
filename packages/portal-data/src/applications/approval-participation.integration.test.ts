@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import * as schema from "@playa-os/db/schema";
+import { EventFullError } from "@playa-os/portal-infra/errors";
 import { sql as drizzleSql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -46,6 +47,7 @@ const db = client ? drizzle(client, { schema }) : null;
 
 const { transitionApplicationForOrg } = await import("./transition");
 const { writeParticipation } = await import("../participation/write");
+const { EVENT_WAITLIST_DECIDED_MESSAGE, waitlistApplicantForEvent } = await import("./event-waitlist");
 
 /** Two unmapped events share this year: neither is a main event. */
 const SHARED_YEAR = 2041;
@@ -78,6 +80,9 @@ const ids = {
   fullAnnualApplicant: randomUUID(),
   commitmentApplicant: randomUUID(),
   reusableCommitment: randomUUID(),
+  waitlistEvent: randomUUID(),
+  waitlistHolder: randomUUID(),
+  waitlistFullApplicant: randomUUID(),
 };
 const applicationIds = {
   shared: randomUUID(),
@@ -93,6 +98,7 @@ const applicationIds = {
   full: randomUUID(),
   fullAnnual: randomUUID(),
   commitment: randomUUID(),
+  waitlistFull: randomUUID(),
 };
 
 function sql() {
@@ -162,6 +168,8 @@ describe.skipIf(!enabled)("application approval writes the event participation (
         ids.fullMainHolder,
         ids.fullAnnualApplicant,
         ids.commitmentApplicant,
+        ids.waitlistHolder,
+        ids.waitlistFullApplicant,
       ]) {
         await tx`INSERT INTO public.profiles (id, org_id, referral_code, role, status)
           VALUES (${id}, ${ids.org}, ${id.slice(0, 12)}, 'applicant', 'interviewed')`;
@@ -182,7 +190,9 @@ describe.skipIf(!enabled)("application approval writes the event participation (
           (${ids.fullEvent}, ${ids.org}, ${`full-${ids.fullEvent}`}, 'Full', 'published',
             ${`${SHARED_YEAR}-10-01`}, ${`${SHARED_YEAR}-10-05`}, 'UTC', 1),
           (${ids.fullMainEvent}, ${ids.org}, ${`full-main-${ids.fullMainEvent}`}, 'Full Main', 'published',
-            ${`${FULL_MAIN_YEAR}-08-25`}, ${`${FULL_MAIN_YEAR}-09-01`}, 'UTC', 1)`;
+            ${`${FULL_MAIN_YEAR}-08-25`}, ${`${FULL_MAIN_YEAR}-09-01`}, 'UTC', 1),
+          (${ids.waitlistEvent}, ${ids.org}, ${`waitlist-${ids.waitlistEvent}`}, 'Waitlist', 'published',
+            ${`${SHARED_YEAR}-11-01`}, ${`${SHARED_YEAR}-11-05`}, 'UTC', 1)`;
       await tx`INSERT INTO public.legacy_camp_year_details (org_id, event_id, source_year, source_status)
         VALUES (${ids.org}, ${ids.mainEvent}, ${MAIN_YEAR}, 'finalized'),
           (${ids.org}, ${ids.fullMainEvent}, ${FULL_MAIN_YEAR}, 'finalized')`;
@@ -215,7 +225,9 @@ describe.skipIf(!enabled)("application approval writes the event participation (
           (${applicationIds.full}, ${ids.org}, ${ids.fullApplicant}, ${SHARED_YEAR}, ${ids.fullEvent},
             'interviewed', true, 'have_ticket', NULL, NULL),
           (${applicationIds.fullAnnual}, ${ids.org}, ${ids.fullAnnualApplicant}, ${FULL_MAIN_YEAR}, NULL,
-            'interviewed', true, 'have_ticket', NULL, NULL)`;
+            'interviewed', true, 'have_ticket', NULL, NULL),
+          (${applicationIds.waitlistFull}, ${ids.org}, ${ids.waitlistFullApplicant}, ${SHARED_YEAR}, ${ids.waitlistEvent},
+            'interviewed', true, NULL, NULL, NULL)`;
       await tx`INSERT INTO public.applications
         (id, org_id, user_id, year, event_id, status, agrees_to_principles, commitment_values)
         VALUES (${applicationIds.commitment}, ${ids.org}, ${ids.commitmentApplicant}, ${SHARED_YEAR}, ${ids.eventA},
@@ -230,6 +242,7 @@ describe.skipIf(!enabled)("application approval writes the event participation (
     if (!client) return;
     await client.begin(async (tx) => {
       await tx`DELETE FROM public.application_audit_logs WHERE org_id = ${ids.org}`;
+      await tx`DELETE FROM public.profile_edit_logs WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.member_commitments WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.camp_participation_details WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.event_participations WHERE org_id = ${ids.org}`;
@@ -348,7 +361,9 @@ describe.skipIf(!enabled)("application approval writes the event participation (
     ]);
   });
 
-  it("approval confirms a pending participation and leaves any other status alone", async () => {
+  // playa-0i3qp.11.59 inverts the #2351 pin: approving a waitlisted applicant admits them, so the
+  // waitlisted row is confirmed and charged a seat (a full event refuses with EVENT_FULL instead).
+  it("approval confirms a pending or waitlisted participation", async () => {
     // Arrange: one member registered for event A (pending), one an organizer waitlisted.
     if (!db) throw new Error("no database");
     for (const profileId of [ids.pendingApplicant, ids.waitlistedApplicant]) {
@@ -373,7 +388,7 @@ describe.skipIf(!enabled)("application approval writes the event participation (
     expect(waitlisted).toMatchObject({ ok: true });
     expect(await participations(ids.pendingApplicant)).toMatchObject([{ event_id: ids.eventA, status: "confirmed" }]);
     expect(await participations(ids.waitlistedApplicant)).toMatchObject([
-      { event_id: ids.eventA, status: "waitlisted" },
+      { event_id: ids.eventA, status: "confirmed" },
     ]);
   });
 
@@ -450,7 +465,7 @@ describe.skipIf(!enabled)("application approval writes the event participation (
 
     const result = await approve(applicationIds.full);
 
-    expect(result).toMatchObject({ ok: false, code: "conflict", error: expect.stringContaining("This event is full") });
+    expect(result).toMatchObject({ ok: false, code: "event_full", error: EventFullError.MESSAGE });
     expect(await participations(ids.fullApplicant)).toEqual([]);
     const [application] = await sql()<{ status: string }[]>`
       SELECT status FROM public.applications WHERE id = ${applicationIds.full}`;
@@ -470,9 +485,72 @@ describe.skipIf(!enabled)("application approval writes the event participation (
 
     const result = await approve(applicationIds.fullAnnual);
 
-    expect(result).toMatchObject({ ok: false, code: "conflict", error: expect.stringContaining("This event is full") });
+    expect(result).toMatchObject({ ok: false, code: "event_full", error: EventFullError.MESSAGE });
     expect(await participations(ids.fullAnnualApplicant)).toEqual([]);
     expect(await annualRows(ids.fullAnnualApplicant)).toEqual([]);
+  });
+
+  // playa-0i3qp.11.59: the organizer's answer to EVENT_FULL is the event waitlist. Approving the
+  // waitlisted applicant then refuses while the event is full, and confirms them once a seat frees.
+  it("waitlists a full event's applicant, refuses their approval while full, then confirms them", async () => {
+    if (!db) throw new Error("no database");
+    await db.transaction((tx) =>
+      writeParticipation(
+        tx,
+        { orgId: ids.org, profileId: ids.waitlistHolder, scope: { eventId: ids.waitlistEvent } },
+        {},
+        { create: "approved" },
+      ),
+    );
+    expect(await approve(applicationIds.waitlistFull)).toMatchObject({ ok: false, code: "event_full" });
+
+    const waitlist = () =>
+      waitlistApplicantForEvent({
+        db,
+        orgId: ids.org,
+        applicationId: applicationIds.waitlistFull,
+        editorProfileId: ids.admin,
+      });
+    expect(await waitlist()).toMatchObject({ eventId: ids.waitlistEvent, changed: true });
+    expect(await waitlist()).toMatchObject({ changed: false });
+    expect(await participations(ids.waitlistFullApplicant)).toMatchObject([
+      { event_id: ids.waitlistEvent, status: "waitlisted" },
+    ]);
+
+    // Full: the waitlisted row is charged a seat, so the approval refuses and writes nothing.
+    expect(await approve(applicationIds.waitlistFull)).toMatchObject({
+      ok: false,
+      code: "event_full",
+      error: EventFullError.MESSAGE,
+    });
+    expect(await participations(ids.waitlistFullApplicant)).toMatchObject([{ status: "waitlisted" }]);
+    const [held] = await sql()<{ status: string }[]>`
+      SELECT status FROM public.applications WHERE id = ${applicationIds.waitlistFull}`;
+    expect(held?.status).toBe("interviewed");
+
+    // A seat frees: the same approval confirms the waitlisted participation.
+    await sql()`UPDATE public.event_participations SET status = 'declined'
+      WHERE org_id = ${ids.org} AND profile_id = ${ids.waitlistHolder}`;
+    expect(await approve(applicationIds.waitlistFull)).toMatchObject({ ok: true, value: { status: "approved" } });
+    expect(await participations(ids.waitlistFullApplicant)).toMatchObject([
+      { event_id: ids.waitlistEvent, status: "confirmed" },
+    ]);
+
+    // Decided: a stale "Add to event waitlist" click on the approved application writes nothing.
+    await expect(waitlist()).rejects.toThrow(EVENT_WAITLIST_DECIDED_MESSAGE);
+    expect(await participations(ids.waitlistFullApplicant)).toMatchObject([{ status: "confirmed" }]);
+  });
+
+  it("refuses to put an annual applicant on an event waitlist", async () => {
+    if (!db) throw new Error("no database");
+    await expect(
+      waitlistApplicantForEvent({
+        db,
+        orgId: ids.org,
+        applicationId: applicationIds.fullAnnual,
+        editorProfileId: ids.admin,
+      }),
+    ).rejects.toThrow("Only an event application can be added to the event waitlist");
   });
 
   it("seeds a reusable org commitment (no event, no year) on an event approval", async () => {

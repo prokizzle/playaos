@@ -179,7 +179,7 @@ describe.skipIf(!client)("promoteToActive submit then list — isolated local Su
   it("refuses a batch that would exceed the event's capacity and promotes nobody", async () => {
     await expect(
       promoteToActive(ids.capOrg, [ids.overflowMember], { eventId: ids.capEvent, year: 2049 }),
-    ).rejects.toThrow("This event is full (2/2 confirmed)");
+    ).rejects.toMatchObject({ code: "EVENT_FULL", extra: { confirmed: 2, capacity: 2 } });
     if (!client) throw new Error("no database");
     const [profile] = await client<
       { status: string }[]

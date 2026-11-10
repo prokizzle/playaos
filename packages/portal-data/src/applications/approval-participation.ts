@@ -1,8 +1,8 @@
 import type { Tx } from "@playa-os/db";
 import { eventParticipations, memberCampYears } from "@playa-os/db/schema";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 
-import { seatEventOf } from "../participation/event-seats";
+import { APPROVAL_CONFIRMS, type ConfirmableStatus, seatEventOf } from "../participation/event-seats";
 import { readReconciledEventParticipationFields } from "../participation/member-profile-read";
 import { type ParticipationPatch, type ParticipationScope, writeParticipation } from "../participation/write";
 import { releaseEventShiftSeats } from "../shifts/release-event-seats";
@@ -38,8 +38,9 @@ function applicationValues(input: ApprovalParticipationInput): ParticipationPatc
  *   legacy-mapped main event (ADR-128).
  * - An annual application writes the annual row, which the writer mirrors onto the year's main event.
  *
- * Approval confirms the participation: a new one is created confirmed, and an existing `pending` one
- * becomes `confirmed`. Any other status (withdrawn, declined, waitlisted, ...) is left alone.
+ * Approval confirms the participation: a new one is created confirmed, and an existing `pending` or
+ * `waitlisted` one becomes `confirmed` (`APPROVAL_CONFIRMS`; the caller charged it a seat). Any other
+ * status (withdrawn, declined, ...) is left alone.
  *
  * Only values the member has not set are written, as the old `coalesce` upsert did, so a repeated
  * approval changes nothing. For the year's main event "set" includes the annual values the writer
@@ -62,13 +63,18 @@ export async function writeApprovalParticipation(tx: Tx, input: ApprovalParticip
   const patch = Object.fromEntries(
     Object.entries(applicationValues(input)).filter(([field, value]) => value != null && current[field] == null),
   ) as ParticipationPatch;
-  return writeConfirmedParticipation(tx, { orgId: input.orgId, profileId: input.profileId, scope }, patch);
+  return writeConfirmedParticipation(
+    tx,
+    { orgId: input.orgId, profileId: input.profileId, scope },
+    patch,
+    APPROVAL_CONFIRMS,
+  );
 }
 
 /**
  * Write a participation as approved, the way approval and promote-to-active both do: create it
- * confirmed, or move an existing `pending` one to `confirmed`, under the participation row lock the
- * writer took, in the same transaction. Any other status is left alone.
+ * confirmed, or move an existing one in a `confirms` status (default `pending`) to `confirmed`, under
+ * the participation row lock the writer took, in the same transaction. Any other status is left alone.
  *
  * The seat release runs after the final status is set: released while the row was still pending,
  * it would give up the shifts of a member this write is confirming. Callers check capacity
@@ -78,6 +84,7 @@ export async function writeConfirmedParticipation(
   tx: Tx,
   target: { orgId: string; profileId: string; scope: ParticipationScope },
   patch: ParticipationPatch,
+  confirms: readonly ConfirmableStatus[] = ["pending"],
 ) {
   // `reconcile`: the status update below moves the row's updated_at, so the writer carries any newer
   // annual answer onto the event first (ADR-128), even when the patch is empty.
@@ -94,7 +101,7 @@ export async function writeConfirmedParticipation(
       and(
         eq(eventParticipations.orgId, target.orgId),
         eq(eventParticipations.id, result.event.participationId),
-        eq(eventParticipations.status, "pending"),
+        inArray(eventParticipations.status, [...confirms]),
       ),
     );
   await releaseEventShiftSeats(tx, {

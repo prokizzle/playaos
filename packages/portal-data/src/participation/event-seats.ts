@@ -13,7 +13,7 @@
 
 import type { Tx } from "@playa-os/db";
 import { eventParticipations, events } from "@playa-os/db/schema";
-import { ConflictError } from "@playa-os/portal-infra/errors";
+import { EventFullError } from "@playa-os/portal-infra/errors";
 import { and, eq, inArray } from "drizzle-orm";
 
 import { countConfirmedParticipations } from "../members/event-participation-status";
@@ -34,10 +34,20 @@ export async function seatEventOf(
   return mainEvents.length === 1 ? (mainEvents[0] ?? null) : null;
 }
 
+/** A participation status an approval-style write moves to `confirmed`. */
+export type ConfirmableStatus = "pending" | "waitlisted";
+
 /**
- * Refuse with "event is full" when confirming `profileIds` in the event would take more seats than
- * it has. A profile with no participation, or a pending one, takes a seat (approval creates or
- * confirms it); one already confirmed, or in any other status approval leaves alone, takes none.
+ * The statuses an application approval confirms: a pending registration, and a waitlisted one, since
+ * approving a waitlisted applicant admits them (playa-0i3qp.11.59). Promote-to-active keeps the
+ * default, `pending` only.
+ */
+export const APPROVAL_CONFIRMS: readonly ConfirmableStatus[] = ["pending", "waitlisted"];
+
+/**
+ * Refuse with `EventFullError` (EVENT_FULL) when confirming `profileIds` in the event would take more seats than
+ * it has. A profile with no participation, or one in a `confirms` status, takes a seat (the write
+ * creates or confirms it); one already confirmed, or in any other status the write leaves alone, takes none.
  * An archived event is skipped: the writer refuses or skips that write itself.
  *
  * Call it with the event row already held FOR UPDATE by this transaction. The read here re-takes
@@ -48,6 +58,7 @@ export async function assertEventSeats(
   orgId: string,
   eventId: string,
   profileIds: readonly string[],
+  confirms: readonly ConfirmableStatus[] = ["pending"],
 ): Promise<void> {
   // Postgres returns uuids lowercase; compare in that case so a caller's uppercase id is not charged twice.
   const ids = [...new Set(profileIds.map((id) => id.toLowerCase()))];
@@ -73,14 +84,12 @@ export async function assertEventSeats(
   const statusByProfile = new Map(held.map((row) => [row.profileId, row.status]));
   const needed = ids.filter((id) => {
     const status = statusByProfile.get(id);
-    return status === undefined || status === "pending";
+    return status === undefined || (confirms as readonly string[]).includes(status);
   }).length;
   if (needed === 0) return;
 
   const confirmed = await countConfirmedParticipations(tx, orgId, eventId);
   if (confirmed + needed > event.capacity) {
-    throw new ConflictError(
-      `This event is full (${confirmed}/${event.capacity} confirmed). Free a confirmed seat or raise the event's capacity first.`,
-    );
+    throw new EventFullError({ eventId, confirmed, capacity: event.capacity });
   }
 }

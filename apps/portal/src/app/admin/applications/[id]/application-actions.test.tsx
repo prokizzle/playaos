@@ -29,13 +29,21 @@ vi.mock("../actions", () => ({
   addInterviewNote: vi.fn().mockResolvedValue({ success: true }),
   addRedFlag: vi.fn().mockResolvedValue({ success: true }),
   scheduleInterviewManually: vi.fn().mockResolvedValue({ success: true }),
+  addApplicantToEventWaitlist: vi.fn().mockResolvedValue({ success: true, data: {} }),
 }));
 
 import { ApplicationActions } from "./application-actions";
 
-const pendingApp = {
+const pendingApp: {
+  id: string;
+  status: string;
+  event_id: string | null;
+  assigned_interviewer_id: null;
+  interview_red_flags: never[];
+} = {
   id: "app-1",
   status: "pending",
+  event_id: null,
   assigned_interviewer_id: null,
   interview_red_flags: [],
 };
@@ -200,6 +208,65 @@ describe("ApplicationActions — toast feedback", () => {
     await confirmDecision(/approve application/i);
 
     expect(await screen.findByText(/plan limit reached/i)).toBeInTheDocument();
+  });
+
+  // playa-0i3qp.11.59: an approval refused with EVENT_FULL offers the event waitlist.
+  it("offers the event waitlist when an approval is refused as event_full", async () => {
+    const { approveApplication, addApplicantToEventWaitlist } = await import("../actions");
+    const full =
+      "This event is full. Free a confirmed seat, raise the event's capacity, or add them to the event waitlist.";
+    vi.mocked(approveApplication).mockResolvedValue({ error: full, code: "event_full" });
+    vi.mocked(addApplicantToEventWaitlist).mockResolvedValue({
+      success: true,
+      data: { participationId: "part-1", profileId: "member-1", eventId: "event-1", changed: true },
+    });
+
+    renderActions({ status: "interviewed", event_id: "event-1" }, true);
+    expect(screen.queryByRole("button", { name: /add to event waitlist/i })).not.toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /approve application/i }));
+    });
+    await confirmDecision(/approve application/i);
+
+    await act(async () => {
+      fireEvent.click(await screen.findByRole("button", { name: /add to event waitlist/i }));
+    });
+    expect(addApplicantToEventWaitlist).toHaveBeenCalledWith("app-1");
+    expect(await screen.findByText(/added to the event waitlist/i)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /add to event waitlist/i })).not.toBeInTheDocument(),
+    );
+  });
+
+  it("retires the event waitlist offer once a later decision succeeds", async () => {
+    const { approveApplication } = await import("../actions");
+    vi.mocked(approveApplication).mockResolvedValueOnce({ error: "This event is full.", code: "event_full" });
+    vi.mocked(approveApplication).mockResolvedValueOnce({ success: true });
+
+    renderActions({ status: "interviewed", event_id: "event-1" }, true);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: /approve application/i }));
+      });
+      await confirmDecision(/approve application/i);
+    }
+
+    expect(await screen.findByText(/application approved/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /add to event waitlist/i })).not.toBeInTheDocument();
+  });
+
+  it("offers no event waitlist to an annual application", async () => {
+    const { approveApplication } = await import("../actions");
+    vi.mocked(approveApplication).mockResolvedValue({ error: "This event is full.", code: "event_full" });
+
+    renderActions({ status: "interviewed", event_id: null }, true);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /approve application/i }));
+    });
+    await confirmDecision(/approve application/i);
+
+    expect(await screen.findAllByText(/this event is full/i)).not.toHaveLength(0);
+    expect(screen.queryByRole("button", { name: /add to event waitlist/i })).not.toBeInTheDocument();
   });
 
   it("waitlists after confirmation", async () => {

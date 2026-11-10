@@ -9,6 +9,7 @@ export type ErrorCode =
   | "CONFLICT"
   | "EVENT_REQUIRED"
   | "EVENT_READ_ONLY"
+  | "EVENT_FULL"
   | "PLAN_LIMIT"
   | "PAYMENT_UNAVAILABLE"
   | "RATE_LIMIT"
@@ -103,6 +104,17 @@ export class EventReadOnlyError extends ApiError {
 
   constructor(message: string = EventReadOnlyError.MESSAGE, eventId?: string) {
     super(message, "EVENT_READ_ONLY", 403, eventId ? { eventId } : undefined);
+  }
+}
+
+/**
+ * A write that would confirm a seat its event does not have (playa-0i3qp.11.59). 409 with its own code,
+ * unlike a retryable CONFLICT: retrying fails until a seat frees, the capacity rises, or the member is
+ * waitlisted instead. `details` carries the domain's `{ eventId, confirmed, capacity }` when known.
+ */
+export class EventFullError extends ApiError {
+  constructor(message: string, details?: Record<string, unknown>) {
+    super(message, "EVENT_FULL", 409, details);
   }
 }
 

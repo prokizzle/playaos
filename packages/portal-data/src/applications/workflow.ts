@@ -54,8 +54,11 @@ export type ApplicationWorkflowInput =
 
 export class ApplicationWorkflowError extends Error {
   constructor(
-    /** `event_read_only`: the application's event is archived (ADR-128/132), from the transition or phase 1. */
-    public code: "not_found" | "validation" | "capacity" | "internal" | "conflict" | "event_read_only",
+    /**
+     * `event_read_only`: the application's event is archived (ADR-128/132), from the transition or phase 1.
+     * `event_full`: an approval would take a seat the event does not have (playa-0i3qp.11.59).
+     */
+    public code: "not_found" | "validation" | "capacity" | "internal" | "conflict" | "event_read_only" | "event_full",
     message: string,
   ) {
     super(message);

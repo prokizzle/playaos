@@ -27,11 +27,13 @@ const embedAdminApplications = new Hono();
 /**
  * HTTP status per `transitionApplicationForOrg` failure. `event_read_only` (archived event,
  * ADR-128/132) is 403 with the lowercase embed code, like the other embed read-only refusals.
+ * `event_full` (an approval into a full event, playa-0i3qp.11.59) is 409 with its lowercase code.
  */
 const TRANSITION_STATUS = {
   not_found: 404,
   capacity: 409,
   event_read_only: 403,
+  event_full: 409,
   invalid_transition: 400,
   conflict: 409,
   internal: 500,
