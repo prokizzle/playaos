@@ -2,11 +2,10 @@ import { dbAdmin } from "@playa-os/db/client";
 import { bikeInventory, bikeRentals, bikeTypes } from "@playa-os/db/schema/bikes";
 import { and, eq } from "drizzle-orm";
 
+import { setBikeInventoryStatus, settleBikeReturn } from "../bikes/bike-status";
 import { checkoutBikeRental } from "../bikes/writers";
 import {
   assertReturnPreconditions,
-  assertValidBikeStatus,
-  assertValidBikeStatusTransition,
   assertValidRentalStatus,
   assertValidRentalStatusTransition,
   type BikeStatus,
@@ -43,6 +42,11 @@ export async function runAdminBikeOperation(
     await sendBikeBookingLink(orgId, input.memberId);
     return { success: true, sent: 1 };
   }
+  if (input.action === "bike_status") {
+    // The portal action calls the same writer (playa-0i3qp.11.40).
+    await setBikeInventoryStatus(orgId, { bikeId: input.bikeId, status: input.status, notes: input.notes });
+    return { success: true };
+  }
   if (input.action === "checkout") {
     // Org-wide (scope null): v1 has no event context. The writer still refuses an archived event.
     await checkoutBikeRental(orgId, {
@@ -67,21 +71,6 @@ export async function runAdminBikeOperation(
         ownershipType: "camp_owned",
         notes: input.notes?.trim() || null,
       });
-      return;
-    }
-    if (input.action === "bike_status") {
-      const [bike] = await tx
-        .select()
-        .from(bikeInventory)
-        .where(and(eq(bikeInventory.orgId, orgId), eq(bikeInventory.id, input.bikeId)))
-        .for("update");
-      if (!bike) throw new AdminBikeError("not_found", "Bike not found");
-      assertValidBikeStatus(bike.status);
-      assertValidBikeStatusTransition(bike.status, input.status);
-      await tx
-        .update(bikeInventory)
-        .set({ status: input.status, notes: input.notes || null, updatedAt: now })
-        .where(and(eq(bikeInventory.orgId, orgId), eq(bikeInventory.id, bike.id)));
       return;
     }
     // Rental writes follow the lattice: org, rental, event (context/knowledge/patterns/event-row-lock-order.md).
@@ -122,18 +111,8 @@ export async function runAdminBikeOperation(
     // Reconciliation: a return settles the deposit after the event, so it is allowed on an archived event (playa-0i3qp.11.2.32 decisions).
     const bikeId = rental.bikeId;
     if (!bikeId) throw new AdminBikeError("not_found", "Rental or bike not found");
-    const [bike] = await tx
-      .select()
-      .from(bikeInventory)
-      .where(and(eq(bikeInventory.orgId, orgId), eq(bikeInventory.id, bikeId)))
-      .for("update");
-    if (!bike) throw new AdminBikeError("not_found", "Bike not found");
-    assertValidBikeStatus(bike.status);
     assertReturnPreconditions({ status: rental.status, bike_id: rental.bikeId });
-    await tx
-      .update(bikeInventory)
-      .set({ status: "available", currentRenterId: null, notes: input.damageNotes || null, updatedAt: now })
-      .where(and(eq(bikeInventory.orgId, orgId), eq(bikeInventory.id, bikeId)));
+    await settleBikeReturn(tx, orgId, bikeId, input.damageNotes);
     await tx
       .update(bikeRentals)
       .set({
