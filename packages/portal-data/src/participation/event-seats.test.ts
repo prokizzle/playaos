@@ -10,7 +10,9 @@ const m = vi.hoisted(() => ({
 vi.mock("../members/event-participation-status", () => ({ countConfirmedParticipations: async () => m.confirmed }));
 vi.mock("./mirror", () => ({ findMainEvents: async () => m.mainEvents }));
 
-import { assertEventSeats, seatEventOf } from "./event-seats";
+import { EventFullError } from "@playa-os/portal-infra/errors";
+
+import { APPROVAL_CONFIRMS, assertEventSeats, seatEventOf } from "./event-seats";
 
 // The first select reads the event FOR UPDATE; the second reads the profiles' participations.
 const tx = {
@@ -63,7 +65,28 @@ describe("assertEventSeats", () => {
   it("refuses when the new and pending profiles would exceed capacity", async () => {
     m.confirmed = 1;
     m.held = [{ profileId: "p2", status: "pending" }];
-    await expect(assertEventSeats(tx, "org", "e1", ["p1", "p2"])).rejects.toThrow("This event is full (1/2 confirmed)");
+    const refused = assertEventSeats(tx, "org", "e1", ["p1", "p2"]);
+    await expect(refused).rejects.toBeInstanceOf(EventFullError);
+    await expect(refused).rejects.toMatchObject({
+      code: "EVENT_FULL",
+      message: EventFullError.MESSAGE,
+      extra: { eventId: "e1", confirmed: 1, capacity: 2 },
+    });
+  });
+
+  // playa-0i3qp.11.59: an approval confirms a waitlisted participation, so it takes a seat there;
+  // promote-to-active (the default) leaves it waitlisted and charges nothing.
+  it("charges a waitlisted participation only for an approval", async () => {
+    m.confirmed = 2;
+    m.held = [{ profileId: "p1", status: "waitlisted" }];
+    await expect(assertEventSeats(tx, "org", "e1", ["p1"])).resolves.toBeUndefined();
+    await expect(assertEventSeats(tx, "org", "e1", ["p1"], APPROVAL_CONFIRMS)).rejects.toBeInstanceOf(EventFullError);
+  });
+
+  it("lets an approval confirm a waitlisted participation into a free seat", async () => {
+    m.confirmed = 1;
+    m.held = [{ profileId: "p1", status: "waitlisted" }];
+    await expect(assertEventSeats(tx, "org", "e1", ["p1"], APPROVAL_CONFIRMS)).resolves.toBeUndefined();
   });
 
   it("allows filling the last seat, counting a repeated profile once", async () => {

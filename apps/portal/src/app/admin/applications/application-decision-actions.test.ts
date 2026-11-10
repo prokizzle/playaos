@@ -79,6 +79,22 @@ describe("approveApplication", () => {
     expect(invalidate.adminApplications).not.toHaveBeenCalled();
   });
 
+  it("refuses an approval into a full event with code event_full and notifies no one (playa-0i3qp.11.59)", async () => {
+    // Arrange
+    const full =
+      "This event is full. Free a confirmed seat, raise the event's capacity, or add them to the event waitlist.";
+    mockTransition.mockReset().mockResolvedValue({ ok: false, code: "event_full", error: full });
+
+    // Act
+    const result = await approveApplication("app-1");
+
+    // Assert
+    expect(result).toEqual({ error: full, code: "event_full" });
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect(sendPush).not.toHaveBeenCalled();
+    expect(invalidate.adminApplications).not.toHaveBeenCalled();
+  });
+
   it("sends approval email and push when profile has email", async () => {
     const result = await approveApplication("app-1");
     expect(result).toEqual({ success: true });

@@ -1,7 +1,7 @@
 import type { ErrorHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 
-import { ApiError, EventReadOnlyError, TooManyRequestsError, ValidationError } from "../lib/errors";
+import { ApiError, EventFullError, EventReadOnlyError, TooManyRequestsError, ValidationError } from "../lib/errors";
 import { logger } from "../lib/logger";
 import { captureException } from "../lib/sentry";
 import { getRequestId, readApiKeyContext } from "./error-handler-context";
@@ -41,6 +41,12 @@ function normalizeError(err: Error): Error {
   if (!(err instanceof ApiError) && isEventReadOnlyError(err)) {
     const eventId = (err as { extra?: { eventId?: unknown } }).extra?.eventId;
     return new EventReadOnlyError(err.message, typeof eventId === "string" ? eventId : undefined);
+  }
+  // A domain write refused for a full event (playa-0i3qp.11.59) is 409 EVENT_FULL with its seat
+  // counts. Matched by code, like the read-only error, so a second portal-infra copy still maps.
+  if (!(err instanceof ApiError) && (err as { code?: unknown }).code === "EVENT_FULL") {
+    const extra = (err as { extra?: Record<string, unknown> }).extra;
+    return new EventFullError(err.message, extra);
   }
   return err;
 }

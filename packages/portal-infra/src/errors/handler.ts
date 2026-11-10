@@ -26,6 +26,7 @@ const USER_SAFE_CODES: ReadonlySet<ErrorCode> = new Set<ErrorCode>([
   "AUTH_REQUIRED",
   "FORBIDDEN",
   "EVENT_READ_ONLY",
+  "EVENT_FULL",
   "NOT_FOUND",
   "VALIDATION",
   "CONFLICT",

@@ -11,7 +11,14 @@ import { APPLICATION_STATUSES } from "@playa-os/portal-data/contracts/applicatio
 
 import { withWritableApplicationEvent } from "../../lib/application-event-writable";
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
-import { ApiError, ConflictError, EventReadOnlyError, NotFoundError, ValidationError } from "../../lib/errors";
+import {
+  ApiError,
+  ConflictError,
+  EventFullError,
+  EventReadOnlyError,
+  NotFoundError,
+  ValidationError,
+} from "../../lib/errors";
 import {
   eventRequired409,
   eventScopeQuery,
@@ -46,6 +53,8 @@ function throwResultError(code: string, error: string): never {
   // The application's event is archived (ADR-128/132): 403 EVENT_READ_ONLY with the domain message.
   if (code === "event_read_only") throw new EventReadOnlyError(error);
   if (code === "not_found") throw new NotFoundError("Application");
+  // An approval into a full event (playa-0i3qp.11.59): 409 EVENT_FULL, not a retryable CONFLICT.
+  if (code === "event_full") throw new EventFullError(error);
   if (code === "capacity" || code === "conflict") throw new ConflictError(error);
   throw new ApiError(error, "UNKNOWN", code === "internal" ? 500 : 400);
 }
@@ -85,7 +94,10 @@ const transitionRoute = createRoute({
     },
     400: { content: { "application/json": { schema: ErrorSchema } }, description: "Validation" },
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Not found" },
-    409: { content: { "application/json": { schema: ErrorSchema } }, description: "Conflict" },
+    409: {
+      content: { "application/json": { schema: ErrorSchema } },
+      description: "Conflict, or EVENT_FULL when an approval would take a seat the event does not have",
+    },
     ...authResponses,
   },
 });

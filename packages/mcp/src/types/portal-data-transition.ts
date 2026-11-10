@@ -40,6 +40,7 @@ export type TransitionApplicationErrorCode =
   | "invalid_transition"
   | "capacity"
   | "event_read_only"
+  | "event_full"
   | "conflict"
   | "internal";
 

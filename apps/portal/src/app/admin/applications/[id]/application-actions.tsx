@@ -12,6 +12,7 @@ import {
 import { AlertTriangle, CalendarClock, Check, CheckCircle, Clock, MessageSquare, Send, User, X } from "lucide-react";
 
 import {
+  addApplicantToEventWaitlist,
   addInterviewNote,
   addRedFlag,
   approveApplication,
@@ -32,13 +33,17 @@ interface DecisionConfig {
   variant: "success" | "warning";
   successMsg: string;
   errorMsg: string;
-  action: () => Promise<{ success?: true } | { error?: string }>;
+  action: () => Promise<ActionOutcome>;
 }
+
+type ActionOutcome = { success?: true } | { error?: string; code?: string };
 
 interface ApplicationActionsProps {
   application: {
     id: string;
     status: string | null;
+    /** The application's event; null for an annual application, which has no event waitlist. */
+    event_id: string | null;
     assigned_interviewer_id: string | null;
     interview_red_flags: { flag: string; logged_by: string; logged_at: string }[] | null;
   };
@@ -72,21 +77,22 @@ export function ApplicationActions({
   const [isSchedulerOpen, setIsSchedulerOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [pendingDecision, setPendingDecision] = useState<DecisionType | null>(null);
+  // The EVENT_FULL refusal's message (EventFullError.MESSAGE): the panel then offers the event waitlist.
+  const [eventFullMessage, setEventFullMessage] = useState<string | null>(null);
   const confirmDialogRef = useRef<HTMLDialogElement>(null);
 
   const canSendInvite = hasActiveInterviewers || Boolean(application.assigned_interviewer_id);
 
-  async function run(
-    action: () => Promise<{ success?: true } | { error?: string }>,
-    successMsg: string,
-    fallbackError: string,
-  ) {
+  async function run(action: () => Promise<ActionOutcome>, successMsg: string, fallbackError: string) {
     setIsLoading(true);
     try {
       const result = await action();
       if ("error" in result) {
         toast(result.error ?? fallbackError, "error");
+        if ("code" in result && result.code === "event_full") setEventFullMessage(result.error ?? fallbackError);
       } else {
+        // A decision that went through retires the EVENT_FULL offer (#2369 review).
+        setEventFullMessage(null);
         toast(successMsg, "success");
       }
     } catch {
@@ -150,6 +156,31 @@ export function ApplicationActions({
         <h2 className="font-semibold text-base-content text-lg">Actions</h2>
       </div>
       <div className="space-y-4 p-6">
+        {eventFullMessage && application.event_id && status !== "approved" && status !== "rejected" && (
+          <div role="alert" className="alert alert-warning flex flex-col items-start gap-2">
+            <p className="text-sm">{eventFullMessage}</p>
+            <Button
+              variant="warning"
+              loading={isLoading}
+              disabled={isLoading}
+              onClick={() =>
+                run(
+                  async () => {
+                    const result = await addApplicantToEventWaitlist(application.id);
+                    if (!result.success) return { error: result.error };
+                    setEventFullMessage(null);
+                    return { success: true };
+                  },
+                  "Added to the event waitlist",
+                  "Failed to add to the event waitlist",
+                )
+              }
+            >
+              <Clock className="mr-2 h-4 w-4" />
+              Add to event waitlist
+            </Button>
+          </div>
+        )}
         {status === "pending" && (
           <div className="space-y-2">
             {!canSendInvite && (

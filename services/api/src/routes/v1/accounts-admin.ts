@@ -33,6 +33,9 @@ const operateErrors = {
   409: eventRequiredOrConflict409(ErrorSchema, "Conflicting account state"),
 };
 function apiError(error: unknown): never {
+  // A promotion past a full event's capacity (EventFullError, a ConflictError subclass) keeps its
+  // EVENT_FULL code and seat counts: the error handler normalizes it by code (playa-0i3qp.11.59).
+  if ((error as { code?: unknown } | null)?.code === "EVENT_FULL") throw error;
   if (error instanceof DomainConflictError) throw new ConflictError(error.message);
   if (error instanceof DomainNotFoundError) throw new NotFoundError("Profile");
   if (error instanceof DomainValidationError) throw new ValidationError(error.message);

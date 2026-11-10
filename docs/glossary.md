@@ -51,7 +51,7 @@ The following terms describe the approved target in [ADR-128](decisions/128-cano
 |------|-----------|
 | **Application** | A formal submission by a prospective member. Contains background, experience, shelter preferences. |
 | **Vibe Check** | The informal name for an applicant interview. Evaluates cultural fit. The database uses "interview" but camp culture says "vibe check." Prefer "vibe check" in UI copy, "interview" in code/schema. |
-| **Waitlist** | Applicants approved but awaiting space. Not rejected — they'll be admitted if room opens. |
+| **Waitlist** | Applicants awaiting space, not yet approved. Not rejected: they'll be admitted if room opens. An application can be waitlisted (`applications.status = waitlisted`), and a participant can be on one event's waitlist (`event_participations.status = waitlisted`). Approving an event-waitlisted applicant confirms them when the event has a free seat; when it is full the approval is refused with `EVENT_FULL`. |
 | **Application Status** | Lifecycle: `draft` → `pending` → `invite_sent` → `interview_scheduled` → `interviewed` → `approved` / `rejected` / `waitlisted` |
 
 ## Membership & Dues

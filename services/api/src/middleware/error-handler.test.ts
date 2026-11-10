@@ -1,4 +1,8 @@
-import { EventReadOnlyError as DomainEventReadOnlyError, ForbiddenError } from "@playa-os/portal-infra/errors";
+import {
+  EventFullError as DomainEventFullError,
+  EventReadOnlyError as DomainEventReadOnlyError,
+  ForbiddenError,
+} from "@playa-os/portal-infra/errors";
 import { HTTPException } from "hono/http-exception";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -258,6 +262,16 @@ describe("errorHandler", () => {
         orgId: "org_y",
         keyId: "key_x",
       });
+    });
+
+    it("maps the domain EventFullError to 409 EVENT_FULL with its seat counts and no Sentry (playa-0i3qp.11.59)", async () => {
+      const details = { eventId: EVENT_ID, confirmed: 40, capacity: 40 };
+
+      const response = await errorHandler(new DomainEventFullError(details), ctx());
+
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual({ error: DomainEventFullError.MESSAGE, code: "EVENT_FULL", details });
+      expect(captureException).not.toHaveBeenCalled();
     });
 
     it("omits details when the domain error has no event id", async () => {

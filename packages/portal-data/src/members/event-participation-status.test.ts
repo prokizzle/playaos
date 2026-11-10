@@ -271,7 +271,8 @@ describe("decideEventParticipation", () => {
     db.lockedRow.mockResolvedValue([{ id: "part-1", profileId: "member-1", status: "pending", eventName: "Burn" }]);
 
     await expect(decideEventParticipation({ ...INPUT, decision: "confirmed" })).rejects.toMatchObject({
-      code: "CONFLICT",
+      code: "EVENT_FULL",
+      extra: { confirmed: 2, capacity: 2 },
     });
     expect(db.updateSet).not.toHaveBeenCalled();
     expect(db.auditValues).not.toHaveBeenCalled();

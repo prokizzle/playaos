@@ -11104,7 +11104,7 @@
             }
           },
           "409": {
-            "description": "Conflict",
+            "description": "Conflict, or EVENT_FULL when an approval would take a seat the event does not have",
             "content": {
               "application/json": {
                 "schema": {

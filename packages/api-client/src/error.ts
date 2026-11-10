@@ -22,6 +22,11 @@ export class ApiClientError extends Error {
 export const ApiErrorCode = {
   /** 403: the request writes to an archived event, which is read-only (ADR-128/132). */
   EVENT_READ_ONLY: "EVENT_READ_ONLY",
+  /**
+   * 409: the write would confirm a seat the event does not have (playa-0i3qp.11.59). Not retryable:
+   * free a seat, raise the capacity, or waitlist the member instead.
+   */
+  EVENT_FULL: "EVENT_FULL",
   /** 409: a year-only request matches more than one event; resend with `eventId` (ADR-132). */
   EVENT_REQUIRED: "EVENT_REQUIRED",
 } as const;
@@ -45,6 +50,27 @@ export function isEventReadOnlyError(error: unknown): error is EventReadOnlyApiE
     error instanceof ApiClientError &&
     error.status === 403 &&
     (error.code === ApiErrorCode.EVENT_READ_ONLY || error.code === EMBED_EVENT_READ_ONLY)
+  );
+}
+
+/** The embed API spells the full-event code in lower_snake, like the read-only one. */
+const EMBED_EVENT_FULL = "event_full";
+
+/** An `ApiClientError` that `isEventFullError` accepted: a 409 with either full-event spelling. */
+export type EventFullApiError = ApiClientError & {
+  readonly status: 409;
+  readonly code: typeof ApiErrorCode.EVENT_FULL | typeof EMBED_EVENT_FULL;
+};
+
+/**
+ * True when a write was refused because its event has no free seat: 409 with code `EVENT_FULL` (or
+ * embed's `event_full`). Plain 409 CONFLICT, which a retry may fix, is not this error.
+ */
+export function isEventFullError(error: unknown): error is EventFullApiError {
+  return (
+    error instanceof ApiClientError &&
+    error.status === 409 &&
+    (error.code === ApiErrorCode.EVENT_FULL || error.code === EMBED_EVENT_FULL)
   );
 }
 

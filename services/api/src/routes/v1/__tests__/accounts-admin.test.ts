@@ -113,6 +113,18 @@ it("answers 409 EVENT_REQUIRED when the configured year has several events", asy
   expect(await response.json()).toMatchObject({ code: "EVENT_REQUIRED" });
   expect(m.operate).not.toHaveBeenCalled();
 });
+it("answers 409 EVENT_FULL with the seat counts when the promotion exceeds the event's capacity", async () => {
+  const { EventFullError } = await import("@playa-os/portal-infra/errors");
+  m.resolveEventScope.mockResolvedValue({ status: "event", event: EVENT });
+  m.operate.mockRejectedValue(new EventFullError({ eventId: EVENT.id, confirmed: 2, capacity: 2 }));
+  const response = await promote({ eventId: EVENT.id });
+  expect(response.status).toBe(409);
+  expect(await response.json()).toMatchObject({
+    code: "EVENT_FULL",
+    error: EventFullError.MESSAGE,
+    details: { eventId: EVENT.id, confirmed: 2, capacity: 2 },
+  });
+});
 it("answers 400 for an unscoped promote when no camp year is configured", async () => {
   m.getActiveYear.mockResolvedValue(null);
   expect((await promote({})).status).toBe(400);
