@@ -5,15 +5,19 @@ import { useMemo } from "react";
 import type { DuesStatus } from "@playaos/api-client";
 
 import { cn } from "../cn";
+import { type DuesScope, duesScopeParams, selectDuesRow } from "../dues-scope";
 import { useAppearance } from "../hooks/useAppearance";
 import { useDuesStatus } from "../hooks/useDuesStatus";
 
-export interface DuesStatusBadgeProps {
+interface DuesStatusBadgeBaseProps {
   /** Camp member id whose dues to display. */
   memberId: string;
   /** Render-time className applied to the outer pill (after defaults + appearance slot). */
   className?: string;
 }
+
+/** Pass exactly one of `eventId` or `year` (a year with no event); see {@link DuesScope}. */
+export type DuesStatusBadgeProps = DuesStatusBadgeBaseProps & DuesScope;
 
 type Variant = "loading" | "paid" | "partial" | "unpaid" | "no-dues" | "error";
 
@@ -54,23 +58,6 @@ function formatAmount(value: string | null | undefined): string {
     minimumFractionDigits: isWhole ? 0 : 2,
     maximumFractionDigits: 2,
   });
-}
-
-function pickLatest(rows: DuesStatus[] | undefined): DuesStatus | null {
-  if (!rows || rows.length === 0) return null;
-  // Single-pass max — avoids the O(n log n) sort + array copy. `year: null`
-  // sorts last via the -Infinity sentinel.
-  let best: DuesStatus = rows[0] as DuesStatus;
-  let bestYear = best.year ?? Number.NEGATIVE_INFINITY;
-  for (let i = 1; i < rows.length; i++) {
-    const row = rows[i] as DuesStatus;
-    const year = row.year ?? Number.NEGATIVE_INFINITY;
-    if (year > bestYear) {
-      best = row;
-      bestYear = year;
-    }
-  }
-  return best;
 }
 
 function deriveVariant(latest: DuesStatus | null): { variant: Variant; amount: string | null } {
@@ -124,8 +111,12 @@ function deriveVariant(latest: DuesStatus | null): { variant: Variant; amount: s
  *
  * Throws if used outside `<PlayaOSProvider>`.
  */
-export function DuesStatusBadge({ memberId, className }: DuesStatusBadgeProps) {
-  const dues = useDuesStatus(memberId);
+export function DuesStatusBadge({ memberId, className, eventId, year }: DuesStatusBadgeProps) {
+  const duesScope = useMemo(
+    (): DuesScope => (eventId !== undefined ? { eventId, year } : { year: year as number }),
+    [eventId, year],
+  );
+  const dues = useDuesStatus(memberId, duesScopeParams(duesScope));
   const { elements } = useAppearance();
 
   // Compute variant + amount once per render. Memoized so React Compiler
@@ -137,8 +128,8 @@ export function DuesStatusBadge({ memberId, className }: DuesStatusBadgeProps) {
     if (dues.status === "idle") return { variant: "no-dues", amount: null };
     if (dues.status === "loading") return { variant: "loading", amount: null };
     if (dues.status === "error") return { variant: "error", amount: null };
-    return deriveVariant(pickLatest(dues.data));
-  }, [dues.status, dues.data]);
+    return deriveVariant(selectDuesRow(dues.data, duesScope));
+  }, [dues.status, dues.data, duesScope]);
 
   return (
     <span

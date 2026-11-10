@@ -127,8 +127,11 @@ verifies the member belongs to that org, then returns:
 Crowded URLs use `external_reference=<profileId>`. They do not add the
 Givebutter `utm_source` or `playaos_member` parameters.
 
-Use `<CrowdedPaymentWidget memberId="..." />` from `@playaos/sdk` for embedded
-Crowded checkout. It fetches `client.payments.page(memberId)`, requires
+Use `<CrowdedPaymentWidget memberId="..." eventId="..." />` from `@playaos/sdk` for embedded
+Crowded checkout. It takes `eventId` (plus `year` for an event with no start
+date) or `year` alone for annual dues, and watches only that row, so a paid
+sibling event in the same year never reports success. Changing the scope ends any
+polling session in progress. It fetches `client.payments.page(memberId)`, requires
 `provider: "crowded"`, opens the hosted page in a new tab, and polls dues status
 every 10 seconds for up to 5 minutes. `modalSupported` is `false` for Crowded;
 do not try to iframe the Crowded page.

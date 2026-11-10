@@ -7,7 +7,7 @@ A standalone Next.js app that demonstrates the `@playaos/sdk` drop-in components
 ## What it shows
 
 - `<PlayaOSProvider>` wired in `app/layout.tsx` — reads env vars; renders a friendly setup guide when they're missing
-- `<DuesStatusBadge memberId={…}>` — live dues status pill
+- `<DuesStatusBadge memberId={…} eventId={…}>` — live dues status pill for one event
 - `<GivebutterPaymentWidget memberId={…}>` — modal checkout button
 
 ## Local setup

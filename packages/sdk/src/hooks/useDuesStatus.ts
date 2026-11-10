@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { DuesStatus, PlayaOSClient } from "@playaos/api-client";
+import type { DuesStatus, EventScopeParams, PlayaOSClient } from "@playaos/api-client";
 
 import { usePlayaOSContext } from "../context";
 
@@ -123,7 +123,9 @@ function isAbortError(e: unknown): boolean {
  * ```
  *
  * Pass `memberId` to look up dues for a specific member, or omit to fetch
- * the full list scoped to the calling api key.
+ * the full list scoped to the calling api key. Pass `scope` (`{ eventId }` or
+ * `{ year }`) to read one event or one annual year; without it the server
+ * reads the org's configured active camp year (ADR-132).
  *
  * Falsy `memberId` (empty string) is treated as "not loaded yet" — the
  * hook stays in `"idle"` and does NOT fire a request. This matches the
@@ -143,7 +145,7 @@ function isAbortError(e: unknown): boolean {
  * Throws if used outside `<PlayaOSProvider>` so the missing-Provider
  * mistake surfaces at the call site.
  */
-export function useDuesStatus(memberId?: string): UseDuesStatusResult {
+export function useDuesStatus(memberId?: string, scope?: EventScopeParams): UseDuesStatusResult {
   const { client } = usePlayaOSContext();
 
   const [state, setState] = useState<HookState>(INITIAL_STATE);
@@ -164,13 +166,23 @@ export function useDuesStatus(memberId?: string): UseDuesStatusResult {
   // half-loaded ids.
   const enabled = memberId === undefined ? true : memberId.length > 0;
 
-  // Namespaced so the whole-list sentinel can't collide with a real memberId.
-  const dedupKey = memberId === undefined ? "__all__" : `m:${memberId}`;
+  const eventId = scope?.eventId;
+  const year = scope?.year;
+
+  // Namespaced so the whole-list sentinel can't collide with a real memberId, and keyed on the
+  // scope so two widgets for different events never share one response.
+  const dedupKey = `${memberId === undefined ? "__all__" : `m:${memberId}`}|e:${eventId ?? ""}|y:${year ?? ""}`;
 
   const fetchOnce = useCallback(
-    (signal: AbortSignal) =>
-      client.dues.list(memberId === undefined ? undefined : { userId: memberId }, { signal }).then((r) => r.data),
-    [client, memberId],
+    (signal: AbortSignal) => {
+      const params = {
+        ...(memberId === undefined ? {} : { userId: memberId }),
+        ...(eventId === undefined ? {} : { eventId }),
+        ...(year === undefined ? {} : { year }),
+      };
+      return client.dues.list(Object.keys(params).length > 0 ? params : undefined, { signal }).then((r) => r.data);
+    },
+    [client, memberId, eventId, year],
   );
 
   useEffect(() => {
