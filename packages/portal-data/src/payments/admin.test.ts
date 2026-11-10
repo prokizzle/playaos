@@ -15,7 +15,6 @@ const m = vi.hoisted(() => ({
   campYear: vi.fn(),
   org: vi.fn(),
   sendEmail: vi.fn(),
-  paid: vi.fn(),
   event: vi.fn(),
 }));
 vi.mock("@playa-os/db/client", () => ({
@@ -40,7 +39,7 @@ vi.mock("../notifications/push", () => push);
 vi.mock("../email/templates/payment-reminder", () => ({
   PaymentReminderEmail: (props: Record<string, unknown>) => ({ props }),
 }));
-vi.mock("./dues-scope", () => ({ isDuesPaid: m.paid, mayChangeProfileLifecycle: m.lifecycle }));
+vi.mock("./dues-scope", () => ({ applyProfileLifecycle: m.lifecycle }));
 const locks = vi.hoisted(() => ({ log: [] as string[], member: vi.fn() }));
 vi.mock("../participation/org-lock", () => ({
   lockOrgKeyShare: async (_tx: unknown, orgId: string) => {
@@ -137,9 +136,8 @@ function manualPaymentWrites() {
   m.update.mockReturnValue({ set });
   return { values, set };
 }
-it("records an event year's manual payment on the event and promotes only on a paid event balance", async () => {
+it("records an event year's manual payment on the event and asks the lifecycle gate for that event", async () => {
   m.select.mockReturnValue(query([{ id: "member", status: "approved" }]));
-  m.paid.mockResolvedValue(false);
   const { values, set } = manualPaymentWrites();
 
   await applyAdminPaymentOperation(
@@ -152,8 +150,31 @@ it("records an event year's manual payment on the event and promotes only on a p
   expect(values).toHaveBeenLastCalledWith(
     expect.objectContaining({ eventId: "event-1", year: null, userId: "member" }),
   );
-  expect(m.paid).toHaveBeenCalledWith(expect.anything(), "org", "member", { year: 2027, eventId: "event-1" });
+  expect(m.lifecycle).toHaveBeenCalledWith(
+    expect.anything(),
+    "org",
+    { year: 2027, eventId: "event-1" },
+    { action: "recordManualPayment", memberId: "member", to: "active" },
+  );
+  // The gate owns the profile write (playa-0i3qp.11.28); the writer never updates the row itself.
   expect(set).not.toHaveBeenCalled();
+});
+it("locks the organization before the member profiles in a manual payment", async () => {
+  m.select.mockImplementation(() => {
+    locks.log.push("profiles");
+    return query([{ id: "member", status: "approved" }]);
+  });
+  manualPaymentWrites();
+
+  await applyAdminPaymentOperation(
+    "org",
+    "admin",
+    { action: "manual_payment", payerId: "member", amount: 50, method: "cash" },
+    { year: 2027, eventId: "event-1" },
+  );
+
+  // An admin member edit holds the org FOR UPDATE before it locks a profile (playa-0i3qp.11.28).
+  expect(locks.log.slice(0, 2)).toEqual(["org org", "profiles"]);
 });
 it("refuses an event year's manual payment for a non-participant before any write", async () => {
   m.select.mockReturnValueOnce(query([{ id: "member", status: "approved" }])).mockReturnValueOnce(query([]));
@@ -169,11 +190,10 @@ it("refuses an event year's manual payment for a non-participant before any writ
   ).rejects.toMatchObject({ code: "VALIDATION" });
   expect(values).not.toHaveBeenCalled();
 });
-it("records an annual year's manual payment on the year and promotes on a paid annual balance", async () => {
+it("records an annual year's manual payment on the year and asks the lifecycle gate for that year", async () => {
   m.campYear.mockResolvedValue({ year: 2027 });
   m.select.mockReturnValue(query([{ id: "member", status: "approved" }]));
-  m.paid.mockResolvedValue(true);
-  const { values, set } = manualPaymentWrites();
+  const { values } = manualPaymentWrites();
 
   await applyAdminPaymentOperation(
     "org",
@@ -183,13 +203,17 @@ it("records an annual year's manual payment on the year and promotes on a paid a
   );
 
   expect(values).toHaveBeenLastCalledWith(expect.objectContaining({ eventId: null, year: 2027 }));
-  expect(set).toHaveBeenCalledWith({ status: "active", role: "member" });
+  expect(m.lifecycle).toHaveBeenCalledWith(
+    expect.anything(),
+    "org",
+    { year: 2027 },
+    { action: "recordManualPayment", memberId: "member", to: "active" },
+  );
 });
 // playa-0i3qp.11.3.16: profiles.status is org-wide, so a payment toward a past event promotes no one.
 it("records a manual payment on a non-current ledger without promoting the member", async () => {
   m.campYear.mockResolvedValue({ year: 2025 });
   m.select.mockReturnValue(query([{ id: "member", status: "approved" }]));
-  m.paid.mockResolvedValue(true);
   m.lifecycle.mockResolvedValue(false);
   const { values, set } = manualPaymentWrites();
 
@@ -338,7 +362,6 @@ it("writes an event manual payment line with the event and activates from event_
       ]),
     )
     .mockReturnValueOnce(query([{ id: "participation" }]));
-  m.paid.mockResolvedValue(true);
   const inserts = recordInserts();
   const set = vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) });
   m.update.mockReturnValue({ set });
@@ -355,9 +378,13 @@ it("writes an event manual payment line with the event and activates from event_
   const line = inserts.find((row) => row.table === duesPayments);
   // No year on an event line: get_amount_paid sums by year and would count it toward annual dues.
   expect(line?.values).toMatchObject({ eventId: "event-1", year: null, userId: "member", paidByUserId: "payer" });
-  expect(m.paid).toHaveBeenCalledWith(expect.objectContaining({ execute }), "org", "member", EVENT);
-  expect(m.update).toHaveBeenCalledWith(profiles);
-  expect(set).toHaveBeenCalledWith({ status: "active", role: "member" });
+  // The gate runs in the payment's transaction, after the line it reads is written.
+  expect(m.lifecycle).toHaveBeenCalledWith(expect.objectContaining({ execute }), "org", EVENT, {
+    action: "recordManualPayment",
+    memberId: "member",
+    to: "active",
+  });
+  expect(set).not.toHaveBeenCalled();
 });
 
 it("keeps an annual manual payment line without an event and checks the camp year", async () => {

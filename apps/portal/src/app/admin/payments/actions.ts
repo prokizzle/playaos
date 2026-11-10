@@ -17,12 +17,12 @@ import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { profileHasAdminRole } from "@playa-os/portal-auth/roles";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
 import { buildRefundablePaymentOptions } from "@playa-os/portal-data/billing/refund-ledger";
-import { assertValidProfileTransition, type ProfileStatus } from "@playa-os/portal-data/contracts";
 import { GivebutterClient } from "@playa-os/portal-data/givebutter/client";
 import { getGivebutterSecrets } from "@playa-os/portal-data/givebutter/credentials";
 import { requireVerifiedGivebutterRefund } from "@playa-os/portal-data/givebutter/verify-refund";
 import { applyAdminPaymentOperation } from "@playa-os/portal-data/payments/admin";
-import { isDuesPaid, mayChangeProfileLifecycle } from "@playa-os/portal-data/payments/dues-scope";
+import { applyProfileLifecycle } from "@playa-os/portal-data/payments/dues-scope";
+import { lockMemberRefund } from "@playa-os/portal-data/payments/refund-locks";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { isUniqueViolation } from "@playa-os/portal-infra/db/errors";
 import { ConflictError, ForbiddenError, ValidationError } from "@playa-os/portal-infra/errors/errors";
@@ -187,29 +187,13 @@ export async function recordRefund(scopeToken: string, formData: FormData) {
       }
 
       await dbAdmin.transaction(async (tx) => {
-        // Verify member belongs to this org inside the transaction to avoid stale status
-        const memberProfile = await tx.query.profiles.findFirst({
-          where: and(eq(profiles.id, memberId), eq(profiles.orgId, orgId)),
-          columns: { id: true, status: true },
-        });
-        if (!memberProfile) {
+        // Organization, the member's ledger rows, then the profile (`lockMemberRefund`): the same
+        // payment-before-profile order as a Givebutter replay, and org first like an admin member
+        // edit. It also verifies the member belongs to this org (playa-0i3qp.11.28).
+        const memberStatus = await lockMemberRefund(tx, orgId, memberId, scope);
+        if (!memberStatus) {
           throw new ForbiddenError("Member not found in this organization");
         }
-
-        await tx.execute(sql`
-          SELECT pay.id
-          FROM payments pay
-          INNER JOIN dues_payments dp ON dp.payment_id = pay.id
-          WHERE dp.user_id = ${memberId}::uuid
-            AND ${
-              scope.eventId
-                ? sql`dp.event_id = ${scope.eventId}::uuid`
-                : sql`dp.year = ${ledgerYear}::int AND dp.event_id IS NULL`
-            }
-            AND dp.org_id = ${orgId}::uuid
-            AND pay.org_id = ${orgId}::uuid
-          FOR UPDATE
-        `);
 
         const payerProfiles = alias(profiles, "refund_payers");
         const refundLedgerRows = await tx
@@ -288,22 +272,12 @@ export async function recordRefund(scopeToken: string, formData: FormData) {
           orgId,
         });
 
-        // If refund causes member to no longer be "paid" in that ledger, optionally revert to
-        // approved. The admin confirms this choice in the refund dialog (revert_status flag).
-        // Only the current ledger drives the org-wide status: refunding a past or archived
-        // event's payment is ledger-only (playa-0i3qp.11.3.16).
-        const stillPaid = await isDuesPaid(tx, orgId, memberId, scope);
-        if (
-          revertStatus &&
-          memberProfile.status === "active" &&
-          !stillPaid &&
-          (await mayChangeProfileLifecycle(tx, orgId, scope, { action: "recordRefund", memberId, to: "approved" }))
-        ) {
-          assertValidProfileTransition(memberProfile.status as ProfileStatus, "approved");
-          await tx
-            .update(profiles)
-            .set({ status: "approved" })
-            .where(and(eq(profiles.id, memberId), eq(profiles.orgId, orgId), eq(profiles.status, "active")));
+        // A refund demotes only when no paid active-year ledger remains: the member's membership
+        // follows any paid ledger of the active year, so refunding one of two paid events keeps them
+        // active. The admin confirms the demotion in the refund dialog (revert_status flag). A past
+        // or archived ledger is refund-only (playa-0i3qp.11.3.16, .11.28).
+        if (revertStatus) {
+          await applyProfileLifecycle(tx, orgId, scope, { action: "recordRefund", memberId, to: "approved" });
         }
       });
 

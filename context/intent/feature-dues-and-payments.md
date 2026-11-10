@@ -160,6 +160,13 @@ demotion and the MCP dues tools use `resolveDuesScope`. The email payment-status
 filter uses the audience scope the API resolves for it. New event dues lines
 carry `year = NULL`.
 
+Profile status follows any paid active-year ledger (playa-0i3qp.11.28, ADR-128
+amendment). Manual payment, refund and Givebutter ticket activation share one gate,
+`applyProfileLifecycle`. It locks the profile, then promotes an approved member
+whose event participation is confirmed once any active-year ledger is paid. A refund
+demotes only when no active-year ledger is paid any more. A ledger of another year
+records the payment and skips the status change as `not_current_ledger`.
+
 The finance writes resolve scope the same way (playa-0i3qp.11.3.4, ADR-132):
 
 - `manual_payment` and `nudge` on `POST /admin/payments/operations` require a
@@ -286,7 +293,7 @@ Application, payment configuration, webhook and database failures remain visible
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
-- **Updated**: 2026-08-18 (Givebutter refunds must exist at the provider before the portal records them)
+- **Updated**: 2026-11-09 (profile lifecycle follows any paid active-year ledger through one gate — playa-0i3qp.11.28)
 - **Updated**: 2026-08-31 (provider-neutral payment language; Crowded guide linked)
 - **Updated**: 2026-09-12 (Givebutter webhooks idempotent under concurrent delivery; Gmail-canonical payer matching; refunds defer until their payment lands)
 - **Updated**: 2026-09-16 (hourly Givebutter reconciliation settles delayed payments; unmatched alert once — PLA-1212)

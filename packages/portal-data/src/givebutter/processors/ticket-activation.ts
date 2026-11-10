@@ -9,15 +9,11 @@
  */
 
 import type { dbAdmin as DbType } from "@playa-os/db/client";
-import {
-  duesPayments,
-  eventMemberDuesStatus,
-  memberDuesStatus,
-  profiles,
-  transactionReconciliationSkipped,
-} from "@playa-os/db/schema";
+import { duesPayments, eventMemberDuesStatus, profiles, transactionReconciliationSkipped } from "@playa-os/db/schema";
 import { logError, logWarning } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
+
+import { applyProfileLifecycle } from "../../payments/dues-scope";
 
 type Tx = Parameters<Parameters<typeof DbType.transaction>[0]>[0];
 
@@ -37,8 +33,8 @@ export interface DuesScope {
 }
 
 /**
- * Activate `attendee` when base dues are covered in `scope`. The dues views only report
- * hasPaidBaseDues from succeeded payments. Callers must not pass an unresolved campaign
+ * Activate `attendee` when the lifecycle gate finds a paid active-year ledger (ADR-132 amendment,
+ * playa-0i3qp.11.28). Payment status counts only succeeded payments, net of refunds. Callers must not pass an unresolved campaign
  * attribution: such a line belongs to no dues scope and never activates anyone.
  * Returns true when the profile was activated.
  */
@@ -51,51 +47,42 @@ export async function activateAttendeeIfDuesCovered(
   const { orgId, eventId, year } = scope;
   // The annual path has nothing to flag, so skip its lookup for anyone who cannot be activated.
   if (!eventId && attendee.status !== "approved") return false;
-  const [duesStatus] = eventId
-    ? await tx
-        .select({ hasPaidBaseDues: eventMemberDuesStatus.hasPaidBaseDues })
-        .from(eventMemberDuesStatus)
-        .where(
-          and(
-            eq(eventMemberDuesStatus.orgId, orgId),
-            eq(eventMemberDuesStatus.eventId, eventId),
-            eq(eventMemberDuesStatus.userId, attendee.id),
-          ),
-        )
-    : await tx
-        .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
-        .from(memberDuesStatus)
-        .where(
-          and(
-            eq(memberDuesStatus.userId, attendee.id),
-            eq(memberDuesStatus.orgId, orgId),
-            eq(memberDuesStatus.year, year),
-          ),
-        );
-  // event_member_dues_status is built from event_participations, so no row means the
-  // attendee does not participate in this event. A ticket purchase never creates a
-  // participation (ADR-129); flag it for an admin instead of skipping silently, whatever
-  // the profile status (an invited attendee or an already-active member is flagged too).
-  if (eventId && !duesStatus) {
-    await flagTicketWithoutParticipation(tx, { orgId, eventId, profileId: attendee.id, paymentId });
-    return false;
+  if (eventId) {
+    const [participant] = await tx
+      .select({ userId: eventMemberDuesStatus.userId })
+      .from(eventMemberDuesStatus)
+      .where(
+        and(
+          eq(eventMemberDuesStatus.orgId, orgId),
+          eq(eventMemberDuesStatus.eventId, eventId),
+          eq(eventMemberDuesStatus.userId, attendee.id),
+        ),
+      );
+    // event_member_dues_status is built from event_participations, so no row means the
+    // attendee does not participate in this event. A ticket purchase never creates a
+    // participation (ADR-129); flag it for an admin instead of skipping silently, whatever
+    // the profile status (an invited attendee or an already-active member is flagged too).
+    if (!participant) {
+      await flagTicketWithoutParticipation(tx, { orgId, eventId, profileId: attendee.id, paymentId });
+      return false;
+    }
   }
 
-  // Only an approved applicant can be auto-activated (PLA-1068) — matches the guard in
-  // admin/payments/actions.ts. A prior `!== "active"` check activated ANY non-active
-  // status, including a still-pending applicant who happened to pay before approval.
-  // It also keeps a replay idempotent: an already-active attendee is skipped.
+  // Only an approved applicant can be auto-activated (PLA-1068). It also keeps a replay
+  // idempotent: an already-active attendee is skipped.
   if (attendee.status !== "approved") return false;
-  if (duesStatus?.hasPaidBaseDues !== true) return false;
 
-  // Activate the profile only. We deliberately do NOT assert application↔profile sync
-  // here: this is a dues side-effect, and a postcondition throw would roll back the
-  // whole transaction — including the dues line just recorded (Cursor review on #1032).
-  await tx
-    .update(profiles)
-    .set({ status: "active", role: "member" })
-    .where(and(eq(profiles.id, attendee.id), eq(profiles.orgId, orgId)));
-  return true;
+  // The one lifecycle gate shared with manual payment and refund (playa-0i3qp.11.28): it locks
+  // the profile, skips a ledger outside the active year (`not_current_ledger`, so a payment
+  // toward a past year no longer promotes), requires a confirmed participation for an event, and
+  // promotes only when a paid active-year ledger exists. We deliberately do NOT assert
+  // application<->profile sync here: this is a dues side-effect, and a postcondition throw would
+  // roll back the whole transaction, including the dues line just recorded (Cursor review on #1032).
+  return applyProfileLifecycle(tx, orgId, eventId ? { year, eventId } : { year }, {
+    action: "givebutterTicketActivation",
+    memberId: attendee.id,
+    to: "active",
+  });
 }
 
 /**

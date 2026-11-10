@@ -66,6 +66,27 @@ const drizzleMock = vi.hoisted(() => ({
 const isVariantQuery = (condition: unknown): boolean => JSON.stringify(condition).includes("split_part");
 
 vi.mock("@playa-os/db/schema", () => schemaMock);
+// Stand-in for the lifecycle gate (its own rules live in payments/dues-scope.test.ts): it promotes
+// through the processor's transaction when the scope's dues view row reports base dues paid, so these
+// tests keep checking which attendee each delivery order reaches (playa-0i3qp.11.28).
+vi.mock("../../payments/dues-scope", () => ({
+  applyProfileLifecycle: vi.fn(
+    async (
+      tx: {
+        select: (cols?: unknown) => { from: (t: unknown) => { where: (c?: never) => Promise<unknown[]> } };
+        update: (t: unknown) => { set: (v: Record<string, unknown>) => { where: (c?: never) => Promise<unknown> } };
+      },
+      _orgId: string,
+      scope: { eventId?: string },
+    ) => {
+      const view = scope.eventId ? schemaMock.eventMemberDuesStatus : schemaMock.memberDuesStatus;
+      const [row] = (await tx.select().from(view).where()) as { hasPaidBaseDues?: boolean }[];
+      if (row?.hasPaidBaseDues !== true) return false;
+      await tx.update(schemaMock.profiles).set({ status: "active", role: "member" }).where();
+      return true;
+    },
+  ),
+}));
 const linkInboxRefunds = vi.hoisted(() => vi.fn());
 vi.mock("../../payments/refund-inbox", () => ({ linkInboxRefundsToPayment: linkInboxRefunds }));
 vi.mock("drizzle-orm", () => drizzleMock);
@@ -77,6 +98,7 @@ vi.mock("./dues-helpers", async (importActual) => ({
   resolveGivebutterCampaignAttribution: resolveAttribution,
 }));
 
+import { applyProfileLifecycle } from "../../payments/dues-scope";
 import { ATTENDEE_AMBIGUOUS_ERROR, PAYMENT_ORG_MISMATCH_ERROR, processGivebutterTicket } from "./process-ticket";
 
 interface TableRow {
@@ -491,9 +513,12 @@ describe("processGivebutterTicket", () => {
 
     const activation = updates.find((c) => c.table === schemaMock.profiles);
     expect(activation?.values).toEqual({ status: "active", role: "member" });
-    expectConditionIncludes(activation?.where ?? { type: "and", conditions: [] }, "profiles.id", "profile-1");
-    // Activation update is org-scoped (review on #1032).
-    expectConditionIncludes(activation?.where ?? { type: "and", conditions: [] }, "profiles.orgId", "org-1");
+    // The gate writes the org-scoped update (review on #1032); its WHERE is tested in dues-scope.test.ts.
+    expect(vi.mocked(applyProfileLifecycle)).toHaveBeenCalledWith(expect.anything(), "org-1", expect.any(Object), {
+      action: "givebutterTicketActivation",
+      memberId: "profile-1",
+      to: "active",
+    });
   });
 
   it("records dues but does not activate a pending (not-yet-approved) attendee (PLA-1068)", async () => {

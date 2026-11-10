@@ -208,6 +208,8 @@ src/__tests__/kitchen-allergy-alerts-year.integration.test.ts \
 # playa-0i3qp.11.2.25: assign_fee locks the acting admin with the member, so deleting the admin waits.
 # playa-0i3qp.11.55: a member signature locks the org, profile and application before the event, so
 # it never deadlocks an approval of the same application.
+# playa-0i3qp.11.28: profiles.status follows any paid active-year ledger; concurrent refunds on two
+# same-year events demote exactly once.
 # playa-0i3qp.11.60: an organizer decision or a registration status change leaves a newer annual
 # answer carried onto the main event, because the carry compares fields_updated_at.
 # playa-0i3qp.11.4.10: an admin push to one of two same-year events reaches only its own participants.
@@ -225,6 +227,7 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/payments/assign-fee-event.integration.test.ts \
   src/payments/assign-fee-shelter-race.integration.test.ts \
   src/payments/assign-fee-delete-race.integration.test.ts \
+  src/payments/lifecycle-any-ledger.integration.test.ts \
   src/dues/create-archived.integration.test.ts \
   src/dues/update-archived.integration.test.ts \
   src/members/directory-options-event.integration.test.ts \
