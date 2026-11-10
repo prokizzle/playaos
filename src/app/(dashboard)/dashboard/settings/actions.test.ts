@@ -7,7 +7,7 @@ const mockRevokeAllPublicApiKeys = vi.hoisted(() => vi.fn());
 const mockDashboardSettings = vi.hoisted(() => vi.fn());
 const mockLogError = vi.hoisted(() => vi.fn());
 const mockRedirect = vi.hoisted(() =>
-  vi.fn(() => {
+  vi.fn((..._args: unknown[]) => {
     throw new Error("NEXT_REDIRECT");
   }),
 );

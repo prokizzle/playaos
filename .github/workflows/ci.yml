@@ -321,10 +321,11 @@ jobs:
         run: pnpm --filter '!@playa-os/wafflecamp' --filter '!@playa-os/brc-pickleball-club' --filter '!@playa-os/wafflecamp-mobile' -r typecheck
 
       # Root src/ is playa-os (playaos.app apex) — marketing + camp-admin. It is
-      # not a workspace package, so `-r` does not reach it.
+      # not a workspace package, so `-r` does not reach it. Its `typecheck`
+      # script also runs tsconfig.test.json, which covers the root test files.
       - name: Type check root app
         if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
-        run: pnpm exec tsc --noEmit
+        run: pnpm run typecheck
 
       - name: Build wafflecamp dependencies
         if: env.DOCS_ONLY != 'true' && env.WAFFLECAMP == 'true' && env.CORE != 'true'
