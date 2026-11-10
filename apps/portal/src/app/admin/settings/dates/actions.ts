@@ -4,6 +4,7 @@ import { dbAdmin } from "@playa-os/db/client";
 import { importantDates } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { regenerateCalendarFeedToken } from "@playa-os/portal-data/calendar/feed-token";
+import { lockWritableImportantDate } from "@playa-os/portal-data/settings/important-dates-admin";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
@@ -110,13 +111,20 @@ export async function updateImportantDate(scopeToken: unknown, id: string, formD
       const fields = readDateFields(formData);
       assertDatesFitScope(scope, fields);
 
-      // Only a row of the rendered scope: an id from another event or year is a miss.
-      const updated = await dbAdmin
-        .update(importantDates)
-        .set({ ...fields, year: scope.year })
-        .where(and(eq(importantDates.id, id), eq(importantDates.orgId, orgId), dateScopeCondition(orgId, scope)))
-        .returning({ id: importantDates.id });
-      if (updated.length === 0) throw new NotFoundError("Important date");
+      // Only a row of the rendered scope: an id from another event or year is a miss. The row and
+      // its event stay locked to commit, so an archive that lands after the scope check still refuses.
+      await dbAdmin.transaction(async (tx) => {
+        const row = await lockWritableImportantDate(tx, orgId, id, {
+          lock: "no key update",
+          where: dateScopeCondition(orgId, scope),
+          scopeEventId: scope.kind === "event" ? scope.event.id : undefined,
+        });
+        if (!row) throw new NotFoundError("Important date");
+        await tx
+          .update(importantDates)
+          .set({ ...fields, year: scope.year })
+          .where(and(eq(importantDates.id, row.id), eq(importantDates.orgId, orgId)));
+      });
 
       invalidate.settingsDates();
     },
@@ -135,11 +143,15 @@ export async function deleteImportantDate(scopeToken: unknown, id: string) {
         "manage",
       );
 
-      const deleted = await dbAdmin
-        .delete(importantDates)
-        .where(and(eq(importantDates.id, id), eq(importantDates.orgId, orgId), dateScopeCondition(orgId, scope)))
-        .returning({ id: importantDates.id });
-      if (deleted.length === 0) throw new NotFoundError("Important date");
+      await dbAdmin.transaction(async (tx) => {
+        const row = await lockWritableImportantDate(tx, orgId, id, {
+          lock: "update",
+          where: dateScopeCondition(orgId, scope),
+          scopeEventId: scope.kind === "event" ? scope.event.id : undefined,
+        });
+        if (!row) throw new NotFoundError("Important date");
+        await tx.delete(importantDates).where(and(eq(importantDates.id, row.id), eq(importantDates.orgId, orgId)));
+      });
 
       invalidate.settingsDates();
     },

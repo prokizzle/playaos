@@ -134,6 +134,38 @@ it("rejects backward date ranges", async () => {
   expect(m.dateWrite).not.toHaveBeenCalled();
 });
 
+it.each([
+  [
+    "update",
+    {
+      action: "update",
+      id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      input: {
+        title: "Gate",
+        description: "",
+        date: "2027-03-02",
+        endDate: null,
+        category: "event",
+        notifyDaysBefore: [],
+      },
+    },
+  ],
+  ["delete", { action: "delete", id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd" }],
+])(
+  "answers 403 EVENT_READ_ONLY when the %s's date belongs to an archived event (playa-0i3qp.11.2.35)",
+  async (_n, body) => {
+    const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors");
+    m.dateWrite.mockRejectedValueOnce(new EventReadOnlyError("66666666-6666-4666-8666-666666666666"));
+    const res = await importantDatesAdminRouter.request("/admin/important-dates", {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+    });
+    expect(res.status).toBe(403);
+    expect(((await res.json()) as { code: string }).code).toBe("EVENT_READ_ONLY");
+  },
+);
+
 describe("admin important dates with an event scope (ADR-132)", () => {
   const EVENT = "66666666-6666-4666-8666-666666666666";
   const event = { id: EVENT, name: "Regional", slug: "regional", startDate: "2027-03-01", endDate: null };

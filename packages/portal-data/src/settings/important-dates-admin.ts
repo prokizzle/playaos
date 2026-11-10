@@ -1,10 +1,40 @@
+import type { Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { importantDates } from "@playa-os/db/schema";
-import { and, asc, eq, isNull, or } from "drizzle-orm";
+import { and, asc, eq, isNull, or, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
+import { assertEventWritable } from "../org/event-writable";
 import { getActiveYear } from "../queries/active-year";
 import { SettingsError } from "./admin";
+
+/**
+ * Lock one important date for an update or delete, then refuse it when its event is archived
+ * (ADR-132, playa-0i3qp.11.2.35). Order: the date row, then its event FOR SHARE, as the fee tier
+ * edit does (event-row-lock-order.md), held to commit so an archive of the event waits for this
+ * write. `where` narrows the lookup (the portal's rendered scope); a miss returns undefined and
+ * locks nothing. An annual date (no event) is always writable.
+ *
+ * `scopeEventId` is the rendered event when the caller wrote through an event scope. That scope also
+ * admits legacy dates with no `event_id` (camp-year provenance), so a NULL-event row checks and locks
+ * the rendered event instead of passing as annual. Annual-scope callers omit it.
+ */
+export async function lockWritableImportantDate(
+  tx: Tx,
+  orgId: string,
+  id: string,
+  options: { lock: "no key update" | "update"; where?: SQL; scopeEventId?: string },
+) {
+  const [row] = await tx
+    .select({ id: importantDates.id, eventId: importantDates.eventId, isSystem: importantDates.isSystem })
+    .from(importantDates)
+    .where(and(eq(importantDates.orgId, orgId), eq(importantDates.id, id), options.where))
+    .limit(1)
+    .for(options.lock);
+  if (!row) return undefined;
+  await assertEventWritable(tx, orgId, row.eventId ?? options.scopeEventId ?? null);
+  return row;
+}
 export const dateInputSchema = z
   .object({
     title: z.string().trim().min(1),
@@ -78,8 +108,8 @@ export async function updateAdminImportantDates(orgId: string, operation: z.infe
     return { success: true as const };
   }
   await dbAdmin.transaction(async (tx) => {
-    const row = await tx.query.importantDates.findFirst({
-      where: and(eq(importantDates.orgId, orgId), eq(importantDates.id, operation.id)),
+    const row = await lockWritableImportantDate(tx, orgId, operation.id, {
+      lock: operation.action === "delete" ? "update" : "no key update",
     });
     if (!row) throw new SettingsError("not_found", "Important date not found");
     if (operation.action === "delete") {
