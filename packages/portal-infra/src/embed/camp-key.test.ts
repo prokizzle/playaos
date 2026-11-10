@@ -22,6 +22,19 @@ vi.mock("@playa-os/db/client", () => ({
 const { dbAdmin } = await import("@playa-os/db/client");
 const mockFindFirst = vi.mocked(dbAdmin.query.campKeys.findFirst);
 
+/** A full camp_keys row; resolveCampKey reads only orgId. */
+function campKeyRow(orgId: string) {
+  return {
+    id: "key-1",
+    orgId,
+    key: "hashed",
+    name: "Default",
+    createdAt: "2026-01-01T00:00:00Z",
+    revokedAt: null,
+    allowedEmbedOrigins: null,
+  };
+}
+
 describe("hashCampKey", () => {
   it("returns SHA-256 hex of the raw key", () => {
     const key = "pk_live_abc123";
@@ -49,13 +62,13 @@ describe("resolveCampKey", () => {
   });
 
   it("returns orgId for a valid plaintext camp key", async () => {
-    mockFindFirst.mockResolvedValue({ orgId: "org-123" });
+    mockFindFirst.mockResolvedValue(campKeyRow("org-123"));
     expect(await resolveCampKey("pk_live_validkey")).toBe("org-123");
     expect(mockFindFirst).toHaveBeenCalled();
   });
 
   it("returns orgId for a valid pk_test_ key", async () => {
-    mockFindFirst.mockResolvedValue({ orgId: "org-456" });
+    mockFindFirst.mockResolvedValue(campKeyRow("org-456"));
     expect(await resolveCampKey("pk_test_validkey")).toBe("org-456");
   });
 
@@ -91,7 +104,7 @@ describe("resolveCampKey", () => {
   });
 
   it("returns cached orgId on subsequent calls without hitting the DB again", async () => {
-    mockFindFirst.mockResolvedValue({ orgId: "org-cached" });
+    mockFindFirst.mockResolvedValue(campKeyRow("org-cached"));
     const key = "pk_live_cached";
     expect(await resolveCampKey(key)).toBe("org-cached");
     expect(await resolveCampKey(key)).toBe("org-cached");
@@ -120,20 +133,20 @@ describe("resolveCampKey", () => {
 
   it("re-fetches from DB after valid cache TTL expires", async () => {
     vi.useFakeTimers();
-    mockFindFirst.mockResolvedValue({ orgId: "org-ttl" });
+    mockFindFirst.mockResolvedValue(campKeyRow("org-ttl"));
     const key = "pk_live_ttl";
     expect(await resolveCampKey(key)).toBe("org-ttl");
     expect(mockFindFirst).toHaveBeenCalledTimes(1);
 
     vi.advanceTimersByTime(CAMP_KEY_CACHE_TTL_MS + 1);
 
-    mockFindFirst.mockResolvedValue({ orgId: "org-ttl" });
+    mockFindFirst.mockResolvedValue(campKeyRow("org-ttl"));
     expect(await resolveCampKey(key)).toBe("org-ttl");
     expect(mockFindFirst).toHaveBeenCalledTimes(2);
   });
 
   it("different keys are cached independently", async () => {
-    mockFindFirst.mockResolvedValueOnce({ orgId: "org-a" }).mockResolvedValueOnce({ orgId: "org-b" });
+    mockFindFirst.mockResolvedValueOnce(campKeyRow("org-a")).mockResolvedValueOnce(campKeyRow("org-b"));
     expect(await resolveCampKey("pk_live_keya")).toBe("org-a");
     expect(await resolveCampKey("pk_live_keyb")).toBe("org-b");
     // Second round: both served from cache
