@@ -116,12 +116,12 @@ it("allows touch cancellation after a rejected write and reconciles through read
       },
     };
     render(<AdminApplicationActions application={allowed} actions={a} />);
-    fireEvent.click(screen.getByRole("button", { name: "Reject", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
     fireEvent.change(screen.getByLabelText("Rejection reason"), { target: { value: "Retained reason" } });
     fireEvent.click(screen.getByRole("button", { name: "Reject application" }));
     await vi.waitFor(() => expect(a.transition).toHaveBeenCalledOnce());
     await vi.waitFor(() => expect(screen.getByRole("button", { name: "Reject application" })).toBeDisabled());
-    const cancel = screen.getByRole("button", { name: "Cancel", exact: true }) as HTMLButtonElement;
+    const cancel = screen.getByRole("button", { name: "Cancel" }) as HTMLButtonElement;
     await vi.waitFor(() => expect(cancel.disabled).toBe(false));
     expect(cancel.closest("fieldset")).toBeNull();
     expect((screen.getByLabelText("Rejection reason") as HTMLTextAreaElement).value).toBe("Retained reason");
@@ -166,12 +166,12 @@ it("focuses read-only retry when a saved note cannot refresh", async () => {
     const a = actions();
     a.reload.mockRejectedValue(new Error("Offline"));
     render(<AdminApplicationActions application={application} actions={a} />);
-    fireEvent.click(screen.getByRole("button", { name: "Add Note", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Add Note" }));
     fireEvent.change(screen.getByLabelText("Interview note"), { target: { value: "Saved note" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save Note", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Save Note" }));
     await vi.waitFor(() => expect(a.reload).toHaveBeenCalledOnce());
     await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Retry refresh" })));
-    expect((screen.getByRole("button", { name: "Add Note", exact: true }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Add Note" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByRole("alert").textContent).toContain("Changes saved, but refresh failed");
   } finally {
     restoreDialogs();

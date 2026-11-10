@@ -26,6 +26,7 @@ import { MemberDocumentHub, type MemberDocumentHubActions } from "./member-docum
 
 function page(): MemberDocumentPage {
   return {
+    eventId: null,
     defaultLegalName: "Legal Name",
     documents: [
       {

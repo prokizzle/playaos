@@ -6,13 +6,14 @@ import { useMemberOnboarding } from "./MemberOnboardingController";
 const pending = (nextGate: "documents" | "profile") => ({
   gates: {
     year: 2027,
+    eventId: null,
     nextGate,
     remainingCount: 1,
     totalCount: 5,
     steps: [{ id: nextGate, status: "pending" as const, skippable: false, requirements: [] }],
   },
 });
-const ready = { gates: { year: 2027, nextGate: null, remainingCount: 0, totalCount: 5, steps: [] } };
+const ready = { gates: { year: 2027, eventId: null, nextGate: null, remainingCount: 0, totalCount: 5, steps: [] } };
 
 it("advances only from the refreshed API response after successful signing", async () => {
   const load = vi.fn().mockResolvedValue(pending("profile"));
@@ -222,7 +223,7 @@ it("keeps an active write busy when a separate progress read finishes", async ()
   act(() => {
     write = result.current.commit(
       () =>
-        new Promise((resolve) => {
+        new Promise<{ success: true; data: undefined }>((resolve) => {
           finishWrite = resolve;
         }),
       { refresh: false },

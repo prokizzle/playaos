@@ -1,4 +1,4 @@
-import { getCoreRowModel, legacyCreateColumnHelper, useLegacyTable } from "@tanstack/react-table/legacy";
+import { getCoreRowModel, type LegacyColumnDef, useLegacyTable } from "@tanstack/react-table/legacy";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
@@ -6,10 +6,9 @@ import { DataTableViewOptions } from "./data-table-view-options";
 
 type Row = { id: number; name: string; email: string };
 
-const columnHelper = legacyCreateColumnHelper<Row>();
-const columns = [
-  columnHelper.accessor("name", { header: "Name" }),
-  columnHelper.accessor("email", { header: "Email" }),
+const columns: LegacyColumnDef<Row>[] = [
+  { accessorKey: "name", header: "Name" },
+  { accessorKey: "email", header: "Email" },
 ];
 
 const DATA: Row[] = [{ id: 1, name: "Alice", email: "alice@example.com" }];

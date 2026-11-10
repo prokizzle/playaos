@@ -6,6 +6,7 @@ import { MemberProfileEditor } from "./member-profile-editor";
 
 function details(): MemberProfileDetails {
   return {
+    eventId: null,
     profile: {
       id: "member",
       firstName: "Sam",
@@ -150,7 +151,7 @@ it("exposes the unsaved public draft to a named directory preview and restores f
   expect(renderPreview).toHaveBeenLastCalledWith(
     expect.objectContaining({ draft: { year: 2027, profile: { bio: "Unsaved bio" } } }),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Close", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(trigger).toHaveFocus();
 });

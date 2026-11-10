@@ -268,7 +268,7 @@ describe("DuesStatusBadge", () => {
     // badge should map idle → no-dues so a parent component still loading
     // its id doesn't see a stuck loading pill.
     mocks.duesList.mockResolvedValue([]);
-    const { container, getByText } = render(withProvider(<DuesStatusBadge memberId="" />));
+    const { container, getByText } = render(withProvider(<DuesStatusBadge memberId="" year={2026} />));
     expect(getByText("No dues")).toBeInTheDocument();
     expect(container.querySelector('[data-variant="no-dues"]')).not.toBeNull();
     expect(mocks.duesList).not.toHaveBeenCalled();

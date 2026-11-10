@@ -58,7 +58,7 @@ describe("shelter wizard selectors", () => {
           { id: "a", name: "A" },
           { id: "b", name: "B" },
         ],
-        [{ id: "a", name: "A" }],
+        [{ id: "a" }],
       ),
     ).toEqual([{ id: "b", name: "B" }]);
   });
