@@ -56,9 +56,15 @@ vi.mock('@/lib/queries/profiles', () => ({
   listDirectoryProfiles: vi.fn().mockResolvedValue({ data: [], error: null }),
 }));
 
-vi.mock('@/stores/auth-store', () => ({
-  useAuthStore: vi.fn((selector) => selector({ session: { user: { id: 'user-1' } } })),
-}));
+vi.mock('@/stores/auth-store', () => {
+  // lib/event-scope reads the session with getState(); mirror whatever the hook mock returns.
+  const useAuthStore = vi.fn((selector: (state: unknown) => unknown) => selector({ session: { user: { id: 'user-1' } } }));
+  return {
+    useAuthStore: Object.assign(useAuthStore, {
+      getState: () => useAuthStore((state: unknown) => state) ?? { session: null },
+    }),
+  };
+});
 
 import { api } from '@/lib/api';
 import { directoryQueryOptions } from '@/hooks/use-directory';
@@ -75,12 +81,12 @@ describe('directoryQueryOptions', () => {
   it('uses the member API, server totals and account/host cache keys', async () => {
     vi.mocked(api.get).mockResolvedValueOnce({ members: [{ id: '1', name: 'Alice S.', playaName: 'Sparkle',
       profilePhotoUrl: 'https://canonical.test/photo.jpg' }], total: 1, limit: 50, offset: 0 });
-    const opts = directoryQueryOptions('alice', 0, {}, 'user-1');
-    expect(opts.queryKey).toEqual(['directory-api-v1', 'user-1', 'https://api.test', 'alice', 0, {}]);
+    const opts = directoryQueryOptions('alice', 0, {}, 'user-1', null);
+    expect(opts.queryKey).toEqual(['directory-api-v1', 'user-1', 'https://api.test', null, 'alice', 0, {}]);
     const result = await opts.queryFn!(callCtx);
     expect(result.members[0]).toMatchObject({ id: '1', playaName: 'Sparkle', profilePhotoUrl: 'https://canonical.test/photo.jpg' });
     expect(result.hasMore).toBe(false);
-    expect(api.get).toHaveBeenCalledWith('/api/member/directory?q=alice&limit=50&offset=0');
+    expect(api.get).toHaveBeenCalledWith('/api/member/directory?q=alice&limit=50&offset=0', { expectedAuthUserId: 'user-1' });
   });
 });
 
@@ -91,17 +97,18 @@ describe('shift API query options', () => {
   });
 
   it('keeps identity-scoped keys and disables both views without a session', () => {
-    expect(availableShiftsQueryOptions('user-1').queryKey).toEqual([
+    expect(availableShiftsQueryOptions('user-1', null).queryKey).toEqual([
       'shifts',
       'api-v1',
       'user-1',
       'https://api.test',
+      null,
       'available',
       expect.any(String),
     ]);
-    expect(myShiftsQueryOptions('user-1').queryKey).toEqual(['shifts', 'api-v1', 'user-1', 'https://api.test', 'my-shifts', expect.any(String)]);
-    expect(availableShiftsQueryOptions('').enabled).toBe(false);
-    expect(myShiftsQueryOptions('').enabled).toBe(false);
+    expect(myShiftsQueryOptions('user-1', null).queryKey).toEqual(['shifts', 'api-v1', 'user-1', 'https://api.test', null, 'my-shifts', expect.any(String)]);
+    expect(availableShiftsQueryOptions('', null).enabled).toBe(false);
+    expect(myShiftsQueryOptions('', null).enabled).toBe(false);
   });
 
   it.each([
@@ -113,8 +120,8 @@ describe('shift API query options', () => {
       vi.useFakeTimers();
       vi.setSystemTime(new Date(2030, 7, 24, 23, 30));
       vi.mocked(api.get).mockResolvedValueOnce({ shifts: [] });
-      expect(await options('auth-subject').queryFn!(callCtx)).toEqual({ shifts: [] });
-      expect(api.get).toHaveBeenCalledWith(`/api/member/shifts?type=${view}&date=2030-08-24`);
+      expect(await options('auth-subject', null).queryFn!(callCtx)).toEqual({ shifts: [] });
+      expect(api.get).toHaveBeenCalledWith(`/api/member/shifts?type=${view}&date=2030-08-24`, { expectedAuthUserId: 'user-1' });
       expect(supabase.from).not.toHaveBeenCalledWith('shifts');
     },
   );
@@ -138,7 +145,7 @@ describe('shift API query options', () => {
       shifts: [shift],
       profile: { arrivalDate: '2030-08-26', departureDate: '2030-08-30', status: 'active' },
     });
-    const result = await availableShiftsQueryOptions('user-1').queryFn!(callCtx);
+    const result = await availableShiftsQueryOptions('user-1', null).queryFn!(callCtx);
     expect(result.shifts).toEqual([shift]);
     expect(result.profile).toEqual({
       arrivalDate: '2030-08-26',
@@ -162,7 +169,7 @@ describe('shift API query options', () => {
       ],
       profile: { arrivalDate: null, departureDate: null, status: null },
     });
-    const result = await myShiftsQueryOptions('user-1').queryFn!(callCtx);
+    const result = await myShiftsQueryOptions('user-1', null).queryFn!(callCtx);
     expect(result.shifts[0]).toEqual({
       id: 's',
       date: '2030-08-25',
@@ -191,7 +198,7 @@ describe('shift API query options', () => {
         },
       ],
     });
-    const result = await availableShiftsQueryOptions('user-1').queryFn!(callCtx);
+    const result = await availableShiftsQueryOptions('user-1', null).queryFn!(callCtx);
     expect(result.shifts[0].type).toEqual({ id: 't', name: 'Gate', description: undefined });
     expect(result.shifts[0].endTime).toBe('');
   });
@@ -200,7 +207,7 @@ describe('shift API query options', () => {
     'surfaces API failure without database fallback',
     async (options) => {
       vi.mocked(api.get).mockRejectedValueOnce(new Error('API read failed'));
-      await expect(options('user-1').queryFn!(callCtx)).rejects.toThrow('API read failed');
+      await expect(options('user-1', null).queryFn!(callCtx)).rejects.toThrow('API read failed');
     },
   );
 });

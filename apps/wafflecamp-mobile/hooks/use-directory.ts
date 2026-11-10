@@ -1,6 +1,7 @@
 import { queryOptions, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 import { api } from '@/lib/api';
+import { useSelectedEventId } from '@/lib/event-scope';
 import type { DirectoryFilters } from '@/lib/queries/profiles';
 import { queryKeys } from '@/lib/query-keys';
 import { fetchDirectory, fetchDirectoryMember } from '@/lib/services/directory-requests';
@@ -15,32 +16,37 @@ export type { DirectoryFilters };
 export function directoryQueryOptions(
   search: string,
   offset: number,
-  filters: DirectoryFilters = {},
-  userId: string = '',
+  filters: DirectoryFilters,
+  userId: string,
+  eventId: string | null,
 ) {
   return queryOptions({
-    queryKey: queryKeys.directoryApi(userId, apiBaseUrl, search, offset, filters),
-    queryFn: () => fetchDirectory(search, offset, filters),
+    queryKey: queryKeys.directoryApi(userId, apiBaseUrl, eventId, search, offset, filters),
+    queryFn: () => fetchDirectory(search, offset, filters, eventId),
     enabled: !!userId,
   });
 }
 
-export function directoryMemberDetailQueryOptions(id: string, userId: string = '') {
+export function directoryMemberDetailQueryOptions(
+  id: string,
+  userId: string,
+  eventId: string | null,
+) {
   return queryOptions({
-    queryKey: queryKeys.directoryMemberApi(userId, apiBaseUrl, id),
-    queryFn: (): Promise<DirectoryMember> => fetchDirectoryMember(id),
+    queryKey: queryKeys.directoryMemberApi(userId, apiBaseUrl, eventId, id),
+    queryFn: (): Promise<DirectoryMember> => fetchDirectoryMember(id, eventId),
     enabled: !!userId && isUuid(id),
   });
 }
 
 export function useDirectoryMemberDetail(id: string) {
   const userId = useAuthStore(selectSessionUserIdOrEmpty);
-  return useQuery(directoryMemberDetailQueryOptions(id, userId));
+  return useQuery(directoryMemberDetailQueryOptions(id, userId, useSelectedEventId()));
 }
 
 export function useDirectory(search: string, offset: number = 0, filters: DirectoryFilters = {}) {
   const userId = useAuthStore(selectSessionUserIdOrEmpty);
-  return useQuery(directoryQueryOptions(search, offset, filters, userId));
+  return useQuery(directoryQueryOptions(search, offset, filters, userId, useSelectedEventId()));
 }
 
 /** Infinite-scroll directory query — use for paginated member lists. */
@@ -50,9 +56,10 @@ export function useInfiniteDirectory(
   enabled: boolean = true,
 ) {
   const userId = useAuthStore(selectSessionUserIdOrEmpty);
+  const eventId = useSelectedEventId();
   return useInfiniteQuery({
-    queryKey: queryKeys.directoryInfiniteApi(userId, apiBaseUrl, search, filters),
-    queryFn: ({ pageParam = 0 }) => fetchDirectory(search, pageParam, filters),
+    queryKey: queryKeys.directoryInfiniteApi(userId, apiBaseUrl, eventId, search, filters),
+    queryFn: ({ pageParam = 0 }) => fetchDirectory(search, pageParam, filters, eventId),
     initialPageParam: 0,
     getNextPageParam: (lastPage) => lastPage.nextOffset,
     enabled: enabled && !!userId,

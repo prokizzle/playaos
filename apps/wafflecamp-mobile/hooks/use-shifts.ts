@@ -1,5 +1,6 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { localDateKey } from '@/lib/camp-year';
+import { useSelectedEventId } from '@/lib/event-scope';
 import { logger } from '@/lib/logger';
 import { queryKeys } from '@/lib/query-keys';
 import { fetchShifts } from '@/lib/services/shift-requests';
@@ -9,32 +10,35 @@ import { getUserErrorMessage } from '@/lib/user-error';
 import { useAuthStore } from '@/stores/auth-store';
 import { useToastStore } from '@/stores/toast-store';
 
-export function availableShiftsQueryOptions(userId: string) {
+function shiftsQueryOptions(
+  userId: string,
+  eventId: string | null,
+  type: 'available' | 'my-shifts',
+) {
   const dateFrom = localDateKey();
   return queryOptions({
-    queryKey: queryKeys.shiftsApi(userId, apiBaseUrl, 'available', dateFrom),
-    queryFn: () => fetchShifts('available', dateFrom),
+    queryKey: queryKeys.shiftsApi(userId, apiBaseUrl, eventId, type, dateFrom),
+    queryFn: () => fetchShifts(type, dateFrom, eventId),
     enabled: !!userId,
   });
 }
 
-export function myShiftsQueryOptions(userId: string) {
-  const dateFrom = localDateKey();
-  return queryOptions({
-    queryKey: queryKeys.shiftsApi(userId, apiBaseUrl, 'my-shifts', dateFrom),
-    queryFn: () => fetchShifts('my-shifts', dateFrom),
-    enabled: !!userId,
-  });
+export function availableShiftsQueryOptions(userId: string, eventId: string | null) {
+  return shiftsQueryOptions(userId, eventId, 'available');
+}
+
+export function myShiftsQueryOptions(userId: string, eventId: string | null) {
+  return shiftsQueryOptions(userId, eventId, 'my-shifts');
 }
 
 export function useAvailableShifts() {
   const userId = useAuthStore((s) => s.session?.user?.id);
-  return useQuery(availableShiftsQueryOptions(userId || ''));
+  return useQuery(availableShiftsQueryOptions(userId || '', useSelectedEventId()));
 }
 
 export function useMyShifts() {
   const userId = useAuthStore((s) => s.session?.user?.id);
-  return useQuery(myShiftsQueryOptions(userId || ''));
+  return useQuery(myShiftsQueryOptions(userId || '', useSelectedEventId()));
 }
 
 // Mutations delegated to lib/services/shifts

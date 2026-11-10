@@ -5,6 +5,7 @@ import { deleteAllShiftEvents } from '@/lib/shift-calendar';
 import { supabase } from '@/lib/supabase';
 import { selectSessionUserId } from '@/stores/auth-selectors';
 import { useAuthStore } from '@/stores/auth-store';
+import { useEventScopeStore } from '@/stores/event-scope-store';
 
 export async function signOut() {
   // SIGNED_OUT clears the store, and the token update still needs authentication.
@@ -28,5 +29,8 @@ export async function signOut() {
 
   deleteAllShiftEvents();
   useAuthStore.getState().clearSession();
+  // Forget this account's stored event pick, then clear what is in memory.
+  useEventScopeStore.getState().forgetSelection();
+  useEventScopeStore.getState().reset();
   queryClient.clear();
 }

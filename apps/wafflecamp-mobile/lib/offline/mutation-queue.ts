@@ -52,11 +52,12 @@ export type OfflineMutation =
     })
   | (OfflineMutationBase & {
       kind: 'shift-signup' | 'shift-signup-v1';
-      payload: { shiftId: string };
+      /** `eventId`: the event picked when the member acted (playa-0i3qp.11.43); absent before. */
+      payload: { shiftId: string; eventId?: string };
     })
   | (OfflineMutationBase & {
       kind: 'shift-cancel' | 'shift-cancel-v1';
-      payload: { signupId: string };
+      payload: { signupId: string; eventId?: string };
     });
 
 function parseQueue(raw: string | null): OfflineMutation[] {
@@ -262,12 +263,21 @@ async function runMutation(mutation: OfflineMutation, epoch: number): Promise<vo
   }
 
   if (mutation.kind === 'shift-signup-v1') {
-    await executeSignUpForShift(mutation.payload.shiftId, requestOptions);
+    // The event captured at enqueue, never today's pick. Older entries carry none.
+    await executeSignUpForShift(
+      mutation.payload.shiftId,
+      requestOptions,
+      mutation.payload.eventId ?? null,
+    );
     return;
   }
 
   if (mutation.kind === 'shift-cancel-v1') {
-    await executeCancelShift(mutation.payload.signupId, requestOptions);
+    await executeCancelShift(
+      mutation.payload.signupId,
+      requestOptions,
+      mutation.payload.eventId ?? null,
+    );
     return;
   }
 

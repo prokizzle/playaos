@@ -1,4 +1,5 @@
 import { api } from '@/lib/api';
+import { runEventScoped, withEventId } from '@/lib/event-scope';
 import { captureOfflineMutationOwner } from '@/lib/offline/mutation-context';
 import { enqueueOfflineMutation } from '@/lib/offline/mutation-queue';
 import { getIsOnline } from '@/lib/offline/network';
@@ -7,10 +8,27 @@ import type {
   CreateShelterResponse,
   GenerateNameRequest,
   GenerateNameResponse,
+  ShelterResponse,
 } from '@/types/shelter';
 
+/** GET /api/member/shelter for `eventId` (null: the server's single event). */
+export function fetchShelter(eventId: string | null): Promise<ShelterResponse> {
+  return runEventScoped(
+    (request) =>
+      api.get<ShelterResponse>(
+        withEventId('/api/member/shelter', request.eventId),
+        request.options,
+      ),
+    { kind: 'pinned', eventId },
+  );
+}
+
 export function createShelter(data: CreateShelterRequest): Promise<CreateShelterResponse> {
-  return api.post<CreateShelterResponse>('/api/member/shelter', data);
+  return runEventScoped(
+    ({ eventId, options }) =>
+      api.post<CreateShelterResponse>(withEventId('/api/member/shelter', eventId), data, options),
+    { kind: 'write' },
+  );
 }
 
 export function joinShelter(shelterId: string): Promise<{ success: boolean }> {
@@ -22,7 +40,11 @@ export function leaveShelter(assignmentId: string): Promise<{ success: boolean }
 }
 
 export async function removeShelter(shelterId: string): Promise<void> {
-  await api.delete('/api/member/shelter', { shelterId });
+  await runEventScoped(
+    ({ eventId, options }) =>
+      api.delete(withEventId('/api/member/shelter', eventId), { shelterId }, options),
+    { kind: 'write' },
+  );
 }
 
 export function inviteToShelter(

@@ -1,9 +1,10 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from '@/lib/api';
+import { useSelectedEventId } from '@/lib/event-scope';
 import { logger } from '@/lib/logger';
 import { queryKeys } from '@/lib/query-keys';
 import {
   createShelter,
+  fetchShelter,
   generateShelterName,
   inviteToShelter,
   joinShelter,
@@ -17,17 +18,17 @@ import { useAuthStore } from '@/stores/auth-store';
 import { useToastStore } from '@/stores/toast-store';
 import type { ShelterResponse } from '@/types/shelter';
 
-export function shelterQueryOptions(userId: string) {
+export function shelterQueryOptions(userId: string, eventId: string | null) {
   return queryOptions({
-    queryKey: queryKeys.shelter(userId),
-    queryFn: (): Promise<ShelterResponse> => api.get<ShelterResponse>('/api/member/shelter'),
+    queryKey: queryKeys.shelter(userId, eventId),
+    queryFn: (): Promise<ShelterResponse> => fetchShelter(eventId),
     enabled: !!userId,
   });
 }
 
 export function useShelter() {
   const userId = useAuthStore((s) => s.session?.user?.id) ?? '';
-  return useQuery(shelterQueryOptions(userId));
+  return useQuery(shelterQueryOptions(userId, useSelectedEventId()));
 }
 
 export function useCreateShelter() {

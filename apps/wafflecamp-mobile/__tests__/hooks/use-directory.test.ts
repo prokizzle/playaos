@@ -19,7 +19,15 @@ const { supabaseMock } = vi.hoisted(() => {
 });
 vi.mock('@/lib/supabase', () => ({ supabase: supabaseMock, apiBaseUrl: 'https://api.test', supabaseUrl: 'https://legacy.test' }));
 vi.mock('@/lib/api', () => ({ api: { get: vi.fn() } }));
-vi.mock('@/stores/auth-store', () => ({ useAuthStore: vi.fn() }));
+vi.mock('@/stores/auth-store', () => {
+  // lib/event-scope reads the session with getState(); mirror whatever the hook mock returns.
+  const useAuthStore = vi.fn();
+  return {
+    useAuthStore: Object.assign(useAuthStore, {
+      getState: () => useAuthStore((state: unknown) => state) ?? { session: null },
+    }),
+  };
+});
 
 const ID = 'f4dbb9af-361a-419b-9401-93032c4cd668';
 const member = { id: ID, name: 'Alice S.', playaName: 'Sparkle', homeCity: 'Oakland',
@@ -36,7 +44,7 @@ beforeEach(() => {
 
 describe('directory API reads', () => {
   it('encodes all filters, including legacy shift-type naming and the city wrapper', async () => {
-    await fetchDirectory('Sparkle & friends', 50, { comingThisYear: false, homeCity: '%Oakland%', shelterId: ID, shiftId: ID });
+    await fetchDirectory('Sparkle & friends', 50, { comingThisYear: false, homeCity: '%Oakland%', shelterId: ID, shiftId: ID }, null);
     const path = vi.mocked(api.get).mock.calls[0][0];
     const query = new URL(path, 'https://api.test').searchParams;
     expect(query.get('q')).toBe('Sparkle & friends');
@@ -53,7 +61,7 @@ describe('directory API reads', () => {
     vi.mocked(api.get).mockResolvedValue({ ...page(), members: [{ ...member, email: 'private', phone: 'private',
       bio: null, homeCity: null, role: null, yearJoined: null, is747Alumni: null, isAttendingThisYear: null,
       showSocialsInDirectory: false, socialMedia: { instagram: 'hidden' } }] });
-    const result = await fetchDirectory('', 0);
+    const result = await fetchDirectory('', 0, {}, null);
     expect(result.members[0]).toMatchObject({ profilePhotoUrl: member.profilePhotoUrl, playaName: 'Sparkle', yearsAttended: [2023, 2026] });
     expect(result.members[0].homeCity).toBeUndefined();
     expect(result.members[0].socialMedia).toBeUndefined();
@@ -65,7 +73,7 @@ describe('directory API reads', () => {
     vi.mocked(api.get).mockResolvedValue({ ...page(), members: [{ id: ID, name: null, playaName: null,
       profilePhotoUrl: null, directoryNameDisplay: null, yearJoined: 0, showSocialsInDirectory: true,
       socialMedia: { instagram: 'shared' }, is747Alumni: false, isAttendingThisYear: false }] });
-    const result = await fetchDirectory('', 0);
+    const result = await fetchDirectory('', 0, {}, null);
     expect(result.members[0]).toMatchObject({ yearJoined: 0, yearsAttended: [], is747Alumni: false,
       isAttendingThisYear: false, socialMedia: { instagram: 'shared' } });
     expect(result.members[0].profilePhotoUrl).toBeUndefined();
@@ -74,45 +82,47 @@ describe('directory API reads', () => {
   it('uses the server total rather than treating an exactly full final page as more data', async () => {
     const full = Array.from({ length: 50 }, () => member);
     vi.mocked(api.get).mockResolvedValue(page(full, 100, 50));
-    expect(await fetchDirectory('', 50)).toMatchObject({ hasMore: false, nextOffset: undefined });
+    expect(await fetchDirectory('', 50, {}, null)).toMatchObject({ hasMore: false, nextOffset: undefined });
     vi.mocked(api.get).mockResolvedValue(page(full, 101, 50));
-    expect(await fetchDirectory('', 50)).toMatchObject({ hasMore: true, nextOffset: 100 });
+    expect(await fetchDirectory('', 50, {}, null)).toMatchObject({ hasMore: true, nextOffset: 100 });
   });
 
   it('stops on an empty page even if a concurrent server count is larger', async () => {
     vi.mocked(api.get).mockResolvedValue(page([], 100, 50));
-    expect(await fetchDirectory('', 50)).toMatchObject({ hasMore: false });
+    expect(await fetchDirectory('', 50, {}, null)).toMatchObject({ hasMore: false });
   });
 
   it('requests safe details by exact profile ID and reports missing or mismatched IDs', async () => {
-    expect(await fetchDirectoryMember(ID)).toMatchObject({ id: ID, bio: undefined });
-    expect(await fetchDirectoryMember(ID.toUpperCase())).toMatchObject({ id: ID });
-    expect(api.get).toHaveBeenCalledWith(`/api/member/directory?id=${ID}&limit=1&offset=0`);
+    expect(await fetchDirectoryMember(ID, null)).toMatchObject({ id: ID, bio: undefined });
+    expect(await fetchDirectoryMember(ID.toUpperCase(), null)).toMatchObject({ id: ID });
+    expect(api.get).toHaveBeenCalledWith(`/api/member/directory?id=${ID}&limit=1&offset=0`, { expectedAuthUserId: 'user-1' });
     vi.mocked(api.get).mockResolvedValue(page([]));
-    await expect(fetchDirectoryMember(ID)).rejects.toThrow('Member not found');
+    await expect(fetchDirectoryMember(ID, null)).rejects.toThrow('Member not found');
     vi.mocked(api.get).mockResolvedValue(page([{ ...member, id: 'other' }]));
-    await expect(fetchDirectoryMember(ID)).rejects.toThrow('Member not found');
+    await expect(fetchDirectoryMember(ID, null)).rejects.toThrow('Member not found');
   });
 
   it('propagates list and detail errors without direct DB fallback', async () => {
     vi.mocked(api.get).mockRejectedValue(new Error('Forbidden'));
-    await expect(fetchDirectory('', 0)).rejects.toThrow('Forbidden');
-    await expect(fetchDirectoryMember(ID)).rejects.toThrow('Forbidden');
+    await expect(fetchDirectory('', 0, {}, null)).rejects.toThrow('Forbidden');
+    await expect(fetchDirectoryMember(ID, null)).rejects.toThrow('Forbidden');
     expect(supabaseMock.from).not.toHaveBeenCalled();
   });
 
   it('scopes new keys by account and host and disables unauthenticated or invalid details', () => {
-    const options = directoryQueryOptions('spark', 50, {}, 'user-1');
-    expect(options.queryKey).toEqual(['directory-api-v1', 'user-1', 'https://api.test', 'spark', 50, {}]);
+    const options = directoryQueryOptions('spark', 50, {}, 'user-1', null);
+    expect(options.queryKey).toEqual(['directory-api-v1', 'user-1', 'https://api.test', null, 'spark', 50, {}]);
     expect(options.enabled).toBe(true);
-    expect(directoryQueryOptions('', 0).enabled).toBe(false);
-    expect(directoryMemberDetailQueryOptions(ID).enabled).toBe(false);
-    expect(directoryMemberDetailQueryOptions(ID, 'user-1').enabled).toBe(true);
-    for (const id of ['', 'edit', 'profile', 'not-a-uuid']) expect(directoryMemberDetailQueryOptions(id, 'user-1').enabled).toBe(false);
-    expect(queryKeys.directoryApi('other', 'https://api.test', 'spark', 50, {})).not.toEqual(options.queryKey);
-    expect(queryKeys.directoryApi('user-1', 'https://other.test', 'spark', 50, {})).not.toEqual(options.queryKey);
-    expect(queryKeys.directoryMemberApi('a', 'host1', ID)).not.toEqual(queryKeys.directoryMemberApi('b', 'host1', ID));
-    expect(queryKeys.directoryInfiniteApi('a', 'host1', '', {})).not.toEqual(queryKeys.directoryInfiniteApi('a', 'host2', '', {}));
+    expect(directoryQueryOptions('', 0, {}, '', null).enabled).toBe(false);
+    expect(directoryMemberDetailQueryOptions(ID, '', null).enabled).toBe(false);
+    expect(directoryMemberDetailQueryOptions(ID, 'user-1', null).enabled).toBe(true);
+    for (const id of ['', 'edit', 'profile', 'not-a-uuid']) expect(directoryMemberDetailQueryOptions(id, 'user-1', null).enabled).toBe(false);
+    expect(queryKeys.directoryApi('other', 'https://api.test', null, 'spark', 50, {})).not.toEqual(options.queryKey);
+    expect(queryKeys.directoryApi('user-1', 'https://other.test', null, 'spark', 50, {})).not.toEqual(options.queryKey);
+    expect(queryKeys.directoryMemberApi('a', 'host1', null, ID)).not.toEqual(queryKeys.directoryMemberApi('b', 'host1', null, ID));
+    expect(queryKeys.directoryInfiniteApi('a', 'host1', null, '', {})).not.toEqual(queryKeys.directoryInfiniteApi('a', 'host2', null, '', {}));
+    expect(directoryQueryOptions('spark', 50, {}, 'user-1', 'event-a').queryKey).not.toEqual(options.queryKey);
+    expect(queryKeys.directoryMemberApi('a', 'host1', 'event-a', ID)).not.toEqual(queryKeys.directoryMemberApi('a', 'host1', 'event-b', ID));
   });
 
   it('loads the list and details through the account-aware hook wrappers', async () => {

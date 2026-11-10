@@ -18,6 +18,7 @@ Support camp preparation and participation when connectivity is unreliable.
 - [x] Pending edits remain visible while connected.
 - [x] People can export a copy, retry, and confirm removal of an individual pending edit.
 - [x] Removing one pending edit preserves other edits, including newer ones.
+- [x] A queued shift sign-up or cancellation keeps the event that was picked when the member acted. A later change of event does not move it. Edits queued before an event was picked are sent without one (playa-0i3qp.11.43).
 
 - Maintenance pauses camp access and pending-edit replay while preserving saved edits on the device.
 - A compatible downloaded update remains installable while maintenance is active.

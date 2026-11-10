@@ -15,6 +15,7 @@ Help the camp fill necessary work and help members remember their commitments.
 
 - [x] Failed shift reads report failure instead of showing incomplete signup information.
 - [x] Shifts without scheduled times do not create calendar reminders.
+- [x] When the camp has more than one published event in the camp year, the member API answers 409 `EVENT_REQUIRED`. The app then asks which event to use and sends it as `?eventId=` on the directory, shifts, dues and shelter routes. The pick is remembered for that account until it signs out or the server stops offering that event. A camp with one event sees no change (playa-0i3qp.11.43).
 
 ## Related
 - [Project Intent](project-intent.md)

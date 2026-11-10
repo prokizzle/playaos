@@ -38,6 +38,7 @@ vi.mock('@/components/error-boundary', () => ({ ErrorBoundary: ({ children }: { 
 vi.mock('@/components/onboarding/attendance-gate', () => ({ AttendanceGate: () => null }));
 vi.mock('@/components/onboarding/document-signing-gate', () => ({ DocumentSigningGate: () => null }));
 vi.mock('@/components/onboarding/profile-completion-gate', () => ({ ProfileCompletionGate: () => null }));
+vi.mock('@/components/member/event-picker-dialog', () => ({ EventPickerDialog: () => null }));
 
 import { AuthGate } from '@/components/auth-gate';
 import MemberLayout from '@/app/(member)/_layout';

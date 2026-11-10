@@ -123,10 +123,12 @@ describe('usePayDuesStore', () => {
 
     it('uses the authenticated dues tier contract', () => {
       usePayDuesStore.getState().changeTier('patron');
-      expect(mockPost).toHaveBeenCalledWith('/api/member/dues', {
-        tier: 'patron',
-        expectedUserId: 'user-1',
-      });
+      // No auth session in this suite, so the request carries no account binding.
+      expect(mockPost).toHaveBeenCalledWith(
+        '/api/member/dues',
+        { tier: 'patron', expectedUserId: 'user-1' },
+        {},
+      );
     });
 
     it('rolls back optimistic update on error', async () => {

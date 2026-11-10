@@ -47,6 +47,8 @@ vi.mock('@/lib/shift-calendar', () => ({
 }));
 
 import { signOut } from '@/hooks/use-sign-out';
+import { syncStorage } from '@/lib/mmkv-storage';
+import { eventScopeStorageKey, useEventScopeStore } from '@/stores/event-scope-store';
 import { logger } from '@/lib/logger';
 import { clearPushToken } from '@/lib/push-notifications';
 
@@ -72,6 +74,18 @@ describe('signOut', () => {
   it('clears query client cache', async () => {
     await signOut();
     expect(mockClear).toHaveBeenCalled();
+  });
+
+  it('forgets the stored event pick so the next launch starts unscoped (playa-0i3qp.11.43)', async () => {
+    const key = eventScopeStorageKey('user-1', 'https://camp.test');
+    syncStorage.setItem(key, 'event-1');
+    useEventScopeStore.getState().hydrate('user-1', 'https://camp.test');
+    expect(useEventScopeStore.getState().selectedEventId).toBe('event-1');
+
+    await signOut();
+
+    expect(useEventScopeStore.getState()).toMatchObject({ selectedEventId: null, ownerUserId: null });
+    expect(syncStorage.getItem(key)).toBeNull();
   });
 
   it('still clears local state when signOut throws (catch path)', async () => {

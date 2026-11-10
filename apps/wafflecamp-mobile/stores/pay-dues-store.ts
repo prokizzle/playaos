@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { api } from '@/lib/api';
 import { DUES_TIERS, type DuesTier } from '@/lib/content/camp-info';
+import { runEventScoped, withEventId } from '@/lib/event-scope';
 import { logger } from '@/lib/logger';
 import { useToastStore } from '@/stores/toast-store';
 
@@ -62,8 +63,15 @@ export const usePayDuesStore = create<PayDuesStore>((set, get) => ({
     const requestId = get().latestRequestId + 1;
     set({ selectedTier: tier, isPending: true, latestRequestId: requestId });
 
-    api
-      .post('/api/member/dues', { tier, expectedUserId: userId })
+    runEventScoped(
+      ({ eventId, options }) =>
+        api.post(
+          withEventId('/api/member/dues', eventId),
+          { tier, expectedUserId: userId },
+          options,
+        ),
+      { kind: 'write' },
+    )
       .catch((error: unknown) => {
         if (get().userId !== userId) return;
         logger.captureException(error, { context: 'pay-dues-tier-save', userId, tier });

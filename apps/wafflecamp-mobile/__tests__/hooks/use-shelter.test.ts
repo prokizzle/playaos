@@ -49,11 +49,15 @@ vi.mock('@/stores/toast-store', () => ({
     getState: () => ({ showToast: showToastMock }),
   },
 }));
-vi.mock('@/stores/auth-store', () => ({
-  useAuthStore: vi.fn((selector: any) =>
-    selector({ session: { user: { id: 'user-1' } } }),
-  ),
-}));
+vi.mock('@/stores/auth-store', () => {
+  // lib/event-scope reads the session with getState(); mirror whatever the hook mock returns.
+  const useAuthStore = vi.fn((selector: any) => selector({ session: { user: { id: 'user-1' } } }));
+  return {
+    useAuthStore: Object.assign(useAuthStore, {
+      getState: () => useAuthStore((state: unknown) => state) ?? { session: null },
+    }),
+  };
+});
 
 import {
   shelterQueryOptions,
@@ -77,17 +81,17 @@ beforeEach(() => {
 
 describe('shelterQueryOptions', () => {
   it('sets queryKey with userId', () => {
-    const opts = shelterQueryOptions('user-1');
-    expect(opts.queryKey).toEqual(['shelter', 'user-1']);
+    const opts = shelterQueryOptions('user-1', null);
+    expect(opts.queryKey).toEqual(['shelter', 'user-1', null]);
   });
 
   it('is disabled when userId is empty', () => {
-    const opts = shelterQueryOptions('');
+    const opts = shelterQueryOptions('', null);
     expect(opts.enabled).toBe(false);
   });
 
   it('is enabled when userId is present', () => {
-    const opts = shelterQueryOptions('user-1');
+    const opts = shelterQueryOptions('user-1', null);
     expect(opts.enabled).toBe(true);
   });
 });
@@ -109,7 +113,7 @@ describe('useShelter', () => {
       expect(result.current.isSuccess).toBe(true);
     });
 
-    expect(apiMock.get).toHaveBeenCalledWith('/api/member/shelter');
+    expect(apiMock.get).toHaveBeenCalledWith('/api/member/shelter', { expectedAuthUserId: 'user-1' });
     expect(result.current.data).toEqual(mockData);
   });
 });
@@ -133,10 +137,11 @@ describe('useCreateShelter', () => {
       });
     });
 
-    expect(apiMock.post).toHaveBeenCalledWith('/api/member/shelter', {
-      shelterType: 'tent',
-      maxOccupants: 2,
-    });
+    expect(apiMock.post).toHaveBeenCalledWith(
+      '/api/member/shelter',
+      { shelterType: 'tent', maxOccupants: 2 },
+      { expectedAuthUserId: 'user-1' },
+    );
     expect(showToastMock).toHaveBeenCalledWith('success', 'Shelter created!');
   });
 
@@ -178,7 +183,7 @@ describe('useDeleteShelter', () => {
       await result.current.mutateAsync('shelter-99');
     });
 
-    expect(apiMock.delete).toHaveBeenCalledWith('/api/member/shelter', { shelterId: 'shelter-99' });
+    expect(apiMock.delete).toHaveBeenCalledWith('/api/member/shelter', { shelterId: 'shelter-99' }, { expectedAuthUserId: 'user-1' });
     expect(shelterDeleteEqMock).not.toHaveBeenCalled();
     expect(invalidate).toHaveBeenCalledWith({queryKey:['directory-options-api-v1','user-1','https://api.test']});
     invalidate.mockRestore();

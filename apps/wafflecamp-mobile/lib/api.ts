@@ -12,6 +12,7 @@ interface ApiErrorBody {
   error?: string;
   message?: string;
   code?: string;
+  details?: unknown;
 }
 
 /**
@@ -21,12 +22,15 @@ interface ApiErrorBody {
 export class ApiError extends Error {
   readonly status: number;
   readonly code?: string;
+  /** The error body's `details`, unvalidated: parse it before use (e.g. 409 EVENT_REQUIRED candidates). */
+  readonly details?: unknown;
 
-  constructor(message: string, status: number, code?: string) {
+  constructor(message: string, status: number, code?: string, details?: unknown) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -266,7 +270,8 @@ function parseResponseBody(
     } else {
       logger.error('API request failed', { ...requestContext, status, message });
     }
-    throw new ApiError(message, status, isApiErrorBody(body) ? body.code : undefined);
+    const errorBody = isApiErrorBody(body) ? body : undefined;
+    throw new ApiError(message, status, errorBody?.code, errorBody?.details);
   }
 
   return { body };

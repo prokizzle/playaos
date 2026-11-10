@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { ActivityIndicator, Appbar, Button, Dialog, Portal, Text } from 'react-native-paper';
 import { ErrorBoundary } from '@/components/error-boundary';
+import { EventPickerDialog } from '@/components/member/event-picker-dialog';
 import { AttendanceGate } from '@/components/onboarding/attendance-gate';
 import { DocumentSigningGate } from '@/components/onboarding/document-signing-gate';
 import { ProfileCompletionGate } from '@/components/onboarding/profile-completion-gate';
@@ -267,6 +268,7 @@ function AuthorizedMemberLayout({ role }: { role: 'member' | 'admin' }) {
       <ErrorBoundary>
         {showGate ? <OnboardingGateRouter {...onboardingStatus} /> : <MemberStack />}
       </ErrorBoundary>
+      <EventPickerDialog />
       <MemberReviewPrompt
         enabled={
           !isLoading &&

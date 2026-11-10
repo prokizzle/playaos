@@ -233,3 +233,37 @@ it('retains a malformed versioned entry without inferring an owner', async () =>
   expect(state.fetch).not.toHaveBeenCalled();
   expect(state.stored).toBe(original);
 });
+
+// playa-0i3qp.11.43: a queued shift write keeps the event picked when the member acted.
+it.each([
+  ['signUpForShift', 'shift-a'],
+  ['cancelShift', 'signup-a'],
+] as const)('replays %s with the event picked at enqueue, not the current pick', async (action, id) => {
+  const store = await import('@/stores/event-scope-store');
+  const shifts = await import('@/lib/services/shifts');
+  const queue = await import('@/lib/offline/mutation-queue');
+  store.useEventScopeStore.getState().selectEvent('account-a', 'event-1');
+  await expect(shifts[action](id)).resolves.toEqual({ queued: true });
+  store.useEventScopeStore.getState().selectEvent('account-a', 'event-2');
+  state.getIsOnline.mockResolvedValue(true);
+
+  expect(await queue.flushOfflineMutations()).toBe(1);
+
+  const writes = state.fetch.mock.calls.filter(([, options]) => options?.method && options.method !== 'GET');
+  expect(writes).toHaveLength(1);
+  expect(String(writes[0][0])).toContain('eventId=event-1');
+  expect(String(writes[0][0])).not.toContain('event-2');
+});
+
+it('replays a shift write queued before events were picked without an eventId', async () => {
+  const store = await import('@/stores/event-scope-store');
+  const queue = await import('@/lib/offline/mutation-queue');
+  queue.enqueueOfflineMutation({ kind: 'shift-signup-v1', payload: { shiftId: 'shift-a' } });
+  store.useEventScopeStore.getState().selectEvent('account-a', 'event-2');
+  state.getIsOnline.mockResolvedValue(true);
+
+  expect(await queue.flushOfflineMutations()).toBe(1);
+
+  const writes = state.fetch.mock.calls.filter(([, options]) => options?.method === 'POST');
+  expect(String(writes[0][0])).not.toContain('eventId=');
+});

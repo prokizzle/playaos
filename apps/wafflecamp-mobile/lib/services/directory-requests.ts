@@ -1,4 +1,5 @@
 import { api } from '@/lib/api';
+import { runEventScoped, withEventId } from '@/lib/event-scope';
 import type { DirectoryFilters } from '@/lib/queries/profiles';
 import type { DirectoryMember } from '@/types/directory';
 import type { SocialMedia } from '@/types/member';
@@ -47,10 +48,23 @@ function fromApi(member: ApiDirectoryMember): DirectoryMember {
   };
 }
 
+/** GET /api/member/directory for `eventId` (null: the server's single event). */
+function getDirectoryPage(params: URLSearchParams, eventId: string | null) {
+  return runEventScoped(
+    (request) =>
+      api.get<ApiDirectoryResponse>(
+        withEventId(`/api/member/directory?${params}`, request.eventId),
+        request.options,
+      ),
+    { kind: 'pinned', eventId },
+  );
+}
+
 export async function fetchDirectory(
   search: string,
   offset: number,
-  filters: DirectoryFilters = {},
+  filters: DirectoryFilters,
+  eventId: string | null,
 ) {
   const params = new URLSearchParams({ q: search, limit: '50', offset: String(offset) });
   if (filters.comingThisYear !== undefined)
@@ -59,7 +73,7 @@ export async function fetchDirectory(
   if (filters.homeCity) params.set('homeCity', filters.homeCity.replace(/^%|%$/g, ''));
   if (filters.shelterId) params.set('shelterId', filters.shelterId);
   if (filters.shiftId) params.set('shiftTypeId', filters.shiftId);
-  const response = await api.get<ApiDirectoryResponse>(`/api/member/directory?${params}`);
+  const response = await getDirectoryPage(params, eventId);
   const next = response.offset + response.members.length;
   const hasMore = response.members.length > 0 && next < response.total;
   return {
@@ -69,9 +83,12 @@ export async function fetchDirectory(
   };
 }
 
-export async function fetchDirectoryMember(id: string): Promise<DirectoryMember> {
+export async function fetchDirectoryMember(
+  id: string,
+  eventId: string | null,
+): Promise<DirectoryMember> {
   const params = new URLSearchParams({ id, limit: '1', offset: '0' });
-  const response = await api.get<ApiDirectoryResponse>(`/api/member/directory?${params}`);
+  const response = await getDirectoryPage(params, eventId);
   const member = response.members.find((row) => row.id.toLowerCase() === id.toLowerCase());
   if (!member) throw new Error('Member not found');
   return fromApi(member);

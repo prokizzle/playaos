@@ -327,3 +327,12 @@ failure on build 135. Preserve retry/error reporting and the gate. Device accept
 ## Member route authorization — 2026-10-28
 
 AuthGate redirects applicant member deep links; the member layout requires a restored session and verified member/admin role before onboarding hooks run. Role changes remove the member subtree immediately. Member onboarding loading/error states no longer mount the member stack. The canonical website member API also checks the verified role before camp reads/writes; application/account endpoints explicitly retain applicant access. Regression tests exercise both actual layouts and a bearer-authenticated shelter join. Legacy backend activation and production freeze remain unchanged.
+
+## 2026-11-10 — Event scope on member routes (playa-0i3qp.11.43)
+
+- Once an org has more than one published event in the camp year, `/api/member/{directory,shifts,dues,shelter}` answer 409 `EVENT_REQUIRED` with `details.candidates`. The app sent no `eventId`, so those screens failed.
+- `runEventScoped` passes the candidates to `EventPickerDialog`, which is mounted in the member layout. The member's pick is held in `useEventScopeStore` and added as `?eventId=` on reads and writes alike. Scoped read query keys include the event sent (null when the server picks), so a pick change selects different cache entries, and rows cached or persisted for one event never show under another. With no pick, paths are unchanged, so single-event camps behave as before.
+- The pick belongs to the account that made it. Sign-out clears it, and a different account starts unscoped. `ApiError` now carries the body's `details`, and they are validated before use.
+- Queued `shift-signup-v1` / `shift-cancel-v1` writes store the event picked when the member acted, and replay with that event. Older entries replay with no event. Real-queue regressions cover both cases.
+- The pick is kept between launches in the app's sync storage, keyed by account and API host (the camp). A stored pick is used only while the server still offers it: a 409 whose candidates leave it out drops it and opens the picker. A 404 "Event not found" for the sent id drops it too. No scoped call is retried; the dropped pick re-keys the reads, which fetch again. Sign-out deletes it.
+
