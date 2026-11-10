@@ -4,6 +4,7 @@ import { dbAdmin } from "@playa-os/db/client";
 import { bikeInventory, bikeRentals } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
+import { setBikeInventoryStatus, settleBikeReturn } from "@playa-os/portal-data/bikes/bike-status";
 import { checkoutBikeRental } from "@playa-os/portal-data/bikes/writers";
 import { requireUUID } from "@playa-os/portal-data/contracts";
 import { AdminBikeError } from "@playa-os/portal-data/members/admin-bike-error";
@@ -104,26 +105,11 @@ export async function returnBike(
           throw new ConflictError(`Rental is ${rental.status}, cannot return`);
         }
 
-        // Guard inventory state — only flip to available if currently rented.
-        const inventoryUpdate = await tx
-          .update(bikeInventory)
-          .set({
-            status: "available",
-            currentRenterId: null,
-            notes: damageNotes || null,
-            updatedAt: new Date().toISOString(),
-          })
-          .where(
-            and(
-              eq(bikeInventory.id, rental.bikeId),
-              eq(bikeInventory.orgId, orgId),
-              eq(bikeInventory.status, "rented"),
-            ),
-          )
-          .returning({ id: bikeInventory.id });
-        if (inventoryUpdate.length === 0) {
-          throw new ConflictError("Bike is not in rented state");
-        }
+        // The bike after the rental, checkout's order. A bike moved to maintenance while checked out
+        // stays there; any status other than rented or maintenance refuses the return.
+        await settleBikeReturn(tx, orgId, rental.bikeId, damageNotes).catch((err: unknown) => {
+          throw toPortalError(err);
+        });
 
         await tx
           .update(bikeRentals)
@@ -182,14 +168,12 @@ export async function updateBikeStatus(bikeId: string, status: string, notes?: s
         throw new ValidationError(parsed.error.issues.map((i) => i.message).join("; "));
       }
 
-      await dbAdmin
-        .update(bikeInventory)
-        .set({
-          status: parsed.data.status,
-          notes: parsed.data.notes || null,
-          updatedAt: new Date().toISOString(),
-        })
-        .where(and(eq(bikeInventory.id, bikeId), eq(bikeInventory.orgId, orgId)));
+      // Same writer as v1 `bike_status`: transitions, and no freeing a checked-out bike (playa-0i3qp.11.40).
+      await setBikeInventoryStatus(orgId, { bikeId, status: parsed.data.status, notes: parsed.data.notes }).catch(
+        (err: unknown) => {
+          throw toPortalError(err);
+        },
+      );
 
       invalidate.adminBikes();
     },

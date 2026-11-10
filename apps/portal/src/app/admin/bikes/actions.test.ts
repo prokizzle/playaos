@@ -82,6 +82,8 @@ const h = vi.hoisted(() => {
     mockTrack: vi.fn().mockResolvedValue(undefined),
     mockAdminBikes: vi.fn(),
     mockCheckoutBikeRental: vi.fn(),
+    mockSetBikeInventoryStatus: vi.fn(),
+    mockSettleBikeReturn: vi.fn(),
   };
 });
 
@@ -127,6 +129,13 @@ vi.mock("@playa-os/portal-data/members/bike-rental-scope", () => ({
   bikeRentalScopeCondition: (orgId: string, scope: unknown): Condition => ({ type: "scope", orgId, scope }),
 }));
 vi.mock("@playa-os/portal-data/bikes/writers", () => ({ checkoutBikeRental: h.mockCheckoutBikeRental }));
+vi.mock("@playa-os/portal-data/bikes/bike-status", () => ({
+  setBikeInventoryStatus: h.mockSetBikeInventoryStatus,
+  settleBikeReturn: async (...args: unknown[]) => {
+    h.state.steps.push("settle bike");
+    return h.mockSettleBikeReturn(...args);
+  },
+}));
 vi.mock("@playa-os/portal-infra/cache", () => ({ invalidate: { adminBikes: h.mockAdminBikes } }));
 vi.mock("@playa-os/portal-data/analytics", () => ({
   track: h.mockTrack,
@@ -183,6 +192,7 @@ beforeEach(() => {
   h.mockUpdateSet.mockReturnValue({ where: h.mockUpdateWhere });
   h.mockUpdateWhere.mockResolvedValue(undefined);
   h.mockCheckoutBikeRental.mockReset().mockResolvedValue(undefined);
+  h.mockSettleBikeReturn.mockReset().mockResolvedValue("available");
 });
 
 describe("checkoutBike", () => {
@@ -290,23 +300,31 @@ describe("checkoutBike", () => {
 });
 
 describe("returnBike", () => {
-  it("pins the rented→available transition and scopes every query to the org", async () => {
+  it("settles the bike through the shared return rule and scopes every query to the org", async () => {
     h.state.rentalFindFirst.mockResolvedValue({ bikeId: "inv-1", status: "checked_out" });
-    h.state.returningQueue.push([{ id: "inv-1" }], [{ id: "r-1" }]);
+    h.mockSettleBikeReturn.mockResolvedValue("available");
 
     const result = await returnBike(TOKEN, "r-1", "refunded", "scratched");
 
     expect(result.success).toBe(true);
     expect(hasEq(h.state.rentalWheres[0], "bikeRentals.id", "r-1")).toBe(true);
     expect(hasEq(h.state.rentalWheres[0], "bikeRentals.orgId", "org-1")).toBe(true);
-    expect(hasEq(h.state.updateWheres[0], "bikeInventory.id", "inv-1")).toBe(true);
-    expect(hasEq(h.state.updateWheres[0], "bikeInventory.orgId", "org-1")).toBe(true);
-    expect(hasEq(h.state.updateWheres[0], "bikeInventory.status", "rented")).toBe(true);
-    expect(hasEq(h.state.updateWheres[1], "bikeRentals.id", "r-1")).toBe(true);
-    expect(hasEq(h.state.updateWheres[1], "bikeRentals.orgId", "org-1")).toBe(true);
-    expect(h.state.updateSets[1]).toEqual(expect.objectContaining({ status: "returned", depositStatus: "refunded" }));
+    expect(h.mockSettleBikeReturn).toHaveBeenCalledWith(h.tx, "org-1", "inv-1", "scratched");
+    expect(hasEq(h.state.updateWheres[0], "bikeRentals.id", "r-1")).toBe(true);
+    expect(hasEq(h.state.updateWheres[0], "bikeRentals.orgId", "org-1")).toBe(true);
+    expect(h.state.updateSets[0]).toEqual(expect.objectContaining({ status: "returned", depositStatus: "refunded" }));
     // The rental is locked before the bike is touched, the order checkout uses.
-    expect(h.state.steps).toEqual(["lock rental no key update", "update bikeInventory", "update bikeRentals"]);
+    expect(h.state.steps).toEqual(["lock rental no key update", "settle bike", "update bikeRentals"]);
+  });
+
+  it("records the return of a checked-out bike in maintenance and settles the deposit (#2392)", async () => {
+    h.state.rentalFindFirst.mockResolvedValue({ bikeId: "inv-1", status: "checked_out" });
+    h.mockSettleBikeReturn.mockResolvedValue("maintenance");
+
+    const result = await returnBike(TOKEN, "r-1", "forfeited");
+
+    expect(result.success).toBe(true);
+    expect(h.state.updateSets[0]).toEqual(expect.objectContaining({ status: "returned", depositStatus: "forfeited" }));
   });
 
   it("rejects a rental that is not checked out", async () => {
@@ -318,19 +336,22 @@ describe("returnBike", () => {
     if (!result.success) expect(result.code).toBe("CONFLICT");
   });
 
-  it("rejects when the bike is not in rented state (stock guard)", async () => {
+  it("rejects with CONFLICT and no rental write when the bike cannot be returned", async () => {
     h.state.rentalFindFirst.mockResolvedValue({ bikeId: "inv-1", status: "checked_out" });
-    h.state.returningQueue.push([]); // inventory update matched nothing
+    h.mockSettleBikeReturn.mockRejectedValue(
+      new AdminBikeError("conflict", "This bike is available", "BIKE_NOT_RENTED"),
+    );
 
     const result = await returnBike(TOKEN, "r-1", "refunded");
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.code).toBe("CONFLICT");
+    expect(h.state.updateSets).toHaveLength(0);
   });
 
   it("resolves the token with read access (reconciliation) and scopes the lookup and the rental update", async () => {
     h.state.rentalFindFirst.mockResolvedValue({ bikeId: "inv-1", status: "checked_out" });
-    h.state.returningQueue.push([{ id: "inv-1" }]);
+    h.mockSettleBikeReturn.mockResolvedValue("available");
 
     const result = await returnBike(TOKEN, "r-1", "forfeited");
 
@@ -342,8 +363,7 @@ describe("returnBike", () => {
       { access: "read" },
     );
     expect(hasScope(h.state.rentalWheres[0], "org-1", EVENT_SCOPE)).toBe(true);
-    expect(hasScope(h.state.updateWheres[1], "org-1", EVENT_SCOPE)).toBe(true);
-    expect(hasScope(h.state.updateWheres[0], "org-1", EVENT_SCOPE)).toBe(false);
+    expect(hasScope(h.state.updateWheres[0], "org-1", EVENT_SCOPE)).toBe(true);
   });
 
   it("returns NOT_FOUND with no write when the rental is outside the rendered scope", async () => {
@@ -397,14 +417,51 @@ describe("addBikeToInventory", () => {
 });
 
 describe("updateBikeStatus", () => {
-  it("scopes the update to the bike id AND the session org", async () => {
+  beforeEach(() => {
+    h.mockSetBikeInventoryStatus.mockReset().mockResolvedValue(undefined);
+  });
+
+  it("delegates to the shared writer with the session org (playa-0i3qp.11.40)", async () => {
     const result = await updateBikeStatus("inv-1", "maintenance", "flat tyre");
 
     expect(result.success).toBe(true);
-    expect(h.mockUpdateSet).toHaveBeenCalledWith(
-      expect.objectContaining({ status: "maintenance", notes: "flat tyre" }),
+    expect(h.mockSetBikeInventoryStatus).toHaveBeenCalledWith("org-1", {
+      bikeId: "inv-1",
+      status: "maintenance",
+      notes: "flat tyre",
+    });
+    expect(h.mockUpdateSet).not.toHaveBeenCalled();
+    expect(h.mockAdminBikes).toHaveBeenCalled();
+  });
+
+  it("answers CONFLICT when the bike is still checked out", async () => {
+    const { AdminBikeError } = await import("@playa-os/portal-data/members/admin-bike-error");
+    h.mockSetBikeInventoryStatus.mockRejectedValue(
+      new AdminBikeError("conflict", "This bike is still checked out.", "BIKE_CHECKED_OUT"),
     );
-    expect(hasEq(h.mockUpdateWhere.mock.calls[0][0], "bikeInventory.orgId", "org-1")).toBe(true);
+
+    const result = await updateBikeStatus("inv-1", "available");
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.code).toBe("CONFLICT");
+    expect(h.mockAdminBikes).not.toHaveBeenCalled();
+  });
+
+  it("answers VALIDATION for a transition the table refuses", async () => {
+    h.mockSetBikeInventoryStatus.mockRejectedValue(
+      Object.assign(
+        new Error("Contract violation (precondition): Invalid bike status transition from 'retired' to 'available'"),
+        {
+          name: "ContractError",
+          type: "precondition",
+        },
+      ),
+    );
+
+    const result = await updateBikeStatus("inv-1", "available");
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.code).toBe("VALIDATION");
   });
 
   it("rejects an unknown status with VALIDATION", async () => {
