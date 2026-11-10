@@ -436,9 +436,11 @@ apps/portal/src/app/admin/settings/dates/dates-scope.ts	apps/portal	source-candi
 apps/portal/src/app/admin/settings/dates/page-scope.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/settings/dates/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/settings/discounts/actions.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
-apps/portal/src/app/admin/settings/discounts/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.17	playa-0i3qp.11.2.17	admin dues definitions (fees, discounts, add-ons, commitments) read the selected event
+apps/portal/src/app/admin/settings/discounts/actions.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/admin/settings/discounts/discount-scope.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.17	playa-0i3qp.11.2.17	admin dues definitions (fees, discounts, add-ons, commitments) read the selected event
+apps/portal/src/app/admin/settings/discounts/discount-scope.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.17	playa-0i3qp.11.2.17	admin dues definitions (fees, discounts, add-ons, commitments) read the selected event
 apps/portal/src/app/admin/settings/discounts/page.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
-apps/portal/src/app/admin/settings/discounts/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.17	playa-0i3qp.11.2.17	admin dues definitions (fees, discounts, add-ons, commitments) read the selected event
+apps/portal/src/app/admin/settings/discounts/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/settings/dues-perks/perk-row.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.17	playa-0i3qp.11.2.17	admin dues definitions (fees, discounts, add-ons, commitments) read the selected event
 apps/portal/src/app/admin/settings/fees/actions.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/settings/fees/actions.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left

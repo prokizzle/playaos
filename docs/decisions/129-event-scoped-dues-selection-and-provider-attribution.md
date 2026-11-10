@@ -22,6 +22,8 @@ Saves never read the event preference cookie at submit time. The page binds the 
 
 Annual dues remain a distinct legacy contract. Event checkout reads and writes event-owned tiers, widgets, selections, payments, and status only for the authorized selected event. Refund status continues to follow Givebutter's ledger of record.
 
+> **Update (2026-11-10, playa-0i3qp.11.11):** a discount code's event is the `discount_code_events` link, not a column on `discount_codes`. The link already backed `discounts_applied_event_eligibility_fkey` and `scholarships_event_discount_eligibility_fkey`, so a second source of truth was not added. Admin settings/discounts on an event lists, creates and toggles only the codes linked to that event; an event-created code carries `year` NULL plus its link row. The annual path keeps its year filter. Uniqueness moved from a global `discount_codes_code_key` on `code` to the unique index `discount_codes_org_id_code_key` on `(org_id, upper(code))`, so two camps can offer the same code. Dues are unchanged: `calculateMemberFees` still refuses a code on an event scope (`EVENT_DISCOUNT_REFUSED`), and event discounts are applied by the payments admin flow against the link.
+
 ## Rationale
 
 A separate preference row avoids making event-specific state look like a global profile preference. Composite foreign keys prevent cross-event or cross-tenant tier selection even if application validation is missed. Keeping the root provider transaction organization-wide preserves Givebutter idempotency and supports mixed-event purchases, while event identity belongs on individual dues lines.

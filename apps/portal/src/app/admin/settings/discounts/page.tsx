@@ -4,15 +4,15 @@ import { dbAdmin } from "@playa-os/db/client";
 import { discountCodes } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
-import { resolveEventScope } from "@playa-os/portal-data/org/event-scope";
 import { Button, Card } from "@playaos/ui-kit";
-import { and, desc, eq } from "drizzle-orm";
+import { desc } from "drizzle-orm";
 
 import { EventRequiredNotice } from "@/components/event-required-notice";
 import { financeScopeActor } from "@/lib/finance-event-scope";
 import { eventScopeToken, getRequestEventScope, type RequestEventScope } from "@/lib/request-event-scope";
 
 import { createDiscountCode, toggleDiscountCode } from "./actions";
+import { discountScopeWhere } from "./discount-scope";
 
 function DiscountsHeader() {
   return <h1 className="font-bold text-2xl">Discount Codes</h1>;
@@ -55,20 +55,19 @@ export default async function AdminDiscountsPage() {
   const scope = await getRequestEventScope(financeScopeActor({ orgId, profileId, role }, hasFinance), "manage");
   if (scope.kind !== "event" && scope.kind !== "annual") return <UnrenderableScope scope={scope} />;
 
-  // Discount codes have no event_id (ADR-129): they stay year-scoped to the scope's year.
+  // An event lists the codes linked to it; the annual path lists the year's codes (ADR-129).
   const { year } = scope;
   const scopeToken = eventScopeToken(scope);
-
-  // Several events share this year, so their codes are shared too until playa-0i3qp.11.11 adds event_id.
-  const sharedYearEvent =
-    scope.kind === "event" && (await resolveEventScope({ orgId, year })).status === "event_required"
-      ? scope.event.name
-      : null;
 
   const codes = await dbAdmin
     .select()
     .from(discountCodes)
-    .where(and(eq(discountCodes.year, year), eq(discountCodes.orgId, orgId)))
+    .where(
+      discountScopeWhere(
+        orgId,
+        scope.kind === "event" ? { kind: "event", eventId: scope.event.id } : { kind: "annual", year },
+      ),
+    )
     .orderBy(desc(discountCodes.createdAt));
 
   return (
@@ -77,11 +76,6 @@ export default async function AdminDiscountsPage() {
       <p className="text-base-content/60">
         {scope.kind === "event" ? `Codes for ${scope.event.name} (${year})` : `Codes for ${year}`}
       </p>
-      {sharedYearEvent && (
-        <div role="note" className="alert alert-info">
-          Discount codes are year-wide: these codes apply to every event in {year}, not only {sharedYearEvent}.
-        </div>
-      )}
 
       <div className="card bg-base-100 shadow">
         <div className="card-body">
