@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { ApplicationCreatePayload } from "@playaos/api-client";
 import { applicationSchema } from "@playaos/api-client/schemas";
@@ -38,6 +38,11 @@ export function ApplicationForm({
   const [values, setValues] = useState<FormState>(() => initialState(referralCode));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitted, setSubmitted] = useState(false);
+  // One unpredictable key per set of answers, reused on retry, so the server replays a submit it
+  // already accepted instead of creating a second applicant (playa-0i3qp.11.76). The server answers
+  // a reused key with different answers with 409 submission_conflict, so edited answers after a
+  // failed attempt get a fresh key.
+  const submission = useRef<{ id: string; lastSentAnswers: string | null }>({ id: "", lastSentAnswers: null });
 
   const submit = useApplicationSubmit({ accessToken });
   const rootStyle = useMemo(() => themeToStyle(theme), [theme]);
@@ -108,12 +113,19 @@ export function ApplicationForm({
     }
     // mutate (not mutateAsync) so a rejection lands in submit.error/isError for the
     // alert instead of becoming an unhandled promise rejection.
-    submit.mutate(parsed.data as ApplicationCreatePayload, {
-      onSuccess: (result) => {
-        setSubmitted(true);
-        onSubmitted?.(result);
+    const answers = JSON.stringify(parsed.data);
+    if (submission.current.id === "" || answers !== submission.current.lastSentAnswers) {
+      submission.current = { id: crypto.randomUUID(), lastSentAnswers: answers };
+    }
+    submit.mutate(
+      { ...(parsed.data as ApplicationCreatePayload), submission_id: submission.current.id },
+      {
+        onSuccess: (result) => {
+          setSubmitted(true);
+          onSubmitted?.(result);
+        },
       },
-    });
+    );
   }
 
   function handleNext() {

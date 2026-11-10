@@ -950,11 +950,11 @@ export class PlayaOSClient {
     ): Promise<Paginated<Application>> =>
       request(buildUrl(this.baseUrl, "/applications", params), this.auth, opts?.signal),
 
-    // Anonymous external-camp submission against POST /api/embed/v1/applications
-    // (PLA-481). Uses the X-Camp-Key header rather than Bearer auth. Pass
-    // `accessToken` to additionally send a PlayaOS IdP JWT (PLA-573 path) so
-    // the server trusts the verified profile claim and skips the email-based
-    // bootstrap.
+    // External-camp submission against POST /api/embed/v1/applications (PLA-481),
+    // authenticated by the X-Camp-Key header. Anonymous submits always create a new
+    // applicant profile; the email is never matched to an existing one (playa-0i3qp.11.76).
+    // Pass `accessToken` (a PlayaOS IdP JWT) to resubmit as that verified profile: the
+    // server then ignores the payload email and updates that profile's own draft.
     create: (
       payload: ApplicationCreatePayload,
       opts?: { accessToken?: string; signal?: AbortSignal },

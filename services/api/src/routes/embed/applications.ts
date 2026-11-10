@@ -1,3 +1,5 @@
+import type { NextRequest } from "next/server";
+
 import { findEligibleReferrerByCode } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { applications, profiles, publicApplicationSubmissionReceipts } from "@playa-os/db/schema";
@@ -9,7 +11,7 @@ import {
 } from "@playa-os/portal-data/applications/application-scope";
 import { assertEventWritable } from "@playa-os/portal-data/org/event-writable";
 import { lockOrgKeyShare } from "@playa-os/portal-data/participation/org-lock";
-import { resolveCampKey } from "@playa-os/portal-infra/embed/camp-key";
+import { authenticateEmbedSubmissionRequest } from "@playa-os/portal-infra/embed/auth";
 import { applicationSchema } from "@playaos/api-client/schemas";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
@@ -35,16 +37,13 @@ const SUBMITTABLE_PROFILE_STATUSES = ["registered", "pending"] as const;
 const SUBMITTABLE_PROFILE_STATUS_SET = new Set<string>(SUBMITTABLE_PROFILE_STATUSES);
 
 const PROFILE_NOT_APPLICANT = {
-  error: "This email already belongs to an existing camp profile",
+  error: "This account can no longer submit an application",
   code: "profile_not_applicant",
 } as const;
 
 /**
- * Public apply may only mutate prospective applicants.
- *
- * The email arrives as an argument on an unauthenticated camp-key route, so it
- * is attacker-chosen. role must be exactly "applicant"; status must be in the
- * submittable set. Null/unknown role or status fails closed (PLA-1075).
+ * A signed-in caller may only resubmit as a prospective applicant: role exactly "applicant" and a
+ * submittable status. Null/unknown role or status fails closed (PLA-1075).
  */
 function isSubmittableApplicant(profile: { role: string | null; status: string | null }): boolean {
   return profile.role === "applicant" && SUBMITTABLE_PROFILE_STATUS_SET.has(profile.status ?? "");
@@ -83,25 +82,30 @@ function isUniqueViolation(e: unknown): boolean {
 }
 
 /**
- * POST /api/embed/v1/applications — anonymous applicant submission for external
- * camp sites and the portal `/apply` page. Requires X-Camp-Key header.
+ * POST /api/embed/v1/applications — applicant submission for external camp sites and the portal
+ * `/apply` page. Requires X-Camp-Key; an optional PlayaOS IdP Bearer token identifies the caller.
+ *
+ * Anonymous submits are rate limited and never read or write an existing profile: the email is
+ * attacker-chosen, so a match must neither overwrite that person's application nor reveal that
+ * the email exists (playa-0i3qp.11.76). Each one creates its own applicant profile, which admins
+ * reconcile with the duplicate tools (duplicate emails are legal, ADR-060). Only a client-held
+ * submission_id replays an earlier submit, so forms send one per form instance. A signed-in caller
+ * resubmits as their own profile; the body email is ignored, the profile's is authoritative.
  */
 embedApplications.post("/", async (c) => {
-  const campKey = c.req.header("x-camp-key");
-  if (!campKey) {
-    return c.json({ error: "X-Camp-Key header is required", code: "missing_camp_key" }, 400);
+  const auth = await authenticateEmbedSubmissionRequest(c.req.raw as unknown as NextRequest);
+  if (auth.error !== null) {
+    return c.json({ error: auth.error, code: auth.code }, auth.status);
   }
-
-  const orgId = await resolveCampKey(campKey);
-  if (!orgId) {
-    return c.json({ error: "Invalid camp key", code: "invalid_camp_key" }, 401);
-  }
+  const { orgId, profileId: signedInProfileId } = auth;
 
   const parsed = await parseEmbedJsonBody(c, applicationSchema, "Invalid request body");
   if (!parsed.ok) return parsed.response;
 
   const data = parsed.data;
   const email = data.email.toLowerCase();
+  // Replay needs the client's own unpredictable submission_id (a UUID, validated by the schema).
+  // Matching answers are never proof of ownership, so nothing is derived from them (playa-0i3qp.11.76).
   const { submission_id: submissionKey, ...answers } = data;
   const submissionHash = submissionKey ? createHash("sha256").update(canonicalJson(answers)).digest("hex") : null;
 
@@ -176,10 +180,14 @@ embedApplications.post("/", async (c) => {
       );
     }
     const { year, eventId } = scope;
-    const existingProfile = await dbAdmin.query.profiles.findFirst({
-      columns: { id: true, role: true, status: true },
-      where: and(eq(profiles.email, email), eq(profiles.orgId, orgId)),
-    });
+    // Only a verified Bearer names an existing profile; an anonymous email is never looked up.
+    const existingProfile = signedInProfileId
+      ? await dbAdmin.query.profiles.findFirst({
+          columns: { id: true, role: true, status: true },
+          where: and(eq(profiles.id, signedInProfileId), eq(profiles.orgId, orgId)),
+        })
+      : undefined;
+    if (signedInProfileId && !existingProfile) throw new EmbedApplicationConflict();
 
     let userId = existingProfile?.id ?? "";
     let draftApplicationId: string | null = null;
@@ -197,7 +205,7 @@ embedApplications.post("/", async (c) => {
       });
 
       if (existingApp && existingApp.status !== "draft") {
-        throw new EmbedApplicationConflict("duplicate", "An application already exists for this email");
+        throw new EmbedApplicationConflict("duplicate", "You have already applied");
       }
       draftApplicationId = existingApp?.id ?? null;
     }
@@ -281,9 +289,8 @@ embedApplications.post("/", async (c) => {
           .onConflictDoNothing()
           .returning({ id: profiles.id });
 
-        // A concurrent insert won the email. Writing that profile now would lock it after the
-        // event (playa-0i3qp.11.2.39 PR3b-B review), so roll back with a 409: a retry finds the
-        // profile and locks it before the event, and a replay of a stored receipt still answers it.
+        // Only a random id or referral-code collision lands here (email is not unique, ADR-060).
+        // Roll back with a 409 rather than write a profile locked after the event (playa-0i3qp.11.2.39).
         if (!inserted) throw new EmbedApplicationConflict();
         userId = inserted.id;
       }

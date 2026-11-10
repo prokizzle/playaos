@@ -277,6 +277,24 @@ describe("authenticateEmbedSubmissionRequest (PLA-573 T25)", () => {
     const result = await authenticateEmbedSubmissionRequest(req);
     expect(submissionErrorStatus(result)).toBe(401);
     expect(result.error).toBe("Profile not in org");
+    expect(result).toMatchObject({ code: "profile_not_in_org" });
+  });
+
+  it("Bearer + unknown camp key → 401 invalid_camp_key, not invalid_token (playa-0i3qp.11.76)", async () => {
+    mockResolveCampKey.mockResolvedValue(null);
+    const req = makeRequest({ "x-camp-key": "pk_live_gone", authorization: "Bearer good-jwt" });
+    const result = await authenticateEmbedSubmissionRequest(req);
+    expect(result).toMatchObject({ error: "Invalid camp key", status: 401, code: "invalid_camp_key" });
+    expect(mockVerifyPlayaOSToken).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ "x-forwarded-for": "1.2.3.4" }, 400, "missing_camp_key"],
+    [{ "x-camp-key": "pk_live_gone" }, 401, "invalid_camp_key"],
+  ] as const)("anonymous failure %# carries its typed code", async (headers, status, code) => {
+    mockResolveCampKey.mockResolvedValue(null);
+    const result = await authenticateEmbedSubmissionRequest(makeRequest({ ...headers }));
+    expect(result).toMatchObject({ status, code });
   });
 
   it("Bearer present but JWT invalid → 401 (does NOT fall back to anonymous)", async () => {
@@ -288,6 +306,7 @@ describe("authenticateEmbedSubmissionRequest (PLA-573 T25)", () => {
     });
     const result = await authenticateEmbedSubmissionRequest(req);
     expect(submissionErrorStatus(result)).toBe(401);
+    expect(result).toMatchObject({ code: "invalid_token" });
   });
 
   it("Bearer present but no X-Camp-Key → 400", async () => {
@@ -325,6 +344,7 @@ describe("authenticateEmbedSubmissionRequest (PLA-573 T25)", () => {
     });
     const result = await authenticateEmbedSubmissionRequest(req);
     expect(submissionErrorStatus(result)).toBe(429);
+    expect(result).toMatchObject({ code: "rate_limited" });
     expect(mockVerifyPlayaOSToken).toHaveBeenCalledWith("doesnt-matter", { expectedAud: "org-1" });
   });
 

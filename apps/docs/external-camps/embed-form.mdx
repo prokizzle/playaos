@@ -32,13 +32,15 @@ Only three fields are required for external camps:
 |-------|---------|
 | `first_name` | Applicant's first name |
 | `last_name` | Applicant's last name |
-| `email` | Applicant's email (used for profile lookup) |
+| `email` | Applicant's email (stored on the new applicant profile) |
 
 All other PlayaOS wizard fields (`how_heard`, `shelter_type`, `ticket_status`, etc.) are optional. Your custom fields go in `custom_fields`.
 
 ## Duplicate submissions
 
-If an applicant with the same email already has an application for the current year, the form returns `{ error: "An application already exists for this email", code: "duplicate" }` with a 409 status. Handle this in your UI — show a "You've already applied" message instead of the form.
+An anonymous submit never looks up the email, so it never reveals whether someone has applied: each one creates a new applicant profile, and the camp's admins merge duplicates from the **Duplicates** tab on the admin **Accounts** page. To make retries safe, generate a random `submission_id` (`crypto.randomUUID()`) and send it again when you retry with the same answers: a repeat with the same key and answers replays the accepted submit (`replayed: true`, status 200) instead of creating a second application. If the applicant edits their answers after a failed attempt, generate a new key; the same key with different answers returns 409 `submission_conflict`. Never derive the key from the answers; anyone who sends the same key reads that submit's result. The drop-in forms already do this.
+
+A 409 from an anonymous submit means the `submission_id` was reused with different answers (`submission_conflict`), the application state changed mid-request (`application_conflict`), the event must be chosen (`EVENT_REQUIRED`) or a referral code changed (`referral_changed`). `duplicate` (already applied) and `profile_not_applicant` are only returned to a signed-in caller who passed `accessToken`.
 
 ## Server-side submission
 

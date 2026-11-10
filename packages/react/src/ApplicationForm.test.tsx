@@ -237,4 +237,69 @@ describe("ApplicationForm", () => {
     fireEvent.click(screen.getByRole("button", { name: /submit/i }));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Network down"));
   });
+
+  it("sends a new submission_id when the answers change after a failed attempt (playa-0i3qp.11.76)", async () => {
+    // Reusing a key with different answers is a 409 submission_conflict, so an edit needs a new key.
+    const create = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("Network down"))
+      .mockRejectedValueOnce(new Error("Network down"))
+      .mockResolvedValueOnce({ applicationId: "app-1", status: "pending" });
+    render(
+      <PlayaOSProvider client={makeClient(create).client}>
+        <ApplicationForm orgId="camp-1" />
+      </PlayaOSProvider>,
+    );
+    await fillThroughStep4();
+    const why = screen.getByLabelText(/why do you want to join/i);
+    fireEvent.change(why, {
+      target: { value: "Plenty to say here about why I want to join this camp and contribute right now." },
+    });
+    fireEvent.click(screen.getByRole("checkbox", { name: /10 principles/i }));
+    fireEvent.click(screen.getByRole("button", { name: /submit/i }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Network down"));
+
+    fireEvent.change(why, {
+      target: { value: "Edited: plenty to say about why I want to join this camp and contribute right now." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /submit/i }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect((screen.getByRole("button", { name: /submit/i }) as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /submit/i }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(3));
+
+    const [first, edited, retried] = create.mock.calls.map(
+      ([payload]) => (payload as { submission_id?: string }).submission_id,
+    );
+    expect(edited).not.toBe(first);
+    expect(retried).toBe(edited);
+  });
+
+  it("sends one submission_id per form and reuses it on retry (playa-0i3qp.11.76)", async () => {
+    const create = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("Network down"))
+      .mockResolvedValueOnce({ applicationId: "app-1", status: "pending" });
+    render(
+      <PlayaOSProvider client={makeClient(create).client}>
+        <ApplicationForm orgId="camp-1" />
+      </PlayaOSProvider>,
+    );
+    await fillThroughStep4();
+    fireEvent.change(screen.getByLabelText(/why do you want to join/i), {
+      target: { value: "Plenty to say here about why I want to join this camp and contribute right now." },
+    });
+    fireEvent.click(screen.getByRole("checkbox", { name: /10 principles/i }));
+    fireEvent.click(screen.getByRole("button", { name: /submit/i }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Network down"));
+    fireEvent.click(screen.getByRole("button", { name: /submit/i }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+
+    const [first, second] = create.mock.calls.map(([payload]) => (payload as { submission_id?: string }).submission_id);
+    expect(first).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(second).toBe(first);
+  });
 });
