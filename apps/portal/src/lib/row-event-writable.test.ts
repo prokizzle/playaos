@@ -90,7 +90,6 @@ import {
   assertDocumentDeletable,
   assertDocumentWritable,
   assertGivebutterWidgetWritable,
-  assertScholarshipWritable,
   assertSignatureWritable,
   assertTaskWritable,
 } from "./row-event-writable";
@@ -117,7 +116,6 @@ beforeEach(() => {
 const SELECT_CASES = [
   ["assertTaskWritable", assertTaskWritable, "tasks"],
   ["assertGivebutterWidgetWritable", assertGivebutterWidgetWritable, "givebutterWidgets"],
-  ["assertScholarshipWritable", assertScholarshipWritable, "scholarships"],
 ] as const;
 
 describe.each(SELECT_CASES)("%s", (_name, check, table) => {

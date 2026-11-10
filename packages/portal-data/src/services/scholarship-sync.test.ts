@@ -35,8 +35,9 @@ vi.mock("@playa-os/db/client", () => {
     },
   };
 });
-vi.mock("@playa-os/db/schema", () => ({ discountCodes: {}, discountsApplied: {}, scholarships: {} }));
-vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn(), logWarning: vi.fn() }));
+vi.mock("@playa-os/db/schema", () => ({ discountCodes: {}, discountsApplied: {}, events: {}, scholarships: {} }));
+const logger = vi.hoisted(() => ({ logError: vi.fn(), logWarning: vi.fn() }));
+vi.mock("@playa-os/portal-infra/errors/logger", () => logger);
 
 const gb = vi.hoisted(() => ({
   createDiscountCodeForOrg: vi.fn(),
@@ -51,10 +52,15 @@ vi.mock("../scholarships/tier-mapping", () => ({
   scholarshipScopeKey: (scope: { eventId?: string; year?: number }) =>
     scope.eventId ? `event:${scope.eventId}` : `year:${scope.year}`,
 }));
+// The in-transaction event re-check (ADR-132): writable unless a test archives the event.
+const eventWritable = vi.hoisted(() => ({ assert: vi.fn() }));
+vi.mock("../org/event-writable", () => ({ assertEventWritable: eventWritable.assert }));
 const queue = vi.hoisted(() => ({ enqueue: vi.fn() }));
 vi.mock("@playa-os/queue", () => ({ enqueue: queue.enqueue }));
 
 const mapping = (campaignId: string) => ({ feeTierId: `tier-${campaignId}`, campaignId, itemId: "17" });
+
+import { EventReadOnlyError } from "@playa-os/portal-infra/errors/errors";
 
 import {
   deactivateDiscountCode,
@@ -75,6 +81,7 @@ const CODE_ROW = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  eventWritable.assert.mockReset().mockResolvedValue(undefined);
   tier.resolve.mockReset();
   mockSelect.mockReset();
   // Live by default: the code is active and its scholarships are assigned.
@@ -206,7 +213,7 @@ describe("syncScholarshipCodeToGivebutter", () => {
 
     const result = await syncScholarshipCodeToGivebutter("dc-1", "org-1");
 
-    expect(result).toEqual({ synced: false, reason: "id_unresolved" });
+    expect(result).toEqual({ synced: false, reason: "id_unresolved", campaignId: "camp-1" });
     expect(mockUpdateSet).not.toHaveBeenCalled(); // no linkage stored, no throw → caller keeps the row
   });
 
@@ -242,6 +249,25 @@ describe("syncScholarshipCodeToGivebutter", () => {
       );
       expect(mockUpdateSet).not.toHaveBeenCalled();
       expect(queue.enqueue).not.toHaveBeenCalled();
+    });
+
+    it("revokes the new Givebutter code when its event is archived before the link (ADR-132)", async () => {
+      // The scholarship is still assigned and the code live; only the event changed.
+      mockLocked
+        .mockReset()
+        .mockResolvedValueOnce([{ status: "assigned" }])
+        .mockResolvedValueOnce([{ isActive: true }]);
+      eventWritable.assert.mockRejectedValue(new EventReadOnlyError("event-1"));
+      gb.deleteDiscountCodeForOrg.mockResolvedValue({ ok: true });
+
+      const result = await syncScholarshipCodeToGivebutter("dc-1", "org-1", { eventId: "event-1" });
+
+      expect(result).toEqual({ synced: false, reason: "no_longer_live" });
+      expect(eventWritable.assert).toHaveBeenCalledWith(expect.anything(), "org-1", "event-1");
+      expect(gb.deleteDiscountCodeForOrg).toHaveBeenCalledWith(
+        expect.objectContaining({ campaignId: "camp-1", discountCodeId: "77" }),
+      );
+      expect(mockUpdateSet).not.toHaveBeenCalled();
     });
 
     it("queues the delete durably when the direct delete fails", async () => {
@@ -294,6 +320,27 @@ describe("deactivateDiscountCode", () => {
     expect(mockUpdateSet).toHaveBeenCalledWith({ givebutterDiscountCodeId: null, givebutterCampaignId: null });
   });
 
+  it("reads the Givebutter credentials on the caller's transaction, not a second pooled connection", async () => {
+    const txSelect = vi.fn().mockReturnValue({
+      from: () => ({
+        where: () => ({
+          limit: () => Promise.resolve([{ givebutterDiscountCodeId: "42", givebutterCampaignId: "camp-1" }]),
+        }),
+      }),
+    });
+    const tx = {
+      select: txSelect,
+      update: () => ({ set: (v: unknown) => ({ where: () => Promise.resolve(mockUpdateSet(v)) }) }),
+    };
+    gb.deleteDiscountCodeForOrg.mockResolvedValue({ ok: true });
+
+    await deactivateDiscountCode("dc-1", "org-1", tx as never);
+
+    expect(txSelect).toHaveBeenCalled();
+    expect(gb.deleteDiscountCodeForOrg).toHaveBeenCalledWith(expect.objectContaining({ db: tx, orgId: "org-1" }));
+    expect(mockSelect).not.toHaveBeenCalled();
+  });
+
   it("only flips local state when there is no linked Givebutter code", async () => {
     mockSelect.mockResolvedValue([{ givebutterDiscountCodeId: null, givebutterCampaignId: null }]);
 
@@ -330,6 +377,32 @@ describe("reconcileScholarshipCodes", () => {
     const result = await reconcileScholarshipCodes("org-1");
     expect(result).toEqual({ matched: 0, created: 0, orphansInGivebutter: 0 });
     expect(gb.listDiscountCodesForOrg).not.toHaveBeenCalled();
+  });
+
+  it("skips an archived event's codes with one warn line, but still excludes them from orphans (ADR-132)", async () => {
+    tier.resolve.mockResolvedValue(mapping("c-1"));
+    gb.listDiscountCodesForOrg.mockResolvedValue(remote([1, "ARCH1"], [2, "LIVE1"]));
+    mockSelect
+      .mockResolvedValueOnce([
+        { discountCodeId: "dc-1", eventId: "event-old", year: null, eventStatus: "archived" },
+        { discountCodeId: "dc-2", eventId: "event-new", year: null, eventStatus: "published" },
+      ])
+      .mockResolvedValueOnce([local("dc-1", "ARCH1"), local("dc-2", "LIVE1")]);
+
+    const result = await reconcileScholarshipCodes("org-1");
+
+    expect(result).toEqual({ matched: 1, created: 0, orphansInGivebutter: 0 });
+    expect(tier.resolve).toHaveBeenCalledTimes(1);
+    expect(tier.resolve).toHaveBeenCalledWith("org-1", { eventId: "event-new" });
+    expect(logger.logWarning).toHaveBeenCalledWith(
+      expect.stringContaining("Archived"),
+      expect.objectContaining({
+        extra: expect.objectContaining({ reason: "archived_event", eventId: "event-old", skippedCodes: 1 }),
+      }),
+    );
+    // Only the live code's link is backfilled; the archived code is never touched.
+    expect(mockUpdateSet).toHaveBeenCalledTimes(1);
+    expect(mockUpdateSet).toHaveBeenCalledWith({ givebutterDiscountCodeId: "2", givebutterCampaignId: "c-1" });
   });
 
   it("returns zeros without a lookup when the org has no scholarship codes", async () => {
@@ -447,6 +520,54 @@ describe("reconcileScholarshipCodes", () => {
     expect(gb.listDiscountCodesForOrg).toHaveBeenCalledTimes(2);
   });
 
+  it("leaves a code untouched when its event is archived after the snapshot (ADR-132)", async () => {
+    tier.resolve.mockImplementation(async (_org: string, scope: { eventId?: string }) =>
+      mapping(scope.eventId ? "camp-event" : "camp-annual"),
+    );
+    gb.listDiscountCodesForOrg.mockImplementation(async ({ campaignId }: { campaignId: string }) =>
+      campaignId === "camp-event" ? remote([8, "EVENTCODE"]) : remote([7, "ANNUALCODE"]),
+    );
+    mockSelect
+      .mockResolvedValueOnce([
+        { discountCodeId: "dc-a", eventId: null, year: 2030 },
+        { discountCodeId: "dc-e", eventId: "event-1", year: null },
+      ])
+      .mockResolvedValueOnce([local("dc-a", "ANNUALCODE"), local("dc-e", "EVENTCODE")]);
+    // The unlocked snapshot saw event-1 published; the locked re-check finds it archived.
+    eventWritable.assert.mockImplementation(async (_tx: unknown, _org: string, eventId: string | null) => {
+      if (eventId === "event-1") throw new EventReadOnlyError(eventId);
+    });
+
+    const result = await reconcileScholarshipCodes("org-1");
+
+    expect(result).toEqual({ matched: 1, created: 0, orphansInGivebutter: 0 });
+    expect(mockUpdateSet).toHaveBeenCalledTimes(1);
+    expect(mockUpdateSet).toHaveBeenCalledWith({ givebutterDiscountCodeId: "7", givebutterCampaignId: "camp-annual" });
+    expect(logger.logWarning).toHaveBeenCalledWith(
+      expect.stringContaining("archived during reconcile"),
+      expect.objectContaining({
+        extra: expect.objectContaining({ event: "scholarship_reconcile_skipped", discountCodeId: "dc-e" }),
+      }),
+    );
+    expect(logger.logError).not.toHaveBeenCalled();
+  });
+
+  it("re-creates nothing for a missing code whose event is archived after the snapshot (ADR-132)", async () => {
+    tier.resolve.mockResolvedValue(mapping("camp-event"));
+    gb.listDiscountCodesForOrg.mockResolvedValue(remote());
+    mockSelect
+      .mockResolvedValueOnce([{ discountCodeId: "dc-e", eventId: "event-1", year: null }])
+      .mockResolvedValueOnce([local("dc-e", "EVENTCODE", { gbId: "8", gbCampaignId: "camp-old" })]);
+    eventWritable.assert.mockRejectedValue(new EventReadOnlyError("event-1"));
+
+    const result = await reconcileScholarshipCodes("org-1");
+
+    expect(result).toEqual({ matched: 0, created: 0, orphansInGivebutter: 0 });
+    expect(queue.enqueue).not.toHaveBeenCalled();
+    expect(mockUpdateSet).not.toHaveBeenCalled();
+    expect(gb.createDiscountCodeForOrg).not.toHaveBeenCalled();
+  });
+
   it("lists a campaign shared by two scopes once and reports no false orphans", async () => {
     tier.resolve.mockResolvedValue(mapping("camp-shared"));
     gb.listDiscountCodesForOrg.mockResolvedValue(remote([7, "ANNUALCODE"], [8, "EVENTCODE"]));
@@ -513,6 +634,19 @@ describe("reconcileScholarshipCodes", () => {
       expect(mockUpdateSet).toHaveBeenCalledTimes(1);
       expect(mockUpdateSet).toHaveBeenCalledWith({ givebutterDiscountCodeId: null, givebutterCampaignId: null });
       expect(gb.listDiscountCodesForOrg).not.toHaveBeenCalled();
+    });
+
+    it("keeps the link and queues nothing when the event is archived after the snapshot (ADR-132)", async () => {
+      tier.resolve.mockResolvedValue(null);
+      mockSelect
+        .mockResolvedValueOnce([{ discountCodeId: "dc-e", eventId: "event-1", year: null }])
+        .mockResolvedValueOnce([local("dc-e", "EVENTCODE", legacyLink)]);
+      eventWritable.assert.mockRejectedValue(new EventReadOnlyError("event-1"));
+
+      await reconcileScholarshipCodes("org-1");
+
+      expect(queue.enqueue).not.toHaveBeenCalled();
+      expect(mockUpdateSet).not.toHaveBeenCalled();
     });
 
     it("keeps the link when the cleanup cannot be queued", async () => {

@@ -283,3 +283,52 @@ describe("scholarship writes (PLA-1266)", () => {
     expect(res.status).toBe(404);
   });
 });
+
+describe("archived events are read-only (ADR-132, playa-0i3qp.11.2.58)", () => {
+  const ARCHIVED = "66666666-6666-4666-8666-666666666666";
+  beforeEach(() => {
+    validateApiKeyMock.mockResolvedValue({
+      orgId: ORG,
+      keyId: "k",
+      scopes: ["scholarships:read", "scholarships:write"],
+      plan: "free",
+    });
+  });
+
+  async function expectReadOnly(res: Response) {
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: ARCHIVED } });
+  }
+
+  it("answers 403 EVENT_READ_ONLY on create, status change and delete", async () => {
+    const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors");
+    createScholarshipMock.mockRejectedValue(new EventReadOnlyError(ARCHIVED));
+    updateScholarshipStatusMock.mockRejectedValue(new EventReadOnlyError(ARCHIVED));
+    deleteScholarshipMock.mockRejectedValue(new EventReadOnlyError(ARCHIVED));
+
+    await expectReadOnly(
+      await scholarshipsRouter.request("/scholarships", {
+        method: "POST",
+        headers: { ...ORG_KEY_ONLY, ...asFinance(), "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: "44444444-4444-4444-8444-444444444444",
+          promoCode: "CAMP50",
+          discountAmount: 50,
+        }),
+      }),
+    );
+    await expectReadOnly(
+      await scholarshipsRouter.request(`/scholarships/${SCHOLARSHIP_ID}`, {
+        method: "PATCH",
+        headers: { ...ORG_KEY_ONLY, ...asFinance(), "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "expired" }),
+      }),
+    );
+    await expectReadOnly(
+      await scholarshipsRouter.request(`/scholarships/${SCHOLARSHIP_ID}`, {
+        method: "DELETE",
+        headers: { ...ORG_KEY_ONLY, ...asFinance() },
+      }),
+    );
+  });
+});

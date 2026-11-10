@@ -21,7 +21,11 @@ const m = vi.hoisted(() => ({
   participation: vi.fn(),
   org: vi.fn(),
   log: vi.fn(),
+  lockWriter: vi.fn(),
+  assertWritable: vi.fn(),
 }));
+vi.mock("./write-locks", () => ({ lockScholarshipWriter: m.lockWriter }));
+vi.mock("../org/event-writable", () => ({ assertEventWritable: m.assertWritable }));
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
     query: {
@@ -58,6 +62,7 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: m.log }));
 const { createProviderScholarship, deleteProviderScholarship, updateProviderScholarshipStatus } = await import(
   "./provider-write"
 );
+const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors");
 const assigned = { id: "scholarship", status: "assigned", userId: "member", year: 2027, discountCodeId: "code" };
 function query(rows: unknown[]) {
   const c = { from: vi.fn(), innerJoin: vi.fn(), where: vi.fn(), for: vi.fn(), limit: vi.fn().mockResolvedValue(rows) };
@@ -81,6 +86,8 @@ beforeEach(() => {
   m.event.mockResolvedValue({ status: "published" });
   m.participation.mockResolvedValue({ profileId: "member" });
   m.org.mockResolvedValue({ preset: null, features: {} });
+  m.lockWriter.mockResolvedValue(undefined);
+  m.assertWritable.mockResolvedValue(undefined);
 });
 /**
  * A transaction whose locked re-read returns `locked`; records every write and when it ran.
@@ -100,7 +107,14 @@ function lockedTx(locked: unknown, order: string[] = [], { codeRedeemed = false 
   m.transaction.mockImplementation(async (callback) => {
     order.push("tx:start");
     const result = await callback({
-      select: () => query(locked ? [locked] : []),
+      select: () => {
+        const q = query(locked ? [locked] : []);
+        q.for.mockImplementation(() => {
+          order.push("lock:row");
+          return q;
+        });
+        return q;
+      },
       update,
       delete: remove,
     });
@@ -189,7 +203,7 @@ it("maps an event scholarship to the event's Base Dues tier and writes event_id,
   expect(inserts[2].row).toMatchObject({ eventId: "event-1", year: null, userId: "member" });
 });
 it.each([
-  ["an unpublished event", () => m.event.mockResolvedValue({ status: "archived" }), "CONFLICT"],
+  ["an unpublished event", () => m.event.mockResolvedValue({ status: "draft" }), "CONFLICT"],
   ["a member outside the event", () => m.participation.mockResolvedValue(undefined), "CONFLICT"],
   ["an event missing from the org", () => m.event.mockResolvedValue(undefined), "NOT_FOUND"],
   [
@@ -279,13 +293,21 @@ it("deletes in order: deactivate at Givebutter, delete the local rows, then dele
   });
   await expect(deleteProviderScholarship("org", "scholarship")).resolves.toEqual({ id: "scholarship", deleted: true });
   expect(m.patch).toHaveBeenCalledWith("42", "99", false);
-  expect(order).toEqual(["provider:deactivate", "tx:start", "delete", "delete:code", "tx:commit", "provider:delete"]);
+  expect(order).toEqual([
+    "provider:deactivate",
+    "tx:start",
+    "lock:row",
+    "delete",
+    "delete:code",
+    "tx:commit",
+    "provider:delete",
+  ]);
   expect(m.enqueue).not.toHaveBeenCalled();
 });
 it("keeps a redeemed discount code row, deactivated and unlinked, when discounts_applied references it", async () => {
   const order = lockedTx(assigned, [], { codeRedeemed: true });
   await expect(deleteProviderScholarship("org", "scholarship")).resolves.toEqual({ id: "scholarship", deleted: true });
-  expect(order).toEqual(["tx:start", "delete", "delete:code", "update", "tx:commit"]);
+  expect(order).toEqual(["tx:start", "lock:row", "delete", "delete:code", "update", "tx:commit"]);
   expect(m.remove).toHaveBeenCalledWith("42", "99");
 });
 it("lets a deleted scholarship's promo code be issued again", async () => {
@@ -374,4 +396,184 @@ it("reactivates the provider code and keeps it when the local delete fails", asy
   ]);
   expect(m.remove).not.toHaveBeenCalled();
   expect(m.enqueue).not.toHaveBeenCalled();
+});
+
+// Archived events are read-only (ADR-132, playa-0i3qp.11.2.58).
+const archivedRow = { ...assigned, year: null, eventId: "event-1" };
+const EVENT_DATA = { userId: "member", promoCode: "camp", discountAmount: 50 };
+
+it("refuses creating for an archived event before any Givebutter call", async () => {
+  m.event.mockResolvedValue({ status: "archived" });
+  await expect(createProviderScholarship("org", { year: 2030, eventId: "event-1" }, EVENT_DATA)).rejects.toBeInstanceOf(
+    EventReadOnlyError,
+  );
+  expect(m.create).not.toHaveBeenCalled();
+  expect(m.transaction).not.toHaveBeenCalled();
+});
+
+it("locks org and member, checks the event in the insert transaction, and cleans up the provider code on refusal", async () => {
+  m.assertWritable.mockRejectedValue(new EventReadOnlyError("event-1"));
+  m.transaction.mockImplementation((callback) => callback({}));
+  await expect(createProviderScholarship("org", { year: 2030, eventId: "event-1" }, EVENT_DATA)).rejects.toBeInstanceOf(
+    EventReadOnlyError,
+  );
+  expect(m.lockWriter).toHaveBeenCalledWith(expect.anything(), "org", "member");
+  expect(m.assertWritable).toHaveBeenCalledWith(expect.anything(), "org", "event-1");
+  expect(m.lockWriter.mock.invocationCallOrder[0]).toBeLessThan(m.assertWritable.mock.invocationCallOrder[0] ?? 0);
+  expect(m.remove).toHaveBeenCalledWith("42", "99");
+});
+
+it.each(["expired", "assigned"] as const)(
+  "refuses %s on an archived event before changing Givebutter",
+  async (status) => {
+    m.scholarship.mockResolvedValue({ ...archivedRow, status: status === "assigned" ? "expired" : "assigned" });
+    m.assertWritable.mockRejectedValue(new EventReadOnlyError("event-1"));
+    await expect(updateProviderScholarshipStatus("org", "scholarship", status)).rejects.toBeInstanceOf(
+      EventReadOnlyError,
+    );
+    expect(m.assertWritable).toHaveBeenCalledWith(expect.anything(), "org", "event-1");
+    expect(m.patch).not.toHaveBeenCalled();
+    expect(m.transaction).not.toHaveBeenCalled();
+  },
+);
+
+it("restores Givebutter when the event is archived between the pre-check and the row lock", async () => {
+  m.scholarship.mockResolvedValue(archivedRow);
+  m.get.mockResolvedValue({ active: true, used: 0 });
+  m.assertWritable.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new EventReadOnlyError("event-1"));
+  lockedTx(archivedRow);
+  await expect(updateProviderScholarshipStatus("org", "scholarship", "expired")).rejects.toBeInstanceOf(
+    EventReadOnlyError,
+  );
+  expect(m.patch.mock.calls).toEqual([
+    ["42", "99", false],
+    ["42", "99", true],
+  ]);
+});
+
+it("still marks an archived event's scholarship used: the payment already succeeded", async () => {
+  m.scholarship.mockResolvedValue(archivedRow);
+  m.assertWritable.mockRejectedValue(new EventReadOnlyError("event-1"));
+  const onConflictDoNothing = vi.fn().mockResolvedValue(undefined);
+  m.transaction.mockImplementation((callback) =>
+    callback({
+      select: () => query([archivedRow]),
+      update: () => ({
+        set: () => ({ where: () => Object.assign(Promise.resolve(), { returning: async () => [archivedRow] }) }),
+      }),
+      insert: () => ({ values: () => ({ onConflictDoNothing }) }),
+    }),
+  );
+  await expect(updateProviderScholarshipStatus("org", "scholarship", "used")).resolves.toEqual(archivedRow);
+  expect(m.assertWritable).not.toHaveBeenCalled();
+  expect(onConflictDoNothing).toHaveBeenCalled();
+});
+
+it("refuses deleting an archived event's scholarship before deactivating at Givebutter", async () => {
+  m.scholarship.mockResolvedValue(archivedRow);
+  m.assertWritable.mockRejectedValue(new EventReadOnlyError("event-1"));
+  await expect(deleteProviderScholarship("org", "scholarship")).rejects.toBeInstanceOf(EventReadOnlyError);
+  expect(m.patch).not.toHaveBeenCalled();
+  expect(m.transaction).not.toHaveBeenCalled();
+});
+
+it("re-checks the event under the row lock on delete and restores Givebutter on refusal", async () => {
+  m.scholarship.mockResolvedValue(archivedRow);
+  m.assertWritable.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new EventReadOnlyError("event-1"));
+  const order = lockedTx(archivedRow);
+  await expect(deleteProviderScholarship("org", "scholarship")).rejects.toBeInstanceOf(EventReadOnlyError);
+  expect(order).not.toContain("delete");
+  expect(m.patch.mock.calls).toEqual([
+    ["42", "99", false],
+    ["42", "99", true],
+  ]);
+});
+
+// Another expiry commits, then the event is archived, while this request awaits Givebutter: the
+// archive refusal must restore the provider to the row as it is now, not the stale read (#2397).
+it.each([
+  ["expire", () => updateProviderScholarshipStatus("org", "scholarship", "expired")],
+  ["delete", () => deleteProviderScholarship("org", "scholarship")],
+] as const)(
+  "restores Givebutter to the current row when an archive refuses a %s after another expiry",
+  async (_name, run) => {
+    // Arrange: the unlocked read sees assigned; the re-read after the refusal sees the committed expiry.
+    m.scholarship.mockResolvedValueOnce(archivedRow).mockResolvedValueOnce({ ...archivedRow, status: "expired" });
+    m.get.mockResolvedValue({ active: true, used: 0 });
+    m.assertWritable.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new EventReadOnlyError("event-1"));
+    lockedTx(archivedRow);
+
+    // Act
+    await expect(run()).rejects.toBeInstanceOf(EventReadOnlyError);
+
+    // Assert: deactivated for the write, then left inactive to match the expired row.
+    expect(m.patch.mock.calls).toEqual([
+      ["42", "99", false],
+      ["42", "99", false],
+    ]);
+  },
+);
+
+// An assigned scholarship's code can be inactive at Givebutter. When an archive refuses an expiry
+// and nothing else changed the row, the rollback restores that prior state, not "assigned = active".
+it("restores an unchanged assigned scholarship's inactive Givebutter code as inactive after an archive refusal", async () => {
+  // Arrange: the row is unchanged on the re-read; the provider code was already inactive.
+  m.scholarship.mockResolvedValue(archivedRow);
+  m.get.mockResolvedValue({ active: false, used: 0 });
+  m.assertWritable.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new EventReadOnlyError("event-1"));
+  lockedTx(archivedRow);
+
+  // Act
+  await expect(updateProviderScholarshipStatus("org", "scholarship", "expired")).rejects.toBeInstanceOf(
+    EventReadOnlyError,
+  );
+
+  // Assert: deactivated for the write, then restored to its prior inactive state.
+  expect(m.patch.mock.calls).toEqual([
+    ["42", "99", false],
+    ["42", "99", false],
+  ]);
+});
+
+it("leaves Givebutter alone when the scholarship was deleted before an archive refused the write", async () => {
+  m.scholarship.mockResolvedValueOnce(archivedRow).mockResolvedValueOnce(undefined);
+  m.get.mockResolvedValue({ active: true, used: 0 });
+  m.assertWritable.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new EventReadOnlyError("event-1"));
+  lockedTx(archivedRow);
+
+  await expect(updateProviderScholarshipStatus("org", "scholarship", "expired")).rejects.toBeInstanceOf(
+    EventReadOnlyError,
+  );
+
+  expect(m.patch.mock.calls).toEqual([["42", "99", false]]);
+});
+
+// A refund holds the event FOR UPDATE (the bike window trigger), then resets the scholarship; a
+// writer that locked the scholarship row first and then waited for the event deadlocked with it.
+it.each([
+  ["expired", () => updateProviderScholarshipStatus("org", "scholarship", "expired")],
+  ["delete", () => deleteProviderScholarship("org", "scholarship")],
+] as const)("holds the event before the scholarship row lock in the transaction (%s)", async (_name, run) => {
+  m.scholarship.mockResolvedValue(archivedRow);
+  m.get.mockResolvedValue({ active: true, used: 0 });
+  const order = lockedTx(archivedRow);
+  m.assertWritable.mockImplementation(async () => {
+    order.push("event");
+  });
+  await run();
+  const inTx = order.slice(order.indexOf("tx:start"));
+  expect(inTx.indexOf("event")).toBeGreaterThan(-1);
+  expect(inTx.indexOf("event")).toBeLessThan(inTx.indexOf("lock:row"));
+});
+
+it.each([
+  ["expired", () => updateProviderScholarshipStatus("org", "scholarship", "expired")],
+  ["delete", () => deleteProviderScholarship("org", "scholarship")],
+] as const)("refuses a row whose event moved after the pre-read (%s)", async (_name, run) => {
+  m.scholarship.mockResolvedValue(archivedRow);
+  m.get.mockResolvedValue({ active: true, used: 0 });
+  const order = lockedTx({ ...archivedRow, eventId: "event-2" });
+  await expect(run()).rejects.toThrow("Scholarship changed");
+  expect(order).not.toContain("delete");
+  expect(order).not.toContain("update");
 });

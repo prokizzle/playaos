@@ -5,7 +5,7 @@ import { createGivebutterClient } from "@playa-os/portal-infra/integrations/give
 import { asc, eq } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
-import { getGivebutterSecrets } from "./credentials";
+import { type GivebutterSecretsReader, getGivebutterSecrets } from "./credentials";
 
 type Db = PostgresJsDatabase<DbSchema>;
 
@@ -13,7 +13,7 @@ type GbResult<T> =
   | { ok: true; value: T }
   | { ok: false; code: "not_found" | "integration_inactive" | "internal"; error: string };
 
-async function getApiKey(db: Db, orgId: string): Promise<string | null> {
+async function getApiKey(db: GivebutterSecretsReader, orgId: string): Promise<string | null> {
   const secrets = await getGivebutterSecrets(orgId, { db });
   return secrets?.apiKey || null;
 }
@@ -28,7 +28,7 @@ function mapError(err: unknown, action: string, orgId: string): Extract<GbResult
 const INVALID_CAMPAIGN = { ok: false as const, code: "not_found" as const, error: "Invalid Givebutter campaign id" };
 
 async function withActiveGivebutterApiKey<T>(
-  input: { db: Db; orgId: string },
+  input: { db: GivebutterSecretsReader; orgId: string },
   action: string,
   operation: (apiKey: string) => Promise<T>,
 ): Promise<GbResult<T>> {
@@ -94,7 +94,8 @@ export async function createDiscountCodeForOrg(input: {
 
 /** Delete (revoke) a discount code in Givebutter — `DELETE /v1/campaigns/{campaign}/discount-codes/{id}`. */
 export async function deleteDiscountCodeForOrg(input: {
-  db: Db;
+  /** The caller's transaction when it holds one, so the credential read reuses its connection. */
+  db: GivebutterSecretsReader;
   orgId: string;
   campaignId: string;
   discountCodeId: string | number;

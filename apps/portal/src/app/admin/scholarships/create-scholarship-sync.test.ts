@@ -18,7 +18,6 @@ vi.mock("@playa-os/portal-auth/context", () => ({
 }));
 vi.mock("@playa-os/portal-auth/roles", () => ({ hasAdminRole: vi.fn().mockResolvedValue(true) }));
 vi.mock("@/lib/request-event-scope", () => ({ resolveRenderedEventScope: h.resolveScope }));
-vi.mock("@/lib/row-event-writable", () => ({ assertScholarshipWritable: vi.fn() }));
 vi.mock("./page-data", () => ({ scholarshipsInScope: vi.fn() }));
 vi.mock("@playa-os/portal-data/analytics", () => ({ EVENTS: {}, track: vi.fn(() => Promise.resolve()) }));
 vi.mock("@playa-os/portal-infra/cache", () => ({
@@ -39,7 +38,12 @@ vi.mock("@playa-os/db/client", async () => {
     query: {
       profiles: { findFirst: vi.fn().mockResolvedValue({ id: "u1" }) },
       events: {
-        findFirst: vi.fn().mockResolvedValue({ id: "burn", status: "published", preset: null, featureOverrides: {} }),
+        findFirst: vi.fn().mockResolvedValue({
+          id: "00000000-0000-4000-8000-0000000000b1",
+          status: "published",
+          preset: null,
+          featureOverrides: {},
+        }),
       },
       organizations: { findFirst: vi.fn().mockResolvedValue({ preset: null, features: {} }) },
       eventParticipations: { findFirst: vi.fn().mockResolvedValue({ profileId: "u1" }) },
@@ -52,6 +56,16 @@ vi.mock("@playa-os/db/client", async () => {
       },
     }),
     delete: () => ({ where: vi.fn().mockResolvedValue(undefined) }),
+    // The in-transaction locks and the archived-event check (org, member, event rows).
+    select: () => {
+      const chain = {
+        from: () => chain,
+        where: () => chain,
+        limit: () => chain,
+        for: () => Promise.resolve([{ id: "row", status: "published" }]),
+      };
+      return chain;
+    },
     transaction: async (cb: (tx: unknown) => Promise<unknown>) => cb(db),
   };
   return { dbAdmin: db };
@@ -64,18 +78,24 @@ const INPUT = { userId: "u1", promoCode: "camp50", discountAmount: 50 };
 describe("createScholarship provider sync scope", () => {
   beforeEach(() => {
     h.resolveScope.mockReset();
-    h.syncToGivebutter.mockReset().mockResolvedValue(undefined);
+    h.syncToGivebutter.mockReset().mockResolvedValue({ synced: true });
     h.inserted = [];
   });
 
   it("syncs an event scholarship's code to Givebutter with the rendered event", async () => {
-    h.resolveScope.mockResolvedValue({ kind: "event", event: { id: "burn" }, year: 2030 });
+    h.resolveScope.mockResolvedValue({
+      kind: "event",
+      event: { id: "00000000-0000-4000-8000-0000000000b1" },
+      year: 2030,
+    });
 
     const result = await createScholarship("token", INPUT);
 
     expect(result).toMatchObject({ success: true });
     expect(h.syncToGivebutter).toHaveBeenCalledTimes(1);
-    expect(h.syncToGivebutter).toHaveBeenCalledWith("dc-1", "org-1", { eventId: "burn" });
+    expect(h.syncToGivebutter).toHaveBeenCalledWith("dc-1", "org-1", {
+      eventId: "00000000-0000-4000-8000-0000000000b1",
+    });
   });
 
   it("syncs an annual scholarship's code with the scope's year", async () => {

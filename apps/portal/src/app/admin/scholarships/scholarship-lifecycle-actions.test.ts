@@ -4,9 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * Action-layer tests for the scholarship Server Actions. The Drizzle-level
  * compensation/ordering logic now lives in `@playa-os/portal-data/scholarships/write`
  * (covered by its own test); these tests assert the action's finance gate,
- * delegation, cache invalidation, analytics and error mapping, and that an archived event's
- * scholarship is refused before the shared write runs (ADR-132). The row lookup is stubbed here and
- * covered in lib/row-event-writable.test.ts.
+ * delegation, cache invalidation, analytics and error mapping, and that the shared write's refusal
+ * of an archived event's scholarship (ADR-132, thrown inside its transaction) surfaces unrecorded.
  */
 
 const h = vi.hoisted(() => ({
@@ -15,7 +14,6 @@ const h = vi.hoisted(() => ({
   mockCreate: vi.fn(),
   mockUpdateStatus: vi.fn(),
   mockDelete: vi.fn(),
-  mockAssertScholarshipWritable: vi.fn(),
   mockTrack: vi.fn(),
   mockResolveScope: vi.fn(),
   mockInvalidateScholarships: vi.fn(),
@@ -35,7 +33,6 @@ vi.mock("@playa-os/portal-data/scholarships/write", () => ({
   updateScholarshipStatus: h.mockUpdateStatus,
   deleteScholarship: h.mockDelete,
 }));
-vi.mock("@/lib/row-event-writable", () => ({ assertScholarshipWritable: h.mockAssertScholarshipWritable }));
 vi.mock("@playa-os/portal-data/analytics", () => ({
   EVENTS: { SCHOLARSHIP_CREATED: "created", SCHOLARSHIP_STATUS_UPDATED: "updated" },
   track: h.mockTrack,
@@ -89,8 +86,6 @@ beforeEach(() => {
   h.mockCreate.mockResolvedValue({ ok: true, value: { id: "sch-1", promoCode: "CAMP50", userId: "u1" } });
   h.mockUpdateStatus.mockResolvedValue({ ok: true, value: { id: "sch-1", status: "used", userId: "u1" } });
   h.mockDelete.mockResolvedValue({ ok: true, value: { id: "sch-1" } });
-  h.mockAssertScholarshipWritable.mockReset();
-  h.mockAssertScholarshipWritable.mockResolvedValue(undefined);
 });
 
 const TOKEN = "rendered-scope-token";
@@ -197,61 +192,32 @@ describe("deleteScholarship", () => {
 });
 
 describe("a scholarship in an archived event (ADR-132 read-only)", () => {
-  /** Stands in for EventReadOnlyError: this file mocks the errors module. */
+  /** Stands in for EventReadOnlyError: this file mocks the errors module. The writers throw it in-tx. */
   class ArchivedEventError extends Error {}
   const archived = new ArchivedEventError("This event is archived and read-only");
 
-  beforeEach(() => {
-    h.mockAssertScholarshipWritable.mockRejectedValue(archived);
-  });
+  it.each(["assigned", "expired"] as const)(
+    "surfaces the writer's refusal of %s and records nothing",
+    async (status) => {
+      h.mockUpdateStatus.mockRejectedValue(archived);
 
-  it.each(["assigned", "expired"] as const)("refuses a status change to %s before the write", async (status) => {
-    const result = await updateScholarshipStatus("sch-1", status);
+      const result = await updateScholarshipStatus("sch-1", status);
 
-    expect(result).toEqual({ success: false, error: archived });
-    expect(h.mockAssertScholarshipWritable).toHaveBeenCalledWith("org-1", "sch-1");
-    expect(h.mockUpdateStatus).not.toHaveBeenCalled();
-    expect(h.mockInvalidateScholarships).not.toHaveBeenCalled();
-    expect(h.mockTrack).not.toHaveBeenCalled();
-  });
+      expect(result).toEqual({ success: false, error: archived });
+      expect(h.mockUpdateStatus).toHaveBeenCalledWith(expect.objectContaining({ scholarshipId: "sch-1", status }));
+      expect(h.mockInvalidateScholarships).not.toHaveBeenCalled();
+      expect(h.mockTrack).not.toHaveBeenCalled();
+    },
+  );
 
-  it("still marks a scholarship used: a succeeded payment's follow-up is never blocked", async () => {
-    const result = await updateScholarshipStatus("sch-1", "used");
+  it("surfaces the writer's refusal of a delete, from the action and the form", async () => {
+    h.mockDelete.mockRejectedValue(archived);
 
-    expect(result.success).toBe(true);
-    expect(h.mockAssertScholarshipWritable).not.toHaveBeenCalled();
-    expect(h.mockUpdateStatus).toHaveBeenCalledWith(
-      expect.objectContaining({ scholarshipId: "sch-1", status: "used" }),
-    );
-  });
-
-  it("markScholarshipExpired / reactivateScholarship are refused through the status path", async () => {
-    await markScholarshipExpired("sch-1");
-    await reactivateScholarship("sch-1");
-
-    expect(h.mockAssertScholarshipWritable).toHaveBeenCalledTimes(2);
-    expect(h.mockUpdateStatus).not.toHaveBeenCalled();
-  });
-
-  it("refuses a delete before the shared write, from the action and the form", async () => {
     const result = await deleteScholarship("sch-1");
     await deleteScholarshipFromForm("sch-1");
 
     expect(result).toEqual({ success: false, error: archived });
-    expect(h.mockAssertScholarshipWritable).toHaveBeenCalledTimes(2);
-    expect(h.mockDelete).not.toHaveBeenCalled();
+    expect(h.mockDelete).toHaveBeenCalledTimes(2);
     expect(h.mockInvalidateScholarships).not.toHaveBeenCalled();
-  });
-
-  it("still writes an annual or published event's scholarship (the check passes)", async () => {
-    h.mockAssertScholarshipWritable.mockResolvedValue(undefined);
-
-    const updated = await updateScholarshipStatus("sch-1", "expired");
-    const deleted = await deleteScholarship("sch-1");
-
-    expect(updated.success).toBe(true);
-    expect(deleted.success).toBe(true);
-    expect(h.mockUpdateStatus).toHaveBeenCalledOnce();
-    expect(h.mockDelete).toHaveBeenCalledOnce();
   });
 });

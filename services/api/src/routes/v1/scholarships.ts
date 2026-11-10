@@ -18,6 +18,7 @@ import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../.
 import { ApiError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors";
 import {
   EventRequiredErrorSchema,
+  eventReadOnlyOrForbidden403,
   eventRequired409,
   eventScopeBody,
   eventScopeQuery,
@@ -97,7 +98,7 @@ const createScholarshipRoute = createRoute({
     201: { content: { "application/json": { schema: ScholarshipSchema } }, description: "Created scholarship" },
     400: { content: { "application/json": { schema: ErrorSchema } }, description: "Validation error" },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
-    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Forbidden" },
+    403: eventReadOnlyOrForbidden403(ErrorSchema, "Forbidden"),
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Not found" },
     409: {
       content: { "application/json": { schema: z.union([EventRequiredErrorSchema, ErrorSchema]) } },
@@ -115,7 +116,7 @@ const updateScholarshipRoute = createRoute({
   tags: ["Scholarships"],
   summary: "Update a scholarship status",
   description:
-    "Admin-only. Moves a scholarship between assigned/used/expired, syncing its discount code. Requires scholarships:write and a member token (PLA-1266).",
+    "Admin-only. Moves a scholarship between assigned/used/expired, syncing its discount code. Requires scholarships:write and a member token (PLA-1266). An archived event's scholarship cannot move to assigned or expired (403 EVENT_READ_ONLY, ADR-132); marking it used stays allowed, since it records a payment that already succeeded.",
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     params: scholarshipIdParam,
@@ -125,7 +126,7 @@ const updateScholarshipRoute = createRoute({
     200: { content: { "application/json": { schema: ScholarshipSchema } }, description: "Updated scholarship" },
     400: { content: { "application/json": { schema: ErrorSchema } }, description: "Validation error" },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
-    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Forbidden" },
+    403: eventReadOnlyOrForbidden403(ErrorSchema, "Forbidden"),
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Scholarship not found" },
     409: { content: { "application/json": { schema: ErrorSchema } }, description: "Invalid status transition" },
     429: rateLimit429(ErrorSchema),
@@ -147,7 +148,7 @@ const deleteScholarshipRoute = createRoute({
       description: "Deleted",
     },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
-    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Forbidden" },
+    403: eventReadOnlyOrForbidden403(ErrorSchema, "Forbidden"),
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Scholarship not found" },
     429: rateLimit429(ErrorSchema),
   },
