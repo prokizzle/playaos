@@ -14,7 +14,6 @@ import {
   payments,
   profiles,
   refundEvents,
-  scholarships,
 } from "@playa-os/db/schema";
 import { MEMBER_VISIBLE_PARTICIPATION_STATUSES } from "@playa-os/db/schema/event-participation";
 import { eventUserPaymentStatus } from "@playa-os/db/schema/views";
@@ -35,6 +34,7 @@ import { getActiveYear } from "../queries/active-year";
 import { lockShelterProfiles } from "../shelters/profile-lock";
 import { applyProfileLifecycle } from "./dues-scope";
 import type { PaymentReadScope } from "./read-scope";
+import { reverseRefundedScholarships } from "./refund-scholarships";
 export type AdminPaymentOperation =
   | {
       action: "manual_payment";
@@ -556,7 +556,7 @@ export async function applyAdminPaymentOperation(
       .update(duesPayments)
       .set({ refunded: true })
       .where(and(eq(duesPayments.orgId, orgId), eq(duesPayments.paymentId, payment.id)))
-      .returning({ userId: duesPayments.userId, year: duesPayments.year });
+      .returning({ userId: duesPayments.userId, eventId: duesPayments.eventId, year: duesPayments.year });
     if (payment.givebutterTransactionId) {
       await tx
         .update(bikeRentals)
@@ -580,27 +580,9 @@ export async function applyAdminPaymentOperation(
         );
     }
     // Dues rows belong to the member the payment covered, which differs from the payer when
-    // someone pays on another member's behalf, so reset each recipient's own scholarship.
-    const yearsByRecipient = new Map<string, Set<number>>();
-    for (const row of dues) {
-      if (row.year === null || row.userId === null) continue;
-      const years = yearsByRecipient.get(row.userId) ?? new Set<number>();
-      years.add(row.year);
-      yearsByRecipient.set(row.userId, years);
-    }
-    for (const [recipientId, years] of yearsByRecipient) {
-      await tx
-        .update(scholarships)
-        .set({ status: "assigned", usedAt: null })
-        .where(
-          and(
-            eq(scholarships.orgId, orgId),
-            eq(scholarships.userId, recipientId),
-            inArray(scholarships.year, [...years]),
-            eq(scholarships.status, "used"),
-          ),
-        );
-    }
+    // someone pays on another member's behalf, so reset each recipient's own scholarship: the
+    // line's event scholarship, or the annual one of the line's year.
+    await reverseRefundedScholarships(tx, orgId, dues);
     return member;
   });
   notifyAdminsOfMemberChange({

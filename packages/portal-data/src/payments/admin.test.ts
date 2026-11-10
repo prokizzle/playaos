@@ -284,6 +284,49 @@ it("resets the dues recipient's scholarship, not the payer's, when a payment cov
   expect(params).toEqual(expect.arrayContaining(["org", "recipient", 2027, "used"]));
   expect(params).not.toContain("payer");
 });
+it("resets only the event's scholarship when the refunded dues line belongs to an event (playa-0i3qp.11.4.6)", async () => {
+  m.payment.mockResolvedValue({ id: "pay", paymentStatus: "succeeded", givebutterTransactionId: null });
+  m.select.mockReturnValue(query([{ id: "pay", paymentStatus: "succeeded", userId: "member" }]));
+  m.profile.mockResolvedValue({ id: "member", name: "Member", email: "member@example.com" });
+  const updates: { table: unknown; where: unknown }[] = [];
+  m.update.mockImplementation((table: unknown) => ({
+    set: () => ({
+      where: (where: unknown) => {
+        updates.push({ table, where });
+        return Object.assign(Promise.resolve(undefined), {
+          returning: vi.fn().mockResolvedValue([{ userId: "member", eventId: "event-1", year: 2027 }]),
+        });
+      },
+    }),
+  }));
+
+  await applyAdminPaymentOperation("org", "admin", { action: "refund", paymentId: "pay" });
+
+  const reset = updates.find((u) => u.table === scholarships);
+  const { sql, params } = new PgDialect().sqlToQuery(reset?.where as never);
+  expect(params).toEqual(expect.arrayContaining(["org", "member", "event-1", "used"]));
+  // The event line names its event, so the year never widens the reset to a sibling event's scholarship.
+  expect(params).not.toContain(2027);
+  expect(sql).toContain('"scholarships"."event_id" = ');
+});
+it("resets no scholarship when the refunded payment has no dues lines", async () => {
+  m.payment.mockResolvedValue({ id: "pay", paymentStatus: "succeeded", givebutterTransactionId: null });
+  m.select.mockReturnValue(query([{ id: "pay", paymentStatus: "succeeded", userId: "member" }]));
+  m.profile.mockResolvedValue({ id: "member", name: "Member", email: "member@example.com" });
+  const tables: unknown[] = [];
+  m.update.mockImplementation((table: unknown) => ({
+    set: () => ({
+      where: () => {
+        tables.push(table);
+        return Object.assign(Promise.resolve(undefined), { returning: vi.fn().mockResolvedValue([]) });
+      },
+    }),
+  }));
+
+  await applyAdminPaymentOperation("org", "admin", { action: "refund", paymentId: "pay" });
+
+  expect(tables).not.toContain(scholarships);
+});
 it("does not relink an already-claimed refund event", async () => {
   m.select
     .mockReturnValueOnce(query([{ id: "pay", paymentStatus: "succeeded", userId: "member" }]))
