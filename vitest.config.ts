@@ -1,37 +1,12 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
+import { resolveAtAlias } from "./vitest/resolve-at-alias";
 import { resolveWorkspaceSrc } from "./vitest/resolve-workspace-src";
-import fs from "node:fs";
 import path from "node:path";
 
-function resolveAtAlias() {
-  return {
-    name: "resolve-at-alias",
-    enforce: "pre" as const,
-    resolveId(id: string) {
-      if (!id.startsWith("@/")) return;
-      const rel = id.slice(2);
-      const bases = ["./src", "./apps/portal/src", "./apps/platform/src", "./apps/auth/src"];
-      const suffixes = ["", ".ts", ".tsx", "/index.ts"];
-      for (const base of bases) {
-        for (const suffix of suffixes) {
-          const candidate = path.resolve(__dirname, base, rel + suffix);
-          try {
-            if (fs.statSync(candidate).isFile()) {
-              return candidate;
-            }
-          } catch {
-            // continue
-          }
-        }
-      }
-    },
-  };
-}
-
 export default defineConfig({
-  plugins: [resolveAtAlias(), resolveWorkspaceSrc(__dirname), react()],
+  plugins: [resolveAtAlias(__dirname), resolveWorkspaceSrc(__dirname), react()],
   test: {
     environment: "jsdom",
     globals: true,
