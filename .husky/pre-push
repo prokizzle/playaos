@@ -12,6 +12,7 @@ set -e
 #   supabase/migrations/   every policy + SECURITY DEFINER resolver is defined here
 #   packages/db/           the RLS client, the queries the suites import, the schema, the tests
 #   supabase/config.toml   the suites read the db port from it
+#   scripts/test-rls.sh    the runner itself: which suites run and how the stack starts
 #   packages/portal-data/src/email/retry-executor*, circuit-breaker*
 #                          the email retry executor's claim, ranking and release SQL runs only in
 #                          retry-executor.integration.test.ts, which scripts/test-rls.sh runs (PLA-1185)
@@ -31,40 +32,53 @@ fi
 # git feeds pre-push one line per ref on stdin: <local ref> <local sha> <remote ref> <remote sha>
 ZERO="0000000000000000000000000000000000000000"
 changed=""
+# Set when the hook cannot tell what a ref changes. It then runs the suites instead of skipping.
+unknown=""
 
 while read -r _local_ref local_sha _remote_ref remote_sha; do
   # Branch deletion — nothing to test.
   [ "$local_sha" = "$ZERO" ] && continue
 
-  if [ "$remote_sha" = "$ZERO" ]; then
-    # New branch: the remote has no baseline, so compare against main. `git merge-base` keeps
-    # this to the branch's own commits rather than everything main has since diverged.
+  if [ "$remote_sha" != "$ZERO" ] && git merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null; then
+    # Fast-forward: the remote tip is an ancestor, so the new commits are exactly remote..local.
+    range="$remote_sha..$local_sha"
+  else
+    # New branch, or a non-fast-forward push (a rebase or amend, then --force-with-lease), or a
+    # remote tip this clone does not have. remote..local would show only what the rebase pulled in
+    # from main, not the branch's own commits, so compare the whole branch against main.
     base="$(git merge-base "$local_sha" origin/main 2>/dev/null || echo "")"
     if [ -z "$base" ]; then
-      # No common ancestor (e.g. no origin/main locally) — inspect just the tip commit rather
-      # than diffing against nothing and concluding "no relevant changes".
-      changed="$changed
-$(git diff-tree --no-commit-id --name-only -r "$local_sha" 2>/dev/null || true)"
+      unknown="no merge base with origin/main for $local_sha"
       continue
     fi
     range="$base..$local_sha"
-  else
-    range="$remote_sha..$local_sha"
   fi
 
+  if ! files="$(git diff --name-only "$range" 2>/dev/null)"; then
+    # Re-run for git's own message so the reason says why; stdout is already known to be useless.
+    unknown="git diff $range failed: $(git diff --name-only "$range" 2>&1 >/dev/null | head -n 3 | tr '\n' ' ')"
+    continue
+  fi
   changed="$changed
-$(git diff --name-only "$range" 2>/dev/null || true)"
+$files"
 done
+
+if [ -n "$unknown" ]; then
+  echo "pre-push: cannot tell what this push changes ($unknown) — running runtime RLS suites."
+  echo "          (skip with SKIP_RLS_TESTS=1 git push)"
+  bash scripts/test-rls.sh
+  exit $?
+fi
 
 # No refs on stdin (some porcelain invocations) or genuinely nothing changed.
 if [ -z "$(printf '%s' "$changed" | tr -d '[:space:]')" ]; then
   exit 0
 fi
 
-if ! printf '%s\n' "$changed" | grep -qE '^supabase/migrations/|^packages/db/|^supabase/config\.toml$|^packages/portal-data/src/email/(retry-executor|circuit-breaker)'; then
+if ! printf '%s\n' "$changed" | grep -qE '^supabase/migrations/|^packages/db/|^supabase/config\.toml$|^scripts/test-rls\.sh$|^packages/portal-data/src/email/(retry-executor|circuit-breaker)'; then
   exit 0
 fi
 
-echo "pre-push: push touches migrations, packages/db or the email retry executor — running runtime RLS suites."
+echo "pre-push: push touches migrations, packages/db, scripts/test-rls.sh or the email retry executor — running runtime RLS suites."
 echo "          (skip with SKIP_RLS_TESTS=1 git push)"
-sh scripts/test-rls.sh
+bash scripts/test-rls.sh
