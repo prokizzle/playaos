@@ -28,7 +28,9 @@ const recorder = vi.hoisted(() => {
 
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: { select: recorder.select } }));
 
-import { readEventExportSources } from "./unified-export-event";
+import { menuItems } from "@playa-os/db/schema";
+
+import { eventOrLegacyYearRows, readEventExportSources } from "./unified-export-event";
 
 const ORG_ID = "11111111-1111-4111-8111-111111111111";
 const EVENT_ID = "22222222-2222-4222-8222-222222222222";
@@ -62,5 +64,32 @@ describe("readEventExportSources", () => {
     const [join] = rendered(recorder.queries[0]?.conditions ?? []);
     expect(join?.sql).toContain('"camp_participation_details"."event_id"');
     expect(join?.params).toEqual(expect.arrayContaining([ORG_ID, EVENT_ID]));
+  });
+
+  it("takes the event's legacy year-keyed shelters, shifts and menu items (playa-0i3qp.11.2.56)", async () => {
+    await readEventExportSources(ORG_ID, EVENT_ID);
+    // assignments (shelter join), shift signups (shift join), menu, shelters.
+    for (const [index, table] of [
+      [1, "shelters"],
+      [2, "shifts"],
+      [5, "menu_items"],
+      [6, "shelters"],
+    ] as const) {
+      const parts = rendered(recorder.queries[index]?.conditions ?? []);
+      const legacy = parts.find((part) => part.sql.includes("legacy_camp_year_details"));
+      expect(legacy?.sql, `query ${index}`).toContain(`"${table}"."event_id" is null`);
+      expect(legacy?.sql).toContain(`lcy.source_year = "${table}"."year"`);
+      expect(legacy?.params).toEqual(expect.arrayContaining([ORG_ID, EVENT_ID]));
+    }
+  });
+});
+
+describe("eventOrLegacyYearRows", () => {
+  it("matches the event's rows, or event-less rows from its camp-year provenance in the same org", () => {
+    const query = dialect.sqlToQuery(eventOrLegacyYearRows(menuItems, ORG_ID, EVENT_ID));
+    expect(query.sql.replace(/\s+/g, " ")).toBe(
+      '("menu_items"."event_id" = $1 or ("menu_items"."event_id" is null and exists ( select 1 from "legacy_camp_year_details" lcy where lcy.org_id = $2 and lcy.event_id = $3 and lcy.source_year = "menu_items"."year" )))',
+    );
+    expect(query.params).toEqual([EVENT_ID, ORG_ID, EVENT_ID]);
   });
 });

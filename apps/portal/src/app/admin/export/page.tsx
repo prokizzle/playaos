@@ -93,16 +93,15 @@ export default async function ExportPage() {
         <div className="flex items-center gap-2 text-secondary">
           <Sheet className="h-5 w-5" />
           <p className="text-base-content/60 text-sm">
-            {/* The sheet sync is not event-scoped yet (playa-0i3qp.11.2.56); it reads the active camp year. */}
-            Sync the camp's active camp year to all seven tabs: Members, Shift signups, Shelters, Power, Headcount,
-            Dietary, and Menu. This clears and rewrites each tab.
+            Sync {scope.kind === "event" ? "this event" : `camp year ${scope.year}`} to all seven tabs: Members, Shift
+            signups, Shelters, Power, Headcount, Dietary, and Menu. This clears and rewrites each tab.
           </p>
         </div>
         <p className="mt-2 text-base-content/60 text-sm">
           Uses this camp’s configured SheetDB integration. Create the exact tab names and header rows before syncing.
         </p>
         <div className="mt-4">
-          <SyncAllSheetsButton />
+          <SyncAllSheetsButton scopeToken={scopeToken} />
         </div>
       </Card>
 

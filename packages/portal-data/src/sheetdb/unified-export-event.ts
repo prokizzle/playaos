@@ -4,6 +4,7 @@ import {
   eventDailyHeadcount,
   eventMemberDuesStatus,
   eventParticipations,
+  legacyCampYearDetails,
   menuItems,
   profiles,
   shelterAssignments,
@@ -13,15 +14,35 @@ import {
   shiftTypes,
 } from "@playa-os/db/schema";
 import { MEMBER_VISIBLE_PARTICIPATION_STATUSES } from "@playa-os/db/schema/event-participation";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { type AnyColumn, and, asc, eq, inArray, type SQL, sql } from "drizzle-orm";
 
 import type { ScopedExportSources } from "./unified-export";
 
 /**
+ * Rows of a year-and-event table that belong to the event: stamped with it, or legacy year-keyed
+ * rows (no `event_id`) whose year is this event's camp-year provenance
+ * (`legacy_camp_year_details.source_year`), the rule important dates use (ADR-128). The
+ * provenance subquery is pinned to `orgId`. Another event of the same year never matches: a year's
+ * legacy rows map to the one event that was backfilled from it.
+ */
+export function eventOrLegacyYearRows(
+  table: { eventId: AnyColumn; year: AnyColumn },
+  orgId: string,
+  eventId: string,
+): SQL {
+  const legacyYearMatches = sql`exists (
+    select 1 from ${legacyCampYearDetails} lcy
+    where lcy.org_id = ${orgId} and lcy.event_id = ${eventId} and lcy.source_year = ${table.year}
+  )`;
+  return sql`(${table.eventId} = ${eventId} or (${table.eventId} is null and ${legacyYearMatches}))`;
+}
+
+/**
  * The event path of the unified Google Sheets export (ADR-132): the same scoped rows as the
  * annual path, read from one event's participations, shelters, shifts, dues, headcount and menu.
- * Every query and join is bounded by both `orgId` and `eventId`, so a second event in the same
- * year never reaches the sheet. Declined and cancelled participations are left out, as they are
+ * Every query and join is bounded by both `orgId` and `eventId` (shelters, shifts and menu items
+ * also take the event's legacy year-keyed rows), so a second event in the same year never reaches
+ * the sheet. Declined and cancelled participations are left out, as they are
  * everywhere a member can see the event.
  */
 export async function readEventExportSources(orgId: string, eventId: string): Promise<ScopedExportSources> {
@@ -80,7 +101,11 @@ export async function readEventExportSources(orgId: string, eventId: string): Pr
       .from(shelterAssignments)
       .innerJoin(
         shelters,
-        and(eq(shelterAssignments.shelterId, shelters.id), eq(shelters.orgId, orgId), eq(shelters.eventId, eventId)),
+        and(
+          eq(shelterAssignments.shelterId, shelters.id),
+          eq(shelters.orgId, orgId),
+          eventOrLegacyYearRows(shelters, orgId, eventId),
+        ),
       )
       .innerJoin(profiles, and(eq(shelterAssignments.userId, profiles.id), eq(profiles.orgId, orgId)))
       .where(and(eq(shelterAssignments.orgId, orgId), eq(shelterAssignments.status, "confirmed"))),
@@ -96,7 +121,14 @@ export async function readEventExportSources(orgId: string, eventId: string): Pr
         profileEmail: profiles.email,
       })
       .from(shiftSignups)
-      .innerJoin(shifts, and(eq(shiftSignups.shiftId, shifts.id), eq(shifts.orgId, orgId), eq(shifts.eventId, eventId)))
+      .innerJoin(
+        shifts,
+        and(
+          eq(shiftSignups.shiftId, shifts.id),
+          eq(shifts.orgId, orgId),
+          eventOrLegacyYearRows(shifts, orgId, eventId),
+        ),
+      )
       .innerJoin(shiftTypes, and(eq(shifts.shiftTypeId, shiftTypes.id), eq(shiftTypes.orgId, orgId)))
       .innerJoin(profiles, and(eq(shiftSignups.userId, profiles.id), eq(profiles.orgId, orgId)))
       .where(and(eq(shiftSignups.orgId, orgId), eq(shiftSignups.status, "confirmed"))),
@@ -137,7 +169,7 @@ export async function readEventExportSources(orgId: string, eventId: string): Pr
         perCapitaQuantity: menuItems.perCapitaQuantity,
       })
       .from(menuItems)
-      .where(and(eq(menuItems.orgId, orgId), eq(menuItems.eventId, eventId)))
+      .where(and(eq(menuItems.orgId, orgId), eventOrLegacyYearRows(menuItems, orgId, eventId)))
       .orderBy(asc(menuItems.date), asc(menuItems.mealType)),
 
     dbAdmin
@@ -150,7 +182,7 @@ export async function readEventExportSources(orgId: string, eventId: string): Pr
         maxOccupants: shelters.maxOccupants,
       })
       .from(shelters)
-      .where(and(eq(shelters.orgId, orgId), eq(shelters.eventId, eventId)))
+      .where(and(eq(shelters.orgId, orgId), eventOrLegacyYearRows(shelters, orgId, eventId)))
       .orderBy(asc(shelters.shelterType), asc(shelters.name)),
   ]);
 
