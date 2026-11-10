@@ -18,9 +18,11 @@ import { syncAllGoogleSheets } from "./sheets-actions";
 
 interface ExportButtonsProps {
   type: "all" | "master" | "kitchen" | "infrastructure" | "build_strike";
+  /** The scope the page rendered (ADR-132); each export re-authorizes it. */
+  scopeToken: string;
 }
 
-export function ExportButtons({ type }: ExportButtonsProps) {
+export function ExportButtons({ type, scopeToken }: ExportButtonsProps) {
   const [isLoading, setIsLoading] = useState(false);
 
   async function handleExport() {
@@ -33,19 +35,19 @@ export function ExportButtons({ type }: ExportButtonsProps) {
 
       switch (type) {
         case "all":
-          result = await exportAllPackets();
+          result = await exportAllPackets(scopeToken);
           break;
         case "master":
-          result = await exportMasterPacket();
+          result = await exportMasterPacket(scopeToken);
           break;
         case "kitchen":
-          result = await exportKitchenPacket();
+          result = await exportKitchenPacket(scopeToken);
           break;
         case "infrastructure":
-          result = await exportInfrastructurePacket();
+          result = await exportInfrastructurePacket(scopeToken);
           break;
         case "build_strike":
-          result = await exportBuildStrikePacket();
+          result = await exportBuildStrikePacket(scopeToken);
           break;
         default:
           return;

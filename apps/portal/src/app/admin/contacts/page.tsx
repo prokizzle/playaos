@@ -9,7 +9,10 @@ import { Button, Card } from "@playaos/ui-kit";
 import { ExternalLink, Users } from "lucide-react";
 import type { Metadata } from "next";
 
+import { AdminScopeUnavailable } from "@/components/admin-scope-unavailable";
 import { CardSkeleton } from "@/components/skeletons";
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
+import { eventScopeToken, getRequestEventScope } from "@/lib/request-event-scope";
 
 import { ContactsSyncPanel } from "./contacts-sync-panel";
 export const metadata: Metadata = {
@@ -18,7 +21,9 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminContactsPage() {
-  const { userId } = await requireAdminContext();
+  const { userId, orgId, profileId, role } = await requireAdminContext();
+  // ADR-132: sync the selected event's attendees, or the annual year's; never the server clock.
+  const scope = await getRequestEventScope(delegatedScopeActor({ orgId, profileId, role }, true), "manage");
 
   return (
     <div className="space-y-8">
@@ -30,14 +35,27 @@ export default async function AdminContactsPage() {
         <p className="mt-1 text-base-content/60">Sync member directory to Google Contacts</p>
       </div>
 
-      <Suspense fallback={<CardSkeleton />}>
-        <ContactsContent userId={userId} />
-      </Suspense>
+      {scope.kind === "event" || scope.kind === "annual" ? (
+        <Suspense key={eventScopeToken(scope)} fallback={<CardSkeleton />}>
+          <ContactsContent userId={userId} scopeToken={eventScopeToken(scope)} keepsContacts={scope.kind === "event"} />
+        </Suspense>
+      ) : (
+        <AdminScopeUnavailable scope={scope} action="/admin/contacts" feature="contact sync" />
+      )}
     </div>
   );
 }
 
-export async function ContactsContent({ userId }: { userId: string }) {
+/** `keepsContacts`: an event group's delete removes the group only (see `deleteContactGroup`). */
+export async function ContactsContent({
+  userId,
+  scopeToken,
+  keepsContacts,
+}: {
+  userId: string;
+  scopeToken: string;
+  keepsContacts: boolean;
+}) {
   const connected = await hasAllScopes(userId, GOOGLE_CONTACTS_SCOPES);
 
   if (!connected) {
@@ -59,7 +77,7 @@ export async function ContactsContent({ userId }: { userId: string }) {
 
   return (
     <Card>
-      <ContactsSyncPanel />
+      <ContactsSyncPanel scopeToken={scopeToken} keepsContacts={keepsContacts} />
     </Card>
   );
 }

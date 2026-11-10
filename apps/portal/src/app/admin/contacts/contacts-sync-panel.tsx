@@ -7,7 +7,8 @@ import { AlertCircle, CheckCircle, Loader2, Mail, Phone, Trash2, Upload, Users }
 
 import type { SyncPreviewMember, SyncResult } from "./actions";
 import { deleteContactGroup, getSyncPreview, syncMembersToContacts } from "./actions";
-export function ContactsSyncPanel() {
+/** `scopeToken` is the scope the page rendered (ADR-132); preview and sync re-authorize it. */
+export function ContactsSyncPanel({ scopeToken, keepsContacts }: { scopeToken: string; keepsContacts: boolean }) {
   const [preview, setPreview] = useState<SyncPreviewMember[] | null>(null);
   const [syncResult, setSyncResult] = useState<SyncResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -18,7 +19,7 @@ export function ContactsSyncPanel() {
   function handlePreview() {
     setError(null);
     startPreview(async () => {
-      const result = await getSyncPreview();
+      const result = await getSyncPreview(scopeToken);
       if (result.success) {
         setPreview(result.data);
       } else {
@@ -30,7 +31,7 @@ export function ContactsSyncPanel() {
   function handleSync() {
     setError(null);
     startSync(async () => {
-      const result = await syncMembersToContacts();
+      const result = await syncMembersToContacts(scopeToken);
       if (result.success) {
         setSyncResult(result.data);
         setPreview(null);
@@ -41,11 +42,14 @@ export function ContactsSyncPanel() {
   }
 
   function handleDelete() {
-    if (!confirm("Delete the synced contact group and all contacts in it? This cannot be undone.")) return;
+    const prompt = keepsContacts
+      ? "Delete this event's synced contact group? Its contacts stay in your Google account."
+      : "Delete the synced contact group and all contacts in it? This cannot be undone.";
+    if (!confirm(prompt)) return;
 
     setError(null);
     startDelete(async () => {
-      const result = await deleteContactGroup();
+      const result = await deleteContactGroup(scopeToken);
       if (result.success) {
         setSyncResult(null);
         setPreview(null);

@@ -4,7 +4,6 @@ import { dbAdmin } from "@playa-os/db/client";
 import {
   inventoryItems,
   inventoryLocations,
-  memberCampYears,
   menuItems,
   profiles,
   shelterAssignments,
@@ -14,9 +13,20 @@ import {
 } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { isRvType, type ShelterType } from "@playa-os/portal-data/contracts/shelters";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
-import { NotFoundError } from "@playa-os/portal-infra/errors/errors";
-import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
+
+import { resolveAdminReadScope } from "@/lib/admin-rendered-scope";
+import type { RenderableEventScope } from "@/lib/request-event-scope";
+import { listScopeAttendees } from "@/lib/scope-attendees";
+
+import {
+  inventoryScopeWhere,
+  menuScopeWhere,
+  scopeHeadcounts,
+  shelterExportWhere,
+  taskScopeWhere,
+  vendorScopeWhere,
+} from "./export-scope";
 
 interface ExportResult {
   filename: string;
@@ -39,27 +49,28 @@ function toCSV(headers: string[], rows: (string | number | boolean | null | unde
   return [headerRow, ...dataRows].join("\n");
 }
 
+/** The file-name suffix: the event's slug, or the annual year. */
+function scopeLabel(scope: RenderableEventScope): string {
+  return scope.kind === "event" ? scope.event.slug : String(scope.year);
+}
+
+/** Restrictions to print: an event participation's own, else the profile's. */
+function dietaryText(restrictions: string[] | string | null | undefined): string | null | undefined {
+  return Array.isArray(restrictions) ? restrictions.join(", ") : restrictions;
+}
+
 /**
  * Export Master Packet: Roster with emergency contacts and vendor contracts
  */
-export async function exportMasterPacket(): Promise<ExportResult> {
-  const { orgId } = await requireAdminContext();
-  const activeYear = await getActiveYear(orgId);
-  if (!activeYear) throw new NotFoundError("active camp year");
-  const year = activeYear.year;
+export async function exportMasterPacket(scopeToken: string): Promise<ExportResult> {
+  const caller = await requireAdminContext();
+  const { orgId } = caller;
+  const scope = await resolveAdminReadScope(caller, scopeToken);
 
-  // Get attending user_ids from member_camp_years with travel dates
-  const campYears = await dbAdmin
-    .select({
-      userId: memberCampYears.userId,
-      arrivalDate: memberCampYears.arrivalDate,
-      departureDate: memberCampYears.departureDate,
-    })
-    .from(memberCampYears)
-    .where(and(eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId)));
-
-  const attendingIds = campYears.map((cy) => cy.userId);
-  const campYearMap = new Map(campYears.map((cy) => [cy.userId, cy]));
+  // The scope's attendees with their travel dates: the event's participants, or the year's rows.
+  const attendees = await listScopeAttendees(orgId, scope);
+  const attendingIds = attendees.map((a) => a.profileId);
+  const attendeeMap = new Map(attendees.map((a) => [a.profileId, a]));
 
   // Fetch member profiles for attending members
   const memberProfiles =
@@ -90,22 +101,24 @@ export async function exportMasterPacket(): Promise<ExportResult> {
       notes: vendors.notes,
     })
     .from(vendors)
-    .where(and(eq(vendors.year, year), eq(vendors.orgId, orgId)))
+    .where(vendorScopeWhere(orgId, scope))
     .orderBy(vendors.name);
 
   // Build roster CSV
   const rosterHeaders = ["Name", "Email", "Phone", "Arrival", "Departure", "Emergency Contact", "Dietary Restrictions"];
 
   const rosterRows = memberProfiles.map((m) => {
-    const cy = campYearMap.get(m.id);
+    const attendee = attendeeMap.get(m.id);
+    // Null is unanswered: fall back to the profile. An explicit empty answer still overrides it.
+    const restrictions = attendee?.dietaryRestrictions ?? m.dietaryRestrictions;
     return [
       m.name,
       m.email,
       m.phone,
-      cy?.arrivalDate,
-      cy?.departureDate,
+      attendee?.arrivalDate,
+      attendee?.departureDate,
       m.emergencyContact,
-      Array.isArray(m.dietaryRestrictions) ? m.dietaryRestrictions.join(", ") : m.dietaryRestrictions,
+      dietaryText(restrictions),
     ];
   });
 
@@ -128,7 +141,7 @@ export async function exportMasterPacket(): Promise<ExportResult> {
   const content = `=== MEMBER ROSTER ===\n${rosterCSV}\n\n=== VENDOR CONTRACTS ===\n${vendorCSV}`;
 
   return {
-    filename: `master-packet-${year}.csv`,
+    filename: `master-packet-${scopeLabel(scope)}.csv`,
     content,
     contentType: "text/csv",
   };
@@ -137,43 +150,30 @@ export async function exportMasterPacket(): Promise<ExportResult> {
 /**
  * Export Kitchen Packet: Daily headcount matrix and dietary reports
  */
-export async function exportKitchenPacket(): Promise<ExportResult> {
-  const { orgId } = await requireAdminContext();
-  const activeYear = await getActiveYear(orgId);
-  if (!activeYear) throw new NotFoundError("active camp year");
-  const year = activeYear.year;
+export async function exportKitchenPacket(scopeToken: string): Promise<ExportResult> {
+  const caller = await requireAdminContext();
+  const { orgId } = caller;
+  const scope = await resolveAdminReadScope(caller, scopeToken);
 
-  // daily_headcount is org-scoped and keyed off the org's active camp year (PLA-942), so query
-  // it directly regardless of the server's calendar year.
-  const { dailyHeadcount } = await import("@playa-os/db/schema");
-  const headcounts = await dbAdmin
-    .select()
-    .from(dailyHeadcount)
-    .where(eq(dailyHeadcount.orgId, orgId))
-    .orderBy(dailyHeadcount.dateValue);
+  const [headcounts, attendees] = await Promise.all([scopeHeadcounts(orgId, scope), listScopeAttendees(orgId, scope)]);
+  const attendeeMap = new Map(attendees.map((a) => [a.profileId, a]));
+  const attendingUserIds = attendees.map((a) => a.profileId);
 
-  // Get attending user_ids
-  const attendingCampYears = await dbAdmin
-    .select({ userId: memberCampYears.userId })
-    .from(memberCampYears)
-    .where(and(eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId)));
-  const attendingUserIds = attendingCampYears.map((cy) => cy.userId);
-
-  // Fetch dietary restrictions summary for attending members
-  const members =
+  // Restrictions per attendee: the event participation's own on the event path, else the profile's.
+  const attendeeProfiles =
     attendingUserIds.length > 0
       ? await dbAdmin
-          .select({ name: profiles.name, dietaryRestrictions: profiles.dietaryRestrictions })
+          .select({ id: profiles.id, name: profiles.name, dietaryRestrictions: profiles.dietaryRestrictions })
           .from(profiles)
-          .where(
-            and(
-              inArray(profiles.id, attendingUserIds),
-              eq(profiles.orgId, orgId),
-              isNotNull(profiles.dietaryRestrictions),
-            ),
-          )
+          .where(and(inArray(profiles.id, attendingUserIds), eq(profiles.orgId, orgId)))
           .orderBy(profiles.name)
       : [];
+  const members = attendeeProfiles
+    .map((p) => {
+      const own = attendeeMap.get(p.id)?.dietaryRestrictions;
+      return { name: p.name, dietaryRestrictions: own ?? p.dietaryRestrictions };
+    })
+    .filter((m) => m.dietaryRestrictions !== null && m.dietaryRestrictions !== undefined);
 
   // Fetch menu items
   const menuItemsList = await dbAdmin
@@ -185,7 +185,7 @@ export async function exportKitchenPacket(): Promise<ExportResult> {
       perCapitaQuantity: menuItems.perCapitaQuantity,
     })
     .from(menuItems)
-    .where(and(eq(menuItems.year, year), eq(menuItems.orgId, orgId)))
+    .where(menuScopeWhere(orgId, scope))
     .orderBy(menuItems.date, menuItems.mealType);
 
   // Build headcount CSV
@@ -211,10 +211,7 @@ export async function exportKitchenPacket(): Promise<ExportResult> {
 
   // Build dietary CSV
   const dietaryHeaders = ["Name", "Dietary Restrictions"];
-  const dietaryRows = members.map((m) => [
-    m.name,
-    Array.isArray(m.dietaryRestrictions) ? m.dietaryRestrictions.join(", ") : m.dietaryRestrictions,
-  ]);
+  const dietaryRows = members.map((m) => [m.name, dietaryText(m.dietaryRestrictions)]);
   const dietaryCSV = toCSV(dietaryHeaders, dietaryRows);
 
   // Build menu CSV
@@ -225,7 +222,7 @@ export async function exportKitchenPacket(): Promise<ExportResult> {
   const content = `=== DAILY HEADCOUNT ===\n${headcountCSV}\n\n=== DIETARY RESTRICTIONS ===\n${dietaryCSV}\n\n=== MENU ITEMS ===\n${menuCSV}`;
 
   return {
-    filename: `kitchen-packet-${year}.csv`,
+    filename: `kitchen-packet-${scopeLabel(scope)}.csv`,
     content,
     contentType: "text/csv",
   };
@@ -234,11 +231,10 @@ export async function exportKitchenPacket(): Promise<ExportResult> {
 /**
  * Export Infrastructure Packet: Power grid load sheets and shelter/RV maps
  */
-export async function exportInfrastructurePacket(): Promise<ExportResult> {
-  const { orgId } = await requireAdminContext();
-  const activeYear = await getActiveYear(orgId);
-  if (!activeYear) throw new NotFoundError("active camp year");
-  const year = activeYear.year;
+export async function exportInfrastructurePacket(scopeToken: string): Promise<ExportResult> {
+  const caller = await requireAdminContext();
+  const { orgId } = caller;
+  const scope = await resolveAdminReadScope(caller, scopeToken);
 
   // Fetch shelters
   const shelterList = await dbAdmin
@@ -251,7 +247,7 @@ export async function exportInfrastructurePacket(): Promise<ExportResult> {
       maxOccupants: shelters.maxOccupants,
     })
     .from(shelters)
-    .where(and(eq(shelters.year, year), eq(shelters.orgId, orgId)))
+    .where(and(shelterExportWhere(scope), eq(shelters.orgId, orgId)))
     .orderBy(shelters.shelterType, shelters.name);
 
   // Get shelter assignments with profile names
@@ -309,7 +305,7 @@ export async function exportInfrastructurePacket(): Promise<ExportResult> {
   const content = `=== SHELTER LIST ===\n${shelterCSV}\n\n=== POWER REQUIREMENTS ===\n${powerCSV}`;
 
   return {
-    filename: `infrastructure-packet-${year}.csv`,
+    filename: `infrastructure-packet-${scopeLabel(scope)}.csv`,
     content,
     contentType: "text/csv",
   };
@@ -318,11 +314,10 @@ export async function exportInfrastructurePacket(): Promise<ExportResult> {
 /**
  * Export Build/Strike Packet: Container loading manifests and task lists
  */
-export async function exportBuildStrikePacket(): Promise<ExportResult> {
-  const { orgId } = await requireAdminContext();
-  const activeYear = await getActiveYear(orgId);
-  if (!activeYear) throw new NotFoundError("active camp year");
-  const year = activeYear.year;
+export async function exportBuildStrikePacket(scopeToken: string): Promise<ExportResult> {
+  const caller = await requireAdminContext();
+  const { orgId } = caller;
+  const scope = await resolveAdminReadScope(caller, scopeToken);
 
   // Fetch build/strike tasks
   const taskList = await dbAdmin
@@ -336,7 +331,7 @@ export async function exportBuildStrikePacket(): Promise<ExportResult> {
       isSafetyCritical: tasks.isSafetyCritical,
     })
     .from(tasks)
-    .where(and(eq(tasks.year, year), eq(tasks.orgId, orgId), inArray(tasks.phase, ["build_week", "strike"])))
+    .where(and(taskScopeWhere(orgId, scope), inArray(tasks.phase, ["build_week", "strike"])))
     .orderBy(tasks.dueDate, tasks.phase);
 
   // Fetch inventory by location (for container manifests)
@@ -354,7 +349,7 @@ export async function exportBuildStrikePacket(): Promise<ExportResult> {
       inventoryLocations,
       and(eq(inventoryItems.locationId, inventoryLocations.id), eq(inventoryLocations.orgId, orgId)),
     )
-    .where(and(eq(inventoryItems.orgId, orgId), eq(inventoryItems.year, year)))
+    .where(inventoryScopeWhere(orgId, scope))
     .orderBy(asc(inventoryLocations.sortOrder), asc(inventoryItems.packingPriority), asc(inventoryItems.name));
 
   // Build tasks CSV
@@ -385,7 +380,7 @@ export async function exportBuildStrikePacket(): Promise<ExportResult> {
   const content = `=== BUILD/STRIKE TASKS ===\n${taskCSV}\n\n=== INVENTORY MANIFEST ===\n${inventoryCSV}`;
 
   return {
-    filename: `build-strike-packet-${year}.csv`,
+    filename: `build-strike-packet-${scopeLabel(scope)}.csv`,
     content,
     contentType: "text/csv",
   };
@@ -394,12 +389,12 @@ export async function exportBuildStrikePacket(): Promise<ExportResult> {
 /**
  * Export all packets
  */
-export async function exportAllPackets(): Promise<ExportResult[]> {
+export async function exportAllPackets(scopeToken: string): Promise<ExportResult[]> {
   const [master, kitchen, infrastructure, buildStrike] = await Promise.all([
-    exportMasterPacket(),
-    exportKitchenPacket(),
-    exportInfrastructurePacket(),
-    exportBuildStrikePacket(),
+    exportMasterPacket(scopeToken),
+    exportKitchenPacket(scopeToken),
+    exportInfrastructurePacket(scopeToken),
+    exportBuildStrikePacket(scopeToken),
   ]);
 
   return [master, kitchen, infrastructure, buildStrike];

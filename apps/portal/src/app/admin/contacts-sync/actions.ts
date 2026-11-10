@@ -1,7 +1,7 @@
 "use server";
 
 import { dbAdmin } from "@playa-os/db/client";
-import { memberCampYears, profiles } from "@playa-os/db/schema";
+import { profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getOrgName } from "@playa-os/portal-data/config/org-branding";
 import {
@@ -11,9 +11,13 @@ import {
   searchContactByEmail,
 } from "@playa-os/portal-data/google/contacts";
 import { getValidGoogleAccessToken } from "@playa-os/portal-data/google/tokens";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { and, eq, inArray } from "drizzle-orm";
+
+import { resolveAdminReadScope } from "@/lib/admin-rendered-scope";
+import { eventContactGroupLabel } from "@/lib/event-contact-group";
+import type { RenderableEventScope } from "@/lib/request-event-scope";
+import { listScopeAttendees } from "@/lib/scope-attendees";
 
 export interface SyncResult {
   created: number;
@@ -22,26 +26,25 @@ export interface SyncResult {
   groupName: string;
 }
 
-export async function syncMembersToGoogleContacts() {
+/** The Google contact group a scope syncs into: one per event, or one per annual camp year. */
+function scopeGroupSuffix(scope: RenderableEventScope): string {
+  return scope.kind === "event" ? eventContactGroupLabel(scope.event) : String(scope.year);
+}
+
+/**
+ * Sync the rendered scope's attendees (ADR-132): the event's active participants, or the annual
+ * year's rows. Another event in the same year never reaches the group.
+ */
+export async function syncMembersToGoogleContacts(scopeToken: string) {
   return withErrorHandling(
     async () => {
-      const { orgId, profileId } = await requireAdminContext();
+      const caller = await requireAdminContext();
+      const { orgId, profileId } = caller;
+      const scope = await resolveAdminReadScope(caller, scopeToken);
       const accessToken = await getValidGoogleAccessToken(profileId);
 
-      // V3: derive year from camp's active year (server clock can diverge
-      // from operating year during off-season planning / late-config setups).
-      const activeYear = await getActiveYear(orgId);
-      if (!activeYear) {
-        return { created: 0, skipped: 0, total: 0, groupName: "" } satisfies SyncResult;
-      }
-      const year = activeYear.year;
-
-      const campYearRows = await dbAdmin
-        .select({ userId: memberCampYears.userId })
-        .from(memberCampYears)
-        .where(and(eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId)));
-
-      const attendingUserIds = campYearRows.map((r) => r.userId);
+      const attendees = await listScopeAttendees(orgId, scope);
+      const attendingUserIds = attendees.map((a) => a.profileId);
 
       const members =
         attendingUserIds.length > 0
@@ -62,7 +65,7 @@ export async function syncMembersToGoogleContacts() {
         return { created: 0, skipped: 0, total: 0, groupName: "" } satisfies SyncResult;
       }
 
-      const groupName = `${await getOrgName(orgId)} ${year}`;
+      const groupName = `${await getOrgName(orgId)} ${scopeGroupSuffix(scope)}`;
       const groupResourceName = await findOrCreateContactGroup(accessToken, groupName);
 
       let created = 0;
@@ -104,26 +107,17 @@ export async function syncMembersToGoogleContacts() {
   );
 }
 
-export async function getContactsSyncPreview() {
+export async function getContactsSyncPreview(scopeToken: string) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
+      // The same scope and rows as the sync, so the preview count matches what will sync.
+      const caller = await requireAdminContext();
+      const { orgId } = caller;
+      const scope = await resolveAdminReadScope(caller, scopeToken);
+      const attendees = await listScopeAttendees(orgId, scope);
 
-      // V3: same active-year derivation as sync (preview must match what will
-      // actually sync; otherwise admins see one count + sync runs on another).
-      const activeYear = await getActiveYear(orgId);
-      if (!activeYear) {
-        return { preview: [], totalCount: 0 };
-      }
-      const currentYear = activeYear.year;
-
-      const campYearRows = await dbAdmin
-        .select({ userId: memberCampYears.userId })
-        .from(memberCampYears)
-        .where(and(eq(memberCampYears.year, currentYear), eq(memberCampYears.orgId, orgId)));
-
-      const totalCount = campYearRows.length;
-      const attendingUserIds = campYearRows.map((r) => r.userId).slice(0, 10);
+      const totalCount = attendees.length;
+      const attendingUserIds = attendees.map((a) => a.profileId).slice(0, 10);
 
       const previewMembers =
         attendingUserIds.length > 0
