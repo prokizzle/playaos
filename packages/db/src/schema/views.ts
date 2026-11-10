@@ -1614,7 +1614,7 @@ export const kitchenAllergyAlerts = pgView("kitchen_allergy_alerts", {
   orgId: uuid("org_id"),
   date: date(),
   year: integer(),
-  dietaryRestrictions: text("dietary_restrictions"),
+  dietaryRestrictions: text("dietary_restrictions").array(),
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   epipenCount: bigint("epipen_count", { mode: "number" }),
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations

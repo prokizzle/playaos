@@ -94,7 +94,7 @@ export async function verifyPublicApiKey(rawKey: string): Promise<VerifiedPublic
       .where(and(eq(publicApiKeys.keyHash, hashed), isNull(publicApiKeys.revokedAt)))
       .limit(1),
   );
-  if (!row || row.accountStatus !== "active") return null;
+  if (row?.accountStatus !== "active") return null;
   // Finish the best-effort write before returning: serverless request completion
   // can freeze an unawaited query with its database transaction still open.
   await dbAdmin

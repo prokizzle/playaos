@@ -12,7 +12,7 @@ const mockValues = vi.fn((...args: unknown[]) => {
   void args;
   return { onConflictDoUpdate: mockOnConflictDoUpdate };
 });
-const mockInsert = vi.fn(() => ({ values: mockValues }));
+const mockInsert = vi.fn((..._args: unknown[]) => ({ values: mockValues }));
 
 vi.mock("../client", () => ({
   dbAdmin: {

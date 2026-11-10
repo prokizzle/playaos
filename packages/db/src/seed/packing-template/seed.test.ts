@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { onConflictDoUpdate, values, insert } = vi.hoisted(() => {
   const onConflictDoUpdate = vi.fn().mockResolvedValue(undefined);
-  const values = vi.fn(() => ({ onConflictDoUpdate }));
+  const values = vi.fn((_rows: unknown[]) => ({ onConflictDoUpdate }));
   const insert = vi.fn(() => ({ values }));
   return { onConflictDoUpdate, values, insert };
 });
@@ -32,7 +32,7 @@ describe("seedPackingTemplate", () => {
 
   it("passes every generated row in one statement", async () => {
     await seedPackingTemplate();
-    const rows = values.mock.calls[0]?.[0] as unknown[];
+    const rows = values.mock.calls[0][0];
     expect(rows.length).toBeGreaterThan(20);
   });
 });

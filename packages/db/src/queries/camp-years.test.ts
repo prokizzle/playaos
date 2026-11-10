@@ -5,7 +5,7 @@ const mockFindMany = vi.fn();
 
 /** Results popped per `dbAdmin.select(...)` call, in call order. */
 let selectResults: unknown[][] = [];
-const mockSelect = vi.fn(() => {
+const mockSelect = vi.fn((..._args: unknown[]) => {
   const result = selectResults.shift() ?? [];
   const chain: Record<string, unknown> = {
     from: () => chain,

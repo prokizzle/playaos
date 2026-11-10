@@ -113,20 +113,14 @@ vi.mock("../client", () => ({
         query: { shifts: { findFirst: mockShiftsFindFirst }, shiftSignups: { findFirst: queueMocks.signup } },
         update: () => ({ set: mockUpdateSet }),
         delete: () => ({ where: queueMocks.deleteWhere }),
+        // The shift row lock reads mockSelectForUpdate through the lock helper mock above.
         select: () => ({
           from: () => ({
-            where: () => ({
-              for: () => mockSelectForUpdate(),
-            }),
+            where: () => mockSelectExisting(),
           }),
         }),
         insert: () => ({ values: mockInsertValues }),
       };
-      tx.select = () => ({
-        from: () => ({
-          where: () => mockSelectExisting() as unknown,
-        }),
-      });
       return fn(tx);
     },
   },

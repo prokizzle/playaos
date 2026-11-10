@@ -21,8 +21,9 @@ export async function getSupabaseUserIdByEmail(
     .where(eq(globalAccounts.email, email))
     .limit(2);
   // Email is not unique on global_accounts (PLA-842); refuse ambiguous matches.
-  if (rows.length !== 1) return null;
-  return rows[0]!.id;
+  const [only] = rows;
+  if (rows.length !== 1 || !only) return null;
+  return only.id;
 }
 
 export interface GlobalAccount {
