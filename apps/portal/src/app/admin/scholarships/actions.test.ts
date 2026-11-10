@@ -37,7 +37,6 @@ vi.mock("@playa-os/portal-data/scholarships/write", () => ({
 }));
 vi.mock("@playa-os/portal-data/analytics", () => ({ EVENTS: {}, track: vi.fn(() => Promise.resolve()) }));
 // The archived-event check (ADR-132) is covered in scholarship-lifecycle-actions.test.ts.
-vi.mock("@/lib/row-event-writable", () => ({ assertScholarshipWritable: vi.fn().mockResolvedValue(undefined) }));
 
 vi.mock("@/lib/request-event-scope", () => ({ resolveRenderedEventScope: vi.fn() }));
 vi.mock("./page-data", () => ({ scholarshipsInScope: vi.fn() }));

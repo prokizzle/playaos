@@ -7,6 +7,13 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
 type Db = PostgresJsDatabase<DbSchema>;
 
+/**
+ * What a secrets read needs: the global client or a caller's transaction. A writer inside a
+ * transaction passes its `tx`, so the lookup does not check out a second pooled connection
+ * (context/knowledge/anti-patterns/global-client-inside-transaction.md).
+ */
+export type GivebutterSecretsReader = Pick<Db, "query" | "execute">;
+
 export interface GivebutterSecrets {
   apiKey: string;
   webhookSecret: string;
@@ -21,7 +28,7 @@ export interface GivebutterSecrets {
  */
 export async function resolveGivebutterSecrets(
   row: { credentialsVaultId: string | null; apiKey: string; webhookSecret: string },
-  opts: { db?: Db } = {},
+  opts: { db?: GivebutterSecretsReader } = {},
 ): Promise<GivebutterSecrets> {
   if (row.credentialsVaultId) {
     const secret = await getVaultSecret(row.credentialsVaultId, opts.db ? { db: opts.db } : {});
@@ -39,7 +46,10 @@ export async function resolveGivebutterSecrets(
  * Fetch + resolve an org's active Givebutter secrets. Returns `null` when there
  * is no integration row or it is inactive.
  */
-export async function getGivebutterSecrets(orgId: string, opts: { db?: Db } = {}): Promise<GivebutterSecrets | null> {
+export async function getGivebutterSecrets(
+  orgId: string,
+  opts: { db?: GivebutterSecretsReader } = {},
+): Promise<GivebutterSecrets | null> {
   const db = opts.db ?? dbAdmin;
   const row = await db.query.givebutterIntegrations.findFirst({
     where: eq(givebutterIntegrations.orgId, orgId),

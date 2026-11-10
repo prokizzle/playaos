@@ -12,7 +12,7 @@ import {
   scholarships,
 } from "@playa-os/db/schema";
 import { isUniqueViolation } from "@playa-os/portal-infra/db/errors";
-import { ConflictError, ForbiddenError, NotFoundError } from "@playa-os/portal-infra/errors";
+import { ConflictError, EventReadOnlyError, ForbiddenError, NotFoundError } from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { enqueue } from "@playa-os/queue";
 import { and, eq, notExists, sql } from "drizzle-orm";
@@ -20,9 +20,11 @@ import { and, eq, notExists, sql } from "drizzle-orm";
 import { assertValidScholarshipTransition, type ScholarshipStatus } from "../contracts/scholarship-status";
 import { GivebutterApiError, GivebutterClient } from "../givebutter/client";
 import { getGivebutterSecrets } from "../givebutter/credentials";
+import { assertEventWritable } from "../org/event-writable";
 import { hasSucceededPayment, NO_SUCCEEDED_PAYMENT_MESSAGE } from "../payments/succeeded-payments";
 import { resolveScholarshipTierMapping } from "./tier-mapping";
 import type { CreateScholarshipInput } from "./write";
+import { lockScholarshipWriter } from "./write-locks";
 
 async function provider(orgId: string) {
   const secrets = await getGivebutterSecrets(orgId);
@@ -63,6 +65,8 @@ async function assertEventScholarshipTarget(orgId: string, eventId: string, user
     }),
   ]);
   if (!event) throw new NotFoundError("Event");
+  // Fast-fail before any Givebutter call; the insert transaction re-checks under lock (ADR-132).
+  if (event.status === "archived") throw new EventReadOnlyError(eventId);
   if (event.status !== "published") throw new ConflictError("Scholarships can only be created for published events");
   if (
     !isEventFeatureEnabled({
@@ -127,6 +131,10 @@ export async function createProviderScholarship(
   }
   try {
     return await dbAdmin.transaction(async (tx) => {
+      // ADR-132 lock order: org and member profile KEY SHARE, the event SHARE held to commit, then
+      // the inserts. An archive after the pre-check is refused here and the provider code cleaned up.
+      await lockScholarshipWriter(tx, orgId, data.userId);
+      await assertEventWritable(tx, orgId, eventId);
       const [discount] = await tx
         .insert(discountCodes)
         .values({
@@ -180,6 +188,11 @@ export async function updateProviderScholarshipStatus(orgId: string, id: string,
   // Provider calls run before the row lock so a slow Givebutter response never holds a
   // FOR UPDATE lock and a pooled connection; the locked re-read rejects concurrent changes.
   const { row: seen, code } = await readLinkedScholarship(orgId, id);
+  // Expiring or reactivating an archived event's scholarship is an admin edit (ADR-132). "used"
+  // records a payment that already succeeded, the refund-reconciliation rule, so it stays writable.
+  const refusesArchived = status !== "used";
+  // Pre-check, so Givebutter is never changed for a refused write; re-checked under lock below.
+  if (refusesArchived) await assertEventWritable(dbAdmin, orgId, seen.eventId);
   try {
     assertValidScholarshipTransition(seen.status, status);
   } catch (error) {
@@ -198,6 +211,9 @@ export async function updateProviderScholarshipStatus(orgId: string, id: string,
   }
   try {
     return await dbAdmin.transaction(async (tx) => {
+      // Event before row (lockScholarshipEvent's order): a refund holds the event FOR UPDATE and
+      // then resets the scholarship. lockUnchanged refuses the row if its event moved since `seen`.
+      if (refusesArchived) await assertEventWritable(tx, orgId, seen.eventId);
       const row = await lockUnchanged(tx, orgId, id, seen);
       if (status === "used" && !(await hasSucceededPayment(tx, row.userId, orgId)))
         throw new ConflictError(NO_SUCCEEDED_PAYMENT_MESSAGE);
@@ -219,13 +235,16 @@ export async function updateProviderScholarshipStatus(orgId: string, id: string,
       return updated;
     });
   } catch (error) {
-    if (priorActive !== undefined && !(error instanceof NotFoundError))
-      await restoreProviderActive(
-        client,
-        remote,
-        error instanceof ScholarshipChangedError ? error.currentStatus === "assigned" : priorActive,
-        { action: "scholarships.providerStatus.rollback", orgId, id },
-      );
+    const active =
+      priorActive === undefined
+        ? undefined
+        : await compensationActive(orgId, id, error, { fallback: priorActive, seen });
+    if (active !== undefined)
+      await restoreProviderActive(client, remote, active, {
+        action: "scholarships.providerStatus.rollback",
+        orgId,
+        id,
+      });
     throw error;
   }
 }
@@ -237,6 +256,8 @@ export async function updateProviderScholarshipStatus(orgId: string, id: string,
 export async function deleteProviderScholarship(orgId: string, id: string) {
   const client = await provider(orgId);
   const { row: seen, code } = await readLinkedScholarship(orgId, id);
+  // Pre-check before deactivating at Givebutter (ADR-132); re-checked under the row lock below.
+  await assertEventWritable(dbAdmin, orgId, seen.eventId);
   const remote =
     code?.givebutterCampaignId && code.givebutterDiscountCodeId
       ? { campaignId: code.givebutterCampaignId, codeId: code.givebutterDiscountCodeId }
@@ -244,6 +265,8 @@ export async function deleteProviderScholarship(orgId: string, id: string) {
   if (remote) await client.updateDiscountCode(remote.campaignId, remote.codeId, false);
   try {
     await dbAdmin.transaction(async (tx) => {
+      // Event before row, as in the status change above.
+      await assertEventWritable(tx, orgId, seen.eventId);
       await lockUnchanged(tx, orgId, id, seen);
       await tx.delete(scholarships).where(and(eq(scholarships.orgId, orgId), eq(scholarships.id, id)));
       if (!code) return;
@@ -279,13 +302,15 @@ export async function deleteProviderScholarship(orgId: string, id: string) {
     });
   } catch (error) {
     // The scholarship still exists locally: put the provider code back to match its status.
-    if (remote && !(error instanceof NotFoundError))
-      await restoreProviderActive(
-        client,
-        remote,
-        (error instanceof ScholarshipChangedError ? error.currentStatus : seen.status) === "assigned",
-        { action: "scholarships.providerDelete.rollback", orgId, id },
-      );
+    const active = remote
+      ? await compensationActive(orgId, id, error, { fallback: seen.status === "assigned", seen })
+      : undefined;
+    if (remote && active !== undefined)
+      await restoreProviderActive(client, remote, active, {
+        action: "scholarships.providerDelete.rollback",
+        orgId,
+        id,
+      });
     throw error;
   }
   if (remote) await deleteOrQueueCleanup(client, orgId, remote, "scholarships.providerDelete.cleanup", seen.eventId);
@@ -317,12 +342,18 @@ async function readLinkedScholarship(orgId: string, id: string) {
   return { row, code };
 }
 
-async function lockUnchanged(
-  tx: Tx,
-  orgId: string,
-  id: string,
-  seen: { status: ScholarshipStatus; discountCodeId: string | null },
-) {
+/** What a write read before its provider call, and re-checks before writing. */
+interface ScholarshipSnapshot {
+  status: ScholarshipStatus;
+  discountCodeId: string | null;
+  eventId: string | null;
+}
+
+function sameSnapshot(row: ScholarshipSnapshot, seen: ScholarshipSnapshot) {
+  return row.status === seen.status && row.discountCodeId === seen.discountCodeId && row.eventId === seen.eventId;
+}
+
+async function lockUnchanged(tx: Tx, orgId: string, id: string, seen: ScholarshipSnapshot) {
   const [row] = await tx
     .select()
     .from(scholarships)
@@ -330,9 +361,37 @@ async function lockUnchanged(
     .for("update")
     .limit(1);
   if (!row) throw new NotFoundError("Scholarship");
-  if (row.status !== seen.status || row.discountCodeId !== seen.discountCodeId)
-    throw new ScholarshipChangedError(row.status);
+  if (!sameSnapshot(row, seen)) throw new ScholarshipChangedError(row.status);
   return row;
+}
+
+/**
+ * The provider active state a failed write restores, or undefined to leave the code alone.
+ *
+ * - The row is gone (NotFoundError): nothing local to match.
+ * - The locked re-read saw a newer status (ScholarshipChangedError): match that status.
+ * - The event check refused before the row lock (EventReadOnlyError): the unlocked read the
+ *   provider call used may be stale, since another write could commit before the archive did.
+ *   Re-read the row now, after this transaction rolled back. If it still matches `seen`, keep
+ *   `fallback`: an assigned row's code can be inactive at Givebutter, so its status alone does not
+ *   say what to restore. Only a row another write changed is matched by status (#2397 review).
+ * - Anything else ran after lockUnchanged confirmed the row: `fallback` is still current.
+ */
+async function compensationActive(
+  orgId: string,
+  id: string,
+  error: unknown,
+  restore: { fallback: boolean; seen: ScholarshipSnapshot },
+): Promise<boolean | undefined> {
+  if (error instanceof NotFoundError) return undefined;
+  if (error instanceof ScholarshipChangedError) return error.currentStatus === "assigned";
+  if (!(error instanceof EventReadOnlyError)) return restore.fallback;
+  const current = await dbAdmin.query.scholarships.findFirst({
+    columns: { status: true, discountCodeId: true, eventId: true },
+    where: and(eq(scholarships.orgId, orgId), eq(scholarships.id, id)),
+  });
+  if (!current) return undefined;
+  return sameSnapshot(current, restore.seen) ? restore.fallback : current.status === "assigned";
 }
 
 async function restoreProviderActive(

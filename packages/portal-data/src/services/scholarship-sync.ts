@@ -11,7 +11,8 @@
 
 import type { Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import { discountCodes, discountsApplied, scholarships } from "@playa-os/db/schema";
+import { discountCodes, discountsApplied, events, scholarships } from "@playa-os/db/schema";
+import { EventReadOnlyError } from "@playa-os/portal-infra/errors/errors";
 import { logError, logWarning } from "@playa-os/portal-infra/errors/logger";
 import { enqueue } from "@playa-os/queue";
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
@@ -22,6 +23,7 @@ import {
   type GivebutterDiscountType,
   listDiscountCodesForOrg,
 } from "../givebutter/campaigns";
+import { assertEventWritable } from "../org/event-writable";
 import {
   resolveScholarshipTierMapping,
   type ScholarshipCodeScope,
@@ -40,6 +42,56 @@ function scopeExtra(scope: ScholarshipCodeScope): Record<string, unknown> {
   return "eventId" in scope ? { eventId: scope.eventId } : { year: scope.year };
 }
 
+/** The event a code scope belongs to, or null for an annual year. */
+function scopeEventId(scope: ScholarshipCodeScope | null): string | null {
+  return scope && "eventId" in scope ? scope.eventId : null;
+}
+
+/**
+ * Whether the code's event is still writable, re-checked under SHARE on `tx` and held to commit
+ * (ADR-132). An annual code is always writable. Reconcile and attach use the answer instead of
+ * throwing, so an archive that commits mid-batch skips that code rather than failing the batch.
+ */
+async function eventStillWritable(tx: Tx, orgId: string, eventId: string | null): Promise<boolean> {
+  try {
+    await assertEventWritable(tx, orgId, eventId);
+    return true;
+  } catch (err) {
+    if (err instanceof EventReadOnlyError) return false;
+    throw err;
+  }
+}
+
+/**
+ * Run one reconcile mutation for `local` in its own transaction, after re-checking its event under
+ * SHARE (held to commit). The reconcile filter reads `archived` from an unlocked snapshot, so an
+ * archive committing during campaign resolution or a Givebutter call is caught here. Returns false,
+ * having changed nothing, when the event is now archived.
+ */
+async function inWritableCodeScope(
+  orgId: string,
+  local: LocalScholarshipCode,
+  write: (tx: Tx) => Promise<void>,
+): Promise<boolean> {
+  return dbAdmin.transaction(async (tx) => {
+    if (!(await eventStillWritable(tx, orgId, scopeEventId(local.scope)))) {
+      logWarning("Scholarship code's event was archived during reconcile; left untouched (ADR-132)", {
+        action: "scholarship-sync/reconcile",
+        extra: {
+          event: "scholarship_reconcile_skipped",
+          reason: "archived_event",
+          orgId,
+          discountCodeId: local.id,
+          eventId: scopeEventId(local.scope),
+        },
+      });
+      return false;
+    }
+    await write(tx);
+    return true;
+  });
+}
+
 /**
  * Push a local discount code to Givebutter and store the returned linkage (PLA-937). Idempotent-ish:
  * resolves the campaign mapped to the code's own scope (playa-0i3qp.11.4.12): an event's Base Dues
@@ -56,7 +108,7 @@ export async function syncScholarshipCodeToGivebutter(
   discountCodeId: string,
   orgId: string,
   scope?: ScholarshipCodeScope,
-): Promise<{ synced: boolean; reason?: string }> {
+): Promise<{ synced: boolean; reason?: string; campaignId?: string }> {
   const [code] = await dbAdmin
     .select({
       code: discountCodes.code,
@@ -131,10 +183,12 @@ export async function syncScholarshipCodeToGivebutter(
       action: "scholarship-sync/syncToGivebutter",
       extra: { orgId, discountCodeId, code: code.code },
     });
-    return { synced: false, reason: "id_unresolved" };
+    // The campaign is returned so a caller that later abandons the code can still find and revoke
+    // the provider code (revokeUnresolvedProviderCode).
+    return { synced: false, reason: "id_unresolved", campaignId };
   }
 
-  if (!(await attachIfStillLive(discountCodeId, orgId, String(gbId), campaignId))) {
+  if (!(await attachIfStillLive(discountCodeId, orgId, String(gbId), campaignId, scopeEventId(codeScope)))) {
     logWarning("Scholarship code stopped being live while its Givebutter code was created; revoking it", {
       action: "scholarship-sync/syncToGivebutter",
       extra: { orgId, discountCodeId, ...scopeExtra(codeScope) },
@@ -157,8 +211,12 @@ async function attachIfStillLive(
   orgId: string,
   gbId: string,
   campaignId: string,
+  eventId: string | null,
 ): Promise<boolean> {
   return dbAdmin.transaction(async (tx) => {
+    // ADR-132: an event archived while the provider code was being created takes no link; the
+    // caller revokes the provider code. The event stays FOR SHARE to commit.
+    if (!(await eventStillWritable(tx, orgId, eventId))) return false;
     const linked = await tx
       .select({ status: scholarships.status })
       .from(scholarships)
@@ -201,6 +259,27 @@ async function revokeUnattachedCode(orgId: string, campaignId: string, gbId: str
   );
   if (deleted?.ok) return;
   await enqueue("givebutter_discount_cleanup", cleanupJob(orgId, campaignId, gbId, scope));
+}
+
+/**
+ * Revoke a provider code whose id `syncScholarshipCodeToGivebutter` could not resolve
+ * (`id_unresolved`), when the caller abandons its local code (playa-0i3qp.11.2.58 review). The id
+ * is looked up once more by the code string; when found, the code is deleted or its delete durably
+ * queued. Returns false when it still cannot be found: the caller must keep its local code row as
+ * the tracking record, since nothing else names the live provider code.
+ */
+export async function revokeUnresolvedProviderCode(input: {
+  orgId: string;
+  campaignId: string;
+  code: string;
+  scope: ScholarshipCodeScope;
+}): Promise<boolean> {
+  const { orgId, campaignId, code, scope } = input;
+  const list = await listDiscountCodesForOrg({ db: dbAdmin, orgId, campaignId });
+  const gbId = list.ok ? list.value.find((remote) => remote.code === code)?.id : undefined;
+  if (!gbId) return false;
+  await revokeUnattachedCode(orgId, campaignId, String(gbId), scope);
+  return true;
 }
 
 /**
@@ -288,8 +367,10 @@ export async function deactivateDiscountCode(discountCodeId: string, orgId: stri
     .where(and(eq(discountCodes.id, discountCodeId), eq(discountCodes.orgId, orgId)));
 
   if (code?.givebutterDiscountCodeId && code.givebutterCampaignId) {
+    // The credential read runs on `client`: inside a caller's transaction it must not check out a
+    // second pooled connection while that transaction holds its row and event locks.
     const result = await deleteDiscountCodeForOrg({
-      db: dbAdmin,
+      db: client,
       orgId,
       campaignId: code.givebutterCampaignId,
       discountCodeId: code.givebutterDiscountCodeId,
@@ -355,19 +436,33 @@ interface LocalScholarshipCode {
   gbCampaignId: string | null;
   isActive: boolean | null;
   scope: ScholarshipCodeScope;
+  /** The code's event is archived (ADR-132): reconcile leaves it untouched. */
+  archived: boolean;
 }
 
-/** Each scholarship's code with the scope it belongs to: its event, else its year. A code with neither is skipped. */
+/**
+ * Each scholarship's code with the scope it belongs to: its event, else its year. A code with
+ * neither is skipped. A code whose event is archived is marked, so reconcile can leave it alone.
+ */
 async function scopedScholarshipCodes(orgId: string): Promise<LocalScholarshipCode[]> {
   const rows = await dbAdmin
-    .select({ discountCodeId: scholarships.discountCodeId, eventId: scholarships.eventId, year: scholarships.year })
+    .select({
+      discountCodeId: scholarships.discountCodeId,
+      eventId: scholarships.eventId,
+      year: scholarships.year,
+      eventStatus: sql<
+        string | null
+      >`(select ${events.status} from ${events} where ${events.id} = ${scholarships.eventId} and ${events.orgId} = ${orgId})`,
+    })
     .from(scholarships)
     .where(eq(scholarships.orgId, orgId));
   const scopeByCode = new Map<string, ScholarshipCodeScope>();
+  const archivedCodes = new Set<string>();
   for (const row of rows) {
     if (!row.discountCodeId) continue;
     if (row.eventId) scopeByCode.set(row.discountCodeId, { eventId: row.eventId });
     else if (row.year !== null) scopeByCode.set(row.discountCodeId, { year: row.year });
+    if (row.eventId && row.eventStatus === "archived") archivedCodes.add(row.discountCodeId);
   }
   if (scopeByCode.size === 0) return [];
   const codes = await dbAdmin
@@ -382,7 +477,7 @@ async function scopedScholarshipCodes(orgId: string): Promise<LocalScholarshipCo
     .where(and(eq(discountCodes.orgId, orgId), inArray(discountCodes.id, [...scopeByCode.keys()])));
   return codes.flatMap((code) => {
     const scope = scopeByCode.get(code.id);
-    return scope ? [{ ...code, scope }] : [];
+    return scope ? [{ ...code, scope, archived: archivedCodes.has(code.id) }] : [];
   });
 }
 
@@ -425,12 +520,15 @@ async function queueRelinkedCodeCleanup(orgId: string, local: LocalScholarshipCo
  * later reconcile retries.
  */
 async function unlinkUnmappedCode(orgId: string, local: LocalScholarshipCode) {
-  if (!local.gbId || !local.gbCampaignId) return;
-  await enqueue("givebutter_discount_cleanup", cleanupJob(orgId, local.gbCampaignId, local.gbId, local.scope));
-  await dbAdmin
-    .update(discountCodes)
-    .set({ givebutterDiscountCodeId: null, givebutterCampaignId: null })
-    .where(and(eq(discountCodes.id, local.id), eq(discountCodes.orgId, orgId)));
+  const { gbId, gbCampaignId } = local;
+  if (!gbId || !gbCampaignId) return;
+  await inWritableCodeScope(orgId, local, async (tx) => {
+    await enqueue("givebutter_discount_cleanup", cleanupJob(orgId, gbCampaignId, gbId, local.scope));
+    await tx
+      .update(discountCodes)
+      .set({ givebutterDiscountCodeId: null, givebutterCampaignId: null })
+      .where(and(eq(discountCodes.id, local.id), eq(discountCodes.orgId, orgId)));
+  });
 }
 
 /** Heal one active code against its campaign's remote codes; returns whether it matched or was re-created. */
@@ -444,24 +542,47 @@ async function healCode(
   if (gbMatch) {
     // Backfill or correct the link when either the id OR the campaign is missing/stale.
     if (local.gbId !== String(gbMatch.id) || local.gbCampaignId !== campaignId) {
-      await queueRelinkedCodeCleanup(orgId, local, campaignId);
-      await dbAdmin
-        .update(discountCodes)
-        .set({ givebutterDiscountCodeId: String(gbMatch.id), givebutterCampaignId: campaignId })
-        .where(and(eq(discountCodes.id, local.id), eq(discountCodes.orgId, orgId)));
+      const healed = await inWritableCodeScope(orgId, local, async (tx) => {
+        await queueRelinkedCodeCleanup(orgId, local, campaignId);
+        await tx
+          .update(discountCodes)
+          .set({ givebutterDiscountCodeId: String(gbMatch.id), givebutterCampaignId: campaignId })
+          .where(and(eq(discountCodes.id, local.id), eq(discountCodes.orgId, orgId)));
+      });
+      if (!healed) return null;
     }
     return "matched";
   }
   // Absent from Givebutter — clear a stale link so the sync re-creates it (sync no-ops if linked).
-  if (local.gbId) {
+  const cleared = await inWritableCodeScope(orgId, local, async (tx) => {
+    if (!local.gbId) return;
     await queueRelinkedCodeCleanup(orgId, local, campaignId);
-    await dbAdmin
+    await tx
       .update(discountCodes)
       .set({ givebutterDiscountCodeId: null, givebutterCampaignId: null })
       .where(and(eq(discountCodes.id, local.id), eq(discountCodes.orgId, orgId)));
-  }
+  });
+  if (!cleared) return null;
+  // The re-create's attach re-checks the event under SHARE and revokes the provider code when an
+  // archive committed in between (attachIfStillLive).
   const sync = await syncScholarshipCodeToGivebutter(local.id, orgId, local.scope);
   return sync.synced ? "created" : null;
+}
+
+/** One structured warn line per archived event whose scholarship codes reconcile skipped. */
+function warnArchivedEventsSkipped(orgId: string, codes: LocalScholarshipCode[]) {
+  const skipped = new Map<string, number>();
+  for (const code of codes) {
+    if (!code.archived || !("eventId" in code.scope)) continue;
+    const { eventId } = code.scope;
+    skipped.set(eventId, (skipped.get(eventId) ?? 0) + 1);
+  }
+  for (const [eventId, skippedCodes] of skipped) {
+    logWarning("Archived event's scholarship codes skipped by reconcile (ADR-132)", {
+      action: "scholarship-sync/reconcile",
+      extra: { event: "scholarship_reconcile_skipped", reason: "archived_event", orgId, eventId, skippedCodes },
+    });
+  }
 }
 
 /**
@@ -477,14 +598,18 @@ async function healCode(
  */
 export async function reconcileScholarshipCodes(orgId: string): Promise<ScholarshipReconcileResult> {
   const codes = await scopedScholarshipCodes(orgId);
-  const campaigns = await campaignsByScope(orgId, codes);
+  // An archived event is read-only (ADR-132). Heal, unlink and re-create are admin edits, so its
+  // codes are skipped (logged per event) and only count toward the orphan exclusion below.
+  const writable = codes.filter((code) => !code.archived);
+  warnArchivedEventsSkipped(orgId, codes);
+  const campaigns = await campaignsByScope(orgId, writable);
   // Every scholarship code string (active + inactive, any scope) — excluded from the orphan count
   // so a revoked scholarship's lingering code, or another scope's code in a shared campaign, is never
   // miscounted as a non-scholarship promo.
   const scholarshipCodeStrings = new Set(codes.map((c) => c.code));
   const result: ScholarshipReconcileResult = { matched: 0, created: 0, orphansInGivebutter: 0 };
 
-  for (const code of codes) {
+  for (const code of writable) {
     if (!code.isActive || campaigns.has(scholarshipScopeKey(code.scope))) continue;
     try {
       await unlinkUnmappedCode(orgId, code);
@@ -497,7 +622,7 @@ export async function reconcileScholarshipCodes(orgId: string): Promise<Scholars
     const gbResult = await listDiscountCodesForOrg({ db: dbAdmin, orgId, campaignId });
     if (!gbResult.ok) throw new Error(`Givebutter discount-code list failed: ${gbResult.error}`);
     const remote = new Map(gbResult.value.map((c) => [c.code, c]));
-    const local = codes.filter((c) => c.isActive && campaigns.get(scholarshipScopeKey(c.scope)) === campaignId);
+    const local = writable.filter((c) => c.isActive && campaigns.get(scholarshipScopeKey(c.scope)) === campaignId);
     for (const code of local) {
       // A failure on one code must not abort the batch — log it and reconcile the rest.
       try {

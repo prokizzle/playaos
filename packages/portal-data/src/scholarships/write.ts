@@ -10,19 +10,23 @@ import {
   scholarships,
 } from "@playa-os/db/schema";
 import { isUniqueViolation } from "@playa-os/portal-infra/db/errors";
+import { EventReadOnlyError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
 import { assertValidScholarshipTransition, type ScholarshipStatus } from "../contracts/scholarship-status";
+import { assertEventWritable } from "../org/event-writable";
 import { hasSucceededPayment, NO_SUCCEEDED_PAYMENT_MESSAGE } from "../payments/succeeded-payments";
 import {
   deactivateDiscountCode,
   reactivateDiscountCode,
+  revokeUnresolvedProviderCode,
   syncDiscountCodeUsage,
   syncReactivatedDiscountCode,
   syncScholarshipCodeToGivebutter,
 } from "../services/scholarship-sync";
+import { lockScholarshipEvent, lockScholarshipWriter } from "./write-locks";
 
 type Db = PostgresJsDatabase<DbSchema>;
 
@@ -54,6 +58,31 @@ async function bestEffortDeleteCode(db: Db, codeId: string, orgId: string): Prom
 }
 
 /**
+ * Whether the provider side of an abandoned code is taken care of, so its local row may be deleted.
+ * A linked code was revoked by `deactivateDiscountCode`. A code created with an unresolved id is
+ * looked up once more and revoked; if it still cannot be found, the deactivated local row is kept
+ * as the tracking record of a live provider code nothing else names (playa-0i3qp.11.2.58 review).
+ */
+async function providerCodeRevoked(
+  orgId: string,
+  unresolvedCampaignId: string | undefined,
+  code: string,
+  scope: { eventId: string } | { year: number },
+): Promise<boolean> {
+  if (!unresolvedCampaignId) return true;
+  const revoked = await revokeUnresolvedProviderCode({ orgId, campaignId: unresolvedCampaignId, code, scope }).catch(
+    () => false,
+  );
+  if (!revoked) {
+    logError(new Error("Abandoned scholarship code is live in Givebutter with an unresolved id; local row kept"), {
+      action: "scholarships/create",
+      extra: { step: "compensateUnresolvedProviderCode", orgId, campaignId: unresolvedCampaignId, code },
+    });
+  }
+  return revoked;
+}
+
+/**
  * Create a scholarship's discount code + scholarship row (PLA-1266, gap G11).
  * Ported from the portal admin action so the API and the action share one flow:
  * the code is pushed to Givebutter (an event code to its event's Base Dues campaign, an annual one
@@ -78,6 +107,8 @@ export async function createScholarship(input: {
       }),
     ]);
     if (!event) return { ok: false, code: "not_found", error: "Event not found in this organization" };
+    // Fast-fail before the Givebutter push; the insert transaction below re-checks under lock.
+    if (event.status === "archived") throw new EventReadOnlyError(eventId);
     if (event.status !== "published") {
       return { ok: false, code: "conflict", error: "Scholarships can only be created for published events" };
     }
@@ -141,13 +172,14 @@ export async function createScholarship(input: {
   }
   if (!created) return { ok: false, code: "internal", error: "Failed to create discount code" };
 
+  const codeScope = scope.kind === "event" ? { eventId: scope.eventId } : { year: scope.year };
+  // Set when Givebutter created the code but its id could not be resolved, so compensation below
+  // can still find and revoke it.
+  let unresolvedCampaignId: string | undefined;
   try {
     // Each scope syncs to the campaign mapped to its own Base Dues tier; no mapping keeps it local-only.
-    await syncScholarshipCodeToGivebutter(
-      created.id,
-      orgId,
-      scope.kind === "event" ? { eventId: scope.eventId } : { year: scope.year },
-    );
+    const sync = await syncScholarshipCodeToGivebutter(created.id, orgId, codeScope);
+    if (sync.reason === "id_unresolved") unresolvedCampaignId = sync.campaignId;
   } catch (gbErr) {
     await bestEffortDeleteCode(db, created.id, orgId);
     logError(gbErr, { action: "scholarships/create", extra: { step: "syncToGivebutter", orgId } });
@@ -159,31 +191,42 @@ export async function createScholarship(input: {
   }
 
   try {
-    if (eventId) {
-      await db.insert(discountCodeEvents).values({ orgId, discountCodeId: created.id, eventId });
-    }
-    const [row] = await db
-      .insert(scholarships)
-      .values({
-        userId: data.userId,
-        promoCode: code,
-        discountAmount: data.discountAmount.toString(),
-        discountCodeId: created.id,
-        reason: data.reason || null,
-        year,
-        eventId,
-        status: "assigned",
-        orgId,
-      })
-      .returning();
-    // Throw (not return) so the catch below compensates the discount code.
-    if (!row) throw new Error("Failed to insert scholarship");
+    const row = await db.transaction(async (tx) => {
+      // ADR-132: an archived event takes no new scholarship. Lock order (event-row-lock-order.md):
+      // org and member profile KEY SHARE, then the event SHARE held to commit, then the inserts.
+      await lockScholarshipWriter(tx, orgId, data.userId);
+      await assertEventWritable(tx, orgId, eventId);
+      if (eventId) {
+        await tx.insert(discountCodeEvents).values({ orgId, discountCodeId: created.id, eventId });
+      }
+      const [inserted] = await tx
+        .insert(scholarships)
+        .values({
+          userId: data.userId,
+          promoCode: code,
+          discountAmount: data.discountAmount.toString(),
+          discountCodeId: created.id,
+          reason: data.reason || null,
+          year,
+          eventId,
+          status: "assigned",
+          orgId,
+        })
+        .returning();
+      // Throw (not return) so the catch below compensates the discount code.
+      if (!inserted) throw new Error("Failed to insert scholarship");
+      return inserted;
+    });
     return { ok: true, value: row };
   } catch (scholarshipErr) {
     // Compensate: remove the code (local + Givebutter) so it can't apply at
     // checkout for a scholarship that was never created.
     await deactivateDiscountCode(created.id, orgId).catch(() => undefined);
-    await bestEffortDeleteCode(db, created.id, orgId);
+    if (await providerCodeRevoked(orgId, unresolvedCampaignId, code, codeScope)) {
+      await bestEffortDeleteCode(db, created.id, orgId);
+    }
+    // The event was archived after the pre-check: the code is compensated, the refusal surfaces.
+    if (scholarshipErr instanceof EventReadOnlyError) throw scholarshipErr;
     logError(scholarshipErr, { action: "scholarships/create", extra: { step: "insertScholarship", orgId } });
     if (isUniqueViolation(scholarshipErr)) {
       return { ok: false, code: "conflict", error: "Scholarship already exists" };
@@ -193,6 +236,13 @@ export async function createScholarship(input: {
 }
 
 /** Move a scholarship between assigned/used/expired, syncing its discount code. */
+/** The row's event changed between the event lock and the row lock: the lock held is not its event's. */
+const SCHOLARSHIP_MOVED = {
+  ok: false as const,
+  code: "conflict" as const,
+  error: "Scholarship changed while it was being edited; reload and retry",
+};
+
 export async function updateScholarshipStatus(input: {
   db: Db;
   orgId: string;
@@ -204,6 +254,12 @@ export async function updateScholarshipStatus(input: {
   const after: { reactivated?: { discountCodeId: string; eventId: string | null } } = {};
   try {
     const result = await db.transaction(async (tx) => {
+      // ADR-132: expiring or reactivating an archived event's scholarship is an admin edit, refused
+      // with the event held FOR SHARE to commit, taken before the row (lockScholarshipEvent). "used"
+      // is exempt: it records a payment that already succeeded, the same money-truth rule as refund
+      // reconciliation, so it takes no event lock.
+      const held = status === "used" ? null : await lockScholarshipEvent(tx, orgId, scholarshipId);
+      if (held === undefined) return { ok: false as const, code: "not_found" as const, error: "Scholarship not found" };
       // Lock the row so the status write and the discount-code side effects
       // commit atomically (PLA-1280).
       const [existing] = await tx
@@ -220,6 +276,7 @@ export async function updateScholarshipStatus(input: {
         .for("update")
         .limit(1);
       if (!existing) return { ok: false as const, code: "not_found" as const, error: "Scholarship not found" };
+      if (held && existing.eventId !== held.eventId) return SCHOLARSHIP_MOVED;
       if (status === "used" && existing.discountCodeId && !existing.eventId && existing.year === null) {
         return {
           ok: false as const,
@@ -278,12 +335,17 @@ export async function updateScholarshipStatus(input: {
     }
     return result;
   } catch (err) {
+    if (err instanceof EventReadOnlyError) throw err;
     logError(err, { action: "scholarships/update-status", extra: { orgId, scholarshipId, status } });
     return { ok: false, code: "internal", error: "Failed to update scholarship" };
   }
 }
 
-/** Delete a scholarship, deactivating its discount code first. */
+/**
+ * Delete a scholarship, deactivating its discount code first. Its event is held FOR SHARE, then the
+ * row is locked (lockScholarshipEvent): an archived event's scholarship is refused
+ * (EventReadOnlyError, ADR-132) and an archive in flight waits for this delete.
+ */
 export async function deleteScholarship(input: {
   db: Db;
   orgId: string;
@@ -291,18 +353,29 @@ export async function deleteScholarship(input: {
 }): Promise<Result<{ id: string }>> {
   const { db, orgId, scholarshipId } = input;
   try {
-    const existing = await db.query.scholarships.findFirst({
-      where: and(eq(scholarships.id, scholarshipId), eq(scholarships.orgId, orgId)),
-      columns: { id: true, discountCodeId: true },
+    const found = await db.transaction(async (tx) => {
+      const held = await lockScholarshipEvent(tx, orgId, scholarshipId);
+      if (!held) return false;
+      const [existing] = await tx
+        .select({ id: scholarships.id, eventId: scholarships.eventId, discountCodeId: scholarships.discountCodeId })
+        .from(scholarships)
+        .where(and(eq(scholarships.id, scholarshipId), eq(scholarships.orgId, orgId)))
+        .for("update")
+        .limit(1);
+      if (!existing) return false;
+      if (existing.eventId !== held.eventId) return "moved";
+
+      // Deactivate before deleting so a live code never outlives its row.
+      if (existing.discountCodeId) await deactivateDiscountCode(existing.discountCodeId, orgId, tx);
+
+      await tx.delete(scholarships).where(and(eq(scholarships.id, scholarshipId), eq(scholarships.orgId, orgId)));
+      return true;
     });
-    if (!existing) return { ok: false, code: "not_found", error: "Scholarship not found" };
-
-    // Deactivate before deleting so a live code never outlives its row.
-    if (existing.discountCodeId) await deactivateDiscountCode(existing.discountCodeId, orgId);
-
-    await db.delete(scholarships).where(and(eq(scholarships.id, scholarshipId), eq(scholarships.orgId, orgId)));
+    if (found === "moved") return SCHOLARSHIP_MOVED;
+    if (!found) return { ok: false, code: "not_found", error: "Scholarship not found" };
     return { ok: true, value: { id: scholarshipId } };
   } catch (err) {
+    if (err instanceof EventReadOnlyError) throw err;
     logError(err, { action: "scholarships/delete", extra: { orgId, scholarshipId } });
     return { ok: false, code: "internal", error: "Failed to delete scholarship" };
   }
