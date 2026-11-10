@@ -166,6 +166,12 @@ clients:
 | `POST /api/embed/v1/shifts/signup` | Camp key + member bearer token | Body: `{ "shiftId": "...", "role": "volunteer" }`; returns `{ signupId, waitlisted }`. |
 | `DELETE /api/embed/v1/shifts/signups/{signupId}` | Camp key + member bearer token | Cancels the caller's signup; returns `{ canceled, promotedSignupId }`. |
 
+Both routes require an `active` membership. Embed auth admits any profile that is
+not inactive or rejected, so the routes check the status themselves: a pending,
+registered or other non-active member gets `403` with
+`{ "error": "Only active members can sign up for or cancel shifts", "code": "FORBIDDEN" }`,
+and nothing is written (playa-0i3qp.11.71).
+
 This surface uses `packages/portal-data/src/shifts/signup.ts`, not the portal
 member action. Its capacity behavior is different:
 
