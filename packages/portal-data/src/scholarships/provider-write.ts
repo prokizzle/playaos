@@ -7,8 +7,6 @@ import {
   discountsApplied,
   eventParticipations,
   events,
-  feeTiers,
-  givebutterTierMappings,
   organizations,
   profiles,
   scholarships,
@@ -17,12 +15,13 @@ import { isUniqueViolation } from "@playa-os/portal-infra/db/errors";
 import { ConflictError, ForbiddenError, NotFoundError } from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { enqueue } from "@playa-os/queue";
-import { and, eq, isNull, notExists, sql } from "drizzle-orm";
+import { and, eq, notExists, sql } from "drizzle-orm";
 
 import { assertValidScholarshipTransition, type ScholarshipStatus } from "../contracts/scholarship-status";
 import { GivebutterApiError, GivebutterClient } from "../givebutter/client";
 import { getGivebutterSecrets } from "../givebutter/credentials";
 import { hasSucceededPayment, NO_SUCCEEDED_PAYMENT_MESSAGE } from "../payments/succeeded-payments";
+import { resolveScholarshipTierMapping } from "./tier-mapping";
 import type { CreateScholarshipInput } from "./write";
 
 async function provider(orgId: string) {
@@ -96,20 +95,7 @@ export async function createProviderScholarship(
   });
   if (!member) throw new NotFoundError("Member");
   if (eventId) await assertEventScholarshipTarget(orgId, eventId, data.userId);
-  const [mapping] = await dbAdmin
-    .select({ campaignId: givebutterTierMappings.campaignId, itemId: givebutterTierMappings.itemId })
-    .from(givebutterTierMappings)
-    .innerJoin(feeTiers, and(eq(feeTiers.id, givebutterTierMappings.feeTierId), eq(feeTiers.orgId, orgId)))
-    .where(
-      and(
-        eq(givebutterTierMappings.orgId, orgId),
-        // Annual: only the year's annual tier, never an event's Base Dues tier that keeps its year.
-        eventId ? eq(feeTiers.eventId, eventId) : and(eq(feeTiers.year, year), isNull(feeTiers.eventId)),
-        eq(feeTiers.name, "base_dues"),
-        eq(feeTiers.isActive, true),
-      ),
-    )
-    .limit(1);
+  const mapping = await resolveScholarshipTierMapping(orgId, eventId ? { eventId } : { year });
   if (
     !mapping?.itemId ||
     !/^\d+$/.test(mapping.itemId) ||
@@ -183,6 +169,7 @@ export async function createProviderScholarship(
       orgId,
       { campaignId: mapping.campaignId, codeId: created.id },
       "scholarships.providerCreate.cleanup",
+      eventId,
     );
     if (isUniqueViolation(error)) throw new ConflictError("Scholarship or promo code already exists");
     throw error;
@@ -301,7 +288,7 @@ export async function deleteProviderScholarship(orgId: string, id: string) {
       );
     throw error;
   }
-  if (remote) await deleteOrQueueCleanup(client, orgId, remote, "scholarships.providerDelete.cleanup");
+  if (remote) await deleteOrQueueCleanup(client, orgId, remote, "scholarships.providerDelete.cleanup", seen.eventId);
   return { id, deleted: true as const };
 }
 
@@ -361,13 +348,23 @@ async function restoreProviderActive(
   }
 }
 
-/** Never throws: the caller is either already failing or has committed, so cleanup failures are logged. */
-async function deleteOrQueueCleanup(client: GivebutterClient, orgId: string, remote: ProviderCode, action: string) {
+/**
+ * Never throws: the caller is either already failing or has committed, so cleanup failures are logged.
+ * An event code's job carries its `eventId` (playa-0i3qp.11.4.12) so the worker's logs name the event.
+ */
+async function deleteOrQueueCleanup(
+  client: GivebutterClient,
+  orgId: string,
+  remote: ProviderCode,
+  action: string,
+  eventId: string | null,
+) {
+  const extra = { orgId, discountCodeId: remote.codeId, ...(eventId ? { eventId } : {}) };
   try {
     await client.deleteDiscountCode(remote.campaignId, remote.codeId);
     return;
   } catch (cleanupError) {
-    logError(cleanupError, { action, extra: { orgId, discountCodeId: remote.codeId } });
+    logError(cleanupError, { action, extra });
   }
   try {
     await enqueue("givebutter_discount_cleanup", {
@@ -375,9 +372,10 @@ async function deleteOrQueueCleanup(client: GivebutterClient, orgId: string, rem
       orgId,
       campaignId: remote.campaignId,
       discountCodeId: remote.codeId,
+      ...(eventId ? { eventId } : {}),
       retryCount: 0,
     });
   } catch (enqueueError) {
-    logError(enqueueError, { action: `${action}.enqueue`, extra: { orgId, discountCodeId: remote.codeId } });
+    logError(enqueueError, { action: `${action}.enqueue`, extra });
   }
 }

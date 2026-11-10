@@ -50,3 +50,33 @@ it("rejects path injection before reading any credentials", async () => {
   );
   expect(fetchMock).not.toHaveBeenCalled();
 });
+it("processes an event code's job the same way and names the event in a failure (playa-0i3qp.11.4.12)", async () => {
+  const eventId = "22222222-2222-4222-8222-222222222222";
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify("provider-key")))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }));
+  vi.stubGlobal("fetch", fetchMock);
+  await expect(processGivebutterDiscountCleanupMessage({ ...message, eventId })).rejects.toThrow(
+    `503 (event ${eventId})`,
+  );
+  expect(fetchMock.mock.calls[1][0]).toBe("https://api.givebutter.com/v1/campaigns/42/discount-codes/99");
+});
+it("processes a legacy job without eventId by campaign and code id alone", async () => {
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify("provider-key")))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", fetchMock);
+  await expect(processGivebutterDiscountCleanupMessage(message)).resolves.toBeUndefined();
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(fetchMock.mock.calls[1][0]).toBe("https://api.givebutter.com/v1/campaigns/42/discount-codes/99");
+});
+it("rejects a malformed eventId before reading any credentials", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  await expect(processGivebutterDiscountCleanupMessage({ ...message, eventId: "not-a-uuid" })).rejects.toThrow(
+    "Invalid",
+  );
+  expect(fetchMock).not.toHaveBeenCalled();
+});
