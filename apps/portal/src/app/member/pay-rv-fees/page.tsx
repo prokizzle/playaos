@@ -1,145 +1,58 @@
-import { dbAdmin } from "@playa-os/db/client";
-import {
-  duesPayments,
-  givebutterIntegrations,
-  givebutterWidgets,
-  legacyCampYearDetails,
-  payments,
-  shelters,
-} from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { getOrgName } from "@playa-os/portal-data/config/org-branding";
-import {
-  ensureResolvedWidgetId,
-  getRvAddonTierKey,
-  resolveWidgetId,
-  type WidgetConfig,
-} from "@playa-os/portal-data/contracts";
-import { RV_SHELTER_TYPES } from "@playa-os/portal-data/contracts/shelters";
+import { ensureResolvedWidgetId, getRvAddonTierKey, resolveWidgetId } from "@playa-os/portal-data/contracts";
 import { isDemoMode } from "@playa-os/portal-data/demo-mode";
+import { fetchGateCheckInput } from "@playa-os/portal-data/gates/server";
 import { Card } from "@playaos/ui-kit";
-import { and, eq, inArray, isNull, or, type SQL } from "drizzle-orm";
 import { BatteryCharging, CheckCircle, Droplet, Info, PlugZap, Waves } from "lucide-react";
 
+import { MemberScopeUnavailable } from "@/components/member-scope-unavailable";
 import { GivebutterWidget } from "@/components/payments/givebutter-widget";
 import { formatCurrency, GIVEBUTTER_CHECKOUT_HELP, RV_FEES } from "@/lib/content";
-import { requireEventFeature } from "@/lib/event-features";
-import { getRequestEventContext } from "@/lib/request-event-context";
+import { requireEventFeatureInScope } from "@/lib/event-features";
+import { MEMBER_EVENT_OPTIONS } from "@/lib/request-event-context";
+import { eventScopeToken, getRequestEventScope } from "@/lib/request-event-scope";
+import { toResolvedReadScope } from "@/lib/resolved-read-scope";
 
-type EventScopedTable = typeof duesPayments | typeof givebutterWidgets;
+import { loadRvFeeWidgets } from "./queries";
 
-/** Rows for the event, plus legacy event-less rows from the camp year it was backfilled from. */
-function eventOrLegacyYear(table: EventScopedTable, eventId: string, legacySourceYear: number | null): SQL {
-  const forEvent = eq(table.eventId, eventId);
-  if (legacySourceYear === null) return forEvent;
-  return or(forEvent, and(isNull(table.eventId), eq(table.year, legacySourceYear))) ?? forEvent;
-}
+const PAGE_TITLE = "Pay RV Placement Fee";
 
 export default async function PayRvFeesPage() {
   const { profileId, orgId, role } = await requireOrgContext();
-  await requireEventFeature("ShelterManagement", "member");
-  const campName = await getOrgName(orgId);
-  const selectedEvent = await getRequestEventContext({ orgId, profileId, role }, "read_member_event", {
-    allowEvent: (event) => event.status === "published",
-  });
-  if (!selectedEvent) {
+  // The scope this page renders (ADR-132): a published event, or the configured camp year. Never the
+  // server clock. It can be the year's sole event with nothing selected, so the feature guard checks
+  // the event actually loaded (the org's own features on the annual path), before any RV read.
+  const scope = await getRequestEventScope({ orgId, profileId, role }, "read_member_event", MEMBER_EVENT_OPTIONS);
+  await requireEventFeatureInScope("ShelterManagement", orgId, scope.kind === "event" ? scope.event.id : null);
+  if (scope.kind !== "event" && scope.kind !== "annual") {
     return (
       <div className="mx-auto max-w-3xl space-y-8">
-        <Card title="Select an event">
-          <p className="text-base-content/60">Choose a published event before viewing its RV fees.</p>
-        </Card>
+        <h1 className="font-bold text-3xl">{PAGE_TITLE}</h1>
+        <MemberScopeUnavailable scope={scope} action="/member/pay-rv-fees" />
       </div>
     );
   }
-  const eventYear = selectedEvent.startDate ? Number(selectedEvent.startDate.slice(0, 4)) : new Date().getFullYear();
+  const selectedEvent = scope.kind === "event" ? scope.event : undefined;
+  const readScope = toResolvedReadScope(scope);
 
-  // The backfilled main event inherits its source camp year's legacy RV payments and widgets,
-  // which predate event attribution and still carry event_id NULL. No other event reads them.
-  const legacyYear = await dbAdmin.query.legacyCampYearDetails.findFirst({
-    where: and(eq(legacyCampYearDetails.orgId, orgId), eq(legacyCampYearDetails.eventId, selectedEvent.id)),
-    columns: { sourceYear: true },
-  });
-  const legacySourceYear = legacyYear?.sourceYear ?? null;
-  const duesScope = eventOrLegacyYear(duesPayments, selectedEvent.id, legacySourceYear);
-
-  const [paidRvLine] = await dbAdmin
-    .select({ id: duesPayments.id })
-    .from(duesPayments)
-    .innerJoin(payments, and(eq(payments.id, duesPayments.paymentId), eq(payments.orgId, duesPayments.orgId)))
-    .where(
-      and(
-        eq(duesPayments.userId, profileId),
-        eq(duesPayments.orgId, orgId),
-        duesScope,
-        inArray(duesPayments.duesType, ["rv_30amp", "rv_50amp"]),
-        eq(duesPayments.refunded, false),
-        eq(payments.paymentStatus, "succeeded"),
-        isNull(payments.refundedAt),
-      ),
-    )
-    .limit(1);
-
-  const hasPaidRvDues = !!paidRvLine;
-
-  const givebutterIntegration = await dbAdmin.query.givebutterIntegrations.findFirst({
-    where: and(eq(givebutterIntegrations.orgId, orgId), eq(givebutterIntegrations.isActive, true)),
-    columns: { widgetAccountId: true },
-  });
-
-  // Check if user OWNS an RV shelter (matches gate system logic in portal-data gates/server)
-  const rvShelterRow = await dbAdmin
-    .select({ id: shelters.id, rvAmperage: shelters.rvAmperage })
-    .from(shelters)
-    .where(
-      and(
-        eq(shelters.ownerUserId, profileId),
-        inArray(shelters.shelterType, RV_SHELTER_TYPES),
-        eq(shelters.eventId, selectedEvent.id),
-        eq(shelters.orgId, orgId),
-      ),
-    )
-    .limit(1);
-
-  const rvShelter = rvShelterRow[0] ?? null;
-  const hasRV = !!rvShelter;
-
-  // Fetch active Givebutter widget configs for the selected event.
-  const widgetRows = await dbAdmin
-    .select({
-      id: givebutterWidgets.id,
-      category: givebutterWidgets.category,
-      tierKey: givebutterWidgets.tierKey,
-      widgetId: givebutterWidgets.widgetId,
-      label: givebutterWidgets.label,
-      isActive: givebutterWidgets.isActive,
-      year: givebutterWidgets.year,
-      eventId: givebutterWidgets.eventId,
-    })
-    .from(givebutterWidgets)
-    .where(
-      and(
-        eq(givebutterWidgets.isActive, true),
-        eq(givebutterWidgets.orgId, orgId),
-        eventOrLegacyYear(givebutterWidgets, selectedEvent.id, legacySourceYear),
-      ),
-    );
-
-  // Event-scoped widgets first, so they win over a legacy annual widget for the same tier.
-  const orderedWidgetRows = [...widgetRows].sort((a, b) => Number(b.eventId !== null) - Number(a.eventId !== null));
-  const widgets: WidgetConfig[] = orderedWidgetRows.map((w) => ({
-    id: w.id,
-    category: w.category as WidgetConfig["category"],
-    tier_key: w.tierKey,
-    widget_id: w.widgetId,
-    label: w.label ?? null,
-    is_active: w.isActive,
-    year: w.year ?? eventYear,
-  }));
+  // RV ownership and payment come from the gates readiness input, so this page and the member's
+  // gates agree in every scope (playa-0i3qp.11.4.8). Only the shelter's owner owes the fee.
+  const [campName, gateInput, { widgets, givebutterAccountId }] = await Promise.all([
+    getOrgName(orgId),
+    fetchGateCheckInput(profileId, orgId, readScope),
+    loadRvFeeWidgets(orgId, readScope),
+  ]);
+  const hasPaidRvDues = gateInput.hasPaidRvDues === true;
+  const hasRV = gateInput.ownsRvShelter === true;
+  const rvAmperage = gateInput.rvAmperage ?? null;
 
   // Resolve the RV add-on widget based on shelter amperage
-  const rvTierKey = getRvAddonTierKey(rvShelter?.rvAmperage ?? null);
+  const rvTierKey = getRvAddonTierKey(rvAmperage);
   const rvWidgetId = hasRV ? resolveWidgetId(widgets, "rv_addon", rvTierKey) : null;
   if (rvWidgetId) ensureResolvedWidgetId(rvWidgetId);
+  // Keyed by scope: an event switch on this route remounts the checkout widget.
+  const scopeToken = eventScopeToken(scope);
 
   const rvFees = {
     description: RV_FEES.description,
@@ -155,9 +68,11 @@ export default async function PayRvFeesPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-8">
       <div>
-        <h1 className="font-bold text-3xl">Pay RV Placement Fee</h1>
+        <h1 className="font-bold text-3xl">{PAGE_TITLE}</h1>
         <p className="text-base-content/60">
-          Pay your RV/trailer hookup fee for {campName} {selectedEvent.name}
+          {selectedEvent
+            ? `Pay your RV/trailer hookup fee for ${campName} ${selectedEvent.name}`
+            : `Pay your RV/trailer hookup fee for ${campName} ${scope.year}`}
         </p>
       </div>
 
@@ -207,15 +122,13 @@ export default async function PayRvFeesPage() {
                 <div
                   key={option.amps}
                   className={`rounded-lg border p-4 ${
-                    rvShelter?.rvAmperage === option.amps ? "border-primary bg-primary/5" : "border-base-300"
+                    rvAmperage === option.amps ? "border-primary bg-primary/5" : "border-base-300"
                   }`}
                 >
                   <div className="flex items-baseline justify-between">
                     <span className="font-semibold">
                       {option.amps} AMP
-                      {rvShelter?.rvAmperage === option.amps && (
-                        <span className="badge badge-primary badge-sm ml-2">Your RV</span>
-                      )}
+                      {rvAmperage === option.amps && <span className="badge badge-primary badge-sm ml-2">Your RV</span>}
                     </span>
                     <span className="font-bold text-primary">{formatCurrency(option.amount)}</span>
                   </div>
@@ -275,7 +188,7 @@ export default async function PayRvFeesPage() {
               <p className="mb-4 text-base-content/60 text-sm">
                 Your RV placement fee covers electricity, water, and waste services for the event.
               </p>
-              <GivebutterWidget widgetId={rvWidgetId} accountId={givebutterIntegration?.widgetAccountId ?? null} />
+              <GivebutterWidget key={scopeToken} widgetId={rvWidgetId} accountId={givebutterAccountId} />
             </Card>
           )}
         </>
