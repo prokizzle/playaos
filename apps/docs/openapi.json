@@ -32610,11 +32610,18 @@
             }
           },
           "403": {
-            "description": "Insufficient scope, or the member does not take part in the meeting's event",
+            "description": "Insufficient scope, or the member does not take part in the meeting's event; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MeetingError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MeetingError"
+                    }
+                  ]
                 }
               }
             }
@@ -32692,11 +32699,18 @@
             }
           },
           "403": {
-            "description": "Insufficient scope, or the member does not take part in the meeting's event",
+            "description": "Insufficient scope, or the member does not take part in the meeting's event; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MeetingError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MeetingError"
+                    }
+                  ]
                 }
               }
             }
@@ -32907,11 +32921,18 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Forbidden; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MeetingError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MeetingError"
+                    }
+                  ]
                 }
               }
             }
@@ -33086,11 +33107,18 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Forbidden; or the event is archived and read-only (EVENT_READ_ONLY)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MeetingError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventReadOnlyError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MeetingError"
+                    }
+                  ]
                 }
               }
             }

@@ -5,6 +5,9 @@ import { meetingDateOptions, meetingRsvps, meetings } from "@playa-os/db/schema/
 import { and, eq, inArray } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
+import { assertEventWritable } from "../org/event-writable";
+import { lockMeetingWriter } from "./write-locks";
+
 interface RsvpContext {
   db: PostgresJsDatabase<DbSchema>;
   orgId: string;
@@ -28,12 +31,16 @@ export class MeetingRsvpNotParticipantError extends Error {
 
 /**
  * Keep the option, meeting, and authenticated member in the same camp. Returns false when the
- * option is missing; throws `MeetingRsvpNotParticipantError` for an event meeting the member does
- * not take part in.
+ * option is missing; throws `EventReadOnlyError` for an archived event's meeting (ADR-132), and
+ * `MeetingRsvpNotParticipantError` for an event meeting the member does not take part in.
+ *
+ * Lock order (event-row-lock-order.md): org and member profile KEY SHARE, the option and meeting
+ * FOR SHARE, the event SHARE (held to commit, so an archive waits), then the participation read.
  */
 export async function setMeetingRsvp(input: RsvpContext & { dateOptionId: string }): Promise<boolean> {
   const { db, orgId, profileId, meetingId, dateOptionId } = input;
   return db.transaction(async (tx) => {
+    await lockMeetingWriter(tx, orgId, profileId);
     const [option] = await tx
       .select({ id: meetingDateOptions.id, eventId: meetings.eventId })
       .from(meetingDateOptions)
@@ -48,6 +55,7 @@ export async function setMeetingRsvp(input: RsvpContext & { dateOptionId: string
       )
       .for("share");
     if (!option) return false;
+    await assertEventWritable(tx, orgId, option.eventId);
     if (option.eventId) {
       const [participation] = await tx
         .select({ id: eventParticipations.id })
@@ -80,11 +88,24 @@ export async function setMeetingRsvp(input: RsvpContext & { dateOptionId: string
   });
 }
 
-/** Cancel only the acting member's response. Repeating cancellation is harmless. */
+/**
+ * Cancel only the acting member's response. Repeating cancellation is harmless. An archived event's
+ * meeting is read-only (ADR-132): the meeting FOR SHARE, then its event FOR SHARE, are held to commit.
+ * The delete references no foreign key, so no org or profile lock is needed.
+ */
 export async function cancelMeetingRsvp({ db, orgId, profileId, meetingId }: RsvpContext): Promise<void> {
-  await db
-    .delete(meetingRsvps)
-    .where(
-      and(eq(meetingRsvps.orgId, orgId), eq(meetingRsvps.userId, profileId), eq(meetingRsvps.meetingId, meetingId)),
-    );
+  await db.transaction(async (tx) => {
+    const [meeting] = await tx
+      .select({ eventId: meetings.eventId })
+      .from(meetings)
+      .where(and(eq(meetings.id, meetingId), eq(meetings.orgId, orgId)))
+      .limit(1)
+      .for("share");
+    await assertEventWritable(tx, orgId, meeting?.eventId ?? null);
+    await tx
+      .delete(meetingRsvps)
+      .where(
+        and(eq(meetingRsvps.orgId, orgId), eq(meetingRsvps.userId, profileId), eq(meetingRsvps.meetingId, meetingId)),
+      );
+  });
 }
