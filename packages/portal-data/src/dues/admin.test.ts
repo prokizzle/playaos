@@ -17,7 +17,7 @@ vi.mock("../shelters/profile-lock", async (importActual) => ({
 vi.mock("../org/event-writable", () => ({ assertEventWritable: m.writable, assertEventsWritable: m.writableMany }));
 
 import { ProfileIdSet } from "../shared/profile-id-set";
-import { createDuesRecord, MISSING_DUES_COLLECTION, updateDuesRecord } from "./admin";
+import { createDuesRecord, MISSING_DUES_COLLECTION, REFUND_THROUGH_REFUND_ACTION, updateDuesRecord } from "./admin";
 
 type Collection = { eventId: string | null; campYear: number | null };
 
@@ -300,7 +300,6 @@ describe("updateDuesRecord (playa-0i3qp.11.2.47, ADR-132)", () => {
   it.each([
     ["marking it succeeded", { paymentStatus: "succeeded" }, row()],
     ["marking it failed", { paymentStatus: "failed" }, row()],
-    ["marking it refunded", { paymentStatus: "refunded" }, row({ paymentStatus: "succeeded" })],
     ["a new payment method", { paymentMethod: "venmo" }, row()],
   ])("lets reconciliation through without an event check: %s", async (_label, input, current) => {
     const { db, set } = updateClient(current, "ev-1", ["ev-1"]);
@@ -407,7 +406,6 @@ describe("updateDuesRecord (playa-0i3qp.11.2.47, ADR-132)", () => {
       ["refunded", "pending"],
       ["succeeded", "pending"],
       ["refunded", "succeeded"],
-      ["pending", "refunded"],
       ["failed", "succeeded"],
     ])("refuses %s → %s under the payment lock and writes nothing", async (from, to) => {
       const { db, set } = updateClient(row({ paymentStatus: from }), "ev-1", ["ev-1"]);
@@ -425,7 +423,6 @@ describe("updateDuesRecord (playa-0i3qp.11.2.47, ADR-132)", () => {
     it.each([
       ["pending", "succeeded"],
       ["pending", "failed"],
-      ["succeeded", "refunded"],
       ["failed", "pending"],
     ])("allows %s → %s", async (from, to) => {
       const { db, set } = updateClient(row({ paymentStatus: from }), "ev-1", []);
@@ -467,6 +464,33 @@ describe("updateDuesRecord (playa-0i3qp.11.2.47, ADR-132)", () => {
     });
   });
 
+  describe("a move to refunded belongs to the refund path (playa-0i3qp.11.2.53)", () => {
+    it.each([["succeeded"], ["pending"], ["failed"], [null]])(
+      "refuses %s → refunded under the payment lock, before the transition table, and writes nothing",
+      async (from) => {
+        const { db, set } = updateClient(row({ paymentStatus: from }), "ev-1", ["ev-1"]);
+
+        await expect(updateDuesRecord(db, "org-1", "pay-1", { paymentStatus: "refunded" })).rejects.toMatchObject({
+          name: "ContractError",
+          type: "precondition",
+          message: expect.stringContaining(REFUND_THROUGH_REFUND_ACTION),
+        });
+        expect(REFUND_THROUGH_REFUND_ACTION).toMatch(/refund or link_refund action/);
+        expect(m.order).toEqual(["payment:no key update"]);
+        expect(set).not.toHaveBeenCalled();
+      },
+    );
+
+    it("refuses the move even beside another field, writing neither", async () => {
+      const { db, set } = updateClient(row({ paymentStatus: "succeeded" }), "ev-1", []);
+
+      await expect(
+        updateDuesRecord(db, "org-1", "pay-1", { paymentStatus: "refunded", paymentMethod: "check" }),
+      ).rejects.toMatchObject({ message: expect.stringContaining(REFUND_THROUGH_REFUND_ACTION) });
+      expect(set).not.toHaveBeenCalled();
+    });
+  });
+
   describe("manual reversals (playa-0i3qp.11.78)", () => {
     const voidRow = row({
       id: "void-1",
@@ -486,40 +510,17 @@ describe("updateDuesRecord (playa-0i3qp.11.2.47, ADR-132)", () => {
     it.each([
       ["void", voidRow],
       ["manual refund", refundRow],
-    ])("refuses marking a %s entry refunded, which would restore the money it reversed", async (_label, entry) => {
+    ])("refuses marking a %s entry refunded, before the reversal lookup", async (_label, entry) => {
+      // playa-0i3qp.11.2.53: no dues edit marks anything refunded, so the reversal guard is not
+      // reached for this move; it still guards any other status change.
       const { db, set } = updateClient(entry, "ev-1", ["ev-1"]);
 
-      const result = updateDuesRecord(db, "org-1", entry.id, { paymentStatus: "refunded" });
-      await expect(result).rejects.toBeInstanceOf(ConflictError);
-      await expect(result).rejects.toThrow("A void or refund entry's status cannot be changed");
+      await expect(updateDuesRecord(db, "org-1", entry.id, { paymentStatus: "refunded" })).rejects.toMatchObject({
+        name: "ContractError",
+        message: expect.stringContaining(REFUND_THROUGH_REFUND_ACTION),
+      });
       expect(m.order).toEqual(["payment:no key update"]);
       expect(set).not.toHaveBeenCalled();
-    });
-
-    it("refuses marking an original refunded after a void, which would reverse it twice", async () => {
-      const { db, set } = updateClient(
-        row({ paymentStatus: "succeeded", rawWebhookData: { manual: true } }),
-        "ev-1",
-        ["ev-1"],
-        [{ id: "void-1" }],
-      );
-
-      const result = updateDuesRecord(db, "org-1", "pay-1", { paymentStatus: "refunded" });
-      await expect(result).rejects.toBeInstanceOf(ConflictError);
-      await expect(result).rejects.toThrow("already voided or refunded in the ledger; its status cannot be changed");
-      // Looked up under the payment's row lock, before any event lock or write.
-      expect(m.order).toEqual(["payment:no key update", "reversal"]);
-      expect(set).not.toHaveBeenCalled();
-    });
-
-    it("marks an unreversed payment refunded after checking for a reversal", async () => {
-      const { db, set } = updateClient(row({ paymentStatus: "succeeded" }), "ev-1", []);
-
-      expect(await updateDuesRecord(db, "org-1", "pay-1", { paymentStatus: "refunded" })).toEqual({
-        paymentId: "pay-1",
-      });
-      expect(m.order.slice(0, 2)).toEqual(["payment:no key update", "reversal"]);
-      expect(set).toHaveBeenCalledWith({ paymentStatus: "refunded" });
     });
 
     it("lets a reversal entry be resent with its current status, which is no status change", async () => {

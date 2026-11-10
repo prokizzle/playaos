@@ -129,7 +129,7 @@ An archived event can still be read on every surface. A write to it is refused.
   - `manual_payment`, `refund` and `link_refund` are unchanged.
 - **A dues update is split by what it changes (playa-0i3qp.11.2.47).** `PATCH /api/v1/dues/{id}` and `PATCH /api/embed/v1/admin/dues/{id}` take no scope; `updateDuesRecord` decides under its locks.
   - New billing is refused on an archived event: a new `amount`, or `paymentStatus` back to `pending`, which reopens the charge.
-  - Reconciliation stays writable: marking a record `succeeded`, `failed` or `refunded` records what happened to the money, and `paymentMethod` is a bookkeeping label.
+  - Reconciliation stays writable: marking a record `succeeded` or `failed` records what happened to the money, and `paymentMethod` is a bookkeeping label. Marking it `refunded` is not a dues edit (playa-0i3qp.11.2.53): it is refused with 400 validation, and the `refund` / `link_refund` action records the refund, which stays reconciliation.
   - A field sent with its current value is not an edit, so retries pass.
   - The events are those the record reaches through its collection and through its `dues_payments` lines; Givebutter and Crowded records often have lines and no collection. If any is archived, a billing edit is refused.
   - Lock order: the payment FOR NO KEY UPDATE, its collection FOR KEY SHARE, then the events FOR SHARE in id order (`assertEventsWritable`), only for a billing edit.

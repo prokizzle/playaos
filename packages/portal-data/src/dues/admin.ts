@@ -174,6 +174,11 @@ function duesPatch(
  * A new `paymentStatus` must be a `PAYMENT_TRANSITIONS` step from the locked row's status
  * (playa-0i3qp.11.2.52), checked under the payment lock so a concurrent writer cannot move the
  * status in between. An invalid step is a `ContractError` precondition: 400 on REST and embed.
+ *
+ * A move to `refunded` is refused before the table (playa-0i3qp.11.2.53): the refund path
+ * (`refund` / `link_refund`, payments/admin.ts) owns `refunded_at`, the `dues_payments.refunded`
+ * lines and the refund's lock order, and this edit sets none of them. `refunded` sent for a record
+ * already refunded stays a no-op.
  */
 export async function updateDuesRecord(
   client: PostgresJsDatabase<DbSchema>,
@@ -200,8 +205,12 @@ export async function updateDuesRecord(
       .for("no key update");
     if (!existing) throw new Error("Dues record not found");
     if (input.paymentStatus !== undefined) {
+      if (input.paymentStatus === "refunded" && existing.paymentStatus !== "refunded") {
+        throw new ContractError(REFUND_THROUGH_REFUND_ACTION, "precondition");
+      }
       assertValidPaymentTransition(lockedPaymentStatus(existing.paymentStatus), input.paymentStatus as PaymentStatus);
       // Under the row lock a void or manual refund of this payment also takes (playa-0i3qp.11.78).
+      // Unreachable today: every move it guarded was to refunded, refused above (playa-0i3qp.11.2.53).
       if (input.paymentStatus !== existing.paymentStatus) {
         await assertNotReversed(tx, orgId, existing, STATUS_REVERSAL_MESSAGES);
       }
@@ -236,6 +245,9 @@ const STATUS_REVERSAL_MESSAGES: ReversalGuardMessages = {
   reversalEntry: "A void or refund entry's status cannot be changed",
   alreadyReversed: "This payment was already voided or refunded in the ledger; its status cannot be changed",
 };
+
+export const REFUND_THROUGH_REFUND_ACTION =
+  "A dues edit cannot mark a payment refunded; use the refund or link_refund action (POST /api/v1/admin/payments/operations), which records refunded_at and the refunded dues lines";
 
 export const MISSING_DUES_COLLECTION = "Dues collection reference is missing; repair it before changing billing";
 
