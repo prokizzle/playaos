@@ -3,6 +3,7 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { documentReminders, documentSignatures, documents } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { getEffectiveEventFeatures } from "@playa-os/portal-data/org/event-features";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
@@ -11,7 +12,7 @@ import { deleteFile, getSignedDownloadUrl } from "@playa-os/portal-infra/storage
 import { and, eq, sql } from "drizzle-orm";
 
 import { delegatedScopeActor } from "@/lib/delegated-event-scope";
-import { resolveRenderedAdminEvent } from "@/lib/request-event-context";
+import { resolveRenderedEventScope } from "@/lib/request-event-scope";
 import { assertDocumentDeletable, assertDocumentWritable, assertSignatureWritable } from "@/lib/row-event-writable";
 
 interface CreateDocumentData {
@@ -23,18 +24,21 @@ interface CreateDocumentData {
   requires_esignature?: boolean;
 }
 
-export async function createDocument(renderedEventId: string | null, data: CreateDocumentData) {
+/**
+ * `token` is the page's `eventScopeToken(scope)`. A document belongs to an event, so the annual
+ * scope is refused. The year is the event scope's year, never the clock (ADR-132).
+ */
+export async function createDocument(token: string, data: CreateDocumentData) {
   return withErrorHandling(
     async () => {
       const context = await requireAdminContext();
       const { orgId } = context;
-      const selectedEvent = await resolveRenderedAdminEvent(
-        delegatedScopeActor(context, true),
-        renderedEventId,
-        "manage",
-      );
-      if (!selectedEvent) throw new ValidationError("Select an event before publishing a document.");
-      const year = selectedEvent.startDate ? Number(selectedEvent.startDate.slice(0, 4)) : new Date().getFullYear();
+      const scope = await resolveRenderedEventScope(delegatedScopeActor(context, true), token, "manage");
+      if (scope.kind !== "event") throw new ValidationError("Select an event before publishing a document.");
+      const { event: selectedEvent, year } = scope;
+      // The rendered event's own features, not the org's: the event may disable documents.
+      const features = await getEffectiveEventFeatures(orgId, selectedEvent.id);
+      if (!features?.DocumentManagement) throw new NotFoundError("Event");
 
       await dbAdmin.insert(documents).values({
         name: data.name,

@@ -18,18 +18,18 @@ export interface UploadDocumentDialogActions {
 }
 
 interface UploadDocumentDialogProps {
+  /** The year of the event scope the page rendered; it prefixes the storage key (ADR-132). */
+  year: number;
   actions: UploadDocumentDialogActions;
 }
 
-export function UploadDocumentDialog({ actions }: UploadDocumentDialogProps) {
+export function UploadDocumentDialog({ year, actions }: UploadDocumentDialogProps) {
   const [documentType, setDocumentType] = useState<"required" | "resource">("resource");
   const [requiresEsignature, setRequiresEsignature] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
-
-  const year = new Date().getFullYear();
 
   const ALL_MIME_TYPES = [
     "application/pdf",
