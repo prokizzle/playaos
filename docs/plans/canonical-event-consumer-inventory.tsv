@@ -153,6 +153,7 @@ apps/portal/src/__tests__/event-scope-fixture.ts	apps/portal	tests	owned:playa-0
 apps/portal/src/__tests__/member-alert-live-regions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/app/admin/accounts/detect-duplicates.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
 apps/portal/src/app/admin/accounts/detect-duplicates.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
+apps/portal/src/app/admin/accounts/duplicates-tab.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
 apps/portal/src/app/admin/accounts/duplicates-tab.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
 apps/portal/src/app/admin/accounts/get-needs-attention.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
 apps/portal/src/app/admin/accounts/merge-wizard.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event

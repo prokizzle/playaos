@@ -13,7 +13,6 @@ import { OrphansTab } from "./orphans-tab";
 type Tab = "duplicates" | "needs-attention" | "orphans";
 
 interface AccountsTabsProps {
-  duplicateCount: number;
   attentionCount: number;
   orphanCount: number;
   duplicateGroups: DuplicateGroup[];
@@ -27,7 +26,6 @@ interface AccountsTabsProps {
 }
 
 export function AccountsTabs({
-  duplicateCount,
   attentionCount,
   orphanCount,
   duplicateGroups,
@@ -51,7 +49,8 @@ export function AccountsTabs({
           onClick={() => setActiveTab("duplicates")}
         >
           Duplicates
-          {duplicateCount > 0 && <span className="badge badge-warning badge-sm">{duplicateCount}</span>}
+          {/* Counted from the loaded groups, email matches included, so it always matches the list. */}
+          {duplicateGroups.length > 0 && <span className="badge badge-warning badge-sm">{duplicateGroups.length}</span>}
         </button>
         <button
           type="button"

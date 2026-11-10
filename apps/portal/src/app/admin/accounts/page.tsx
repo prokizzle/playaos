@@ -27,9 +27,9 @@ export default async function AdminAccountsPage() {
   ]);
 
   // Degrade on auth/load failure — do not throw into a 500 (PLA-1084 / ADR-077 Phase 4).
-  const { duplicateCount, attentionCount, orphanCount } = countsResult.success
+  const { attentionCount, orphanCount } = countsResult.success
     ? countsResult.data
-    : { duplicateCount: 0, attentionCount: 0, orphanCount: 0 };
+    : { attentionCount: 0, orphanCount: 0 };
 
   return (
     <div className="space-y-6">
@@ -48,7 +48,6 @@ export default async function AdminAccountsPage() {
           after the scope switches (playa-0i3qp.11.61). */}
       <AccountsTabs
         key={token ?? "no-scope"}
-        duplicateCount={duplicateCount}
         attentionCount={attentionCount}
         orphanCount={orphanCount}
         duplicateGroups={duplicateGroups}

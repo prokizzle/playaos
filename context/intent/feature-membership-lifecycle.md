@@ -75,6 +75,7 @@ details is the only approach that scales.
 - [x] Deleting a camp profile cannot break at runtime because a new profile FK was added. A schema-driven test fails when a restricting FK to `profiles` is not handled by `deleteCampProfile`.
 - [ ] Members can verify a phone number by SMS OTP — domain + provider landed (PLA-1272); `/api/v1` endpoints + member UI still to come
 - [x] A member's arrival, departure and attendance answer on their profile belong to the selected event. Attendance shows and saves only when an event is selected; a "not attending" answer releases future shifts in the same save as the profile update, so both happen or neither does. Arrival after departure is refused on every path (ADR-132, playa-0i3qp.11.2.23). Every participation date must be a real `YYYY-MM-DD` day; anything else is refused before a write, and a legacy-year edit that would leave the annual record's dates inverted is refused too (playa-0i3qp.11.2.36)
+- [x] The admin Accounts Duplicates tab also finds profiles in one camp that share an email (any case, surrounding spaces ignored) under different names, labeled Same email. An anonymous application submit always creates its own profile, so a second submit under another name surfaces here for merging. Pairs already matched by name are not repeated, dismissed pairs stay out (a camp email shared by three or more profiles shows only its remaining pairs), and profiles in different camps are never grouped. The tab badge counts every group the tab shows (playa-0i3qp.11.77)
 
 ## Cutover acceptance
 
@@ -177,4 +178,5 @@ and [BRC identity decision](../decisions/047-brc-api-identity.md).
 - **Updated**: 2026-11-08 (participation dates must be canonical ISO days; legacy-year inverted pairs are refused); 2026-11-05 (application lists and capacity are event-scoped; the approval cap counts per event; admin member edits, detail and export are event-scoped through the shared participation writer)
 - **Updated**: 2026-11-08 (admin application writers refuse an archived event and lock profiles before the application; interviewer auto-assignment works on server paths)
 - **Updated**: 2026-11-09 (interview booking refuses an archived event; cancels stay allowed)
+- **Updated**: 2026-11-10 (Accounts Duplicates tab groups same-org profiles by case-insensitive email — playa-0i3qp.11.77)
 - **Status**: Active (already implemented)
