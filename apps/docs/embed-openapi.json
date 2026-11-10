@@ -3,7 +3,7 @@
   "info": {
     "title": "PlayaOS Embed API",
     "version": "1.0.0",
-    "description": "Public, org-scoped embed API for third-party camp sites integrating PlayaOS — uses a camp key (pk_live_*) in the X-Camp-Key header. Anonymous endpoints (applications, waivers) do not require a member JWT; authenticated endpoints (dues) additionally require an Authorization: Bearer <jwt> header."
+    "description": "Public, org-scoped embed API for third-party camp sites integrating PlayaOS — uses a camp key (pk_live_*) in the X-Camp-Key header. Anonymous endpoints (applications, waivers) do not require a member JWT; authenticated endpoints (dues) additionally require an Authorization: Bearer <jwt> header. Signing a waiver (POST /waivers/sign) needs proof of the application: a Bearer for the member who owns it; anonymous sign requires the signingToken returned by submit (POST /applications), sent in the sign body."
   },
   "servers": [
     {
@@ -109,6 +109,10 @@
           "status": {
             "type": "string",
             "enum": ["pending"]
+          },
+          "signingToken": {
+            "type": "string",
+            "description": "Proof of this submission for signing its waiver without a Bearer: pass it as signingToken to POST /waivers/sign. Valid for 24 hours. Absent when the server has no signing key configured, in which case anonymous signing is refused."
           }
         }
       }

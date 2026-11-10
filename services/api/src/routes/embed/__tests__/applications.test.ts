@@ -134,6 +134,7 @@ import { resolveEventScope } from "@playa-os/portal-data/org/event-scope";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { EventReadOnlyError } from "@playa-os/portal-infra/errors/errors";
 
+import { verifyWaiverSigningToken } from "../../../lib/waiver-signing-token";
 import { presentApplicationAdmin } from "../../v1/application-presenter";
 import { embedApplications } from "../applications";
 
@@ -847,5 +848,43 @@ describe("opt-in public submission receipts", () => {
         acknowledgedExpectations: true,
       }),
     );
+  });
+});
+
+describe("POST / signing token (playa-0i3qp.11.74)", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("returns a signingToken that proves this application for waiver signing", async () => {
+    vi.stubEnv("EMBED_SIGNING_SECRET", "test-only-embed-signing-secret");
+    dbMock.query.profiles.findFirst.mockResolvedValue({ id: "profile-1", role: "applicant", status: "pending" });
+    dbMock.query.applications.findFirst.mockResolvedValue({ id: "app-draft", status: "draft" });
+
+    const body = (await (await submit()).json()) as { applicationId: string; signingToken?: string };
+
+    expect(body.applicationId).toBe("app-draft");
+    expect(verifyWaiverSigningToken(body.signingToken ?? "", "org-1", "app-draft")).toBe(true);
+    expect(verifyWaiverSigningToken(body.signingToken ?? "", "org-1", "app-other")).toBe(false);
+  });
+
+  it("returns a signingToken on a receipt replay, so a retrying client can still sign", async () => {
+    vi.stubEnv("EMBED_SIGNING_SECRET", "test-only-embed-signing-secret");
+    const submissionHashBody = { ...validBody, submission_id: "0b9f4a8e-1c2d-4e5f-8a9b-0c1d2e3f4a5b" };
+    expect((await submit(submissionHashBody)).status).toBe(201);
+    const receipt = dbMock.receiptInsertValues.mock.calls.at(-1)?.[0] as { applicationId: string };
+    dbMock.query.publicApplicationSubmissionReceipts.findFirst.mockResolvedValueOnce(receipt);
+
+    const replay = (await (await submit(submissionHashBody)).json()) as { replayed: boolean; signingToken?: string };
+
+    expect(replay.replayed).toBe(true);
+    expect(verifyWaiverSigningToken(replay.signingToken ?? "", "org-1", receipt.applicationId)).toBe(true);
+  });
+
+  it("omits signingToken but still accepts the submit when EMBED_SIGNING_SECRET is unset", async () => {
+    vi.stubEnv("EMBED_SIGNING_SECRET", "");
+
+    const response = await submit();
+
+    expect(response.status).toBe(201);
+    expect(await response.json()).not.toHaveProperty("signingToken");
   });
 });

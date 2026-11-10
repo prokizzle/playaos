@@ -11,6 +11,7 @@ import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
+import { verifyWaiverSigningToken } from "../../lib/waiver-signing-token";
 import { isEventReadOnlyError } from "../../middleware/event-read-only";
 import { parseEmbedJsonBody } from "./parse-body";
 
@@ -20,6 +21,8 @@ import { parseEmbedJsonBody } from "./parse-body";
  * /api/embed/v1/waivers. CORS/OPTIONS handled by the global cors middleware in
  * index.ts. Auth via authenticateEmbedSubmissionRequest (X-Camp-Key + optional
  * PlayaOS Bearer); it only reads request.headers, so c.req.raw is passed.
+ * Signing needs proof of the application (playa-0i3qp.11.74): a Bearer member may sign only their
+ * own application; an anonymous caller must send the signingToken the application submit returned.
  */
 
 const PNG_DATA_URL = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
@@ -30,6 +33,8 @@ const signSchema = z.object({
   applicationId: z.string().regex(UUID_RE, "applicationId must be a UUID"),
   signerName: z.string().min(1, "signerName is required"),
   signatureImageData: z.string().regex(PNG_DATA_URL, "signatureImageData must be a base64 PNG data URL"),
+  /** Returned by the anonymous application submit; required when the request has no Bearer. */
+  signingToken: z.string().min(1).max(1024).optional(),
 });
 
 function decodeDataUrl(dataUrl: string): Buffer {
@@ -76,7 +81,23 @@ embedWaivers.post("/sign", async (c) => {
 
   const parsed = await parseEmbedJsonBody(c, signSchema, "Invalid request body");
   if (!parsed.ok) return parsed.response;
-  const { waiverId, applicationId, signerName, signatureImageData } = parsed.data;
+  const { waiverId, applicationId, signerName, signatureImageData, signingToken } = parsed.data;
+
+  // playa-0i3qp.11.74: the camp key proves only the org. An anonymous caller must also hold the
+  // signing token the submit issued for this application; checked before any lookup so a missing or
+  // wrong token learns nothing about which ids exist.
+  if (
+    authResult.profileId === null &&
+    (!signingToken || !verifyWaiverSigningToken(signingToken, authResult.orgId, applicationId))
+  ) {
+    return c.json(
+      {
+        error: "Anonymous signing requires the signingToken returned by the application submit",
+        code: "signing_token_required",
+      },
+      401,
+    );
+  }
 
   const waiver = await dbAdmin.query.documents.findFirst({
     columns: { id: true, orgId: true, source: true, filePath: true, content: true, eventId: true, year: true },
@@ -92,11 +113,15 @@ embedWaivers.post("/sign", async (c) => {
   }
 
   const application = await dbAdmin.query.applications.findFirst({
-    columns: { id: true, eventId: true },
+    columns: { id: true, eventId: true, userId: true },
     where: and(eq(applications.id, applicationId), eq(applications.orgId, authResult.orgId)),
   });
   if (!application) {
     return c.json({ error: "Application not found", code: "not_found" }, 404);
+  }
+  // A member signs only their own application.
+  if (authResult.profileId !== null && application.userId !== authResult.profileId) {
+    return c.json({ error: "This application belongs to another member", code: "forbidden" }, 403);
   }
 
   // Reuse the sanitized client IP the auth helper already derived (and rate-limited

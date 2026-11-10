@@ -62,6 +62,7 @@ automate the parts specific to them.
 - [ ] Embedded widgets reflect current portal data
 - [ ] The interface is documented and versioned for outside developers
 - [x] Anonymous embed application submit refuses established profiles (role must be applicant with a submittable status) (PLA-1075)
+- [x] Embed waiver signing needs proof of the application, not just the camp key: a member's Bearer signs only their own application (else 403), and an anonymous sign must carry the 24h `signingToken` the application submit returned for that application (else 401). The token is an HMAC keyed by `EMBED_SIGNING_SECRET`; with the key unset the submit omits it and anonymous signing is refused (playa-0i3qp.11.74)
 - [x] Kitchen menu/schedule + camp inventory exposed via `/api/v1` (PLA-1104)
 - [x] Budget line items + year financial rollup exposed via `/api/v1` (PLA-1105)
 - [x] Vendors, ticket tracking, scholarships, meetings, and onboarding checklist exposed via `/api/v1` (PLA-1106)
@@ -225,6 +226,7 @@ Logistics, reports and bookkeeping reads take `eventId` or `year` (playa-0i3qp.1
 - **Updated**: 2026-10-07 (Waffles cutover operations on `/api/v1`, server-only calendar feed token); 2026-10-06 (admin in-house bike reads); 2026-10-06 (documents admin read contract); 2026-10-05 (admin tag counts + bulk assignments read); 2026-10-05 (PLA-1323 first-party developer docs); 2026-09-28 (PLA-1149 tsdown type-only export guard); 2026-09-28 (PLA-1233 SAP slot-reduction/assignment-write serialization); 2026-09-15 (PLA-1202 SAP on `/api/v1`, gap G14; G15 contacts sync resolved as portal-only, no code); 2026-09-15 (PLA-1232 fleet rental cancel on `/api/v1`); 2026-09-15 (PLA-1203 embed-admin + member writes → `/api/v1`); 2026-09-14 (PLA-1204 camp packing camp-items); 2026-09-14 (PLA-1206 fleet `GET /bikes/{id}`); 2026-09-14 (PLA-1207 idempotent v1 middleware)
 - **Updated**: 2026-10-09 (WAF-380 nondestructive attendance history)
 - **Updated**: 2026-11-05 (ADR-132 adopted by logistics, reports, bookkeeping and sheet sync)
+- **Updated**: 2026-11-10 (embed waiver sign requires application ownership or the submit's signingToken — playa-0i3qp.11.74)
 - **Status**: Active (already implemented)
 
 ## Related camp consumers

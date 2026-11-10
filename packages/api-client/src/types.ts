@@ -1012,6 +1012,11 @@ export interface ApplicationCreateResponse {
   year?: number;
   /** Present for opted-in submissions; only false authorizes fresh delivery side effects. */
   replayed?: boolean;
+  /**
+   * Proof of this submission for signing its waiver without a Bearer (`waivers.sign`), valid 24h.
+   * Absent when the server has no signing key configured, in which case anonymous signing is refused.
+   */
+  signingToken?: string;
 }
 
 // --- Admin write APIs (PLA-489) -------------------------------------------

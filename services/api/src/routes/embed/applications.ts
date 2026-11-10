@@ -14,11 +14,22 @@ import { applicationSchema } from "@playaos/api-client/schemas";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 
+import { signWaiverSigningToken } from "../../lib/waiver-signing-token";
 import { isEventReadOnlyError } from "../../middleware/event-read-only";
 import { parseEmbedJsonBody } from "./parse-body";
 import { createHash } from "node:crypto";
 
 const embedApplications = new Hono();
+
+/**
+ * The proof an anonymous applicant later shows to sign this application's waiver
+ * (playa-0i3qp.11.74). Omitted when EMBED_SIGNING_SECRET is unset: the submit still succeeds and
+ * anonymous signing is refused, rather than issuing a token nothing can verify.
+ */
+function signingTokenField(orgId: string, applicationId: string): { signingToken?: string } {
+  const signingToken = signWaiverSigningToken(orgId, applicationId);
+  return signingToken ? { signingToken } : {};
+}
 
 const SUBMITTABLE_PROFILE_STATUSES = ["registered", "pending"] as const;
 const SUBMITTABLE_PROFILE_STATUS_SET = new Set<string>(SUBMITTABLE_PROFILE_STATUSES);
@@ -112,7 +123,14 @@ embedApplications.post("/", async (c) => {
       );
     }
     return c.json(
-      { applicationId: receipt.applicationId, status: "pending", year: receipt.acceptedYear, replayed: true },
+      {
+        applicationId: receipt.applicationId,
+        status: "pending",
+        year: receipt.acceptedYear,
+        replayed: true,
+        // A replay proves the same accepted payload, so a retrying client can still sign.
+        ...signingTokenField(orgId, receipt.applicationId),
+      },
       200,
     );
   };
@@ -325,7 +343,13 @@ embedApplications.post("/", async (c) => {
     });
 
     return c.json(
-      { applicationId: appId, status: "pending", year, ...(submissionKey ? { replayed: false } : {}) },
+      {
+        applicationId: appId,
+        status: "pending",
+        year,
+        ...(submissionKey ? { replayed: false } : {}),
+        ...signingTokenField(orgId, appId),
+      },
       draftApplicationId ? 200 : 201,
     );
   } catch (err) {
