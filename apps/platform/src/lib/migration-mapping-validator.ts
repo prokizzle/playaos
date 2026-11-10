@@ -19,6 +19,7 @@ import type {
 import { type TargetColumnMeta, targetColumnMeta } from "./migration-target-schema";
 import { requirePayerRequestYear } from "./migration-transforms";
 import type { SourceTableSchema } from "./migration-types";
+import { WIDGET_EVENT_COLUMNS } from "./migration-widget-event";
 
 export interface ValidationIssue {
   table: TargetTableName;
@@ -72,6 +73,11 @@ function validateFanout(fan: FanoutMapping, errors: ValidationIssue[]): void {
       table: fan.targetTable,
       message: "Global packing targets require their dedicated ownership resolver, not a tenant fan-out",
     });
+    return;
+  }
+  // Widget rows need year attribution and the event-checked writer, which only the main table has.
+  if (fan.targetTable === "givebutter_widgets") {
+    errors.push({ table: fan.targetTable, message: "Givebutter widgets cannot be written by a fan-out" });
     return;
   }
   const meta = targetColumnMeta(fan.targetTable);
@@ -141,6 +147,24 @@ function validateTableMapping(
       });
     }
   }
+
+  // The runner refuses this too (assertNoWidgetEventMapping); here it blocks the map-fields step.
+  if (
+    t.targetTable === "givebutter_widgets" &&
+    (t.columns.some(
+      (c) =>
+        WIDGET_EVENT_COLUMNS.includes(columnSource(c) ?? "") ||
+        columnTargets(c).some((col) => WIDGET_EVENT_COLUMNS.includes(col)),
+    ) ||
+      t.fkRemaps.some(
+        (fk) => WIDGET_EVENT_COLUMNS.includes(fk.sourceColumn) || WIDGET_EVENT_COLUMNS.includes(fk.targetColumn),
+      ))
+  )
+    errors.push({
+      table: t.targetTable,
+      column: "event_id",
+      message: "event_id is set by the importer from the camp year; remove its mapping",
+    });
 
   // A `table_id` remap can only resolve through a named id-map; a missing mapKey silently skips rows.
   for (const fk of t.fkRemaps) {

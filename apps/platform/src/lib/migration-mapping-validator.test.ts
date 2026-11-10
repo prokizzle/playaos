@@ -30,6 +30,56 @@ function planWith(table: Partial<TableMapping> & Pick<TableMapping, "targetTable
 }
 
 describe("validateMappingPlan — rules", () => {
+  it("blocks a givebutter_widgets plan that maps event_id (playa-0i3qp.11.96)", () => {
+    const plan = planWith({
+      targetTable: "givebutter_widgets",
+      columns: [{ kind: "drop", sourceColumn: "event_id" }],
+    });
+
+    const { errors } = validateMappingPlan(plan, [src("src", ["event_id"])]);
+
+    expect(errors).toContainEqual({
+      table: "givebutter_widgets",
+      column: "event_id",
+      message: "event_id is set by the importer from the camp year; remove its mapping",
+    });
+  });
+
+  it("blocks a givebutter_widgets plan that maps the eventId alias (playa-0i3qp.11.96)", () => {
+    const plan = planWith({
+      targetTable: "givebutter_widgets",
+      columns: [{ kind: "constant", targetColumn: "eventId", value: "event-elsewhere" }],
+    });
+
+    const { errors } = validateMappingPlan(plan, [src("src", [])]);
+
+    expect(errors).toContainEqual(expect.objectContaining({ table: "givebutter_widgets", column: "event_id" }));
+  });
+
+  it("blocks a fan-out into givebutter_widgets (playa-0i3qp.11.96)", () => {
+    const plan = planWith({
+      targetTable: "member_camp_years",
+      fanouts: [
+        {
+          sourceColumn: "tier",
+          targetTable: "givebutter_widgets",
+          whenNull: "skip",
+          parentUserIdColumn: "org_id",
+          yearColumn: "year",
+          yearFrom: "year_joined_or_created_at",
+          columns: [],
+        },
+      ],
+    });
+
+    const { errors } = validateMappingPlan(plan, [src("src", ["tier"])]);
+
+    expect(errors).toContainEqual({
+      table: "givebutter_widgets",
+      message: "Givebutter widgets cannot be written by a fan-out",
+    });
+  });
+
   it("flags a required target column with no mapping and no same-name source", () => {
     // member_camp_years requires `year` (NOT NULL, no default). No mapping, source lacks it.
     const plan = planWith({
