@@ -80,6 +80,7 @@ export REQUIRE_EVENT_TASK_REPORT_TESTS=1
 export REQUIRE_EVENT_ANNUAL_REPORT_TESTS=1
 export REQUIRE_EVENT_DASHBOARD_TESTS=1
 export REQUIRE_EVENT_DAILY_PRESENCE_TESTS=1
+export REQUIRE_CANONICAL_EVENT_BACKFILL_LOCK_TESTS=1
 
 if ! docker info >/dev/null 2>&1; then
   red "Docker is not running — the local Supabase stack needs it."
@@ -171,6 +172,7 @@ src/__tests__/kitchen-allergy-alerts-year.integration.test.ts \
   src/__tests__/member-inbox.integration.test.ts \
   src/__tests__/event-participation-fields-updated-at.integration.test.ts \
   src/__tests__/rls-snapshot-current.integration.test.ts \
+  src/__tests__/canonical-event-backfill-locks.integration.test.ts \
   --pool=forks --maxWorkers=1
 
 # PLA-1185: the email retry executor's claim, ranking and window SQL, run through dbAdmin.
