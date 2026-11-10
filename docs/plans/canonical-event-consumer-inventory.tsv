@@ -2536,6 +2536,7 @@ packages/portal-data/src/settings/bookkeeping-admin.test.ts	packages/portal-data
 packages/portal-data/src/settings/bookkeeping-admin.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
 packages/portal-data/src/settings/givebutter-catalog-admin.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
 packages/portal-data/src/settings/givebutter-catalog-admin.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
+packages/portal-data/src/settings/givebutter-widget-event-backfill.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
 packages/portal-data/src/settings/givebutter-widgets-admin.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
 packages/portal-data/src/settings/givebutter-widgets-admin.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
 packages/portal-data/src/settings/important-dates-admin.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
