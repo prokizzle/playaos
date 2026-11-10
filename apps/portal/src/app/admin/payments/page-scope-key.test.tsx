@@ -25,10 +25,16 @@ vi.mock("@playa-os/db", () => ({ listDuesSummary: vi.fn(async () => []) }));
 vi.mock("@playa-os/portal-data/billing/refund-ledger", () => ({ buildRefundablePaymentOptions: vi.fn(() => []) }));
 vi.mock("@playa-os/portal-ui/admin/record-payment-dialog", () => ({ RecordPaymentDialog: () => null }));
 vi.mock("@playa-os/portal-ui/admin/record-refund-dialog", () => ({ RecordRefundDialog: () => null }));
+vi.mock("@playa-os/portal-ui/admin/void-payment-dialog", () => ({ VoidPaymentDialog: () => null }));
 vi.mock("./monarch-export-button", () => ({ MonarchExportButton: () => null }));
 vi.mock("./payments-dashboard-wrapper", () => ({ PaymentsDashboardWrapper: () => null }));
 vi.mock("./dues-lines-scope", () => ({ duesLinesInScope: vi.fn() }));
-vi.mock("./actions", () => ({ exportForMonarch: vi.fn(), recordManualPayment: vi.fn(), recordRefund: vi.fn() }));
+vi.mock("./actions", () => ({
+  exportForMonarch: vi.fn(),
+  recordManualPayment: vi.fn(),
+  recordRefund: vi.fn(),
+  voidManualPayment: vi.fn(),
+}));
 
 const { default: AdminTransactionsPage } = await import("./page");
 

@@ -262,7 +262,10 @@ it("verifies provider refunds before any local write", async () => {
 });
 it("resets the dues recipient's scholarship, not the payer's, when a payment covered someone else", async () => {
   m.payment.mockResolvedValue({ id: "pay", paymentStatus: "succeeded", givebutterTransactionId: null });
-  m.select.mockReturnValue(query([{ id: "pay", paymentStatus: "succeeded", userId: "payer" }]));
+  // The locked payment, then no reversal against it.
+  m.select
+    .mockReturnValueOnce(query([{ id: "pay", paymentStatus: "succeeded", userId: "payer", amount: "250" }]))
+    .mockReturnValue(query([]));
   m.profile.mockResolvedValue({ id: "payer", name: "Payer", email: "payer@example.com" });
   const updates: { table: unknown; where: unknown }[] = [];
   m.update.mockImplementation((table: unknown) => ({
@@ -286,7 +289,10 @@ it("resets the dues recipient's scholarship, not the payer's, when a payment cov
 });
 it("resets only the event's scholarship when the refunded dues line belongs to an event (playa-0i3qp.11.4.6)", async () => {
   m.payment.mockResolvedValue({ id: "pay", paymentStatus: "succeeded", givebutterTransactionId: null });
-  m.select.mockReturnValue(query([{ id: "pay", paymentStatus: "succeeded", userId: "member" }]));
+  // The locked payment, then no reversal against it.
+  m.select
+    .mockReturnValueOnce(query([{ id: "pay", paymentStatus: "succeeded", userId: "member", amount: "250" }]))
+    .mockReturnValue(query([]));
   m.profile.mockResolvedValue({ id: "member", name: "Member", email: "member@example.com" });
   const updates: { table: unknown; where: unknown }[] = [];
   m.update.mockImplementation((table: unknown) => ({
@@ -311,7 +317,10 @@ it("resets only the event's scholarship when the refunded dues line belongs to a
 });
 it("resets no scholarship when the refunded payment has no dues lines", async () => {
   m.payment.mockResolvedValue({ id: "pay", paymentStatus: "succeeded", givebutterTransactionId: null });
-  m.select.mockReturnValue(query([{ id: "pay", paymentStatus: "succeeded", userId: "member" }]));
+  // The locked payment, then no reversal against it.
+  m.select
+    .mockReturnValueOnce(query([{ id: "pay", paymentStatus: "succeeded", userId: "member", amount: "250" }]))
+    .mockReturnValue(query([]));
   m.profile.mockResolvedValue({ id: "member", name: "Member", email: "member@example.com" });
   const tables: unknown[] = [];
   m.update.mockImplementation((table: unknown) => ({
@@ -326,6 +335,29 @@ it("resets no scholarship when the refunded payment has no dues lines", async ()
   await applyAdminPaymentOperation("org", "admin", { action: "refund", paymentId: "pay" });
 
   expect(tables).not.toContain(scholarships);
+});
+it.each([
+  ["a manual refund", { manual: true, refund: true, original_payment_id: "orig" }],
+  ["a void", { manual: true, void: true, original_payment_id: "orig" }],
+])("refuses to refund %s entry, which would resurrect what it reversed (playa-0i3qp.11.78)", async (_, raw) => {
+  m.payment.mockResolvedValue({ id: "pay", paymentStatus: "succeeded", givebutterTransactionId: null });
+  m.select.mockReturnValue(
+    query([{ id: "pay", paymentStatus: "succeeded", userId: "member", amount: "-250", rawWebhookData: raw }]),
+  );
+  await expect(applyAdminPaymentOperation("org", "admin", { action: "refund", paymentId: "pay" })).rejects.toThrow(
+    "A refund or void entry cannot itself be refunded",
+  );
+  expect(m.update).not.toHaveBeenCalled();
+});
+it("refuses to refund a payment a void or manual refund already reversed (playa-0i3qp.11.78)", async () => {
+  m.payment.mockResolvedValue({ id: "pay", paymentStatus: "succeeded", givebutterTransactionId: null });
+  m.select
+    .mockReturnValueOnce(query([{ id: "pay", paymentStatus: "succeeded", userId: "member", amount: "250" }]))
+    .mockReturnValue(query([{ id: "void-1" }]));
+  await expect(applyAdminPaymentOperation("org", "admin", { action: "refund", paymentId: "pay" })).rejects.toThrow(
+    "already voided or refunded",
+  );
+  expect(m.update).not.toHaveBeenCalled();
 });
 it("does not relink an already-claimed refund event", async () => {
   m.select

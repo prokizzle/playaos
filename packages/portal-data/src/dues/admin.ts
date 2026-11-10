@@ -16,6 +16,7 @@ import {
 import { assertEventsWritable, assertEventWritable } from "../org/event-writable";
 import { lockOrgKeyShare } from "../participation/org-lock";
 import type { PaymentReadScope } from "../payments/read-scope";
+import { assertNotReversed, type ReversalGuardMessages } from "../payments/reversal-guard";
 import { lockShelterProfiles } from "../shelters/profile-lock";
 
 export interface CreateDuesInput {
@@ -191,6 +192,7 @@ export async function updateDuesRecord(
         paymentStatus: payments.paymentStatus,
         paymentMethod: payments.paymentMethod,
         duesCollectionId: payments.duesCollectionId,
+        rawWebhookData: payments.rawWebhookData,
       })
       .from(payments)
       .where(and(eq(payments.id, paymentId), eq(payments.orgId, orgId)))
@@ -199,6 +201,10 @@ export async function updateDuesRecord(
     if (!existing) throw new Error("Dues record not found");
     if (input.paymentStatus !== undefined) {
       assertValidPaymentTransition(lockedPaymentStatus(existing.paymentStatus), input.paymentStatus as PaymentStatus);
+      // Under the row lock a void or manual refund of this payment also takes (playa-0i3qp.11.78).
+      if (input.paymentStatus !== existing.paymentStatus) {
+        await assertNotReversed(tx, orgId, existing, STATUS_REVERSAL_MESSAGES);
+      }
     }
 
     const patch = duesPatch(existing, input);
@@ -221,6 +227,15 @@ function lockedPaymentStatus(status: string | null): PaymentStatus | null {
   if ((PAYMENT_STATUSES as readonly string[]).includes(status)) return status as PaymentStatus;
   throw new ContractError(`Current payment status '${status}' is not recognised; it cannot be changed`, "precondition");
 }
+
+/**
+ * A status change must not undo a manual reversal: marking a void or manual refund entry refunded
+ * restores the money it reversed, and marking the original refunded reverses it twice.
+ */
+const STATUS_REVERSAL_MESSAGES: ReversalGuardMessages = {
+  reversalEntry: "A void or refund entry's status cannot be changed",
+  alreadyReversed: "This payment was already voided or refunded in the ledger; its status cannot be changed",
+};
 
 export const MISSING_DUES_COLLECTION = "Dues collection reference is missing; repair it before changing billing";
 
