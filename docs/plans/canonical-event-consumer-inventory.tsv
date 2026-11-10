@@ -317,8 +317,9 @@ apps/portal/src/app/admin/inventory/page.tsx	apps/portal	source-candidate	annual
 apps/portal/src/app/admin/inventory/smart-list/page.tsx	apps/portal	source-candidate	annual-exception	ADR-132	ADR-132 annual-only: organization-owned inventory
 apps/portal/src/app/admin/kitchen/actions.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/kitchen/actions.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
-apps/portal/src/app/admin/kitchen/briefing/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.15	playa-0i3qp.11.2.15	admin kitchen and shopping read the selected event
-apps/portal/src/app/admin/kitchen/briefing/briefing-generator.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.15	playa-0i3qp.11.2.15	admin kitchen and shopping read the selected event
+apps/portal/src/app/admin/kitchen/briefing/actions.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/admin/kitchen/briefing/briefing-generator.tsx	apps/portal	source-candidate	removed	-	file deleted or no longer matches a discovery signal
+apps/portal/src/app/admin/kitchen/briefing/generate-briefing-scope.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/kitchen/briefing/page-scope.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/kitchen/briefing/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/kitchen/daily-alerts.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.15	playa-0i3qp.11.2.15	admin kitchen and shopping read the selected event
