@@ -32,6 +32,8 @@ export const SOURCE_TRIGGERS = [
   /^apps\/portal\/src\/lib\/row-event-writable\.ts$/,
   // The canonical-event backfill's lock acquisition (canonical-event-backfill-locks suite).
   /^scripts\/backfill-locks\.ts$/,
+  // The per-org report tally the backfill suites read their fixture org's counts from (playa-0i3qp.11.80).
+  /^scripts\/backfill-report-by-org\.ts$/,
 ];
 
 const GROUPS = ["apps", "packages", "services"];

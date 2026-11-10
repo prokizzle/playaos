@@ -26,6 +26,7 @@ vi.mock("@playa-os/portal-infra/supabase/server", () => ({
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: transport.logError }));
 
 import { deleteOwnAccount } from "../../../portal-data/src/members/delete-account";
+import { fixtureOrgReport } from "./backfill-org-report";
 
 const { dbAdmin } = await vi.importActual<typeof import("../client")>("../client");
 
@@ -105,7 +106,8 @@ describe.skipIf(!localDb)("actual global deletion cleanup SQL (local integration
           },
         ]);
         const rerun = await backfillCanonicalEvents(client, true);
-        expect(rerun.mappings.summer_camp_rsvps?.excluded).toBe(1);
+        // This org's slice: the run scans every org on the shared stack (playa-0i3qp.11.80).
+        expect(fixtureOrgReport(rerun, org).mappings.summer_camp_rsvps).toMatchObject({ excluded: 1 });
         expect(
           await client`SELECT status FROM public.event_migration_mappings
         WHERE source_table = 'summer_camp_rsvps' AND org_id = ${org} AND source_key = ${rsvp}`,

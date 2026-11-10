@@ -4,6 +4,7 @@ import postgres from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { backfillCanonicalEvents } from "../../../../scripts/backfill-canonical-events";
+import { fixtureOrgReport, sumOrgMappings } from "./backfill-org-report";
 import { randomUUID } from "node:crypto";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -136,15 +137,21 @@ describe.skipIf(!client)("canonical event legacy backfill", () => {
     });
 
     const dryRun = await backfillCanonicalEvents(client, false);
-    expect(dryRun).toMatchObject({
+    const fixture = (report: Awaited<ReturnType<typeof backfillCanonicalEvents>>) => fixtureOrgReport(report, ids.org);
+    expect(fixture(dryRun)).toMatchObject({
       mappings: {
         camp_years: { mapped: 1, unresolved: 2 },
         member_camp_years: { mapped: 1, unresolved: 1, excluded: 1 },
         summer_camp_events: { mapped: 0, unresolved: 1 },
         summer_camp_rsvps: { mapped: 1, unresolved: 0, excluded: 1 },
       },
-      cutover: { ready: false, unresolvedMappings: 4 },
+      unresolvedMappings: 4,
     });
+    // The run-wide fields keep their shape and are the per-org sums (playa-0i3qp.11.80).
+    expect(Object.keys(dryRun)).toEqual(["mappings", "cutover", "byOrg"]);
+    expect(dryRun.mappings).toEqual(sumOrgMappings(dryRun.byOrg));
+    const unresolvedTotal = Object.values(dryRun.byOrg).reduce((sum, org) => sum + org.unresolvedMappings, 0);
+    expect(dryRun.cutover).toEqual({ ready: false, unresolvedMappings: unresolvedTotal });
     expect(
       await client`SELECT count(*)::int AS count FROM public.events
       WHERE org_id = ${ids.org} AND slug <> 'regional-source'`,
@@ -152,7 +159,7 @@ describe.skipIf(!client)("canonical event legacy backfill", () => {
 
     const firstRun = await backfillCanonicalEvents(client, true);
     const secondRun = await backfillCanonicalEvents(client, true);
-    expect(secondRun).toEqual(firstRun);
+    expect(fixture(secondRun)).toEqual(fixture(firstRun));
 
     const events = await client<{ id: string; slug: string }[]>`
       SELECT id, slug FROM public.events WHERE org_id = ${ids.org} AND slug <> 'regional-source' ORDER BY slug`;
@@ -254,7 +261,7 @@ describe.skipIf(!client)("canonical event legacy backfill", () => {
     await client`UPDATE public.member_camp_years SET arrival_date = '2036-09-02', departure_date = '2036-09-07'
       WHERE id = ${ids.invertedDateParticipation} AND org_id = ${ids.org}`;
     const correctedRun = await backfillCanonicalEvents(client, true);
-    expect(correctedRun.mappings.member_camp_years).toEqual({ mapped: 2, unresolved: 0, excluded: 1 });
+    expect(fixture(correctedRun).mappings.member_camp_years).toEqual({ mapped: 2, unresolved: 0, excluded: 1 });
     const correctedMapping = await client<
       { status: string; blocking_reason: string | null; source_fingerprint: string }[]
     >`
@@ -286,7 +293,7 @@ describe.skipIf(!client)("canonical event legacy backfill", () => {
           start_date = '2036-06-13', end_date = '2036-06-15', max_attendees = 42
       WHERE id = ${ids.weekend} AND org_id = ${ids.org}`;
     const correctedSummerRun = await backfillCanonicalEvents(client, true);
-    expect(correctedSummerRun.mappings.summer_camp_events).toEqual({ mapped: 0, unresolved: 1, excluded: 0 });
+    expect(fixture(correctedSummerRun).mappings.summer_camp_events).toEqual({ mapped: 0, unresolved: 1, excluded: 0 });
     expect(
       await client`
       SELECT slug, name, description, location, start_date::text, end_date::text, capacity
@@ -311,7 +318,7 @@ describe.skipIf(!client)("canonical event legacy backfill", () => {
     await client`UPDATE public.camp_years SET status = 'finalized', finalized_at = '2036-09-20T12:00:00Z'
       WHERE org_id = ${ids.org} AND year = ${year}`;
     const finalizedRun = await backfillCanonicalEvents(client, true);
-    expect(finalizedRun.mappings.camp_years).toMatchObject({ mapped: 2, unresolved: 1 });
+    expect(fixture(finalizedRun).mappings.camp_years).toMatchObject({ mapped: 2, unresolved: 1 });
     expect(
       await client`
       SELECT e.status, e.archived_at::text, m.status AS mapping_status, m.blocking_reason

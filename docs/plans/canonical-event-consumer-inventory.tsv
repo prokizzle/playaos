@@ -2710,6 +2710,7 @@ scripts/backfill-event-finances.ts	scripts	source-candidate	historical	ADR-128	h
 scripts/backfill-event-logistics.ts	scripts	source-candidate	historical	ADR-128	historical migration/backfill; never edited to implement the cutover
 scripts/backfill-event-operations.ts	scripts	source-candidate	historical	ADR-128	historical migration/backfill; never edited to implement the cutover
 scripts/backfill-locks.ts	scripts	source-candidate	historical	ADR-128	historical migration/backfill; never edited to implement the cutover
+scripts/backfill-report-by-org.test.ts	scripts	tests	historical	ADR-128	historical migration/backfill; never edited to implement the cutover
 scripts/events-demo-fixture.ts	scripts	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	repo scripts reviewed at inventory close
 scripts/generate-docs.ts	scripts	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	repo scripts reviewed at inventory close
 scripts/generate-packing-template-seed-sql.ts	scripts	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	repo scripts reviewed at inventory close
