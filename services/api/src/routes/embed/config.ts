@@ -1,14 +1,9 @@
 import { dbAdmin } from "@playa-os/db/client";
-import {
-  campKeys,
-  campYears,
-  givebutterIntegrations,
-  givebutterWidgets,
-  organizations,
-  orgConfigs,
-} from "@playa-os/db/schema";
+import { campKeys, campYears, givebutterIntegrations, organizations, orgConfigs } from "@playa-os/db/schema";
 import { and, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
+
+import { loadEmbedDuesWidgets } from "./dues-widgets";
 
 /**
  * Public config endpoint — no auth required.
@@ -61,34 +56,12 @@ embedConfig.get("/", async (c) => {
 
   const flags = (config?.featureFlags ?? {}) as Record<string, boolean>;
   const duesEnabled = flags.dues !== false;
-  // Mirror the portal's getActiveCampYear: fall back to the current calendar
-  // year when no camp year is marked active, so the embed widget surfaces the
-  // same tiers the portal pay-dues page would.
-  const year = activeYear?.year ?? new Date().getFullYear();
-
   // Active dues Givebutter widgets (per tier) so the <playaos-dues> widget can
   // render tier selection + the right hosted widget. Widget ids are public
   // (already rendered client-side in the portal), so camp-key auth suffices.
-  // Ordered by tierKey for a stable, deterministic response.
-  const duesWidgets = duesEnabled
-    ? await dbAdmin
-        .select({
-          tierKey: givebutterWidgets.tierKey,
-          widgetId: givebutterWidgets.widgetId,
-          label: givebutterWidgets.label,
-        })
-        .from(givebutterWidgets)
-        .where(
-          and(
-            eq(givebutterWidgets.orgId, keyRow.orgId),
-            eq(givebutterWidgets.category, "dues"),
-            eq(givebutterWidgets.isActive, true),
-            eq(givebutterWidgets.year, year),
-            isNull(givebutterWidgets.eventId),
-          ),
-        )
-        .orderBy(givebutterWidgets.tierKey)
-    : [];
+  // The scope is the active camp year's sole event, else its annual widgets
+  // (ADR-132); with no active camp year there are none. Never the clock year.
+  const duesWidgets = duesEnabled ? await loadEmbedDuesWidgets(keyRow.orgId, activeYear?.year ?? null) : [];
 
   c.header("Cache-Control", "public, max-age=60, s-maxage=60, stale-while-revalidate=300");
 
