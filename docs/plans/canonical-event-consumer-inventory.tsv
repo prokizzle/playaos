@@ -1787,6 +1787,7 @@ packages/db/src/__tests__/annual-payment-status.integration.test.ts	packages/db	
 packages/db/src/__tests__/application-submission-receipts.integration.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/__tests__/bm-hybrid-search.integration.test.ts	packages/db	tests	annual-exception	ADR-132	ADR-132 annual-only: Burning Man reference catalog (public dataset years)
 packages/db/src/__tests__/bm-reference-rls.integration.test.ts	packages/db	tests	annual-exception	ADR-132	ADR-132 annual-only: Burning Man reference catalog (public dataset years)
+packages/db/src/__tests__/canonical-event-backfill-locks.integration.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/__tests__/canonical-event-backfill.integration.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/__tests__/canonical-event-preflight.integration.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/__tests__/documents-storage.integration.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
@@ -2704,6 +2705,7 @@ scripts/backfill-canonical-events.ts	scripts	source-candidate	historical	ADR-128
 scripts/backfill-event-finances.ts	scripts	source-candidate	historical	ADR-128	historical migration/backfill; never edited to implement the cutover
 scripts/backfill-event-logistics.ts	scripts	source-candidate	historical	ADR-128	historical migration/backfill; never edited to implement the cutover
 scripts/backfill-event-operations.ts	scripts	source-candidate	historical	ADR-128	historical migration/backfill; never edited to implement the cutover
+scripts/backfill-locks.ts	scripts	source-candidate	historical	ADR-128	historical migration/backfill; never edited to implement the cutover
 scripts/events-demo-fixture.ts	scripts	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	repo scripts reviewed at inventory close
 scripts/generate-docs.ts	scripts	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	repo scripts reviewed at inventory close
 scripts/generate-packing-template-seed-sql.ts	scripts	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	repo scripts reviewed at inventory close
