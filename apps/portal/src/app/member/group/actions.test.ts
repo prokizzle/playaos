@@ -114,7 +114,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockResolveScope.mockReset();
   mockRequireOrgContext.mockResolvedValue({ ...ACTOR, orgSlug: "waffles" });
-  // The default rendered scope is the annual path, which adds nothing to the signup call.
+  // The default rendered scope is the annual path, which passes only its year to the signup call.
   mockResolveScope.mockResolvedValue(ANNUAL_2026);
   mockAddMemberToGroup.mockResolvedValue({
     ok: true,
@@ -518,6 +518,8 @@ describe("signUpGroupMemberForShiftAction (PLA-972)", () => {
       targetProfileId: "member-2",
       actorProfileId: "leader-1",
       shiftId: "shift-1",
+      // The rendered annual scope's year (playa-0i3qp.11.27).
+      annualYear: 2026,
     });
     // Both surfaces change: the group roster and the member's own shift list.
     expect(mockInvalidate).toHaveBeenCalled();
@@ -743,6 +745,8 @@ describe("scope-bound group actions", () => {
     const input = mockSignUpMemberForShift.mock.calls[0]?.[0];
     expect(input).not.toHaveProperty("eventId");
     expect(input).not.toHaveProperty("timeZone");
+    // The year comes from the re-authorized token, never a fresh active-year read (playa-0i3qp.11.27).
+    expect(input).toHaveProperty("annualYear", 2026);
     expect(mockInvalidateEventDashboard).not.toHaveBeenCalled();
   });
 

@@ -287,8 +287,11 @@ export async function POST(request: NextRequest) {
       // Same contract as the member shifts page action: a published event with a timezone.
       if (!scope.event.timezone) return apiError("Event not found", 404);
       await signUpMemberForShift({ ...signup, eventId: scope.event.id, timeZone: scope.event.timezone });
-    } else if (scope.kind === "annual" || (scope.kind === "year_required" && scope.reason === "no_active_year")) {
-      // The annual path; with no configured year the guard throws "No active camp year" (422).
+    } else if (scope.kind === "annual") {
+      // The annual path, bound to the year the scope resolved: the guard does not re-read it.
+      await signUpMemberForShift({ ...signup, annualYear: scope.year });
+    } else if (scope.kind === "year_required" && scope.reason === "no_active_year") {
+      // No configured year: the guard throws "No active camp year" (422).
       await signUpMemberForShift(signup);
     } else {
       return apiEventScopeError(scope) ?? apiError("Failed to sign up for shift", 500);
