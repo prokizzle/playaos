@@ -244,6 +244,6 @@ describe("withErrorHandling", () => {
       { action: "createProfile" },
     );
 
-    expect(result.code).toBe("UNKNOWN");
+    expect(result).toMatchObject({ success: false, code: "UNKNOWN" });
   });
 });
