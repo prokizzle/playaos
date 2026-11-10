@@ -375,7 +375,6 @@ const ACTIVE_YEAR_READERS: readonly string[] = [
   "packages/portal-data/src/applications/workflow-options.ts",
   "packages/portal-data/src/email/admin-marketing.ts",
   "packages/portal-data/src/email/admin-recipients.ts",
-  "packages/portal-data/src/email/resend-contacts.ts",
   "packages/portal-data/src/meetings/write.ts",
   "packages/portal-data/src/payments/admin-pages.ts",
   "packages/portal-data/src/payments/admin.ts",

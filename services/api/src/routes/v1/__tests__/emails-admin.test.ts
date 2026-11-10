@@ -155,7 +155,7 @@ describe("admin communications API", () => {
     const r = await emailsAdminRouter.request("/email/contacts/sync", { method: "POST", headers });
     expect(r.status).toBe(200);
     expect(await r.json()).toMatchObject({ synced: 3, skipped: false, cursor: null });
-    expect(mocks.contactSync).toHaveBeenCalledWith(ORG, { cursor: null });
+    expect(mocks.contactSync).toHaveBeenCalledWith(ORG, { year: 2026 }, { cursor: null });
   });
   it("passes a resume cursor through to the contact sync", async () => {
     mocks.super.mockResolvedValue(true);
@@ -163,7 +163,7 @@ describe("admin communications API", () => {
     const r = await emailsAdminRouter.request("/email/contacts/sync?cursor=abc", { method: "POST", headers });
     expect(r.status).toBe(200);
     expect(await r.json()).toMatchObject({ skipped: true, cursor: "next" });
-    expect(mocks.contactSync).toHaveBeenCalledWith(ORG, { cursor: "abc" });
+    expect(mocks.contactSync).toHaveBeenCalledWith(ORG, { year: 2026 }, { cursor: "abc" });
   });
   it("releases a stuck invitation delivery scoped to the authenticated camp", async () => {
     mocks.release.mockResolvedValue(1);
@@ -233,6 +233,38 @@ describe("admin communications with an event scope (ADR-132)", () => {
     await post("/email/recipients", { roles: ["admin"], year: 2027 });
     expect(mocks.resolveEventScope).not.toHaveBeenCalled();
     expect(mocks.recipients).toHaveBeenLastCalledWith(ORG, { roles: ["admin"] }, undefined, undefined);
+  });
+
+  it("sets up and syncs an explicit event's contacts with the event's year", async () => {
+    mocks.super.mockResolvedValue(true);
+    mocks.resolveEventScope.mockResolvedValue({ status: "event", event });
+    mocks.setup.mockResolvedValue({ segmentIds: {}, failedSegments: [], scope: `event:${EVENT}` });
+    mocks.contactSync.mockResolvedValue({ synced: 1, failed: 0, skipped: false, cursor: null, message: "ok" });
+    const setup = await emailsAdminRouter.request(`/email/contacts/setup?eventId=${EVENT}`, {
+      method: "POST",
+      headers,
+    });
+    expect(setup.status).toBe(200);
+    expect(await setup.json()).toMatchObject({ scope: `event:${EVENT}` });
+    expect(mocks.setup).toHaveBeenCalledWith(ORG, { year: 2027, eventId: EVENT });
+    const sync = await emailsAdminRouter.request(`/email/contacts/sync?eventId=${EVENT}&cursor=abc`, {
+      method: "POST",
+      headers,
+    });
+    expect(sync.status).toBe(200);
+    expect(mocks.contactSync).toHaveBeenCalledWith(ORG, { year: 2027, eventId: EVENT }, { cursor: "abc" });
+  });
+
+  it("returns 409 EVENT_REQUIRED for contact setup and sync in an ambiguous year", async () => {
+    mocks.super.mockResolvedValue(true);
+    mocks.resolveEventScope.mockResolvedValue({ status: "event_required", year: 2027, candidates: [event] });
+    for (const path of ["/email/contacts/setup?year=2027", "/email/contacts/sync?year=2027", "/email/contacts/sync"]) {
+      const r = await emailsAdminRouter.request(path, { method: "POST", headers });
+      expect(r.status).toBe(409);
+      expect(((await r.json()) as { code: string }).code).toBe("EVENT_REQUIRED");
+    }
+    expect(mocks.setup).not.toHaveBeenCalled();
+    expect(mocks.contactSync).not.toHaveBeenCalled();
   });
 
   it("returns 409 EVENT_REQUIRED for an ambiguous year on recipients, composer and broadcasts", async () => {

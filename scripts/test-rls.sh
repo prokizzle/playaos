@@ -234,6 +234,7 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/payments/assign-fee-delete-race.integration.test.ts \
   src/payments/lifecycle-any-ledger.integration.test.ts \
   src/payments/refund-scholarship-scope.integration.test.ts \
+  src/email/contact-segment-ids.integration.test.ts \
   src/dues/create-archived.integration.test.ts \
   src/dues/update-archived.integration.test.ts \
   src/members/directory-options-event.integration.test.ts \
