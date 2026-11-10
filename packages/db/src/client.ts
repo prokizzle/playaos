@@ -5,9 +5,14 @@ import { createRlsClient, type RlsClient } from "./rls";
 import * as relations from "./schema/relations";
 import * as schema from "./schema/schema";
 
-const fullSchema = { ...schema, ...relations };
+/**
+ * Named from the two modules rather than inferred from the spread, so a declaration that uses it
+ * prints `typeof import(...)` references instead of every table's type. The inferred form sat at the
+ * compiler's serialization limit and failed typecheck with TS7056 (playa-0i3qp.11.91).
+ */
+export type DbSchema = typeof schema & typeof relations;
 
-export type DbSchema = typeof fullSchema;
+const fullSchema: DbSchema = { ...schema, ...relations };
 
 let _db: PostgresJsDatabase<DbSchema> | undefined;
 
@@ -41,7 +46,7 @@ function createDb(): PostgresJsDatabase<DbSchema> {
  * privileged code path. For authenticated requests where RLS should fire,
  * use `dbRls`.
  */
-export const dbAdmin = new Proxy({} as PostgresJsDatabase<DbSchema>, {
+export const dbAdmin: PostgresJsDatabase<DbSchema> = new Proxy({} as PostgresJsDatabase<DbSchema>, {
   get(_target, prop, receiver) {
     if (!_db) _db = createDb();
     return Reflect.get(_db, prop, receiver);
