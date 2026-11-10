@@ -30,6 +30,7 @@ import { PAYMENT_STATUSES } from "../../contracts/dues";
 import { definitionScope } from "../../dues/definition-scope";
 import { matchByEmail } from "../../members/email-match";
 import { linkInboxRefundsToPayment } from "../../payments/refund-inbox";
+import { logRevokedAddOnCredits, type RevokedAddOnCredit, revokeRescopedAddOnCredits } from "./addon-rescope";
 import {
   categorizeLineItem,
   determineDuesType,
@@ -136,7 +137,9 @@ export async function processGivebutterPayment(
       return { success: false, error: INVALID_PAYMENT_STATUS_ERROR };
     }
 
-    return await db.transaction(async (tx) => {
+    // Filled inside the transaction, logged only once it commits (#2407 review).
+    let revokedCredits: RevokedAddOnCredit[] = [];
+    const result = await db.transaction(async (tx) => {
       // Serialize with any other delivery touching this transaction (PLA-1186).
       await lockGivebutterTransaction(tx, payload.data.id);
 
@@ -285,6 +288,16 @@ export async function processGivebutterPayment(
         }
       }
 
+      // A replay whose attribution changed or became unresolved moved the dues lines above; take
+      // back this payment's add-on credits left in the old scope, so the credit below (or none,
+      // when unresolved) is the only one it grants (playa-0i3qp.11.9).
+      revokedCredits = await revokeRescopedAddOnCredits(tx, {
+        orgId,
+        transactionRef: String(payload.data.id),
+        payerId,
+        scope: campaignAttribution.unresolved ? null : eventId ? { eventId } : { eventId: null, year: currentYear },
+      });
+
       if (campaignAttribution.unresolved) {
         await flagUnresolvedAttribution(tx, {
           orgId,
@@ -403,6 +416,8 @@ export async function processGivebutterPayment(
 
       return { success: true, userId: payerId };
     });
+    logRevokedAddOnCredits(revokedCredits);
+    return result;
   } catch {
     // Never surface internal/DB error details to the caller.
     return { success: false, error: "Payment processing failed" };

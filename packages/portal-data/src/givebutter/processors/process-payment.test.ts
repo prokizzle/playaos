@@ -119,6 +119,11 @@ vi.mock("./dues-helpers", async (importActual) => ({
 
 const flagUnresolved = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock("./event-attribution", () => ({ flagUnresolvedAttribution: flagUnresolved }));
+// The revoke's row filter runs against Postgres in addon-rescope.integration.test.ts; here only its
+// scope and its place in the transaction are checked.
+const revokeCredits = vi.hoisted(() => vi.fn(async (_tx: unknown, _input: unknown): Promise<unknown[]> => []));
+const logRevoked = vi.hoisted(() => vi.fn());
+vi.mock("./addon-rescope", () => ({ revokeRescopedAddOnCredits: revokeCredits, logRevokedAddOnCredits: logRevoked }));
 
 import {
   INVALID_PAYLOAD_ERROR,
@@ -713,6 +718,130 @@ describe("processGivebutterPayment", () => {
     expect(updates.some((u) => u.table === schemaMock.payments)).toBe(false);
     expect(inserts.some((i) => i.table === schemaMock.memberAddOns)).toBe(false);
     expect(inserts.some((i) => i.table === schemaMock.duesPayments)).toBe(false);
+  });
+
+  describe("add-on credits on a rescoped replay (playa-0i3qp.11.9)", () => {
+    const succeeded = { id: "payment-1", orgId: "org-1", paymentStatus: "succeeded" };
+    const replay = { ...PAYMENT, data: { ...PAYMENT.data, campaign_id: "camp-1" } };
+
+    /** Records which writes the transaction made before the revoke ran. */
+    function captureRevokeOrder(inserts: { table: unknown }[]) {
+      const before: unknown[][] = [];
+      revokeCredits.mockImplementationOnce(async () => {
+        before.push(inserts.map((insert) => insert.table));
+      });
+      return before;
+    }
+
+    it.each([
+      ["moves to another event", { eventId: "event-2", unresolved: false }, { eventId: "event-2" }],
+      ["becomes annual", { eventId: null, unresolved: false }, { eventId: null, year: 2026 }],
+    ])(
+      "revokes the old-scope credits, then credits the new scope, when attribution %s",
+      async (_name, attribution, scope) => {
+        resolveAttribution.mockResolvedValueOnce(attribution);
+        const { db, tx, inserts } = createDbMock({
+          payer: { id: "profile-1" },
+          existingPayment: succeeded,
+          participation: { profileId: "profile-1" },
+          addOnCandidates: [{ id: "addon-1", externalRef: "Swag Pack 2026" }],
+        });
+        const before = captureRevokeOrder(inserts);
+
+        expect(await processGivebutterPayment({ db }, replay, "org-1")).toEqual({ success: true, userId: "profile-1" });
+
+        expect(revokeCredits).toHaveBeenCalledTimes(1);
+        // Keyed on the top-level transaction id, the ref every credit and refund uses.
+        expect(revokeCredits).toHaveBeenCalledWith(tx, {
+          orgId: "org-1",
+          transactionRef: "gb-txn-1",
+          payerId: "profile-1",
+          scope,
+        });
+        // After the dues rescope, before the new credit.
+        expect(before[0]).toContain(schemaMock.duesPayments);
+        expect(before[0]).not.toContain(schemaMock.memberAddOns);
+        expect(inserts.find((i) => i.table === schemaMock.memberAddOns)?.values).toMatchObject({
+          addOnId: "addon-1",
+          eventId: scope.eventId,
+          externalTransactionRef: "gb-txn-1",
+        });
+      },
+    );
+
+    it("logs the revoked credits only after the transaction commits (#2407 review)", async () => {
+      const revoked = [{ memberAddOnId: "mao-1", revoke: "deleted" }];
+      resolveAttribution.mockResolvedValueOnce({ eventId: null, unresolved: true });
+      revokeCredits.mockResolvedValueOnce(revoked);
+      flagUnresolved.mockImplementationOnce(async () => {
+        // Still inside the transaction: nothing may be logged yet.
+        expect(logRevoked).not.toHaveBeenCalled();
+      });
+      const { db } = createDbMock({ payer: { id: "profile-1" }, existingPayment: succeeded });
+
+      await processGivebutterPayment({ db }, replay, "org-1");
+
+      expect(logRevoked).toHaveBeenCalledWith(revoked);
+    });
+
+    it("logs no revoked credit when the transaction rolls back after the revoke (#2407 review)", async () => {
+      resolveAttribution.mockResolvedValueOnce({ eventId: null, unresolved: true });
+      revokeCredits.mockResolvedValueOnce([{ memberAddOnId: "mao-1", revoke: "deleted" }]);
+      flagUnresolved.mockRejectedValueOnce(new Error("insert failed"));
+      const { db } = createDbMock({ payer: { id: "profile-1" }, existingPayment: succeeded });
+
+      expect(await processGivebutterPayment({ db }, replay, "org-1")).toMatchObject({ success: false });
+
+      expect(revokeCredits).toHaveBeenCalledTimes(1);
+      expect(logRevoked).not.toHaveBeenCalled();
+    });
+
+    it("revokes every credit and grants none when the replay becomes unresolved", async () => {
+      resolveAttribution.mockResolvedValueOnce({ eventId: null, unresolved: true });
+      const { db, tx, inserts } = createDbMock({
+        payer: { id: "profile-1" },
+        existingPayment: succeeded,
+        addOnCandidates: [{ id: "addon-1", externalRef: "Swag Pack 2026" }],
+      });
+      const before = captureRevokeOrder(inserts);
+
+      await processGivebutterPayment({ db }, replay, "org-1");
+
+      expect(revokeCredits).toHaveBeenCalledWith(tx, {
+        orgId: "org-1",
+        transactionRef: "gb-txn-1",
+        payerId: "profile-1",
+        scope: null,
+      });
+      expect(before[0]).toContain(schemaMock.duesPayments);
+      expect(revokeCredits.mock.invocationCallOrder[0]).toBeLessThan(flagUnresolved.mock.invocationCallOrder[0] ?? 0);
+      expect(inserts.some((i) => i.table === schemaMock.memberAddOns)).toBe(false);
+    });
+
+    it("revokes for a payer with no profile too, since the payment's old credits may still stand", async () => {
+      resolveAttribution.mockResolvedValueOnce({ eventId: "event-2", unresolved: false });
+      const { db } = createDbMock({ existingPayment: succeeded });
+
+      await processGivebutterPayment({ db }, replay, "org-1");
+
+      expect(revokeCredits).toHaveBeenCalledWith(expect.anything(), {
+        orgId: "org-1",
+        transactionRef: "gb-txn-1",
+        payerId: null,
+        scope: { eventId: "event-2" },
+      });
+    });
+
+    it("never revokes on a replay of a refunded payment", async () => {
+      const { db } = createDbMock({
+        payer: { id: "profile-1" },
+        existingPayment: { ...succeeded, paymentStatus: "refunded" },
+      });
+
+      await processGivebutterPayment({ db }, replay, "org-1");
+
+      expect(revokeCredits).not.toHaveBeenCalled();
+    });
   });
 
   describe("unresolved campaign attribution (playa-0i3qp.11.4.2)", () => {
