@@ -28,8 +28,8 @@ vi.mock("@/lib/finance-payments-scope", () => ({
 
 vi.mock("@playa-os/portal-data/payments/admin", () => ({ applyAdminPaymentOperation: h.mockApply }));
 vi.mock("@playa-os/portal-data/payments/dues-scope", () => ({
-  isDuesPaid: vi.fn(),
-  mayChangeProfileLifecycle: vi.fn().mockResolvedValue(true),
+  applyProfileLifecycle: vi.fn().mockResolvedValue(true),
+  lockProfileForLifecycle: vi.fn().mockResolvedValue("active"),
 }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: {} }));
 vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: vi.fn() }));

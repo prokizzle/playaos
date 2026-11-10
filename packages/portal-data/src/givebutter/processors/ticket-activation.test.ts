@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const schemaMock = vi.hoisted(() => ({
   duesPayments: { userId: "duesPayments.userId" },
   profiles: { id: "profiles.id", orgId: "profiles.orgId", status: "profiles.status" },
-  memberDuesStatus: { userId: "mds.userId", orgId: "mds.orgId", year: "mds.year", hasPaidBaseDues: "mds.paid" },
   eventMemberDuesStatus: {
     orgId: "emds.orgId",
     eventId: "emds.eventId",
@@ -13,13 +12,16 @@ const schemaMock = vi.hoisted(() => ({
   transactionReconciliationSkipped: { orgId: "trs.orgId", markerKey: "trs.markerKey", lastSeenAt: "trs.lastSeenAt" },
 }));
 const logger = vi.hoisted(() => ({ logError: vi.fn(), logWarning: vi.fn() }));
+const gate = vi.hoisted(() => ({ applyProfileLifecycle: vi.fn() }));
 
 vi.mock("@playa-os/db/schema", () => schemaMock);
 vi.mock("@playa-os/portal-infra/errors/logger", () => logger);
+// The gate's own rules (lock, active-year ledgers, confirmed participation, paid) are in dues-scope.test.ts.
+vi.mock("../../payments/dues-scope", () => gate);
 
 import { activateAttendeeIfDuesCovered, EVENT_TICKET_NO_PARTICIPATION_REASON } from "./ticket-activation";
 
-function txWithDuesStatus(rows: { hasPaidBaseDues: boolean }[]) {
+function txWithDuesStatus(rows: { userId: string }[]) {
   const markers: { values: Record<string, unknown>; conflict: Record<string, unknown> }[] = [];
   const updates: Record<string, unknown>[] = [];
   const tx = {
@@ -48,7 +50,7 @@ const scope = { orgId: "org-1", eventId: "event-1", year: 2026 };
 const attendee = { id: "attendee-1", status: "approved" };
 
 describe("activateAttendeeIfDuesCovered (ADR-129)", () => {
-  afterEach(() => vi.clearAllMocks());
+  afterEach(() => vi.resetAllMocks());
 
   it("flags a paid event ticket whose attendee has no participation instead of skipping silently", async () => {
     const { tx, markers, updates } = txWithDuesStatus([]);
@@ -110,13 +112,53 @@ describe("activateAttendeeIfDuesCovered (ADR-129)", () => {
     expect(updates).toEqual([]);
   });
 
-  it("does not flag a participant whose event dues are not yet paid", async () => {
-    const { tx, markers, updates } = txWithDuesStatus([{ hasPaidBaseDues: false }]);
+  it("does not flag a participant and leaves the promotion to the lifecycle gate", async () => {
+    const { tx, markers } = txWithDuesStatus([{ userId: "attendee-1" }]);
+    gate.applyProfileLifecycle.mockResolvedValue(false);
 
     await expect(activateAttendeeIfDuesCovered(tx, scope, attendee, "payment-1")).resolves.toBe(false);
 
     expect(markers).toEqual([]);
-    expect(updates).toEqual([]);
     expect(logger.logError).not.toHaveBeenCalled();
+    expect(gate.applyProfileLifecycle).toHaveBeenCalledWith(
+      tx,
+      "org-1",
+      { year: 2026, eventId: "event-1" },
+      { action: "givebutterTicketActivation", memberId: "attendee-1", to: "active" },
+    );
+  });
+
+  it("returns true when the gate promotes the attendee", async () => {
+    const { tx } = txWithDuesStatus([{ userId: "attendee-1" }]);
+    gate.applyProfileLifecycle.mockResolvedValue(true);
+
+    await expect(activateAttendeeIfDuesCovered(tx, scope, attendee, "payment-1")).resolves.toBe(true);
+  });
+
+  // playa-0i3qp.11.28 behaviour change: an annual payment for a year that is not the active camp
+  // year reaches the gate with that year's scope, and the gate skips it as `not_current_ledger`.
+  it("hands an annual payment to the gate with its own year, not the active one", async () => {
+    const { tx, markers } = txWithDuesStatus([]);
+    gate.applyProfileLifecycle.mockResolvedValue(false);
+
+    await expect(
+      activateAttendeeIfDuesCovered(tx, { ...scope, eventId: null, year: 2024 }, attendee, "payment-1"),
+    ).resolves.toBe(false);
+
+    expect(markers).toEqual([]);
+    expect(gate.applyProfileLifecycle).toHaveBeenCalledWith(
+      tx,
+      "org-1",
+      { year: 2024 },
+      { action: "givebutterTicketActivation", memberId: "attendee-1", to: "active" },
+    );
+  });
+
+  it("never asks the gate for an attendee without participation", async () => {
+    const { tx } = txWithDuesStatus([]);
+
+    await activateAttendeeIfDuesCovered(tx, scope, attendee, "payment-1");
+
+    expect(gate.applyProfileLifecycle).not.toHaveBeenCalled();
   });
 });

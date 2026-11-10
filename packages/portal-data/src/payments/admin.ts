@@ -33,7 +33,7 @@ import { sendPush } from "../notifications/push";
 import { lockOrgKeyShare } from "../participation/org-lock";
 import { getActiveYear } from "../queries/active-year";
 import { lockShelterProfiles } from "../shelters/profile-lock";
-import { isDuesPaid, mayChangeProfileLifecycle } from "./dues-scope";
+import { applyProfileLifecycle } from "./dues-scope";
 import type { PaymentReadScope } from "./read-scope";
 export type AdminPaymentOperation =
   | {
@@ -389,6 +389,9 @@ export async function applyAdminPaymentOperation(
     // an event year would read nothing owed and promote the member while the event balance is
     // unpaid (playa-0i3qp.29).
     const paymentId = await dbAdmin.transaction(async (tx) => {
+      // Organization, then profiles, then ledger rows: the payment insert takes the org KEY SHARE
+      // anyway, and an admin member edit holds the org FOR UPDATE before it locks a profile.
+      await lockOrgKeyShare(tx, orgId);
       const ids = [...new Set([input.payerId, recipientId])];
       const members = await tx
         .select({ id: profiles.id, status: profiles.status })
@@ -431,21 +434,13 @@ export async function applyAdminPaymentOperation(
         // count this event payment toward the annual balance (matches the webhook's duesYear).
         year: eventId ? null : year,
       });
-      // The profile lifecycle follows only the current ledger: a payment toward a past or archived
-      // event is recorded but promotes no one (playa-0i3qp.11.3.16).
-      if (
-        members.find((m) => m.id === recipientId)?.status === "approved" &&
-        (await isDuesPaid(tx, orgId, recipientId, scope)) &&
-        (await mayChangeProfileLifecycle(tx, orgId, scope, {
-          action: "recordManualPayment",
-          memberId: recipientId,
-          to: "active",
-        }))
-      )
-        await tx
-          .update(profiles)
-          .set({ status: "active", role: "member" })
-          .where(and(eq(profiles.orgId, orgId), eq(profiles.id, recipientId)));
+      // The profile lifecycle follows any paid active-year ledger: a payment toward a past or archived
+      // event is recorded but promotes no one (playa-0i3qp.11.3.16, .11.28).
+      await applyProfileLifecycle(tx, orgId, scope, {
+        action: "recordManualPayment",
+        memberId: recipientId,
+        to: "active",
+      });
       return payment.id;
     });
     return { success: true, paymentId };
