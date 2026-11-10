@@ -1,7 +1,15 @@
+import { isLockConflict, LOCK_CONFLICT_MESSAGE } from "@playa-os/portal-infra/db/errors";
 import type { ErrorHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 
-import { ApiError, EventFullError, EventReadOnlyError, TooManyRequestsError, ValidationError } from "../lib/errors";
+import {
+  ApiError,
+  ConflictError,
+  EventFullError,
+  EventReadOnlyError,
+  TooManyRequestsError,
+  ValidationError,
+} from "../lib/errors";
 import { logger } from "../lib/logger";
 import { captureException } from "../lib/sentry";
 import { getRequestId, readApiKeyContext } from "./error-handler-context";
@@ -13,6 +21,7 @@ import {
   isProductionRuntime,
 } from "./error-log-lines";
 import { buildEventReadOnlyLog, isEventReadOnlyError } from "./event-read-only";
+import { buildLockConflictLog } from "./lock-conflict";
 // Pull in Hono ContextVariableMap augmentation so c.get("apiKey") /
 // c.get("requestId") are typed (side-effect import only).
 import "../types/hono-env";
@@ -48,6 +57,9 @@ function normalizeError(err: Error): Error {
     const extra = (err as { extra?: Record<string, unknown> }).extra;
     return new EventFullError(err.message, extra);
   }
+  // A deadlock or serialization abort rolled the transaction back: 409 CONFLICT the client can
+  // retry, with the shared copy, not a 500 sent to Sentry (playa-0i3qp.11.2.38).
+  if (!(err instanceof ApiError) && isLockConflict(err)) return new ConflictError(LOCK_CONFLICT_MESSAGE);
   return err;
 }
 
@@ -66,6 +78,18 @@ export const errorHandler: ErrorHandler = (thrown, c) => {
   if (isEventReadOnlyError(thrown)) {
     logger.warn(
       buildEventReadOnlyLog({
+        requestId,
+        method: c.req.method,
+        path: c.req.path,
+        orgId: apiKey?.orgId,
+        keyId: apiKey?.keyId,
+      }),
+    );
+  }
+
+  if (!(thrown instanceof ApiError) && isLockConflict(thrown)) {
+    logger.warn(
+      buildLockConflictLog({
         requestId,
         method: c.req.method,
         path: c.req.path,

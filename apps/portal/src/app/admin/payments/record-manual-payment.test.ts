@@ -45,7 +45,11 @@ vi.mock("@playa-os/portal-data/givebutter/verify-refund", () => ({ requireVerifi
 vi.mock("@playa-os/portal-infra/cache", () => ({
   invalidate: { adminPayments: vi.fn(), adminProfiles: vi.fn() },
 }));
-vi.mock("@playa-os/portal-infra/db/errors", () => ({ isUniqueViolation: vi.fn(() => false) }));
+vi.mock("@playa-os/portal-infra/db/errors", async (importOriginal) => ({
+  // Partial: the error boundary also reads isLockConflict from this module.
+  ...(await importOriginal<typeof import("@playa-os/portal-infra/db/errors")>()),
+  isUniqueViolation: vi.fn(() => false),
+}));
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn(), logInfo: vi.fn() }));
 vi.mock("@playa-os/portal-infra/errors/handler", () => ({
   withErrorHandling: async (fn: () => Promise<unknown>) => {

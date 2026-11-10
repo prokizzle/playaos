@@ -31,6 +31,21 @@ export function isSerializationFailure(err: unknown): boolean {
   return someInCauseChain(err, (candidate) => (candidate as { code?: unknown }).code === PG_SERIALIZATION_FAILURE);
 }
 
+/**
+ * Shown when a write lost a lock race (ADR-001 amendment, playa-0i3qp.11.2.38). The transaction
+ * rolled back whole, so running the same request again is safe.
+ */
+export const LOCK_CONFLICT_MESSAGE = "This was changed by another request at the same time. Try again.";
+
+/**
+ * True for a deadlock or serialization abort: a retryable conflict, not a server failure. Each error
+ * boundary (withErrorHandling, the services/api error handler, apiErrorFromThrown) maps it to
+ * CONFLICT / 409 with LOCK_CONFLICT_MESSAGE and a warning log line instead of a Sentry event.
+ */
+export function isLockConflict(err: unknown): boolean {
+  return isDeadlockDetected(err) || isSerializationFailure(err);
+}
+
 function someInCauseChain(err: unknown, matches: (candidate: object) => boolean): boolean {
   let current: unknown = err;
   for (let depth = 0; depth <= MAX_CAUSE_DEPTH && typeof current === "object" && current !== null; depth++) {
