@@ -1,5 +1,5 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { getMeetingById, listMeetings } from "@playa-os/db";
+import { getMeetingById, listMeetings, type MeetingScope } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { sendMeetingInvitations } from "@playa-os/portal-data/meetings";
 import { cancelMeetingRsvp, MeetingRsvpNotParticipantError, setMeetingRsvp } from "@playa-os/portal-data/meetings/rsvp";
@@ -16,7 +16,6 @@ import {
   rejectInvalidScopeParams,
   resolveRequestEventScope,
   resolveYearedEventScope,
-  sharedRowsYear,
 } from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireMember } from "../../middleware/member-auth";
@@ -92,7 +91,7 @@ const listRoute = createRoute({
   tags: ["Meetings"],
   summary: "List meetings",
   description:
-    "Returns active camp meetings with date options. Requires the meetings:read scope. Scope with `eventId` or `year` (ADR-132): an event lists its own meetings plus the year's unscoped (annual) meetings, never another event's; a year with no event lists that year's meetings; with neither, every active meeting in the organization. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
+    "Returns active camp meetings with date options. Requires the meetings:read scope. Scope with `eventId` or `year` (ADR-132): an event lists its own meetings plus the legacy event-less meetings of the camp year it was migrated from, never another event's; a year with no event lists that year's event-less meetings; with neither, every active meeting in the organization. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
   security: [{ apiKey: [] }],
   request: {
     query: z.object({
@@ -272,11 +271,14 @@ meetingsRouter.openapi(
     const offset = decodeCursor(cursor);
     // Neither param is the documented organization-wide read.
     const scope = year === undefined && !eventId ? undefined : await resolveRequestEventScope(orgId, { year, eventId });
-    const filter =
-      scope?.kind === "event"
-        ? { eventId: scope.event.id, year: sharedRowsYear(scope.event, year) }
-        : { year: scope?.year };
-    const rows = await listMeetings(orgId, { ...filter, limit: limit + 1, offset });
+    // The shared meeting rule (playa-0i3qp.11.22), the same one the portal pages use.
+    const meetingScope: MeetingScope | undefined =
+      scope === undefined
+        ? undefined
+        : scope.kind === "event"
+          ? { kind: "event", eventId: scope.event.id }
+          : { kind: "annual", year: scope.year };
+    const rows = await listMeetings(orgId, { scope: meetingScope, limit: limit + 1, offset });
     const page = paginate(rows, limit, offset);
     return c.json({ data: page.data.map(serializeMeeting), nextCursor: page.nextCursor }, 200);
   },

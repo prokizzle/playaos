@@ -26,6 +26,7 @@ export * from "./inventory";
 export * from "./kitchen";
 export * from "./logistics";
 export * from "./marketplace-moderation";
+export * from "./meeting-scope";
 export * from "./meetings";
 export * from "./member-inbox";
 export * from "./member-name-search";

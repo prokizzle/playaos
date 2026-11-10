@@ -43,7 +43,11 @@ vi.mock("@playa-os/portal-auth/context", () => ({
   requireOrgContext: h.mockRequireOrgContext,
   requireAdminContext: h.mockRequireAdminContext,
 }));
-vi.mock("@playa-os/db", () => ({ getEventDailyHeadcount: vi.fn() }));
+// The real shared meeting scope rule (playa-0i3qp.11.22); only the headcount query is stubbed.
+vi.mock("@playa-os/db", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@playa-os/db")>()),
+  getEventDailyHeadcount: vi.fn(),
+}));
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
     select: h.mockSelect,
