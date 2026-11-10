@@ -26,6 +26,13 @@ const ids = {
   user: randomUUID(),
   application: randomUUID(),
 };
+/**
+ * Unresolved mappings for the fixture org only. The preflight scans every org, so on a stack where
+ * other suites already ran, the run-wide cutover counts their rows too (playa-0i3qp.11.80).
+ */
+const unresolvedForFixture = (report: { byOrg: Record<string, { unresolvedMappings: number }> }) =>
+  report.byOrg[ids.org]?.unresolvedMappings ?? 0;
+
 const year = 2037;
 
 describe.skipIf(!client)("canonical event preflight", () => {
@@ -47,7 +54,7 @@ describe.skipIf(!client)("canonical event preflight", () => {
     if (!client) throw new Error("DATABASE_URL must point at an isolated migration test database");
 
     const clean = await preflightCanonicalEventBackfill(client);
-    expect(clean.cutover).toEqual({ ready: true, unresolvedMappings: 0 });
+    expect(unresolvedForFixture(clean)).toBe(0);
 
     await client.begin(async (tx) => {
       await tx`INSERT INTO public.organizations (id, name, slug)
@@ -62,8 +69,8 @@ describe.skipIf(!client)("canonical event preflight", () => {
 
     const blocked = await preflightCanonicalEventBackfill(client);
     expect(blocked.cutover.ready).toBe(false);
-    expect(blocked.cutover.unresolvedMappings).toBeGreaterThan(0);
-    expect(blocked.blockers).toContainEqual({
+    expect(unresolvedForFixture(blocked)).toBeGreaterThan(0);
+    expect(blocked.byOrg[ids.org]?.blockers).toContainEqual({
       sourceTable: "applications",
       sourceKey: ids.application,
       orgId: ids.org,
@@ -82,12 +89,12 @@ describe.skipIf(!client)("canonical event preflight", () => {
     const nestedDryRun = await client.begin(async (tx) => {
       await tx`UPDATE public.organizations SET name = 'Caller transaction write' WHERE id = ${ids.org}`;
       const report = await backfillCanonicalEvents(tx, false);
-      expect(report.cutover).toEqual({ ready: true, unresolvedMappings: 0 });
+      expect(unresolvedForFixture(report)).toBe(0);
       expect(await tx`SELECT id FROM public.events WHERE org_id = ${ids.org}`).toEqual([]);
       expect(await tx`SELECT source_table FROM public.event_migration_mappings WHERE org_id = ${ids.org}`).toEqual([]);
       return report;
     });
-    expect(nestedDryRun.cutover).toEqual({ ready: true, unresolvedMappings: 0 });
+    expect(unresolvedForFixture(nestedDryRun)).toBe(0);
     expect(await client`SELECT name FROM public.organizations WHERE id = ${ids.org}`).toEqual([
       { name: "Caller transaction write" },
     ]);
@@ -97,7 +104,7 @@ describe.skipIf(!client)("canonical event preflight", () => {
     );
 
     const populatedClean = await preflightCanonicalEventBackfill(client);
-    expect(populatedClean.cutover).toEqual({ ready: true, unresolvedMappings: 0 });
+    expect(unresolvedForFixture(populatedClean)).toBe(0);
     expect(await client`SELECT id FROM public.events WHERE org_id = ${ids.org}`).toEqual([]);
     expect(await client`SELECT event_id FROM public.applications WHERE id = ${ids.application}`).toEqual([
       { event_id: null },
@@ -108,14 +115,14 @@ describe.skipIf(!client)("canonical event preflight", () => {
     expect(partialEvent).toHaveLength(1);
 
     const recovered = await preflightCanonicalEventBackfill(client);
-    expect(recovered).toMatchObject({ cutover: { ready: true, unresolvedMappings: 0 }, blockers: [] });
+    expect(recovered.byOrg[ids.org]).toBeUndefined();
     expect(await client`SELECT event_id FROM public.applications WHERE id = ${ids.application}`).toEqual([
       { event_id: null },
     ]);
 
     await backfillEventOperations(client, true);
     const resumed = await preflightCanonicalEventBackfill(client);
-    expect(resumed).toMatchObject({ cutover: { ready: true, unresolvedMappings: 0 }, blockers: [] });
+    expect(resumed.byOrg[ids.org]).toBeUndefined();
     expect(await client`SELECT event_id FROM public.applications WHERE id = ${ids.application}`).toEqual([
       { event_id: partialEvent[0]?.id },
     ]);

@@ -5,6 +5,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { backfillCanonicalEvents } from "../../../../scripts/backfill-canonical-events";
 import { backfillEventLogistics } from "../../../../scripts/backfill-event-logistics";
+import { fixtureOrgReport } from "./backfill-org-report";
 import { randomUUID } from "node:crypto";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -260,7 +261,7 @@ describe.skipIf(!client)("event logistics backfill", () => {
         FROM public.bike_rentals rental JOIN public.documents document ON document.id = rental.waiver_document_id
         WHERE rental.id = ${ids.bikeRental}`,
     ).toEqual([{ waiver_document_id: ids.foreignDocument, document_org_id: ids.foreignOrg }]);
-    expect(eventRun.cutover.ready).toBe(true);
+    expect(fixtureOrgReport(eventRun, ids.org).unresolvedMappings).toBe(0);
     await client`UPDATE public.events SET start_date = '2037-08-20', end_date = '2037-08-21', timezone = 'America/Los_Angeles'
       WHERE org_id = ${ids.org} AND id IN (${eventId[0]?.id}, ${secondEventId[0]?.id})`;
     await client`UPDATE public.meetings SET event_id = ${secondEventId[0]?.id} WHERE id = ${ids.eventMeeting}`;
@@ -268,7 +269,8 @@ describe.skipIf(!client)("event logistics backfill", () => {
       WHERE id = ${ids.conflictingProgress}`;
 
     const dryRun = await backfillEventLogistics(client, false);
-    expect(dryRun.cutover.ready).toBe(false);
+    const fixture = (report: Awaited<ReturnType<typeof backfillEventLogistics>>) => fixtureOrgReport(report, ids.org);
+    expect(fixture(dryRun).unresolvedMappings).toBeGreaterThan(0);
     expect(await client`SELECT event_id FROM public.shifts WHERE id = ${ids.shift}`).toEqual([{ event_id: null }]);
     expect(
       await client`SELECT count(*)::int AS count FROM public.event_requirements
@@ -276,17 +278,17 @@ describe.skipIf(!client)("event logistics backfill", () => {
     ).toEqual([{ count: 0 }]);
 
     const firstRun = await backfillEventLogistics(client, true);
-    expect(firstRun.mappings.tasks).toEqual({ mapped: 0, unresolved: 3, excluded: 0 });
+    expect(fixture(firstRun).mappings.tasks).toEqual({ mapped: 0, unresolved: 3, excluded: 0 });
     expect(
       await client`SELECT blocking_reason FROM public.event_migration_mappings
       WHERE source_table = 'tasks' AND org_id = ${ids.org} AND source_key = ${ids.task}`,
     ).toEqual([{ blocking_reason: "task_subtree_actor_missing_same_event_participation" }]);
-    expect(firstRun.mappings.shifts).toEqual({ mapped: 2, unresolved: 0, excluded: 0 });
+    expect(fixture(firstRun).mappings.shifts).toEqual({ mapped: 2, unresolved: 0, excluded: 0 });
     expect(
       await client`SELECT blocking_reason FROM public.event_migration_mappings
         WHERE source_table = 'shelter_payer_requests' AND org_id = ${ids.org} AND source_key = ${ids.shelterPayerRequest}`,
     ).toEqual([{ blocking_reason: "profile_reference_missing_or_cross_org" }]);
-    expect(firstRun.mappings.bike_rentals.mapped + firstRun.mappings.bike_rentals.unresolved).toBe(2);
+    expect(fixture(firstRun).mappings.bike_rentals.mapped + fixture(firstRun).mappings.bike_rentals.unresolved).toBe(2);
     expect(
       await client`SELECT blocking_reason FROM public.event_migration_mappings
         WHERE source_table = 'bike_rentals' AND org_id = ${ids.org} AND source_key = ${ids.bikeRental}`,
@@ -303,16 +305,16 @@ describe.skipIf(!client)("event logistics backfill", () => {
       await client`SELECT blocking_reason FROM public.event_migration_mappings
         WHERE source_table = 'shelter_assignments' AND org_id = ${ids.org} AND source_key = ${ids.shelterAssignment}`,
     ).toEqual([{ blocking_reason: "profile_reference_missing_or_cross_org" }]);
-    expect(firstRun.mappings.shift_signups).toEqual({ mapped: 1, unresolved: 2, excluded: 0 });
+    expect(fixture(firstRun).mappings.shift_signups).toEqual({ mapped: 1, unresolved: 2, excluded: 0 });
     expect(
       await client`SELECT blocking_reason FROM public.event_migration_mappings
       WHERE source_table = 'shift_signups' AND org_id = ${ids.org} AND source_key = ${ids.invalidActorSignup}`,
     ).toEqual([{ blocking_reason: "signup_actor_missing_or_cross_org" }]);
-    expect(firstRun.mappings.meetings).toEqual({ mapped: 1, unresolved: 1, excluded: 0 });
-    expect(firstRun.mappings.meeting_date_options).toEqual({ mapped: 1, unresolved: 1, excluded: 0 });
-    expect(firstRun.mappings.meeting_rsvps).toEqual({ mapped: 1, unresolved: 1, excluded: 0 });
-    expect(firstRun.requirements).toEqual({ mapped: 6, unresolved: 2 });
-    expect(firstRun.cutover.ready).toBe(false);
+    expect(fixture(firstRun).mappings.meetings).toEqual({ mapped: 1, unresolved: 1, excluded: 0 });
+    expect(fixture(firstRun).mappings.meeting_date_options).toEqual({ mapped: 1, unresolved: 1, excluded: 0 });
+    expect(fixture(firstRun).mappings.meeting_rsvps).toEqual({ mapped: 1, unresolved: 1, excluded: 0 });
+    expect(fixture(firstRun).requirements).toEqual({ mapped: 6, unresolved: 2 });
+    expect(fixture(firstRun).unresolvedMappings).toBeGreaterThan(0);
     expect(
       await client`SELECT blocking_reason FROM public.event_migration_mappings
       WHERE source_table = 'tasks' AND org_id = ${ids.org} AND source_key = ${ids.unmappedYearChildTask}`,
@@ -453,12 +455,12 @@ describe.skipIf(!client)("event logistics backfill", () => {
       WHERE source_table = 'meetings' AND org_id = ${ids.org} AND source_key = ${ids.meeting}`;
 
     const secondRun = await backfillEventLogistics(client, true);
-    expect(secondRun.mappings.tasks).toEqual({ mapped: 3, unresolved: 0, excluded: 0 });
-    expect(secondRun.mappings.shift_signups).toEqual({ mapped: 3, unresolved: 0, excluded: 0 });
-    expect(secondRun.mappings.bike_rentals).toEqual({ mapped: 2, unresolved: 0, excluded: 0 });
-    expect(secondRun.mappings.meetings).toEqual({ mapped: 1, unresolved: 0, excluded: 1 });
-    expect(secondRun.mappings.meeting_date_options).toEqual({ mapped: 1, unresolved: 0, excluded: 1 });
-    expect(secondRun.mappings.meeting_rsvps).toEqual({ mapped: 1, unresolved: 0, excluded: 1 });
+    expect(fixture(secondRun).mappings.tasks).toEqual({ mapped: 3, unresolved: 0, excluded: 0 });
+    expect(fixture(secondRun).mappings.shift_signups).toEqual({ mapped: 3, unresolved: 0, excluded: 0 });
+    expect(fixture(secondRun).mappings.bike_rentals).toEqual({ mapped: 2, unresolved: 0, excluded: 0 });
+    expect(fixture(secondRun).mappings.meetings).toEqual({ mapped: 1, unresolved: 0, excluded: 1 });
+    expect(fixture(secondRun).mappings.meeting_date_options).toEqual({ mapped: 1, unresolved: 0, excluded: 1 });
+    expect(fixture(secondRun).mappings.meeting_rsvps).toEqual({ mapped: 1, unresolved: 0, excluded: 1 });
     for (const [table, id] of [
       ["shopping_items", ids.shoppingItem],
       ["tasks", ids.task],
@@ -481,7 +483,7 @@ describe.skipIf(!client)("event logistics backfill", () => {
       const row = await client`SELECT event_id FROM ${client(table)} WHERE id = ${id}`;
       expect(row[0]?.event_id, `${table}/${id}`).toBe(eventId[0]?.id);
     }
-    expect(secondRun.cutover).toEqual({ ready: false, unresolvedMappings: 1 });
+    expect(fixture(secondRun).unresolvedMappings).toBe(1);
     const completionAfterRetry =
       await client`SELECT completed_at FROM public.event_requirement_completions WHERE id = ${ids.progress}`;
     expect(new Date(String(completionAfterRetry[0]?.completed_at)).toISOString()).toBe(completedAt);
