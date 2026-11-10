@@ -40,13 +40,15 @@ function profile(
   id: string,
   firstName: string,
   lastName: string,
-  overrides?: Partial<{ email: string | null; status: string | null }>,
+  overrides?: Partial<{ email: string | null; status: string | null; orgId: string }>,
 ) {
+  const email = overrides?.email === undefined ? `${id}@example.com` : overrides.email;
   return {
     id,
+    orgId: overrides?.orgId ?? "org-1",
     firstName,
     lastName,
-    email: overrides?.email ?? `${id}@example.com`,
+    email,
     status: overrides?.status ?? "active",
     role: "member",
     supabaseUserId: null,
@@ -55,6 +57,8 @@ function profile(
     // `lower(trim(first_name) || ' ' || trim(last_name))` (detect-duplicates.ts:52).
     // Without the trim, a padded name would group here but not in Postgres.
     normalizedName: `${firstName.trim()} ${lastName.trim()}`.toLowerCase(),
+    // Mirrors `nullif(lower(trim(email)), '')`.
+    normalizedEmail: email?.trim().toLowerCase() || null,
   };
 }
 
@@ -157,5 +161,154 @@ describe("detectDuplicates", () => {
     expect(groups).toHaveLength(1);
     expect(groups[0].distance).toBe(2);
     expect(groups[0].profiles.map((p) => p.id).sort()).toEqual(["b1", "b2"]);
+  });
+
+  describe("same email (playa-0i3qp.11.77)", () => {
+    it("groups profiles that share an email case-insensitively under different names", async () => {
+      // An anonymous embed resubmit under another name forks a profile with the same email.
+      profileRows.push(
+        profile("p1", "Jane", "Doe", { email: "Jane@Example.com" }),
+        profile("p2", "Janie", "Smith", { email: " jane@example.com " }),
+        profile("p3", "Bob", "Jones"),
+      );
+
+      const groups = await detectDuplicates();
+      expect(groups).toHaveLength(1);
+      expect(groups[0]).toMatchObject({ matchedBy: "email", distance: 0, normalizedName: "jane@example.com" });
+      expect(groups[0].profiles.map((p) => p.id).sort()).toEqual(["p1", "p2"]);
+    });
+
+    it("never groups the same email across orgs", async () => {
+      profileRows.push(
+        profile("p1", "Jane", "Doe", { email: "jane@example.com" }),
+        profile("x1", "Janie", "Smith", { email: "jane@example.com", orgId: "org-2" }),
+      );
+
+      const groups = await detectDuplicates();
+      expect(groups).toHaveLength(0);
+    });
+
+    it("ignores missing and blank emails", async () => {
+      profileRows.push(
+        profile("p1", "Jane", "Doe", { email: null }),
+        profile("p2", "Bob", "Jones", { email: null }),
+        profile("p3", "Amy", "Lee", { email: "  " }),
+        profile("p4", "Ana", "Kim", { email: "" }),
+      );
+
+      expect(await detectDuplicates()).toHaveLength(0);
+    });
+
+    it("does not repeat a pair the name match already reported", async () => {
+      profileRows.push(
+        profile("p1", "Jane", "Doe", { email: "jane@example.com" }),
+        profile("p2", "Jane", "Doe", { email: "JANE@example.com" }),
+      );
+
+      const groups = await detectDuplicates();
+      expect(groups).toHaveLength(1);
+      expect(groups[0]).toMatchObject({ matchedBy: "name", normalizedName: "jane doe" });
+    });
+
+    it("does not repeat a fuzzy pair as an email group", async () => {
+      profileRows.push(
+        profile("p1", "Jon", "Smith", { email: "jon@example.com" }),
+        profile("p2", "John", "Smith", { email: "jon@example.com" }),
+      );
+      fuzzyRows.push({
+        profile_id_a: "p1",
+        profile_id_b: "p2",
+        name_a: "Jon Smith",
+        name_b: "John Smith",
+        distance: 1,
+      });
+
+      const groups = await detectDuplicates();
+      expect(groups).toHaveLength(1);
+      expect(groups[0]).toMatchObject({ matchedBy: "name", distance: 1 });
+    });
+
+    it("keeps a dismissed email pair out", async () => {
+      profileRows.push(
+        profile("p1", "Jane", "Doe", { email: "jane@example.com" }),
+        profile("p2", "Janie", "Smith", { email: "jane@example.com" }),
+      );
+      dismissedRows.push({ a: "p2", b: "p1" });
+
+      expect(await detectDuplicates()).toHaveLength(0);
+    });
+
+    /** Each group's profile ids, sorted, for comparing groups without caring about order. */
+    function emailGroupIds(groups: Awaited<ReturnType<typeof detectDuplicates>>): string[][] {
+      return groups
+        .filter((g) => g.matchedBy === "email")
+        .map((g) => g.profiles.map((p) => p.id).sort())
+        .sort((x, y) => x.join().localeCompare(y.join()));
+    }
+
+    it("keeps three profiles with one email as one group when no pair was matched or dismissed", async () => {
+      profileRows.push(
+        profile("p1", "Jane", "Doe", { email: "jane@example.com" }),
+        profile("p2", "Janie", "Smith", { email: "jane@example.com" }),
+        profile("p3", "J", "Roe", { email: "jane@example.com" }),
+      );
+
+      expect(emailGroupIds(await detectDuplicates())).toEqual([["p1", "p2", "p3"]]);
+    });
+
+    it("offers only the pairs a name match did not report when three profiles share an email", async () => {
+      // p1 and p2 match by name; p3 shares only the email. The email cards must not re-offer p1/p2.
+      profileRows.push(
+        profile("p1", "Jane", "Doe", { email: "jane@example.com" }),
+        profile("p2", "Jane", "Doe", { email: "jane@example.com" }),
+        profile("p3", "Janie", "Smith", { email: "jane@example.com" }),
+      );
+
+      const groups = await detectDuplicates();
+      expect(groups.filter((g) => g.matchedBy === "name").map((g) => g.profiles.map((p) => p.id).sort())).toEqual([
+        ["p1", "p2"],
+      ]);
+      expect(emailGroupIds(groups)).toEqual([
+        ["p1", "p3"],
+        ["p2", "p3"],
+      ]);
+    });
+
+    it("offers only the undismissed pairs when three profiles share an email", async () => {
+      profileRows.push(
+        profile("p1", "Jane", "Doe", { email: "jane@example.com" }),
+        profile("p2", "Janie", "Smith", { email: "jane@example.com" }),
+        profile("p3", "J", "Roe", { email: "jane@example.com" }),
+      );
+      dismissedRows.push({ a: "p3", b: "p1" });
+
+      expect(emailGroupIds(await detectDuplicates())).toEqual([
+        ["p1", "p2"],
+        ["p2", "p3"],
+      ]);
+    });
+
+    it("drops a three-profile email group whose every pair was dismissed or matched by name", async () => {
+      profileRows.push(
+        profile("p1", "Jane", "Doe", { email: "jane@example.com" }),
+        profile("p2", "Jane", "Doe", { email: "jane@example.com" }),
+        profile("p3", "Janie", "Smith", { email: "jane@example.com" }),
+      );
+      dismissedRows.push({ a: "p1", b: "p3" }, { a: "p3", b: "p2" });
+
+      expect(emailGroupIds(await detectDuplicates())).toEqual([]);
+    });
+
+    it("lists name matches before email-only matches", async () => {
+      profileRows.push(
+        profile("a1", "Zed", "Zulu"),
+        profile("a2", "Zed", "Zulu"),
+        profile("b1", "Amy", "Lee", { email: "amy@example.com" }),
+        profile("b2", "Ann", "Ray", { email: "amy@example.com" }),
+      );
+
+      const groups = await detectDuplicates();
+      expect(groups.map((g) => g.matchedBy)).toEqual(["name", "email"]);
+    });
   });
 });

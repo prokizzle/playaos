@@ -26,7 +26,7 @@ vi.mock("./accounts-tabs", () => ({ AccountsTabs: () => null }));
 vi.mock("./actions", () => ({
   getAccountCounts: vi.fn().mockResolvedValue({
     success: true,
-    data: { duplicateCount: 0, attentionCount: 0, orphanCount: 0 },
+    data: { attentionCount: 0, orphanCount: 0 },
   }),
 }));
 vi.mock("./detect-duplicates", () => ({ detectDuplicates: vi.fn().mockResolvedValue([]) }));

@@ -28,7 +28,8 @@ export function DuplicatesTab({ groups }: DuplicatesTabProps) {
     <div className="space-y-6">
       <p className="text-base-content/60 text-sm">
         {groups.length} duplicate {groups.length === 1 ? "group" : "groups"} found. Review and dismiss pairs that are
-        known to be different people. Fuzzy matches (similar names) are labeled with their edit distance.
+        known to be different people. Fuzzy matches (similar names) are labeled with their edit distance, and profiles
+        that share an email under different names are labeled Same email.
       </p>
       {groups.map((group) => (
         <DuplicateGroupCard
@@ -85,7 +86,14 @@ function DuplicateGroupCard({ group }: { group: DuplicateGroup }) {
     <div className="rounded-lg border bg-base-100 p-4">
       <div className="mb-4 flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <h3 className="font-medium capitalize">{group.normalizedName}</h3>
+          <h3 className={group.matchedBy === "email" ? "font-medium" : "font-medium capitalize"}>
+            {group.normalizedName}
+          </h3>
+          {group.matchedBy === "email" && (
+            <span className="badge badge-info badge-sm" title="Same email under different names">
+              Same email
+            </span>
+          )}
           {group.distance > 0 && (
             <span className="badge badge-warning badge-sm" title="Fuzzy match — similar but not identical names">
               ~{group.distance}
@@ -125,8 +133,7 @@ function DuplicateGroupCard({ group }: { group: DuplicateGroup }) {
                   className="flex flex-wrap items-center justify-between gap-2 rounded bg-base-100 p-2"
                 >
                   <span className="text-base-content/70 text-xs">
-                    {profileA.email ?? "No email"} <span className="text-base-content/30">&lt;-&gt;</span>{" "}
-                    {profileB.email ?? "No email"}
+                    {pairLabel(profileA)} <span className="text-base-content/30">&lt;-&gt;</span> {pairLabel(profileB)}
                   </span>
                   <div className="flex gap-2">
                     <MergeWizard profiles={[profileA, profileB]} actions={{ mergeAccounts }} />
@@ -158,6 +165,16 @@ function getProfilePairs(profiles: DuplicateProfile[]): [DuplicateProfile, Dupli
     });
   });
   return pairs;
+}
+
+/**
+ * One side of a pair action: the name, then the email. In a same-email group every email is the
+ * same, so the name is what tells the pairs apart (playa-0i3qp.11.77).
+ */
+function pairLabel(profile: DuplicateProfile): string {
+  const name = `${profile.firstName} ${profile.lastName}`.trim();
+  const email = profile.email ?? "No email";
+  return name ? `${name} (${email})` : email;
 }
 
 function getPairKey(profileA: DuplicateProfile, profileB: DuplicateProfile): string {

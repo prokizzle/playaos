@@ -19,21 +19,29 @@ export interface DuplicateProfile {
 }
 
 export interface DuplicateGroup {
+  /** The shared normalized name, the two fuzzy names, or the shared email for an email group. */
   normalizedName: string;
-  /** Distance 0 = identical names; 1–2 = fuzzy near-duplicates (Levenshtein). */
+  /** Distance 0 = identical names or a shared email; 1–2 = fuzzy near-duplicates (Levenshtein). */
   distance: number;
+  /** What the profiles share: a name (exact or fuzzy) or a case-insensitive email. */
+  matchedBy: "name" | "email";
   profiles: DuplicateProfile[];
 }
 
 /**
  * Returns groups of profiles that are likely duplicates within the same org.
  *
- * Two detection strategies are combined:
+ * Three detection strategies are combined:
  * 1. Exact: profiles sharing the same normalized full name (distance 0).
  * 2. Fuzzy: profiles whose concatenated first+last name differs by ≤2 edits,
  *    detected via the `find_potential_member_duplicates` SQL function (PLA-345).
+ * 3. Email: profiles sharing a case-insensitive email under any name (playa-0i3qp.11.77). An
+ *    anonymous embed submit always creates its own profile (ADR-060 allows duplicate emails), so a
+ *    second submit under another name is only findable by email.
  *
- * Dismissed pairs (stored in dismissed_duplicates) are excluded from both.
+ * Dismissed pairs (stored in dismissed_duplicates) are excluded from all three. An email group
+ * offers only pairs no name match reported and nobody dismissed: the whole group when every pair
+ * qualifies, otherwise one two-profile group per remaining pair.
  */
 export async function detectDuplicates(): Promise<DuplicateGroup[]> {
   const { orgId } = await requireAdminContext();
@@ -42,6 +50,7 @@ export async function detectDuplicates(): Promise<DuplicateGroup[]> {
     dbAdmin
       .select({
         id: profiles.id,
+        orgId: profiles.orgId,
         firstName: profiles.firstName,
         lastName: profiles.lastName,
         email: profiles.email,
@@ -50,6 +59,7 @@ export async function detectDuplicates(): Promise<DuplicateGroup[]> {
         supabaseUserId: profiles.supabaseUserId,
         createdAt: profiles.createdAt,
         normalizedName: sql<string>`lower(trim(${profiles.firstName}) || ' ' || trim(${profiles.lastName}))`,
+        normalizedEmail: sql<string | null>`nullif(lower(trim(${profiles.email})), '')`,
       })
       .from(profiles)
       .where(
@@ -123,7 +133,7 @@ export async function detectDuplicates(): Promise<DuplicateGroup[]> {
     if (members.length < 2) continue;
     const hasUndismissedPair = members.some((a, i) => members.slice(i + 1).some((b) => !isPairDismissed(a.id, b.id)));
     if (!hasUndismissedPair) continue;
-    result.push({ normalizedName, distance: 0, profiles: members.map(toProfile) });
+    result.push({ normalizedName, distance: 0, matchedBy: "name", profiles: members.map(toProfile) });
   }
 
   // --- Fuzzy matches: pairs with distance 1–2 from find_potential_member_duplicates ---
@@ -131,13 +141,10 @@ export async function detectDuplicates(): Promise<DuplicateGroup[]> {
   const exactPairKeys = new Set<string>();
   for (const [, members] of exactGroups) {
     if (members.length < 2) continue;
-    for (let i = 0; i < members.length; i++) {
-      for (let j = i + 1; j < members.length; j++) {
-        const [lo, hi] = [members[i].id, members[j].id].sort((a, b) => a.localeCompare(b));
-        exactPairKeys.add(`${lo}:${hi}`);
-      }
-    }
+    for (const key of pairKeys(members)) exactPairKeys.add(key);
   }
+  // Every pair a name group reported, so an email group adds only what names missed.
+  const namePairKeys = new Set(exactPairKeys);
 
   for (const pair of fuzzyPairRows) {
     if (pair.distance === 0) continue; // already handled by exact-match group
@@ -149,12 +156,59 @@ export async function detectDuplicates(): Promise<DuplicateGroup[]> {
     const profB = profileById.get(pair.profile_id_b);
     if (!profA || !profB) continue;
 
+    namePairKeys.add(`${lo}:${hi}`);
     result.push({
       normalizedName: `${pair.name_a} / ${pair.name_b}`,
       distance: pair.distance,
+      matchedBy: "name",
       profiles: [toProfile(profA), toProfile(profB)],
     });
   }
 
-  return result.sort((a, b) => a.distance - b.distance || a.normalizedName.localeCompare(b.normalizedName));
+  // --- Email matches: same org, same case-insensitive email, any name ---
+  // Keyed by org as well, so rows from two orgs never share a group even if the query widened.
+  const emailGroups = new Map<string, typeof profileRows>();
+  for (const row of profileRows) {
+    if (row.orgId !== orgId || !row.normalizedEmail) continue;
+    const key = row.normalizedEmail;
+    const existing = emailGroups.get(key) ?? [];
+    emailGroups.set(key, [...existing, row]);
+  }
+
+  for (const [normalizedEmail, members] of emailGroups) {
+    if (members.length < 2) continue;
+    const pairs = memberPairs(members);
+    const eligible = pairs.filter(([a, b]) => !namePairKeys.has(pairKey(a.id, b.id)) && !isPairDismissed(a.id, b.id));
+    if (eligible.length === 0) continue;
+    // A card offers merge and dismiss across all of its profiles. When some pairs were already
+    // reported by name or dismissed, emit only the remaining pairs, so no card re-offers them.
+    const groups = eligible.length === pairs.length ? [members] : eligible;
+    for (const group of groups) {
+      result.push({ normalizedName: normalizedEmail, distance: 0, matchedBy: "email", profiles: group.map(toProfile) });
+    }
+  }
+
+  return result.sort(
+    (a, b) =>
+      a.distance - b.distance ||
+      // Name matches first, then email-only matches.
+      Number(a.matchedBy === "email") - Number(b.matchedBy === "email") ||
+      a.normalizedName.localeCompare(b.normalizedName),
+  );
+}
+
+/** Every pair of profiles in a group, each once. */
+function memberPairs<T>(members: readonly T[]): [T, T][] {
+  return members.flatMap((a, i) => members.slice(i + 1).map((b): [T, T] => [a, b]));
+}
+
+/** The order-independent `lo:hi` key for a pair of profile ids. */
+function pairKey(idX: string, idY: string): string {
+  const [lo, hi] = [idX, idY].sort((x, y) => x.localeCompare(y));
+  return `${lo}:${hi}`;
+}
+
+/** Sorted `lo:hi` keys for every pair of profiles in a group. */
+function pairKeys(members: readonly { id: string }[]): string[] {
+  return memberPairs(members).map(([a, b]) => pairKey(a.id, b.id));
 }
