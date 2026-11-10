@@ -1,10 +1,9 @@
 import { dbAdmin } from "@playa-os/db/client";
-import { emailBroadcastRecipients, emailBroadcasts, orgIntegrations, profiles } from "@playa-os/db/schema";
+import { emailBroadcastRecipients, emailBroadcasts, profiles } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { broadcastPreparationPayloadSchema, pgmqName } from "@playa-os/queue";
 import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
 import { render } from "react-email";
-import { z } from "zod";
 
 import type { SegmentKey } from "../contracts/segments";
 import { isDemoMode } from "../demo-mode";
@@ -14,80 +13,12 @@ import { type EmailAudienceScope, type EmailRecipientFilter, getEmailRecipients 
 import { getEmailSendProps } from "./email-content";
 import { marketingContext } from "./marketing-context";
 import { enqueueResend } from "./resend-client";
-import { setupResendContactSync, syncAllContacts } from "./resend-contacts";
 import { syncTemplatesToResend } from "./sync-templates";
 import { BroadcastEmail } from "./templates/broadcast";
 import { randomUUID } from "node:crypto";
 
-export async function setupEmailContacts(orgId: string) {
-  const context = await marketingContext(orgId);
-  const result = await setupResendContactSync({ resend: context.resend, prefix: `[${context.org.slug}] ` });
-  await dbAdmin
-    .update(orgIntegrations)
-    .set({
-      metadata: sql`coalesce(${orgIntegrations.metadata}, '{}'::jsonb) || ${JSON.stringify({ segmentIds: result.segmentIds })}::jsonb`,
-    })
-    .where(and(eq(orgIntegrations.orgId, orgId), eq(orgIntegrations.id, context.integration.id)));
-  return result;
-}
-/** A contact sync stops starting Resend calls after this, inside the route budget; resume to finish. */
-const CONTACT_SYNC_BUDGET_MS = 45_000;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export { setupEmailContacts, syncEmailContacts } from "./contact-sync-admin";
 
-interface ContactSyncCursor {
-  after: string | null;
-  removalDone: boolean;
-}
-
-/**
- * Opaque resume token for a partial contact sync: the last processed profile id (or none yet) and
- * whether the stale-removal pass has already finished, so a resumed call does not redo it.
- */
-function encodeContactSyncCursor(cursor: ContactSyncCursor): string {
-  return Buffer.from(JSON.stringify({ v: 1, ...cursor }), "utf8").toString("base64url");
-}
-function decodeContactSyncCursor(cursor: string): ContactSyncCursor {
-  try {
-    const parsed = z
-      .object({ v: z.literal(1), after: z.string().regex(UUID_RE).nullable(), removalDone: z.boolean() })
-      .parse(JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")));
-    return { after: parsed.after, removalDone: parsed.removalDone };
-  } catch {
-    throw new EmailAdminError("validation", "Invalid contact sync cursor");
-  }
-}
-
-/**
- * Sync this camp's members into its own Resend account. A run that hits its time limit returns
- * `skipped: true` and a `cursor`; pass that cursor back to continue after the last processed
- * member instead of starting over. A complete run returns `cursor: null`.
- */
-export async function syncEmailContacts(orgId: string, options?: { cursor?: string | null }) {
-  const resume = options?.cursor ? decodeContactSyncCursor(options.cursor) : { after: null, removalDone: false };
-  const context = await marketingContext(orgId);
-  const segmentIds = context.metadata.segmentIds ?? {};
-  if (!Object.values(segmentIds).some(Boolean))
-    throw new EmailAdminError("validation", "Run contact setup before syncing contacts");
-  const result = await syncAllContacts({
-    orgId,
-    resend: context.resend,
-    segmentIds,
-    deadlineAt: Date.now() + CONTACT_SYNC_BUDGET_MS,
-    after: resume.after,
-    removalDone: resume.removalDone,
-  });
-  return {
-    synced: result.synced,
-    failed: result.failed,
-    skipped: result.partial,
-    cursor: result.partial
-      ? encodeContactSyncCursor({ after: result.resumeAfter, removalDone: result.removalDone })
-      : null,
-    message: result.partial
-      ? `Synced ${result.synced} contacts before the time limit; run the sync again with the returned cursor to continue.`
-      : `Synced ${result.synced} contacts${result.failed ? `; ${result.failed} failed` : ""}.`,
-  };
-}
 export async function syncCampEmailTemplates(orgId: string) {
   const context = await marketingContext(orgId);
   return syncTemplatesToResend({ resend: context.resend, prefix: `[${context.org.slug}]`, orgId });
