@@ -59,12 +59,14 @@ describe("GET /important-dates (PLA-1268)", () => {
     const body = (await res.json()) as Array<{ title: string }>;
     expect(body).toHaveLength(1);
     expect(body[0].title).toBe("Build week");
-    expect(listImportantDatesMock).toHaveBeenCalledWith(ORG, 2026);
+    expect(listImportantDatesMock).toHaveBeenCalledWith(ORG, { kind: "annual", year: 2026 });
   });
 
-  it("omits the year when not provided", async () => {
+  it("keeps the documented organization-wide read when neither param is sent", async () => {
     listImportantDatesMock.mockResolvedValueOnce([]);
     await importantDatesRouter.request("/important-dates", { headers: AUTH_HEADER });
+    // No scope resolution, no active-year default: every visible date (unchanged by playa-0i3qp.11.19).
+    expect(resolveEventScopeMock).not.toHaveBeenCalled();
     expect(listImportantDatesMock).toHaveBeenCalledWith(ORG, undefined);
   });
 
@@ -80,27 +82,27 @@ describe("GET /important-dates with an event scope (ADR-132)", () => {
   const EVENT = "44444444-4444-4444-8444-444444444444";
   const event = { id: EVENT, name: "Regional", slug: "regional", startDate: "2026-03-01", endDate: null };
 
-  it("reads an explicit event's dates plus its start year's unscoped dates", async () => {
+  it("reads an explicit event through the shared scope rule, not its start year (playa-0i3qp.11.19)", async () => {
     resolveEventScopeMock.mockResolvedValueOnce({ status: "event", event });
     listImportantDatesMock.mockResolvedValueOnce([]);
     const res = await importantDatesRouter.request(`/important-dates?eventId=${EVENT}`, { headers: AUTH_HEADER });
     expect(res.status).toBe(200);
-    expect(listImportantDatesMock).toHaveBeenCalledWith(ORG, 2026, EVENT);
+    expect(listImportantDatesMock).toHaveBeenCalledWith(ORG, { kind: "event", eventId: EVENT });
   });
 
-  it("reads only the event's own dates for an undated event with no year", async () => {
+  it("reads an undated event through the same scope rule", async () => {
     resolveEventScopeMock.mockResolvedValueOnce({ status: "event", event: { ...event, startDate: null } });
     listImportantDatesMock.mockResolvedValueOnce([]);
     await importantDatesRouter.request(`/important-dates?eventId=${EVENT}`, { headers: AUTH_HEADER });
-    expect(listImportantDatesMock).toHaveBeenCalledWith(ORG, undefined, EVENT);
+    expect(listImportantDatesMock).toHaveBeenCalledWith(ORG, { kind: "event", eventId: EVENT });
   });
 
-  it("resolves an unambiguous year to its event and keeps that year's unscoped dates", async () => {
+  it("resolves an unambiguous year to its event", async () => {
     resolveEventScopeMock.mockResolvedValueOnce({ status: "event", event });
     listImportantDatesMock.mockResolvedValueOnce([]);
     await importantDatesRouter.request("/important-dates?year=2026", { headers: AUTH_HEADER });
     expect(resolveEventScopeMock).toHaveBeenCalledWith({ orgId: ORG, year: 2026, eventId: undefined });
-    expect(listImportantDatesMock).toHaveBeenCalledWith(ORG, 2026, EVENT);
+    expect(listImportantDatesMock).toHaveBeenCalledWith(ORG, { kind: "event", eventId: EVENT });
   });
 
   it("returns 409 EVENT_REQUIRED for a year with several events", async () => {

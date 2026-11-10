@@ -1855,6 +1855,7 @@ packages/db/src/__tests__/rls-policy-audit.test.ts	packages/db	tests	owned:playa
 packages/db/src/__tests__/rls-realtime-session.integration.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/__tests__/rls-select-only-writes.integration.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/__tests__/rls.integration.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
+packages/db/src/__tests__/rollover-year-important-dates-event.integration.test.ts	packages/db	tests	annual-exception	ADR-132	ADR-132 annual-only: bookkeeping years list, close-year and rollover lifecycle
 packages/db/src/__tests__/shelter-payer-requests-rls.integration.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/__tests__/shift-queue.integration.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/api-keys.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
@@ -1899,6 +1900,7 @@ packages/db/src/queries/events.test.ts	packages/db	tests	migrated	-	uses the eve
 packages/db/src/queries/events.ts	packages/db	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 packages/db/src/queries/finance-summary.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/queries/finance-summary.ts	packages/db	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
+packages/db/src/queries/important-dates-scope.ts	packages/db	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/queries/important-dates.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/queries/important-dates.ts	packages/db	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/queries/index.ts	packages/db	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers

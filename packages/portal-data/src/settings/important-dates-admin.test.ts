@@ -8,6 +8,7 @@ const m = vi.hoisted(() => ({
   where: vi.fn(),
   lockFor: vi.fn(),
   assertWritable: vi.fn(),
+  lockOrg: vi.fn(),
 }));
 vi.mock("@playa-os/db/client", () => {
   const db = {
@@ -20,6 +21,7 @@ vi.mock("@playa-os/db/client", () => {
 });
 vi.mock("../queries/active-year", () => ({ getActiveYear: vi.fn() }));
 vi.mock("../org/event-writable", () => ({ assertEventWritable: m.assertWritable }));
+vi.mock("../participation/org-lock", () => ({ lockOrgKeyShare: m.lockOrg }));
 const { PgDialect } = await import("drizzle-orm/pg-core");
 const { getActiveYear } = await import("../queries/active-year");
 const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors/errors");
@@ -39,19 +41,23 @@ beforeEach(() => {
     }),
   });
 });
-it("lists the selected event's dates plus the year's unscoped system and annual dates (ADR-132)", async () => {
+it("lists the selected event's dates plus legacy dates of its camp-year provenance, as the portal does (playa-0i3qp.11.19)", async () => {
   await listAdminImportantDates("org", { year: 2027, eventId: EVENT });
   expect(getActiveYear).not.toHaveBeenCalled();
   const query = new PgDialect().sqlToQuery(m.where.mock.calls[0][0]);
-  expect(query.sql).toContain(
-    '("important_dates"."event_id" = $2 or ("important_dates"."event_id" is null and "important_dates"."year" = $3))',
-  );
-  expect(query.params).toEqual(["org", EVENT, 2027]);
+  // The shared rule: a legacy NULL-event date is the event's only through its org-pinned provenance,
+  // never by the scope's year alone (another event of the same year would reach it).
+  expect(query.sql).toContain('"important_dates"."event_id" = $2 or ("important_dates"."event_id" is null and exists');
+  expect(query.sql).toContain('lcy.org_id = $3 and lcy.event_id = $4 and lcy.source_year = "important_dates"."year"');
+  expect(query.params).toEqual(["org", EVENT, "org", EVENT]);
 });
-it("lists the active camp year's dates without a scope and conflicts when none is active", async () => {
+it("lists the active camp year's unclaimed dates without a scope and conflicts when none is active", async () => {
   vi.mocked(getActiveYear).mockResolvedValueOnce({ year: 2026 } as never);
   await listAdminImportantDates("org");
-  expect(new PgDialect().sqlToQuery(m.where.mock.calls[0][0]).params).toEqual(["org", 2026]);
+  const query = new PgDialect().sqlToQuery(m.where.mock.calls[0][0]);
+  // The annual path never lists a date an event has claimed.
+  expect(query.sql).toContain('("important_dates"."event_id" is null and "important_dates"."year" = $2)');
+  expect(query.params).toEqual(["org", 2026]);
   vi.mocked(getActiveYear).mockResolvedValueOnce(null);
   await expect(listAdminImportantDates("org")).rejects.toMatchObject({ code: "conflict" });
 });
@@ -70,6 +76,44 @@ it("creates a date for the requested event with its own calendar year", async ()
   expect(values).toHaveBeenCalledWith(expect.objectContaining({ orgId: "org", eventId: EVENT, year: 2027 }));
   await updateAdminImportantDates("org", { action: "create", input });
   expect(values).toHaveBeenLastCalledWith(expect.objectContaining({ eventId: null }));
+});
+it("re-checks the event under the org and event locks inside the insert's transaction", async () => {
+  const calls: string[] = [];
+  m.lockOrg.mockImplementation(async () => void calls.push("org key share"));
+  m.assertWritable.mockImplementation(
+    async (_tx: unknown, _org: string, eventId: string | null) => void calls.push(`event share ${eventId}`),
+  );
+  m.insert.mockReturnValue({ values: vi.fn(async () => void calls.push("insert")) });
+  const input = {
+    title: "Regional gate",
+    description: "",
+    date: "2027-03-02",
+    endDate: null,
+    category: "event" as const,
+    notifyDaysBefore: [],
+  };
+
+  await updateAdminImportantDates("org", { action: "create", input, eventId: EVENT });
+
+  expect(calls).toEqual(["org key share", `event share ${EVENT}`, "insert"]);
+});
+it("inserts nothing for an event archived after scope resolution", async () => {
+  const values = vi.fn();
+  m.insert.mockReturnValue({ values });
+  m.assertWritable.mockRejectedValue(new EventReadOnlyError(EVENT));
+  const input = {
+    title: "Regional gate",
+    description: "",
+    date: "2027-03-02",
+    endDate: null,
+    category: "event" as const,
+    notifyDaysBefore: [],
+  };
+
+  await expect(updateAdminImportantDates("org", { action: "create", input, eventId: EVENT })).rejects.toBeInstanceOf(
+    EventReadOnlyError,
+  );
+  expect(values).not.toHaveBeenCalled();
 });
 it("does not delete protected system dates", async () => {
   m.lockFor.mockResolvedValue([{ id: "date", eventId: null, isSystem: true }]);

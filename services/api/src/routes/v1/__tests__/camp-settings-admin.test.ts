@@ -258,6 +258,44 @@ describe("admin important dates with an event scope (ADR-132)", () => {
     expect(res.status).toBe(200);
     expect(m.dateWrite).toHaveBeenCalledWith("org-a", expect.objectContaining({ action: "create", eventId: EVENT }));
   });
+
+  it("attaches a date sent without eventId to its year's event (playa-0i3qp.11.19)", async () => {
+    // Arrange
+    m.resolveEventScope.mockResolvedValueOnce({ status: "event", event: { ...event, status: "published" } });
+
+    // Act
+    const res = await create({});
+
+    // Assert: the date's year resolves like a year-only request, never the clock.
+    expect(res.status).toBe(200);
+    expect(m.resolveEventScope).toHaveBeenCalledWith({ orgId: "org-a", year: 2027, eventId: undefined });
+    expect(m.dateWrite).toHaveBeenCalledWith("org-a", expect.objectContaining({ action: "create", eventId: EVENT }));
+  });
+
+  it("keeps a date sent without eventId annual when its year has no event", async () => {
+    const res = await create({});
+
+    expect(res.status).toBe(200);
+    expect(m.dateWrite).toHaveBeenCalledWith("org-a", expect.not.objectContaining({ eventId: expect.anything() }));
+  });
+
+  it("refuses a date sent without eventId in a year with several events (409 EVENT_REQUIRED)", async () => {
+    // Arrange
+    const other = { ...event, id: "99999999-9999-4999-8999-999999999999", status: "published" };
+    m.resolveEventScope.mockResolvedValueOnce({
+      status: "event_required",
+      year: 2027,
+      candidates: [{ ...event, status: "published" }, other],
+    });
+
+    // Act
+    const res = await create({});
+
+    // Assert
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { code: string }).code).toBe("EVENT_REQUIRED");
+    expect(m.dateWrite).not.toHaveBeenCalled();
+  });
 });
 
 describe("fee tier edits on an archived event (ADR-128/132)", () => {
