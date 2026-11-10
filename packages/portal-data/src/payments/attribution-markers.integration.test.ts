@@ -8,7 +8,8 @@
  *   - once the collection is mapped, a redelivery closes it as auto_resolved;
  *   - a later unattributed delivery reopens an auto_resolved marker;
  *   - a dismissed marker stays closed for the reason it was dismissed for, and reopens for another;
- *   - the resolution check refuses a resolution without resolved_at.
+ *   - the resolution check refuses a resolution without resolved_at;
+ *   - the check is validated (20261110220000, playa-0i3qp.11.88), not left NOT VALID.
  */
 
 import { dbAdmin } from "@playa-os/db/client";
@@ -142,6 +143,14 @@ describe.skipIf(!client)("payment attribution markers (playa-0i3qp.11.69)", () =
       sql()`UPDATE public.transaction_reconciliation_skipped SET resolution = 'dismissed'
         WHERE org_id = ${ids.org} AND marker_key = ${key}`,
     ).rejects.toThrow(/transaction_reconciliation_skipped_resolution_check/);
+  });
+
+  it("holds the resolution check as validated, not NOT VALID (playa-0i3qp.11.88)", async () => {
+    const [constraint] = await sql()<{ convalidated: boolean }[]>`
+      SELECT convalidated FROM pg_constraint
+      WHERE conrelid = 'public.transaction_reconciliation_skipped'::regclass
+        AND conname = 'transaction_reconciliation_skipped_resolution_check'`;
+    expect(constraint?.convalidated).toBe(true);
   });
 
   it("refuses resolved_at without a resolution", async () => {
