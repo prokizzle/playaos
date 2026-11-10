@@ -145,6 +145,8 @@ apps/platform/src/lib/migration-storage-null-backfill.test.ts	apps/platform	test
 apps/platform/src/lib/migration-target-schema.ts	apps/platform	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/lib/migration-transforms.test.ts	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/lib/migration-transforms.ts	apps/platform	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
+apps/platform/src/lib/migration-widget-event.test.ts	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
+apps/platform/src/lib/migration-widget-event.ts	apps/platform	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/lib/waffles-migration-readiness.ts	apps/platform	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/lib/wafw-default-mapping.test.ts	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/lib/wafw-default-mapping.ts	apps/platform	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover

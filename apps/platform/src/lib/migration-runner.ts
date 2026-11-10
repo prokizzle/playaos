@@ -26,6 +26,14 @@ import {
   requirePayerRequestYear,
   resolveMemberFk,
 } from "./migration-transforms";
+import {
+  archivedEventWarning,
+  assertNoWidgetEventMapping,
+  attributeWidgetEvents,
+  type ResolveWidgetYearEvent,
+  type WidgetAttribution,
+  withWidgetEvent,
+} from "./migration-widget-event";
 
 export type SourceRow = Record<string, unknown>;
 export type TargetRow = Record<string, unknown>;
@@ -123,6 +131,17 @@ export interface RunnerPorts {
    * id-map) is this org's active `base_dues` tier for `year`; throws otherwise.
    */
   validateBaseDuesTier?(feeTierId: string, year: number): Promise<void>;
+  /**
+   * The target org's event for a camp year, by the year-only rule (`resolveYearOnlyEvent`). Givebutter
+   * widgets take it as their `event_id` (playa-0i3qp.11.96).
+   */
+  resolveYearEvent?: ResolveWidgetYearEvent;
+  /**
+   * Insert Givebutter widget rows in one transaction that first takes the org lock and then rechecks
+   * every row's event FOR SHARE, holding both to commit. Rows of an event archived since it was
+   * resolved are not written; their event ids come back in `archivedEventIds`.
+   */
+  writeWidgetRows?: (rows: TargetRow[]) => Promise<{ insertedIds: string[]; archivedEventIds: string[] }>;
   /** Merge only the contractTemplate object into the existing target org settings. */
   mergeContractTemplate?(template: Record<string, unknown>): Promise<void>;
   /** All source rows for a table (the adapter paginates). */
@@ -839,6 +858,14 @@ async function runTable(
   if (mapping.rowTransform === "wafw_calendar_feed_token") {
     sourceRows = prepareCalendarFeedTokens(sourceRows, warnings);
   }
+  // Keyed on the target, not an opt-in transform: no plan may write event-less widgets for a year
+  // that has an event, where no event reader would find them.
+  let widgetEvents: WidgetAttribution | null = null;
+  if (mapping.targetTable === "givebutter_widgets") {
+    assertNoWidgetEventMapping(mapping);
+    widgetEvents = await attributeWidgetEvents(sourceRows, ports.resolveYearEvent, warnings);
+    sourceRows = widgetEvents.rows;
+  }
   if (mapping.rowTransform === "wafw_contract_template") {
     const source = sourceRows[0];
     if (source) {
@@ -960,10 +987,24 @@ async function runTable(
       skipped++;
       continue;
     }
-    rows.push(outcome.row);
-    mappings.push({ sourceUuid: sid, targetId: recordedTargetId(mapping, outcome.row, targetId) });
+    // After the plan's mappings, so none of them can drop or overwrite the attributed event.
+    const row = widgetEvents ? withWidgetEvent(outcome.row, sid, widgetEvents) : outcome.row;
+    rows.push(row);
+    mappings.push({ sourceUuid: sid, targetId: recordedTargetId(mapping, row, targetId) });
   }
-  const insertedIds = rows.length === 0 ? [] : await ports.writeRows(mapping.targetTable, rows);
+  let insertedIds: string[];
+  let writtenRows = rows.length;
+  if (widgetEvents && rows.length > 0) {
+    if (!ports.writeWidgetRows) throw new Error("Givebutter widget migration requires the event-checked writer");
+    const written = await ports.writeWidgetRows(rows);
+    insertedIds = written.insertedIds;
+    const archived = new Set(written.archivedEventIds);
+    for (const eventId of archived) {
+      const event = widgetEvents.events.get(eventId);
+      if (event) warnings.push(archivedEventWarning(event.year, event.name));
+    }
+    writtenRows = rows.filter((row) => !archived.has(String(row.event_id))).length;
+  } else insertedIds = rows.length === 0 ? [] : await ports.writeRows(mapping.targetTable, rows);
   const inserted = insertedIds.length;
   const insertedSet = new Set(insertedIds);
   // discount_codes.code is UNIQUE across every camp, so a conflict-ignored scholarship code leaves its
@@ -971,6 +1012,10 @@ async function runTable(
   if (mapping.rowTransform === "wafw_scholarship_discount_code" && inserted < rows.length)
     warnings.push(
       `${rows.length - inserted} scholarship promo code(s) already exist in PlayaOS and were not imported; their scholarships will have no linked Givebutter code. Rename or reconcile the codes, then re-run discount_codes and scholarships.`,
+    );
+  if (mapping.targetTable === "givebutter_widgets" && inserted < writtenRows)
+    warnings.push(
+      `${writtenRows - inserted} Givebutter widget(s) were not imported: PlayaOS already has a widget for that event or year, category and tier, and keeps it.`,
     );
   // Record an id-map entry only for rows the DB actually inserted. A conflict-ignored row (its target
   // PK already existed and wasn't ours) must NOT get a mapping — otherwise a re-run would treat that
@@ -992,6 +1037,7 @@ async function runTable(
   // regenerated on a re-run instead of being lost.
   for (const f of mapping.fanouts ?? []) {
     if (isGlobalPackingTarget(f.targetTable)) throw new Error("Global packing cannot be written by a tenant fan-out");
+    if (f.targetTable === "givebutter_widgets") throw new Error("Givebutter widgets cannot be written by a fan-out");
     const existing = await ports.loadLookup(fanoutKey(f));
     const fRows: TargetRow[] = [];
     const fMappings: { sourceUuid: string; targetId: string }[] = [];
