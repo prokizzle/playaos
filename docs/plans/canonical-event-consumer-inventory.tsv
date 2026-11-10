@@ -748,8 +748,11 @@ apps/portal/src/app/member/pay-dues/sections/scholarship-banner.tsx	apps/portal	
 apps/portal/src/app/member/pay-dues/select-dues-widget-id.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
 apps/portal/src/app/member/pay-dues/use-dues-tier-selection.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
 apps/portal/src/app/member/pay-dues/use-dues-tier-selection.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
-apps/portal/src/app/member/pay-rv-fees/page.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
-apps/portal/src/app/member/pay-rv-fees/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
+apps/portal/src/app/member/pay-rv-fees/no-clock-year.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
+apps/portal/src/app/member/pay-rv-fees/page.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/member/pay-rv-fees/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/member/pay-rv-fees/queries.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
+apps/portal/src/app/member/pay-rv-fees/queries.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
 apps/portal/src/app/member/payments/page.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/payments/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/profile/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.23	playa-0i3qp.11.2.23	member dashboard, profile and documents drop active-year and clock fallbacks
