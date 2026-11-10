@@ -16,13 +16,6 @@ vi.mock("next/image", () => ({
 }));
 
 // Mock the server actions
-// Root Vitest resolves `@/` to root `src/` first, which has its own copy of this card; load the
-// portal copy the form actually ships with.
-vi.mock(
-  "@/components/member/directory-profile-card",
-  () => import("../../../components/member/directory-profile-card"),
-);
-
 vi.mock("./actions", () => ({
   updateProfile: vi.fn(async () => ({ success: true })),
   searchMembers: vi.fn(async () => []),
