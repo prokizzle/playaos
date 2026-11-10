@@ -1,15 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { DuesStatus } from "@playaos/api-client";
 
 import { cn } from "../cn";
 import { usePlayaOSContext } from "../context";
+import { type DuesScope, duesScopeParams, selectDuesRow } from "../dues-scope";
 import { useAppearance } from "../hooks/useAppearance";
 import { useDuesStatus } from "../hooks/useDuesStatus";
 
-export interface CrowdedPaymentWidgetProps {
+interface CrowdedPaymentWidgetBaseProps {
   /** Profile ID of the member whose payment page to open. */
   readonly memberId: string;
   /** Called when polling detects the member's dues transitioned to paid. */
@@ -25,25 +26,19 @@ export interface CrowdedPaymentWidgetProps {
   readonly className?: string;
 }
 
+/** Pass exactly one of `eventId` or `year` (a year with no event); see {@link DuesScope}. */
+export type CrowdedPaymentWidgetProps = CrowdedPaymentWidgetBaseProps & DuesScope;
+
 const POLL_INTERVAL_MS = 10_000;
 const POLL_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
 
 // Mirror DuesStatusBadge: a member is "paid" when amountOwed > 0 AND balance ≤ 0.
 // Returning false on no-data / no-dues prevents firing onSuccess for members
 // who have nothing owed in the first place.
-function isPaid(rows: DuesStatus[] | undefined): boolean {
-  if (!rows || rows.length === 0) return false;
-  // Pick the latest year — same logic as DuesStatusBadge.
-  let latest: DuesStatus = rows[0] as DuesStatus;
-  let latestYear = latest.year ?? Number.NEGATIVE_INFINITY;
-  for (let i = 1; i < rows.length; i++) {
-    const row = rows[i] as DuesStatus;
-    const year = row.year ?? Number.NEGATIVE_INFINITY;
-    if (year > latestYear) {
-      latest = row;
-      latestYear = year;
-    }
-  }
+function isPaid(rows: DuesStatus[] | undefined, scope: DuesScope): boolean {
+  // The row for this event (or annual year) only — a sibling event in the same year is not it.
+  const latest = selectDuesRow(rows, scope);
+  if (!latest) return false;
   const owed = Number(latest.amountOwed ?? 0);
   const balance = Number(latest.balance ?? 0);
   return owed > 0 && balance <= 0;
@@ -77,10 +72,22 @@ function isPaid(rows: DuesStatus[] | undefined): boolean {
  *
  * Throws if used outside `<PlayaOSProvider>`.
  */
-export function CrowdedPaymentWidget({ memberId, onSuccess, onError, className }: CrowdedPaymentWidgetProps) {
+export function CrowdedPaymentWidget({
+  memberId,
+  onSuccess,
+  onError,
+  className,
+  eventId,
+  year,
+}: CrowdedPaymentWidgetProps) {
   const { client } = usePlayaOSContext();
   const { elements } = useAppearance();
-  const dues = useDuesStatus(memberId);
+  // Rebuilt only when the scope's primitives change, so the effects below stay stable.
+  const duesScope = useMemo(
+    (): DuesScope => (eventId !== undefined ? { eventId, year } : { year: year as number }),
+    [eventId, year],
+  );
+  const dues = useDuesStatus(memberId, duesScopeParams(duesScope));
   const { refetch, data: duesData, status: duesStatus } = dues;
 
   const [paymentUrl, setPaymentUrl] = useState<string | null>(null);
@@ -136,6 +143,17 @@ export function CrowdedPaymentWidget({ memberId, onSuccess, onError, className }
     return () => controller.abort();
   }, [client, memberId]);
 
+  // A new scope is a different dues row: end any polling session started for the old one, so its
+  // paid-at-start snapshot is never compared against the new row's status. Reset during render (not
+  // in an effect) so the success check below never runs with the old session and the new row.
+  // startPayment takes a fresh snapshot before the next session.
+  const [pollScope, setPollScope] = useState(duesScope);
+  if (pollScope !== duesScope) {
+    setPollScope(duesScope);
+    setIsPolling(false);
+    setTimedOut(false);
+  }
+
   // Polling loop — runs while isPolling=true. Refetches every POLL_INTERVAL_MS,
   // with a hard cutoff at POLL_TIMEOUT_MS. The success transition is detected
   // by the separate effect below that watches duesData.
@@ -161,11 +179,11 @@ export function CrowdedPaymentWidget({ memberId, onSuccess, onError, className }
   // onSuccess on the very first poll.
   useEffect(() => {
     if (!isPolling) return;
-    if (isPaid(duesData) && !wasPaidAtPollStart.current) {
+    if (isPaid(duesData, duesScope) && !wasPaidAtPollStart.current) {
       setIsPolling(false);
       onSuccessRef.current?.();
     }
-  }, [isPolling, duesData]);
+  }, [isPolling, duesData, duesScope]);
 
   // The Pay Dues button stays disabled until the initial dues fetch has
   // resolved. Without this, a click during the loading window would leave
@@ -179,7 +197,7 @@ export function CrowdedPaymentWidget({ memberId, onSuccess, onError, className }
     setPopupError(null);
     // Snapshot the paid state at this moment so the polling effect can
     // distinguish "already paid before clicking" from a real transition.
-    wasPaidAtPollStart.current = isPaid(duesData);
+    wasPaidAtPollStart.current = isPaid(duesData, duesScope);
     const opened = globalThis.open(paymentUrl, "_blank", "noopener,noreferrer");
     if (!opened) {
       // Popup blocked. Surface a retryable error — leaving the button
@@ -191,7 +209,7 @@ export function CrowdedPaymentWidget({ memberId, onSuccess, onError, className }
     }
     setTimedOut(false);
     setIsPolling(true);
-  }, [paymentUrl, duesReady, duesData]);
+  }, [paymentUrl, duesReady, duesData, duesScope]);
 
   const handleRefresh = useCallback(() => {
     setTimedOut(false);

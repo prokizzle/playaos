@@ -2633,13 +2633,16 @@ packages/react/src/query-keys.ts	packages/react	source-candidate	owned:playa-0i3
 packages/react/vitest.config.ts	packages/react	source-candidate	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	React bindings release event-aware contracts
 packages/sdk/src/components/CrowdedPaymentWidget.test.tsx	packages/sdk	tests	owned:playa-0i3qp.11.10	playa-0i3qp.11.10	SDK dues widgets for same-year events
 packages/sdk/src/components/CrowdedPaymentWidget.tsx	packages/sdk	source-candidate	owned:playa-0i3qp.11.10	playa-0i3qp.11.10	SDK dues widgets for same-year events
-packages/sdk/src/components/DuesPaymentWidget.test.tsx	packages/sdk	tests	owned:playa-0i3qp.11.10	playa-0i3qp.11.10	SDK dues widgets for same-year events
-packages/sdk/src/components/DuesPaymentWidget.tsx	packages/sdk	source-candidate	owned:playa-0i3qp.11.10	playa-0i3qp.11.10	SDK dues widgets for same-year events
+packages/sdk/src/components/DuesPaymentWidget.test.tsx	packages/sdk	tests	removed	-	file deleted or no longer matches a discovery signal
+packages/sdk/src/components/DuesPaymentWidget.tsx	packages/sdk	source-candidate	removed	-	file deleted or no longer matches a discovery signal
 packages/sdk/src/components/DuesStatusBadge.test.tsx	packages/sdk	tests	owned:playa-0i3qp.11.10	playa-0i3qp.11.10	SDK dues widgets for same-year events
 packages/sdk/src/components/DuesStatusBadge.tsx	packages/sdk	source-candidate	owned:playa-0i3qp.11.10	playa-0i3qp.11.10	SDK dues widgets for same-year events
 packages/sdk/src/components/GivebutterPaymentWidget.test.tsx	packages/sdk	tests	owned:playa-0i3qp.11.10	playa-0i3qp.11.10	SDK dues widgets for same-year events
 packages/sdk/src/components/GivebutterPaymentWidget.tsx	packages/sdk	source-candidate	owned:playa-0i3qp.11.10	playa-0i3qp.11.10	SDK dues widgets for same-year events
+packages/sdk/src/dues-scope.test.ts	packages/sdk	tests	owned:playa-0i3qp.11.10	playa-0i3qp.11.10	SDK dues widgets for same-year events
+packages/sdk/src/dues-scope.ts	packages/sdk	source-candidate	owned:playa-0i3qp.11.10	playa-0i3qp.11.10	SDK dues widgets for same-year events
 packages/sdk/src/hooks/useDuesStatus.test.tsx	packages/sdk	tests	owned:playa-0i3qp.11.10	playa-0i3qp.11.10	SDK dues widgets for same-year events
+packages/sdk/src/hooks/useDuesStatus.ts	packages/sdk	source-candidate	owned:playa-0i3qp.11.10	playa-0i3qp.11.10	SDK dues widgets for same-year events
 packages/sdk/src/hooks/useRealtime.test.tsx	packages/sdk	tests	owned:playa-0i3qp.11.10	playa-0i3qp.11.10	SDK dues widgets for same-year events
 packages/shared/src/index.ts	packages/shared	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared constants and helpers reviewed at inventory close
 packages/shared/src/playa.test.ts	packages/shared	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared constants and helpers reviewed at inventory close

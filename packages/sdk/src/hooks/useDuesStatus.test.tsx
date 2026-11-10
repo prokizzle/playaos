@@ -69,6 +69,37 @@ describe("useDuesStatus", () => {
     expect(mocks.duesList).toHaveBeenCalledWith({ userId: "member-42" }, { signal: expect.any(AbortSignal) });
   });
 
+  it("forwards an event or year scope with the memberId (playa-0i3qp.11.10)", async () => {
+    mocks.duesList.mockResolvedValue({ data: [], nextCursor: null });
+    function EventProbe() {
+      useDuesStatus("member-42", { eventId: "event-spring" });
+      return null;
+    }
+    function YearProbe() {
+      useDuesStatus("member-42", { year: 2026 });
+      return null;
+    }
+    render(
+      withProvider(
+        <>
+          <EventProbe />
+          <YearProbe />
+        </>,
+      ),
+    );
+
+    // Distinct scopes are distinct requests, not one deduped fetch.
+    await waitFor(() => expect(mocks.duesList).toHaveBeenCalledTimes(2));
+    expect(mocks.duesList).toHaveBeenCalledWith(
+      { userId: "member-42", eventId: "event-spring" },
+      { signal: expect.any(AbortSignal) },
+    );
+    expect(mocks.duesList).toHaveBeenCalledWith(
+      { userId: "member-42", year: 2026 },
+      { signal: expect.any(AbortSignal) },
+    );
+  });
+
   it("omits the param when called with no memberId (whole-list mode)", async () => {
     mocks.duesList.mockResolvedValue({ data: [], nextCursor: null });
     function Probe() {
