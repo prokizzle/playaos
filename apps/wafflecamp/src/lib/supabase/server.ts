@@ -5,6 +5,7 @@ import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/types/database";
 
+import type { SupabaseCacheHeaders } from "./cache-headers";
 import { getSupabasePublishableKey, getSupabaseServiceRoleKey, getSupabaseUrl } from "./env";
 import { withFetchTimeout } from "./fetch-timeout";
 
@@ -32,7 +33,16 @@ const customFetch: typeof globalThis.fetch | undefined = needsRewrite
     }
   : undefined;
 
-export async function createClient() {
+interface ServerClientOptions {
+  /**
+   * Receives the cache headers `@supabase/ssr` hands `setAll` (playa-0i3qp.11.92).
+   * A Route Handler that builds its own response passes one and applies it to that
+   * response; pages and Server Actions leave it out.
+   */
+  cacheHeaders?: SupabaseCacheHeaders;
+}
+
+export async function createClient(options: ServerClientOptions = {}) {
   const cookieStore = await cookies();
 
   return createServerClient<Database>(supabaseUrl, supabaseAnonKey, {
@@ -41,10 +51,11 @@ export async function createClient() {
       getAll() {
         return cookieStore.getAll();
       },
-      setAll(cookiesToSet) {
+      setAll(cookiesToSet, headers) {
+        options.cacheHeaders?.record(headers);
         try {
-          for (const { name, value, options } of cookiesToSet) {
-            cookieStore.set(name, value, options);
+          for (const { name, value, options: cookieOptions } of cookiesToSet) {
+            cookieStore.set(name, value, cookieOptions);
           }
         } catch {
           // Called from Server Component

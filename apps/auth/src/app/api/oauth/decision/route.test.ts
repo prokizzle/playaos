@@ -110,7 +110,7 @@ describe("POST /api/oauth/decision", () => {
     expect(res.status).toBe(303);
     expect(res.headers.get("location")).toBe("https://chatgpt.com/connector/oauth/x?code=abc&state=s");
     // The redirect Location carries the auth code — must not be cached.
-    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("cache-control")).toBe("private, no-cache, no-store, max-age=0, must-revalidate");
     expect(res.headers.get("pragma")).toBe("no-cache");
   });
 

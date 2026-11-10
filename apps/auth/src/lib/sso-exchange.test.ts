@@ -105,4 +105,41 @@ describe("handleSsoCallback", () => {
     expect(mocks.exchangeCodeForSession).not.toHaveBeenCalled();
     expect(locationOf(res)).toContain("auth_error=sso");
   });
+
+  // playa-0i3qp.11.92: these redirects set or depend on the session cookies.
+  describe("cache headers", () => {
+    const NO_STORE = "private, no-cache, no-store, max-age=0, must-revalidate";
+    const LIBRARY_CACHE_HEADERS = {
+      "Cache-Control": "private, no-cache, no-store, must-revalidate, max-age=0",
+      Expires: "0",
+      Pragma: "no-cache",
+    };
+
+    it("passes a cache-header sink to the client and marks the session redirect private and no-store", async () => {
+      mocks.getUser.mockResolvedValueOnce({ data: { user: null } });
+      mocks.exchangeCodeForSession.mockImplementation(async () => {
+        // What @supabase/ssr does when it writes the new session cookies.
+        const [options] = mocks.createServerSupabaseClient.mock.calls.at(-1) ?? [];
+        options?.cacheHeaders?.record(LIBRARY_CACHE_HEADERS);
+        return { error: null };
+      });
+
+      const res = await handleSsoCallback(new Request(CALLBACK), COMPLETE, LOGIN);
+
+      expect(mocks.createServerSupabaseClient).toHaveBeenCalledWith({ cacheHeaders: expect.any(Object) });
+      expect(locationOf(res)).toContain("/c/brc/login/complete");
+      expect(res.headers.get("cache-control")).toBe(NO_STORE);
+      expect(res.headers.get("pragma")).toBe("no-cache");
+      expect(res.headers.get("expires")).toBe("0");
+    });
+
+    it("marks the failure redirect back to login private and no-store", async () => {
+      mocks.getUser.mockResolvedValue({ data: { user: null } });
+
+      const res = await handleSsoCallback(new Request(CALLBACK.replace("code=abc&", "")), COMPLETE, LOGIN);
+
+      expect(locationOf(res)).toContain("auth_error=sso");
+      expect(res.headers.get("cache-control")).toBe(NO_STORE);
+    });
+  });
 });

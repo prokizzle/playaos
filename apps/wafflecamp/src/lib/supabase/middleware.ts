@@ -13,6 +13,7 @@ import { getProxyMember } from "@/lib/playaos/proxy-member";
 import { getProfileById, PROFILE_FIELDS } from "@/lib/queries";
 import type { Database } from "@/types/database";
 
+import { applySessionNoStore, createSupabaseCacheHeaders } from "./cache-headers";
 import { getSupabasePublishableKey, getSupabaseUrl } from "./env";
 import { withFetchTimeout } from "./fetch-timeout";
 
@@ -142,6 +143,11 @@ export async function updateSession(request: NextRequest) {
   };
 
   let supabaseResponse = nextWithRequestHeaders();
+  const cacheHeaders = createSupabaseCacheHeaders();
+  // Every response leaving the legacy path keeps the library's cache headers once a cookie was rotated.
+  const withCacheHeaders = (response: NextResponse): NextResponse => cacheHeaders.applyTo(response);
+  // A redirect or gate that depends on the session is private and no-store every time.
+  const sessionRedirect = (response: NextResponse): NextResponse => applySessionNoStore(withCacheHeaders(response));
 
   // Must use the same URL the browser sees so cookie names match
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || getSupabaseUrl();
@@ -162,7 +168,8 @@ export async function updateSession(request: NextRequest) {
       getAll() {
         return request.cookies.getAll();
       },
-      setAll(cookiesToSet) {
+      setAll(cookiesToSet, headers) {
+        cacheHeaders.record(headers);
         for (const { name, value } of cookiesToSet) {
           request.cookies.set(name, value);
         }
@@ -202,7 +209,7 @@ export async function updateSession(request: NextRequest) {
           supabaseResponse.cookies.set(cookie.name, "", { maxAge: 0, path: "/" });
         }
       }
-      return supabaseResponse;
+      return applySessionNoStore(withCacheHeaders(supabaseResponse));
     }
 
     // Protected route — redirect to login
@@ -215,12 +222,12 @@ export async function updateSession(request: NextRequest) {
         response.cookies.set(cookie.name, "", { maxAge: 0, path: "/" });
       }
     }
-    return response;
+    return sessionRedirect(response);
   }
 
   // If accessing public route, allow (after session refresh above)
   if (isPublicRoute) {
-    return supabaseResponse;
+    return withCacheHeaders(supabaseResponse);
   }
 
   // Parse JWT to get user ID and role (no network call)
@@ -234,7 +241,7 @@ export async function updateSession(request: NextRequest) {
     url.pathname = "/login";
     url.search = "";
     url.searchParams.set("redirect", pathname + request.nextUrl.search);
-    return NextResponse.redirect(url);
+    return sessionRedirect(NextResponse.redirect(url));
   }
 
   // Use role from JWT, fallback to DB query only if not in JWT
@@ -265,7 +272,7 @@ export async function updateSession(request: NextRequest) {
         if (!profileHasAdminPortalAccess(profile)) {
           const url = request.nextUrl.clone();
           url.pathname = "/member/dashboard";
-          return NextResponse.redirect(url);
+          return sessionRedirect(NextResponse.redirect(url));
         }
       } catch (error) {
         logError(error, {
@@ -274,7 +281,7 @@ export async function updateSession(request: NextRequest) {
         });
         const url = request.nextUrl.clone();
         url.pathname = "/member/dashboard";
-        return NextResponse.redirect(url);
+        return sessionRedirect(NextResponse.redirect(url));
       }
     }
   }
@@ -284,11 +291,11 @@ export async function updateSession(request: NextRequest) {
     if (!hasRole(userRole, "member")) {
       const url = request.nextUrl.clone();
       url.pathname = "/apply";
-      return NextResponse.redirect(url);
+      return sessionRedirect(NextResponse.redirect(url));
     }
   }
 
-  return supabaseResponse;
+  return withCacheHeaders(supabaseResponse);
 }
 
 function redirectTo(request: NextRequest, pathname: string): NextResponse {
@@ -327,12 +334,15 @@ async function updatePlayaosSession(request: NextRequest): Promise<NextResponse>
       request.cookies.delete(name);
     }
   }
+  // A response that rotates the sealed session cookie must not sit in a shared cache (playa-0i3qp.11.92).
   const persist = (response: NextResponse): NextResponse => {
     for (const { name, value, maxAge } of writes) {
       response.cookies.set(name, value, { ...SESSION_COOKIE_OPTIONS, maxAge });
     }
-    return response;
+    return writes.length > 0 ? applySessionNoStore(response) : response;
   };
+  // A redirect or gate that depends on the session is private and no-store every time.
+  const sessionGate = (response: NextResponse): NextResponse => applySessionNoStore(persist(response));
   const forward = (): NextResponse => persist(NextResponse.next({ request: { headers: request.headers } }));
 
   if (isPublicPath(pathname)) {
@@ -346,13 +356,13 @@ async function updatePlayaosSession(request: NextRequest): Promise<NextResponse>
 
   if (!userId || !accessToken) {
     if (pathname.startsWith("/api/")) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return sessionGate(NextResponse.json({ error: "Unauthorized" }, { status: 401 }));
     }
     const url = request.nextUrl.clone();
     url.pathname = `${PLAYAOS_AUTH_PATH}/start`;
     url.search = "";
     url.searchParams.set("next", pathname + request.nextUrl.search);
-    return NextResponse.redirect(url);
+    return sessionGate(NextResponse.redirect(url));
   }
 
   let member: Promise<CurrentMember | null> | undefined;
@@ -382,20 +392,20 @@ async function updatePlayaosSession(request: NextRequest): Promise<NextResponse>
         current && { role: current.role, admin_roles: current.adminRoles, is_developer: current.isDeveloper },
       );
       if (!hasAccess) {
-        return persist(redirectTo(request, "/member/dashboard"));
+        return sessionGate(redirectTo(request, "/member/dashboard"));
       }
     } catch (error) {
       logError(error, {
         action: "middleware.updateSession.adminPortalGate",
         extra: { userId, backend: "playaos" },
       });
-      return persist(redirectTo(request, "/member/dashboard"));
+      return sessionGate(redirectTo(request, "/member/dashboard"));
     }
   }
 
   // Member routes require member or admin role
   if (pathname.startsWith("/member") && !hasRole(userRole, "member")) {
-    return persist(redirectTo(request, "/apply"));
+    return sessionGate(redirectTo(request, "/apply"));
   }
 
   return forward();

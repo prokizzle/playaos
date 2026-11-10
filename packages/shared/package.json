@@ -34,6 +34,10 @@
       "types": "./src/supabase-timeout.ts",
       "default": "./dist/supabase-timeout.js"
     },
+    "./supabase-cache-headers": {
+      "types": "./src/supabase-cache-headers.ts",
+      "default": "./dist/supabase-cache-headers.js"
+    },
     "./developer-setup": {
       "types": "./src/developer-setup.ts",
       "default": "./dist/developer-setup.js"

@@ -17,6 +17,11 @@ import {
 import { logError, logInfo, logWarning } from "@/lib/errors/logger";
 import { globalBackend } from "@/lib/playaos/flag";
 import { getProxyMemberProfile, type ProxyMemberProfile } from "@/lib/playaos/proxy-member";
+import {
+  applySessionNoStore,
+  createSupabaseCacheHeaders,
+  type SupabaseCacheHeaders,
+} from "@/lib/supabase/cache-headers";
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/types/database";
 
@@ -177,7 +182,15 @@ async function redirectBasedOnProfile(
   return NextResponse.redirect(target);
 }
 
-export async function GET(request: Request) {
+// Every response here sets or depends on the new session cookies, so none may sit in a shared cache
+// (playa-0i3qp.11.92). The library's cache headers ride along when it wrote cookies.
+export async function GET(request: Request): Promise<NextResponse> {
+  const cacheHeaders = createSupabaseCacheHeaders();
+  const response = await handleCallback(request, cacheHeaders);
+  return applySessionNoStore(cacheHeaders.applyTo(response));
+}
+
+async function handleCallback(request: Request, cacheHeaders: SupabaseCacheHeaders): Promise<NextResponse> {
   const { searchParams } = new URL(request.url);
   const code = searchParams.get("code");
   const token_hash = searchParams.get("token_hash");
@@ -194,7 +207,7 @@ export async function GET(request: Request) {
   logInfo("Cookies received", { action: "authCallback", extra: { cookies: cookieHeader?.substring(0, 200) } });
   logInfo("External redirect", { action: "authCallback", extra: { externalRedirect } });
 
-  const supabase = await createClient();
+  const supabase = await createClient({ cacheHeaders });
 
   // Handle PKCE flow (magic link / recovery with token_hash)
   if (token_hash && type) {

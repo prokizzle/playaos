@@ -754,3 +754,32 @@ describe("Auth Callback — PLAYAOS_BACKEND gate", () => {
     expect(mockFrom).not.toHaveBeenCalled();
   });
 });
+
+// playa-0i3qp.11.92: the callback sets the new session cookies, so no response may sit in a shared cache.
+describe("Auth Callback — cache headers", () => {
+  const NO_STORE = "private, no-cache, no-store, max-age=0, must-revalidate";
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    backendFlag.backend = "legacy";
+  });
+
+  it("passes a cache-header sink to the Supabase client", async () => {
+    const { createClient } = await import("@/lib/supabase/server");
+
+    await GET(new Request("http://localhost:3000/auth/callback"));
+
+    expect(createClient).toHaveBeenCalledWith({ cacheHeaders: expect.any(Object) });
+  });
+
+  it("marks the redirect after a code exchange private and no-store", async () => {
+    mockExchangeCodeForSession.mockResolvedValue({ data: { user: null }, error: { message: "Invalid code" } });
+
+    const response = await GET(new Request("http://localhost:3000/auth/callback?code=invalid"));
+
+    expect(response.headers.get("location")).toBe("http://localhost:3000/login?error=auth_failed");
+    expect(response.headers.get("cache-control")).toBe(NO_STORE);
+    expect(response.headers.get("pragma")).toBe("no-cache");
+    expect(response.headers.get("expires")).toBe("0");
+  });
+});
