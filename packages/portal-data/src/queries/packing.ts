@@ -7,6 +7,7 @@ import {
   personalItemIdFromSlug,
   type ResolvedItemWithPlacement,
   setPackingItemStatus,
+  unpackAllForYear,
 } from "@playa-os/db";
 
 export {
@@ -17,6 +18,7 @@ export {
   getResolvedPackingList,
   personalItemIdFromSlug,
   setPackingItemStatus,
+  unpackAllForYear,
 };
 
 /**

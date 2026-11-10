@@ -9,6 +9,7 @@ import {
   isKnownPackingSlug,
   personalItemIdFromSlug,
   setPackingItemStatus,
+  unpackAllForYear,
 } from "@playa-os/portal-data/queries/packing";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
@@ -47,6 +48,28 @@ export async function updateItemStatus(scopeToken: string, slug: string, status:
       track(profileId, EVENTS.PACKING_ITEM_UPDATED, { itemId: slug, status });
     },
     { action: "updateItemStatus" },
+  );
+}
+
+/**
+ * "Unpack everything for the next event" (playa-0i3qp.11.64). Personal packing is per year and
+ * shared by every event and camp that year (ADR-071), so this resets the year the rendered scope
+ * token names, re-authorized as a write: packed items go back to have and leave their bags. The year
+ * comes from the token, never the clock. Other statuses and member notes are untouched.
+ */
+export async function unpackEverything(scopeToken: string) {
+  return withErrorHandling(
+    async () => {
+      const { supabaseUserId, profileId, orgId, role } = await requireOrgContext();
+      const { year } = await resolveRenderedEventScope({ orgId, profileId, role }, scopeToken, "mutate_own", {
+        ...MEMBER_EVENT_OPTIONS,
+        access: "write",
+      });
+      const result = await unpackAllForYear(supabaseUserId, year);
+      invalidate.memberPacking();
+      return { ...result, year };
+    },
+    { action: "unpackEverything" },
   );
 }
 

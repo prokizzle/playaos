@@ -6067,6 +6067,29 @@
           "containerName"
         ]
       },
+      "PackingUnpackAllResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "enum": [true]
+          },
+          "year": {
+            "type": "integer"
+          },
+          "unpacked": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Statuses moved from packed to have"
+          },
+          "unplaced": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Bag placements removed"
+          }
+        },
+        "required": ["ok", "year", "unpacked", "unplaced"]
+      },
       "PackingPersonalItemListResponse": {
         "type": "object",
         "properties": {
@@ -35686,6 +35709,113 @@
           },
           "404": {
             "description": "Packing item no longer exists (deleted concurrently), or event not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/packing/unpack-all": {
+      "post": {
+        "tags": ["Packing"],
+        "summary": "Unpack everything for the acting member's camp year",
+        "description": "Resets the acting member's packing for one camp year in one transaction: every `packed` status becomes `have` and every bag placement for that year is removed. `need`, `nope`, `camp_has` and member notes are untouched. Packing status is per year, not per event or camp (ADR-071 amendment), so this also resets the year for every other event that year and every other camp the member belongs to. `year` or `eventId` is required: the year is never taken from the camp's active year. Requires the members:write scope and a member token.",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "year": {
+                    "type": "integer",
+                    "minimum": 2000,
+                    "maximum": 2100,
+                    "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+                  },
+                  "eventId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Year unpacked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingUnpackAllResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Neither year nor eventId given, or invalid scope params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Event not found",
             "content": {
               "application/json": {
                 "schema": {

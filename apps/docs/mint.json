@@ -335,6 +335,7 @@
         "api-reference/packing/delete-packing-camp-categories-id",
         "api-reference/packing/get-packing",
         "api-reference/packing/put-packing-items-status",
+        "api-reference/packing/post-packing-unpack-all",
         "api-reference/packing/get-packing-personal-items",
         "api-reference/packing/post-packing-personal-items",
         "api-reference/packing/patch-packing-personal-items-id",

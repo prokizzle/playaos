@@ -19,6 +19,7 @@ const listPersonalItemsMock = vi.fn();
 const createPersonalItemMock = vi.fn();
 const togglePersonalItemStatusMock = vi.fn();
 const deletePersonalItemMock = vi.fn();
+const unpackAllForYearMock = vi.fn();
 const isKnownPackingSlugMock = vi.fn();
 const listPackingCampAdminMock = vi.fn();
 const upsertPackingCampItemMock = vi.fn();
@@ -54,6 +55,7 @@ vi.mock("@playa-os/db", async () => {
     createPersonalItem: createPersonalItemMock,
     togglePersonalItemStatus: togglePersonalItemStatusMock,
     deletePersonalItem: deletePersonalItemMock,
+    unpackAllForYear: unpackAllForYearMock,
   };
 });
 
@@ -598,5 +600,89 @@ describe("event scope (ADR-132, playa-0i3qp.11.3.10)", () => {
     await packingRouter.request("/packing", { headers: authed() });
     expect(resolveEventScopeMock).not.toHaveBeenCalled();
     expect(getResolvedPackingListMock).toHaveBeenCalledWith(expect.objectContaining({ year: 2027 }));
+  });
+});
+
+describe("POST /packing/unpack-all (playa-0i3qp.11.64)", () => {
+  const EVENT_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+
+  function unpack(body: Record<string, unknown>, headers: Record<string, string> = authed()) {
+    return packingRouter.request("/packing/unpack-all", {
+      method: "POST",
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  }
+
+  beforeEach(() => {
+    unpackAllForYearMock.mockResolvedValue({ unpacked: 3, unplaced: 2 });
+  });
+
+  it("unpacks the event's camp year for the acting member", async () => {
+    resolveEventScopeMock.mockResolvedValue({
+      status: "event",
+      event: { id: EVENT_A, name: "Main Burn", slug: "main-burn", startDate: "2028-08-25", status: "published" },
+    });
+    const res = await unpack({ eventId: EVENT_A });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, year: 2028, unpacked: 3, unplaced: 2 });
+    expect(unpackAllForYearMock).toHaveBeenCalledWith(SELF_SUB, 2028);
+  });
+
+  it("refuses an archived event with 403 EVENT_READ_ONLY and writes nothing", async () => {
+    resolveEventScopeMock.mockResolvedValue({
+      status: "event",
+      event: { id: EVENT_A, name: "Main Burn", slug: "main-burn", startDate: "2028-08-25", status: "archived" },
+    });
+    const res = await unpack({ eventId: EVENT_A });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY" });
+    expect(unpackAllForYearMock).not.toHaveBeenCalled();
+  });
+
+  it("unpacks an explicit annual year", async () => {
+    const res = await unpack({ year: 2026 });
+    expect(res.status).toBe(200);
+    expect(unpackAllForYearMock).toHaveBeenCalledWith(SELF_SUB, 2026);
+  });
+
+  it("refuses a request with no year or eventId and never falls back to the active year", async () => {
+    const res = await unpack({});
+    expect(res.status).toBe(400);
+    expect(getActiveCampYearMock).not.toHaveBeenCalled();
+    expect(unpackAllForYearMock).not.toHaveBeenCalled();
+  });
+
+  it("answers an ambiguous year with 409 EVENT_REQUIRED and writes nothing", async () => {
+    // Two live events: an empty or all-archived candidate list would be a write refusal instead.
+    resolveEventScopeMock.mockResolvedValue({
+      status: "event_required",
+      year: 2028,
+      candidates: [
+        { id: EVENT_A, name: "Main Burn", slug: "main-burn", startDate: "2028-08-25", status: "published" },
+        {
+          id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          name: "Retreat",
+          slug: "retreat",
+          startDate: "2028-04-10",
+          status: "published",
+        },
+      ],
+    });
+    const res = await unpack({ year: 2028 });
+    expect(res.status).toBe(409);
+    expect(unpackAllForYearMock).not.toHaveBeenCalled();
+  });
+
+  it("requires a member token and members:write", async () => {
+    expect((await unpack({ year: 2026 }, ORG_KEY_ONLY)).status).toBe(401);
+    validateApiKeyMock.mockResolvedValue({
+      orgId: ORG,
+      keyId: "22222222-2222-2222-2222-222222222222",
+      scopes: ["members:read"],
+      plan: "free",
+    });
+    expect((await unpack({ year: 2026 })).status).toBe(403);
+    expect(unpackAllForYearMock).not.toHaveBeenCalled();
   });
 });
