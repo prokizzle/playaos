@@ -12,6 +12,7 @@ beforeEach(() => {
 });
 it("restores the hub trigger after a real read-only signing dialog unmounts", async () => {
   const page: MemberDocumentPage = {
+    eventId: null,
     defaultLegalName: "Member",
     documents: [
       {
@@ -42,7 +43,7 @@ it("restores the hub trigger after a real read-only signing dialog unmounts", as
   fireEvent.click(trigger);
   expect(screen.getByRole("dialog")).toBeTruthy();
   expect(trigger).not.toHaveFocus();
-  fireEvent.click(screen.getAllByRole("button", { name: "Close", exact: true })[0]);
+  fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]);
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(trigger).toHaveFocus();
 });
@@ -70,6 +71,7 @@ it.each([false, true])(
   "returns focus to the stable document card after signing (reload fails: %s)",
   async (reloadFails) => {
     const page: MemberDocumentPage = {
+      eventId: null,
       defaultLegalName: "Member",
       documents: [
         {
@@ -125,6 +127,7 @@ it.each([false, true])(
 
 it("restores the original resource trigger after the chooser transitions to a real viewer", async () => {
   const page: MemberDocumentPage = {
+    eventId: null,
     defaultLegalName: "Member",
     documents: [
       {
@@ -157,7 +160,7 @@ it("restores the original resource trigger after the chooser transitions to a re
   fireEvent.click(within(chooser).getByRole("button", { name: "View" }));
   await screen.findByRole("dialog", { name: "Sign: Camp manual" });
   expect(trigger).not.toHaveFocus();
-  fireEvent.click(screen.getAllByRole("button", { name: "Close", exact: true })[0]);
+  fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]);
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(trigger).toHaveFocus();
 });

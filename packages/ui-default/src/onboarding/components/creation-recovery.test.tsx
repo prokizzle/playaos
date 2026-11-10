@@ -12,12 +12,15 @@ const ok = async () => ({ success: true as const, data: undefined });
 function actions(): ShelterWizardActions {
   return {
     markShelterWizardDone: vi.fn(ok),
-    createShelterAndMarkWizardDone: vi.fn(async () => ({ success: true, data: { shareUrl: null } })),
-    createRvShelterAndMarkWizardDone: vi.fn(async () => ({ success: true, data: { shelterId: "rv", shareUrl: null } })),
+    createShelterAndMarkWizardDone: vi.fn(async () => ({ success: true as const, data: { shareUrl: null } })),
+    createRvShelterAndMarkWizardDone: vi.fn(async () => ({
+      success: true as const,
+      data: { shelterId: "rv", shareUrl: null },
+    })),
     searchMembers: vi.fn(async () => []),
     searchShelters: vi.fn(async () => []),
     requestJoinShelter: vi.fn(ok),
-    requestPayerShelter: vi.fn(async () => ({ success: true, data: { existingShelterId: null } })),
+    requestPayerShelter: vi.fn(async () => ({ success: true as const, data: { existingShelterId: null } })),
     getPendingPayerRequests: vi.fn(async () => []),
     resolvePendingPayerRequests: vi.fn(ok),
   };

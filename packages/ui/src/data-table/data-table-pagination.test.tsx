@@ -1,7 +1,7 @@
 import {
   getCoreRowModel,
   getPaginationRowModel,
-  legacyCreateColumnHelper,
+  type LegacyColumnDef,
   useLegacyTable,
 } from "@tanstack/react-table/legacy";
 import { render, screen } from "@testing-library/react";
@@ -11,8 +11,7 @@ import { DataTablePagination } from "./data-table-pagination";
 
 type Row = { id: number; name: string };
 
-const columnHelper = legacyCreateColumnHelper<Row>();
-const columns = [columnHelper.accessor("name", { header: "Name" })];
+const columns: LegacyColumnDef<Row>[] = [{ accessorKey: "name", header: "Name" }];
 
 const DATA: Row[] = Array.from({ length: 25 }, (_, i) => ({ id: i + 1, name: `Item ${i + 1}` }));
 
@@ -22,7 +21,7 @@ function Wrapper({ data = DATA, pageSize = 10 }: { data?: Row[]; pageSize?: numb
     columns,
     getCoreRowModel: getCoreRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
-    initialState: { pagination: { pageSize } },
+    initialState: { pagination: { pageIndex: 0, pageSize } },
   });
   return <DataTablePagination table={table} />;
 }
@@ -70,7 +69,7 @@ describe("DataTablePagination", () => {
         columns,
         getCoreRowModel: getCoreRowModel(),
         getPaginationRowModel: getPaginationRowModel(),
-        initialState: { pagination: { pageSize: 5 } },
+        initialState: { pagination: { pageIndex: 0, pageSize: 5 } },
       });
       return <DataTablePagination table={table} pageSizeOptions={[5, 15]} />;
     }

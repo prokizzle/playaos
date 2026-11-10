@@ -130,7 +130,7 @@ it("requires a rejection reason, preserves failed drafts and scopes the submitte
       onTransition={onTransition}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Reject", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Reject" }));
   const reason = screen.getByLabelText("Rejection reason");
   expect(reason).toBeRequired();
   fireEvent.change(reason, { target: { value: "Capacity is unavailable" } });
@@ -159,7 +159,7 @@ it("cancels a required-reason dialog and restores trigger focus without writing"
       action={action}
     />,
   );
-  const reject = screen.getByRole("button", { name: "Reject", exact: true });
+  const reject = screen.getByRole("button", { name: "Reject" });
   reject.focus();
   fireEvent.click(reject);
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -217,7 +217,7 @@ it("keeps the reason dialog open on Escape while its rejection is saving", async
       action={action}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Reject", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Reject" }));
   fireEvent.change(screen.getByLabelText("Rejection reason"), { target: { value: "Reason" } });
   fireEvent.click(screen.getByRole("button", { name: "Reject application" }));
   const cancel = new Event("cancel", { cancelable: true });
@@ -241,7 +241,7 @@ it("restores rejection focus after the async write and host disabled state settl
     action,
   };
   const { rerender } = render(<StatusTransition {...props} />);
-  const reject = screen.getByRole("button", { name: "Reject", exact: true });
+  const reject = screen.getByRole("button", { name: "Reject" });
   fireEvent.click(reject);
   fireEvent.change(screen.getByLabelText("Rejection reason"), { target: { value: "Reason" } });
   fireEvent.click(screen.getByRole("button", { name: "Reject application" }));
@@ -297,7 +297,7 @@ it("uses an available recovery focus fallback while host reconciliation keeps wr
       <StatusTransition {...props} />
     </>,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Reject", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Reject" }));
   fireEvent.change(screen.getByLabelText("Rejection reason"), { target: { value: "Reason" } });
   fireEvent.click(screen.getByRole("button", { name: "Reject application" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Refresh required");
@@ -309,6 +309,6 @@ it("uses an available recovery focus fallback while host reconciliation keeps wr
       <StatusTransition {...props} disabled />
     </>,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Cancel", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(screen.getByRole("button", { name: "Retry refresh" })).toHaveFocus();
 });

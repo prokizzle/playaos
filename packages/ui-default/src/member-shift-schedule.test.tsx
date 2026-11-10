@@ -17,6 +17,8 @@ function shift(id: string, date: string): MemberShiftView["shifts"][number] {
   };
 }
 const view = (shifts: MemberShiftView["shifts"]): MemberShiftView => ({
+  year: 2027,
+  eventId: null,
   arrivalDate: "2027-08-20",
   departureDate: "2027-09-02",
   shifts,

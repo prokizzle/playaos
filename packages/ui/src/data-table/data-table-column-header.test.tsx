@@ -1,9 +1,4 @@
-import {
-  getCoreRowModel,
-  getSortedRowModel,
-  legacyCreateColumnHelper,
-  useLegacyTable,
-} from "@tanstack/react-table/legacy";
+import { getCoreRowModel, getSortedRowModel, type LegacyColumnDef, useLegacyTable } from "@tanstack/react-table/legacy";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
@@ -11,10 +6,9 @@ import { DataTableColumnHeader } from "./data-table-column-header";
 
 type Row = { id: number; name: string };
 
-const columnHelper = legacyCreateColumnHelper<Row>();
-const columns = [
-  columnHelper.accessor("name", { header: "Name", enableSorting: true }),
-  columnHelper.accessor("id", { header: "ID", enableSorting: false }),
+const columns: LegacyColumnDef<Row>[] = [
+  { accessorKey: "name", header: "Name", enableSorting: true },
+  { accessorKey: "id", header: "ID", enableSorting: false },
 ];
 
 const DATA: Row[] = [{ id: 1, name: "Alice" }];

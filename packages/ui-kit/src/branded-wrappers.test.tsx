@@ -13,6 +13,25 @@ import { DirectoryProfileCard, Field, Input, PlanLimitAlert } from "./index.js";
  * every consumer would still render, just unbranded or unstyleable.
  */
 
+/** Every DirectoryProfileCard field is required; only the name matters to these assertions. */
+const directoryProfile = {
+  name: "Ada Member",
+  profilePhotoPath: null,
+  gravatarUrl: null,
+  bio: null,
+  homeCity: null,
+  adminTitle: null,
+  role: null,
+  customFields: null,
+  isAttendingThisYear: null,
+  yearJoined: null,
+  yearsAttended: null,
+  arrivalDate: null,
+  departureDate: null,
+  socialMedia: null,
+  showSocialsInDirectory: null,
+};
+
 /** Brand classes are applied via CSS custom properties, so assert on the token names. */
 function classesOf(el: Element | null): string {
   return el?.getAttribute("class") ?? "";
@@ -20,7 +39,9 @@ function classesOf(el: Element | null): string {
 
 describe("branded wrappers keep the caller's className", () => {
   it("PlanLimitAlert merges a caller class alongside the brand tokens", () => {
-    const { container } = render(<PlanLimitAlert message="Member cap reached" className="caller-class" />);
+    const { container } = render(
+      <PlanLimitAlert noun="members" maxAllowed={50} planName="Camp" isSuperAdmin={false} className="caller-class" />,
+    );
 
     const branded = container.querySelector(".caller-class");
     expect(branded, "the caller's className must survive the cn() merge").not.toBeNull();
@@ -28,9 +49,7 @@ describe("branded wrappers keep the caller's className", () => {
   });
 
   it("DirectoryProfileCard merges a caller class alongside the brand tokens", () => {
-    const { container } = render(
-      <DirectoryProfileCard profile={{ id: "p-1", name: "Ada Member" }} className="caller-class" />,
-    );
+    const { container } = render(<DirectoryProfileCard {...directoryProfile} className="caller-class" />);
 
     const branded = container.querySelector(".caller-class");
     expect(branded, "the caller's className must survive the cn() merge").not.toBeNull();
