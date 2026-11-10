@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const sendEmail = vi.hoisted(() => vi.fn().mockResolvedValue({ id: "sent-1" }));
 const getOrgName = vi.hoisted(() => vi.fn());
 const getOrgBrandingExtras = vi.hoisted(() => vi.fn());
-const applicationStatusEmail = vi.hoisted(() => vi.fn(() => "email-node"));
+const applicationStatusEmail = vi.hoisted(() => vi.fn((_props: unknown) => "email-node"));
 
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
 
@@ -50,7 +50,7 @@ vi.mock("../config/org-branding-extras", () => ({
   getOrgBrandingExtras: (...a: unknown[]) => getOrgBrandingExtras(...a),
 }));
 vi.mock("../email/templates/application-status", () => ({
-  ApplicationStatusEmail: (...a: unknown[]) => applicationStatusEmail(...a),
+  ApplicationStatusEmail: (props: unknown) => applicationStatusEmail(props),
   applicationStatusSubject: (status: string, campName: string) => `Welcome from ${campName} (${status})`,
 }));
 

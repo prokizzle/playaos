@@ -19,7 +19,8 @@ interface ForeignKeyEdge {
   notNull: boolean;
 }
 
-const edges: ForeignKeyEdge[] = Object.values(schema)
+// Widen to unknown: the predicate narrows any schema export (tables, enums, views) to a table.
+const edges: ForeignKeyEdge[] = Object.values(schema as Record<string, unknown>)
   .filter((value): value is PgTable => value instanceof PgTable)
   .flatMap((table) => {
     const config = getTableConfig(table);

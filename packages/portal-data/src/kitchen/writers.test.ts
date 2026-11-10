@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { ShoppingItemPatch } from "../shopping/writers";
+import type { MenuItemPatch } from "./writers";
+
 /**
  * Lock order and input handling of the kitchen and shopping writers (playa-0i3qp.11.2.40). A fake
  * transaction records each step, so the order the lattice requires (event-row-lock-order.md) is
@@ -94,7 +97,7 @@ const EVENT = { year: 2027, eventId: "event-a" };
 const ACTOR = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const ITEM = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
 
-const PATCH: kitchen.MenuItemPatch = {
+const PATCH: MenuItemPatch = {
   name: "Pancakes",
   description: null,
   stationAssignment: null,
@@ -105,7 +108,7 @@ const PATCH: kitchen.MenuItemPatch = {
   isGlutenFree: false,
 };
 
-const SHOPPING_PATCH: shopping.ShoppingItemPatch = {
+const SHOPPING_PATCH: ShoppingItemPatch = {
   title: "Rebar",
   quantity: 2,
   unitCost: null,
@@ -168,7 +171,7 @@ describe("kitchen writers", () => {
 
   it("edits a menu item's row before its event, with no scope column in the update", async () => {
     h.rows = [[{ id: ITEM, eventId: "event-a" }]];
-    const sneaky = { ...PATCH, eventId: "event-b", year: 1999, orgId: "org-2" } as kitchen.MenuItemPatch;
+    const sneaky = { ...PATCH, eventId: "event-b", year: 1999, orgId: "org-2" } as MenuItemPatch;
 
     await kitchen.updateMenuItem("org-1", EVENT, ITEM.toUpperCase(), sneaky);
 
@@ -234,7 +237,7 @@ describe("shopping writers", () => {
 
   it("never lets a patch move an item to another scope", async () => {
     h.rows = [[{ id: ITEM, eventId: "event-a", status: "open" }]];
-    const sneaky = { ...SHOPPING_PATCH, eventId: "event-b", year: 1999 } as shopping.ShoppingItemPatch;
+    const sneaky = { ...SHOPPING_PATCH, eventId: "event-b", year: 1999 } as ShoppingItemPatch;
 
     await shopping.updateShoppingItem("org-1", EVENT, ITEM, sneaky);
 

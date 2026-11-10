@@ -205,7 +205,9 @@ describe("transitionApplicationForOrg", () => {
   });
 
   it("returns capacity when the members plan limit is hit on approve", async () => {
-    planLimit.check.mockRejectedValue(new PlanLimitError("Camp is full"));
+    planLimit.check.mockRejectedValue(
+      new PlanLimitError({ limitName: "members", currentCount: 50, maxAllowed: 50, planName: "Camp" }),
+    );
     const tx = makeTx({
       application: { userId: "u1", status: "interviewed", agreesToPrinciples: true, assignedInterviewerId: null },
       profileStatus: "interviewed",

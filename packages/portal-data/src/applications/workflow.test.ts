@@ -104,9 +104,24 @@ import { runApplicationWorkflow } from "./workflow";
 const app = { id: "app", userId: "applicant", status: "pending", assignedInterviewerId: "interviewer", orgId: "org" };
 const applicant = { id: "applicant", name: "Applicant", email: "applicant@example.test", status: "pending" };
 const base = { orgId: "org", applicationId: "app", actorProfileId: "admin" };
+/** getEmailSendProps always resolves a base (the published one or the defaults), never null. */
+const BASE_CONTENT = {
+  logoImage: "",
+  logoText: "Camp",
+  footerText: "",
+  footerUrl: "",
+  footerUrlText: "",
+  noreplyText: "",
+  contactEmail: "camp@example.com",
+};
+
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.mocked(getEmailSendProps).mockResolvedValue({ subject: "Camp update", templateContent: null, baseContent: null });
+  vi.mocked(getEmailSendProps).mockResolvedValue({
+    subject: "Camp update",
+    templateContent: null,
+    baseContent: BASE_CONTENT,
+  });
   vi.mocked(sendPush).mockResolvedValue(undefined);
   mocks.rows = [[app], [applicant]];
   mocks.openTransactions = 0;

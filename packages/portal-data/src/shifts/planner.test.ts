@@ -1,3 +1,4 @@
+import type { SQL } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
@@ -35,7 +36,7 @@ const { PgDialect } = await import("drizzle-orm/pg-core");
 const { getShiftPlannerData } = await import("./planner");
 
 const dialect = new PgDialect();
-const render = (condition: unknown) => dialect.sqlToQuery(condition as Parameters<PgDialect["sqlToQuery"]>[0]);
+const render = (condition: unknown) => dialect.sqlToQuery(condition as SQL);
 const queryFrom = (table: unknown) => {
   const query = state.queries.find((entry) => entry.from === table);
   if (!query) throw new Error("query not issued");

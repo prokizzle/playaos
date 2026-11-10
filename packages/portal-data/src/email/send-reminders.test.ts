@@ -27,7 +27,7 @@ const dbMock = vi.hoisted(() => {
   let rowsFor: (filter: Filter) => unknown[] = () => [];
   const selectWhere = vi.fn(async (filter: Filter) => rowsFor(filter));
   const leftJoin = vi.fn(() => ({ where: selectWhere }));
-  const innerJoin = vi.fn(() => ({ where: selectWhere, leftJoin }));
+  const innerJoin = vi.fn((_table: unknown, _on: unknown) => ({ where: selectWhere, leftJoin }));
   const selectFrom = vi.fn(() => ({ innerJoin, where: selectWhere }));
   const select = vi.fn(() => ({ from: selectFrom }));
 

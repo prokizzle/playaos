@@ -1,8 +1,6 @@
 import type { DbSchema } from "@playa-os/db/client";
-import { givebutterTierMappings } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { createGivebutterClient } from "@playa-os/portal-infra/integrations/givebutter/client";
-import { asc, eq } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
 import { type GivebutterSecretsReader, getGivebutterSecrets } from "./credentials";

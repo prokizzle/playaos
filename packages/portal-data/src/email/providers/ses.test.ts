@@ -105,7 +105,12 @@ describe("SesProvider", () => {
 
   it("selects the configured event pipeline without changing the identity default", async () => {
     const provider = new SesProvider({ configurationSetName: "playaos-production" });
-    await provider.sendEmail({ to: "member@example.com", subject: "Hi", html: "<p>Hi</p>" });
+    await provider.sendEmail({
+      from: "Camp <camp@example.com>",
+      to: "member@example.com",
+      subject: "Hi",
+      html: "<p>Hi</p>",
+    });
     expect(getLastCommandInput().ConfigurationSetName).toBe("playaos-production");
     expect(provider.requiresDirectSend).toBe(true);
   });
