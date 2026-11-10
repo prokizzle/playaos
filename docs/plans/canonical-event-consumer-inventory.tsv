@@ -2793,6 +2793,7 @@ services/api/src/routes/embed/__tests__/applications.test.ts	services/api	tests	
 services/api/src/routes/embed/__tests__/commitments.test.ts	services/api	tests	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes
 services/api/src/routes/embed/__tests__/config.test.ts	services/api	tests	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes
 services/api/src/routes/embed/__tests__/directory.test.ts	services/api	tests	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes
+services/api/src/routes/embed/__tests__/dues-widgets.test.ts	services/api	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/embed/__tests__/dues.test.ts	services/api	tests	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes
 services/api/src/routes/embed/__tests__/shifts.test.ts	services/api	tests	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes
 services/api/src/routes/embed/__tests__/waivers.test.ts	services/api	tests	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes
@@ -2804,6 +2805,7 @@ services/api/src/routes/embed/applications.ts	services/api	source-candidate	owne
 services/api/src/routes/embed/commitments.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes
 services/api/src/routes/embed/config.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes
 services/api/src/routes/embed/directory.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+services/api/src/routes/embed/dues-widgets.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes
 services/api/src/routes/embed/dues.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes
 services/api/src/routes/embed/shifts.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes
 services/api/src/routes/embed/waivers.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes
