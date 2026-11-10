@@ -1,5 +1,15 @@
 import postgres, { type Sql, type TransactionSql } from "postgres";
 
+import {
+  addCount,
+  type CountSink,
+  type CountTally,
+  createCountTally,
+  type MappingCounts,
+  type OrgReport,
+  orgReports,
+  retractMapped,
+} from "./backfill-report-by-org";
 import { inEventBackfillTransaction } from "./event-backfill-transaction";
 import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
@@ -16,16 +26,18 @@ interface Row {
   [key: string]: unknown;
 }
 
-interface Count {
-  mapped: number;
-  unresolved: number;
-  excluded: number;
-}
-
 interface Report {
-  mappings: Record<string, Count>;
+  /** Totals across every org this run scanned; cutover blocks on any org's unresolved mapping. */
+  mappings: MappingCounts;
   requirements: { mapped: number; unresolved: number };
   cutover: { ready: boolean; unresolvedMappings: number };
+  /** The same mapping and requirement counts per org (playa-0i3qp.11.80). */
+  byOrg: Record<string, OrgReport & { requirements: RequirementCounts }>;
+}
+
+interface RequirementCounts {
+  mapped: number;
+  unresolved: number;
 }
 
 interface Source {
@@ -93,15 +105,6 @@ function fingerprint(sourceJson: string): string {
   delete source.event_id;
   delete source.updated_at;
   return createHash("sha256").update(JSON.stringify(source)).digest("hex");
-}
-
-function addCount(counts: Record<string, Count>, source: string, status: keyof Count) {
-  let count = counts[source];
-  if (!count) {
-    count = { mapped: 0, unresolved: 0, excluded: 0 };
-    counts[source] = count;
-  }
-  count[status] += 1;
 }
 
 function sourceRows(tx: TransactionSql, table: string, after: SourceCursor | null, limit = 100) {
@@ -368,7 +371,7 @@ async function processSourceRow(
   source: Source,
   row: Row,
   resolved: Awaited<ReturnType<typeof resolveEvent>>,
-  counts: Record<string, Count>,
+  counts: CountSink,
   participantSet: Set<string>,
   invalidReferenceRows: Map<string, string>,
 ) {
@@ -494,12 +497,7 @@ async function saveMapping(
   return mappingStatus;
 }
 
-async function mapSource(
-  tx: TransactionSql,
-  source: Source,
-  counts: Record<string, Count>,
-  campYearEvents: CampYearEvents,
-) {
+async function mapSource(tx: TransactionSql, source: Source, tally: CountTally, campYearEvents: CampYearEvents) {
   let after: SourceCursor | null = null;
   while (true) {
     const rows = await sourceRows(tx, source.table, after);
@@ -543,7 +541,7 @@ async function mapSource(
             resolved.reason = "same_event_participation_missing";
           }
         }
-        await processSourceRow(tx, source, row, resolved, counts, presentParticipants, new Map());
+        await processSourceRow(tx, source, row, resolved, tally.sinkFor(row.org_id), presentParticipants, new Map());
       }
       continue;
     }
@@ -575,12 +573,23 @@ async function mapSource(
     );
     const invalidReferenceRows = await invalidLegacyReferences(tx, source, rows);
     for (const { row, resolved } of stagedRows) {
-      await processSourceRow(tx, source, row, resolved, counts, participantSet, invalidReferenceRows);
+      await processSourceRow(
+        tx,
+        source,
+        row,
+        resolved,
+        tally.sinkFor(row.org_id),
+        participantSet,
+        invalidReferenceRows,
+      );
     }
   }
 }
 
-async function snapshotRequirements(tx: TransactionSql): Promise<{ mapped: number; unresolved: number }> {
+async function snapshotRequirements(
+  tx: TransactionSql,
+  byOrg: Map<string, RequirementCounts>,
+): Promise<RequirementCounts> {
   let mapped = 0;
   let unresolved = 0;
   const events = await tx<{ org_id: string; event_id: string }[]>`
@@ -588,6 +597,8 @@ async function snapshotRequirements(tx: TransactionSql): Promise<{ mapped: numbe
     FROM public.legacy_camp_year_details detail
     ORDER BY detail.org_id, detail.source_year`;
   for (const event of events) {
+    const orgCounts = byOrg.get(event.org_id) ?? { mapped: 0, unresolved: 0 };
+    byOrg.set(event.org_id, orgCounts);
     const items = await tx<
       {
         id: string;
@@ -634,6 +645,7 @@ async function snapshotRequirements(tx: TransactionSql): Promise<{ mapped: numbe
           AND template_item_id = ${item.id} AND template_version = 1`;
       if (existing.length > 1) {
         unresolved += 1;
+        orgCounts.unresolved += 1;
         await saveSnapshotMapping(
           tx,
           event.org_id,
@@ -652,6 +664,7 @@ async function snapshotRequirements(tx: TransactionSql): Promise<{ mapped: numbe
         SELECT length(btrim(${item.name})) BETWEEN 1 AND 200 AS valid`;
       if (!validTitle[0]?.valid) {
         unresolved += 1;
+        orgCounts.unresolved += 1;
         await saveSnapshotMapping(
           tx,
           event.org_id,
@@ -685,6 +698,7 @@ async function snapshotRequirements(tx: TransactionSql): Promise<{ mapped: numbe
         }) !== JSON.stringify(snapshot)
       ) {
         unresolved += 1;
+        orgCounts.unresolved += 1;
         await saveSnapshotMapping(
           tx,
           event.org_id,
@@ -714,6 +728,7 @@ async function snapshotRequirements(tx: TransactionSql): Promise<{ mapped: numbe
         const code = (error as { code?: string }).code;
         if (code !== "23514") throw error;
         unresolved += 1;
+        orgCounts.unresolved += 1;
         await saveSnapshotMapping(
           tx,
           event.org_id,
@@ -727,6 +742,7 @@ async function snapshotRequirements(tx: TransactionSql): Promise<{ mapped: numbe
       }
       if (!existing[0] && inserted.length === 0) {
         unresolved += 1;
+        orgCounts.unresolved += 1;
         await saveSnapshotMapping(
           tx,
           event.org_id,
@@ -740,6 +756,7 @@ async function snapshotRequirements(tx: TransactionSql): Promise<{ mapped: numbe
       }
       await saveSnapshotMapping(tx, event.org_id, sourceKey, event.event_id, sourceFingerprint, "mapped", null);
       mapped += 1;
+      orgCounts.mapped += 1;
     }
   }
   return { mapped, unresolved };
@@ -779,7 +796,7 @@ async function saveSnapshotMapping(
       updated_at = now()`;
 }
 
-async function migrateCompletions(tx: TransactionSql, counts: Record<string, Count>) {
+async function migrateCompletions(tx: TransactionSql, tally: CountTally) {
   let after: { org_id: string; event_id: string; user_id: string; item_id: string; id: string } | null = null;
   while (true) {
     const pagePredicate = after
@@ -819,6 +836,7 @@ async function migrateCompletions(tx: TransactionSql, counts: Record<string, Cou
       id: last.id,
     };
     for (const row of rows) {
+      const counts = tally.sinkFor(row.org_id);
       const sourceRequirementKey = `${row.event_id}:${row.item_id}`;
       const requirementMappings = await tx<{ status: string }[]>`
       SELECT status FROM public.event_migration_mappings
@@ -905,7 +923,7 @@ async function migrateCompletions(tx: TransactionSql, counts: Record<string, Cou
   }
 }
 
-async function reconcileIncompleteCompletions(tx: TransactionSql, counts: Record<string, Count>) {
+async function reconcileIncompleteCompletions(tx: TransactionSql, tally: CountTally) {
   let after: { org_id: string; event_id: string; user_id: string; item_id: string; id: string } | null = null;
   while (true) {
     const pagePredicate = after
@@ -946,6 +964,7 @@ async function reconcileIncompleteCompletions(tx: TransactionSql, counts: Record
       id: last.id,
     };
     for (const row of rows) {
+      const counts = tally.sinkFor(row.org_id);
       await saveMapping(
         tx,
         { table: "member_checklist_progress" },
@@ -954,19 +973,32 @@ async function reconcileIncompleteCompletions(tx: TransactionSql, counts: Record
         "unresolved",
         "completion_target_conflict",
       );
-      const progressCount = counts.member_checklist_progress;
-      if (progressCount && progressCount.mapped > 0) progressCount.mapped -= 1;
+      retractMapped(counts, "member_checklist_progress");
       addCount(counts, "member_checklist_progress", "unresolved");
     }
   }
 }
 
+function withRequirements(byOrg: Record<string, OrgReport>, requirements: Map<string, RequirementCounts>) {
+  const orgIds = [...new Set([...Object.keys(byOrg), ...requirements.keys()])].sort();
+  return Object.fromEntries(
+    orgIds.map((orgId) => [
+      orgId,
+      {
+        ...(byOrg[orgId] ?? { mappings: {}, unresolvedMappings: 0 }),
+        requirements: requirements.get(orgId) ?? { mapped: 0, unresolved: 0 },
+      },
+    ]),
+  );
+}
+
 export async function backfillEventLogistics(database: Sql | TransactionSql, apply: boolean): Promise<Report> {
-  const counts: Record<string, Count> = {};
+  const tally = createCountTally();
   let report: Report = {
-    mappings: counts,
+    mappings: tally.total,
     requirements: { mapped: 0, unresolved: 0 },
     cutover: { ready: false, unresolvedMappings: 0 },
+    byOrg: {},
   };
   try {
     await inEventBackfillTransaction(database, apply, async (tx) => {
@@ -980,18 +1012,20 @@ export async function backfillEventLogistics(database: Sql | TransactionSql, app
         SELECT org_id, source_key, target_event_id, status
         FROM public.event_migration_mappings WHERE source_table = 'camp_years'`;
       const campYearEvents = new Map(campYearRows.map((row) => [`${row.org_id}:${Number(row.source_key)}`, row]));
-      for (const source of ROOT_SOURCES) await mapSource(tx, source, counts, campYearEvents);
-      const requirementCounts = await snapshotRequirements(tx);
-      for (const source of CHILD_SOURCES) await mapSource(tx, source, counts, campYearEvents);
-      await migrateCompletions(tx, counts);
-      await reconcileIncompleteCompletions(tx, counts);
+      for (const source of ROOT_SOURCES) await mapSource(tx, source, tally, campYearEvents);
+      const requirementsByOrg = new Map<string, RequirementCounts>();
+      const requirementCounts = await snapshotRequirements(tx, requirementsByOrg);
+      for (const source of CHILD_SOURCES) await mapSource(tx, source, tally, campYearEvents);
+      await migrateCompletions(tx, tally);
+      await reconcileIncompleteCompletions(tx, tally);
       const rows = await tx<{ count: number }[]>`
         SELECT count(*)::int AS count FROM public.event_migration_mappings WHERE status = 'unresolved'`;
       const unresolvedMappings = Number(rows[0]?.count ?? 0);
       report = {
-        mappings: structuredClone(counts),
+        mappings: structuredClone(tally.total),
         requirements: requirementCounts,
         cutover: { ready: unresolvedMappings === 0, unresolvedMappings },
+        byOrg: withRequirements(await orgReports(tx, tally), requirementsByOrg),
       };
       if (!apply) throw dryRunRollback;
     });

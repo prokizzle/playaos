@@ -6,6 +6,15 @@ import {
 import postgres, { type Sql, type TransactionSql } from "postgres";
 
 import { acquireBackfillLocks, type BackfillLockOptions, parseLockAttempts } from "./backfill-locks";
+import {
+  addCount,
+  type CountSink,
+  type CountTally,
+  createCountTally,
+  type MappingCounts,
+  type OrgReport,
+  orgReports,
+} from "./backfill-report-by-org";
 import { inEventBackfillTransaction } from "./event-backfill-transaction";
 import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
@@ -32,13 +41,12 @@ interface Mapping {
   source_fingerprint: string;
 }
 
-interface BackfillCounts {
-  [source: string]: { mapped: number; unresolved: number; excluded: number };
-}
-
 interface BackfillReport {
-  mappings: BackfillCounts;
+  /** Totals across every org this run scanned; cutover blocks on any org's unresolved mapping. */
+  mappings: MappingCounts;
   cutover: { ready: boolean; unresolvedMappings: number };
+  /** The same counts per org (playa-0i3qp.11.80). */
+  byOrg: Record<string, OrgReport>;
 }
 
 function fingerprint(sourceJson: string): string {
@@ -125,13 +133,6 @@ async function saveMapping(tx: Sql, input: Omit<Mapping, "source_fingerprint"> &
       updated_at = now()`;
 }
 
-function addCount(counts: BackfillCounts, source: string, status: "mapped" | "unresolved" | "excluded") {
-  if (!counts[source]) counts[source] = { mapped: 0, unresolved: 0, excluded: 0 };
-  const item = counts[source];
-  if (!item) return;
-  item[status] += 1;
-}
-
 async function isDeletedProfile(tx: Sql, profileId: string) {
   const rows = await tx<{ deleted: boolean }[]>`
     SELECT EXISTS (
@@ -161,10 +162,11 @@ async function reconcileCampYearLifecycle(tx: Sql, orgId: string, eventId: strin
   }
 }
 
-async function linkCampYearRollovers(tx: Sql, rows: LegacyRow[], counts: BackfillCounts) {
+async function linkCampYearRollovers(tx: Sql, rows: LegacyRow[], tally: CountTally) {
   for (const row of rows) {
     if (row.rolled_from_year === null || row.rolled_from_year === undefined) continue;
     const orgId = String(row.org_id);
+    const counts = tally.sinkFor(orgId);
     const year = Number(row.year);
     const eventId = await resolveEventMapping(tx, orgId, "camp_years", String(year));
     const previousEventId = await resolveEventMapping(tx, orgId, "camp_years", String(row.rolled_from_year));
@@ -228,7 +230,7 @@ async function linkCampYearRollovers(tx: Sql, rows: LegacyRow[], counts: Backfil
   }
 }
 
-async function upsertCampYearEvent(tx: Sql, row: LegacyRow, counts: BackfillCounts) {
+async function upsertCampYearEvent(tx: Sql, row: LegacyRow, counts: CountSink) {
   const year = Number(row.year);
   const key = String(year);
   const orgId = String(row.org_id);
@@ -343,7 +345,7 @@ async function upsertCampYearEvent(tx: Sql, row: LegacyRow, counts: BackfillCoun
     addCount(counts, "camp_years", mappingStatus);
 }
 
-async function upsertSummerEvent(tx: Sql, row: LegacyRow, counts: BackfillCounts) {
+async function upsertSummerEvent(tx: Sql, row: LegacyRow, counts: CountSink) {
   const id = String(row.id);
   const orgId = String(row.org_id);
   let status: "mapped" | "unresolved" = "unresolved";
@@ -500,7 +502,7 @@ async function upsertSummerEvent(tx: Sql, row: LegacyRow, counts: BackfillCounts
   addCount(counts, "summer_camp_events", status);
 }
 
-async function upsertCampYearParticipation(tx: Sql, row: LegacyRow, counts: BackfillCounts) {
+async function upsertCampYearParticipation(tx: Sql, row: LegacyRow, counts: CountSink) {
   const orgId = String(row.org_id);
   const id = String(row.id);
   if (await isDeletedProfile(tx, String(row.user_id))) {
@@ -651,7 +653,7 @@ async function upsertCampYearParticipation(tx: Sql, row: LegacyRow, counts: Back
   addCount(counts, "member_camp_years", "mapped");
 }
 
-async function upsertSummerRsvp(tx: Sql, row: LegacyRow, counts: BackfillCounts) {
+async function upsertSummerRsvp(tx: Sql, row: LegacyRow, counts: CountSink) {
   const orgId = String(row.org_id);
   const id = String(row.id);
   if (await isDeletedProfile(tx, String(row.user_id))) {
@@ -768,8 +770,8 @@ export async function backfillCanonicalEvents(
   apply = false,
   lockOptions: BackfillLockOptions = {},
 ) {
-  const counts: BackfillCounts = {};
-  let report: BackfillReport = { mappings: counts, cutover: { ready: false, unresolvedMappings: 0 } };
+  const tally = createCountTally();
+  let report: BackfillReport = { mappings: tally.total, cutover: { ready: false, unresolvedMappings: 0 }, byOrg: {} };
   try {
     await inEventBackfillTransaction(database, apply, async (tx) => {
       // Every org FOR NO KEY UPDATE, in id order, before the table locks. An annual bike reservation
@@ -786,16 +788,21 @@ export async function backfillCanonicalEvents(
       const members = await sourceRows(tx, "member_camp_years");
       const summerEvents = await sourceRows(tx, "summer_camp_events");
       const rsvps = await sourceRows(tx, "summer_camp_rsvps");
-      for (const row of years) await upsertCampYearEvent(tx, row, counts);
-      await linkCampYearRollovers(tx, years, counts);
-      for (const row of summerEvents) await upsertSummerEvent(tx, row, counts);
-      for (const row of members) await upsertCampYearParticipation(tx, row, counts);
-      for (const row of rsvps) await upsertSummerRsvp(tx, row, counts);
+      const sink = (row: LegacyRow) => tally.sinkFor(String(row.org_id));
+      for (const row of years) await upsertCampYearEvent(tx, row, sink(row));
+      await linkCampYearRollovers(tx, years, tally);
+      for (const row of summerEvents) await upsertSummerEvent(tx, row, sink(row));
+      for (const row of members) await upsertCampYearParticipation(tx, row, sink(row));
+      for (const row of rsvps) await upsertSummerRsvp(tx, row, sink(row));
       const unresolved = await tx<
         { count: number }[]
       >`SELECT count(*)::int AS count FROM public.event_migration_mappings WHERE status = 'unresolved'`;
       const unresolvedMappings = Number(unresolved[0]?.count ?? 0);
-      report = { mappings: structuredClone(counts), cutover: { ready: unresolvedMappings === 0, unresolvedMappings } };
+      report = {
+        mappings: structuredClone(tally.total),
+        cutover: { ready: unresolvedMappings === 0, unresolvedMappings },
+        byOrg: await orgReports(tx, tally),
+      };
       if (!apply) throw rollbackDryRun;
     });
   } catch (error) {
