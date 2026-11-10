@@ -2,11 +2,22 @@ import type { ReactElement, ReactNode } from "react";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockRequireAdminContext, mockHasAllScopes, mockGetPreview } = vi.hoisted(() => ({
-  mockRequireAdminContext: vi.fn(),
-  mockHasAllScopes: vi.fn(),
-  mockGetPreview: vi.fn(),
+const { mockRequireAdminContext, mockHasAllScopes, mockGetPreview, mockGetRequestEventScope, mockScopeUnavailable } =
+  vi.hoisted(() => ({
+    mockRequireAdminContext: vi.fn(),
+    mockHasAllScopes: vi.fn(),
+    mockGetPreview: vi.fn(),
+    mockGetRequestEventScope: vi.fn(),
+    mockScopeUnavailable: vi.fn(() => null),
+  }));
+
+vi.mock("@/lib/delegated-event-scope", () => ({ delegatedScopeActor: (actor: unknown) => actor }));
+// The real eventScopeToken binds the actions; only the scope lookup is mocked.
+vi.mock("@/lib/request-event-scope", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/request-event-scope")>()),
+  getRequestEventScope: mockGetRequestEventScope,
 }));
+vi.mock("@/components/admin-scope-unavailable", () => ({ AdminScopeUnavailable: mockScopeUnavailable }));
 
 vi.mock("@playa-os/portal-auth/context", () => ({
   requireAdminContext: mockRequireAdminContext,
@@ -67,7 +78,8 @@ function collectText(node: unknown): string {
 describe("admin contacts-sync page gates", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockRequireAdminContext.mockResolvedValue({ userId: "user-1", orgId: "org-1", profileId: "user-1" });
+    mockRequireAdminContext.mockResolvedValue({ userId: "user-1", orgId: "org-1", profileId: "user-1", role: "admin" });
+    mockGetRequestEventScope.mockResolvedValue({ kind: "annual", year: 2030 });
     mockHasAllScopes.mockResolvedValue(true);
     mockGetPreview.mockResolvedValue({ success: true, data: { preview: [], totalCount: 0 } });
   });
@@ -105,5 +117,33 @@ describe("admin contacts-sync page gates", () => {
     expect(status).not.toBeNull();
     expect((status?.props as { preview?: unknown[]; totalCount?: number })?.preview).toEqual([]);
     expect((status?.props as { preview?: unknown[]; totalCount?: number })?.totalCount).toBe(0);
+  });
+
+  it("asks for an event when two events share the year, and previews nothing (ADR-132)", async () => {
+    const scope = { kind: "event_required", year: 2030, candidates: [{ id: "a" }, { id: "b" }] };
+    mockGetRequestEventScope.mockResolvedValue(scope);
+
+    const tree = await AdminContactsSyncPage();
+
+    expect(findByTag(tree, STATUS_TAG)).toBeNull();
+    expect(mockGetPreview).not.toHaveBeenCalled();
+    const rendered = JSON.stringify(tree, (_k, v) => (typeof v === "function" ? undefined : v));
+    expect(rendered).toContain('"action":"/admin/contacts-sync"');
+  });
+
+  it("previews and syncs event A with A's token", async () => {
+    mockGetRequestEventScope.mockResolvedValue({ kind: "event", event: { id: "event-a" }, year: 2030 });
+
+    const tree = await AdminContactsSyncPage();
+
+    expect(mockGetPreview).toHaveBeenCalledWith("event-a");
+    expect(findByTag(tree, STATUS_TAG)?.props).toMatchObject({ scopeToken: "event-a" });
+  });
+
+  it("keeps the annual path for an org with no events", async () => {
+    const tree = await AdminContactsSyncPage();
+
+    expect(mockGetPreview).toHaveBeenCalledWith("annual:2030");
+    expect(findByTag(tree, STATUS_TAG)?.props).toMatchObject({ scopeToken: "annual:2030" });
   });
 });

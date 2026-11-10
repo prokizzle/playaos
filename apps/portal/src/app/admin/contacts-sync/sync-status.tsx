@@ -11,9 +11,11 @@ import { syncMembersToGoogleContacts } from "./actions";
 interface SyncStatusProps {
   preview: Array<{ name: string; email: string | null; phone: string | null; playaName: string | null }>;
   totalCount: number;
+  /** The scope the page rendered (ADR-132); the sync re-authorizes it. */
+  scopeToken: string;
 }
 
-export function SyncStatus({ preview, totalCount }: SyncStatusProps) {
+export function SyncStatus({ preview, totalCount, scopeToken }: SyncStatusProps) {
   const [isPending, startTransition] = useTransition();
   const [result, setResult] = useState<SyncResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -24,7 +26,7 @@ export function SyncStatus({ preview, totalCount }: SyncStatusProps) {
     setResult(null);
     setError(null);
     startTransition(async () => {
-      const res = await syncMembersToGoogleContacts();
+      const res = await syncMembersToGoogleContacts(scopeToken);
       if (res.success) {
         setResult(res.data);
       } else {

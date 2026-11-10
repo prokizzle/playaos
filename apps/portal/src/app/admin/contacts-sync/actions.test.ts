@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
-  mockRequireAdminContext,
+  mockReadScope,
+  mockListScopeAttendees,
   mockGetValidGoogleAccessToken,
-  mockGetActiveYear,
   mockGetOrgName,
   mockFindOrCreateContactGroup,
   mockSearchContactByEmail,
@@ -11,9 +11,9 @@ const {
   mockAddContactsToGroup,
   mockSelect,
 } = vi.hoisted(() => ({
-  mockRequireAdminContext: vi.fn(),
+  mockReadScope: vi.fn(),
+  mockListScopeAttendees: vi.fn(),
   mockGetValidGoogleAccessToken: vi.fn(),
-  mockGetActiveYear: vi.fn(),
   mockGetOrgName: vi.fn(),
   mockFindOrCreateContactGroup: vi.fn(),
   mockSearchContactByEmail: vi.fn(),
@@ -22,16 +22,18 @@ const {
   mockSelect: vi.fn(),
 }));
 
+// Gate + token re-authorization and the attendee read have their own tests.
 vi.mock("@playa-os/portal-auth/context", () => ({
-  requireAdminContext: mockRequireAdminContext,
+  requireAdminContext: vi.fn().mockResolvedValue({ orgId: "org-1", profileId: "admin-1", role: "admin" }),
 }));
+// mockReadScope stands in for the token re-authorization; it resolves `{ orgId, profileId, scope }`.
+vi.mock("@/lib/admin-rendered-scope", () => ({
+  resolveAdminReadScope: async (_caller: unknown, token: unknown) => (await mockReadScope(token)).scope,
+}));
+vi.mock("@/lib/scope-attendees", () => ({ listScopeAttendees: mockListScopeAttendees }));
 
 vi.mock("@playa-os/portal-data/google/tokens", () => ({
   getValidGoogleAccessToken: mockGetValidGoogleAccessToken,
-}));
-
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
-  getActiveYear: mockGetActiveYear,
 }));
 
 vi.mock("@playa-os/portal-data/config/org-branding", () => ({
@@ -53,7 +55,6 @@ vi.mock("@playa-os/portal-infra/errors/handler", () => ({
 }));
 
 vi.mock("@playa-os/db/schema", () => ({
-  memberCampYears: { userId: "memberCampYears.userId", year: "memberCampYears.year", orgId: "memberCampYears.orgId" },
   profiles: {
     firstName: "profiles.firstName",
     lastName: "profiles.lastName",
@@ -80,21 +81,24 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 
-import { syncMembersToGoogleContacts } from "./actions";
+import { getContactsSyncPreview, syncMembersToGoogleContacts } from "./actions";
+
+const ANNUAL = { kind: "annual", year: 2026 } as const;
+const EVENT_A = { kind: "event", event: { id: "event-a", name: "Burn 2026", slug: "burn-2026" }, year: 2026 } as const;
 
 describe("syncMembersToGoogleContacts", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "admin-1" });
+    mockReadScope.mockResolvedValue({ orgId: "org-1", profileId: "admin-1", scope: ANNUAL });
+    mockListScopeAttendees.mockResolvedValue([{ profileId: "member-1" }]);
     mockGetValidGoogleAccessToken.mockResolvedValue("token");
-    mockGetActiveYear.mockResolvedValue({ year: 2026 });
     mockGetOrgName.mockResolvedValue("Dusty Camp");
     mockFindOrCreateContactGroup.mockResolvedValue("groups/123");
     mockSearchContactByEmail.mockResolvedValue(null);
     mockCreateContact.mockResolvedValue({ resourceName: "people/1" });
     mockAddContactsToGroup.mockResolvedValue(undefined);
 
-    mockSelect.mockReturnValueOnce(makeSelectChain([{ userId: "member-1" }])).mockReturnValueOnce(
+    mockSelect.mockReturnValueOnce(
       makeSelectChain([
         {
           firstName: "Ada",
@@ -109,13 +113,40 @@ describe("syncMembersToGoogleContacts", () => {
   });
 
   it("builds the Google Contacts group name from getOrgName(orgId), not env branding", async () => {
-    const result = await syncMembersToGoogleContacts();
+    const result = await syncMembersToGoogleContacts("annual:2026");
 
+    expect(mockReadScope).toHaveBeenCalledWith("annual:2026");
+    expect(mockListScopeAttendees).toHaveBeenCalledWith("org-1", ANNUAL);
     expect(mockGetOrgName).toHaveBeenCalledWith("org-1");
     expect(mockFindOrCreateContactGroup).toHaveBeenCalledWith("token", "Dusty Camp 2026");
     expect(result).toEqual({
       success: true,
       data: expect.objectContaining({ groupName: "Dusty Camp 2026", created: 1, total: 1 }),
     });
+  });
+
+  it("syncs only event A's attendees into A's own group (ADR-132)", async () => {
+    mockReadScope.mockResolvedValue({ orgId: "org-1", profileId: "admin-1", scope: EVENT_A });
+
+    const result = await syncMembersToGoogleContacts("event-a");
+
+    expect(mockReadScope).toHaveBeenCalledWith("event-a");
+    expect(mockListScopeAttendees).toHaveBeenCalledWith("org-1", EVENT_A);
+    expect(mockFindOrCreateContactGroup).toHaveBeenCalledWith("token", "Dusty Camp Burn 2026 (burn-2026)");
+    expect(result).toEqual({ success: true, data: expect.objectContaining({ created: 1, total: 1 }) });
+  });
+
+  it("previews the same scope's attendees the sync would push", async () => {
+    mockReadScope.mockResolvedValue({ orgId: "org-1", profileId: "admin-1", scope: EVENT_A });
+    mockSelect.mockReset().mockReturnValueOnce({
+      from: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockResolvedValue([]),
+    });
+
+    const result = await getContactsSyncPreview("event-a");
+
+    expect(mockListScopeAttendees).toHaveBeenCalledWith("org-1", EVENT_A);
+    expect(result).toEqual({ success: true, data: { preview: [], totalCount: 1 } });
   });
 });

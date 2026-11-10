@@ -2,7 +2,7 @@ import { dbAdmin } from "@playa-os/db/client";
 import { emailBroadcastRecipients, emailBroadcasts, profiles } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { broadcastPreparationPayloadSchema, pgmqName } from "@playa-os/queue";
-import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { render } from "react-email";
 
 import type { SegmentKey } from "../contracts/segments";
@@ -10,6 +10,7 @@ import { isDemoMode } from "../demo-mode";
 import { getActiveCampYear } from "../queries/active-year";
 import { EmailAdminError } from "./admin-delivery";
 import { type EmailAudienceScope, type EmailRecipientFilter, getEmailRecipients } from "./admin-recipients";
+import { broadcastScopeCondition } from "./broadcast-scope";
 import { getEmailSendProps } from "./email-content";
 import { marketingContext } from "./marketing-context";
 import { enqueueResend } from "./resend-client";
@@ -190,16 +191,11 @@ export async function sendCampBroadcast(
   };
 }
 /**
- * Broadcast history for a resolved scope (ADR-132). An event lists its own broadcasts plus the
- * year's unscoped ones (camp-wide segment sends and broadcasts sent before events existed); another
- * event's broadcasts never match. The annual path lists the year's broadcasts. The caller resolves
- * the scope from the request or the configured camp year, never the server clock.
+ * Broadcast history for a resolved scope (ADR-132; rows from `broadcastScopeCondition`). The caller
+ * resolves the scope from the request or the configured camp year, never the server clock.
  */
 export async function campEmailHistory(orgId: string, scope: EmailAudienceScope) {
-  const { year, eventId } = scope;
-  const scopeCondition = eventId
-    ? or(eq(emailBroadcasts.eventId, eventId), and(isNull(emailBroadcasts.eventId), eq(emailBroadcasts.year, year)))
-    : eq(emailBroadcasts.year, year);
+  const scopeCondition = broadcastScopeCondition(scope);
   const rows = await dbAdmin
     .select({
       id: emailBroadcasts.id,

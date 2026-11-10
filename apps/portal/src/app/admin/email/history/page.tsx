@@ -3,10 +3,14 @@ import Link from "next/link";
 import { dbAdmin } from "@playa-os/db/client";
 import { emailBroadcastStats, emailBroadcasts, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
+import { broadcastScopeCondition } from "@playa-os/portal-data/email/broadcast-scope";
 import { Button, Card } from "@playaos/ui-kit";
 import { and, eq, inArray } from "drizzle-orm";
 import { ArrowLeft, BarChart3, Eye, MousePointer, Send } from "lucide-react";
+
+import { AdminScopeUnavailable } from "@/components/admin-scope-unavailable";
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
+import { getRequestEventScope } from "@/lib/request-event-scope";
 
 const PREPARATION_LABELS: Record<string, string> = {
   queued: "Queued",
@@ -20,11 +24,12 @@ const PREPARATION_LABELS: Record<string, string> = {
 export default async function EmailHistoryPage() {
   // V2: admin entry-gate (was no auth at all — emailBroadcastStats + sender
   // names are admin-only data; previously any signed-in user could view).
-  const { orgId } = await requireAdminContext();
+  const { orgId, profileId, role } = await requireAdminContext();
 
-  // V3: derive year from camp's active year, not server clock.
-  const activeYear = await getActiveYear(orgId);
-  if (!activeYear) {
+  // ADR-132: the selected event's broadcasts (plus the year's camp-wide ones), or the annual
+  // year's; never the server clock.
+  const scope = await getRequestEventScope(delegatedScopeActor({ orgId, profileId, role }, true), "manage");
+  if (scope.kind !== "event" && scope.kind !== "annual") {
     return (
       <div className="space-y-6">
         <div className="flex items-center gap-4">
@@ -35,13 +40,11 @@ export default async function EmailHistoryPage() {
           </Button>
           <h1 className="font-bold text-2xl">Email Broadcast History</h1>
         </div>
-        <Card>
-          <p className="text-base-content/60">No active camp year — set one in Bookkeeping to see broadcast history.</p>
-        </Card>
+        <AdminScopeUnavailable scope={scope} action="/admin/email/history" feature="broadcast history" />
       </div>
     );
   }
-  const year = activeYear.year;
+  const audienceScope = scope.kind === "event" ? { year: scope.year, eventId: scope.event.id } : { year: scope.year };
 
   // V1: scope broadcasts query + JOIN to orgId. Get this org's broadcast
   // ids first so the stats view query is bounded SQL-side (instead of
@@ -50,7 +53,7 @@ export default async function EmailHistoryPage() {
     .select({ id: emailBroadcasts.id, senderName: profiles.name, preparationStatus: emailBroadcasts.preparationStatus })
     .from(emailBroadcasts)
     .leftJoin(profiles, and(eq(emailBroadcasts.sentBy, profiles.id), eq(profiles.orgId, orgId)))
-    .where(and(eq(emailBroadcasts.year, year), eq(emailBroadcasts.orgId, orgId)));
+    .where(and(eq(emailBroadcasts.orgId, orgId), broadcastScopeCondition(audienceScope)));
 
   const preparationMap = new Map(broadcastDetails.map((b) => [b.id, b.preparationStatus]));
   const senderMap = new Map(broadcastDetails.map((b) => [b.id, b.senderName]));

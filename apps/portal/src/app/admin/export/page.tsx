@@ -1,13 +1,24 @@
 import { dbAdmin } from "@playa-os/db/client";
-import { inventoryItems, memberCampYears, menuItems, shelters, tasks, vendors } from "@playa-os/db/schema";
+import { inventoryItems, menuItems, shelters, tasks, vendors } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { Card } from "@playaos/ui-kit";
 import { and, eq, sql } from "drizzle-orm";
 import { ChefHat, Download, FileDown, Hammer, Package, Sheet, Zap } from "lucide-react";
 import type { Metadata } from "next";
 
+import { AdminScopeUnavailable } from "@/components/admin-scope-unavailable";
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
+import { eventScopeToken, getRequestEventScope } from "@/lib/request-event-scope";
+import { listScopeAttendees } from "@/lib/scope-attendees";
+
 import { ExportButtons, SyncAllSheetsButton } from "./export-buttons";
+import {
+  inventoryScopeWhere,
+  menuScopeWhere,
+  shelterExportWhere,
+  taskScopeWhere,
+  vendorScopeWhere,
+} from "./export-scope";
 
 export const metadata: Metadata = {
   title: "Ops Binder Export | Admin",
@@ -16,57 +27,39 @@ export const metadata: Metadata = {
 
 export default async function ExportPage() {
   // V2: admin entry-gate (was requireOrgContext).
-  const { orgId } = await requireAdminContext();
+  const { orgId, profileId, role } = await requireAdminContext();
 
-  // V3: derive year from camp's active year, not server clock.
-  const activeYear = await getActiveYear(orgId);
-  if (!activeYear) {
+  // ADR-132: the selected event, the year's single event, or the annual path; never the clock.
+  const scope = await getRequestEventScope(delegatedScopeActor({ orgId, profileId, role }, true), "manage");
+  if (scope.kind !== "event" && scope.kind !== "annual") {
     return (
       <div className="space-y-8">
         <h1 className="flex items-center gap-2 font-bold text-2xl">
           <FileDown className="h-6 w-6" />
           Ops Binder Export
         </h1>
-        <Card>
-          <p className="text-base-content/60">No active camp year — set one in Bookkeeping to enable exports.</p>
-        </Card>
+        <AdminScopeUnavailable scope={scope} action="/admin/export" feature="exports" />
       </div>
     );
   }
-  const year = activeYear.year;
+  const scopeToken = eventScopeToken(scope);
 
-  // Get counts for preview
-  const [memberCountRow] = await dbAdmin
-    .select({ count: sql<number>`count(*)` })
-    .from(memberCampYears)
-    .where(and(eq(memberCampYears.orgId, orgId), eq(memberCampYears.year, year)));
+  // Counts for the preview, read with the same filters the packets export.
+  const count = sql<number>`count(*)`;
+  const [attendees, [vendorCountRow], [menuCountRow], [shelterCountRow], [taskCountRow], [inventoryCountRow]] =
+    await Promise.all([
+      listScopeAttendees(orgId, scope),
+      dbAdmin.select({ count }).from(vendors).where(vendorScopeWhere(orgId, scope)),
+      dbAdmin.select({ count }).from(menuItems).where(menuScopeWhere(orgId, scope)),
+      dbAdmin
+        .select({ count })
+        .from(shelters)
+        .where(and(eq(shelters.orgId, orgId), shelterExportWhere(scope))),
+      dbAdmin.select({ count }).from(tasks).where(taskScopeWhere(orgId, scope)),
+      dbAdmin.select({ count }).from(inventoryItems).where(inventoryScopeWhere(orgId, scope)),
+    ]);
 
-  const [vendorCountRow] = await dbAdmin
-    .select({ count: sql<number>`count(*)` })
-    .from(vendors)
-    .where(and(eq(vendors.orgId, orgId), eq(vendors.year, year)));
-
-  const [menuCountRow] = await dbAdmin
-    .select({ count: sql<number>`count(*)` })
-    .from(menuItems)
-    .where(and(eq(menuItems.orgId, orgId), eq(menuItems.year, year)));
-
-  const [shelterCountRow] = await dbAdmin
-    .select({ count: sql<number>`count(*)` })
-    .from(shelters)
-    .where(and(eq(shelters.orgId, orgId), eq(shelters.year, year)));
-
-  const [taskCountRow] = await dbAdmin
-    .select({ count: sql<number>`count(*)` })
-    .from(tasks)
-    .where(and(eq(tasks.orgId, orgId), eq(tasks.year, year)));
-
-  const [inventoryCountRow] = await dbAdmin
-    .select({ count: sql<number>`count(*)` })
-    .from(inventoryItems)
-    .where(and(eq(inventoryItems.orgId, orgId), eq(inventoryItems.year, year)));
-
-  const memberCount = Number(memberCountRow?.count ?? 0);
+  const memberCount = attendees.length;
   const vendorCount = Number(vendorCountRow?.count ?? 0);
   const menuCount = Number(menuCountRow?.count ?? 0);
   const shelterCount = Number(shelterCountRow?.count ?? 0);
@@ -74,7 +67,7 @@ export default async function ExportPage() {
   const inventoryCount = Number(inventoryCountRow?.count ?? 0);
 
   return (
-    <div className="space-y-8">
+    <div key={scopeToken} className="space-y-8">
       {/* Header */}
       <div>
         <h1 className="flex items-center gap-2 font-bold text-2xl">
@@ -91,7 +84,7 @@ export default async function ExportPage() {
           <span>Download all packets as separate CSV files ready for printing</span>
         </div>
         <div className="mt-4">
-          <ExportButtons type="all" />
+          <ExportButtons type="all" scopeToken={scopeToken} />
         </div>
       </Card>
 
@@ -100,7 +93,8 @@ export default async function ExportPage() {
         <div className="flex items-center gap-2 text-secondary">
           <Sheet className="h-5 w-5" />
           <p className="text-base-content/60 text-sm">
-            Sync the active {year} camp year to all seven tabs: Members, Shift signups, Shelters, Power, Headcount,
+            {/* The sheet sync is not event-scoped yet (playa-0i3qp.11.2.56); it reads the active camp year. */}
+            Sync the camp's active camp year to all seven tabs: Members, Shift signups, Shelters, Power, Headcount,
             Dietary, and Menu. This clears and rewrites each tab.
           </p>
         </div>
@@ -128,7 +122,7 @@ export default async function ExportPage() {
             </ul>
           </div>
           <div className="mt-4">
-            <ExportButtons type="master" />
+            <ExportButtons type="master" scopeToken={scopeToken} />
           </div>
         </Card>
 
@@ -146,7 +140,7 @@ export default async function ExportPage() {
             </ul>
           </div>
           <div className="mt-4">
-            <ExportButtons type="kitchen" />
+            <ExportButtons type="kitchen" scopeToken={scopeToken} />
           </div>
         </Card>
 
@@ -163,7 +157,7 @@ export default async function ExportPage() {
             </ul>
           </div>
           <div className="mt-4">
-            <ExportButtons type="infrastructure" />
+            <ExportButtons type="infrastructure" scopeToken={scopeToken} />
           </div>
         </Card>
 
@@ -181,7 +175,7 @@ export default async function ExportPage() {
             </ul>
           </div>
           <div className="mt-4">
-            <ExportButtons type="build_strike" />
+            <ExportButtons type="build_strike" scopeToken={scopeToken} />
           </div>
         </Card>
       </div>
