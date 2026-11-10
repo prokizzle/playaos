@@ -2,8 +2,6 @@ import type { NextRequest } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
 import {
-  documentSignatures,
-  documents,
   importantDates,
   profiles,
   shelterAssignments,
@@ -12,18 +10,31 @@ import {
   shifts,
   shiftTypes,
 } from "@playa-os/db/schema";
-import { SIGNABLE_DOCUMENT_TYPES } from "@playa-os/portal-data/documents/document-types";
-import { DuesEventRequiredError, getActiveYearDuesBalance } from "@playa-os/portal-data/payments/dues-scope";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
+import { importantDatesScopeCondition } from "@playa-os/portal-data/dates/important-dates-scope";
+import { isSignableDocumentType } from "@playa-os/portal-data/documents/document-types";
+import { getMemberDuesBalance } from "@playa-os/portal-data/payments/dues-scope";
+import { shiftScopeWhere } from "@playa-os/portal-data/shifts/scope";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { and, asc, eq, gte, inArray, notExists } from "drizzle-orm";
+import { and, asc, eq, gte } from "drizzle-orm";
 
+import { getMemberScopeDocuments } from "@/app/member/documents/load-member-documents";
+import { getMemberApiEventScope } from "@/lib/member-api-scope";
+import { apiEventScopeError } from "@/lib/request-event-scope";
 import { buildPortalRequestUrl } from "@/lib/request-origin";
+import { toResolvedReadScope } from "@/lib/resolved-read-scope";
 
 /**
  * GET /api/member/dashboard
  * Returns aggregated dashboard data for the authenticated member.
+ *
+ * The scope comes from the request, never the server clock (ADR-132, playa-0i3qp.11.66). It is
+ * `?eventId=` when given, else the org's configured camp year. A year with several events answers
+ * 409 EVENT_REQUIRED. With no configured year, the response has the profile and empty sections.
+ *
+ * An event scope reads that event's dues ledger, shelter, shifts, documents and dates. The annual
+ * scope reads the year's rows. The unsigned-document count applies the documents route's rule
+ * (`getMemberScopeDocuments`), so the dashboard and the documents list always agree.
  */
 export async function GET(request: NextRequest) {
   const { user, error, status: authStatus } = await getAuthenticatedUser(request);
@@ -34,12 +45,23 @@ export async function GET(request: NextRequest) {
 
   try {
     const orgId = user.orgId;
-    const activeYear = await getActiveYear(orgId);
-    const year = activeYear?.year ?? new Date().getFullYear();
+    const requested = await getMemberApiEventScope(user);
+    // A camp with no configured year or event yet (a fresh org, or one that never runs events)
+    // gets its profile and empty sections, as the shifts route does, not an error home screen.
+    const noActiveYear = requested.kind === "year_required" && requested.reason === "no_active_year";
+    if (!noActiveYear) {
+      const scopeError = apiEventScopeError(requested);
+      if (scopeError) return scopeError;
+    }
+    const scope = requested.kind === "event" || requested.kind === "annual" ? requested : null;
+    if (!scope && !noActiveYear) return apiError("Unresolved event scope", 500);
+    const readScope = scope ? toResolvedReadScope(scope) : null;
+    const eventId = readScope?.kind === "event" ? readScope.eventId : undefined;
+    const ledger = readScope ? (eventId ? { year: readScope.year, eventId } : { year: readScope.year }) : null;
     const today = new Date().toISOString().split("T")[0];
 
     // Fetch all dashboard data in parallel using Drizzle
-    const [profile, paymentData, shelterRow, upcomingShiftsRows, unsignedDocsRows, importantDatesRows] =
+    const [profile, paymentData, shelterRow, upcomingShiftsRows, scopeDocuments, importantDatesRows] =
       await Promise.all([
         // Profile
         dbAdmin.query.profiles.findFirst({
@@ -47,78 +69,74 @@ export async function GET(request: NextRequest) {
           where: and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)),
         }),
 
-        // Dues balance for the active camp year, from the ledger that owns it (playa-0i3qp.29):
-        // the annual ledger excludes event rows, so an event year reads the event. A year with
-        // several events has no single balance; the dashboard shows none instead of failing.
-        getActiveYearDuesBalance(orgId, user.id).catch((err: unknown) => {
-          if (err instanceof DuesEventRequiredError) return undefined;
-          throw err;
-        }),
+        // Dues balance from the scope's ledger (playa-0i3qp.29): the event's, or the year's annual one.
+        ledger ? getMemberDuesBalance(orgId, user.id, ledger) : undefined,
 
         // Shelter assignment with shelter info
-        dbAdmin
-          .select({
-            shelterId: shelterAssignments.shelterId,
-            shelterName: shelters.name,
-            shelterType: shelters.shelterType,
-          })
-          .from(shelterAssignments)
-          .leftJoin(shelters, eq(shelterAssignments.shelterId, shelters.id))
-          .where(and(eq(shelterAssignments.userId, user.id), eq(shelterAssignments.orgId, orgId)))
-          .limit(1),
+        !readScope
+          ? []
+          : dbAdmin
+              .select({
+                shelterId: shelterAssignments.shelterId,
+                shelterName: shelters.name,
+                shelterType: shelters.shelterType,
+              })
+              .from(shelterAssignments)
+              .leftJoin(shelters, eq(shelterAssignments.shelterId, shelters.id))
+              .where(
+                and(
+                  eq(shelterAssignments.userId, user.id),
+                  eq(shelterAssignments.orgId, orgId),
+                  eventId
+                    ? and(eq(shelters.eventId, eventId), eq(shelterAssignments.eventId, eventId))
+                    : eq(shelters.year, readScope.year),
+                ),
+              )
+              .limit(1),
 
         // Upcoming shifts (next 5)
-        dbAdmin
-          .select({
-            signupId: shiftSignups.id,
-            shiftId: shifts.id,
-            shiftDate: shifts.shiftDate,
-            startTime: shifts.startTime,
-            endTime: shifts.endTime,
-            shiftTypeName: shiftTypes.name,
-          })
-          .from(shiftSignups)
-          .leftJoin(shifts, eq(shiftSignups.shiftId, shifts.id))
-          .leftJoin(shiftTypes, eq(shifts.shiftTypeId, shiftTypes.id))
-          .where(and(eq(shiftSignups.userId, user.id), eq(shiftSignups.orgId, orgId), gte(shifts.shiftDate, today)))
-          .orderBy(asc(shifts.shiftDate))
-          .limit(5),
-
-        // Unsigned required documents count
-        dbAdmin.query.documents.findMany({
-          columns: { id: true },
-          where: and(
-            inArray(documents.documentType, SIGNABLE_DOCUMENT_TYPES),
-            eq(documents.isActive, true),
-            eq(documents.year, year),
-            eq(documents.orgId, orgId),
-            notExists(
-              dbAdmin
-                .select({ id: documentSignatures.id })
-                .from(documentSignatures)
-                .where(
-                  and(
-                    eq(documentSignatures.documentId, documents.id),
-                    eq(documentSignatures.userId, user.id),
-                    eq(documentSignatures.orgId, orgId),
-                  ),
+        !ledger
+          ? []
+          : dbAdmin
+              .select({
+                signupId: shiftSignups.id,
+                shiftId: shifts.id,
+                shiftDate: shifts.shiftDate,
+                startTime: shifts.startTime,
+                endTime: shifts.endTime,
+                shiftTypeName: shiftTypes.name,
+              })
+              .from(shiftSignups)
+              .leftJoin(shifts, eq(shiftSignups.shiftId, shifts.id))
+              .leftJoin(shiftTypes, eq(shifts.shiftTypeId, shiftTypes.id))
+              .where(
+                and(
+                  eq(shiftSignups.userId, user.id),
+                  eq(shiftSignups.orgId, orgId),
+                  shiftScopeWhere(ledger),
+                  gte(shifts.shiftDate, today),
                 ),
-            ),
-          ),
-        }),
+              )
+              .orderBy(asc(shifts.shiftDate))
+              .limit(5),
+
+        // The scope's documents with the member's signature state, as GET /api/member/documents reads them.
+        scope ? getMemberScopeDocuments(orgId, user.id, scope) : [],
 
         // Important dates
-        dbAdmin.query.importantDates.findMany({
-          columns: { id: true, title: true, date: true, description: true, category: true },
-          where: and(
-            eq(importantDates.year, year),
-            eq(importantDates.isVisible, true),
-            eq(importantDates.orgId, orgId),
-            gte(importantDates.date, today),
-          ),
-          orderBy: [asc(importantDates.date)],
-          limit: 5,
-        }),
+        !readScope
+          ? []
+          : dbAdmin.query.importantDates.findMany({
+              columns: { id: true, title: true, date: true, description: true, category: true },
+              where: and(
+                importantDatesScopeCondition(orgId, readScope),
+                eq(importantDates.isVisible, true),
+                eq(importantDates.orgId, orgId),
+                gte(importantDates.date, today),
+              ),
+              orderBy: [asc(importantDates.date)],
+              limit: 5,
+            }),
       ]);
 
     if (!profile) {
@@ -166,7 +184,10 @@ export async function GET(request: NextRequest) {
           endTime: s.endTime,
           type: s.shiftTypeName,
         })),
-      unsignedDocumentsCount: unsignedDocsRows.length,
+      // Signable, unsigned and signable by the member: an `unavailable` document never blocks.
+      unsignedDocumentsCount: scopeDocuments.filter(
+        (doc) => isSignableDocumentType(doc.document_type) && !doc.is_signed && !doc.sign_unavailable_reason,
+      ).length,
       importantDates: importantDatesRows.map((d) => ({
         id: d.id,
         title: d.title,
