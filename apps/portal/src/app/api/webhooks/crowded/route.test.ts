@@ -140,6 +140,23 @@ describe("POST /api/webhooks/crowded", () => {
     expect(res.status).toBe(200);
   });
 
+  it("acks an unattributed payment with 200 and lists it in the body, never retrying", async () => {
+    mockProcessCrowdedPayment.mockResolvedValue({ success: true, userId: "p-1", unattributed: "ledgerless_add_on" });
+    const res = await POST(makeRequest(batchBody));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      received: true,
+      batchId: "batch-1",
+      unattributed: [{ eventId: paymentEvent.eventId, reason: "ledgerless_add_on" }],
+    });
+  });
+
+  it("omits unattributed from the body when every payment was credited", async () => {
+    mockProcessCrowdedPayment.mockResolvedValue({ success: true, userId: "p-1" });
+    const res = await POST(makeRequest(batchBody));
+    expect(await res.json()).toEqual({ received: true, batchId: "batch-1" });
+  });
+
   it("returns 500 (retry the batch) on a retryable processor failure", async () => {
     mockProcessCrowdedPayment.mockResolvedValue({ success: false, error: "Payment processing failed" });
     const res = await POST(makeRequest(batchBody));

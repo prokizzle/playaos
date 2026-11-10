@@ -15,6 +15,7 @@ const schemaMock = vi.hoisted(() => ({
   addOns: {
     id: "addOns.id",
     orgId: "addOns.orgId",
+    eventId: "addOns.eventId",
     year: "addOns.year",
     purchaseMethod: "addOns.purchaseMethod",
     isActive: "addOns.isActive",
@@ -29,6 +30,20 @@ const schemaMock = vi.hoisted(() => ({
     status: "memberAddOns.status",
     externalTransactionRef: "memberAddOns.externalTransactionRef",
   },
+  duesCollections: {
+    id: "duesCollections.id",
+    orgId: "duesCollections.orgId",
+    crowdedCollectionId: "duesCollections.crowdedCollectionId",
+  },
+  eventParticipations: {
+    profileId: "eventParticipations.profileId",
+    orgId: "eventParticipations.orgId",
+    eventId: "eventParticipations.eventId",
+  },
+  transactionReconciliationSkipped: {
+    orgId: "transactionReconciliationSkipped.orgId",
+    markerKey: "transactionReconciliationSkipped.markerKey",
+  },
 }));
 
 const drizzleMock = vi.hoisted(() => ({
@@ -36,6 +51,8 @@ const drizzleMock = vi.hoisted(() => ({
   eq: vi.fn((left: unknown, right: unknown): Condition => ({ type: "eq", left, right })),
   ne: vi.fn((left: unknown, right: unknown): Condition => ({ type: "ne", left, right })),
   isNull: vi.fn((left: unknown): Condition => ({ type: "isNull", left })),
+  isNotNull: vi.fn((left: unknown): Condition => ({ type: "isNotNull", left })),
+  sql: vi.fn(() => ({ type: "sql" })),
 }));
 
 vi.mock("@playa-os/db/schema", () => schemaMock);
@@ -53,15 +70,30 @@ interface PaymentRow {
   orgId: string;
 }
 
+interface AddOnRow {
+  id: string;
+  externalRef: string | null;
+  eventId?: string | null;
+  year?: number | null;
+}
+
 interface MockConfig {
   payer?: { id: string };
   existingPayment?: PaymentRow;
   insertedPayment?: PaymentRow;
-  addOnCandidates?: { id: string; externalRef: string | null }[];
+  addOnCandidates?: AddOnRow[];
+  duesCollection?: boolean;
+  participant?: boolean;
+}
+
+interface Write {
+  table: unknown;
+  values: Record<string, unknown>;
+  conflict?: { target?: unknown; targetWhere?: unknown };
 }
 
 function createDbMock(config: MockConfig) {
-  const inserts: { table: unknown; values: Record<string, unknown> }[] = [];
+  const inserts: Write[] = [];
 
   const selectRowsFor = (table: unknown): Record<string, unknown>[] => {
     if (table === schemaMock.profiles) return config.payer ? [config.payer] : [];
@@ -70,29 +102,40 @@ function createDbMock(config: MockConfig) {
     if (table === schemaMock.addOns) {
       return (config.addOnCandidates ?? [])
         .filter((a) => a.externalRef === EVENT.data.collectionId)
-        .map(({ id }) => ({ id }));
+        .map(({ id, eventId = null, year = null }) => ({ id, eventId, year }));
     }
+    if (table === schemaMock.duesCollections) return config.duesCollection ? [{ id: "dues-1" }] : [];
+    if (table === schemaMock.eventParticipations) return config.participant ? [{ profileId: "profile-1" }] : [];
     return [];
   };
 
-  const insertReturning = (table: unknown) => {
+  const insertReturning = (table: unknown, write: Write) => {
     const rows = table === schemaMock.payments && config.insertedPayment ? [config.insertedPayment] : [];
     const settled = Object.assign(Promise.resolve(rows), { returning: () => Promise.resolve(rows) });
     return {
       onConflictDoNothing: () => settled,
-      onConflictDoUpdate: () => settled,
+      onConflictDoUpdate: (conflict: { target?: unknown; targetWhere?: unknown }) => {
+        write.conflict = conflict;
+        return settled;
+      },
       returning: () => Promise.resolve(rows),
     };
   };
 
   const builder = {
     select: vi.fn(() => ({
-      from: (table: unknown) => ({ where: () => Promise.resolve(selectRowsFor(table)) }),
+      from: (table: unknown) => ({
+        where: () => {
+          const rows = selectRowsFor(table);
+          return Object.assign(Promise.resolve(rows), { limit: (n: number) => Promise.resolve(rows.slice(0, n)) });
+        },
+      }),
     })),
     insert: vi.fn((table: unknown) => ({
       values: (values: Record<string, unknown>) => {
-        inserts.push({ table, values });
-        return Object.assign(Promise.resolve(undefined), insertReturning(table));
+        const write: Write = { table, values };
+        inserts.push(write);
+        return Object.assign(Promise.resolve(undefined), insertReturning(table, write));
       },
     })),
     // Normal-path payment lookup (find-or-create by globally-unique Crowded payment id).
@@ -125,13 +168,16 @@ const EVENT = {
 };
 
 describe("processCrowdedPayment", () => {
-  afterEach(() => vi.clearAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
-  it("records the payment and credits a matching add-on purchase", async () => {
+  const recorded = { payer: { id: "profile-1" }, insertedPayment: { id: "payment-1", orgId: "org-1" } };
+  const marker = (inserts: Write[]) => inserts.find((i) => i.table === schemaMock.transactionReconciliationSkipped);
+  const credit = (inserts: Write[]) => inserts.find((i) => i.table === schemaMock.memberAddOns);
+
+  it("records the payment and credits an annual add-on in the add-on's own year, not the timestamp's", async () => {
     const { db, inserts } = createDbMock({
-      payer: { id: "profile-1" },
-      insertedPayment: { id: "payment-1", orgId: "org-1" },
-      addOnCandidates: [{ id: "addon-1", externalRef: "cw-collection-1" }],
+      ...recorded,
+      addOnCandidates: [{ id: "addon-1", externalRef: "cw-collection-1", year: 2027 }],
     });
 
     await expect(processCrowdedPayment({ db }, EVENT, "org-1")).resolves.toEqual({
@@ -148,29 +194,99 @@ describe("processCrowdedPayment", () => {
       amount: "50",
       paymentStatus: "succeeded",
     });
-    const addOnInsert = inserts.find((i) => i.table === schemaMock.memberAddOns);
-    expect(addOnInsert?.values).toMatchObject({
+    expect(credit(inserts)?.values).toMatchObject({
       memberId: "profile-1",
       addOnId: "addon-1",
+      eventId: null,
       status: "purchased",
       externalTransactionRef: "cw-payment-1",
       source: "webhook",
-      year: 2026,
+      year: 2027,
     });
+    expect(credit(inserts)?.conflict?.targetWhere).toEqual({ type: "isNull", left: schemaMock.memberAddOns.eventId });
+    // The add-on match carries no year filter: the timestamp never picks the year.
+    expect(drizzleMock.eq).not.toHaveBeenCalledWith(schemaMock.addOns.year, expect.anything());
   });
 
-  it("does not credit an add-on when no collection matches an external_ref", async () => {
+  it("credits an event add-on to its event for a participant, on the event key", async () => {
     const { db, inserts } = createDbMock({
-      payer: { id: "profile-1" },
-      insertedPayment: { id: "payment-1", orgId: "org-1" },
-      addOnCandidates: [{ id: "addon-1", externalRef: "some-other-collection" }],
+      ...recorded,
+      participant: true,
+      addOnCandidates: [{ id: "addon-1", externalRef: "cw-collection-1", eventId: "event-a" }],
     });
 
-    await processCrowdedPayment({ db }, EVENT, "org-1");
-    expect(inserts.some((i) => i.table === schemaMock.memberAddOns)).toBe(false);
+    await expect(processCrowdedPayment({ db }, EVENT, "org-1")).resolves.toEqual({
+      success: true,
+      userId: "profile-1",
+    });
+    expect(credit(inserts)?.values).toMatchObject({ eventId: "event-a", year: null });
+    expect(credit(inserts)?.conflict).toMatchObject({
+      target: [
+        schemaMock.memberAddOns.orgId,
+        schemaMock.memberAddOns.eventId,
+        schemaMock.memberAddOns.memberId,
+        schemaMock.memberAddOns.addOnId,
+      ],
+      targetWhere: { type: "isNotNull", left: schemaMock.memberAddOns.eventId },
+    });
   });
 
-  it("rejects a malformed timestamp as non-retryable (NaN year guard, no DB writes)", async () => {
+  it.each([
+    [
+      "not_event_participant",
+      { participant: false, addOnCandidates: [{ id: "a", externalRef: "cw-collection-1", eventId: "event-a" }] },
+    ],
+    [
+      "ambiguous_collection",
+      {
+        addOnCandidates: [
+          { id: "a", externalRef: "cw-collection-1", year: 2026 },
+          { id: "b", externalRef: "cw-collection-1", year: 2027 },
+        ],
+      },
+    ],
+    ["unmapped_collection", { addOnCandidates: [{ id: "a", externalRef: "some-other-collection", year: 2026 }] }],
+    [
+      "ledgerless_add_on",
+      { addOnCandidates: [{ id: "a", externalRef: "cw-collection-1", eventId: null, year: null }] },
+    ],
+  ] as const)("records the payment, credits nothing and flags %s", async (reason, config) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { db, inserts } = createDbMock({ ...recorded, ...config });
+
+    await expect(processCrowdedPayment({ db }, EVENT, "org-1")).resolves.toEqual({
+      success: true,
+      userId: "profile-1",
+      unattributed: reason,
+    });
+    expect(inserts.some((i) => i.table === schemaMock.payments)).toBe(true);
+    expect(credit(inserts)).toBeUndefined();
+    expect(marker(inserts)?.values).toEqual({
+      orgId: "org-1",
+      markerKey: "crowded-attribution:payment-1",
+      reason,
+    });
+    expect(JSON.parse(String(warn.mock.calls[0]?.[0]))).toEqual({
+      event: "crowded_unattributed",
+      orgId: "org-1",
+      paymentId: "payment-1",
+      collectionId: "cw-collection-1",
+      reason,
+    });
+  });
+
+  it("leaves a dues collection's payment to the dues side, unflagged", async () => {
+    const { db, inserts } = createDbMock({ ...recorded, duesCollection: true });
+
+    await expect(processCrowdedPayment({ db }, EVENT, "org-1")).resolves.toEqual({
+      success: true,
+      userId: "profile-1",
+    });
+    expect(credit(inserts)).toBeUndefined();
+    expect(marker(inserts)).toBeUndefined();
+  });
+
+  it("rejects a malformed timestamp as non-retryable (no DB writes)", async () => {
     const { db, inserts } = createDbMock({ payer: { id: "profile-1" } });
     const badTimestamp = { ...EVENT, timestamp: "not-a-date" };
     await expect(processCrowdedPayment({ db }, badTimestamp, "org-1")).resolves.toEqual({
@@ -201,11 +317,11 @@ describe("processCrowdedPayment", () => {
     expect(inserts.some((i) => i.table === schemaMock.memberAddOns)).toBe(false);
   });
 
-  it("is idempotent on a redelivered event — reuses the existing payment row", async () => {
+  it("is idempotent on a redelivered event — reuses the payment and upserts the same credit", async () => {
     const { db, inserts } = createDbMock({
       payer: { id: "profile-1" },
       existingPayment: { id: "payment-1", orgId: "org-1" },
-      addOnCandidates: [{ id: "addon-1", externalRef: "cw-collection-1" }],
+      addOnCandidates: [{ id: "addon-1", externalRef: "cw-collection-1", year: 2026 }],
     });
 
     await expect(processCrowdedPayment({ db }, EVENT, "org-1")).resolves.toEqual({
@@ -214,8 +330,12 @@ describe("processCrowdedPayment", () => {
     });
     // No new payment row inserted — the existing one (found by crowded_payment_id) was reused.
     expect(inserts.some((i) => i.table === schemaMock.payments)).toBe(false);
-    // Re-crediting the same add-on for the same (member, addOn, year) is the upsert's job —
-    // still exercised so a redelivery doesn't silently drop the credit.
-    expect(inserts.some((i) => i.table === schemaMock.memberAddOns)).toBe(true);
+    // The credit is an upsert on its annual key, so a redelivery converges instead of duplicating.
+    expect(credit(inserts)?.conflict?.target).toEqual([
+      schemaMock.memberAddOns.orgId,
+      schemaMock.memberAddOns.memberId,
+      schemaMock.memberAddOns.addOnId,
+      schemaMock.memberAddOns.year,
+    ]);
   });
 });

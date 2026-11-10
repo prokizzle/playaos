@@ -8,7 +8,6 @@
  * the transaction ID from the webhook payload.
  */
 import type { RefundDeps, RefundResult } from "./refund-types";
-import { getRefundPaymentYear } from "./refund-year";
 
 export type { RefundDeps, RefundResult } from "./refund-types";
 
@@ -22,18 +21,22 @@ export async function applyRefund(deps: RefundDeps, transactionId: string, orgId
   const { db } = deps;
 
   try {
-    // Wrap the read + reversals in one transaction for atomicity. (Row locking
-    // is enforced by the production path — the apply_givebutter_refund RPC
-    // SELECTs the payment FOR UPDATE; this Deps-injectable impl relies on the
-    // transaction + the already-refunded short-circuit for idempotency.)
+    // The lock order of the apply_givebutter_refund RPC, which the production queue path runs:
+    // org KEY SHARE, the payment FOR UPDATE, then its dues lines FOR UPDATE in id order
+    // (context/knowledge/patterns/event-row-lock-order.md). The payment lock serializes a replay
+    // against the first delivery, so the already-refunded short-circuit below holds on redelivery.
     return await db.transaction(async (tx) => {
+      await lockOrgKeyShare(tx, orgId);
       // Find the payment by Givebutter transaction id, scoped to the org so a
       // refund event for one org can never touch another org's records.
-      const payment = await tx.query.payments.findFirst({
-        where: (payments, { and, eq }) =>
-          and(eq(payments.givebutterTransactionId, transactionId), eq(payments.orgId, orgId)),
-        columns: { id: true, paymentStatus: true, userId: true, amount: true, paymentDate: true },
-      });
+      const [payment] = await tx
+        .select({ id: payments.id, paymentStatus: payments.paymentStatus })
+        .from(payments)
+        .where(and(eq(payments.givebutterTransactionId, transactionId), eq(payments.orgId, orgId)))
+        // Newest first, matching apply_givebutter_refund's `order by created_at desc limit 1`.
+        .orderBy(desc(payments.createdAt))
+        .limit(1)
+        .for("update");
 
       if (!payment) {
         return { success: false, error: "Payment not found for transaction" };
@@ -68,11 +71,16 @@ export async function applyRefund(deps: RefundDeps, transactionId: string, orgId
         .set({ paymentStatus: "refunded", refundedAt })
         .where(and(eq(payments.id, payment.id), eq(payments.orgId, orgId)));
 
-      // Reverse dues payments associated with this payment
-      await tx
-        .update(duesPayments)
-        .set({ refunded: true })
-        .where(and(eq(duesPayments.paymentId, payment.id), eq(duesPayments.orgId, orgId)));
+      // Reverse dues payments associated with this payment. Each line names the member it covered
+      // and its ledger (event, or annual year), which is the scholarship it used.
+      const duesWhere = and(eq(duesPayments.paymentId, payment.id), eq(duesPayments.orgId, orgId));
+      const lines = await tx
+        .select({ userId: duesPayments.userId, eventId: duesPayments.eventId, year: duesPayments.year })
+        .from(duesPayments)
+        .where(duesWhere)
+        .orderBy(asc(duesPayments.id))
+        .for("update");
+      await tx.update(duesPayments).set({ refunded: true }).where(duesWhere);
 
       // Reverse bike rentals (linked by the Givebutter transaction ID stored in
       // payment_transaction_id). Scope by org_id — payment_transaction_id is not
@@ -82,23 +90,10 @@ export async function applyRefund(deps: RefundDeps, transactionId: string, orgId
         .set({ status: "cancelled" })
         .where(and(eq(bikeRentals.paymentTransactionId, transactionId), eq(bikeRentals.orgId, orgId)));
 
-      // Reverse scholarship usage — set status back to "assigned" and clear usedAt.
-      // Only applies when the payment has a linked user.
-      // Scoped to the payment's year (avoid resetting other years) and org.
-      if (payment.userId && payment.paymentDate) {
-        const paymentYear = getRefundPaymentYear(payment.paymentDate);
-        await tx
-          .update(scholarships)
-          .set({ status: "assigned", usedAt: null })
-          .where(
-            and(
-              eq(scholarships.userId, payment.userId),
-              eq(scholarships.status, "used"),
-              eq(scholarships.year, paymentYear),
-              eq(scholarships.orgId, orgId),
-            ),
-          );
-      }
+      // Reverse scholarship usage per refunded line: the line's event scholarship, or the annual
+      // scholarship of the line's year. A payment with no dues lines resets none; the year is never
+      // taken from the payment date (playa-0i3qp.11.4.6).
+      await reverseRefundedScholarships(tx, orgId, lines);
 
       return { success: true, paymentId: payment.id };
     });
@@ -109,5 +104,8 @@ export async function applyRefund(deps: RefundDeps, transactionId: string, orgId
 }
 
 // Schema imports (module-level for tree-shaking)
-import { bikeRentals, duesPayments, memberAddOns, payments, scholarships } from "@playa-os/db/schema";
-import { and, eq } from "drizzle-orm";
+import { bikeRentals, duesPayments, memberAddOns, payments } from "@playa-os/db/schema";
+import { and, asc, desc, eq } from "drizzle-orm";
+
+import { lockOrgKeyShare } from "../../participation/org-lock";
+import { reverseRefundedScholarships } from "../../payments/refund-scholarships";
