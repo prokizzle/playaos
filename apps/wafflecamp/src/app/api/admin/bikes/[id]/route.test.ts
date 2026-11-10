@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { authFailure } from "@/test/api-auth";
+import { authFailure, authSuccess, testUser } from "@/test/api-auth";
 
 // --- Mocks ---
 
@@ -57,13 +57,7 @@ function mockAdminAuth() {
     }),
   });
 
-  vi.mocked(getAuthenticatedUser).mockResolvedValue({
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    user: { id: "admin-1" } as any,
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    supabase: { from: mockUserFrom } as any,
-    error: null,
-  });
+  vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockUserFrom }, testUser({ id: "admin-1" })));
 }
 
 const promiseParams = Promise.resolve({ id: BIKE_ID });
@@ -114,13 +108,9 @@ describe("PATCH /api/admin/bikes/:id", () => {
     mockUserFrom.mockReturnValue({
       select: () => ({ eq: () => ({ single: () => ({ data: { role: "member" }, error: null }) }) }),
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "member-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockUserFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(
+      authSuccess({ from: mockUserFrom }, testUser({ id: "member-1" })),
+    );
     const res = await PATCH(makeRequest("PATCH", { status: "maintenance" }), { params: promiseParams });
     expect(res.status).toBe(403);
   });
@@ -316,13 +306,9 @@ describe("DELETE /api/admin/bikes/:id", () => {
     mockUserFrom.mockReturnValue({
       select: () => ({ eq: () => ({ single: () => ({ data: { role: "member" }, error: null }) }) }),
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "member-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockUserFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(
+      authSuccess({ from: mockUserFrom }, testUser({ id: "member-1" })),
+    );
     const res = await DELETE(makeRequest("DELETE"), { params: promiseParams });
     expect(res.status).toBe(403);
   });

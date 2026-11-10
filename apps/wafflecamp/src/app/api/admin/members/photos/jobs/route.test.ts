@@ -12,7 +12,7 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { authFailure } from "@/test/api-auth";
+import { authFailure, authSuccess, testUser } from "@/test/api-auth";
 
 const mockServiceFrom = vi.fn();
 const mockServiceRpc = vi.fn();
@@ -60,13 +60,7 @@ function makePostRequest(body: string): NextRequest {
 }
 
 function mockAuth() {
-  vi.mocked(getAuthenticatedUser).mockResolvedValue({
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    user: { id: "admin-user-id" } as any,
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    supabase: {} as any,
-    error: null,
-  });
+  vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({}, testUser({ id: "admin-user-id" })));
   vi.mocked(hasProfileRole).mockResolvedValue(true);
 }
 

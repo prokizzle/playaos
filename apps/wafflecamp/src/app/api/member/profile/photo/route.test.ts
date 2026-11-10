@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { authFailure } from "@/test/api-auth";
+import { authFailure, authSuccess, testUser } from "@/test/api-auth";
 
 import { File } from "node:buffer";
 
@@ -88,13 +88,7 @@ describe("POST /api/member/profile/photo", () => {
   });
 
   it("returns 400 if no file provided", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({}, testUser({ id: "user-1" })));
 
     const res = await POST(makeUploadRequest());
     expect(res.status).toBe(400);
@@ -103,13 +97,7 @@ describe("POST /api/member/profile/photo", () => {
   });
 
   it("returns 400 for invalid file type", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({}, testUser({ id: "user-1" })));
 
     const file = createTestFile("doc.pdf", "application/pdf", 1024);
     const res = await POST(makeUploadRequest(file));
@@ -119,13 +107,7 @@ describe("POST /api/member/profile/photo", () => {
   });
 
   it("returns 400 for file exceeding 5MB", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({}, testUser({ id: "user-1" })));
 
     const file = createTestFile("big.jpg", "image/jpeg", 6 * 1024 * 1024);
     const res = await POST(makeUploadRequest(file));
@@ -135,13 +117,7 @@ describe("POST /api/member/profile/photo", () => {
   });
 
   it("uploads photo and returns avatarUrl on success", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({}, testUser({ id: "user-1" })));
 
     mockUpload.mockResolvedValue({ error: null });
     mockGetPublicUrl.mockReturnValue({
@@ -164,13 +140,7 @@ describe("POST /api/member/profile/photo", () => {
   });
 
   it("uploads original alongside cropped when originalPhoto is provided", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({}, testUser({ id: "user-1" })));
 
     mockUpload.mockResolvedValue({ error: null });
     mockGetPublicUrl
@@ -202,13 +172,7 @@ describe("POST /api/member/profile/photo", () => {
   });
 
   it("clears stale profile_photo_original_path when original upload fails", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({}, testUser({ id: "user-1" })));
 
     // Cropped upload succeeds, original upload fails — must not leave a stale
     // pointer to a previous-upload original on the profile row.
@@ -240,13 +204,7 @@ describe("POST /api/member/profile/photo", () => {
   });
 
   it("does not touch profile_photo_original_path when no original was submitted", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({}, testUser({ id: "user-1" })));
 
     mockUpload.mockResolvedValue({ error: null });
     mockGetPublicUrl.mockReturnValue({
@@ -267,13 +225,7 @@ describe("POST /api/member/profile/photo", () => {
   });
 
   it("rejects originalPhoto larger than 15MB", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({}, testUser({ id: "user-1" })));
 
     const cropped = createTestFile("avatar.jpg", "image/jpeg", 1024);
     const original = createTestFile("huge.jpg", "image/jpeg", 16 * 1024 * 1024);
@@ -285,13 +237,7 @@ describe("POST /api/member/profile/photo", () => {
   });
 
   it("accepts WebP files", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({}, testUser({ id: "user-1" })));
 
     mockUpload.mockResolvedValue({ error: null });
     mockGetPublicUrl.mockReturnValue({
@@ -309,13 +255,7 @@ describe("POST /api/member/profile/photo", () => {
   });
 
   it("returns 500 when storage upload fails", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({}, testUser({ id: "user-1" })));
 
     mockUpload.mockResolvedValue({ error: new Error("Storage bucket not found") });
 
@@ -337,13 +277,7 @@ describe("POST /api/member/profile/photo", () => {
 
   // --- Branch coverage: line 28 `typeof file === "string"` true branch ---
   it("returns 400 when photo field is a plain string (line 28 typeof branch)", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({}, testUser({ id: "user-1" })));
 
     const formData = new FormData();
     formData.append("photo", "not-a-file"); // string value, not a File
@@ -361,13 +295,7 @@ describe("POST /api/member/profile/photo", () => {
 
   // --- Branch coverage: line 28 `file.size === 0` true branch ---
   it("returns 400 when photo file has zero size (line 28 size=0 branch)", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({}, testUser({ id: "user-1" })));
 
     const file = createTestFile("empty.jpg", "image/jpeg", 0);
     const res = await POST(makeUploadRequest(file));
@@ -378,13 +306,7 @@ describe("POST /api/member/profile/photo", () => {
 
   // --- Branch coverage: line 65 `if (updateError)` true branch ---
   it("returns 500 when profile update fails after upload (line 65 true branch)", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({}, testUser({ id: "user-1" })));
 
     mockUpload.mockResolvedValue({ error: null });
     mockGetPublicUrl.mockReturnValue({
@@ -405,13 +327,7 @@ describe("POST /api/member/profile/photo", () => {
 
   // --- Branch coverage: line 72 `err instanceof Error` false branch ---
   it("returns 'Failed to upload photo' when non-Error is thrown (line 72 false branch)", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({}, testUser({ id: "user-1" })));
 
     mockUpload.mockResolvedValue({ error: null });
     mockGetPublicUrl.mockReturnValue({
@@ -446,13 +362,7 @@ describe("DELETE /api/member/profile/photo", () => {
   });
 
   it("removes photo and clears profile_photo_path", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({}, testUser({ id: "user-1" })));
 
     let callCount = 0;
     mockServiceFrom.mockImplementation(() => ({
@@ -487,13 +397,7 @@ describe("DELETE /api/member/profile/photo", () => {
   });
 
   it("removes both cropped and original storage objects when both paths exist", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({}, testUser({ id: "user-1" })));
 
     mockServiceFrom.mockReturnValue({
       select: () => ({
@@ -525,13 +429,7 @@ describe("DELETE /api/member/profile/photo", () => {
   });
 
   it("handles bucket-relative path values via shared getPhotoStoragePath", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({}, testUser({ id: "user-1" })));
 
     mockServiceFrom.mockReturnValue({
       select: () => ({
@@ -562,13 +460,7 @@ describe("DELETE /api/member/profile/photo", () => {
   });
 
   it("succeeds even if no photo exists", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({}, testUser({ id: "user-1" })));
 
     mockServiceFrom.mockReturnValue({
       select: () => ({
@@ -597,13 +489,7 @@ describe("DELETE /api/member/profile/photo", () => {
 
   // --- Branch coverage: line 104 `if (fileName)` false branch (trailing slash → empty filename) ---
   it("skips file removal when URL pathname has no filename (line 104 false branch)", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({}, testUser({ id: "user-1" })));
 
     mockServiceFrom.mockReturnValue({
       select: () => ({
@@ -626,13 +512,7 @@ describe("DELETE /api/member/profile/photo", () => {
 
   // --- Branch coverage: line 115 `if (updateError)` true branch ---
   it("returns 500 when profile update fails during DELETE (line 115 true branch)", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({}, testUser({ id: "user-1" })));
 
     mockServiceFrom.mockReturnValue({
       select: () => ({
@@ -653,13 +533,7 @@ describe("DELETE /api/member/profile/photo", () => {
 
   // --- Branch coverage: line 122 `err instanceof Error` false branch ---
   it("returns 'Failed to delete photo' when non-Error is thrown (line 122 false branch)", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({}, testUser({ id: "user-1" })));
 
     mockServiceFrom.mockReturnValue({
       select: () => ({

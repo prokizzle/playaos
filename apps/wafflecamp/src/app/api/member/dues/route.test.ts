@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { authFailure } from "@/test/api-auth";
+import { authFailure, authSuccess, testUser } from "@/test/api-auth";
 
 // --- Mocks ---
 
@@ -73,13 +73,7 @@ function mockAuth(
 
   const supabase = { from: mockFrom };
 
-  vi.mocked(getAuthenticatedUser).mockResolvedValue({
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    user: { id: "user-1" } as any,
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    supabase: supabase as any,
-    error: null,
-  });
+  vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess(supabase, testUser({ id: "user-1" })));
 }
 
 describe("POST /api/member/dues", () => {
@@ -125,13 +119,7 @@ describe("POST /api/member/dues", () => {
         }),
       };
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: "user-1" })));
 
     const res = await POST(makeRequest({ tier: "base" }));
     expect(res.status).toBe(404);
@@ -186,13 +174,7 @@ describe("POST /api/member/dues", () => {
         }),
       };
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: "user-1" })));
 
     const res = await POST(makeRequest({ tier: "base" }));
     expect(res.status).toBe(404);
@@ -232,13 +214,7 @@ describe("POST /api/member/dues", () => {
     mockFrom.mockImplementation(() => {
       throw new Error("Unexpected failure");
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: "user-1" })));
 
     const res = await POST(makeRequest({ tier: "base" }));
     expect(res.status).toBe(500);

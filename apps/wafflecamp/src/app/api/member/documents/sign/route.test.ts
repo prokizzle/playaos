@@ -2,7 +2,8 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { authFailure } from "@/test/api-auth";
+import type { ErrorCode } from "@/lib/errors/result";
+import { authFailure, authSuccess, testUser } from "@/test/api-auth";
 
 const mockDbFrom = vi.fn();
 const mockStorageUpload = vi.fn();
@@ -162,13 +163,7 @@ describe("POST /api/member/documents/sign", () => {
   });
 
   it("returns 400 for invalid request bodies", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-123" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: makeAuthedSupabase() as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess(makeAuthedSupabase(), testUser({ id: "user-123" })));
 
     const response = await POST(
       makeRequest({
@@ -183,13 +178,7 @@ describe("POST /api/member/documents/sign", () => {
   });
 
   it("returns 400 for invalid JSON payloads", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-123" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: makeAuthedSupabase() as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess(makeAuthedSupabase(), testUser({ id: "user-123" })));
 
     const response = await POST(makeInvalidJsonRequest());
 
@@ -201,13 +190,7 @@ describe("POST /api/member/documents/sign", () => {
     setupSigningQueries({ existingSignature: { id: "sig-1" } });
     mockStorageUpload.mockResolvedValue({ error: null });
 
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-123" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: makeAuthedSupabase() as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess(makeAuthedSupabase(), testUser({ id: "user-123" })));
 
     const response = await POST(
       makeRequest({
@@ -225,13 +208,7 @@ describe("POST /api/member/documents/sign", () => {
     setupSigningQueries();
     mockStorageUpload.mockResolvedValue({ error: { message: "Upload failed" } });
 
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-123" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: makeAuthedSupabase() as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess(makeAuthedSupabase(), testUser({ id: "user-123" })));
 
     const response = await POST(
       makeRequest({
@@ -251,13 +228,7 @@ describe("POST /api/member/documents/sign", () => {
     mockStorageUpload.mockResolvedValue({ error: null });
     mockStorageRemove.mockResolvedValue({ error: null });
 
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-123" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: makeAuthedSupabase() as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess(makeAuthedSupabase(), testUser({ id: "user-123" })));
 
     const response = await POST(
       makeRequest({
@@ -278,13 +249,7 @@ describe("POST /api/member/documents/sign", () => {
     const { mockInsert } = setupSigningQueries();
     mockStorageUpload.mockResolvedValue({ error: null });
 
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-123" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: makeAuthedSupabase() as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess(makeAuthedSupabase(), testUser({ id: "user-123" })));
 
     const response = await POST(
       makeRequest({
@@ -326,13 +291,7 @@ describe("POST /api/member/documents/sign", () => {
     });
     mockStorageUpload.mockResolvedValue({ error: null });
 
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-123" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: makeAuthedSupabase() as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess(makeAuthedSupabase(), testUser({ id: "user-123" })));
 
     const response = await POST(
       makeRequest({
@@ -360,13 +319,7 @@ describe("POST /api/member/documents/sign", () => {
     });
     mockStorageUpload.mockResolvedValue({ error: null });
 
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-123" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: makeAuthedSupabase() as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess(makeAuthedSupabase(), testUser({ id: "user-123" })));
 
     const response = await POST(
       makeRequest({
@@ -398,13 +351,7 @@ describe("POST /api/member/documents/sign", () => {
     const { mockInsert } = setupSigningQueries();
     mockStorageUpload.mockResolvedValue({ error: null });
 
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-123" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: makeAuthedSupabase() as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess(makeAuthedSupabase(), testUser({ id: "user-123" })));
 
     const request = new Request("http://localhost/api/member/documents/sign", {
       method: "POST",
@@ -427,13 +374,7 @@ describe("POST /api/member/documents/sign", () => {
     setupSigningQueries();
     mockStorageUpload.mockResolvedValue({ error: null });
 
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-123" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: makeAuthedSupabase() as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess(makeAuthedSupabase(), testUser({ id: "user-123" })));
 
     const request = new Request("http://localhost/api/member/documents/sign", {
       method: "POST",
@@ -456,13 +397,7 @@ describe("POST /api/member/documents/sign", () => {
     setupSigningQueries();
     mockStorageUpload.mockResolvedValue({ error: null });
 
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-123" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: makeAuthedSupabase() as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess(makeAuthedSupabase(), testUser({ id: "user-123" })));
 
     const request = new Request("http://localhost/api/member/documents/sign", {
       method: "POST",
@@ -483,13 +418,7 @@ describe("POST /api/member/documents/sign", () => {
   it("returns 404 when document is not found (NOT_FOUND switch case, line 84)", async () => {
     setupSigningQueries({ document: { data: null, error: { code: "PGRST116" } } });
 
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-123" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: makeAuthedSupabase() as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess(makeAuthedSupabase(), testUser({ id: "user-123" })));
 
     const response = await POST(
       makeRequest({ documentId: "doc-1", signatureDataUrl: VALID_SIGNATURE_DATA_URL, legalName: "Jane Doe" }),
@@ -505,13 +434,7 @@ describe("POST /api/member/documents/sign", () => {
       throw new Error("Unexpected database failure");
     });
 
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-123" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: makeAuthedSupabase() as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess(makeAuthedSupabase(), testUser({ id: "user-123" })));
 
     const response = await POST(
       makeRequest({ documentId: "doc-1", signatureDataUrl: VALID_SIGNATURE_DATA_URL, legalName: "Jane Doe" }),
@@ -526,17 +449,10 @@ describe("POST /api/member/documents/sign", () => {
     const { ActionError } = await import("@/lib/errors/errors");
     // saveDocumentSignature is called via DB; we can make it throw an ActionError with a non-standard code
     mockDbFrom.mockImplementation(() => {
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      throw new ActionError("Some unknown error", "UNKNOWN_CODE" as any);
+      throw new ActionError("Some unknown error", "UNKNOWN_CODE" as unknown as ErrorCode);
     });
 
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-123" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: makeAuthedSupabase() as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess(makeAuthedSupabase(), testUser({ id: "user-123" })));
 
     const response = await POST(
       makeRequest({ documentId: "doc-1", signatureDataUrl: VALID_SIGNATURE_DATA_URL, legalName: "Jane Doe" }),
@@ -554,13 +470,7 @@ describe("POST /api/member/documents/sign", () => {
       throw new ActionError("Access forbidden", "FORBIDDEN");
     });
 
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-123" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: makeAuthedSupabase() as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess(makeAuthedSupabase(), testUser({ id: "user-123" })));
 
     const response = await POST(
       makeRequest({ documentId: "doc-1", signatureDataUrl: VALID_SIGNATURE_DATA_URL, legalName: "Jane Doe" }),
@@ -576,13 +486,7 @@ describe("POST /api/member/documents/sign", () => {
       throw new ActionError("Auth required", "AUTH_REQUIRED");
     });
 
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-123" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: makeAuthedSupabase() as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess(makeAuthedSupabase(), testUser({ id: "user-123" })));
 
     const response = await POST(
       makeRequest({ documentId: "doc-1", signatureDataUrl: VALID_SIGNATURE_DATA_URL, legalName: "Jane Doe" }),
@@ -607,13 +511,7 @@ describe("POST /api/member/documents/sign", () => {
       },
     });
 
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-123" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: makeAuthedSupabase() as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess(makeAuthedSupabase(), testUser({ id: "user-123" })));
 
     const response = await POST(
       makeRequest({ documentId: "doc-1", signatureDataUrl: VALID_SIGNATURE_DATA_URL, legalName: "Jane Doe" }),

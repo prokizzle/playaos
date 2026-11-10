@@ -211,8 +211,7 @@ describe("GET /api/cron/reminders", () => {
   });
 
   it("stringifies non-Error rejections in failures payload", async () => {
-    // biome-ignore lint/suspicious/noExplicitAny: intentional non-Error throw for branch coverage
-    mockSendOnboarding.mockRejectedValue("plain string error" as any);
+    mockSendOnboarding.mockRejectedValue("plain string error");
 
     const res = await GET(makeRequest("Bearer test-secret"));
     const body = await res.json();

@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { authFailure } from "@/test/api-auth";
+import { authFailure, authSuccess, testUser } from "@/test/api-auth";
 
 const api = vi.hoisted(() => ({ session: vi.fn(), operation: vi.fn(), detail: vi.fn() }));
 vi.mock("@/lib/playaos/client", () => ({
@@ -72,13 +72,7 @@ function mockAdminAuth(adminId = "admin-1", adminRoles: string[] = [], isDevelop
     }),
   });
 
-  vi.mocked(getAuthenticatedUser).mockResolvedValue({
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    user: { id: adminId } as any,
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    supabase: { from: mockUserFrom } as any,
-    error: null,
-  });
+  vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockUserFrom }, testUser({ id: adminId })));
 }
 
 function mockSuperAdminAuth(adminId = "super-admin-1") {
@@ -154,13 +148,9 @@ describe("GET /api/admin/members/:id", () => {
         }),
       }),
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "member-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockUserFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(
+      authSuccess({ from: mockUserFrom }, testUser({ id: "member-1" })),
+    );
     const res = await GET(makeRequest("GET"), { params: promiseParams });
     expect(res.status).toBe(403);
   });
@@ -526,13 +516,9 @@ describe("DELETE /api/admin/members/:id", () => {
         }),
       }),
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "member-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockUserFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(
+      authSuccess({ from: mockUserFrom }, testUser({ id: "member-1" })),
+    );
     const res = await DELETE(makeRequest("DELETE"), { params: promiseParams });
     expect(res.status).toBe(403);
     await expect(res.json()).resolves.toEqual({ error: "Admin access required" });
@@ -727,13 +713,9 @@ describe("PATCH /api/admin/members/:id — additional branches", () => {
         }),
       }),
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "member-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockUserFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(
+      authSuccess({ from: mockUserFrom }, testUser({ id: "member-1" })),
+    );
     const res = await PATCH(makeRequest("PATCH", { action: "update_role", role: "member" }), {
       params: promiseParams,
     });
@@ -921,13 +903,9 @@ describe("PATCH /api/admin/members/:id — branch coverage", () => {
         }),
       }),
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-no-profile" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockUserFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(
+      authSuccess({ from: mockUserFrom }, testUser({ id: "user-no-profile" })),
+    );
     const res = await PATCH(makeRequest("PATCH", { action: "update_role", role: "member" }), {
       params: promiseParams,
     });
@@ -949,13 +927,9 @@ describe("PATCH /api/admin/members/:id — branch coverage", () => {
         }),
       }),
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "admin-null-roles" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockUserFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(
+      authSuccess({ from: mockUserFrom }, testUser({ id: "admin-null-roles" })),
+    );
     mockServiceFrom.mockReturnValue({
       select: () => ({
         eq: () => ({

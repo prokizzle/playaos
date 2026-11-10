@@ -2,6 +2,8 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { authSuccess, testUser } from "@/test/api-auth";
+
 // --- Mocks ---
 
 const mockServiceFrom = vi.fn();
@@ -58,13 +60,7 @@ function makeRequest(method: string, body?: Record<string, unknown>): NextReques
 }
 
 function mockAuth() {
-  vi.mocked(getAuthenticatedUser).mockResolvedValue({
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    user: { id: "user-1" } as any,
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    supabase: {} as any,
-    error: null,
-  });
+  vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({}, testUser({ id: "user-1" })));
 }
 
 // =============================================================================

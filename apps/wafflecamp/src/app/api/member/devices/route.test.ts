@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { authFailure } from "@/test/api-auth";
+import { authFailure, authSuccess, testUser } from "@/test/api-auth";
 
 // --- Mocks ---
 
@@ -73,13 +73,7 @@ function makeDeleteRequest(body: Record<string, unknown>): NextRequest {
 }
 
 function mockAuth(userId = "user-1") {
-  vi.mocked(getAuthenticatedUser).mockResolvedValue({
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    user: { id: userId } as any,
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    supabase: { from: mockFrom } as any,
-    error: null,
-  });
+  vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: userId })));
 }
 
 // =============================================================================
@@ -263,8 +257,7 @@ describe("POST /api/member/devices", () => {
     mockAuth();
     mockFrom.mockReturnValue({
       upsert: () => {
-        // biome-ignore lint/suspicious/noExplicitAny: intentional non-Error throw for branch coverage
-        throw "string error" as any;
+        throw "string error";
       },
     });
     const res = await POST(makePostRequest({ token: "abc123token", platform: "ios" }));
@@ -352,8 +345,7 @@ describe("DELETE /api/member/devices", () => {
     mockAuth();
     mockFrom.mockReturnValue({
       update: () => {
-        // biome-ignore lint/suspicious/noExplicitAny: intentional non-Error throw for branch coverage
-        throw "string error" as any;
+        throw "string error";
       },
     });
     const res = await DELETE(makeDeleteRequest({ token: "abc123token" }));

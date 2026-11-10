@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { authFailure } from "@/test/api-auth";
+import { authFailure, authSuccess, testUser } from "@/test/api-auth";
 
 vi.mock("@/lib/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
@@ -177,13 +177,7 @@ function makeFromMock({
 }
 
 function mockAuth(from = makeFromMock()) {
-  vi.mocked(getAuthenticatedUser).mockResolvedValue({
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    user: { id: "user-1" } as any,
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    supabase: { from } as any,
-    error: null,
-  });
+  vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from }, testUser({ id: "user-1" })));
 }
 
 // =============================================================================
@@ -261,13 +255,7 @@ describe("GET /api/member/application", () => {
     const throwingFrom = vi.fn().mockImplementation(() => {
       throw new Error("DB error");
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: throwingFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: throwingFrom }, testUser({ id: "user-1" })));
     const res = await GET(makeGetRequest());
     expect(res.status).toBe(500);
   });
@@ -331,13 +319,7 @@ describe("POST /api/member/application", () => {
       }
       return from(table);
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: "user-1" })));
     const res = await POST(makePostRequest(validApplicationBody));
     expect(res.status).toBe(400);
     const body = await res.json();
@@ -387,13 +369,7 @@ describe("POST /api/member/application", () => {
       }
       return {};
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: "user-1" })));
     const res = await POST(makePostRequest(validApplicationBody));
     expect(res.status).toBe(200);
     const body = await res.json();
@@ -484,13 +460,7 @@ describe("POST /api/member/application", () => {
       }
       return {};
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: "user-1" })));
 
     const res = await POST(makePostRequest(validApplicationBody));
 
@@ -532,13 +502,7 @@ describe("POST /api/member/application", () => {
       }
       return {};
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: "user-1" })));
 
     const res = await POST(makePostRequest({ ...validApplicationBody, birthday: "1990-01-15" }));
 
@@ -576,13 +540,7 @@ describe("POST /api/member/application", () => {
       }
       return {};
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: "user-1" })));
 
     const res = await POST(
       makePostRequest({ ...validApplicationBody, firstName: " Jane ", lastName: " Doe ", homeCity: "Portland" }),
@@ -634,13 +592,7 @@ describe("POST /api/member/application", () => {
       }
       return {};
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: "user-1" })));
     const res = await POST(makePostRequest(validApplicationBody));
     expect(res.status).toBe(200);
     const body = await res.json();
@@ -679,13 +631,7 @@ describe("POST /api/member/application", () => {
       }
       return {};
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: "user-1" })));
     const res = await POST(makePostRequest(validApplicationBody));
     expect(res.status).toBe(500);
   });
@@ -694,13 +640,7 @@ describe("POST /api/member/application", () => {
     const throwingFrom = vi.fn().mockImplementation(() => {
       throw new Error("Insert failed");
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: throwingFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: throwingFrom }, testUser({ id: "user-1" })));
     const res = await POST(makePostRequest(validApplicationBody));
     expect(res.status).toBe(500);
     await expect(res.json()).resolves.toEqual({ error: "Failed to submit application" });
@@ -736,13 +676,7 @@ describe("POST /api/member/application", () => {
       }
       return {};
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: "user-1" })));
     const res = await POST(makePostRequest({ ...validApplicationBody, referralCode: "ABC123" }));
     expect(res.status).toBe(200);
     expect((await res.json()).applicationId).toBe("app-new");
@@ -770,13 +704,7 @@ describe("POST /api/member/application", () => {
       }
       return {};
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: "user-1" })));
     const res = await POST(makePostRequest({ ...validApplicationBody, referralCode: "MISSING" }));
     expect(res.status).toBe(200);
   });
@@ -819,13 +747,7 @@ describe("POST /api/member/application", () => {
       }
       return {};
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: "user-1" })));
 
     const res = await POST(makePostRequest(validApplicationBody));
 
@@ -857,13 +779,7 @@ describe("POST /api/member/application", () => {
       }
       return {};
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: "user-1" })));
 
     const res = await POST(makePostRequest(validApplicationBody));
 
@@ -917,13 +833,7 @@ describe("PATCH /api/member/application", () => {
       }
       return {};
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: "user-1" })));
 
     const res = await PATCH(makePatchRequest({ draftStep: 0 }));
 
@@ -955,13 +865,7 @@ describe("PATCH /api/member/application", () => {
       }
       return {};
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: "user-1" })));
 
     const res = await PATCH(makePatchRequest({ draftStep: 1 }));
 
@@ -1012,13 +916,7 @@ describe("PATCH /api/member/application", () => {
       }
       return {};
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: "user-1" })));
 
     const res = await PATCH(makePatchRequest({ draftStep: 1, birthday: "" }));
 
@@ -1047,13 +945,7 @@ describe("PATCH /api/member/application", () => {
       }
       return {};
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: "user-1" })));
 
     const res = await PATCH(makePatchRequest({ draftStep: 6 }));
 
@@ -1096,13 +988,7 @@ describe("PATCH /api/member/application", () => {
       }
       return {};
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: "user-1" })));
     const res = await PATCH(makePatchRequest({ draftStep: 1, firstName: "Jane", lastName: "Doe" }));
     expect(res.status).toBe(200);
     const body = await res.json();
@@ -1127,13 +1013,7 @@ describe("PATCH /api/member/application", () => {
       }
       return {};
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: "user-1" })));
     const res = await PATCH(makePatchRequest({ draftStep: 2 }));
     expect(res.status).toBe(400);
     const body = await res.json();
@@ -1164,13 +1044,7 @@ describe("PATCH /api/member/application", () => {
       }
       return {};
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: "user-1" })));
 
     const res = await PATCH(makePatchRequest({ draftStep: 2, phone: "555-0000", homeCity: "Portland" }));
 
@@ -1211,13 +1085,7 @@ describe("PATCH /api/member/application", () => {
       }
       return {};
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: "user-1" })));
     const res = await PATCH(makePatchRequest({ draftStep: 2 }));
     expect(res.status).toBe(200);
     const body = await res.json();
@@ -1254,13 +1122,7 @@ describe("PATCH /api/member/application", () => {
       }
       return {};
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: "user-1" })));
     const res = await PATCH(makePatchRequest({ draftStep: 2 }));
     expect(res.status).toBe(500);
   });
@@ -1304,13 +1166,7 @@ describe("PATCH /api/member/application", () => {
       }
       return {};
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: "user-1" })));
     const res = await PATCH(makePatchRequest({ draftStep: 2, homeCity: "Portland" }));
     expect(res.status).toBe(400);
     await expect(res.json()).resolves.toEqual({ error: "Cannot modify a submitted application" });
@@ -1356,13 +1212,7 @@ describe("PATCH /api/member/application", () => {
       }
       return {};
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: "user-1" })));
     const res = await PATCH(makePatchRequest({ draftStep: 1 }));
     expect(res.status).toBe(200);
     await expect(res.json()).resolves.toMatchObject({ applicationId: "app-raced" });
@@ -1407,13 +1257,7 @@ describe("PATCH /api/member/application", () => {
       }
       return {};
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: "user-1" })));
     const res = await PATCH(makePatchRequest({ draftStep: 1 }));
     expect(res.status).toBe(400);
     await expect(res.json()).resolves.toEqual({ error: "Cannot modify a submitted application" });
@@ -1443,13 +1287,7 @@ describe("PATCH /api/member/application", () => {
       }
       return {};
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: "user-1" })));
     const res = await PATCH(makePatchRequest({ draftStep: 1 }));
     expect(res.status).toBe(500);
     await expect(res.json()).resolves.toEqual({ error: "Failed to save draft" });
@@ -1475,13 +1313,7 @@ describe("PATCH /api/member/application", () => {
       }
       return {};
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: "user-1" })));
     // No firstName or lastName — name update branch skipped
     const res = await PATCH(makePatchRequest({ draftStep: 1 }));
     expect(res.status).toBe(200);
@@ -1516,13 +1348,7 @@ describe("PATCH /api/member/application", () => {
       }
       return {};
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: "user-1" })));
 
     const res = await PATCH(makePatchRequest({ draftStep: 1, phone: "" }));
 
@@ -1560,13 +1386,7 @@ describe("PATCH /api/member/application", () => {
       }
       return {};
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: "user-1" })));
 
     const res = await PATCH(makePatchRequest({ draftStep: 1, homeCity: "Portland" }));
 
@@ -1604,13 +1424,7 @@ describe("PATCH /api/member/application", () => {
       }
       return {};
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: "user-1" })));
 
     const res = await PATCH(makePatchRequest({ draftStep: 1, homeCity: "Portland" }));
 
@@ -1623,13 +1437,7 @@ describe("PATCH /api/member/application", () => {
     const throwingFrom = vi.fn().mockImplementation(() => {
       throw new Error("DB error");
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: throwingFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: throwingFrom }, testUser({ id: "user-1" })));
     const res = await PATCH(makePatchRequest({ draftStep: 1 }));
     expect(res.status).toBe(500);
     await expect(res.json()).resolves.toEqual({ error: "Failed to save draft" });
@@ -1667,13 +1475,7 @@ describe("PATCH /api/member/application", () => {
       }
       return {};
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: "user-1" })));
 
     const res = await PATCH(makePatchRequest({ draftStep: 1, lastName: "Smith" }));
 
@@ -1707,13 +1509,7 @@ describe("PATCH /api/member/application", () => {
       }
       return {};
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: "user-1" })));
 
     const res = await PATCH(makePatchRequest({ draftStep: 1, firstName: "Jane" }));
 
@@ -1745,13 +1541,7 @@ describe("PATCH /api/member/application", () => {
       }
       return {};
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: "user-1" })));
 
     const res = await PATCH(makePatchRequest({ draftStep: 1, firstName: " ", lastName: " " }));
 
@@ -1790,13 +1580,7 @@ describe("PATCH /api/member/application", () => {
       }
       return {};
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockFrom }, testUser({ id: "user-1" })));
     // All 13 optional fields provided — each `if (data.xxx !== undefined)` TRUE branch fires
     const res = await PATCH(
       makePatchRequest({

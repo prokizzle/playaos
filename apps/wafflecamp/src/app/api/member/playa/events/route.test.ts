@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { authFailure } from "@/test/api-auth";
+import { authFailure, authSuccess, testUser } from "@/test/api-auth";
 
 // --- Mocks ---
 
@@ -43,8 +43,7 @@ function makeChainableQuery(table: string, callIndex: number): unknown {
     return { data: r.data, count: r.count ?? r.data?.length ?? 0, error: r.error ?? null };
   };
 
-  // biome-ignore lint/suspicious/noExplicitAny: test mock proxy
-  const thenableHandler: ProxyHandler<any> = {
+  const thenableHandler: ProxyHandler<object> = {
     get: (_target, prop: string) => {
       if (prop === "then") {
         return (onFulfilled: (v: unknown) => void) => {
@@ -161,13 +160,7 @@ describe("GET /api/member/playa/events", () => {
     GET = mod.GET;
 
     const authMod = await import("@/lib/api/auth");
-    vi.mocked(authMod.getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
-    });
+    vi.mocked(authMod.getAuthenticatedUser).mockResolvedValue(authSuccess({}, testUser({ id: "user-1" })));
   });
 
   function setupDefaultMocks() {

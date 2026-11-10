@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { authFailure } from "@/test/api-auth";
+import { authFailure, authSuccess, testUser } from "@/test/api-auth";
 
 // --- Mocks ---
 
@@ -72,13 +72,7 @@ function mockAdminAuth() {
     }),
   });
 
-  vi.mocked(getAuthenticatedUser).mockResolvedValue({
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    user: { id: "admin-1" } as any,
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    supabase: { from: mockUserFrom } as any,
-    error: null,
-  });
+  vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: mockUserFrom }, testUser({ id: "admin-1" })));
 }
 
 // =============================================================================
@@ -105,13 +99,9 @@ describe("GET /api/admin/members", () => {
         }),
       }),
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "member-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockUserFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(
+      authSuccess({ from: mockUserFrom }, testUser({ id: "member-1" })),
+    );
 
     const res = await GET(makeGetRequest());
     expect(res.status).toBe(403);
@@ -1187,13 +1177,9 @@ describe("POST /api/admin/members — 403 when not admin (B40 arm0)", () => {
         }),
       }),
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "member-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockUserFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(
+      authSuccess({ from: mockUserFrom }, testUser({ id: "member-1" })),
+    );
 
     const res = await POST(makePostRequest({ firstName: "Alice", lastName: "Smith", email: "alice@example.com" }));
     expect(res.status).toBe(403);

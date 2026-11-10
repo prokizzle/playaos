@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { authFailure } from "@/test/api-auth";
+import { authFailure, authSuccess, testUser } from "@/test/api-auth";
 
 vi.mock("@/lib/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
@@ -126,13 +126,7 @@ const makeFromMock = ({
 };
 
 const mockAuth = (fromFn: ReturnType<typeof makeFromMock> = makeFromMock()): void => {
-  vi.mocked(getAuthenticatedUser).mockResolvedValue({
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    user: { id: "user-1" } as any,
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    supabase: { from: fromFn } as any,
-    error: null,
-  });
+  vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: fromFn }, testUser({ id: "user-1" })));
 };
 
 describe("GET /api/member/documents", () => {
@@ -262,13 +256,7 @@ describe("GET /api/member/documents", () => {
     const throwingFrom = vi.fn().mockImplementation(() => {
       throw new Error("Unexpected DB failure");
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: throwingFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: throwingFrom }, testUser({ id: "user-1" })));
     const res = await GET(makeRequest());
     expect(res.status).toBe(500);
   });

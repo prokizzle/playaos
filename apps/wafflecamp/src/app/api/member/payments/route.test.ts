@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { authFailure } from "@/test/api-auth";
+import { authFailure, authSuccess, testUser } from "@/test/api-auth";
 
 vi.mock("@/lib/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
@@ -68,13 +68,7 @@ function makeFromMock({
 }
 
 function mockAuth(fromFn = makeFromMock()) {
-  vi.mocked(getAuthenticatedUser).mockResolvedValue({
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    user: { id: "user-1" } as any,
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    supabase: { from: fromFn } as any,
-    error: null,
-  });
+  vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: fromFn }, testUser({ id: "user-1" })));
 }
 
 describe("GET /api/member/payments", () => {
@@ -172,13 +166,7 @@ describe("GET /api/member/payments", () => {
     const throwingFrom = vi.fn().mockImplementation(() => {
       throw new Error("DB connection lost");
     });
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: throwingFrom } as any,
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: throwingFrom }, testUser({ id: "user-1" })));
     const res = await GET(makeRequest());
     expect(res.status).toBe(500);
   });

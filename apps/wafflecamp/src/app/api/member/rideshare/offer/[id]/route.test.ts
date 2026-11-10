@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { authFailure } from "@/test/api-auth";
+import { authFailure, authSuccess, testUser } from "@/test/api-auth";
 
 const mockFrom = vi.fn();
 
@@ -39,13 +39,7 @@ function chainResult(data: unknown, error: unknown = null) {
 
 function mockAuthWith(supabaseOverrides?: Record<string, unknown>) {
   const supabase = { from: mockFrom, ...supabaseOverrides };
-  vi.mocked(getAuthenticatedUser).mockResolvedValue({
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    user: { id: "user-1" } as any,
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    supabase: supabase as any,
-    error: null,
-  });
+  vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess(supabase, testUser({ id: "user-1" })));
 }
 
 function makeRequest(): NextRequest {

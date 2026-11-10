@@ -2,6 +2,8 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { testUser } from "@/test/api-auth";
+
 // --- Mocks ---
 
 const mockGetAuthenticatedUser = vi.fn();
@@ -105,8 +107,7 @@ function buildSupabase({
 
 function mockAuth(supabase: ReturnType<typeof buildSupabase> | null = buildSupabase()) {
   mockGetAuthenticatedUser.mockResolvedValue({
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    user: { id: "user-1" } as any,
+    user: testUser({ id: "user-1" }),
     supabase,
     error: null,
   });
@@ -187,8 +188,7 @@ describe("POST /api/member/events/rsvp", () => {
   it("returns 409 'Contract violation' when contract throws a non-Error (line 92 false branch)", async () => {
     const { assertValidRsvpTransition } = await import("@/lib/contracts/summer-camp");
     vi.mocked(assertValidRsvpTransition).mockImplementationOnce(() => {
-      // biome-ignore lint/suspicious/noExplicitAny: intentional non-Error throw for branch coverage
-      throw "plain string" as any;
+      throw "plain string";
     });
     mockAuth(buildSupabase());
     const res = await POST(makeRequest(validBody));
