@@ -8,15 +8,17 @@
  *   - a voided payment cannot be voided again or refunded;
  *   - a provider payment cannot be voided;
  *   - a void and a refund of one payment at the same time: exactly one succeeds, no deadlock;
- *   - a void of a payment someone else paid, racing that payer's next manual payment: no deadlock.
+ *   - a void of a payment someone else paid, racing that payer's next manual payment: no deadlock;
+ *   - refunds and voids of a base+RV payment reverse each dues type, booked to the payer (.11.87).
  *
- * The refund writer here follows apps/portal recordRefund: `lockMemberRefund`, the balance cap from
- * the member's ledger, then the refund rows, in one transaction.
+ * The refund writer here follows apps/portal recordRefund: the ledger locks, the balance cap from
+ * the member's ledger, the member and payer profile locks, then the refund rows, in one transaction.
  */
 
 import { dbAdmin } from "@playa-os/db/client";
-import { duesPayments, payments } from "@playa-os/db/schema";
+import { payments } from "@playa-os/db/schema";
 import { ConflictError, ValidationError } from "@playa-os/portal-infra/errors/errors";
+import { and, eq } from "drizzle-orm";
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -24,8 +26,10 @@ import { buildRefundablePaymentOptions } from "../billing/refund-ledger";
 import { updateDuesRecord } from "../dues/admin";
 import { applyAdminPaymentOperation } from "./admin";
 import { getMemberDuesBalance } from "./dues-scope";
+import { insertManualReversal, reversibleDuesLines } from "./manual-reversal";
 import { readMemberRefundLedger } from "./member-refund-ledger";
-import { lockMemberRefund } from "./refund-locks";
+import { lockMemberRefundLedger, lockRefundProfiles } from "./refund-locks";
+import { toCents } from "./reversal-allocation";
 import { voidManualPayment } from "./void-payment";
 import { randomUUID } from "node:crypto";
 
@@ -109,43 +113,57 @@ function voidIt(paymentId: string) {
   });
 }
 
-/** recordRefund's transaction: its locks, the balance cap, then the refund rows. */
+/** recordRefund's transaction: its locks, the balance cap, then the refund rows (playa-0i3qp.11.87). */
 function refund(paymentId: string, amount: number) {
   return dbAdmin.transaction(async (tx) => {
-    await lockMemberRefund(tx, ids.org, ids.member, LEDGER);
-    const option = buildRefundablePaymentOptions(await readMemberRefundLedger(tx, ids.org, ids.member, LEDGER)).find(
-      (candidate) => candidate.paymentId === paymentId,
-    );
+    await lockMemberRefundLedger(tx, ids.org, ids.member, LEDGER);
+    const rows = await readMemberRefundLedger(tx, ids.org, ids.member, LEDGER);
+    const option = buildRefundablePaymentOptions(rows).find((candidate) => candidate.paymentId === paymentId);
     if (!option || amount > option.remainingRefundable) throw new Error("not refundable");
-    const [row] = await tx
-      .insert(payments)
-      .values({
-        orgId: ids.org,
-        userId: ids.member,
-        amount: String(-amount),
+    const [original] = await tx
+      .select({ userId: payments.userId })
+      .from(payments)
+      .where(and(eq(payments.orgId, ids.org), eq(payments.id, paymentId)));
+    const payerId = original?.userId ?? ids.member;
+    await lockRefundProfiles(tx, ids.org, ids.member, [payerId]);
+    await insertManualReversal(tx, {
+      orgId: ids.org,
+      memberId: ids.member,
+      payerId,
+      ledger: LEDGER,
+      amountCents: toCents(amount),
+      lines: reversibleDuesLines(rows, paymentId, toCents(option.remainingRefundable)),
+      payment: {
         paymentMethod: "refund",
-        paymentStatus: "succeeded",
         paymentDate: new Date().toISOString(),
         rawWebhookData: { manual: true, refund: true, original_payment_id: paymentId },
-      })
-      .returning({ id: payments.id });
-    if (!row) throw new Error("refund insert returned no row");
-    await tx.insert(duesPayments).values({
-      orgId: ids.org,
-      paymentId: row.id,
-      userId: ids.member,
-      description: "Refund",
-      itemType: "refund",
-      price: String(-amount),
-      discount: "0",
-      total: String(-amount),
-      quantity: 1,
-      category: "base_dues",
-      duesType: "base_dues",
-      eventId: ids.event,
-      year: null,
+      },
+      line: { itemType: "refund", description: "Refund" },
     });
   });
+}
+
+/** A manual check from `payerId` covering base dues plus an RV fee, as two dues lines. */
+async function payBaseAndRv(payerId: string) {
+  const [payment] = await sql()<{ id: string }[]>`
+    INSERT INTO public.payments (org_id, user_id, amount, payment_method, payment_status, payment_date, raw_webhook_data)
+    VALUES (${ids.org}, ${payerId}, 320, 'check', 'succeeded', now(), ${sql().json({ manual: true })})
+    RETURNING id`;
+  if (!payment) throw new Error("payment not inserted");
+  await sql()`INSERT INTO public.dues_payments (org_id, payment_id, user_id, paid_by_user_id, description, item_type,
+      price, discount, total, quantity, category, dues_type, event_id)
+    VALUES
+      (${ids.org}, ${payment.id}, ${ids.member}, ${payerId}, 'Base dues', 'dues', 200, 0, 200, 1, 'base_dues', 'base_dues', ${ids.event}),
+      (${ids.org}, ${payment.id}, ${ids.member}, ${payerId}, 'RV 30A', 'dues', 120, 0, 120, 1, 'rv_dues', 'rv_30amp', ${ids.event})`;
+  return payment.id;
+}
+
+/** The member's ledger net by dues type. */
+async function netByType() {
+  const rows = await sql()<{ dues_type: string; net: string }[]>`
+    SELECT dues_type::text, sum(total)::text AS net FROM public.dues_payments
+    WHERE org_id = ${ids.org} AND user_id = ${ids.member} GROUP BY dues_type ORDER BY dues_type`;
+  return Object.fromEntries(rows.map((row) => [row.dues_type, Number(row.net)]));
 }
 
 /** Drizzle wraps the Postgres error; its SQLSTATE (40P01 on a deadlock) is on `cause`. */
@@ -227,6 +245,34 @@ describe.skipIf(!client)("void a mistaken manual payment (playa-0i3qp.11.78)", (
       voided_by_profile_id: ids.admin,
       reason: "Check bounced",
     });
+  });
+
+  it("void of a base+RV payment zeroes both types (playa-0i3qp.11.87)", async () => {
+    const paymentId = await payBaseAndRv(ids.payerLow);
+
+    await expect(voidIt(paymentId)).resolves.toMatchObject({ amount: 320 });
+
+    expect(await netByType()).toEqual({ base_dues: 0, rv_30amp: 0 });
+    const reversal = await sql()<{ user_id: string; paid_by: string | null; dues_type: string; total: string }[]>`
+      SELECT p.user_id, dp.paid_by_user_id AS paid_by, dp.dues_type::text, dp.total::text
+      FROM public.payments p JOIN public.dues_payments dp ON dp.payment_id = p.id
+      WHERE p.org_id = ${ids.org} AND p.raw_webhook_data->>'original_payment_id' = ${paymentId}
+      ORDER BY dp.dues_type`;
+    expect(reversal).toEqual([
+      { user_id: ids.payerLow, paid_by: ids.payerLow, dues_type: "base_dues", total: "-200.00" },
+      { user_id: ids.payerLow, paid_by: ids.payerLow, dues_type: "rv_30amp", total: "-120.00" },
+    ]);
+  });
+
+  it("splits refunds of a base+RV payment by type, then voids what each type has left", async () => {
+    const paymentId = await payBaseAndRv(ids.payerHigh);
+
+    await refund(paymentId, 80);
+    expect(await netByType()).toEqual({ base_dues: 150, rv_30amp: 90 });
+    await refund(paymentId, 40);
+    expect(await netByType()).toEqual({ base_dues: 125, rv_30amp: 75 });
+    await expect(voidIt(paymentId)).resolves.toMatchObject({ amount: 200 });
+    expect(await netByType()).toEqual({ base_dues: 0, rv_30amp: 0 });
   });
 
   it("refuses a second void and any refund of a voided payment", async () => {
