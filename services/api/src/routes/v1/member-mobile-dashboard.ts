@@ -1,16 +1,18 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import { createRoute, z } from "@hono/zod-openapi";
-import { getMobileMemberDashboard, MissingMobileCampYearError } from "@playa-os/portal-data/members/mobile-dashboard";
+import { getMobileMemberDashboard } from "@playa-os/portal-data/members/mobile-dashboard";
 
-import { ConflictError } from "../../lib/errors";
+import { eventIdField, eventRequired409, eventScopeQuery, rejectInvalidScopeParams } from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireMember } from "../../middleware/member-auth";
+import { memberReadScope, scopeEventId } from "./shared/member-read-scope";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
 const text = z.string().nullable();
 export const MobileMemberDashboardSchema = z
   .object({
     year: z.number().int(),
+    eventId: eventIdField,
     failedSections: z.array(z.enum(["profile", "payment", "documents", "shelter", "shifts", "dates"])),
     profile: z.object({
       id: z.string(),
@@ -56,8 +58,10 @@ const route = createRoute({
   path: "/members/me/mobile-dashboard",
   tags: ["Members"],
   summary: "Self-only native member briefing",
+  description:
+    "Scoped to `eventId`, else an unambiguous `year`, else the configured active camp year (never the server clock). An ambiguous year is 409 EVENT_REQUIRED; an unknown event is 404; no camp year configured is 400.",
   security: [{ apiKey: [], memberToken: [] }],
-  request: { query: z.object({ dateFrom: z.string().date() }) },
+  request: { query: z.object({ dateFrom: z.string().date(), ...eventScopeQuery }) },
   responses: {
     200: {
       description: "Member briefing with independent availability",
@@ -66,24 +70,22 @@ const route = createRoute({
     400: rejected,
     401: rejected,
     403: rejected,
-    409: rejected,
+    404: rejected,
+    409: eventRequired409,
     429: rateLimit429(error),
   },
 });
 export function registerMobileDashboard(router: OpenAPIHono) {
-  router.openapi(route, async (c) => {
-    const { orgId } = requireApiScope(c, "members:read");
-    const { profileId } = requireMember(c);
-    try {
-      return c.json(
-        MobileMemberDashboardSchema.parse(
-          await getMobileMemberDashboard(orgId, profileId, c.req.valid("query").dateFrom),
-        ),
-        200,
-      );
-    } catch (error) {
-      if (error instanceof MissingMobileCampYearError) throw new ConflictError(error.message);
-      throw error;
-    }
-  });
+  router.openapi(
+    route,
+    async (c) => {
+      const { orgId } = requireApiScope(c, "members:read");
+      const { profileId } = requireMember(c);
+      const { dateFrom, ...params } = c.req.valid("query");
+      const scope = await memberReadScope(orgId, params);
+      const dashboard = await getMobileMemberDashboard(orgId, profileId, dateFrom, scope);
+      return c.json(MobileMemberDashboardSchema.parse({ ...dashboard, eventId: scopeEventId(scope) }), 200);
+    },
+    rejectInvalidScopeParams,
+  );
 }
