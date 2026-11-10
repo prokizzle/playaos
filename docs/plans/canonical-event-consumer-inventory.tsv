@@ -2566,6 +2566,7 @@ packages/portal-data/src/waivers/vars.test.ts	packages/portal-data	tests	owned:p
 packages/portal-data/src/waivers/vars.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/webhooks/emit.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/webhooks/emit.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-infra/src/api/error-response.test.ts	packages/portal-infra	tests	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	shared infra, cache and realtime become event-aware
 packages/portal-infra/src/cache/invalidate.test.ts	packages/portal-infra	tests	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	shared infra, cache and realtime become event-aware
 packages/portal-infra/src/cache/invalidate.ts	packages/portal-infra	source-candidate	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	shared infra, cache and realtime become event-aware
 packages/portal-infra/src/csv/parse.ts	packages/portal-infra	source-candidate	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	shared infra, cache and realtime become event-aware

@@ -1,6 +1,7 @@
 import { PlanLimitError } from "@playa-os/db";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { LOCK_CONFLICT_MESSAGE } from "../db/errors";
 import { ActionError, AuthError, EventReadOnlyError, NotFoundError } from "./errors";
 import { withErrorHandling } from "./handler";
 import { logError, logWarning } from "./logger";
@@ -18,6 +19,25 @@ function contractError(type: "precondition" | "postcondition" | "invariant", mes
 describe("withErrorHandling", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it.each([
+    ["40P01", "deadlock"],
+    ["40001", "serialization failure"],
+  ])("maps a wrapped %s (%s) to a retryable CONFLICT with a warning, not logError", async (code) => {
+    // Drizzle wraps the driver error, so the SQLSTATE is on `cause`.
+    const aborted = Object.assign(new Error("Failed query: update ..."), { cause: { code } });
+
+    const result = await withErrorHandling(
+      async () => {
+        throw aborted;
+      },
+      { action: "lockedAction" },
+    );
+
+    expect(result).toEqual({ success: false, error: LOCK_CONFLICT_MESSAGE, code: "CONFLICT" });
+    expect(logWarning).toHaveBeenCalledWith(expect.stringContaining("Lock conflict"), { action: "lockedAction" });
+    expect(logError).not.toHaveBeenCalled();
   });
 
   it("returns success result when function succeeds", async () => {
