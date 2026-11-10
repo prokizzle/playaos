@@ -187,6 +187,10 @@ export const payments = pgTable(
     }),
     unique("payments_givebutter_transaction_id_key").on(table.givebutterTransactionId),
     unique("payments_crowded_payment_id_key").on(table.crowdedPaymentId),
+    // playa-0i3qp.11.68: one payment per Crowded intent; the success webhook completes it in place.
+    uniqueIndex("payments_crowded_intent_id_key")
+      .on(table.crowdedIntentId)
+      .where(sql`${table.crowdedIntentId} IS NOT NULL`),
     pgPolicy("payments_delete", {
       as: "permissive",
       for: "delete",

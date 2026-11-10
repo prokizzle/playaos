@@ -11,6 +11,8 @@ const schemaMock = vi.hoisted(() => ({
     id: "payments.id",
     orgId: "payments.orgId",
     crowdedPaymentId: "payments.crowdedPaymentId",
+    crowdedIntentId: "payments.crowdedIntentId",
+    userId: "payments.userId",
   },
   addOns: {
     id: "addOns.id",
@@ -60,6 +62,7 @@ vi.mock("drizzle-orm", () => drizzleMock);
 
 import {
   CONTACT_NOT_FOUND_ERROR,
+  INTENT_ALREADY_PAID_ERROR,
   INVALID_PAYLOAD_ERROR,
   PAYMENT_ORG_MISMATCH_ERROR,
   processCrowdedPayment,
@@ -80,6 +83,8 @@ interface AddOnRow {
 interface MockConfig {
   payer?: { id: string };
   existingPayment?: PaymentRow;
+  /** The checkout's row for the event's intent (crowded_intent_id). */
+  intentRow?: PaymentRow & { userId: string | null; crowdedPaymentId: string | null };
   insertedPayment?: PaymentRow;
   addOnCandidates?: readonly AddOnRow[];
   duesCollection?: boolean;
@@ -94,9 +99,13 @@ interface Write {
 
 function createDbMock(config: MockConfig) {
   const inserts: Write[] = [];
+  const updates: Write[] = [];
+  const locks: string[] = [];
 
   const selectRowsFor = (table: unknown): Record<string, unknown>[] => {
     if (table === schemaMock.profiles) return config.payer ? [config.payer] : [];
+    // Spread into a plain object: an interface type has no index signature, so it is not a Record.
+    if (table === schemaMock.payments) return config.intentRow ? [{ ...config.intentRow }] : [];
     // Simulates the WHERE ... AND external_ref = data.collectionId filter — only the row(s)
     // matching the event's collectionId would actually come back from a real query.
     if (table === schemaMock.addOns) {
@@ -127,7 +136,15 @@ function createDbMock(config: MockConfig) {
       from: (table: unknown) => ({
         where: () => {
           const rows = selectRowsFor(table);
-          return Object.assign(Promise.resolve(rows), { limit: (n: number) => Promise.resolve(rows.slice(0, n)) });
+          const limit = (n: number) => {
+            const page = rows.slice(0, n);
+            const lock = (mode: string) => {
+              locks.push(mode);
+              return Promise.resolve(page);
+            };
+            return Object.assign(Promise.resolve(page), { for: lock });
+          };
+          return Object.assign(Promise.resolve(rows), { limit });
         },
       }),
     })),
@@ -138,6 +155,14 @@ function createDbMock(config: MockConfig) {
         return Object.assign(Promise.resolve(undefined), insertReturning(table, write));
       },
     })),
+    update: vi.fn((table: unknown) => ({
+      set: (values: Record<string, unknown>) => ({
+        where: () => {
+          updates.push({ table, values });
+          return Promise.resolve(undefined);
+        },
+      }),
+    })),
     // Normal-path payment lookup (find-or-create by globally-unique Crowded payment id).
     query: { payments: { findFirst: () => Promise.resolve(config.existingPayment ?? null) } },
   };
@@ -146,7 +171,7 @@ function createDbMock(config: MockConfig) {
     transaction: vi.fn(async (cb: (tx: typeof builder) => Promise<unknown>) => cb(builder)),
   });
 
-  return { db: db as never, inserts };
+  return { db: db as never, inserts, updates, locks };
 }
 
 const EVENT = {
@@ -337,5 +362,96 @@ describe("processCrowdedPayment", () => {
       schemaMock.memberAddOns.addOnId,
       schemaMock.memberAddOns.year,
     ]);
+  });
+
+  describe("the checkout's pending intent row (playa-0i3qp.11.68)", () => {
+    const pending = { id: "pending-1", orgId: "org-1", userId: "profile-1", crowdedPaymentId: null };
+    const payments = (writes: Write[]) => writes.filter((w) => w.table === schemaMock.payments);
+
+    it("completes the pending row in place instead of inserting a second payment", async () => {
+      const { db, inserts, updates, locks } = createDbMock({
+        payer: { id: "profile-1" },
+        intentRow: pending,
+        duesCollection: true,
+      });
+
+      await expect(processCrowdedPayment({ db }, EVENT, "org-1")).resolves.toEqual({
+        success: true,
+        userId: "profile-1",
+      });
+
+      expect(payments(inserts)).toHaveLength(0);
+      expect(locks).toEqual(["update"]);
+      expect(drizzleMock.eq).toHaveBeenCalledWith(schemaMock.payments.crowdedIntentId, "cw-intent-1");
+      expect(payments(updates)).toHaveLength(1);
+      expect(payments(updates)[0]?.values).toEqual({
+        crowdedPaymentId: "cw-payment-1",
+        amount: "50",
+        paymentMethod: "card",
+        paymentStatus: "succeeded",
+        paymentDate: EVENT.timestamp,
+        rawWebhookData: EVENT.data,
+      });
+    });
+
+    it("keeps the intent's member when the paying contact resolves to someone else, and warns", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      const { db, updates } = createDbMock({
+        payer: { id: "profile-2" },
+        intentRow: pending,
+      });
+
+      await expect(processCrowdedPayment({ db }, EVENT, "org-1")).resolves.toMatchObject({ success: true });
+
+      expect(updates[0]?.values).not.toHaveProperty("userId");
+      expect(JSON.parse(String(warn.mock.calls[0]?.[0]))).toEqual({
+        event: "crowded_intent_payer_mismatch",
+        orgId: "org-1",
+        paymentId: "pending-1",
+        intentUserId: "profile-1",
+        payerId: "profile-2",
+      });
+    });
+
+    it("reuses a row a concurrent delivery of the same payment completed while it waited", async () => {
+      const { db, inserts, updates } = createDbMock({
+        payer: { id: "profile-1" },
+        intentRow: { ...pending, crowdedPaymentId: "cw-payment-1" },
+      });
+
+      await expect(processCrowdedPayment({ db }, EVENT, "org-1")).resolves.toMatchObject({ success: true });
+      expect(payments(inserts)).toHaveLength(0);
+      expect(payments(updates)).toHaveLength(0);
+    });
+
+    it("acks, without crediting, a second payment on an intent another payment completed", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      const { db, inserts, updates } = createDbMock({
+        payer: { id: "profile-1" },
+        intentRow: { ...pending, crowdedPaymentId: "cw-payment-0" },
+        addOnCandidates: [{ id: "addon-1", externalRef: "cw-collection-1", year: 2026 }],
+      });
+
+      await expect(processCrowdedPayment({ db }, EVENT, "org-1")).resolves.toEqual({
+        success: false,
+        error: INTENT_ALREADY_PAID_ERROR,
+      });
+      expect(payments(updates)).toHaveLength(0);
+      expect(credit(inserts)).toBeUndefined();
+      expect(JSON.parse(String(warn.mock.calls[0]?.[0]))).toMatchObject({ event: "crowded_intent_already_paid" });
+    });
+
+    it("rejects an intent row owned by another org without touching it", async () => {
+      const { db, updates } = createDbMock({
+        payer: { id: "profile-1" },
+        intentRow: { ...pending, orgId: "other-org" },
+      });
+
+      await expect(processCrowdedPayment({ db }, EVENT, "org-1")).resolves.toEqual({
+        success: false,
+        error: PAYMENT_ORG_MISMATCH_ERROR,
+      });
+      expect(updates).toHaveLength(0);
+    });
   });
 });

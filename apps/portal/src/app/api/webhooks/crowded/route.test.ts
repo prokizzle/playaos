@@ -30,6 +30,7 @@ vi.mock("@playa-os/portal-data/crowded/processors/process-payment", () => ({
   CONTACT_NOT_FOUND_ERROR: "Profile not found for Crowded contact",
   PAYMENT_ORG_MISMATCH_ERROR: "Payment belongs to a different org",
   INVALID_PAYLOAD_ERROR: "Invalid webhook payload",
+  INTENT_ALREADY_PAID_ERROR: "Crowded intent already completed by another payment",
 }));
 
 import { POST } from "./route";
@@ -136,6 +137,15 @@ describe("POST /api/webhooks/crowded", () => {
 
   it("acks INVALID_PAYLOAD_ERROR from the processor (defense-in-depth, not just retryable)", async () => {
     mockProcessCrowdedPayment.mockResolvedValue({ success: false, error: "Invalid webhook payload" });
+    const res = await POST(makeRequest(batchBody));
+    expect(res.status).toBe(200);
+  });
+
+  it("acks a second payment on an already-completed intent (playa-0i3qp.11.68): a retry cannot fix it", async () => {
+    mockProcessCrowdedPayment.mockResolvedValue({
+      success: false,
+      error: "Crowded intent already completed by another payment",
+    });
     const res = await POST(makeRequest(batchBody));
     expect(res.status).toBe(200);
   });
