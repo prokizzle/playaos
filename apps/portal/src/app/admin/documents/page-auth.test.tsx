@@ -8,13 +8,14 @@ const { mockRequireAdminContext, mockSelectCall } = vi.hoisted(() => ({
 }));
 
 // The capability guard has its own tests (lib/event-features.test.ts); keep it inert here.
-vi.mock("@/lib/event-features", () => ({ requireEventFeature: vi.fn() }));
+vi.mock("@/lib/event-features", () => ({ requireEventFeatureInScope: vi.fn() }));
 vi.mock("@playa-os/portal-auth/context", () => ({
   requireAdminContext: mockRequireAdminContext,
 }));
 
-vi.mock("@/lib/request-event-context", () => ({
-  getRequestEventContext: vi.fn().mockResolvedValue(undefined),
+vi.mock("@/lib/request-event-scope", () => ({
+  getRequestEventScope: vi.fn().mockResolvedValue({ kind: "annual", year: 2030 }),
+  eventScopeToken: vi.fn(() => "annual:2030"),
 }));
 
 vi.mock("./actions", () => ({
