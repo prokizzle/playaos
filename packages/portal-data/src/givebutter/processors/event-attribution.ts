@@ -9,9 +9,9 @@
  */
 
 import type { dbAdmin as DbType } from "@playa-os/db/client";
-import { transactionReconciliationSkipped } from "@playa-os/db/schema";
 import { logError, logWarning } from "@playa-os/portal-infra/errors/logger";
-import { sql } from "drizzle-orm";
+
+import { flagPaymentMarker, paymentMarkerKey, resolvePaymentMarker } from "../../payments/attribution-markers";
 
 type Tx = Parameters<Parameters<typeof DbType.transaction>[0]>[0];
 
@@ -24,21 +24,16 @@ export interface UnresolvedAttribution {
 }
 
 /**
- * Idempotent per payment: a redelivery only bumps last_seen_at. Same shape as the ticket
- * activation marker, plus a warning and a Sentry event.
+ * Idempotent per payment (`flagPaymentMarker`): a redelivery bumps last_seen_at, and reopens the
+ * marker unless an admin dismissed it for this reason. Same shape as the ticket activation marker,
+ * plus a warning and a Sentry event.
  */
 export async function flagUnresolvedAttribution(tx: Tx, input: UnresolvedAttribution): Promise<void> {
-  await tx
-    .insert(transactionReconciliationSkipped)
-    .values({
-      orgId: input.orgId,
-      markerKey: `event-attribution:${input.paymentId}`,
-      reason: UNRESOLVED_ATTRIBUTION_REASON,
-    })
-    .onConflictDoUpdate({
-      target: [transactionReconciliationSkipped.orgId, transactionReconciliationSkipped.markerKey],
-      set: { lastSeenAt: sql`now()` },
-    });
+  await flagPaymentMarker(tx, {
+    orgId: input.orgId,
+    markerKey: paymentMarkerKey("event-attribution", input.paymentId),
+    reason: UNRESOLVED_ATTRIBUTION_REASON,
+  });
 
   const context = {
     action: "givebutter.event_attribution",
@@ -46,4 +41,9 @@ export async function flagUnresolvedAttribution(tx: Tx, input: UnresolvedAttribu
   };
   logWarning("Givebutter dues recorded without an event; needs admin attribution", context);
   logError(new Error(`Givebutter event attribution unresolved: ${UNRESOLVED_ATTRIBUTION_REASON}`), context);
+}
+
+/** The campaign now attributes the payment: close its marker (playa-0i3qp.11.69). */
+export function resolveUnresolvedAttribution(tx: Tx, orgId: string, paymentId: string): Promise<void> {
+  return resolvePaymentMarker(tx, orgId, paymentMarkerKey("event-attribution", paymentId));
 }

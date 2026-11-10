@@ -385,7 +385,10 @@ export const givebutterWebhookActivityCursors = pgTable(
   ],
 );
 
-/** Once-only markers for Givebutter reconciliation alerts / refund claims (PLA-1212). */
+/**
+ * Once-only markers for Givebutter reconciliation alerts / refund claims (PLA-1212), and the
+ * payment attribution markers an admin works through (playa-0i3qp.11.69).
+ */
 export const transactionReconciliationSkipped = pgTable(
   "transaction_reconciliation_skipped",
   {
@@ -395,9 +398,19 @@ export const transactionReconciliationSkipped = pgTable(
     firstSeenAt: timestamp("first_seen_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
     alertSent: boolean("alert_sent").default(false).notNull(),
+    // playa-0i3qp.11.69: an open marker has no resolved_at; see 20261110200000.
+    resolvedAt: timestamp("resolved_at", { withTimezone: true, mode: "string" }),
+    resolution: text(),
+    resolvedReason: text("resolved_reason"),
+    resolvedByProfileId: uuid("resolved_by_profile_id"),
+    resolutionNote: text("resolution_note"),
   },
   (table) => [
     primaryKey({ columns: [table.orgId, table.markerKey], name: "transaction_reconciliation_skipped_pkey" }),
+    check(
+      "transaction_reconciliation_skipped_resolution_check",
+      sql`(resolved_at IS NULL AND resolution IS NULL) OR (resolved_at IS NOT NULL AND resolution IS NOT NULL AND resolution IN ('dismissed', 'auto_resolved'))`,
+    ),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
