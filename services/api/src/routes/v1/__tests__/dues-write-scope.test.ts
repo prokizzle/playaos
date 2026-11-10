@@ -59,6 +59,8 @@ const { errorHandler } = await import("../../../middleware/error-handler");
 const { asAdmin, MEMBER_HEADER } = await import("./member-token-helpers");
 const { ConflictError, EventReadOnlyError } = await import("@playa-os/portal-infra/errors");
 const MISSING_DUES_COLLECTION = "Dues collection reference is missing; repair it before changing billing";
+const REFUND_THROUGH_REFUND_ACTION =
+  "A dues edit cannot mark a payment refunded; use the refund or link_refund action (POST /api/v1/admin/payments/operations), which records refunded_at and the refunded dues lines";
 const { ContractError } = await import("@playa-os/portal-data/contracts");
 duesRouter.onError(errorHandler);
 
@@ -275,6 +277,19 @@ describe("dues updates on an archived event (ADR-132, playa-0i3qp.11.2.47)", () 
     m.update.mockRejectedValue(new ContractError("Invalid payment status: waived", "precondition"));
 
     expect((await send({ paymentStatus: "waived" })).status).toBe(400);
+  });
+
+  // playa-0i3qp.11.2.53: the writer refuses a move to refunded; both routes answer 400 validation.
+  it.each([
+    { name: "PATCH /api/v1/dues/{id}", code: "VALIDATION", surface: patchSurfaces[0] },
+    { name: "PATCH /api/embed/v1/admin/dues/{id}", code: "validation", surface: patchSurfaces[1] },
+  ])("$name answers 400 $code, naming the refund action, for a move to refunded", async ({ code, surface }) => {
+    m.update.mockRejectedValue(new ContractError(REFUND_THROUGH_REFUND_ACTION, "precondition"));
+
+    const res = await surface.send({ paymentStatus: "refunded" });
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code, error: expect.stringContaining(REFUND_THROUGH_REFUND_ACTION) });
   });
 
   it.each(patchSurfaces)("$name answers 409 when the record's collection reference is missing", async ({ send }) => {

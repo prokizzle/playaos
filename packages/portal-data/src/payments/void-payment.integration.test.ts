@@ -23,7 +23,7 @@ import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { buildRefundablePaymentOptions } from "../billing/refund-ledger";
-import { updateDuesRecord } from "../dues/admin";
+import { REFUND_THROUGH_REFUND_ACTION, updateDuesRecord } from "../dues/admin";
 import { applyAdminPaymentOperation } from "./admin";
 import { getMemberDuesBalance } from "./dues-scope";
 import { insertManualReversal, reversibleDuesLines } from "./manual-reversal";
@@ -290,13 +290,14 @@ describe.skipIf(!client)("void a mistaken manual payment (playa-0i3qp.11.78)", (
       SELECT id FROM public.payments WHERE org_id = ${ids.org} AND raw_webhook_data->>'original_payment_id' = ${paymentId}`;
     if (!reversal) throw new Error("void row missing");
 
-    // PATCH /api/v1/dues/{id} and the embed admin route both call updateDuesRecord.
-    const patchVoid = updateDuesRecord(dbAdmin, ids.org, reversal.id, { paymentStatus: "refunded" });
-    await expect(patchVoid).rejects.toBeInstanceOf(ConflictError);
-    await expect(patchVoid).rejects.toThrow("A void or refund entry's status cannot be changed");
-    const patchOriginal = updateDuesRecord(dbAdmin, ids.org, paymentId, { paymentStatus: "refunded" });
-    await expect(patchOriginal).rejects.toBeInstanceOf(ConflictError);
-    await expect(patchOriginal).rejects.toThrow("already voided or refunded in the ledger");
+    // PATCH /api/v1/dues/{id} and the embed admin route both call updateDuesRecord. No dues edit
+    // marks a payment refunded (playa-0i3qp.11.2.53), so both are refused before the reversal check.
+    await expect(updateDuesRecord(dbAdmin, ids.org, reversal.id, { paymentStatus: "refunded" })).rejects.toThrow(
+      REFUND_THROUGH_REFUND_ACTION,
+    );
+    await expect(updateDuesRecord(dbAdmin, ids.org, paymentId, { paymentStatus: "refunded" })).rejects.toThrow(
+      REFUND_THROUGH_REFUND_ACTION,
+    );
 
     const statuses = await sql()<{ payment_status: string }[]>`
       SELECT payment_status FROM public.payments WHERE org_id = ${ids.org}`;
