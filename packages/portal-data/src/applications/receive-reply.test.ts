@@ -12,9 +12,12 @@ const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
   transaction: vi.fn(),
   sender: vi.fn(),
+  eventWritable: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("../email/receiving/sender", () => ({ getConfiguredReplySender: mocks.sender }));
+// Stands in for an archived event: any archived-event check on the inbound path would refuse.
+vi.mock("../org/event-writable", () => ({ assertEventWritable: mocks.eventWritable }));
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logWarning: vi.fn() }));
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
@@ -163,6 +166,23 @@ describe("inbound application replies", () => {
     expect(mocks.values).toHaveBeenLastCalledWith(expect.objectContaining({ processingStatus: "processed" }));
     const query = mocks.application.mock.calls[0][0];
     expect(new PgDialect().sqlToQuery(query.where).params).toEqual([appId, "org-1"]);
+  });
+  it("records an applicant's reply on an archived event (ADR-132, playa-0i3qp.11.2.59)", async () => {
+    // Arrange: the application's event is archived, so an archived-event check would refuse.
+    const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors/errors");
+    mocks.application.mockResolvedValue({ id: appId, assignedInterviewerId: "interviewer-1", eventId: "event-a" });
+    mocks.eventWritable.mockRejectedValue(new EventReadOnlyError("event-a"));
+
+    // Act
+    const response = await receiveApplicationReply(event, "camp.playaos.app");
+
+    // Assert: the applicant already sent it, so it is recorded and forwarded, never refused.
+    expect(response.status).toBe(200);
+    expect(mocks.eventWritable).not.toHaveBeenCalled();
+    expect(mocks.values).toHaveBeenCalledWith(
+      expect.objectContaining({ applicationId: appId, direction: "inbound", body: "Hello <script>" }),
+    );
+    expect(mocks.values).toHaveBeenLastCalledWith(expect.objectContaining({ processingStatus: "processed" }));
   });
   it.each(["plain@example.com", "Display Name <plain@example.com>"])(
     "sets the interviewer reply destination to sender %s",
