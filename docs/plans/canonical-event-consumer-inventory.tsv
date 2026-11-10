@@ -858,6 +858,7 @@ apps/portal/src/middleware.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.7	pl
 apps/portal/src/middleware.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver
 apps/wafflecamp-mobile/__tests__/components/member/document-preview.test.tsx	apps/wafflecamp-mobile	tests	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/__tests__/components/member/document-row.test.tsx	apps/wafflecamp-mobile	tests	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
+apps/wafflecamp-mobile/__tests__/components/member/event-picker-dialog.test.tsx	apps/wafflecamp-mobile	tests	removed	-	file deleted or no longer matches a discovery signal
 apps/wafflecamp-mobile/__tests__/components/member/home-status.test.tsx	apps/wafflecamp-mobile	tests	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/__tests__/components/member/profile-clear-and-attendance.test.tsx	apps/wafflecamp-mobile	tests	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/__tests__/components/onboarding/document-signing-gate.test.tsx	apps/wafflecamp-mobile	tests	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
@@ -866,6 +867,7 @@ apps/wafflecamp-mobile/__tests__/hooks/use-application.test.ts	apps/wafflecamp-m
 apps/wafflecamp-mobile/__tests__/hooks/use-dashboard.test.ts	apps/wafflecamp-mobile	tests	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/__tests__/hooks/use-directory.test.ts	apps/wafflecamp-mobile	tests	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/__tests__/hooks/use-documents.test.ts	apps/wafflecamp-mobile	tests	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
+apps/wafflecamp-mobile/__tests__/hooks/use-event-scoped-cache.test.tsx	apps/wafflecamp-mobile	tests	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/__tests__/hooks/use-feed-cards.test.ts	apps/wafflecamp-mobile	tests	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/__tests__/hooks/use-hook-wrappers.test.tsx	apps/wafflecamp-mobile	tests	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/__tests__/hooks/use-hooks.test.ts	apps/wafflecamp-mobile	tests	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
@@ -885,10 +887,12 @@ apps/wafflecamp-mobile/__tests__/hooks/use-shifts.test.ts	apps/wafflecamp-mobile
 apps/wafflecamp-mobile/__tests__/lib/api.test.ts	apps/wafflecamp-mobile	tests	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/__tests__/lib/birthday.test.ts	apps/wafflecamp-mobile	tests	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/__tests__/lib/camp-year.test.ts	apps/wafflecamp-mobile	tests	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
+apps/wafflecamp-mobile/__tests__/lib/event-scope.test.ts	apps/wafflecamp-mobile	tests	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/__tests__/lib/givebutter-widgets.test.ts	apps/wafflecamp-mobile	tests	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/__tests__/lib/home-dates.test.ts	apps/wafflecamp-mobile	tests	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/__tests__/lib/notifications-web.test.ts	apps/wafflecamp-mobile	tests	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/__tests__/lib/notifications.test.ts	apps/wafflecamp-mobile	tests	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
+apps/wafflecamp-mobile/__tests__/lib/offline/mutation-identity.test.ts	apps/wafflecamp-mobile	tests	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/__tests__/lib/offline/mutation-queue.test.ts	apps/wafflecamp-mobile	tests	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/__tests__/lib/packing-persistence.test.ts	apps/wafflecamp-mobile	tests	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/__tests__/lib/queries/dashboard.test.ts	apps/wafflecamp-mobile	tests	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
@@ -920,6 +924,7 @@ apps/wafflecamp-mobile/app/(member)/shelter/index.tsx	apps/wafflecamp-mobile	sou
 apps/wafflecamp-mobile/components/directory-profile-card.tsx	apps/wafflecamp-mobile	source-candidate	annual-exception	ADR-132	ADR-132 annual-only: directory yearsAttended
 apps/wafflecamp-mobile/components/member/document-preview.tsx	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/components/member/document-row.tsx	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
+apps/wafflecamp-mobile/components/member/event-picker-dialog.tsx	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/components/member/profile/profile-screen-content.tsx	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/components/member/scenes/camp-scene.tsx	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/components/member/scenes/home-scene.tsx	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
@@ -930,6 +935,7 @@ apps/wafflecamp-mobile/components/onboarding/attendance-gate.tsx	apps/wafflecamp
 apps/wafflecamp-mobile/components/onboarding/document-signing-gate.tsx	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/components/ui/query-error-state.tsx	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/hooks/use-dashboard.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
+apps/wafflecamp-mobile/hooks/use-directory.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/hooks/use-documents.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/hooks/use-feed-cards.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/hooks/use-important-dates.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
@@ -938,6 +944,7 @@ apps/wafflecamp-mobile/hooks/use-packing.ts	apps/wafflecamp-mobile	source-candid
 apps/wafflecamp-mobile/hooks/use-pay-dues-data.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/hooks/use-pay-dues-realtime.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/hooks/use-payments.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
+apps/wafflecamp-mobile/hooks/use-shelter.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/hooks/use-shift-calendar-sync.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/hooks/use-shifts.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/lib/birthday.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
@@ -946,6 +953,7 @@ apps/wafflecamp-mobile/lib/calendar.ts	apps/wafflecamp-mobile	source-candidate	o
 apps/wafflecamp-mobile/lib/camp-year.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/lib/content/camp-info.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/lib/design-tokens.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
+apps/wafflecamp-mobile/lib/event-scope.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/lib/givebutter-widgets.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/lib/home-dates.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/lib/notification-routes.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
@@ -957,12 +965,17 @@ apps/wafflecamp-mobile/lib/queries/shifts.ts	apps/wafflecamp-mobile	source-candi
 apps/wafflecamp-mobile/lib/query-keys.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/lib/server-message.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/lib/services/dashboard-requests.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
+apps/wafflecamp-mobile/lib/services/directory-requests.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/lib/services/packing-requests.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/lib/services/profile-requests.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
+apps/wafflecamp-mobile/lib/services/shelter.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/lib/services/shift-requests.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
+apps/wafflecamp-mobile/lib/services/shifts.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/lib/shelter-validation.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/lib/shift-calendar.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/lib/utils.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
+apps/wafflecamp-mobile/stores/event-scope-store.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
+apps/wafflecamp-mobile/stores/pay-dues-store.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/types/application.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/types/database.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/types/documents.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
