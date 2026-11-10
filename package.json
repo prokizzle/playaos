@@ -55,6 +55,7 @@
     "db:push": "drizzle-kit push",
     "build:packages": "pnpm --filter './packages/**' build",
     "build:services": "pnpm --filter './services/**' build",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
     "typecheck:all": "pnpm -r typecheck",
     "export-openapi": "tsx scripts/export-openapi.ts",
     "dev:packages": "pnpm --filter './packages/**' dev",
