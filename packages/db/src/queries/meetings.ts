@@ -3,13 +3,11 @@ import { and, desc, eq, type SQL } from "drizzle-orm";
 import { dbAdmin } from "../client";
 import { meetingDateOptions, meetingRsvps, meetings } from "../schema/meetings";
 import { profiles } from "../schema/profiles";
-import { eventOrSharedYearRows } from "./event-scope-rows";
+import { type MeetingScope, meetingScopeCondition } from "./meeting-scope";
 
 type MeetingFilters = {
-  /** Filter by camp year. With `eventId`, the year whose unscoped meetings the event also shows. */
-  year?: number;
-  /** Filter to one canonical event (ADR-132): its meetings plus `year`'s unscoped ones. */
-  eventId?: string;
+  /** One event's or one annual year's meetings, by `meetingScopeCondition`. Omitted: every active meeting. */
+  scope?: MeetingScope;
   /** Max rows to return (pagination). */
   limit?: number;
   /** Rows to skip (pagination). */
@@ -22,8 +20,7 @@ const dateOptionColumns = { id: true, startsAt: true, endsAt: true, location: tr
 export async function listMeetings(orgId: string, filters: MeetingFilters = {}) {
   const conditions: SQL[] = [eq(meetings.orgId, orgId), eq(meetings.isActive, true)];
 
-  if (filters.eventId !== undefined) conditions.push(eventOrSharedYearRows(meetings, filters.eventId, filters.year));
-  else if (filters.year !== undefined) conditions.push(eq(meetings.year, filters.year));
+  if (filters.scope) conditions.push(meetingScopeCondition(orgId, filters.scope));
 
   return dbAdmin.query.meetings.findMany({
     where: and(...conditions),

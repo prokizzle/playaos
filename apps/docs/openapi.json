@@ -32742,7 +32742,7 @@
       "get": {
         "tags": ["Meetings"],
         "summary": "List meetings",
-        "description": "Returns active camp meetings with date options. Requires the meetings:read scope. Scope with `eventId` or `year` (ADR-132): an event lists its own meetings plus the year's unscoped (annual) meetings, never another event's; a year with no event lists that year's meetings; with neither, every active meeting in the organization. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
+        "description": "Returns active camp meetings with date options. Requires the meetings:read scope. Scope with `eventId` or `year` (ADR-132): an event lists its own meetings plus the legacy event-less meetings of the camp year it was migrated from, never another event's; a year with no event lists that year's event-less meetings; with neither, every active meeting in the organization. An unknown event is 404, and a year matching several events fails with 409 EVENT_REQUIRED.",
         "security": [
           {
             "apiKey": []

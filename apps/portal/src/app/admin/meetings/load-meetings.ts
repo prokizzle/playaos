@@ -1,6 +1,7 @@
+import { meetingScopeCondition } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { meetingDateOptions, meetingRsvps, meetings, profiles } from "@playa-os/db/schema";
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 
 export interface MeetingRsvpView {
   id: string;
@@ -36,16 +37,19 @@ export function summarizeMeetings(meetingsList: AdminMeetingView[]): {
   };
 }
 
-/** Which meetings a page shows: one event's, or the annual year's meetings that belong to no event (ADR-132). */
+/** Which meetings a page shows: one event's (with its migrated legacy year), or the annual year's event-less meetings (ADR-132). */
 export interface MeetingsScope {
   year: number;
   eventId: string | null;
 }
 
 export async function loadAdminMeetings(orgId: string, scope: MeetingsScope): Promise<AdminMeetingView[]> {
-  const scopeCondition = scope.eventId
-    ? eq(meetings.eventId, scope.eventId)
-    : and(eq(meetings.year, scope.year), isNull(meetings.eventId));
+  // The shared rule (playa-0i3qp.11.22): an event also lists the legacy meetings of the camp year it
+  // was migrated from, never another same-year event's.
+  const scopeCondition = meetingScopeCondition(
+    orgId,
+    scope.eventId ? { kind: "event", eventId: scope.eventId } : { kind: "annual", year: scope.year },
+  );
   const meetingsRows = await dbAdmin
     .select({
       id: meetings.id,

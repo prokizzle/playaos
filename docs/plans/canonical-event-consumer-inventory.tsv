@@ -1876,6 +1876,8 @@ packages/db/src/queries/kitchen.test.ts	packages/db	tests	owned:playa-0i3qp.11.5
 packages/db/src/queries/kitchen.ts	packages/db	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/queries/logistics.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/queries/logistics.ts	packages/db	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
+packages/db/src/queries/meeting-scope.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
+packages/db/src/queries/meeting-scope.ts	packages/db	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/queries/meetings.ts	packages/db	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/queries/member-inbox.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/queries/member-list-enrichment.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers

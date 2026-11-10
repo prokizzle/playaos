@@ -58,7 +58,15 @@ describe.skipIf(!client)("event reads keep the year's unscoped rows", () => {
   afterAll(async () => {
     if (!client) return;
     await client.begin(async (tx) => {
-      for (const table of ["vendor_quotes", "vendors", "important_dates", "meetings", "documents", "events"]) {
+      for (const table of [
+        "vendor_quotes",
+        "vendors",
+        "important_dates",
+        "meetings",
+        "documents",
+        "legacy_camp_year_details",
+        "events",
+      ]) {
         await tx`DELETE FROM ${tx(`public.${table}`)} WHERE org_id IN (${ids.org}, ${ids.otherOrg})`;
       }
       await tx`DELETE FROM public.organizations WHERE id IN (${ids.org}, ${ids.otherOrg})`;
@@ -88,6 +96,9 @@ describe.skipIf(!client)("event reads keep the year's unscoped rows", () => {
         (${ids.mainMeeting}, ${ids.org}, ${ids.mainEvent}, 'Main prep', ${YEAR}),
         (${ids.regionalMeeting}, ${ids.org}, ${ids.regionalEvent}, 'Regional prep', ${YEAR}),
         (${ids.legacyMeeting}, ${ids.org}, NULL, 'Legacy all-hands', ${YEAR})`;
+      // The legacy camp year was migrated into the main event, so only that event inherits its meetings.
+      await tx`INSERT INTO public.legacy_camp_year_details (org_id, event_id, source_year, source_status) VALUES
+        (${ids.org}, ${ids.mainEvent}, ${YEAR}, 'finalized')`;
       await tx`INSERT INTO public.important_dates (id, org_id, event_id, title, date, year) VALUES
         (${ids.mainDate}, ${ids.org}, ${ids.mainEvent}, 'Gate opens', '2037-08-01', ${YEAR}),
         (${ids.regionalDate}, ${ids.org}, ${ids.regionalEvent}, 'Regional gate', '2037-05-01', ${YEAR}),
@@ -112,8 +123,14 @@ describe.skipIf(!client)("event reads keep the year's unscoped rows", () => {
     // Without a year the event reads only its own rows.
     expect(sortedIds(await listDocuments(ids.org, { eventId: ids.mainEvent }))).toEqual([ids.mainDoc]);
 
-    const mainMeetings = await listMeetings(ids.org, { eventId: ids.mainEvent, year: YEAR });
+    // Meetings follow provenance (playa-0i3qp.11.22): an event-less meeting belongs to the event its
+    // camp year was migrated into, not to every event that shares the year.
+    const mainMeetings = await listMeetings(ids.org, { scope: { kind: "event", eventId: ids.mainEvent } });
     expect(sortedIds(mainMeetings)).toEqual([ids.mainMeeting, ids.legacyMeeting].sort());
+    const regionalMeetings = await listMeetings(ids.org, { scope: { kind: "event", eventId: ids.regionalEvent } });
+    expect(sortedIds(regionalMeetings)).toEqual([ids.regionalMeeting]);
+    const annualMeetings = await listMeetings(ids.org, { scope: { kind: "annual", year: YEAR } });
+    expect(sortedIds(annualMeetings)).toEqual([ids.legacyMeeting]);
 
     const mainDates = await listImportantDates(ids.org, YEAR, ids.mainEvent);
     expect(sortedIds(mainDates)).toEqual([ids.mainDate, ids.systemDate].sort());
