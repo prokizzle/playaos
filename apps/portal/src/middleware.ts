@@ -7,6 +7,11 @@ import {
   verifySupabaseJwt,
 } from "@playa-os/auth/supabase";
 import { BASE_DOMAIN } from "@playa-os/shared";
+import {
+  applySessionNoStore,
+  createSupabaseCacheHeaders,
+  type SupabaseCacheHeaders,
+} from "@playa-os/shared/supabase-cache-headers";
 import { withFetchTimeout } from "@playa-os/shared/supabase-timeout";
 import { type CookieOptionsWithName, createServerClient } from "@supabase/ssr";
 
@@ -191,10 +196,15 @@ async function authenticateSupabase(request: NextRequest, requestHeaders: Header
   const bearerToken = extractBearerToken(request.headers.get("authorization"));
   if (await forwardVerifiedSupabaseToken(bearerToken, requestHeaders)) {
     const response = NextResponse.next({ request: { headers: requestHeaders } });
-    return { authenticated: true, response: persistEventContextPreference(response, request) };
+    return {
+      authenticated: true,
+      response: persistEventContextPreference(response, request),
+      cacheHeaders: createSupabaseCacheHeaders(),
+    };
   }
 
   const cookieResponse = NextResponse.next();
+  const cacheHeaders = createSupabaseCacheHeaders();
   const supabase = createServerClient(getSupabaseUrl(), getSupabasePublishableKey(), {
     global: { fetch: withFetchTimeout() },
     cookieOptions: getSupabaseCookieOptions(),
@@ -202,11 +212,12 @@ async function authenticateSupabase(request: NextRequest, requestHeaders: Header
       getAll() {
         return request.cookies.getAll();
       },
-      setAll(cookiesToSet) {
+      setAll(cookiesToSet, headers) {
         for (const { name, value, options } of cookiesToSet) {
           request.cookies.set(name, value);
           cookieResponse.cookies.set(name, value, options);
         }
+        cacheHeaders.record(headers);
       },
     },
   });
@@ -220,7 +231,11 @@ async function authenticateSupabase(request: NextRequest, requestHeaders: Header
     for (const cookie of cookieResponse.cookies.getAll()) {
       response.cookies.set(cookie);
     }
-    return { authenticated, response: persistEventContextPreference(response, request) };
+    return {
+      authenticated,
+      response: persistEventContextPreference(cacheHeaders.applyTo(response), request),
+      cacheHeaders,
+    };
   };
 
   // Fast path: decode the cookie session locally (getSession does no network)
@@ -268,12 +283,13 @@ async function authenticateSupabase(request: NextRequest, requestHeaders: Header
   return withCookies(authenticated);
 }
 
-function redirectWithCookies(url: URL, cookiesFrom: NextResponse) {
+// The redirect depends on the session, so it is private and no-store whether or not cookies were rotated.
+function redirectWithCookies(url: URL, cookiesFrom: NextResponse, cacheHeaders: SupabaseCacheHeaders) {
   const response = NextResponse.redirect(url);
   for (const cookie of cookiesFrom.cookies.getAll()) {
     response.cookies.set(cookie);
   }
-  return response;
+  return applySessionNoStore(cacheHeaders.applyTo(response));
 }
 
 export default async function middleware(request: NextRequest) {
@@ -311,7 +327,7 @@ export default async function middleware(request: NextRequest) {
       if (request.nextUrl.pathname === "/member/settings/account") {
         const accountUrl = request.nextUrl.clone();
         accountUrl.pathname = "/account/settings";
-        return redirectWithCookies(accountUrl, authResult.response);
+        return redirectWithCookies(accountUrl, authResult.response, authResult.cacheHeaders);
       }
       return authResult.response;
     }
@@ -326,12 +342,12 @@ export default async function middleware(request: NextRequest) {
       for (const cookie of authResult.response.cookies.getAll()) {
         unauthorized.cookies.set(cookie);
       }
-      return unauthorized;
+      return applySessionNoStore(authResult.cacheHeaders.applyTo(unauthorized));
     }
 
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("redirect", request.nextUrl.pathname);
-    return redirectWithCookies(loginUrl, authResult.response);
+    return redirectWithCookies(loginUrl, authResult.response, authResult.cacheHeaders);
   }
 
   return persistEventContextPreference(

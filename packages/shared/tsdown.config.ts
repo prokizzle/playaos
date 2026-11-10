@@ -13,6 +13,7 @@ export default defineConfig({
     "src/embed.ts",
     "src/types.ts",
     "src/supabase-timeout.ts",
+    "src/supabase-cache-headers.ts",
   ],
   format: ["esm"],
   // Every package here is `type: module`, so leaving extensions unfixed yields
