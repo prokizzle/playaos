@@ -2307,24 +2307,38 @@ export class PlayaOSClient {
         {},
         opts?.signal,
       ),
-    setupContacts: (opts?: {
-      signal?: AbortSignal;
-    }): Promise<{ segmentIds: Record<string, string>; failedSegments: string[] }> =>
-      post(buildUrl(this.baseUrl, "/email/contacts/setup"), this.auth, {}, opts?.signal),
+    /**
+     * Create this camp's Resend properties and segments for one scope (ADR-132): an `eventId`, or a
+     * `year` with no event, which must be the configured active camp year (another year is 400). With
+     * neither, the configured active camp year; a year matching several events is 409 EVENT_REQUIRED.
+     * `scope` is the stored scope, `event:<id>` or `year:<n>`.
+     */
+    setupContacts: (
+      opts?: EventScopeParams & { signal?: AbortSignal },
+    ): Promise<{ segmentIds: Record<string, string>; failedSegments: string[]; scope: string }> => {
+      const { signal, ...scope } = opts ?? {};
+      return post(buildUrl(this.baseUrl, "/email/contacts/setup", scope), this.auth, {}, signal);
+    },
     /**
      * Sync this camp's members into its own Resend account. Each call works for a bounded time; when
      * it stops at that limit it returns `skipped: true` and a `cursor`. Pass that cursor back as
      * `opts.cursor` to resume after the last processed member, and repeat until `cursor` is null
      * (sync complete). `synced`/`failed` count the one call. Fails with 400 until
-     * {@link setupContacts} has run, or on an invalid cursor.
+     * {@link setupContacts} has run, or on an invalid cursor. Scope it as {@link setupContacts} was:
+     * the event-dependent properties and segments follow `eventId` or `year` (ADR-132). Keep the same
+     * scope when resuming: a cursor must come from a sync of the same scope.
      */
-    syncContacts: (opts?: { cursor?: string | null; signal?: AbortSignal }): Promise<ContactSyncResponse> =>
-      post(
-        buildUrl(this.baseUrl, "/email/contacts/sync", { cursor: opts?.cursor ?? undefined }),
+    syncContacts: (
+      opts?: EventScopeParams & { cursor?: string | null; signal?: AbortSignal },
+    ): Promise<ContactSyncResponse> => {
+      const { signal, cursor, ...scope } = opts ?? {};
+      return post(
+        buildUrl(this.baseUrl, "/email/contacts/sync", { ...scope, cursor: cursor ?? undefined }),
         this.auth,
         {},
-        opts?.signal,
-      ),
+        signal,
+      );
+    },
     /**
      * Release an interview invitation stuck behind an uncertain or abandoned delivery claim, so the
      * next invite attempt sends again. Check the email provider first. Accepted deliveries are never
