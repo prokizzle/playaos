@@ -161,6 +161,6 @@ export function SyncToSheetsButton({ syncAction, label }: SyncToSheetsButtonProp
   );
 }
 
-export function SyncAllSheetsButton() {
-  return <SyncToSheetsButton syncAction={syncAllGoogleSheets} label="Sync All Seven Tabs" />;
+export function SyncAllSheetsButton({ scopeToken }: { scopeToken: string }) {
+  return <SyncToSheetsButton syncAction={() => syncAllGoogleSheets(scopeToken)} label="Sync All Seven Tabs" />;
 }
