@@ -34,11 +34,15 @@ const { MeetingRsvpNotParticipantErrorMock } = vi.hoisted(() => ({
   MeetingRsvpNotParticipantErrorMock: class extends Error {},
 }));
 vi.mock("@playa-os/portal-data/meetings", () => ({
+  sendMeetingInvitations: (...args: unknown[]) => sendMeetingInvitationsMock(...args),
+}));
+vi.mock("@playa-os/portal-data/meetings/rsvp", () => ({
   MeetingRsvpNotParticipantError: MeetingRsvpNotParticipantErrorMock,
   setMeetingRsvp: (...args: unknown[]) => setMeetingRsvpMock(...args),
   cancelMeetingRsvp: (...args: unknown[]) => cancelMeetingRsvpMock(...args),
+}));
+vi.mock("@playa-os/portal-data/meetings/write", () => ({
   createMeeting: (...args: unknown[]) => createMeetingMock(...args),
-  sendMeetingInvitations: (...args: unknown[]) => sendMeetingInvitationsMock(...args),
   deactivateMeeting: (...args: unknown[]) => deactivateMeetingMock(...args),
 }));
 
@@ -52,6 +56,7 @@ vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: get
 
 const { meetingsRouter } = await import("../meetings");
 const { errorHandler } = await import("../../../middleware/error-handler");
+const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors");
 
 meetingsRouter.onError(errorHandler);
 
@@ -363,5 +368,53 @@ describe("member meeting responses", () => {
     });
     expect(res.status).toBe(200);
     expect(cancelMeetingRsvpMock).toHaveBeenCalledWith(expect.objectContaining({ orgId: ORG, meetingId: MEETING_ID }));
+  });
+});
+
+describe("archived events are read-only (ADR-132, playa-0i3qp.11.2.57)", () => {
+  const ARCHIVED = "66666666-6666-4666-8666-666666666666";
+  const dateOptionId = "44444444-4444-4444-8444-444444444444";
+
+  async function expectReadOnly(res: Response) {
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: ARCHIVED } });
+  }
+
+  it("refuses creating a meeting for an archived event", async () => {
+    createMeetingMock.mockRejectedValue(new EventReadOnlyError(ARCHIVED));
+    const res = await meetingsRouter.request("/meetings", {
+      method: "POST",
+      headers: { ...AUTH_HEADER, ...asAdmin(), "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "Kickoff", isMandatory: false, targetGroup: "all_members", dateOptions: [] }),
+    });
+    await expectReadOnly(res);
+    expect(sendMeetingInvitationsMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses archiving an archived event's meeting", async () => {
+    deactivateMeetingMock.mockRejectedValue(new EventReadOnlyError(ARCHIVED));
+    const res = await meetingsRouter.request(`/meetings/${MEETING_ID}`, {
+      method: "DELETE",
+      headers: { ...AUTH_HEADER, ...asAdmin() },
+    });
+    await expectReadOnly(res);
+  });
+
+  it("refuses a member response and its cancellation on an archived event's meeting", async () => {
+    setMeetingRsvpMock.mockRejectedValue(new EventReadOnlyError(ARCHIVED));
+    cancelMeetingRsvpMock.mockRejectedValue(new EventReadOnlyError(ARCHIVED));
+    await expectReadOnly(
+      await meetingsRouter.request(`/meetings/${MEETING_ID}/rsvp`, {
+        method: "PUT",
+        headers: { ...AUTH_HEADER, ...asMember(), "Content-Type": "application/json" },
+        body: JSON.stringify({ dateOptionId }),
+      }),
+    );
+    await expectReadOnly(
+      await meetingsRouter.request(`/meetings/${MEETING_ID}/rsvp`, {
+        method: "DELETE",
+        headers: { ...AUTH_HEADER, ...asMember() },
+      }),
+    );
   });
 });

@@ -90,7 +90,6 @@ import {
   assertDocumentDeletable,
   assertDocumentWritable,
   assertGivebutterWidgetWritable,
-  assertMeetingWritable,
   assertScholarshipWritable,
   assertSignatureWritable,
   assertTaskWritable,
@@ -117,7 +116,6 @@ beforeEach(() => {
 
 const SELECT_CASES = [
   ["assertTaskWritable", assertTaskWritable, "tasks"],
-  ["assertMeetingWritable", assertMeetingWritable, "meetings"],
   ["assertGivebutterWidgetWritable", assertGivebutterWidgetWritable, "givebutterWidgets"],
   ["assertScholarshipWritable", assertScholarshipWritable, "scholarships"],
 ] as const;

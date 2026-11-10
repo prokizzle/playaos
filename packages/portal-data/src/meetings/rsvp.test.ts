@@ -1,7 +1,16 @@
 import type { DbSchema } from "@playa-os/db/client";
 import { PgDialect } from "drizzle-orm/pg-core";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { mockLockWriter, mockAssertWritable } = vi.hoisted(() => ({
+  mockLockWriter: vi.fn(),
+  mockAssertWritable: vi.fn(),
+}));
+vi.mock("./write-locks", () => ({ lockMeetingWriter: mockLockWriter }));
+vi.mock("../org/event-writable", () => ({ assertEventWritable: mockAssertWritable }));
+
+import { EventReadOnlyError } from "@playa-os/portal-infra/errors";
 
 import { cancelMeetingRsvp, MeetingRsvpNotParticipantError, setMeetingRsvp } from "./rsvp";
 
@@ -24,6 +33,12 @@ function setup(found = true, eventId: string | null = null, participant = true) 
   const db = { transaction: vi.fn(async (fn: (value: typeof tx) => unknown) => fn(tx)) };
   return { db: db as unknown as PostgresJsDatabase<DbSchema>, query, write, tx };
 }
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockLockWriter.mockResolvedValue(undefined);
+  mockAssertWritable.mockResolvedValue(undefined);
+});
 
 describe("meeting RSVP ownership", () => {
   it("rejects a missing or foreign date option before writing", async () => {
@@ -88,10 +103,47 @@ describe("meeting RSVP ownership", () => {
     expect(query.limit).not.toHaveBeenCalled();
   });
 
-  it("cancels only this member's response in this org and meeting", async () => {
+  it("locks the member, then checks the option's event before the participation read (ADR-132)", async () => {
+    const { db, query } = setup(true, "event-1", true);
+    await setMeetingRsvp({ ...context, db, dateOptionId: "option-1" });
+    expect(mockLockWriter).toHaveBeenCalledWith(expect.anything(), "org-1", "member-1");
+    expect(mockAssertWritable).toHaveBeenCalledWith(expect.anything(), "org-1", "event-1");
+    expect(mockLockWriter.mock.invocationCallOrder[0]).toBeLessThan(query.for.mock.invocationCallOrder[0] ?? 0);
+    expect(query.for.mock.invocationCallOrder[0]).toBeLessThan(mockAssertWritable.mock.invocationCallOrder[0] ?? 0);
+    expect(mockAssertWritable.mock.invocationCallOrder[0]).toBeLessThan(query.limit.mock.invocationCallOrder[0] ?? 0);
+  });
+
+  it("refuses a response on an archived event's meeting before writing", async () => {
+    const { db, query, tx } = setup(true, "event-1", true);
+    mockAssertWritable.mockRejectedValue(new EventReadOnlyError("event-1"));
+    await expect(setMeetingRsvp({ ...context, db, dateOptionId: "option-1" })).rejects.toBeInstanceOf(
+      EventReadOnlyError,
+    );
+    expect(query.limit).not.toHaveBeenCalled();
+    expect(tx.insert).not.toHaveBeenCalled();
+  });
+
+  function cancelSetup(meeting: { eventId: string | null } | undefined) {
+    const lock = vi.fn().mockResolvedValue(meeting ? [meeting] : []);
+    const read = { from: vi.fn().mockReturnThis(), where: vi.fn().mockReturnThis(), limit: () => ({ for: lock }) };
     const where = vi.fn().mockResolvedValue([]);
-    const db = { delete: vi.fn().mockReturnValue({ where }) } as unknown as PostgresJsDatabase<DbSchema>;
+    const tx = { select: vi.fn().mockReturnValue(read), delete: vi.fn().mockReturnValue({ where }) };
+    const db = { transaction: vi.fn(async (fn: (value: typeof tx) => unknown) => fn(tx)) };
+    return { db: db as unknown as PostgresJsDatabase<DbSchema>, lock, where };
+  }
+
+  it("cancels only this member's response in this org and meeting", async () => {
+    const { db, lock, where } = cancelSetup({ eventId: null });
     await cancelMeetingRsvp({ ...context, db });
+    expect(lock).toHaveBeenCalledWith("share");
+    expect(mockAssertWritable).toHaveBeenCalledWith(expect.anything(), "org-1", null);
     expect(new PgDialect().sqlToQuery(where.mock.calls[0][0]).params).toEqual(["org-1", "member-1", "meeting-1"]);
+  });
+
+  it("refuses cancelling a response on an archived event's meeting", async () => {
+    const { db, where } = cancelSetup({ eventId: "event-1" });
+    mockAssertWritable.mockRejectedValue(new EventReadOnlyError("event-1"));
+    await expect(cancelMeetingRsvp({ ...context, db })).rejects.toBeInstanceOf(EventReadOnlyError);
+    expect(where).not.toHaveBeenCalled();
   });
 });

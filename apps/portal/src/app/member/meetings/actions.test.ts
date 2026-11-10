@@ -67,7 +67,7 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
 }));
 
 import { MeetingRsvpNotParticipantError } from "@playa-os/portal-data/meetings/rsvp";
-import { ForbiddenError } from "@playa-os/portal-infra/errors";
+import { EventReadOnlyError, ForbiddenError } from "@playa-os/portal-infra/errors";
 
 import { cancelRsvp, rsvpToMeeting } from "./actions";
 
@@ -232,5 +232,20 @@ describe("cancelRsvp", () => {
 
     expect(result).toEqual(expect.objectContaining({ success: false, code: "FORBIDDEN" }));
     expect(h.mockCancelRsvp).not.toHaveBeenCalled();
+  });
+});
+
+describe("an event archived after the token check (ADR-132, playa-0i3qp.11.2.57)", () => {
+  it("returns the writer's EVENT_READ_ONLY refusal for an RSVP and a cancel, and records nothing", async () => {
+    h.mockSetRsvp.mockRejectedValue(new EventReadOnlyError("event-a"));
+    h.mockCancelRsvp.mockRejectedValue(new EventReadOnlyError("event-a"));
+
+    const saved = await rsvpToMeeting(TOKEN, "m-1", "opt-1");
+    const cancelled = await cancelRsvp(TOKEN, "m-1");
+
+    for (const result of [saved, cancelled]) {
+      expect(result).toEqual(expect.objectContaining({ success: false, code: "EVENT_READ_ONLY" }));
+    }
+    expect(h.mockTrack).not.toHaveBeenCalled();
   });
 });

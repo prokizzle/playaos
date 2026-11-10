@@ -3,7 +3,9 @@ import { meetingDateOptions, meetings } from "@playa-os/db/schema";
 import { and, eq } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
+import { assertEventWritable } from "../org/event-writable";
 import { getActiveYear } from "../queries/active-year";
+import { lockMeetingWriter } from "./write-locks";
 
 type Db = PostgresJsDatabase<DbSchema>;
 
@@ -71,6 +73,10 @@ export async function createMeeting(input: {
   }
 
   const id = await db.transaction(async (tx) => {
+    // ADR-132: an archived event takes no new meeting. Lock order (event-row-lock-order.md): org KEY
+    // SHARE and the creator's profile KEY SHARE (the insert's foreign keys), then the event SHARE.
+    await lockMeetingWriter(tx, orgId, profileId);
+    await assertEventWritable(tx, orgId, scope?.eventId ?? null);
     const [meeting] = await tx
       .insert(meetings)
       .values({
@@ -103,18 +109,32 @@ export async function createMeeting(input: {
   return { ok: true, value: { id } };
 }
 
-/** Soft-delete a meeting (sets is_active = false). */
+/**
+ * Soft-delete a meeting (sets is_active = false). The meeting row, then its event FOR SHARE, are
+ * held to commit, so an archived event's meeting is refused (EventReadOnlyError, ADR-132) and an
+ * archive in flight waits for this write.
+ */
 export async function deactivateMeeting(input: {
   db: Db;
   orgId: string;
   meetingId: string;
 }): Promise<{ ok: true; value: { id: string } } | { ok: false; code: MeetingWriteErrorCode; error: string }> {
   const { db, orgId, meetingId } = input;
-  const updated = await db
-    .update(meetings)
-    .set({ isActive: false })
-    .where(and(eq(meetings.id, meetingId), eq(meetings.orgId, orgId)))
-    .returning({ id: meetings.id });
-  if (updated.length === 0) return { ok: false, code: "not_found", error: "Meeting not found" };
+  const found = await db.transaction(async (tx) => {
+    const [meeting] = await tx
+      .select({ id: meetings.id, eventId: meetings.eventId })
+      .from(meetings)
+      .where(and(eq(meetings.id, meetingId), eq(meetings.orgId, orgId)))
+      .limit(1)
+      .for("no key update");
+    if (!meeting) return false;
+    await assertEventWritable(tx, orgId, meeting.eventId);
+    await tx
+      .update(meetings)
+      .set({ isActive: false })
+      .where(and(eq(meetings.id, meeting.id), eq(meetings.orgId, orgId)));
+    return true;
+  });
+  if (!found) return { ok: false, code: "not_found", error: "Meeting not found" };
   return { ok: true, value: { id: meetingId } };
 }
