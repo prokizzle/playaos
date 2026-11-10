@@ -2,6 +2,7 @@ import { dbAdmin } from "@playa-os/db/client";
 import {
   documentSignatures,
   documents,
+  eventParticipations,
   importantDates,
   memberCampYears,
   organizations,
@@ -9,17 +10,19 @@ import {
   shelterAssignments,
   shelters,
 } from "@playa-os/db/schema";
+import { MEMBER_VISIBLE_PARTICIPATION_STATUSES } from "@playa-os/db/schema/event-participation";
 import { eventMemberDuesStatus, memberDuesStatus } from "@playa-os/db/schema/views";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { orgOrigin } from "@playa-os/shared";
-import { and, asc, eq, gte, isNotNull } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNotNull } from "drizzle-orm";
 
-import { getMemberDuesBalance, resolveDuesScope } from "../payments/dues-scope";
+import { importantDatesScopeCondition } from "../dates/important-dates-scope";
+import { memberDocumentScope } from "../documents/member-document-scope";
+import type { ResolvedReadScope } from "../org/resolved-read-scope";
+import { getMemberDuesBalance } from "../payments/dues-scope";
 import type { PaymentReadScope } from "../payments/read-scope";
-import { getActiveYear } from "../queries/active-year";
 import { getMobileShifts } from "../shifts/member-mobile";
 
-export class MissingMobileCampYearError extends Error {}
 const amount = (value: string | null) => (value !== null && Number.isFinite(Number(value)) ? Number(value) : null);
 
 /**
@@ -45,10 +48,48 @@ async function readBaseDuesPaid(orgId: string, profileId: string, scope: Payment
     .limit(1);
 }
 
-export async function getMobileMemberDashboard(orgId: string, profileId: string, dateFrom: string) {
-  const active = await getActiveYear(orgId);
-  if (!active) throw new MissingMobileCampYearError("No active camp year configured");
-  const year = active.year;
+/** The member's attendance answer in the scope: the event participation, or the annual camp year. */
+async function readAttendance(orgId: string, profileId: string, scope: ResolvedReadScope) {
+  if (scope.kind === "event") {
+    const [row] = await dbAdmin
+      .select({ attendanceResponse: eventParticipations.attendanceResponse })
+      .from(eventParticipations)
+      .where(
+        and(
+          eq(eventParticipations.orgId, orgId),
+          eq(eventParticipations.eventId, scope.eventId),
+          eq(eventParticipations.profileId, profileId),
+          // Declined and cancelled rows keep their answers; they count as no participation.
+          inArray(eventParticipations.status, [...MEMBER_VISIBLE_PARTICIPATION_STATUSES]),
+        ),
+      )
+      .limit(1);
+    return row;
+  }
+  return dbAdmin.query.memberCampYears.findFirst({
+    where: and(
+      eq(memberCampYears.orgId, orgId),
+      eq(memberCampYears.userId, profileId),
+      eq(memberCampYears.year, scope.year),
+    ),
+    columns: { attendanceResponse: true },
+  });
+}
+
+/**
+ * The mobile home screen for the request's resolved scope (ADR-132). The caller resolves the scope
+ * (an explicit event, an unambiguous year, or the configured camp year), so nothing here reads the
+ * active year or the clock. An event reads that event's ledger, participation, shelter, shifts,
+ * documents, signatures and dates; the annual path reads the year's rows.
+ */
+export async function getMobileMemberDashboard(
+  orgId: string,
+  profileId: string,
+  dateFrom: string,
+  scope: ResolvedReadScope,
+) {
+  const year = scope.year;
+  const eventId = scope.kind === "event" ? scope.eventId : undefined;
   const profile = await dbAdmin.query.profiles.findFirst({
     where: and(eq(profiles.orgId, orgId), eq(profiles.id, profileId)),
     columns: {
@@ -70,21 +111,13 @@ export async function getMobileMemberDashboard(orgId: string, profileId: string,
         columns: { slug: true },
       })
     : undefined;
-  // The active year resolves to its ledger (playa-0i3qp.29): one event reads that event's
-  // balance and base-dues flag, no event reads the annual ones. Several events reject only the
-  // payment section.
-  const scope = resolveDuesScope(orgId, year);
+  // The scope names its ledger (playa-0i3qp.29): an event reads that event's balance and base-dues
+  // flag, the annual path the year's.
+  const payScope: PaymentReadScope = eventId ? { year, eventId } : { year };
   const [annual, payment, dues, shelter, shifts, docs, dates] = await Promise.allSettled([
-    dbAdmin.query.memberCampYears.findFirst({
-      where: and(
-        eq(memberCampYears.orgId, orgId),
-        eq(memberCampYears.userId, profileId),
-        eq(memberCampYears.year, year),
-      ),
-      columns: { attendanceResponse: true },
-    }),
-    scope.then((resolved) => getMemberDuesBalance(orgId, profileId, resolved)),
-    scope.then((resolved) => readBaseDuesPaid(orgId, profileId, resolved)),
+    readAttendance(orgId, profileId, scope),
+    getMemberDuesBalance(orgId, profileId, payScope),
+    readBaseDuesPaid(orgId, profileId, payScope),
     dbAdmin
       .select({ id: shelters.id, name: shelters.name, type: shelters.shelterType })
       .from(shelterAssignments)
@@ -93,17 +126,20 @@ export async function getMobileMemberDashboard(orgId: string, profileId: string,
         and(
           eq(shelterAssignments.orgId, orgId),
           eq(shelterAssignments.userId, profileId),
-          eq(shelters.year, year),
+          eventId
+            ? and(eq(shelters.eventId, eventId), eq(shelterAssignments.eventId, eventId))
+            : eq(shelters.year, year),
           eq(shelterAssignments.status, "confirmed"),
         ),
       )
       .limit(1),
-    getMobileShifts(orgId, profileId, "my-shifts", dateFrom, year),
+    getMobileShifts(orgId, profileId, "my-shifts", dateFrom, eventId ? { year, eventId } : { year }),
     Promise.all([
       dbAdmin.query.documents.findMany({
         where: and(
           eq(documents.orgId, orgId),
-          eq(documents.year, year),
+          // The portal's document rule: also the legacy waivers of the event's source camp year.
+          memberDocumentScope(orgId, scope),
           eq(documents.isActive, true),
           isNotNull(documents.publishedAt),
           eq(documents.requiresEsignature, true),
@@ -115,6 +151,8 @@ export async function getMobileMemberDashboard(orgId: string, profileId: string,
           eq(documentSignatures.orgId, orgId),
           eq(documentSignatures.userId, profileId),
           isNotNull(documentSignatures.signedAt),
+          // On an event only a signature made for it counts, as the portal gate reads it.
+          eventId ? eq(documentSignatures.eventId, eventId) : undefined,
         ),
         columns: { documentId: true },
       }),
@@ -122,7 +160,7 @@ export async function getMobileMemberDashboard(orgId: string, profileId: string,
     dbAdmin.query.importantDates.findMany({
       where: and(
         eq(importantDates.orgId, orgId),
-        eq(importantDates.year, year),
+        importantDatesScopeCondition(orgId, scope),
         eq(importantDates.isVisible, true),
         gte(importantDates.date, dateFrom),
       ),

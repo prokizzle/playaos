@@ -900,6 +900,7 @@ describe("documents with an event scope (ADR-132)", () => {
       const res = await documentsRouter.request("/members/documents/page?year=2027", { headers });
       expect(res.status).toBe(200);
       expect(management.page).toHaveBeenCalledWith(ORG_ID, MEMBER_ID, 2027, undefined, { readableEventIds: [] });
+      expect(await res.json()).toMatchObject({ eventId: null });
     });
 
     it("serves a member the one event of the year they take part in", async () => {
@@ -910,6 +911,8 @@ describe("documents with an event scope (ADR-132)", () => {
       const res = await documentsRouter.request("/members/documents/page", { headers });
       expect(res.status).toBe(200);
       expect(management.page).toHaveBeenCalledWith(ORG_ID, MEMBER_ID, 2027, EVENT, { readableEventIds: [EVENT] });
+      // The page names its event, so signing can carry it (#2364 review: unscoped gates() is 409 here).
+      expect(await res.json()).toMatchObject({ eventId: EVENT });
     });
 
     it("answers 409 listing only the member's events when they take part in several", async () => {

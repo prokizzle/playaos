@@ -3,10 +3,12 @@ import { getMemberBootstrap, getMemberDashboard, getMemberGatePlan } from "@play
 import { MEMBER_GATE_IDS } from "@playa-os/portal-data/members/onboarding-gates";
 import { waiverContentSchema } from "@playa-os/portal-data/waivers/types";
 
+import { eventIdField, eventRequired409, eventScopeQuery, rejectInvalidScopeParams } from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireMember } from "../../middleware/member-auth";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { registerMobileDashboard } from "./member-mobile-dashboard";
+import { memberReadScope, scopeEventId } from "./shared/member-read-scope";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
 const text = z.string().nullable();
@@ -37,6 +39,7 @@ const profileSchema = z
 export const MemberGatePlanSchema = z
   .object({
     year: z.number().int(),
+    eventId: eventIdField,
     steps: z.array(
       z.object({
         id: z.enum(MEMBER_GATE_IDS),
@@ -53,6 +56,7 @@ export const MemberGatePlanSchema = z
 export const MemberBootstrapSchema = z
   .object({
     year: z.number().int(),
+    eventId: eventIdField,
     profile: profileSchema,
     gates: MemberGatePlanSchema,
     campYear: z
@@ -77,6 +81,7 @@ export const MemberBootstrapSchema = z
 export const MemberDashboardSchema = z
   .object({
     year: z.number().int(),
+    eventId: eventIdField,
     profile: profileSchema,
     gateInput: z.object({
       hasPaidBaseDues: z.boolean(),
@@ -92,7 +97,13 @@ export const MemberDashboardSchema = z
       emergencyContactName: text,
       emergencyContactPhone: text,
       dietaryRestrictions: z.array(z.string()).nullable(),
+      dietaryApplicable: z
+        .boolean()
+        .openapi({ description: "False when the event has kitchen management disabled: no dietary requirement" }),
       tshirtSize: text,
+      tshirtSizeApplicable: z
+        .boolean()
+        .openapi({ description: "False when the event has camp logistics disabled: no shirt-size requirement" }),
       transportMode: text,
       isAdmin: z.boolean(),
       hasInterviewerSetup: z.boolean(),
@@ -116,16 +127,29 @@ export const MemberDashboardSchema = z
   })
   .openapi("MemberDashboard");
 const errorSchema = z.object({ error: z.string(), code: z.string() });
+const scopeQuery = z.object(eventScopeQuery);
+const scopeResponses = {
+  400: {
+    content: { "application/json": { schema: errorSchema } },
+    description: "Invalid scope, a year that disagrees with eventId, or no camp year configured when neither is sent",
+  },
+  404: { content: { "application/json": { schema: errorSchema } }, description: "Event not found" },
+  409: eventRequired409,
+};
+const scopeDescription =
+  " Scoped to `eventId`, else an unambiguous `year`, else the configured active camp year (never the server clock).";
 const bootstrapRoute = createRoute({
   method: "get",
   path: "/members/me/bootstrap",
   tags: ["Members"],
   summary: "Get the acting member's portal gates",
   security: [{ apiKey: [], memberToken: [] }],
+  request: { query: scopeQuery },
   responses: {
+    ...scopeResponses,
     200: {
       content: { "application/json": { schema: MemberBootstrapSchema } },
-      description: "Self-only portal bootstrap for the active camp year",
+      description: `Self-only portal bootstrap.${scopeDescription}`,
     },
     401: { content: { "application/json": { schema: errorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: errorSchema } }, description: "Forbidden" },
@@ -138,10 +162,12 @@ const dashboardRoute = createRoute({
   tags: ["Members"],
   summary: "Get the acting member's dashboard",
   security: [{ apiKey: [], memberToken: [] }],
+  request: { query: scopeQuery },
   responses: {
+    ...scopeResponses,
     200: {
       content: { "application/json": { schema: MemberDashboardSchema } },
-      description: "Self-only dashboard for the active camp year",
+      description: `Self-only dashboard.${scopeDescription}`,
     },
     401: { content: { "application/json": { schema: errorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: errorSchema } }, description: "Forbidden" },
@@ -157,32 +183,53 @@ const gatesRoute = createRoute({
   tags: ["Members"],
   summary: "Get the acting member's required onboarding steps and next gate",
   security: [{ apiKey: [], memberToken: [] }],
+  request: { query: scopeQuery },
   responses: {
+    ...scopeResponses,
     200: {
       content: { "application/json": { schema: MemberGatePlanSchema } },
-      description: "Fresh self-scoped onboarding plan for the active camp year",
+      description: `Fresh self-scoped onboarding plan.${scopeDescription}`,
     },
     401: { content: { "application/json": { schema: errorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: errorSchema } }, description: "Forbidden" },
     429: rateLimit429(errorSchema),
   },
 });
-memberBootstrapRouter.openapi(gatesRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "members:read");
-  const { profileId } = requireMember(c);
-  c.header("Cache-Control", "private, no-store");
-  return c.json(MemberGatePlanSchema.parse(await getMemberGatePlan({ orgId, profileId })), 200);
-});
-memberBootstrapRouter.openapi(bootstrapRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "members:read");
-  const { profileId } = requireMember(c);
-  c.header("Cache-Control", "private, no-store");
-  return c.json(MemberBootstrapSchema.parse(await getMemberBootstrap({ orgId, profileId })), 200);
-});
-memberBootstrapRouter.openapi(dashboardRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "members:read");
-  const { profileId } = requireMember(c);
-  return c.json(MemberDashboardSchema.parse(await getMemberDashboard({ orgId, profileId })), 200);
-});
+memberBootstrapRouter.openapi(
+  gatesRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:read");
+    const { profileId } = requireMember(c);
+    const scope = await memberReadScope(orgId, c.req.valid("query"));
+    c.header("Cache-Control", "private, no-store");
+    const plan = await getMemberGatePlan({ orgId, profileId }, scope);
+    return c.json(MemberGatePlanSchema.parse({ ...plan, eventId: scopeEventId(scope) }), 200);
+  },
+  rejectInvalidScopeParams,
+);
+memberBootstrapRouter.openapi(
+  bootstrapRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:read");
+    const { profileId } = requireMember(c);
+    const scope = await memberReadScope(orgId, c.req.valid("query"));
+    c.header("Cache-Control", "private, no-store");
+    const eventId = scopeEventId(scope);
+    const bootstrap = await getMemberBootstrap({ orgId, profileId }, scope);
+    return c.json(MemberBootstrapSchema.parse({ ...bootstrap, eventId, gates: { ...bootstrap.gates, eventId } }), 200);
+  },
+  rejectInvalidScopeParams,
+);
+memberBootstrapRouter.openapi(
+  dashboardRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:read");
+    const { profileId } = requireMember(c);
+    const scope = await memberReadScope(orgId, c.req.valid("query"));
+    const dashboard = await getMemberDashboard({ orgId, profileId }, scope);
+    return c.json(MemberDashboardSchema.parse({ ...dashboard, eventId: scopeEventId(scope) }), 200);
+  },
+  rejectInvalidScopeParams,
+);
 
 registerMobileDashboard(memberBootstrapRouter);

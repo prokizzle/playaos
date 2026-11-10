@@ -1,8 +1,10 @@
 import { dbAdmin } from "@playa-os/db/client";
 import {
+  campParticipationDetails,
   campSettings,
   documentSignatures,
   documents,
+  eventParticipations,
   importantDates,
   meetingDateOptions,
   meetingRsvps,
@@ -14,15 +16,24 @@ import {
   shiftSignups,
   shifts,
 } from "@playa-os/db/schema";
-import { and, asc, eq, gte, inArray, isNotNull, or } from "drizzle-orm";
+import { MEMBER_VISIBLE_PARTICIPATION_STATUSES } from "@playa-os/db/schema/event-participation";
+import { and, asc, eq, gte, inArray, isNotNull, or, type SQL } from "drizzle-orm";
 
+import { importantDatesScopeCondition } from "../dates/important-dates-scope";
 import { SIGNABLE_DOCUMENT_TYPES } from "../documents/document-types";
+import { memberDocumentScope } from "../documents/member-document-scope";
 import { fetchGateCheckInput } from "../gates/server";
-import { getActiveCampYear } from "../queries/active-year";
+import type { ResolvedReadScope } from "../org/resolved-read-scope";
+import { shiftScopeWhere } from "../shifts/scope";
+import { documentWaiverScope, type ScopedDocument } from "../waivers/document-scope";
 import { interpolateWaiverContent, interpolateWaiverString } from "../waivers/interpolate";
 import { parseWaiverContent } from "../waivers/types";
 import { getWaiverVars } from "../waivers/vars";
-import { loadYearMainEventProfileFieldApplicability } from "./event-requirement-status";
+import {
+  loadEventCapabilityContext,
+  loadYearMainEventProfileFieldApplicability,
+  profileFieldApplicability,
+} from "./event-requirement-status";
 import { buildMemberGatePlan } from "./onboarding-gates";
 
 export interface MemberReadContext {
@@ -61,21 +72,43 @@ async function getSelfProfile({ orgId, profileId }: MemberReadContext) {
   return profile;
 }
 
-async function requiredDocuments({ orgId, profileId }: MemberReadContext, year: number) {
+/**
+ * The scope's e-signature documents and the member's signatures on them. Documents follow the
+ * portal's `memberDocumentScope`: an event reads its own, its year's reusable ones, and the legacy
+ * event-less waivers of the camp year it was migrated from. On an event only signatures made for
+ * it count, as the portal gate reads them, so a same-year event B signature, or a legacy one, never
+ * satisfies event A. The annual path reads the year's event-less documents.
+ */
+async function requiredDocuments({ orgId, profileId }: MemberReadContext, scope: ResolvedReadScope) {
+  const eventId = scope.kind === "event" ? scope.eventId : undefined;
   const [rows, signed] = await Promise.all([
     dbAdmin.query.documents.findMany({
       where: and(
         eq(documents.orgId, orgId),
-        eq(documents.year, year),
+        memberDocumentScope(orgId, scope),
         eq(documents.isActive, true),
         isNotNull(documents.publishedAt),
         inArray(documents.documentType, [...SIGNABLE_DOCUMENT_TYPES]),
         eq(documents.requiresEsignature, true),
       ),
-      columns: { id: true, name: true, description: true, content: true, filePath: true, externalUrl: true },
+      columns: {
+        id: true,
+        name: true,
+        description: true,
+        content: true,
+        filePath: true,
+        externalUrl: true,
+        // Each document's placeholders render in its own scope, as the signed PDF does.
+        year: true,
+        eventId: true,
+      },
     }),
     dbAdmin.query.documentSignatures.findMany({
-      where: and(eq(documentSignatures.orgId, orgId), eq(documentSignatures.userId, profileId)),
+      where: and(
+        eq(documentSignatures.orgId, orgId),
+        eq(documentSignatures.userId, profileId),
+        eventId ? eq(documentSignatures.eventId, eventId) : undefined,
+      ),
       columns: { documentId: true },
     }),
   ]);
@@ -83,7 +116,16 @@ async function requiredDocuments({ orgId, profileId }: MemberReadContext, year: 
   return { all: rows, unsigned: rows.filter((row) => !signedIds.has(row.id)), signedIds: [...signedIds] };
 }
 
-async function assignedShelters({ orgId, profileId }: MemberReadContext, year: number, confirmedOnly: boolean) {
+/** An event's shelter assignment, or a year's on the annual path. */
+async function assignedShelters(
+  { orgId, profileId }: MemberReadContext,
+  scope: ResolvedReadScope,
+  confirmedOnly: boolean,
+) {
+  const shelterScope: SQL | undefined =
+    scope.kind === "event"
+      ? and(eq(shelters.eventId, scope.eventId), eq(shelterAssignments.eventId, scope.eventId))
+      : eq(shelters.year, scope.year);
   const [assignment] = await dbAdmin
     .select({ id: shelterAssignments.id })
     .from(shelterAssignments)
@@ -92,7 +134,7 @@ async function assignedShelters({ orgId, profileId }: MemberReadContext, year: n
       and(
         eq(shelterAssignments.orgId, orgId),
         eq(shelterAssignments.userId, profileId),
-        eq(shelters.year, year),
+        shelterScope,
         confirmedOnly ? eq(shelterAssignments.status, "confirmed") : undefined,
       ),
     )
@@ -100,69 +142,155 @@ async function assignedShelters({ orgId, profileId }: MemberReadContext, year: n
   return assignment ?? null;
 }
 
-/** Gate data is fetched separately from the dashboard so blocked members do not pay for both. */
-async function getMemberPreparation(context: MemberReadContext) {
-  const year = await getActiveCampYear(context.orgId);
-  const [profile, campYear, confirmedShelterAssignment, profileFields] = await Promise.all([
-    getSelfProfile(context),
+/** The member's attendance answer and camp details for one event, or null when not a participant. */
+async function eventParticipation({ orgId, profileId }: MemberReadContext, eventId: string) {
+  const [row] = await dbAdmin
+    .select({
+      attendanceResponse: eventParticipations.attendanceResponse,
+      transportMode: campParticipationDetails.transportMode,
+      shelterWizardDone: campParticipationDetails.shelterWizardDone,
+    })
+    .from(eventParticipations)
+    .leftJoin(
+      campParticipationDetails,
+      and(
+        eq(campParticipationDetails.orgId, eventParticipations.orgId),
+        eq(campParticipationDetails.eventId, eventParticipations.eventId),
+        eq(campParticipationDetails.participationId, eventParticipations.id),
+      ),
+    )
+    .where(
+      and(
+        eq(eventParticipations.orgId, orgId),
+        eq(eventParticipations.eventId, eventId),
+        eq(eventParticipations.profileId, profileId),
+        // Declined and cancelled rows keep their answers; they count as no participation.
+        inArray(eventParticipations.status, [...MEMBER_VISIBLE_PARTICIPATION_STATUSES]),
+      ),
+    )
+    .limit(1);
+  return row ?? null;
+}
+
+interface CampState {
+  campYear: {
+    attendanceResponse: string | null;
+    transportMode: string | null;
+    shelterWizardDone: boolean | null;
+  } | null;
+  confirmedShelterAssignment: { id: string } | null;
+  profileFields: { dietary: boolean; tshirtSize: boolean } | undefined;
+}
+
+/**
+ * The member's attendance, transport and shelter state in the scope. An event reads its
+ * participation and camp details (the portal gate's source); a member with no participation in
+ * the event has no state, as a member with no camp-year row has on the annual path.
+ */
+async function loadCampState(context: MemberReadContext, scope: ResolvedReadScope): Promise<CampState> {
+  if (scope.kind === "event") {
+    const [participation, capability, confirmedShelterAssignment] = await Promise.all([
+      eventParticipation(context, scope.eventId),
+      loadEventCapabilityContext(context.orgId, scope.eventId),
+      assignedShelters(context, scope, true),
+    ]);
+    return {
+      campYear: participation,
+      confirmedShelterAssignment,
+      profileFields: profileFieldApplicability(capability),
+    };
+  }
+  const [campYear, confirmedShelterAssignment, profileFields] = await Promise.all([
     dbAdmin.query.memberCampYears.findFirst({
       where: and(
         eq(memberCampYears.orgId, context.orgId),
         eq(memberCampYears.userId, context.profileId),
-        eq(memberCampYears.year, year),
+        eq(memberCampYears.year, scope.year),
       ),
       columns: { transportMode: true, attendanceResponse: true, shelterWizardDone: true },
     }),
-    assignedShelters(context, year, true),
-    loadYearMainEventProfileFieldApplicability(context.orgId, year),
+    assignedShelters(context, scope, true),
+    loadYearMainEventProfileFieldApplicability(context.orgId, scope.year),
+  ]);
+  return { campYear: campYear ?? null, confirmedShelterAssignment, profileFields };
+}
+
+/** Gate data is fetched separately from the dashboard so blocked members do not pay for both. */
+async function getMemberPreparation(context: MemberReadContext, scope: ResolvedReadScope) {
+  const { year } = scope;
+  const [profile, { campYear, confirmedShelterAssignment, profileFields }] = await Promise.all([
+    getSelfProfile(context),
+    loadCampState(context, scope),
   ]);
   const required =
     profile.role !== "applicant" && campYear?.attendanceResponse !== "not_attending"
-      ? await requiredDocuments(context, year)
+      ? await requiredDocuments(context, scope)
       : { all: [], unsigned: [], signedIds: [] };
   const gates = buildMemberGatePlan({
     year,
     profile,
-    campYear: campYear ?? null,
+    campYear,
     documents: required.all,
     signedDocumentIds: required.signedIds,
     hasConfirmedShelter: confirmedShelterAssignment !== null,
     profileFieldApplicability: profileFields,
   });
-  return { year, profile, campYear: campYear ?? null, confirmedShelterAssignment, gates, required };
+  return { year, profile, campYear, confirmedShelterAssignment, gates, required };
+}
+
+/**
+ * Waiver variables per document scope, loaded once per distinct scope. A document with no stamped
+ * year is the scope event's own, whose comparison year is the scope year (as the portal documents
+ * page renders it), so `documentWaiverScope` never needs its event lookup here.
+ */
+function waiverVarsByDocumentScope(orgId: string, scopeYear: number) {
+  const cache = new Map<string, ReturnType<typeof getWaiverVars>>();
+  return async (document: ScopedDocument) => {
+    const scope = await documentWaiverScope(orgId, { ...document, year: document.year ?? scopeYear });
+    const key = scope.kind === "event" ? `event:${scope.eventId}:${scope.year}` : `annual:${scope.year}`;
+    const cached = cache.get(key) ?? getWaiverVars(orgId, scope);
+    cache.set(key, cached);
+    return cached;
+  };
 }
 
 /** Status reads must not depend on rendering the content of a later gate. */
-export async function getMemberGatePlan(context: MemberReadContext) {
-  return (await getMemberPreparation(context)).gates;
+export async function getMemberGatePlan(context: MemberReadContext, scope: ResolvedReadScope) {
+  return (await getMemberPreparation(context, scope)).gates;
 }
 
-export async function getMemberBootstrap(context: MemberReadContext) {
-  const { required, ...snapshot } = await getMemberPreparation(context);
+export async function getMemberBootstrap(context: MemberReadContext, scope: ResolvedReadScope) {
+  const { required, ...snapshot } = await getMemberPreparation(context, scope);
   if (snapshot.gates.nextGate !== "documents") return { ...snapshot, unsignedDocuments: [] };
-  const vars = await getWaiverVars(context.orgId, { kind: "annual", year: snapshot.year });
-  const unsignedDocuments = required.unsigned.map((row) => {
-    if (typeof row.content === "string") return { ...row, content: interpolateWaiverString(row.content, vars) };
-    if (row.content === null) return { ...row, content: null };
-    const parsed = parseWaiverContent(row.content);
-    // A malformed required document must fail closed instead of bypassing signing.
-    if (!parsed.success) throw new Error(`Invalid required document content: ${row.id}`);
-    return { ...row, content: interpolateWaiverContent(parsed.data, vars) };
-  });
+  const varsFor = waiverVarsByDocumentScope(context.orgId, scope.year);
+  const unsignedDocuments = await Promise.all(
+    required.unsigned.map(async ({ year, eventId, ...row }) => {
+      if (row.content === null) return { ...row, content: null };
+      // Not the request scope: a 2027 event can hold a 2026-stamped document, and the preview must
+      // show the year the signed PDF will (documentWaiverScope).
+      const vars = await varsFor({ year, eventId });
+      if (typeof row.content === "string") return { ...row, content: interpolateWaiverString(row.content, vars) };
+      const parsed = parseWaiverContent(row.content);
+      // A malformed required document must fail closed instead of bypassing signing.
+      if (!parsed.success) throw new Error(`Invalid required document content: ${row.id}`);
+      return { ...row, content: interpolateWaiverContent(parsed.data, vars) };
+    }),
+  );
   return { ...snapshot, unsignedDocuments };
 }
 
-export async function getMemberDashboard(context: MemberReadContext) {
+export async function getMemberDashboard(context: MemberReadContext, scope: ResolvedReadScope) {
   const { orgId, profileId } = context;
-  const year = await getActiveCampYear(orgId);
+  const { year } = scope;
+  const eventId = scope.kind === "event" ? scope.eventId : undefined;
   const now = new Date();
   const today = now.toISOString().slice(0, 10);
   const [profile, gateInput, pendingDocuments, shelter, upcomingShifts, dates, meetingRows, rsvps, settings, history] =
     await Promise.all([
       getSelfProfile(context),
-      fetchGateCheckInput(profileId, orgId, { kind: "annual", year }),
-      requiredDocuments(context, year),
-      assignedShelters(context, year, false),
+      fetchGateCheckInput(profileId, orgId, scope),
+      requiredDocuments(context, scope),
+      assignedShelters(context, scope, false),
       dbAdmin
         .select({ id: shiftSignups.id })
         .from(shiftSignups)
@@ -172,6 +300,8 @@ export async function getMemberDashboard(context: MemberReadContext) {
             eq(shiftSignups.orgId, orgId),
             eq(shiftSignups.userId, profileId),
             eq(shifts.isPublished, true),
+            // The scope's shifts only: an event's, or the year's event-less ones (ADR-132).
+            shiftScopeWhere(eventId ? { year, eventId } : { year }),
             gte(shifts.shiftDate, today),
           ),
         )
@@ -179,7 +309,7 @@ export async function getMemberDashboard(context: MemberReadContext) {
       dbAdmin.query.importantDates.findMany({
         where: and(
           eq(importantDates.orgId, orgId),
-          eq(importantDates.year, year),
+          importantDatesScopeCondition(orgId, scope),
           eq(importantDates.isVisible, true),
           or(gte(importantDates.date, today), gte(importantDates.endDate, today)),
         ),
@@ -203,7 +333,7 @@ export async function getMemberDashboard(context: MemberReadContext) {
         .where(
           and(
             eq(meetings.orgId, orgId),
-            eq(meetings.year, year),
+            eventId ? eq(meetings.eventId, eventId) : eq(meetings.year, year),
             eq(meetings.isActive, true),
             gte(meetingDateOptions.startsAt, now.toISOString()),
           ),

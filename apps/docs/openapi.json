@@ -7187,6 +7187,12 @@
           "year": {
             "type": "integer"
           },
+          "eventId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "The event read, or null on the annual path"
+          },
           "steps": {
             "type": "array",
             "items": {
@@ -7236,13 +7242,19 @@
             "minimum": 0
           }
         },
-        "required": ["year", "steps", "nextGate", "remainingCount", "totalCount"]
+        "required": ["year", "eventId", "steps", "nextGate", "remainingCount", "totalCount"]
       },
       "MemberBootstrap": {
         "type": "object",
         "properties": {
           "year": {
             "type": "integer"
+          },
+          "eventId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "The event read, or null on the annual path"
           },
           "profile": {
             "$ref": "#/components/schemas/MemberSelfProfile"
@@ -7371,7 +7383,15 @@
             }
           }
         },
-        "required": ["year", "profile", "gates", "campYear", "confirmedShelterAssignment", "unsignedDocuments"],
+        "required": [
+          "year",
+          "eventId",
+          "profile",
+          "gates",
+          "campYear",
+          "confirmedShelterAssignment",
+          "unsignedDocuments"
+        ],
         "description": "Self preparation snapshot. Unsigned document content is included only when documents is the next gate; gate status is independent of content rendering."
       },
       "MemberSelfProfile": {
@@ -7487,6 +7507,12 @@
           "year": {
             "type": "integer"
           },
+          "eventId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "The event read, or null on the annual path"
+          },
           "profile": {
             "$ref": "#/components/schemas/MemberSelfProfile"
           },
@@ -7544,9 +7570,17 @@
                   "type": "string"
                 }
               },
+              "dietaryApplicable": {
+                "type": "boolean",
+                "description": "False when the event has kitchen management disabled: no dietary requirement"
+              },
               "tshirtSize": {
                 "type": "string",
                 "nullable": true
+              },
+              "tshirtSizeApplicable": {
+                "type": "boolean",
+                "description": "False when the event has camp logistics disabled: no shirt-size requirement"
               },
               "transportMode": {
                 "type": "string",
@@ -7576,7 +7610,9 @@
               "emergencyContactName",
               "emergencyContactPhone",
               "dietaryRestrictions",
+              "dietaryApplicable",
               "tshirtSize",
+              "tshirtSizeApplicable",
               "transportMode",
               "isAdmin",
               "hasInterviewerSetup",
@@ -7661,6 +7697,7 @@
         },
         "required": [
           "year",
+          "eventId",
           "profile",
           "gateInput",
           "pendingDocuments",
@@ -7677,6 +7714,12 @@
         "properties": {
           "year": {
             "type": "integer"
+          },
+          "eventId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "The event read, or null on the annual path"
           },
           "failedSections": {
             "type": "array",
@@ -7839,6 +7882,7 @@
         },
         "required": [
           "year",
+          "eventId",
           "failedSections",
           "profile",
           "hasPaidBaseDues",
@@ -20780,9 +20824,15 @@
                         },
                         "required": ["year", "documents"]
                       }
+                    },
+                    "eventId": {
+                      "type": "string",
+                      "nullable": true,
+                      "format": "uuid",
+                      "description": "The event this page resolved to, or null for the annual read. Send it with `documents.sign` so the signature lands in the scope the page offered."
                     }
                   },
-                  "required": ["defaultLegalName", "documents", "pastYearGroups"]
+                  "required": ["defaultLegalName", "documents", "pastYearGroups", "eventId"]
                 }
               }
             }
@@ -40842,13 +40892,57 @@
             "memberToken": []
           }
         ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+            },
+            "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
+            "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
+            "in": "query"
+          }
+        ],
         "responses": {
           "200": {
-            "description": "Fresh self-scoped onboarding plan for the active camp year",
+            "description": "Fresh self-scoped onboarding plan. Scoped to `eventId`, else an unambiguous `year`, else the configured active camp year (never the server clock).",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MemberGatePlan"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid scope, a year that disagrees with eventId, or no camp year configured when neither is sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error", "code"]
                 }
               }
             }
@@ -40887,6 +40981,35 @@
                     }
                   },
                   "required": ["error", "code"]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Event not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error", "code"]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -40923,13 +41046,57 @@
             "memberToken": []
           }
         ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+            },
+            "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
+            "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
+            "in": "query"
+          }
+        ],
         "responses": {
           "200": {
-            "description": "Self-only portal bootstrap for the active camp year",
+            "description": "Self-only portal bootstrap. Scoped to `eventId`, else an unambiguous `year`, else the configured active camp year (never the server clock).",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MemberBootstrap"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid scope, a year that disagrees with eventId, or no camp year configured when neither is sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error", "code"]
                 }
               }
             }
@@ -40968,6 +41135,35 @@
                     }
                   },
                   "required": ["error", "code"]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Event not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error", "code"]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -41004,13 +41200,57 @@
             "memberToken": []
           }
         ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+            },
+            "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
+            "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
+            "in": "query"
+          }
+        ],
         "responses": {
           "200": {
-            "description": "Self-only dashboard for the active camp year",
+            "description": "Self-only dashboard. Scoped to `eventId`, else an unambiguous `year`, else the configured active camp year (never the server clock).",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MemberDashboard"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid scope, a year that disagrees with eventId, or no camp year configured when neither is sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error", "code"]
                 }
               }
             }
@@ -41053,6 +41293,35 @@
               }
             }
           },
+          "404": {
+            "description": "Event not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error", "code"]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
             "content": {
@@ -41079,6 +41348,7 @@
       "get": {
         "tags": ["Members"],
         "summary": "Self-only native member briefing",
+        "description": "Scoped to `eventId`, else an unambiguous `year`, else the configured active camp year (never the server clock). An ambiguous year is 409 EVENT_REQUIRED; an unknown event is 404; no camp year configured is 400.",
         "security": [
           {
             "apiKey": [],
@@ -41093,6 +41363,29 @@
             },
             "required": true,
             "name": "dateFrom",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+            },
+            "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
+            "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           }
         ],
@@ -41164,7 +41457,7 @@
               }
             }
           },
-          "409": {
+          "404": {
             "description": "Request rejected",
             "content": {
               "application/json": {
@@ -41179,6 +41472,16 @@
                     }
                   },
                   "required": ["error", "code"]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }

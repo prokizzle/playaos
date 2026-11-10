@@ -46,6 +46,7 @@ apps/brc-pickleball-club/app/member/documents/page.tsx	apps/brc-pickleball-club	
 apps/brc-pickleball-club/app/member/dues-actions.test.ts	apps/brc-pickleball-club	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	camp website consumes the published event-aware contracts
 apps/brc-pickleball-club/app/member/dues-page.test.tsx	apps/brc-pickleball-club	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	camp website consumes the published event-aware contracts
 apps/brc-pickleball-club/app/member/dues/page.tsx	apps/brc-pickleball-club	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	camp website consumes the published event-aware contracts
+apps/brc-pickleball-club/app/member/onboarding/actions.test.ts	apps/brc-pickleball-club	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	camp website consumes the published event-aware contracts
 apps/brc-pickleball-club/app/member/onboarding/page.tsx	apps/brc-pickleball-club	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	camp website consumes the published event-aware contracts
 apps/brc-pickleball-club/app/member/onboarding/workflow.test.tsx	apps/brc-pickleball-club	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	camp website consumes the published event-aware contracts
 apps/brc-pickleball-club/app/member/page.tsx	apps/brc-pickleball-club	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	camp website consumes the published event-aware contracts
@@ -944,6 +945,7 @@ apps/wafflecamp-mobile/types/member.ts	apps/wafflecamp-mobile	source-candidate	o
 apps/wafflecamp-mobile/types/packing.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/types/shelter.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/types/shifts.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
+apps/wafflecamp-mobile/types/sign-document.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/types/supabase.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp-mobile/vitest.config.ts	apps/wafflecamp-mobile	source-candidate	owned:playa-0i3qp.11.4.7	playa-0i3qp.11.4.7	native companion types and offline queue carry versioned event context
 apps/wafflecamp/e2e/admin-bike-interest-nudge.spec.ts	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
@@ -1161,6 +1163,7 @@ apps/wafflecamp/src/app/(portal)/member/documents/actions.test.ts	apps/wafflecam
 apps/wafflecamp/src/app/(portal)/member/documents/actions.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/(portal)/member/documents/document-file-preview.tsx	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/(portal)/member/documents/document-hub.test.tsx	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
+apps/wafflecamp/src/app/(portal)/member/documents/document-hub.tsx	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/(portal)/member/documents/document-page.test.ts	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/(portal)/member/documents/document-page.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/(portal)/member/documents/page.tsx	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
@@ -1307,6 +1310,7 @@ apps/wafflecamp/src/app/api/member/documents/download-url/route.test.ts	apps/waf
 apps/wafflecamp/src/app/api/member/documents/download-url/route.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/api/member/documents/route.test.ts	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/api/member/documents/route.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
+apps/wafflecamp/src/app/api/member/documents/sign/route-playaos.test.ts	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/api/member/documents/sign/route.test.ts	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/api/member/documents/sign/route.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/api/member/dues/route.test.ts	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
@@ -1456,6 +1460,7 @@ apps/wafflecamp/src/lib/documents/classify-content.ts	apps/wafflecamp	source-can
 apps/wafflecamp/src/lib/documents/contract-html.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/lib/documents/contract-template.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/lib/documents/document-signed-url.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
+apps/wafflecamp/src/lib/documents/member-document-page.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/lib/documents/section-loader.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/lib/documents/signatures.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/lib/documents/signed-pdf.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
@@ -2083,6 +2088,7 @@ packages/portal-data/src/crowded/dues.ts	packages/portal-data	source-candidate	o
 packages/portal-data/src/crowded/processors/process-payment.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.6	playa-0i3qp.11.4.6	Crowded payments attribute to the payment's event
 packages/portal-data/src/crowded/processors/process-payment.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.6	playa-0i3qp.11.4.6	Crowded payments attribute to the payment's event
 packages/portal-data/src/crowded/types.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.6	playa-0i3qp.11.4.6	Crowded payments attribute to the payment's event
+packages/portal-data/src/dates/important-dates-scope.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/documents/admin.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/documents/admin.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/documents/contract-html.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
@@ -2093,6 +2099,8 @@ packages/portal-data/src/documents/create-checked.ts	packages/portal-data	source
 packages/portal-data/src/documents/event-signature.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/documents/event-signature.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/documents/event-signature.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/documents/member-document-scope.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/documents/member-document-scope.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/documents/member-event-access.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/documents/member-event-access.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/documents/member-page.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
@@ -2789,9 +2797,9 @@ services/api/src/routes/v1/kitchen.ts	services/api	source-candidate	owned:playa-
 services/api/src/routes/v1/logistics.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.8	playa-0i3qp.11.3.8	event-aware logistics, reports, bookkeeping summary and sheet sync (v1)
 services/api/src/routes/v1/meetings.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.11	playa-0i3qp.11.3.11	event-aware documents, meetings, dates, vendors, email and scheduling feed (v1)
 services/api/src/routes/v1/member-bikes.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
-services/api/src/routes/v1/member-bootstrap.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.6	playa-0i3qp.11.3.6	event-aware member self surfaces and attending list (v1)
+services/api/src/routes/v1/member-bootstrap.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/member-directory-options.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.6	playa-0i3qp.11.3.6	event-aware member self surfaces and attending list (v1)
-services/api/src/routes/v1/member-mobile-dashboard.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.6	playa-0i3qp.11.3.6	event-aware member self surfaces and attending list (v1)
+services/api/src/routes/v1/member-mobile-dashboard.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/member-onboarding.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.6	playa-0i3qp.11.3.6	event-aware member self surfaces and attending list (v1)
 services/api/src/routes/v1/member-payments.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/member-self-profile.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.6	playa-0i3qp.11.3.6	event-aware member self surfaces and attending list (v1)
@@ -2819,6 +2827,7 @@ services/api/src/routes/v1/scholarships-admin.ts	services/api	source-candidate	m
 services/api/src/routes/v1/scholarships.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/shared/annual-shelter-scope.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/shared/event-ticket-fields.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
+services/api/src/routes/v1/shared/member-read-scope.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/shared/shift-event-writable.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/shared/shift-operation-error.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/sheetdb.test.ts	services/api	tests	owned:playa-0i3qp.11.3.8	playa-0i3qp.11.3.8	event-aware logistics, reports, bookkeeping summary and sheet sync (v1)

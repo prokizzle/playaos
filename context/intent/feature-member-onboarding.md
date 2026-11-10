@@ -22,6 +22,7 @@ Members should not repeat completed work or get stuck after signing. Camp teams 
 - Members see the same camp and year terms in their preview and signed copy.
 - A waiver counts toward an event's readiness only when it belongs to that event; a same-year waiver of another event does not. Waiver placeholders show the document's own event or year, never the active camp year (playa-0i3qp.11.4.8).
 - On an event, the documents list and dashboard agree with readiness: a waiver signed before the event existed (legacy) or for another event shows as needing a re-sign for this event. Re-signing records a signature for the event through the member's application. A member with no application to the event sees "Your camp needs to publish a waiver for this event" with no sign action (playa-0i3qp.11.49). The v1 and mobile sign routes and the mobile documents list follow the same rules for the request's event (playa-0i3qp.11.55).
+- The member API's bootstrap, gates, dashboard and mobile dashboard (`/api/v1/members/me/*`) read one event scope: `eventId`, an unambiguous `year`, or the configured camp year when neither is given. They never use the server clock. An ambiguous year answers 409 `EVENT_REQUIRED`; another camp's event is 404; an org with no configured camp year is 400. On an event, attendance, shelter, shifts, documents, signatures, meetings and dates are that event's (playa-0i3qp.11.3.6).
 - Saved shelters and sharing information survive progress retries without duplicate creation.
 - Camp branding can change without changing which steps are required.
 - Embedded preparation keeps one main-content landmark in the host page.
@@ -39,4 +40,5 @@ Members should not repeat completed work or get stuck after signing. Camp teams 
 
 ## Status
 - **Created**: 2026-10-18 (Phase: Intent)
+- **Updated**: 2026-11-09 (playa-0i3qp.11.3.6 member bootstrap, gates and dashboards read the request's event scope)
 - **Status**: Active

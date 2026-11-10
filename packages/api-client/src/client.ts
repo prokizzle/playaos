@@ -692,12 +692,38 @@ export class PlayaOSClient {
       opts?: { signal?: AbortSignal },
     ): Promise<{ profileId: string; year: number | null }> =>
       sendV1("PATCH", buildUrl(this.baseUrl, "/members/me/onboarding"), this.auth, payload, opts?.signal),
-    bootstrap: (opts?: { signal?: AbortSignal }): Promise<MemberBootstrap> =>
-      request(buildUrl(this.baseUrl, "/members/me/bootstrap"), this.auth, opts?.signal, "no-store"),
-    gates: (opts?: { signal?: AbortSignal }): Promise<MemberGatePlan> =>
-      request(buildUrl(this.baseUrl, "/members/me/gates"), this.auth, opts?.signal, "no-store"),
-    dashboard: (opts?: { signal?: AbortSignal }): Promise<MemberDashboard> =>
-      request(buildUrl(this.baseUrl, "/members/me/dashboard"), this.auth, opts?.signal),
+    /**
+     * The acting member's gates and preparation snapshot. Without a scope, the configured active camp
+     * year (ADR-132); an ambiguous year is 409 EVENT_REQUIRED.
+     */
+    bootstrap: (
+      params?: EventScopeParams & LegacySignalOption,
+      opts?: { signal?: AbortSignal },
+    ): Promise<MemberBootstrap> => {
+      const { signal, ...scope } = params ?? {};
+      return request(
+        buildUrl(this.baseUrl, "/members/me/bootstrap", scope),
+        this.auth,
+        opts?.signal ?? signal,
+        "no-store",
+      );
+    },
+    /** The acting member's onboarding plan, scoped as `bootstrap`. */
+    gates: (
+      params?: EventScopeParams & LegacySignalOption,
+      opts?: { signal?: AbortSignal },
+    ): Promise<MemberGatePlan> => {
+      const { signal, ...scope } = params ?? {};
+      return request(buildUrl(this.baseUrl, "/members/me/gates", scope), this.auth, opts?.signal ?? signal, "no-store");
+    },
+    /** The acting member's dashboard, scoped as `bootstrap`. */
+    dashboard: (
+      params?: EventScopeParams & LegacySignalOption,
+      opts?: { signal?: AbortSignal },
+    ): Promise<MemberDashboard> => {
+      const { signal, ...scope } = params ?? {};
+      return request(buildUrl(this.baseUrl, "/members/me/dashboard", scope), this.auth, opts?.signal ?? signal);
+    },
     /**
      * Always the acting member, including admins; requires a member token and members:read scope.
      * Without a scope, the configured active camp year (ADR-132).
