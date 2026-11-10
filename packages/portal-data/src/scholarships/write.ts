@@ -20,6 +20,7 @@ import {
   deactivateDiscountCode,
   reactivateDiscountCode,
   syncDiscountCodeUsage,
+  syncReactivatedDiscountCode,
   syncScholarshipCodeToGivebutter,
 } from "../services/scholarship-sync";
 
@@ -55,8 +56,9 @@ async function bestEffortDeleteCode(db: Db, codeId: string, orgId: string): Prom
 /**
  * Create a scholarship's discount code + scholarship row (PLA-1266, gap G11).
  * Ported from the portal admin action so the API and the action share one flow:
- * the code is pushed to Givebutter and rolled back if the scholarship insert
- * fails, so a live promo code never outlives a missing scholarship.
+ * the code is pushed to Givebutter (an event code to its event's Base Dues campaign, an annual one
+ * to its year's, playa-0i3qp.11.4.12) and rolled back if the scholarship insert fails, so a live
+ * promo code never outlives a missing scholarship.
  */
 export async function createScholarship(input: {
   db: Db;
@@ -140,7 +142,12 @@ export async function createScholarship(input: {
   if (!created) return { ok: false, code: "internal", error: "Failed to create discount code" };
 
   try {
-    if (!eventId) await syncScholarshipCodeToGivebutter(created.id, orgId);
+    // Each scope syncs to the campaign mapped to its own Base Dues tier; no mapping keeps it local-only.
+    await syncScholarshipCodeToGivebutter(
+      created.id,
+      orgId,
+      scope.kind === "event" ? { eventId: scope.eventId } : { year: scope.year },
+    );
   } catch (gbErr) {
     await bestEffortDeleteCode(db, created.id, orgId);
     logError(gbErr, { action: "scholarships/create", extra: { step: "syncToGivebutter", orgId } });
@@ -193,8 +200,10 @@ export async function updateScholarshipStatus(input: {
   status: ScholarshipStatus;
 }): Promise<Result<typeof scholarships.$inferSelect>> {
   const { db, orgId, scholarshipId, status } = input;
+  // A reassigned code's Givebutter re-create runs after commit (see syncReactivatedDiscountCode).
+  const after: { reactivated?: { discountCodeId: string; eventId: string | null } } = {};
   try {
-    return await db.transaction(async (tx) => {
+    const result = await db.transaction(async (tx) => {
       // Lock the row so the status write and the discount-code side effects
       // commit atomically (PLA-1280).
       const [existing] = await tx
@@ -258,11 +267,16 @@ export async function updateScholarshipStatus(input: {
         } else if (status === "expired") {
           await deactivateDiscountCode(existing.discountCodeId, orgId, tx);
         } else if (status === "assigned") {
-          await reactivateDiscountCode(existing.discountCodeId, orgId, tx, existing.eventId);
+          await reactivateDiscountCode(existing.discountCodeId, orgId, tx);
+          after.reactivated = { discountCodeId: existing.discountCodeId, eventId: existing.eventId };
         }
       }
       return { ok: true as const, value: row };
     });
+    if (result.ok && after.reactivated) {
+      await syncReactivatedDiscountCode(after.reactivated.discountCodeId, orgId, after.reactivated.eventId);
+    }
+    return result;
   } catch (err) {
     logError(err, { action: "scholarships/update-status", extra: { orgId, scholarshipId, status } });
     return { ok: false, code: "internal", error: "Failed to update scholarship" };

@@ -335,6 +335,36 @@ it("queues provider cleanup when the post-commit Givebutter delete fails", async
     retryCount: 0,
   });
 });
+it("queues an event code's cleanup with its eventId when the create rollback cannot delete it (playa-0i3qp.11.4.12)", async () => {
+  m.transaction.mockRejectedValue(new Error("local insert failed"));
+  m.remove.mockRejectedValue(new Error("provider offline"));
+  await expect(
+    createProviderScholarship(
+      "org",
+      { year: 2030, eventId: "event-1" },
+      { userId: "member", promoCode: "CODE", discountAmount: 50 },
+    ),
+  ).rejects.toThrow("local insert failed");
+  expect(m.enqueue).toHaveBeenCalledWith("givebutter_discount_cleanup", {
+    type: "givebutter_discount_cleanup",
+    orgId: "org",
+    campaignId: "42",
+    discountCodeId: "99",
+    eventId: "event-1",
+    retryCount: 0,
+  });
+});
+it("queues an event scholarship's post-delete cleanup with its eventId", async () => {
+  const eventScholarship = { ...assigned, year: null, eventId: "event-1" };
+  m.scholarship.mockResolvedValue(eventScholarship);
+  lockedTx(eventScholarship);
+  m.remove.mockRejectedValue(new Error("provider offline"));
+  await expect(deleteProviderScholarship("org", "scholarship")).resolves.toEqual({ id: "scholarship", deleted: true });
+  expect(m.enqueue).toHaveBeenCalledWith(
+    "givebutter_discount_cleanup",
+    expect.objectContaining({ eventId: "event-1", campaignId: "42", discountCodeId: "99" }),
+  );
+});
 it("reactivates the provider code and keeps it when the local delete fails", async () => {
   m.transaction.mockRejectedValue(new Error("db failed"));
   await expect(deleteProviderScholarship("org", "scholarship")).rejects.toThrow("db failed");

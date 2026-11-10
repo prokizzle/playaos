@@ -152,6 +152,11 @@ export const givebutterDiscountCleanupPayloadSchema = z.object({
   orgId: z.string().uuid(),
   campaignId: z.string().regex(/^\d+$/),
   discountCodeId: z.string().regex(/^\d+$/),
+  /**
+   * The event the code belonged to (playa-0i3qp.11.4.12), for logs only: the delete is keyed by
+   * campaign and code id. Absent on an annual code and on payloads enqueued before this field.
+   */
+  eventId: z.string().uuid().optional(),
   retryCount: z.number().int().nonnegative(),
 });
 
