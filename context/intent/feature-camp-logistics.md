@@ -42,6 +42,10 @@ Personal annotations on an item (member notes) are separate from the item’s ow
 Packing status is kept per camp year. Every surface that reads or writes it uses the year of the
 selected event: the member page, the portal member API and `/api/v1/packing`. A year with two events
 shares one checklist status until playa-0i3qp.11.64.
+The camp packing layer (camp categories, camp items, template overrides and camp hides) is
+organization-wide: every event in the camp shares one camp list. Only the admin's member usage counts
+are kept per camp year, and `/api/v1/packing/camp-items` with no event or year uses the active camp year
+(ADR-132, playa-0i3qp.11.42).
 
 The member packing page and admin packing list show the three-layer composed list (shared base,
 camp adds, personal adds), not a frozen per-camp copy alone.
