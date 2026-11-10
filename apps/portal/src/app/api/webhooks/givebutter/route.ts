@@ -3,8 +3,8 @@ import type { NextRequest } from "next/server";
 import { dbAdmin } from "@playa-os/db/client";
 import { givebutterIntegrations, organizations, webhookLogs } from "@playa-os/db/schema";
 import { resolveGivebutterSecrets } from "@playa-os/portal-data/givebutter/credentials";
+import { isGivebutterPaymentPayload } from "@playa-os/portal-data/givebutter/processors/payment-payload";
 import {
-  type GivebutterPaymentPayload,
   INVALID_PAYLOAD_ERROR,
   INVALID_PAYMENT_STATUS_ERROR,
   PAYER_NOT_FOUND_ERROR,
@@ -129,25 +129,6 @@ function isTicketCreatedPayload(value: unknown): value is GivebutterTicketPayloa
     typeof data.created_at === "string" &&
     typeof data.transaction_id === "string" &&
     typeof data.price === "number"
-  );
-}
-
-/** Narrow a verified webhook body to a transaction.succeeded payload before dispatching. */
-function isPaymentPayload(value: unknown): value is GivebutterPaymentPayload {
-  if (typeof value !== "object" || value === null) return false;
-  if ((value as { event?: unknown }).event !== "transaction.succeeded") return false;
-  const data = (value as { data?: unknown }).data as Record<string, unknown> | undefined;
-  // Validate every field the processor reads — an unsound predicate would let a malformed but
-  // signed payload through and 500-loop on the missing fields.
-  return (
-    !!data &&
-    typeof data.id === "string" &&
-    typeof data.email === "string" &&
-    typeof data.created_at === "string" &&
-    !Number.isNaN(Date.parse(data.created_at)) &&
-    typeof data.amount === "number" &&
-    typeof data.payment_method === "string" &&
-    typeof data.status === "string"
   );
 }
 
@@ -460,7 +441,7 @@ export async function POST(request: NextRequest) {
 
   // transaction.succeeded: a refund (transactions[0].refunded) hands off to the PLA-720
   // refund queue; otherwise record the payment + dues line items + add-on purchases (PLA-823).
-  if (isPaymentPayload(event)) {
+  if (isGivebutterPaymentPayload(event)) {
     if (event.data.transactions?.[0]?.refunded === true) {
       // Refund — enqueue for the givebutter_refund consumer (applyRefund / RPC reverses the
       // payment, dues, add-ons, etc.); do NOT record it as a payment. 500 on enqueue failure

@@ -39,9 +39,17 @@ export async function lockGivebutterTransaction(tx: Tx, transactionId: string): 
  * first and this read returns `refunded`, or the refund waits for this transaction
  * to commit and then reverses everything it wrote.
  */
-export async function lockPaymentRow(tx: Tx, paymentId: string): Promise<{ paymentStatus: string | null } | undefined> {
+export async function lockPaymentRow(
+  tx: Tx,
+  paymentId: string,
+): Promise<{ id: string; amount: string; rawWebhookData: unknown; paymentStatus: string | null } | undefined> {
   const [row] = await tx
-    .select({ paymentStatus: payments.paymentStatus })
+    .select({
+      id: payments.id,
+      amount: payments.amount,
+      rawWebhookData: payments.rawWebhookData,
+      paymentStatus: payments.paymentStatus,
+    })
     .from(payments)
     .where(eq(payments.id, paymentId))
     .for("update");

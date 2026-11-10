@@ -49,6 +49,8 @@ const RECOGNIZED_GATE_HELPERS: Record<string, string> = {
   requireOperationsScope: "lib/operations-event-scope.ts",
   requireFinancePaymentsScope: "lib/finance-payments-scope.ts",
   requireFinanceReconciliationScope: "lib/finance-payments-scope.ts",
+  // Org-level finance gate (playa-0i3qp.11.69): no event scope, see context/decisions/067.
+  requireFinanceOrgCaller: "lib/finance-payments-scope.ts",
 };
 
 const IMPORT_RE = /^import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+"([^"]+)";/gm;

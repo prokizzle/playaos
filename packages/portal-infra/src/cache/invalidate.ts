@@ -81,6 +81,7 @@ export const invalidate = {
     revalidatePath("/member/documents");
   },
   adminPayments: () => revalidatePath("/admin/payments"),
+  adminUnattributedPayments: () => revalidatePath("/admin/payments/unattributed"),
   adminEmail: () => {
     revalidatePath("/admin/email");
     revalidatePath("/admin/email/history");

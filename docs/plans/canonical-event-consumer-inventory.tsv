@@ -390,6 +390,12 @@ apps/portal/src/app/admin/payments/page.tsx	apps/portal	source-candidate	owned:p
 apps/portal/src/app/admin/payments/payments-dashboard-wrapper.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.3.16	playa-0i3qp.11.3.16	admin payment Server Actions and reads become event-aware
 apps/portal/src/app/admin/payments/record-manual-payment.test.ts	apps/portal	tests	owned:playa-0i3qp.11.3.16	playa-0i3qp.11.3.16	admin payment Server Actions and reads become event-aware
 apps/portal/src/app/admin/payments/record-refund.test.ts	apps/portal	tests	owned:playa-0i3qp.11.3.16	playa-0i3qp.11.3.16	admin payment Server Actions and reads become event-aware
+apps/portal/src/app/admin/payments/unattributed/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.3.16	playa-0i3qp.11.3.16	admin payment Server Actions and reads become event-aware
+apps/portal/src/app/admin/payments/unattributed/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.3.16	playa-0i3qp.11.3.16	admin payment Server Actions and reads become event-aware
+apps/portal/src/app/admin/payments/unattributed/page-auth.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.3.16	playa-0i3qp.11.3.16	admin payment Server Actions and reads become event-aware
+apps/portal/src/app/admin/payments/unattributed/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.3.16	playa-0i3qp.11.3.16	admin payment Server Actions and reads become event-aware
+apps/portal/src/app/admin/payments/unattributed/unattributed-queue.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.3.16	playa-0i3qp.11.3.16	admin payment Server Actions and reads become event-aware
+apps/portal/src/app/admin/payments/unattributed/unattributed-queue.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.3.16	playa-0i3qp.11.3.16	admin payment Server Actions and reads become event-aware
 apps/portal/src/app/admin/payments/void-payment.test.ts	apps/portal	tests	owned:playa-0i3qp.11.3.16	playa-0i3qp.11.3.16	admin payment Server Actions and reads become event-aware
 apps/portal/src/app/admin/reports/meals/meal-rows.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/reports/meals/meal-rows.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
@@ -2143,6 +2149,7 @@ packages/portal-data/src/crowded/__tests__/dues.test.ts	packages/portal-data	tes
 packages/portal-data/src/crowded/client.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.6	playa-0i3qp.11.4.6	Crowded payments attribute to the payment's event
 packages/portal-data/src/crowded/dues.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.6	playa-0i3qp.11.4.6	Crowded payments attribute to the payment's event
 packages/portal-data/src/crowded/processors/intent-dedupe.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.6	playa-0i3qp.11.4.6	Crowded payments attribute to the payment's event
+packages/portal-data/src/crowded/processors/payment-event.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.6	playa-0i3qp.11.4.6	Crowded payments attribute to the payment's event
 packages/portal-data/src/crowded/processors/process-payment.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.6	playa-0i3qp.11.4.6	Crowded payments attribute to the payment's event
 packages/portal-data/src/crowded/processors/process-payment.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.6	playa-0i3qp.11.4.6	Crowded payments attribute to the payment's event
 packages/portal-data/src/crowded/processors/record-crowded-payment.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.6	playa-0i3qp.11.4.6	Crowded payments attribute to the payment's event
@@ -2448,6 +2455,8 @@ packages/portal-data/src/payments/refund-scholarships.ts	packages/portal-data	so
 packages/portal-data/src/payments/reversal-guard.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/payments/succeeded-payments.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/payments/succeeded-payments.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/payments/unattributed-queue.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/payments/unattributed-queue.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/payments/void-payment.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/payments/void-payment.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/payments/void-payment.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
