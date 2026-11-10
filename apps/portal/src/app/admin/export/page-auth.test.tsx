@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
   listScopeAttendees: vi.fn(),
   scopeUnavailable: vi.fn(() => null),
   exportButtons: vi.fn(() => null),
+  syncSheetsButton: vi.fn(() => null),
   select: vi.fn(),
 }));
 
@@ -29,7 +30,7 @@ vi.mock("@playa-os/db/client", () => ({ dbAdmin: { select: h.select } }));
 vi.mock("@playaos/ui-kit", () => ({
   Card: ({ children }: { children?: ReactNode }) => children ?? null,
 }));
-vi.mock("./export-buttons", () => ({ ExportButtons: h.exportButtons, SyncAllSheetsButton: () => null }));
+vi.mock("./export-buttons", () => ({ ExportButtons: h.exportButtons, SyncAllSheetsButton: h.syncSheetsButton }));
 
 const { default: ExportPage } = await import("./page");
 
@@ -94,6 +95,7 @@ describe("admin export page event scope", () => {
     const buttons = allPropsOf(tree, h.exportButtons);
     expect(buttons).toHaveLength(5);
     expect(new Set(buttons.map((b) => b.scopeToken))).toEqual(new Set(["event-a"]));
+    expect(allPropsOf(tree, h.syncSheetsButton)).toEqual([{ scopeToken: "event-a" }]);
     expect(h.listScopeAttendees).toHaveBeenCalledWith("org-1", scope);
     expect(collectText(tree)).toMatch(/Member roster \(\s*2\s*members\)/);
   });
@@ -104,6 +106,7 @@ describe("admin export page event scope", () => {
     const tree = await ExportPage();
 
     expect(new Set(allPropsOf(tree, h.exportButtons).map((b) => b.scopeToken))).toEqual(new Set(["annual:2030"]));
+    expect(allPropsOf(tree, h.syncSheetsButton)).toEqual([{ scopeToken: "annual:2030" }]);
     expect(allPropsOf(tree, h.scopeUnavailable)).toHaveLength(0);
   });
 });

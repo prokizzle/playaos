@@ -295,6 +295,7 @@ apps/portal/src/app/admin/export/export-scope.ts	apps/portal	source-candidate	ow
 apps/portal/src/app/admin/export/page-auth.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/export/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/export/sheets-actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
+apps/portal/src/app/admin/export/sheets-actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
 apps/portal/src/app/admin/headcounts/[date]/page.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/headcounts/[date]/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.8	playa-0i3qp.11.2.8	admin headcount, roster and logistics read the selected event
 apps/portal/src/app/admin/headcounts/arrivals/page.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2.8	playa-0i3qp.11.2.8	admin headcount, roster and logistics read the selected event
