@@ -54,6 +54,7 @@ function snapshot(nextGate: "attendance" | "account" | "documents" | "profile" |
     ],
     gates: {
       year: 2027,
+      eventId: "event-a",
       nextGate,
       remainingCount: nextGate ? 1 : 0,
       totalCount: 5,
@@ -136,7 +137,7 @@ it("infers final document completion from a fresh API snapshot", async () => {
 });
 it("keeps a failed save on the same gate", async () => {
   const a = actions();
-  a.acknowledgeAccount = vi.fn(async () => ({ success: false, error: "Not saved" }));
+  a.acknowledgeAccount = vi.fn(async () => ({ success: false as const, error: "Not saved" }));
   const load = vi.fn();
   render(<MemberOnboarding initialSnapshot={snapshot("account")} loadSnapshot={load} actions={a} />);
   fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));

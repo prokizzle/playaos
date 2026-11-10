@@ -1,10 +1,14 @@
 import type { ReactNode } from "react";
 
+import type { DuesStatus } from "@playaos/api-client";
 import { act, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PlayaOSProvider } from "../PlayaOSProvider";
 import { type UseDuesStatusResult, useDuesStatus } from "./useDuesStatus";
+
+/** What `client.dues.list` resolves to (`Paginated<DuesStatus>` in api-client, not exported). */
+type DuesListPage = { data: DuesStatus[]; nextCursor: string | null };
 
 // Hoisted mocks: vi.mock() factories run before any imports, so the
 // referenced fns must be defined via vi.hoisted to be in scope.
@@ -459,7 +463,7 @@ describe("useDuesStatus", () => {
 
   it("unmount aborts the in-flight request via AbortSignal", async () => {
     let capturedSignal: AbortSignal | undefined;
-    let resolveP!: (v: unknown[]) => void;
+    let resolveP!: (v: DuesListPage) => void;
     mocks.duesList.mockImplementation((_params: unknown, opts: { signal?: AbortSignal }) => {
       capturedSignal = opts?.signal;
       return new Promise((r) => {
@@ -487,7 +491,7 @@ describe("useDuesStatus", () => {
 
   it("dedup-aware cancel: unmounting one of two consumers does NOT abort; unmounting both does", async () => {
     let capturedSignal: AbortSignal | undefined;
-    let resolveP!: (v: unknown[]) => void;
+    let resolveP!: (v: DuesListPage) => void;
     mocks.duesList.mockImplementation((_params: unknown, opts: { signal?: AbortSignal }) => {
       capturedSignal = opts?.signal;
       return new Promise((r) => {

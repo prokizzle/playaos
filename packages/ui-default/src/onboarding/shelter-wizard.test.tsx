@@ -29,24 +29,26 @@ function makeActions(overrides?: {
   ) => Promise<Result<void>>;
 }) {
   return {
-    markShelterWizardDone: vi.fn<[], Promise<Result<void>>>().mockResolvedValue({ success: true, data: undefined }),
+    markShelterWizardDone: vi.fn<() => Promise<Result<void>>>().mockResolvedValue({ success: true, data: undefined }),
     createShelterAndMarkWizardDone: vi
-      .fn<[CreateShelterInput], Promise<ShelterResult>>()
+      .fn<(data: CreateShelterInput) => Promise<ShelterResult>>()
       .mockResolvedValue({ success: true, data: { shareUrl: null } }),
     createRvShelterAndMarkWizardDone: vi
-      .fn<[RvShelterData], Promise<RvShelterResult>>()
+      .fn<(data: RvShelterData) => Promise<RvShelterResult>>()
       .mockResolvedValue({ success: true, data: { shareUrl: null, shelterId: "shelter-1" } }),
-    searchMembers: vi.fn<[string], Promise<Array<{ id: string; name: string }>>>().mockResolvedValue([]),
-    searchShelters: vi.fn<[string], Promise<ShelterSearchResult[]>>().mockResolvedValue([]),
-    requestJoinShelter: vi.fn<[string], Promise<Result<void>>>().mockResolvedValue({ success: true, data: undefined }),
+    searchMembers: vi.fn<(query: string) => Promise<Array<{ id: string; name: string }>>>().mockResolvedValue([]),
+    searchShelters: vi.fn<(query: string) => Promise<ShelterSearchResult[]>>().mockResolvedValue([]),
+    requestJoinShelter: vi
+      .fn<(shelterId: string) => Promise<Result<void>>>()
+      .mockResolvedValue({ success: true, data: undefined }),
     requestPayerShelter: vi
-      .fn<[string], Promise<Result<{ existingShelterId: string | null }>>>()
+      .fn<(payerUserId: string) => Promise<Result<{ existingShelterId: string | null }>>>()
       .mockResolvedValue({ success: true, data: { existingShelterId: null } }),
     getPendingPayerRequests: vi
-      .fn<[], Promise<Array<{ assignmentId: string; userId: string; name: string }>>>()
+      .fn<() => Promise<Array<{ assignmentId: string; userId: string; name: string }>>>()
       .mockResolvedValue([]),
     resolvePendingPayerRequests: vi
-      .fn<[string, Array<{ assignmentId: string; approved: boolean }>], Promise<Result<void>>>()
+      .fn<(shelterId: string, decisions: Array<{ assignmentId: string; approved: boolean }>) => Promise<Result<void>>>()
       .mockResolvedValue({ success: true, data: undefined }),
     ...overrides,
   };

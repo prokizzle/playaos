@@ -3,7 +3,7 @@ import { createElement, Fragment, type ReactNode } from "react";
 import {
   getCoreRowModel,
   getExpandedRowModel,
-  legacyCreateColumnHelper,
+  type LegacyColumnDef,
   useLegacyTable,
 } from "@tanstack/react-table/legacy";
 import { fireEvent, render, screen } from "@testing-library/react";
@@ -62,12 +62,13 @@ vi.mock("@dnd-kit/sortable", async () => {
   };
 });
 
-const columnHelper = legacyCreateColumnHelper<Row>();
-const columns = [columnHelper.accessor("id", { header: "ID" }), columnHelper.accessor("name", { header: "Name" })];
-const stringColumnHelper = legacyCreateColumnHelper<StringRow>();
-const stringColumns = [
-  stringColumnHelper.accessor("id", { header: "ID" }),
-  stringColumnHelper.accessor("name", { header: "Name" }),
+const columns: LegacyColumnDef<Row>[] = [
+  { accessorKey: "id", header: "ID" },
+  { accessorKey: "name", header: "Name" },
+];
+const stringColumns: LegacyColumnDef<StringRow>[] = [
+  { accessorKey: "id", header: "ID" },
+  { accessorKey: "name", header: "Name" },
 ];
 
 const DATA: Row[] = [
@@ -132,9 +133,9 @@ describe("DataTable", () => {
   });
 
   it("applies column meta.className to header and body cells", () => {
-    const metaColumns = [
-      columnHelper.accessor("id", { header: "ID", meta: { className: "hidden lg:table-cell" } }),
-      columnHelper.accessor("name", { header: "Name" }),
+    const metaColumns: LegacyColumnDef<Row>[] = [
+      { accessorKey: "id", header: "ID", meta: { className: "hidden lg:table-cell" } },
+      { accessorKey: "name", header: "Name" },
     ];
     function MetaWrapper() {
       const table = useLegacyTable({ data: DATA, columns: metaColumns, getCoreRowModel: getCoreRowModel() });
@@ -196,9 +197,9 @@ describe("DataTable", () => {
   });
 
   it("does not expand when an interactive cell control is clicked", () => {
-    const interactiveColumns = [
-      columnHelper.accessor("id", { header: "ID" }),
-      columnHelper.accessor("name", { header: "Name", cell: () => <button type="button">Edit</button> }),
+    const interactiveColumns: LegacyColumnDef<Row>[] = [
+      { accessorKey: "id", header: "ID" },
+      { accessorKey: "name", header: "Name", cell: () => <button type="button">Edit</button> },
     ];
     function InteractiveWrapper() {
       const table = useLegacyTable({
@@ -226,9 +227,9 @@ describe("DataTable", () => {
   });
 
   it("applies meta.className in the draggable (DnD) path", () => {
-    const metaColumns = [
-      columnHelper.accessor("id", { header: "ID", meta: { className: "hidden lg:table-cell" } }),
-      columnHelper.accessor("name", { header: "Name" }),
+    const metaColumns: LegacyColumnDef<Row>[] = [
+      { accessorKey: "id", header: "ID", meta: { className: "hidden lg:table-cell" } },
+      { accessorKey: "name", header: "Name" },
     ];
     function DndWrapper() {
       const table = useLegacyTable({ data: DATA, columns: metaColumns, getCoreRowModel: getCoreRowModel() });
