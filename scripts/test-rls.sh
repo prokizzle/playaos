@@ -255,6 +255,7 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/givebutter/processors/addon-rescope.integration.test.ts \
   src/payments/attribution-markers.integration.test.ts \
   src/payments/unattributed-queue.integration.test.ts \
+  src/settings/givebutter-widget-event-backfill.integration.test.ts \
   src/email/contact-segment-ids.integration.test.ts \
   src/dues/create-archived.integration.test.ts \
   src/dues/update-archived.integration.test.ts \
