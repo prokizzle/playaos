@@ -23,9 +23,11 @@ interface BriefingGeneratorProps {
       nut_allergies: number | null;
     }
   >;
+  /** The scope the page rendered (ADR-132); the action re-authorizes it and re-reads its data. */
+  scopeToken: string;
 }
 
-export function BriefingGenerator({ dates, menuByDate, headcountByDate }: BriefingGeneratorProps) {
+export function BriefingGenerator({ dates, menuByDate, headcountByDate, scopeToken }: BriefingGeneratorProps) {
   const [selectedDate, setSelectedDate] = useState(dates[0] || "");
   const [briefing, setBriefing] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -38,25 +40,8 @@ export function BriefingGenerator({ dates, menuByDate, headcountByDate }: Briefi
     setBriefing(null);
 
     try {
-      const menuItems = menuByDate[selectedDate] || [];
-      const headcount = headcountByDate[selectedDate];
-
-      const result = await generateBriefingAction({
-        date: selectedDate,
-        menuItems: menuItems.map((m) => ({
-          meal_type: m.meal_type,
-          name: m.name,
-          description: m.description,
-        })),
-        headcount: {
-          total_present: headcount?.total_present ?? 0,
-          vegans: headcount?.vegans ?? 0,
-          vegetarians: headcount?.vegetarians ?? 0,
-          gluten_free: headcount?.gluten_free ?? 0,
-          dairy_free: headcount?.dairy_free ?? 0,
-          nut_allergies: headcount?.nut_allergies ?? 0,
-        },
-      });
+      // The server re-reads the menu and headcount for the rendered scope (playa-0i3qp.11.17).
+      const result = await generateBriefingAction({ scopeToken, date: selectedDate });
 
       if (result.success) {
         setBriefing(result.data);

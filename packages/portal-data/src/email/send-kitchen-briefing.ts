@@ -11,7 +11,7 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { eventDailyHeadcount, kitchenBriefingSends, menuItems, profiles } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 
 import { generateKitchenBriefing } from "../ai";
 import { getKitchenBriefingSetting } from "../settings/kitchen-briefing-settings";
@@ -119,6 +119,87 @@ export async function listEventsNeedingBriefing(now: Date = new Date()): Promise
   return windows.filter((event) => eventCoversDate(event, eventLocalDate(event, now)));
 }
 
+/** The AI briefing's menu input: one event's active menu rows for one local date. */
+export interface KitchenBriefingMenuItem {
+  meal_type: string;
+  name: string;
+  description: string | null;
+}
+
+/** The AI briefing's headcount input for one date; a missing day counts as zero. */
+export interface KitchenBriefingHeadcount {
+  total_present: number;
+  vegans: number;
+  vegetarians: number;
+  gluten_free: number;
+  dairy_free: number;
+  nut_allergies: number;
+}
+
+/**
+ * The menu the briefing reads for an event and local date (ADR-132). Shared by the scheduled email
+ * and the admin preview (playa-0i3qp.11.17), so the preview always briefs the same rows. Menu rows
+ * are keyed to the event; legacy year-only rows are not read.
+ */
+export async function readEventBriefingMenu(
+  orgId: string,
+  eventId: string,
+  localDate: string,
+): Promise<KitchenBriefingMenuItem[]> {
+  const rows = await dbAdmin
+    .select({
+      mealType: menuItems.mealType,
+      name: menuItems.name,
+      description: menuItems.description,
+    })
+    .from(menuItems)
+    .where(
+      and(
+        eq(menuItems.orgId, orgId),
+        eq(menuItems.eventId, eventId),
+        eq(menuItems.date, localDate),
+        eq(menuItems.isActive, true),
+      ),
+    )
+    // A stable order, so the AI input (and the preview that shares this read) never reshuffles.
+    .orderBy(asc(menuItems.mealType), asc(menuItems.name), asc(menuItems.id));
+  return rows.map((m) => ({ meal_type: m.mealType, name: m.name, description: m.description }));
+}
+
+/** The event's headcount for a local date, as the briefing reads it. Shared like readEventBriefingMenu. */
+export async function readEventBriefingHeadcount(
+  orgId: string,
+  eventId: string,
+  localDate: string,
+): Promise<KitchenBriefingHeadcount> {
+  const [hc] = await dbAdmin
+    .select({
+      totalPresent: eventDailyHeadcount.totalPresent,
+      vegans: eventDailyHeadcount.vegans,
+      vegetarians: eventDailyHeadcount.vegetarians,
+      glutenFree: eventDailyHeadcount.glutenFree,
+      dairyFree: eventDailyHeadcount.dairyFree,
+      nutAllergies: eventDailyHeadcount.nutAllergies,
+    })
+    .from(eventDailyHeadcount)
+    .where(
+      and(
+        eq(eventDailyHeadcount.orgId, orgId),
+        eq(eventDailyHeadcount.eventId, eventId),
+        eq(eventDailyHeadcount.dateValue, localDate),
+      ),
+    )
+    .limit(1);
+  return {
+    total_present: hc?.totalPresent ?? 0,
+    vegans: hc?.vegans ?? 0,
+    vegetarians: hc?.vegetarians ?? 0,
+    gluten_free: hc?.glutenFree ?? 0,
+    dairy_free: hc?.dairyFree ?? 0,
+    nut_allergies: hc?.nutAllergies ?? 0,
+  };
+}
+
 export async function runEventKitchenBriefing(
   event: Pick<EventWindow, "orgId" | "eventId" | "eventName" | "timezone">,
   opts: KitchenBriefingRunOptions = {},
@@ -150,22 +231,7 @@ export async function runEventKitchenBriefing(
     return stats;
   }
 
-  // Menu rows are keyed to this event; legacy year-only rows are not read.
-  const menuRows = await dbAdmin
-    .select({
-      mealType: menuItems.mealType,
-      name: menuItems.name,
-      description: menuItems.description,
-    })
-    .from(menuItems)
-    .where(
-      and(
-        eq(menuItems.orgId, orgId),
-        eq(menuItems.eventId, eventId),
-        eq(menuItems.date, localDate),
-        eq(menuItems.isActive, true),
-      ),
-    );
+  const menuRows = await readEventBriefingMenu(orgId, eventId, localDate);
 
   if (menuRows.length === 0) {
     stats.skippedNoMenu = 1;
@@ -181,24 +247,7 @@ export async function runEventKitchenBriefing(
   }
 
   // Fetch headcount before claiming so a transient read failure cannot burn the day.
-  const headcountRow = await dbAdmin
-    .select({
-      totalPresent: eventDailyHeadcount.totalPresent,
-      vegans: eventDailyHeadcount.vegans,
-      vegetarians: eventDailyHeadcount.vegetarians,
-      glutenFree: eventDailyHeadcount.glutenFree,
-      dairyFree: eventDailyHeadcount.dairyFree,
-      nutAllergies: eventDailyHeadcount.nutAllergies,
-    })
-    .from(eventDailyHeadcount)
-    .where(
-      and(
-        eq(eventDailyHeadcount.orgId, orgId),
-        eq(eventDailyHeadcount.eventId, eventId),
-        eq(eventDailyHeadcount.dateValue, localDate),
-      ),
-    )
-    .limit(1);
+  const headcount = await readEventBriefingHeadcount(orgId, eventId, localDate);
 
   // Re-check after pre-AI reads so a slow query cannot start a claim past the budget.
   if (pastDeadline(opts.deadlineAt)) {
@@ -221,27 +270,13 @@ export async function runEventKitchenBriefing(
     return stats;
   }
 
-  const hc = headcountRow[0];
-  const headcount = {
-    total_present: hc?.totalPresent ?? 0,
-    vegans: hc?.vegans ?? 0,
-    vegetarians: hc?.vegetarians ?? 0,
-    gluten_free: hc?.glutenFree ?? 0,
-    dairy_free: hc?.dairyFree ?? 0,
-    nut_allergies: hc?.nutAllergies ?? 0,
-  };
-
   let briefingContent: string;
   try {
     briefingContent = await withDeadlineBudget(
       () =>
         generateKitchenBriefing({
           date: localDate,
-          menuItems: menuRows.map((m) => ({
-            meal_type: m.mealType,
-            name: m.name,
-            description: m.description,
-          })),
+          menuItems: menuRows,
           headcount,
         }),
       opts.deadlineAt,

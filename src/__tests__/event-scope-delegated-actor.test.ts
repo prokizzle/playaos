@@ -110,6 +110,12 @@ const RENDERED_SCOPE = "resolveRenderedEventScope";
  */
 const READ_ACCESS_ALLOWED: readonly ReadAllowEntry[] = [
   {
+    file: "apps/portal/src/app/admin/kitchen/briefing/actions.ts",
+    callee: RENDERED_SCOPE,
+    action: "generateBriefingAction",
+    reason: "reads the scope's menu and headcount and returns AI text, writes nothing (playa-0i3qp.11.17)",
+  },
+  {
     file: "apps/portal/src/app/admin/scholarships/actions.ts",
     callee: RENDERED_SCOPE,
     action: "getScholarshipStats",

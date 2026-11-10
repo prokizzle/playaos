@@ -175,6 +175,7 @@ export default async function KitchenBriefingPage() {
             >
           }
           headcountByDate={headcountByDate}
+          scopeToken={eventScopeToken(scope)}
         />
       </Card>
     </div>
