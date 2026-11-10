@@ -14,6 +14,7 @@ import { useDues } from "./use-dues.js";
 import { useMember, useMembers } from "./use-members.js";
 import { useOrg } from "./use-org.js";
 import { useShifts } from "./use-shifts.js";
+import { useSignWaiver } from "./use-sign-waiver.js";
 
 const MEMBER: Member = {
   id: "m1",
@@ -354,5 +355,26 @@ describe("useApplicationSubmit", () => {
     await result.current.mutateAsync(PAYLOAD);
 
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: keys.applications.all() });
+  });
+});
+
+describe("useSignWaiver (playa-0i3qp.11.74)", () => {
+  const PAYLOAD = {
+    waiverId: "w-1",
+    applicationId: "app-1",
+    signerName: "Ada",
+    signatureImageData: "data:image/png;base64,aGk=",
+  };
+
+  it("forwards the signingToken for an anonymous sign", async () => {
+    const client = makeClient();
+    const sign = vi.spyOn(client.waivers, "sign").mockResolvedValue({ signatureId: "sig-1" });
+
+    const { result } = renderHook(() => useSignWaiver({ signingToken: "tok.sig" }), {
+      wrapper: makeWrapper(client, makeQC()),
+    });
+    await result.current.mutateAsync(PAYLOAD);
+
+    expect(sign).toHaveBeenCalledWith(PAYLOAD, { accessToken: undefined, signingToken: "tok.sig" });
   });
 });

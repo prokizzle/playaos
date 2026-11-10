@@ -12,6 +12,8 @@ interface WaiverSignatureProps {
   orgId: string;
   applicationId: string;
   accessToken?: string;
+  /** Required without an accessToken: pass the `signingToken` from the application submit response. */
+  signingToken?: string;
   signerName: string;
   onSigned: (signatureId: string) => void;
   onCancel?: () => void;
@@ -23,18 +25,21 @@ interface WaiverSignatureProps {
  * Fetches the active waiver via `useActiveWaiver`, renders its content,
  * captures a drawn signature on an HTML canvas, and submits via
  * `useSignWaiver`. Intended as a drop-in final step for embedded
- * application flows (e.g., after <ApplicationForm>).
+ * application flows (e.g., after <ApplicationForm>): pass the submit
+ * response's `applicationId` and `signingToken`, or an `accessToken` for a
+ * signed-in member.
  */
 export function WaiverSignature({
   orgId,
   applicationId,
   accessToken,
+  signingToken,
   signerName,
   onSigned,
   onCancel,
 }: WaiverSignatureProps) {
   const { data: waiver, isLoading, error: loadError } = useActiveWaiver(orgId);
-  const signMutation = useSignWaiver({ accessToken });
+  const signMutation = useSignWaiver({ accessToken, signingToken });
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [isDrawing, setIsDrawing] = useState(false);

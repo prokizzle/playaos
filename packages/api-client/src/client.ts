@@ -965,12 +965,20 @@ export class PlayaOSClient {
     active: (orgId: string, opts?: { signal?: AbortSignal }): Promise<Waiver> =>
       getEmbed(buildEmbedUrl(this.embedBaseUrl, `/waivers/${orgId}/active`), this.apiKey, opts?.signal),
 
-    /** Sign a waiver. Requires X-Camp-Key; optional accessToken for Bearer path. */
+    /**
+     * Sign a waiver. Requires X-Camp-Key plus proof of the application: an `accessToken` (Bearer) for
+     * the member who owns it, or, without one, the `signingToken` returned by `applications.create`.
+     */
     sign: (
       payload: WaiverSignPayload,
-      opts?: { accessToken?: string; signal?: AbortSignal },
+      opts?: { accessToken?: string; signingToken?: string; signal?: AbortSignal },
     ): Promise<WaiverSignResponse> =>
-      postEmbed(buildEmbedUrl(this.embedBaseUrl, "/waivers/sign"), this.apiKey, payload, opts),
+      postEmbed(
+        buildEmbedUrl(this.embedBaseUrl, "/waivers/sign"),
+        this.apiKey,
+        opts?.signingToken ? { ...payload, signingToken: opts.signingToken } : payload,
+        opts,
+      ),
 
     /** Has this applicant/member signed the active waiver? Anchor: applicationId query or Bearer accessToken. */
     status: (
