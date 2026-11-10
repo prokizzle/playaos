@@ -2,6 +2,8 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { authFailure } from "@/test/api-auth";
+
 vi.mock("@/lib/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
   apiError: (message: string, status: number) =>
@@ -63,6 +65,9 @@ const mockShift = {
   shift_signups: [{ count: 1 }],
 };
 
+// Rows can carry a null max_slots; the route falls back to 2.
+type MockShiftRow = Omit<typeof mockShift, "max_slots"> & { max_slots: number | null };
+
 const mockSignup = {
   id: "signup-1",
   status: "signed_up",
@@ -80,7 +85,7 @@ const mockSignup = {
 function makeAvailableShiftsFrom({
   profileData = { id: "user-1", status: "active" },
   campYear = null as { arrival_date: string; departure_date: string } | null,
-  shifts = [mockShift],
+  shifts = [mockShift] as MockShiftRow[],
   shiftsError = null as { message: string } | null,
   userSignups = [] as { shift_id: string }[],
   userSignupsError = null as { message: string } | null,
@@ -179,8 +184,8 @@ describe("GET /api/member/shifts", () => {
     expect(res.status).toBe(401);
   });
 
-  it("returns 401 'Unauthorized' when user and error are both null", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
+  it("returns 401 'Unauthorized' when auth returns no user and an empty error", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authFailure(""));
     const res = await GET(makeGetRequest());
     expect(res.status).toBe(401);
     await expect(res.json()).resolves.toEqual({ error: "Unauthorized" });
@@ -451,8 +456,8 @@ describe("POST /api/member/shifts", () => {
     expect(res.status).toBe(401);
   });
 
-  it("returns 401 'Unauthorized' when user and error are both null", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
+  it("returns 401 'Unauthorized' when auth returns no user and an empty error", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authFailure(""));
     const res = await POST(makePostRequest({ shiftId: "shift-1" }));
     expect(res.status).toBe(401);
   });
@@ -622,8 +627,8 @@ describe("DELETE /api/member/shifts", () => {
     expect(res.status).toBe(401);
   });
 
-  it("returns 401 'Unauthorized' when user and error are both null", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
+  it("returns 401 'Unauthorized' when auth returns no user and an empty error", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authFailure(""));
     const res = await DELETE(makeDeleteRequest("signup-1"));
     expect(res.status).toBe(401);
   });

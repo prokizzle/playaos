@@ -58,7 +58,7 @@ describe("GET /api/member/directory", () => {
     mockGetUser.mockResolvedValue({ data: { user: { id: "u1" } } });
   });
 
-  it.each([
+  it.each<Record<string, string>>([
     { limit: "0" },
     { limit: "-1" },
     { limit: "1.5" },

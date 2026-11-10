@@ -2,6 +2,8 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { authFailure } from "@/test/api-auth";
+
 import { File } from "node:buffer";
 
 // --- Mocks ---
@@ -251,7 +253,7 @@ describe("POST /api/member/profile/photo", () => {
       data: { publicUrl: "https://storage.example.com/photos/user-1.jpg" },
     });
 
-    const updateMock = vi.fn(() => ({ eq: () => ({ error: null }) }));
+    const updateMock = vi.fn((_payload: Record<string, unknown>) => ({ eq: () => ({ error: null }) }));
     mockServiceFrom.mockReturnValue({ update: updateMock });
 
     const cropped = createTestFile("avatar.jpg", "image/jpeg", 2048);
@@ -325,8 +327,8 @@ describe("POST /api/member/profile/photo", () => {
   });
 
   // --- Branch coverage: line 21 `error || "Unauthorized"` right side ---
-  it("returns 401 'Unauthorized' when user and error are both null (line 21 || branch)", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
+  it("returns 401 'Unauthorized' when auth returns no user and an empty error (line 21 || branch)", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authFailure(""));
 
     const res = await POST(makeUploadRequest());
     expect(res.status).toBe(401);
@@ -585,8 +587,8 @@ describe("DELETE /api/member/profile/photo", () => {
   });
 
   // --- Branch coverage: line 85 `error || "Unauthorized"` right side ---
-  it("returns 401 'Unauthorized' when user and error are both null (line 85 || branch)", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
+  it("returns 401 'Unauthorized' when auth returns no user and an empty error (line 85 || branch)", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authFailure(""));
 
     const res = await DELETE(makeDeleteRequest());
     expect(res.status).toBe(401);

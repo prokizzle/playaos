@@ -2,6 +2,8 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { authFailure } from "@/test/api-auth";
+
 // --- Mocks ---
 
 const mockServiceFrom = vi.fn();
@@ -210,8 +212,8 @@ describe("GET /api/member/preferences", () => {
   });
 
   // --- Branch coverage: line 32 `error || "Unauthorized"` right side ---
-  it("returns 401 'Unauthorized' when user and error are both null (line 32 || branch)", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
+  it("returns 401 'Unauthorized' when auth returns no user and an empty error (line 32 || branch)", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authFailure(""));
 
     const res = await GET(makeGetRequest());
     expect(res.status).toBe(401);
@@ -539,8 +541,8 @@ describe("PATCH /api/member/preferences", () => {
   });
 
   // --- Branch coverage: line 81 `error || "Unauthorized"` right side ---
-  it("returns 401 'Unauthorized' when user and error are both null (line 81 || branch)", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
+  it("returns 401 'Unauthorized' when auth returns no user and an empty error (line 81 || branch)", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authFailure(""));
 
     const res = await PATCH(makePatchRequest({ emailMarketingOptIn: true }));
     expect(res.status).toBe(401);

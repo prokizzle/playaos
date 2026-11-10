@@ -2,6 +2,8 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { authFailure } from "@/test/api-auth";
+
 // --- Mocks ---
 
 const mockFrom = vi.fn();
@@ -253,8 +255,8 @@ describe("GET /api/member/packing – branch coverage", () => {
     expect(body.categories).toEqual([]);
   });
 
-  it("returns 401 with 'Unauthorized' when user is null and error is null (line 23 || branch)", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null, supabase: null });
+  it("returns 401 with 'Unauthorized' when user is null and the error is empty (line 23 || branch)", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authFailure(""));
     const res = await GET(makeGetRequest());
     expect(res.status).toBe(401);
     const body = await res.json();
@@ -361,8 +363,8 @@ describe("GET /api/member/packing – branch coverage", () => {
 describe("POST /api/member/packing – branch coverage", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("returns 401 with 'Unauthorized' when user is null and error is null (line 111 || branch)", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null, supabase: null });
+  it("returns 401 with 'Unauthorized' when user is null and the error is empty (line 111 || branch)", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authFailure(""));
     const res = await POST(makePostRequest({ name: "Tent", categoryId: "11111111-1111-4111-8111-111111111111" }));
     expect(res.status).toBe(401);
   });

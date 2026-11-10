@@ -2,6 +2,8 @@ import type { NextRequest } from "next/server";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { authFailure, authSuccess, testUser } from "@/test/api-auth";
+
 vi.mock("@/lib/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
   apiError: (message: string, status: number) =>
@@ -117,12 +119,26 @@ const mockCampYear = {
   has_will_call_ticket: false,
 };
 
+type MockCampYear = typeof mockCampYear & { attendance_response?: string | null };
+
+interface MockHistoryRow {
+  year: number;
+  attendance_response: string | null;
+}
+
+interface MakeFromMockOptions {
+  campYear?: MockCampYear | null;
+  campYearError?: { message: string } | null;
+  history?: MockHistoryRow[];
+  historyError?: { message: string } | null;
+}
+
 function makeFromMock({
   campYear = mockCampYear,
   campYearError = null,
-  history = [2022, 2023, 2024].map((year) => ({ year, attendance_response: null as string | null })),
-  historyError = null as { message: string } | null,
-} = {}) {
+  history = [2022, 2023, 2024].map((year) => ({ year, attendance_response: null })),
+  historyError = null,
+}: MakeFromMockOptions = {}) {
   return vi.fn().mockReturnValue({
     select: () => ({
       eq: () => ({
@@ -139,11 +155,7 @@ function makeFromMock({
 }
 
 function mockAuth(from = makeFromMock()) {
-  vi.mocked(getAuthenticatedUser).mockResolvedValue({
-    user: { id: "user-1" } as never,
-    supabase: { from } as never,
-    error: null,
-  });
+  vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from }, testUser({ id: "user-1" })));
   return from;
 }
 
@@ -201,8 +213,8 @@ describe("GET /api/member/profile", () => {
     expect(res.status).toBe(401);
   });
 
-  it("returns 401 'Unauthorized' when user and error are both null", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
+  it("returns 401 'Unauthorized' when auth returns no user and an empty error", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authFailure(""));
     const res = await GET(makeGetRequest());
     expect(res.status).toBe(401);
     await expect(res.json()).resolves.toEqual({ error: "Unauthorized" });
@@ -396,12 +408,8 @@ describe("profile route — remaining branch coverage", () => {
   });
 
   // Branch B26 arm 1 (line 148): error || "Unauthorized" — error is null, user is null
-  it("returns 401 'Unauthorized' when PATCH user and error are both null (line 148 arm 1)", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      user: null,
-      error: null,
-      supabase: null,
-    });
+  it("returns 401 'Unauthorized' when PATCH auth returns an empty error (line 148 arm 1)", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authFailure(""));
     const res = await PATCH(makePatchRequest({ name: "Jane" }));
     expect(res.status).toBe(401);
     await expect(res.json()).resolves.toEqual({ error: "Unauthorized" });
@@ -420,11 +428,7 @@ describe("profile REST cutover", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubEnv("PLAYAOS_BACKEND__MEMBERS", "playaos");
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      user: { id: "user-1" },
-      supabase: { from: vi.fn() },
-      error: null,
-    } as never);
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess({ from: vi.fn() }, testUser({ id: "user-1" })));
     mockApiProfile.patch.mockResolvedValue(undefined);
   });
   afterEach(() => vi.unstubAllEnvs());

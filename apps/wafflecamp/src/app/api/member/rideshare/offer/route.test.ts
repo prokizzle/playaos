@@ -2,6 +2,8 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { authFailure } from "@/test/api-auth";
+
 // --- Mocks ---
 
 const mockFrom = vi.fn();
@@ -63,8 +65,8 @@ describe("POST /api/member/rideshare/offer", () => {
     expect(res.status).toBe(401);
   });
 
-  it("returns 401 with Unauthorized fallback when error is null but user is missing", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
+  it("returns 401 with Unauthorized fallback when the error is empty and user is missing", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authFailure(""));
     const res = await POST(makeRequest(validBody));
     expect(res.status).toBe(401);
     const body = await res.json();

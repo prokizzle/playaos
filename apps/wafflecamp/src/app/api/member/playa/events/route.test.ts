@@ -2,6 +2,8 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { authFailure } from "@/test/api-auth";
+
 // --- Mocks ---
 
 vi.mock("@/lib/api/auth", () => ({
@@ -353,9 +355,9 @@ describe("GET /api/member/playa/events", () => {
   });
 
   // --- Branch coverage: line 43 `error || "Unauthorized"` right side ---
-  it("returns 401 'Unauthorized' when user and error are both null", async () => {
+  it("returns 401 'Unauthorized' when auth returns no user and an empty error", async () => {
     const authMod = await import("@/lib/api/auth");
-    vi.mocked(authMod.getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
+    vi.mocked(authMod.getAuthenticatedUser).mockResolvedValue(authFailure(""));
 
     const res = await GET(makeRequest());
     expect(res.status).toBe(401);

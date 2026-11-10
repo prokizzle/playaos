@@ -2,6 +2,8 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { authFailure } from "@/test/api-auth";
+
 // --- Mocks ---
 
 const mockFrom = vi.fn();
@@ -97,8 +99,8 @@ describe("GET /api/member/devices", () => {
   });
 
   // --- Branch coverage: `error || "Unauthorized"` right side ---
-  it("returns 401 'Unauthorized' when user and error are both null (GET || branch)", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
+  it("returns 401 'Unauthorized' when auth returns no user and an empty error (GET || branch)", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authFailure(""));
     const res = await GET(makeGetRequest());
     expect(res.status).toBe(401);
     await expect(res.json()).resolves.toEqual({ error: "Unauthorized" });
@@ -191,8 +193,8 @@ describe("POST /api/member/devices", () => {
   });
 
   // --- Branch coverage: `error || "Unauthorized"` right side ---
-  it("returns 401 'Unauthorized' when user and error are both null (POST || branch)", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
+  it("returns 401 'Unauthorized' when auth returns no user and an empty error (POST || branch)", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authFailure(""));
     const res = await POST(makePostRequest({ token: "abc", platform: "ios" }));
     expect(res.status).toBe(401);
     await expect(res.json()).resolves.toEqual({ error: "Unauthorized" });
@@ -306,8 +308,8 @@ describe("DELETE /api/member/devices", () => {
   });
 
   // --- Branch coverage: `error || "Unauthorized"` right side ---
-  it("returns 401 'Unauthorized' when user and error are both null (DELETE || branch)", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
+  it("returns 401 'Unauthorized' when auth returns no user and an empty error (DELETE || branch)", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authFailure(""));
     const res = await DELETE(makeDeleteRequest({ token: "abc" }));
     expect(res.status).toBe(401);
     await expect(res.json()).resolves.toEqual({ error: "Unauthorized" });

@@ -2,6 +2,8 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { authFailure } from "@/test/api-auth";
+
 // --- Mocks ---
 
 const mockServiceFrom = vi.fn();
@@ -101,8 +103,8 @@ describe("PATCH /api/admin/bikes/:id", () => {
     expect(res.status).toBe(401);
   });
 
-  it("returns 401 with 'Unauthorized' when user is null but error is null (line 32 || branch)", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
+  it("returns 401 with 'Unauthorized' when user is null and the error is empty (line 32 || branch)", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authFailure(""));
     const res = await PATCH(makeRequest("PATCH", { status: "maintenance" }), { params: promiseParams });
     expect(res.status).toBe(401);
     expect((await res.json()).error).toBe("Unauthorized");
@@ -303,8 +305,8 @@ describe("DELETE /api/admin/bikes/:id", () => {
     expect(res.status).toBe(401);
   });
 
-  it("returns 401 with 'Unauthorized' when user is null but error is null (line 94 || branch)", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
+  it("returns 401 with 'Unauthorized' when user is null and the error is empty (line 94 || branch)", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authFailure(""));
     const res = await DELETE(makeRequest("DELETE"), { params: promiseParams });
     expect(res.status).toBe(401);
     expect((await res.json()).error).toBe("Unauthorized");

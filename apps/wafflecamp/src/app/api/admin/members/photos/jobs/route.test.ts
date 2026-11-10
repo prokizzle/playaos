@@ -12,6 +12,8 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { authFailure } from "@/test/api-auth";
+
 const mockServiceFrom = vi.fn();
 const mockServiceRpc = vi.fn();
 
@@ -84,11 +86,7 @@ describe("POST /api/admin/members/photos/jobs", () => {
   });
 
   it("returns 401 when the request is not authenticated", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      user: null,
-      supabase: null,
-      error: "Unauthorized",
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authFailure("Unauthorized"));
 
     const response = await POST(makePostRequest("{}"));
 

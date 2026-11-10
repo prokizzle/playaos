@@ -4,8 +4,8 @@
     "incremental": false
   },
   // The build excludes, without the test and vitest-globals ones.
-  // Temporary (playa-0i3qp.11.57.6): the api, (portal) and (public) tests are excluded until
-  // their own PRs fix them: PR2 covers src/app/api, PR3 covers (portal) and (public).
+  // Temporary (playa-0i3qp.11.57.6): the (portal) and (public) tests are excluded until
+  // PR3 fixes them.
   "exclude": [
     "node_modules",
     "supabase/functions",
@@ -14,8 +14,6 @@
     "lambda",
     "scripts",
     "skills",
-    "src/app/api/**/*.test.ts",
-    "src/app/api/**/*.test.tsx",
     "src/app/(portal)/**/*.test.ts",
     "src/app/(portal)/**/*.test.tsx",
     "src/app/(public)/**/*.test.ts",

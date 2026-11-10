@@ -1,3 +1,5 @@
+import { NextRequest } from "next/server";
+
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }));
@@ -20,8 +22,8 @@ function mockAuth(overrides?: { user?: unknown; error?: string | null }) {
   });
 }
 
-function jsonRequest(body: unknown): Request {
-  return new Request("http://localhost/api/member/events", {
+function jsonRequest(body: unknown): NextRequest {
+  return new NextRequest("http://localhost/api/member/events", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -39,7 +41,7 @@ describe("GET /api/member/events", () => {
     });
 
     const { GET } = await import("./route");
-    const res = await GET(new Request("http://localhost/api/member/events"));
+    const res = await GET(new NextRequest("http://localhost/api/member/events"));
     expect(res.status).toBe(401);
   });
 
@@ -54,7 +56,7 @@ describe("GET /api/member/events", () => {
     }));
 
     const { GET } = await import("./route");
-    const res = await GET(new Request("http://localhost/api/member/events"));
+    const res = await GET(new NextRequest("http://localhost/api/member/events"));
     expect(res.status).toBe(500);
   });
 
@@ -66,7 +68,7 @@ describe("GET /api/member/events", () => {
       const chain = {
         select: () => chain,
         eq: () => chain,
-        data: null,
+        data: null as Record<string, unknown>[] | null,
         error: null,
       };
 
@@ -102,7 +104,7 @@ describe("GET /api/member/events", () => {
     });
 
     const { GET } = await import("./route");
-    const res = await GET(new Request("http://localhost/api/member/events"));
+    const res = await GET(new NextRequest("http://localhost/api/member/events"));
     const json = await res.json();
 
     expect(res.status).toBe(200);
@@ -265,7 +267,7 @@ describe("DELETE /api/member/events/rsvp/:id", () => {
     });
 
     const { DELETE } = await import("./rsvp/[id]/route");
-    const req = new Request("http://localhost/api/member/events/rsvp/rsvp-1", {
+    const req = new NextRequest("http://localhost/api/member/events/rsvp/rsvp-1", {
       method: "DELETE",
     });
     const res = await DELETE(req, {
@@ -281,7 +283,7 @@ describe("DELETE /api/member/events/rsvp/:id", () => {
 describe("GET /api/member/events – branch coverage", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("returns 401 with 'Unauthorized' when user is null and error is null (line 14 || 'Unauthorized' branch)", async () => {
+  it("returns 401 with 'Unauthorized' when user is null and the error is empty (line 14 || 'Unauthorized' branch)", async () => {
     (getAuthenticatedUser as ReturnType<typeof vi.fn>).mockResolvedValue({
       user: null,
       supabase: null,
@@ -289,7 +291,7 @@ describe("GET /api/member/events – branch coverage", () => {
     });
 
     const { GET } = await import("./route");
-    const res = await GET(new Request("http://localhost/api/member/events"));
+    const res = await GET(new NextRequest("http://localhost/api/member/events"));
     expect(res.status).toBe(401);
     const json = await res.json();
     expect(json.error).toBe("Unauthorized");
@@ -324,7 +326,7 @@ describe("GET /api/member/events – branch coverage", () => {
     });
 
     const { GET } = await import("./route");
-    const res = await GET(new Request("http://localhost/api/member/events"));
+    const res = await GET(new NextRequest("http://localhost/api/member/events"));
     expect(res.status).toBe(500);
   });
 
@@ -355,7 +357,7 @@ describe("GET /api/member/events – branch coverage", () => {
     });
 
     const { GET } = await import("./route");
-    const res = await GET(new Request("http://localhost/api/member/events"));
+    const res = await GET(new NextRequest("http://localhost/api/member/events"));
     const json = await res.json();
 
     expect(res.status).toBe(200);
@@ -376,7 +378,7 @@ describe("GET /api/member/events – branch coverage", () => {
     });
 
     const { GET } = await import("./route");
-    const res = await GET(new Request("http://localhost/api/member/events"));
+    const res = await GET(new NextRequest("http://localhost/api/member/events"));
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.data.events).toEqual([]);
@@ -407,7 +409,7 @@ describe("GET /api/member/events – branch coverage", () => {
     });
 
     const { GET } = await import("./route");
-    const res = await GET(new Request("http://localhost/api/member/events"));
+    const res = await GET(new NextRequest("http://localhost/api/member/events"));
     expect(res.status).toBe(200);
   });
 });

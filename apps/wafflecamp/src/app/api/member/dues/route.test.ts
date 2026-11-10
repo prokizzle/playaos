@@ -2,6 +2,8 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { authFailure } from "@/test/api-auth";
+
 // --- Mocks ---
 
 const mockFrom = vi.fn();
@@ -96,8 +98,8 @@ describe("POST /api/member/dues", () => {
   });
 
   // --- Branch coverage: line 22 `error || "Unauthorized"` right side ---
-  it("returns 401 'Unauthorized' when user and error are both null (line 22 || branch)", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
+  it("returns 401 'Unauthorized' when auth returns no user and an empty error (line 22 || branch)", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authFailure(""));
     const res = await POST(makeRequest({ tier: "base" }));
     expect(res.status).toBe(401);
     await expect(res.json()).resolves.toEqual({ error: "Unauthorized" });

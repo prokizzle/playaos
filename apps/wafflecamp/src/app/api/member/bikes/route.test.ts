@@ -2,6 +2,8 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { authFailure } from "@/test/api-auth";
+
 // --- Mocks ---
 
 const mockFrom = vi.fn();
@@ -271,8 +273,8 @@ describe("GET /api/member/bikes – branch coverage", () => {
     });
   }
 
-  it("returns 401 with 'Unauthorized' when user is null and error is null (line 20 || branch)", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null, supabase: null });
+  it("returns 401 with 'Unauthorized' when user is null and the error is empty (line 20 || branch)", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authFailure(""));
     const res = await GET(makeGetRequest());
     expect(res.status).toBe(401);
     const body = await res.json();
@@ -373,7 +375,7 @@ describe("POST /api/member/bikes – branch coverage", () => {
   }
 
   it("returns 401 with 'Unauthorized' when user and error are null (line 93 || branch)", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null, supabase: null });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authFailure(""));
     const res = await POST(makePostRequest({ bikeTypeId: "11111111-1111-4111-8111-111111111111" }));
     expect(res.status).toBe(401);
   });

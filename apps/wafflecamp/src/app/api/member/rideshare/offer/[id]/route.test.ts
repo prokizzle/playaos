@@ -2,6 +2,8 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { authFailure } from "@/test/api-auth";
+
 const mockFrom = vi.fn();
 
 vi.mock("@/lib/api/auth", () => ({
@@ -60,11 +62,7 @@ describe("DELETE /api/member/rideshare/offer/[id]", () => {
   });
 
   it("returns 401 when authentication fails", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      user: null,
-      supabase: null,
-      error: "Unauthorized",
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authFailure("Unauthorized"));
 
     const res = await DELETE(makeRequest(), { params: Promise.resolve({ id: "offer-1" }) });
     expect(res.status).toBe(401);
@@ -73,8 +71,8 @@ describe("DELETE /api/member/rideshare/offer/[id]", () => {
   });
 
   // --- Branch coverage: line 14 `error || "Unauthorized"` right side ---
-  it("returns 401 with 'Unauthorized' when user and error are both null (line 14 || branch)", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, supabase: null, error: null });
+  it("returns 401 with 'Unauthorized' when auth returns no user and an empty error (line 14 || branch)", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authFailure(""));
 
     const res = await DELETE(makeRequest(), { params: Promise.resolve({ id: "offer-1" }) });
     expect(res.status).toBe(401);

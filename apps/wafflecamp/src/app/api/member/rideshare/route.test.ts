@@ -2,6 +2,8 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { authFailure } from "@/test/api-auth";
+
 // --- Mocks ---
 
 const mockFrom = vi.fn();
@@ -218,7 +220,7 @@ describe("POST /api/member/rideshare/join", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("returns 401 when not authenticated", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authFailure(""));
     const { POST } = await import("./join/route");
     const res = await POST(
       makeRequest("/api/member/rideshare/join", "POST", { offerId: "550e8400-e29b-41d4-a716-446655440000" }),
@@ -351,8 +353,8 @@ describe("DELETE /api/member/rideshare/request/:id", () => {
 describe("GET /api/member/rideshare – branch coverage", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("returns 401 with 'Unauthorized' when user is null and error is null (line 14 || branch)", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
+  it("returns 401 with 'Unauthorized' when user is null and the error is empty (line 14 || branch)", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authFailure(""));
     const { GET } = await import("./route");
     const res = await GET(makeRequest("/api/member/rideshare"));
     expect(res.status).toBe(401);

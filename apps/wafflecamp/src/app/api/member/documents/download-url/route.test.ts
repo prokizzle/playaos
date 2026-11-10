@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DOCUMENT_STORAGE_SIGNED_URL_TTL_SECONDS } from "@/lib/documents/document-signed-url";
+import { authSuccess, testUser } from "@/test/api-auth";
 
 const mockFrom = vi.fn();
 const mockCreateSignedUrl = vi.fn();
@@ -97,11 +98,7 @@ describe("POST /api/member/documents/download-url", () => {
   });
 
   it("returns 400 when filePath is missing", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      user: { id: "user-1" },
-      supabase: makeAuthedSupabase(),
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess(makeAuthedSupabase(), testUser({ id: "user-1" })));
 
     const res = await POST(makeRequest({}));
     expect(res.status).toBe(400);
@@ -110,11 +107,7 @@ describe("POST /api/member/documents/download-url", () => {
   });
 
   it("returns 400 when body is not valid JSON", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      user: { id: "user-1" },
-      supabase: makeAuthedSupabase(),
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess(makeAuthedSupabase(), testUser({ id: "user-1" })));
 
     const res = await POST(makeInvalidJsonRequest());
     expect(res.status).toBe(400);
@@ -123,11 +116,7 @@ describe("POST /api/member/documents/download-url", () => {
   });
 
   it("returns 400 for path traversal or absolute paths", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      user: { id: "user-1" },
-      supabase: makeAuthedSupabase(),
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess(makeAuthedSupabase(), testUser({ id: "user-1" })));
 
     for (const filePath of ["../secret.pdf", "/etc/passwd", "\\Windows\\file.pdf"]) {
       const res = await POST(makeRequest({ filePath }));
@@ -142,11 +131,7 @@ describe("POST /api/member/documents/download-url", () => {
   it("returns 404 when no active document matches filePath for the current year", async () => {
     mockDocumentsTableMaybeSingle({ data: null, error: null });
 
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      user: { id: "user-1" },
-      supabase: makeAuthedSupabase(),
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess(makeAuthedSupabase(), testUser({ id: "user-1" })));
 
     const res = await POST(makeRequest({ filePath: "unknown/key.pdf" }));
     expect(res.status).toBe(404);
@@ -156,11 +141,7 @@ describe("POST /api/member/documents/download-url", () => {
   it("returns 500 when document lookup returns an error", async () => {
     mockDocumentsTableMaybeSingle({ data: null, error: { message: "db error" } });
 
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      user: { id: "user-1" },
-      supabase: makeAuthedSupabase(),
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess(makeAuthedSupabase(), testUser({ id: "user-1" })));
 
     const res = await POST(makeRequest({ filePath: "waivers/ok.pdf" }));
     expect(res.status).toBe(500);
@@ -180,11 +161,7 @@ describe("POST /api/member/documents/download-url", () => {
       error: null,
     });
 
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      user: { id: "user-1" },
-      supabase: makeAuthedSupabase(),
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess(makeAuthedSupabase(), testUser({ id: "user-1" })));
 
     const res = await POST(makeRequest({ filePath: "waivers/ok.pdf" }));
     expect(res.status).toBe(200);
@@ -203,11 +180,7 @@ describe("POST /api/member/documents/download-url", () => {
       error: { message: "Object not found" },
     });
 
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      user: { id: "user-1" },
-      supabase: makeAuthedSupabase(),
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess(makeAuthedSupabase(), testUser({ id: "user-1" })));
 
     const res = await POST(makeRequest({ filePath: "waivers/ok.pdf" }));
     expect(res.status).toBe(500);
@@ -220,11 +193,7 @@ describe("POST /api/member/documents/download-url", () => {
       throw new Error("Unexpected DB failure");
     });
 
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      user: { id: "user-1" },
-      supabase: makeAuthedSupabase(),
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess(makeAuthedSupabase(), testUser({ id: "user-1" })));
 
     const res = await POST(makeRequest({ filePath: "waivers/ok.pdf" }));
     expect(res.status).toBe(500);
@@ -243,11 +212,7 @@ describe("POST /api/member/documents/download-url", () => {
       error: null,
     });
 
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      user: { id: "user-1" },
-      supabase: makeAuthedSupabase(),
-      error: null,
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess(makeAuthedSupabase(), testUser({ id: "user-1" })));
 
     const res = await POST(makeRequest({ filePath: "waivers/ok.pdf" }));
     expect(res.status).toBe(500);

@@ -2,6 +2,8 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { authFailure, authSuccess, testUser } from "@/test/api-auth";
+
 const mockFrom = vi.fn();
 
 vi.mock("@/lib/api/auth", () => ({
@@ -37,13 +39,7 @@ function chainResult(data: unknown, error: unknown = null) {
 
 function mockAuthWith(supabaseOverrides?: Record<string, unknown>) {
   const supabase = { from: mockFrom, ...supabaseOverrides };
-  vi.mocked(getAuthenticatedUser).mockResolvedValue({
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    user: { id: "user-1" } as any,
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    supabase: supabase as any,
-    error: null,
-  });
+  vi.mocked(getAuthenticatedUser).mockResolvedValue(authSuccess(supabase, testUser({ id: "user-1" })));
 }
 
 function makeRequest(): NextRequest {
@@ -60,11 +56,7 @@ describe("DELETE /api/member/events/rsvp/[id]", () => {
   });
 
   it("returns 401 when authentication fails", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      user: null,
-      supabase: null,
-      error: "Unauthorized",
-    });
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authFailure("Unauthorized"));
 
     const res = await DELETE(makeRequest(), { params: Promise.resolve({ id: "rsvp-1" }) });
     expect(res.status).toBe(401);
@@ -73,8 +65,8 @@ describe("DELETE /api/member/events/rsvp/[id]", () => {
   });
 
   // --- Branch coverage: line 14 `error || "Unauthorized"` right side ---
-  it("returns 401 with 'Unauthorized' when user and error are both null (line 14 || branch)", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, supabase: null, error: null });
+  it("returns 401 with 'Unauthorized' when auth returns no user and an empty error (line 14 || branch)", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authFailure(""));
 
     const res = await DELETE(makeRequest(), { params: Promise.resolve({ id: "rsvp-1" }) });
     expect(res.status).toBe(401);

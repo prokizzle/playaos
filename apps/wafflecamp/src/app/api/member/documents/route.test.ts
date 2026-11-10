@@ -2,6 +2,8 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { authFailure } from "@/test/api-auth";
+
 vi.mock("@/lib/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
   apiError: (message: string, status: number) =>
@@ -30,7 +32,27 @@ const makeRequest = (): NextRequest =>
     headers: { Authorization: "Bearer test-token" },
   }) as unknown as NextRequest;
 
-const mockDocSigned = {
+interface MockDocumentSignature {
+  id: string;
+  signed_at: string;
+  user_id: string;
+}
+
+interface MockDocument {
+  id: string;
+  name: string;
+  description: string;
+  document_type: string;
+  file_path: string | null;
+  external_url: string | null;
+  deadline: string;
+  year: number;
+  is_active: boolean;
+  html_content: string | null;
+  document_signatures: MockDocumentSignature[];
+}
+
+const mockDocSigned: MockDocument = {
   id: "doc-1",
   name: "Camp Agreement",
   description: "Annual camp agreement",
@@ -44,7 +66,7 @@ const mockDocSigned = {
   document_signatures: [{ id: "sig-1", signed_at: "2024-01-15T12:00:00Z", user_id: "user-1" }],
 };
 
-const mockDocUnsigned = {
+const mockDocUnsigned: MockDocument = {
   id: "doc-2",
   name: "Safety Agreement",
   description: "Safety rules",
@@ -66,7 +88,7 @@ interface MockContractSection {
 }
 
 interface MakeFromMockOptions {
-  documents?: Array<typeof mockDocSigned> | null;
+  documents?: MockDocument[] | null;
   docsError?: Record<string, unknown> | null;
   sections?: MockContractSection[] | null;
 }
@@ -125,8 +147,8 @@ describe("GET /api/member/documents", () => {
     expect(res.status).toBe(401);
   });
 
-  it("returns 401 'Unauthorized' when user and error are both null", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
+  it("returns 401 'Unauthorized' when auth returns no user and an empty error", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authFailure(""));
     const res = await GET(makeRequest());
     expect(res.status).toBe(401);
     await expect(res.json()).resolves.toEqual({ error: "Unauthorized" });

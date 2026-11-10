@@ -2,6 +2,8 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { authFailure } from "@/test/api-auth";
+
 // --- Mocks ---
 
 const mockFrom = vi.fn();
@@ -55,11 +57,8 @@ describe("DELETE /api/member/bikes/:id", () => {
     expect(res.status).toBe(401);
   });
 
-  it("returns 401 with 'Unauthorized' fallback when user is null but error is null (line 14 || branch)", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      user: null,
-      error: null,
-    });
+  it("returns 401 with 'Unauthorized' fallback when user is null and the error is empty (line 14 || branch)", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authFailure(""));
 
     const res = await DELETE(makeDeleteRequest(), { params });
     expect(res.status).toBe(401);

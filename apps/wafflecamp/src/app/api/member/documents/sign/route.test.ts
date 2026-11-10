@@ -2,6 +2,8 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { authFailure } from "@/test/api-auth";
+
 const mockDbFrom = vi.fn();
 const mockStorageUpload = vi.fn();
 const mockStorageRemove = vi.fn();
@@ -380,8 +382,8 @@ describe("POST /api/member/documents/sign", () => {
   });
 
   // --- Branch coverage: line 33 `error || "Unauthorized"` ---
-  it("returns 401 with 'Unauthorized' when user and error are both null (line 33 || branch)", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
+  it("returns 401 with 'Unauthorized' when auth returns no user and an empty error (line 33 || branch)", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authFailure(""));
 
     const response = await POST(
       makeRequest({ documentId: "doc-1", signatureDataUrl: VALID_SIGNATURE_DATA_URL, legalName: "Jane Doe" }),

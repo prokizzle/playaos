@@ -2,6 +2,8 @@ import type { NextRequest } from "next/server";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { authFailure } from "@/test/api-auth";
+
 const api = vi.hoisted(() => ({ session: vi.fn(), operation: vi.fn(), detail: vi.fn() }));
 vi.mock("@/lib/playaos/client", () => ({
   getPlayaos: () => ({
@@ -887,8 +889,8 @@ describe("GET /api/admin/members/:id — branch coverage", () => {
   beforeEach(() => vi.clearAllMocks());
 
   // --- Branch: error || "Unauthorized" right side (user null, error null) ---
-  it("returns 401 'Unauthorized' when user and error are both null", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
+  it("returns 401 'Unauthorized' when auth returns no user and an empty error", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authFailure(""));
     const res = await GET(makeRequest("GET"), { params: promiseParams });
     expect(res.status).toBe(401);
     const body = await res.json();
@@ -900,8 +902,8 @@ describe("PATCH /api/admin/members/:id — branch coverage", () => {
   beforeEach(() => vi.clearAllMocks());
 
   // --- Branch: error || "Unauthorized" right side ---
-  it("returns 401 'Unauthorized' when user and error are both null", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
+  it("returns 401 'Unauthorized' when auth returns no user and an empty error", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authFailure(""));
     const res = await PATCH(makeRequest("PATCH", { action: "update_role", role: "member" }), {
       params: promiseParams,
     });
@@ -976,8 +978,8 @@ describe("DELETE /api/admin/members/:id — branch coverage", () => {
   beforeEach(() => vi.clearAllMocks());
 
   // --- Branch: error || "Unauthorized" right side ---
-  it("returns 401 'Unauthorized' when user and error are both null", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
+  it("returns 401 'Unauthorized' when auth returns no user and an empty error", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(authFailure(""));
     const res = await DELETE(makeRequest("DELETE"), { params: promiseParams });
     expect(res.status).toBe(401);
     const body = await res.json();
