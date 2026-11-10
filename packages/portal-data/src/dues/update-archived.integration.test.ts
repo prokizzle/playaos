@@ -2,8 +2,9 @@
 
 /**
  * playa-0i3qp.11.2.47: on an archived event a dues update that bills (a new amount, or the status
- * back to `pending`) is refused (ADR-132), while reconciliation (marking a record succeeded, failed
- * or refunded, or relabelling its method) stays writable. The event is reached through the
+ * back to `pending`) is refused (ADR-132), while reconciliation (marking a record succeeded or
+ * failed, or relabelling its method) stays writable; a dues edit never marks a record refunded
+ * (playa-0i3qp.11.2.53). The event is reached through the
  * record's collection or through its `dues_payments` lines, and is checked FOR SHARE inside the
  * writer's transaction, so an update that starts while an archive is in flight waits for it.
  */
