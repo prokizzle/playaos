@@ -25,6 +25,12 @@ describe("ActivityFeed — interviewer_assigned detail (PLA-93)", () => {
     expect(screen.getByText("No activity yet.")).toBeInTheDocument();
   });
 
+  it("says the feed could not load instead of showing the empty state (playa-0i3qp.11.82)", () => {
+    render(<ActivityFeed items={[]} loadError />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load activity. Refresh to try again.");
+    expect(screen.queryByText("No activity yet.")).not.toBeInTheDocument();
+  });
+
   it("renders a from → to reassignment line when there was a previous interviewer", () => {
     render(
       <ActivityFeed
