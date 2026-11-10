@@ -257,6 +257,7 @@ apps/portal/src/app/admin/dues/dues-page-tabs.test.tsx	apps/portal	tests	owned:p
 apps/portal/src/app/admin/dues/dues-page.types.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.19	playa-0i3qp.11.2.19	admin scholarships, dues and payments read the selected event
 apps/portal/src/app/admin/dues/dues-paid-panel.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.19	playa-0i3qp.11.2.19	admin scholarships, dues and payments read the selected event
 apps/portal/src/app/admin/dues/page-auth.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2.19	playa-0i3qp.11.2.19	admin scholarships, dues and payments read the selected event
+apps/portal/src/app/admin/dues/page-scope.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2.19	playa-0i3qp.11.2.19	admin scholarships, dues and payments read the selected event
 apps/portal/src/app/admin/dues/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.19	playa-0i3qp.11.2.19	admin scholarships, dues and payments read the selected event
 apps/portal/src/app/admin/dues/revenue-by-type.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2.19	playa-0i3qp.11.2.19	admin scholarships, dues and payments read the selected event
 apps/portal/src/app/admin/dues/revenue-by-type.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.19	playa-0i3qp.11.2.19	admin scholarships, dues and payments read the selected event
@@ -397,14 +398,17 @@ apps/portal/src/app/admin/sap/page.tsx	apps/portal	source-candidate	owned:playa-
 apps/portal/src/app/admin/sap/sap-assignment-form.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.12	playa-0i3qp.11.2.12	admin shelters and SAP read the selected event
 apps/portal/src/app/admin/sap/sap-assignments-table.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.12	playa-0i3qp.11.2.12	admin shelters and SAP read the selected event
 apps/portal/src/app/admin/sap/sap-day-allocations.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.12	playa-0i3qp.11.2.12	admin shelters and SAP read the selected event
-apps/portal/src/app/admin/scholarships/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.19	playa-0i3qp.11.2.19	admin scholarships, dues and payments read the selected event
-apps/portal/src/app/admin/scholarships/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.19	playa-0i3qp.11.2.19	admin scholarships, dues and payments read the selected event
-apps/portal/src/app/admin/scholarships/page-auth.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2.19	playa-0i3qp.11.2.19	admin scholarships, dues and payments read the selected event
+apps/portal/src/app/admin/scholarships/actions.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/admin/scholarships/actions.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/admin/scholarships/create-scholarship-sync.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/admin/scholarships/page-auth.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/scholarships/page-data.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.19	playa-0i3qp.11.2.19	admin scholarships, dues and payments read the selected event
 apps/portal/src/app/admin/scholarships/page-data.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.19	playa-0i3qp.11.2.19	admin scholarships, dues and payments read the selected event
-apps/portal/src/app/admin/scholarships/page.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2.19	playa-0i3qp.11.2.19	admin scholarships, dues and payments read the selected event
-apps/portal/src/app/admin/scholarships/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.19	playa-0i3qp.11.2.19	admin scholarships, dues and payments read the selected event
-apps/portal/src/app/admin/scholarships/scholarship-lifecycle-actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.19	playa-0i3qp.11.2.19	admin scholarships, dues and payments read the selected event
+apps/portal/src/app/admin/scholarships/page-scope.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/admin/scholarships/page.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/admin/scholarships/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/admin/scholarships/scholarship-lifecycle-actions.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/admin/scholarships/scholarships-scope.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.19	playa-0i3qp.11.2.19	admin scholarships, dues and payments read the selected event
 apps/portal/src/app/admin/settings/add-ons/actions.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/settings/add-ons/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.17	playa-0i3qp.11.2.17	admin dues definitions (fees, discounts, add-ons, commitments) read the selected event
 apps/portal/src/app/admin/settings/add-ons/page.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left

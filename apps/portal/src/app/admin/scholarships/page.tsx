@@ -2,8 +2,13 @@ import { redirect } from "next/navigation";
 
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { Button, Card } from "@playaos/ui-kit";
+
+import { AdminScopeUnavailable } from "@/components/admin-scope-unavailable";
+import { requireEventFeatureInScope } from "@/lib/event-features";
+import { financeScopeActor } from "@/lib/finance-event-scope";
+import { toPaymentScope } from "@/lib/finance-payments-scope";
+import { eventScopeToken, getRequestEventScope } from "@/lib/request-event-scope";
 
 import {
   createScholarshipFromForm,
@@ -27,21 +32,22 @@ export default async function AdminScholarshipsPage({ searchParams }: { searchPa
   // V2: admin context. `hasAdminRole("finance")` above already touches the
   // profiles table via requireOrgContext; this call gives us a typed orgId
   // for the queries below.
-  const { orgId } = await requireAdminContext();
+  const { orgId, profileId, role } = await requireAdminContext();
 
-  // V3: year from camp active year, not server clock.
-  const activeYear = await getActiveYear(orgId);
-  if (!activeYear) {
+  // ADR-132: the selected event, the year's single event, or the annual path; never the clock.
+  const scope = await getRequestEventScope(financeScopeActor({ orgId, profileId, role }, hasFinance), "manage");
+  // Scholarships are dues discounts: gate on the scope's own DuesPayments, the writer's check.
+  await requireEventFeatureInScope("DuesPayments", orgId, scope.kind === "event" ? scope.event.id : null);
+  if (scope.kind !== "event" && scope.kind !== "annual") {
     return (
       <div className="space-y-6">
         <h1 className="font-bold text-2xl">Scholarships</h1>
-        <Card>
-          <p className="text-base-content/60">No active camp year — set one in Bookkeeping to enable scholarships.</p>
-        </Card>
+        <AdminScopeUnavailable scope={scope} action="/admin/scholarships" feature="scholarships" />
       </div>
     );
   }
-  const year = activeYear.year;
+  const { year } = scope;
+  const scopeToken = eventScopeToken(scope);
 
   const { error: actionError } = await searchParams;
 
@@ -52,7 +58,7 @@ export default async function AdminScholarshipsPage({ searchParams }: { searchPa
     stats,
     usersWithSucceededPayment,
     paymentLookupErrorMessage,
-  } = await loadAdminScholarshipsData(orgId, year);
+  } = await loadAdminScholarshipsData(orgId, toPaymentScope(scope));
 
   return (
     <div className="space-y-6">
@@ -105,7 +111,12 @@ export default async function AdminScholarshipsPage({ searchParams }: { searchPa
       </div>
 
       <Card title="Assign Scholarship">
-        <form action={createScholarshipFromForm} className="grid gap-4 md:grid-cols-5">
+        {/* Keyed by scope: switching events remounts the form, so a draft never lands on another event. */}
+        <form
+          key={scopeToken}
+          action={createScholarshipFromForm.bind(null, scopeToken)}
+          className="grid gap-4 md:grid-cols-5"
+        >
           <fieldset className="fieldset md:col-span-2">
             <label className="fieldset-legend" htmlFor="user_id">
               Member

@@ -5,17 +5,21 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderServerComponent } from "../../../test/server-component";
 
-const { mockRequireAdminContext, mockHasAdminRole, mockGetActiveYear, mockLoadData } = vi.hoisted(() => ({
+const { mockRequireAdminContext, mockHasAdminRole, mockGetRequestEventScope, mockLoadData } = vi.hoisted(() => ({
   mockRequireAdminContext: vi.fn(),
   mockHasAdminRole: vi.fn(),
-  mockGetActiveYear: vi.fn(),
+  mockGetRequestEventScope: vi.fn(),
   mockLoadData: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: mockRequireAdminContext }));
 vi.mock("@playa-os/portal-auth/roles", () => ({ hasAdminRole: mockHasAdminRole }));
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: mockGetActiveYear }));
+vi.mock("@/lib/request-event-scope", () => ({
+  getRequestEventScope: mockGetRequestEventScope,
+  eventScopeToken: () => "token",
+}));
+vi.mock("@/lib/event-features", () => ({ requireEventFeatureInScope: vi.fn() }));
 vi.mock("./page-data", () => ({ loadAdminScholarshipsData: mockLoadData }));
 vi.mock("./actions", () => ({
   createScholarshipFromForm: vi.fn(),
@@ -52,8 +56,8 @@ describe("AdminScholarshipsPage banners", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockHasAdminRole.mockResolvedValue(true);
-    mockRequireAdminContext.mockResolvedValue({ orgId: "org-1" });
-    mockGetActiveYear.mockResolvedValue({ year: 2026 });
+    mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "admin-1", role: "admin" });
+    mockGetRequestEventScope.mockResolvedValue({ kind: "annual", year: 2026 });
     mockLoadData.mockResolvedValue(EMPTY_DATA);
   });
 
@@ -94,8 +98,8 @@ describe("AdminScholarshipsPage row actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockHasAdminRole.mockResolvedValue(true);
-    mockRequireAdminContext.mockResolvedValue({ orgId: "org-1" });
-    mockGetActiveYear.mockResolvedValue({ year: 2026 });
+    mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "admin-1", role: "admin" });
+    mockGetRequestEventScope.mockResolvedValue({ kind: "annual", year: 2026 });
   });
 
   it("offers Reactivate only on an expired scholarship", async () => {
