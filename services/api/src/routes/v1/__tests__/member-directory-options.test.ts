@@ -1,6 +1,6 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const m = vi.hoisted(() => ({ key: vi.fn(), options: vi.fn(), campYear: vi.fn() }));
+const m = vi.hoisted(() => ({ key: vi.fn(), options: vi.fn(), resolveScope: vi.fn(), activeYear: vi.fn() }));
 vi.mock("@playa-os/db", async () => ({
   ...(await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db")),
   validateApiKey: m.key,
@@ -13,7 +13,11 @@ vi.mock("@playa-os/auth", async () => ({
   verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
 }));
 vi.mock("@playa-os/portal-data/members/directory-options", () => ({ getMemberDirectoryOptions: m.options }));
-vi.mock("../../../lib/event-scope", () => ({ requireConfiguredCampYear: m.campYear }));
+vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
+  ...(await original<typeof import("@playa-os/portal-data/org/event-scope")>()),
+  resolveEventScope: m.resolveScope,
+}));
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: m.activeYear }));
 const { memberDirectoryOptionsRouter: router } = await import("../member-directory-options");
 const { errorHandler } = await import("../../../middleware/error-handler");
 const { asMember, MEMBER_HEADER, SELF_PROFILE_ID, getMemberProfileForSupabaseUserMock } = await import(
@@ -24,8 +28,8 @@ const headers = { Authorization: "Bearer pk_live_test", ...MEMBER_HEADER };
 beforeEach(() => {
   vi.clearAllMocks();
   m.options.mockReset();
-  m.campYear.mockReset();
-  m.campYear.mockResolvedValue(2030);
+  m.activeYear.mockReset().mockResolvedValue({ year: 2030 });
+  m.resolveScope.mockReset().mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
   asMember();
   m.key.mockResolvedValue({ orgId: "org", scopes: ["members:read"], keyId: "key", plan: "free" });
   m.options.mockResolvedValue({
@@ -43,14 +47,16 @@ it("rejects a camp API key alone", async () => {
 });
 it.each(["member", "admin"] as const)("pins %s to self and strips nonpublic fields", async (role) => {
   asMember(role);
-  const result = await router.request("/members/me/directory-options?year=1999&profileId=other&orgId=other", {
-    headers,
-  });
+  const result = await router.request("/members/me/directory-options?profileId=other&orgId=other", { headers });
   expect(result.status).toBe(200);
-  expect(m.campYear).toHaveBeenCalledWith("org");
-  // The configured camp year, not the year in the query string (playa-0i3qp.11.4.9).
+  // The configured camp year with no scope param, never the clock (playa-0i3qp.11.4.9).
   expect(m.options).toHaveBeenCalledWith({ orgId: "org", profileId: SELF_PROFILE_ID }, { year: 2030 });
-  expect(await result.json()).toEqual({ year: 2030, myShelterId: null, shiftTypes: [{ id: "type", name: "Build" }] });
+  expect(await result.json()).toEqual({
+    year: 2030,
+    eventId: null,
+    myShelterId: null,
+    shiftTypes: [{ id: "type", name: "Build" }],
+  });
 });
 it("rejects an account without a profile in the API key camp", async () => {
   getMemberProfileForSupabaseUserMock.mockResolvedValue(null);
@@ -64,8 +70,7 @@ it("requires members read scope", async () => {
   expect(m.options).not.toHaveBeenCalled();
 });
 it("answers 409 when no camp year is configured, without guessing a year (playa-0i3qp.11.4.9)", async () => {
-  const { ValidationError } = await import("../../../lib/errors");
-  m.campYear.mockRejectedValue(new ValidationError("Specify eventId or year: no active camp year is configured"));
+  m.activeYear.mockResolvedValue(null);
   const result = await router.request("/members/me/directory-options", { headers });
   expect(result.status).toBe(409);
   expect(await result.json()).toMatchObject({ error: "No active camp year configured" });
@@ -74,4 +79,57 @@ it("answers 409 when no camp year is configured, without guessing a year (playa-
 it("does not turn domain failures into empty successful choices", async () => {
   m.options.mockRejectedValue(new Error("database unavailable"));
   expect((await router.request("/members/me/directory-options", { headers })).status).toBe(500);
+});
+
+const EVENT_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const FOREIGN = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const eventA = { id: EVENT_A, name: "Burn A", slug: "burn-a", startDate: "2030-08-25", endDate: "2030-09-02" };
+const get = (query: string) => router.request(`/members/me/directory-options?${query}`, { headers });
+
+describe("event scope (ADR-132, playa-0i3qp.11.3.6)", () => {
+  it("reads an explicit event's shelters and shift types and reports it", async () => {
+    m.resolveScope.mockResolvedValue({ status: "event", event: eventA });
+    const result = await get(`eventId=${EVENT_A}`);
+    expect(result.status).toBe(200);
+    expect(m.options).toHaveBeenCalledWith(
+      { orgId: "org", profileId: SELF_PROFILE_ID },
+      { year: 2030, eventId: EVENT_A },
+    );
+    expect((await result.json()).eventId).toBe(EVENT_A);
+  });
+
+  it("resolves an unambiguous year to its one event", async () => {
+    m.resolveScope.mockResolvedValue({ status: "event", event: eventA });
+    expect((await get("year=2030")).status).toBe(200);
+    expect(m.resolveScope).toHaveBeenCalledWith({ orgId: "org", year: 2030, eventId: undefined });
+    expect(m.options).toHaveBeenCalledWith(expect.anything(), { year: 2030, eventId: EVENT_A });
+  });
+
+  it("is 409 EVENT_REQUIRED for a year with two events", async () => {
+    m.resolveScope.mockResolvedValue({
+      status: "event_required",
+      year: 2030,
+      candidates: [eventA, { ...eventA, id: FOREIGN, slug: "burn-b" }],
+    });
+    const result = await get("year=2030");
+    expect(result.status).toBe(409);
+    expect(await result.json()).toMatchObject({ code: "EVENT_REQUIRED" });
+    expect(m.options).not.toHaveBeenCalled();
+  });
+
+  it("is 404 for another org's event", async () => {
+    m.resolveScope.mockResolvedValue({ status: "event_not_found", eventId: FOREIGN });
+    expect((await get(`eventId=${FOREIGN}`)).status).toBe(404);
+    expect(m.options).not.toHaveBeenCalled();
+  });
+
+  it("is 400 when the year disagrees with eventId", async () => {
+    m.resolveScope.mockResolvedValue({ status: "year_mismatch", eventId: EVENT_A, year: 2029 });
+    expect((await get(`eventId=${EVENT_A}&year=2029`)).status).toBe(400);
+  });
+
+  it("is 400 for a malformed eventId", async () => {
+    expect((await get("eventId=nope")).status).toBe(400);
+    expect(m.options).not.toHaveBeenCalled();
+  });
 });

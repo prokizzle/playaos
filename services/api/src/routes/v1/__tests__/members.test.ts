@@ -38,10 +38,12 @@ vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {},
 }));
 
-const resolveRequestEventScopeMock = vi.hoisted(() => vi.fn());
+const resolveYearedMock = vi.hoisted(() => vi.fn());
+const configuredYearMock = vi.hoisted(() => vi.fn());
 vi.mock("../../../lib/event-scope", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../lib/event-scope")>()),
-  resolveRequestEventScope: resolveRequestEventScopeMock,
+  resolveYearedEventScope: resolveYearedMock,
+  requireConfiguredCampYear: configuredYearMock,
 }));
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({
   getActiveCampYear: vi.fn().mockResolvedValue(2026),
@@ -101,8 +103,14 @@ beforeEach(() => {
   asAdmin();
   getMemberListEnrichmentMock.mockResolvedValue(new Map());
   countProfilesMock.mockResolvedValue(0);
-  resolveRequestEventScopeMock.mockReset();
-  resolveRequestEventScopeMock.mockResolvedValue({ kind: "event", event: { id: "event", name: "Event" } });
+  configuredYearMock.mockReset().mockResolvedValue(2026);
+  resolveYearedMock
+    .mockReset()
+    .mockImplementation(async (_orgId: string, params: { year?: number; eventId?: string }) =>
+      params.eventId
+        ? { kind: "event", event: { id: params.eventId, name: "Event" }, year: 2026 }
+        : { kind: "annual", year: params.year ?? 2026 },
+    );
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG_ID,
     keyId: "22222222-2222-4222-8222-222222222222",
@@ -218,10 +226,10 @@ describe("GET /members", () => {
 
   it("returns 404 for an unknown or foreign eventId before listing", async () => {
     const eventId = "44444444-4444-4444-8444-444444444444";
-    resolveRequestEventScopeMock.mockRejectedValueOnce(new NotFoundError("Event", eventId));
+    resolveYearedMock.mockRejectedValueOnce(new NotFoundError("Event", eventId));
     const res = await membersRouter.request(`/members?eventId=${eventId}&attending=false`, { headers: ORG_KEY_ONLY });
     expect(res.status).toBe(404);
-    expect(resolveRequestEventScopeMock).toHaveBeenCalledWith(ORG_ID, { eventId });
+    expect(resolveYearedMock).toHaveBeenCalledWith(ORG_ID, { year: undefined, eventId });
     expect(listProfilesMock).not.toHaveBeenCalled();
     expect(countProfilesMock).not.toHaveBeenCalled();
   });
@@ -233,8 +241,44 @@ describe("GET /members", () => {
     const body = (await res.json()) as { error: unknown; code: unknown; details?: { fields?: Record<string, string> } };
     expect(body).toMatchObject({ error: "Invalid request parameters", code: "VALIDATION" });
     expect(typeof body.details?.fields?.eventId).toBe("string");
-    expect(resolveRequestEventScopeMock).not.toHaveBeenCalled();
+    expect(resolveYearedMock).not.toHaveBeenCalled();
     expect(listProfilesMock).not.toHaveBeenCalled();
+  });
+
+  it("resolves an explicit year and scopes attendance to it (ADR-132)", async () => {
+    listProfilesMock.mockResolvedValue([profileRow()]);
+    const res = await membersRouter.request("/members?year=2025&attending=true", { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(200);
+    expect(resolveYearedMock).toHaveBeenCalledWith(ORG_ID, { year: 2025, eventId: undefined });
+    expect(listProfilesMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ attending: true, year: 2025 }));
+    expect(getMemberListEnrichmentMock).toHaveBeenCalledWith(ORG_ID, [SELF_PROFILE_ID], 2025);
+  });
+
+  it("reads a year's single event when the year resolves to one", async () => {
+    resolveYearedMock.mockResolvedValueOnce({ kind: "event", event: { id: "event-y", name: "Y" }, year: 2025 });
+    listProfilesMock.mockResolvedValue([profileRow()]);
+    expect((await membersRouter.request("/members?year=2025", { headers: ORG_KEY_ONLY })).status).toBe(200);
+    expect(listProfilesMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ eventId: "event-y" }));
+    expect(getMemberListEnrichmentMock).toHaveBeenCalledWith(ORG_ID, [SELF_PROFILE_ID], 2025, { eventId: "event-y" });
+  });
+
+  it("is 409 EVENT_REQUIRED for a year with two events", async () => {
+    const { EventRequiredError } = await import("../../../lib/errors");
+    resolveYearedMock.mockRejectedValueOnce(new EventRequiredError(2025, []));
+    const res = await membersRouter.request("/members?year=2025", { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "EVENT_REQUIRED" });
+    expect(listProfilesMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps the plain list at 200 with no year context when no camp year is configured", async () => {
+    const { ValidationError } = await import("../../../lib/errors");
+    configuredYearMock.mockRejectedValueOnce(new ValidationError("no active camp year"));
+    listProfilesMock.mockResolvedValue([profileRow()]);
+    const res = await membersRouter.request("/members", { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(200);
+    expect(resolveYearedMock).not.toHaveBeenCalled();
+    expect(getMemberListEnrichmentMock).toHaveBeenCalledWith(ORG_ID, [SELF_PROFILE_ID], null);
   });
 
   it("forwards eventId without attending as that event's participants", async () => {

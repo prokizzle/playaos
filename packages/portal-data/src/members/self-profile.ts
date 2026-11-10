@@ -7,6 +7,8 @@ import { z } from "zod";
 
 import { normalizeDietaryRestrictions } from "../contracts/dietary-restrictions";
 import { notifyAdminsOfMemberChange } from "../notifications/logistics";
+import { readMemberEventParticipationFields } from "../participation/member-profile-read";
+import { lockEditProfiles } from "../participation/profile-edit-locks";
 import { upsertCampYear } from "../queries/camp-years";
 import { releaseEventShiftSeats } from "../shifts/release-event-seats";
 import {
@@ -102,11 +104,38 @@ function mainEventYearPatch(campYear: MemberTravelFields): MainEventYearPatch {
     ...(bikeTypePreference !== undefined && { bikeTypePreference }),
   };
 }
+/** Travel fields admins are told about when a member edits them, with their labels. */
+export const TRAVEL_CHANGE_FIELDS = [
+  ["arrivalDate", "Arrival date"],
+  ["arrivalTime", "Arrival time"],
+  ["departureDate", "Departure date"],
+  ["departureTime", "Departure time"],
+  ["isBuildWeek", "Build week"],
+  ["buildArrivalDate", "Build week arrival date"],
+  ["isStrike", "Strike"],
+  ["transportMode", "Transport mode"],
+  ["departureTransportMode", "Departure transport mode"],
+  ["burnerBusArrivalDate", "Burner Bus arrival date"],
+  ["burnerBusArrivalTime", "Burner Bus arrival time"],
+  ["burnerBusDepartureDate", "Burner Bus departure date"],
+  ["burnerBusDepartureTime", "Burner Bus departure time"],
+  ["burnerAirArrivalDate", "Burner Air arrival date"],
+  ["burnerAirArrivalTime", "Burner Air arrival time"],
+  ["burnerAirDepartureDate", "Burner Air departure date"],
+  ["burnerAirDepartureTime", "Burner Air departure time"],
+  ["privatePlaneArrivalDate", "Private Plane arrival date"],
+  ["privatePlaneArrivalTime", "Private Plane arrival time"],
+  ["privatePlaneDepartureDate", "Private Plane departure date"],
+  ["privatePlaneDepartureTime", "Private Plane departure time"],
+] as const;
+
 export const memberSelfProfilePatchSchema = z
   .object({
     profile: memberProfileFieldsSchema.optional(),
     campYear: memberTravelFieldsSchema.optional(),
     year: z.number().int().optional(),
+    /** The event to write (ADR-132); the route resolves it and takes the event path. */
+    eventId: z.string().uuid().optional(),
     yearsAttended: z
       .array(z.number().int().min(1900).max(9999))
       .max(150)
@@ -302,13 +331,30 @@ export const MEMBER_CAMP_YEAR_FIELDS = Object.keys(yearSelection).filter((field)
   Exclude<keyof typeof yearSelection, "year">
 >;
 
-export async function getMemberSelfProfile(orgId: string, profileId: string, year?: number) {
+/**
+ * The member's editable profile with one scope's travel state (ADR-132). With `scope.eventId` the
+ * travel state is that event's participation (`null` for a non-participant), with the annual
+ * values carried onto the year's main event exactly as a save would carry them. Otherwise it is
+ * the annual row for `scope.year`, or for the active camp year when no year is given.
+ */
+export async function getMemberSelfProfile(
+  orgId: string,
+  profileId: string,
+  scope: { year?: number; eventId?: string } = {},
+) {
+  const { year, eventId } = scope;
   const [profile] = await dbAdmin
     .select(profileSelection)
     .from(profiles)
     .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)))
     .limit(1);
   if (!profile) return null;
+  if (eventId !== undefined && year !== undefined)
+    return {
+      profile,
+      campYear: await eventTravelState({ orgId, eventId, profileId }, year),
+      yearsAttended: await attendedYears(orgId, profileId),
+    };
   const active = await dbAdmin.query.campYears.findFirst({
     columns: { year: true },
     where: and(
@@ -330,19 +376,49 @@ export async function getMemberSelfProfile(orgId: string, profileId: string, yea
           )
           .limit(1)
       : Promise.resolve([]),
-    dbAdmin
-      .select({ year: memberCampYears.year })
-      .from(memberCampYears)
-      .where(
-        and(
-          eq(memberCampYears.orgId, orgId),
-          eq(memberCampYears.userId, profileId),
-          eq(memberCampYears.attendanceResponse, "attending"),
-          lte(memberCampYears.year, new Date().getUTCFullYear()),
-        ),
-      ),
+    attendedYears(orgId, profileId),
   ]);
-  return { profile, campYear: rows[0] ?? null, yearsAttended: history.map((row) => row.year).sort((a, b) => a - b) };
+  return { profile, campYear: rows[0] ?? null, yearsAttended: history };
+}
+
+/** Attendance history: an annual-only surface, never per event (ADR-132). */
+async function attendedYears(orgId: string, profileId: string): Promise<number[]> {
+  const rows = await dbAdmin
+    .select({ year: memberCampYears.year })
+    .from(memberCampYears)
+    .where(
+      and(
+        eq(memberCampYears.orgId, orgId),
+        eq(memberCampYears.userId, profileId),
+        eq(memberCampYears.attendanceResponse, "attending"),
+        lte(memberCampYears.year, new Date().getUTCFullYear()),
+      ),
+    );
+  return rows.map((row) => row.year).sort((a, b) => a - b);
+}
+
+/** The event's travel state in the annual field names a profile read returns, or null. */
+async function eventTravelState(ids: { orgId: string; eventId: string; profileId: string }, year: number) {
+  const fields = await readMemberEventParticipationFields(ids, year);
+  if (fields === null) return null;
+  // A field the event does not hold, or a value the annual contract cannot carry, reads as null.
+  const values: Record<string, unknown> = fields;
+  const picked = Object.fromEntries(
+    MEMBER_CAMP_YEAR_FIELDS.map((field) => [field, toAnnualValue(field, values[field])]),
+  );
+  return { year, ...picked };
+}
+
+/**
+ * An event value in the annual contract. Event columns are wider than the annual ones (free-text
+ * times such as "around noon"); a value the annual schema rejects reads as null, since the annual
+ * contract cannot carry it.
+ */
+export function toAnnualValue(field: string, value: unknown): unknown {
+  const schema = (memberSelfCampYearSchema.shape as Record<string, z.ZodType | undefined>)[field];
+  if (!schema) return value ?? null;
+  const parsed = schema.safeParse(value ?? null);
+  return parsed.success ? parsed.data : null;
 }
 
 export async function updateMemberSelfProfile(orgId: string, profileId: string, input: MemberSelfProfilePatch) {
@@ -358,14 +434,12 @@ export async function updateMemberSelfProfile(orgId: string, profileId: string, 
     // (playa-0i3qp.11.2.33, event-row-lock-order.md).
     if (payload.yearsAttended !== undefined || Object.keys(payload.campYear ?? {}).length > 0)
       await lockOrgKeyShare(tx, orgId);
-    // Profile row before the annual row, the order every member writer takes them in (admin
-    // operations, full update, onboarding), so concurrent edits of one member cannot deadlock.
-    // Also serializes history replacements without locking another camp's profile.
-    const [locked] = await tx
-      .select({ id: profiles.id })
-      .from(profiles)
-      .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)))
-      .for("update");
+    // Profile row (and any referrer the save sets, KEY SHARE, in id order) before the annual row:
+    // the order every member writer takes them in (admin full edit, the event own-profile save,
+    // onboarding), so two saves setting each other as referrer cannot deadlock when the main-event
+    // mirror re-locks the profile. Also serializes history replacements without locking another
+    // camp's profile.
+    const locked = await lockEditProfiles(tx, orgId, profileId, payload.profile?.referredByUserId);
     if (!locked) return { ok: false as const, code: "not_found" as const, error: "Member not found" };
     let resolvedYear: number | null = null;
     let oldYear: Awaited<ReturnType<typeof lockAnnualYearRow>> | undefined;
@@ -384,31 +458,8 @@ export async function updateMemberSelfProfile(orgId: string, profileId: string, 
       // Locked, so the change notification and the main-event sync compare against the row the
       // upsert below overwrites.
       oldYear = await lockAnnualYearRow(tx, orgId, profileId, resolvedYear);
-      const fields = [
-        ["arrivalDate", "Arrival date"],
-        ["arrivalTime", "Arrival time"],
-        ["departureDate", "Departure date"],
-        ["departureTime", "Departure time"],
-        ["isBuildWeek", "Build week"],
-        ["buildArrivalDate", "Build week arrival date"],
-        ["isStrike", "Strike"],
-        ["transportMode", "Transport mode"],
-        ["departureTransportMode", "Departure transport mode"],
-        ["burnerBusArrivalDate", "Burner Bus arrival date"],
-        ["burnerBusArrivalTime", "Burner Bus arrival time"],
-        ["burnerBusDepartureDate", "Burner Bus departure date"],
-        ["burnerBusDepartureTime", "Burner Bus departure time"],
-        ["burnerAirArrivalDate", "Burner Air arrival date"],
-        ["burnerAirArrivalTime", "Burner Air arrival time"],
-        ["burnerAirDepartureDate", "Burner Air departure date"],
-        ["burnerAirDepartureTime", "Burner Air departure time"],
-        ["privatePlaneArrivalDate", "Private Plane arrival date"],
-        ["privatePlaneArrivalTime", "Private Plane arrival time"],
-        ["privatePlaneDepartureDate", "Private Plane departure date"],
-        ["privatePlaneDepartureTime", "Private Plane departure time"],
-      ] as const;
       const changes: string[] = [];
-      for (const [key, label] of fields) {
+      for (const [key, label] of TRAVEL_CHANGE_FIELDS) {
         if (payload.campYear[key] === undefined) continue;
         const before = oldYear?.[key] || null;
         const after = payload.campYear[key] || null;

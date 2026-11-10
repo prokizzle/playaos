@@ -39,7 +39,7 @@ const CALLS = [
 ];
 const ORG_TOKENS = [
   "lockOrgKeyShare(",
-  "lockOrganization(", // write-own-profile.ts: its own org FOR KEY SHARE
+  "lockOrganization(", // own-profile-write.ts: its own org FOR KEY SHARE
   "runWithOrgLock(",
   "runWithCapGate(",
   "lockRegistration(",
@@ -73,7 +73,7 @@ const ORG_FIRST: Record<string, string> = {
   "packages/portal-data/src/members/admin-import.ts:createAdminMember": "createAdminMember",
   "packages/portal-data/src/members/event-registration.ts:createParticipation": "registerForEvent",
   "packages/portal-data/src/members/accounts-promote-to-active.ts:promoteToActive": "promoteToActive",
-  "apps/portal/src/lib/write-own-profile.ts:writeOwnProfileForScope": "writeOwnProfileForScope",
+  "packages/portal-data/src/participation/own-profile-write.ts:writeOwnProfile": "writeOwnProfile",
 };
 
 /**

@@ -27,6 +27,7 @@ Members should not repeat completed work or get stuck after signing. Camp teams 
 - Camp branding can change without changing which steps are required.
 - Embedded preparation keeps one main-content landmark in the host page.
 - RV lengths are validated against the API-supported 10–50 foot range before submission.
+- The member API's profile, directory options, onboarding progress and custom checklist writes, and `GET /api/v1/members` take the same event scope: `eventId`, or a `year` with one event. The profile is the exception: only an explicit `eventId` reads or writes its event participation, and a `year` alone reads and writes the annual row. On an event, the profile's travel state, the directory's shelters and shift types, and attendance are that event's. A profile edit on an event refuses, with 400, what the event cannot hold: attendance history, which is annual, and camp details when the event does not collect them. A write to an archived event answers 403 `EVENT_READ_ONLY` (playa-0i3qp.11.3.6).
 
 ## Related
 - [Project Intent](project-intent.md)
@@ -41,4 +42,5 @@ Members should not repeat completed work or get stuck after signing. Camp teams 
 ## Status
 - **Created**: 2026-10-18 (Phase: Intent)
 - **Updated**: 2026-11-09 (playa-0i3qp.11.3.6 member bootstrap, gates and dashboards read the request's event scope)
+- **Updated**: 2026-11-09 (playa-0i3qp.11.3.6 member profile, onboarding, directory and member list read the request's event scope)
 - **Status**: Active

@@ -832,7 +832,7 @@ apps/portal/src/lib/submitted-dues-scope.ts	apps/portal	source-candidate	migrate
 apps/portal/src/lib/waivers/system-prompt.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
 apps/portal/src/lib/waivers/templates.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
 apps/portal/src/lib/write-own-profile.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
-apps/portal/src/lib/write-own-profile.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
+apps/portal/src/lib/write-own-profile.ts	apps/portal	source-candidate	removed	-	file deleted or no longer matches a discovery signal
 apps/portal/src/lib/write-rendered-scope.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/lib/write-rendered-scope.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/middleware.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver
@@ -2288,6 +2288,8 @@ packages/portal-data/src/members/photo-export.ts	packages/portal-data	source-can
 packages/portal-data/src/members/profile-delete-lock-callers.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
 packages/portal-data/src/members/provision.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
 packages/portal-data/src/members/provision.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
+packages/portal-data/src/members/self-profile-event.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
+packages/portal-data/src/members/self-profile-event.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
 packages/portal-data/src/members/self-profile-seat-locks.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
 packages/portal-data/src/members/self-profile.main-event.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
 packages/portal-data/src/members/self-profile.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
@@ -2306,6 +2308,9 @@ packages/portal-data/src/notifications/inbox.ts	packages/portal-data	source-cand
 packages/portal-data/src/notifications/logistics.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.10	playa-0i3qp.11.4.10	event-scoped push audience and logistics notifications
 packages/portal-data/src/notifications/logistics.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.10	playa-0i3qp.11.4.10	event-scoped push audience and logistics notifications
 packages/portal-data/src/notifications/push.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.10	playa-0i3qp.11.4.10	event-scoped push audience and logistics notifications
+packages/portal-data/src/onboarding/member-checklist-lock-order.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.8	playa-0i3qp.11.4.8	onboarding progress takes explicit event scope
+packages/portal-data/src/onboarding/member-checklist-writes.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.8	playa-0i3qp.11.4.8	onboarding progress takes explicit event scope
+packages/portal-data/src/onboarding/member-checklist-writes.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.8	playa-0i3qp.11.4.8	onboarding progress takes explicit event scope
 packages/portal-data/src/onboarding/progress-items.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.8	playa-0i3qp.11.4.8	onboarding progress takes explicit event scope
 packages/portal-data/src/onboarding/progress.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.8	playa-0i3qp.11.4.8	onboarding progress takes explicit event scope
 packages/portal-data/src/onboarding/progress.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.8	playa-0i3qp.11.4.8	onboarding progress takes explicit event scope
@@ -2347,6 +2352,8 @@ packages/portal-data/src/participation/member-profile-read.ts	packages/portal-da
 packages/portal-data/src/participation/mirror.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/org-and-event-lock-order.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/org-lock-callers.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
+packages/portal-data/src/participation/own-profile-write.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
+packages/portal-data/src/participation/own-profile-write.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/read.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/read.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/status-change-carry.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
@@ -2810,14 +2817,14 @@ services/api/src/routes/v1/logistics.ts	services/api	source-candidate	owned:play
 services/api/src/routes/v1/meetings.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.11	playa-0i3qp.11.3.11	event-aware documents, meetings, dates, vendors, email and scheduling feed (v1)
 services/api/src/routes/v1/member-bikes.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/member-bootstrap.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
-services/api/src/routes/v1/member-directory-options.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.6	playa-0i3qp.11.3.6	event-aware member self surfaces and attending list (v1)
+services/api/src/routes/v1/member-directory-options.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/member-mobile-dashboard.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/member-onboarding.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.6	playa-0i3qp.11.3.6	event-aware member self surfaces and attending list (v1)
 services/api/src/routes/v1/member-payments.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
-services/api/src/routes/v1/member-self-profile.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.6	playa-0i3qp.11.3.6	event-aware member self surfaces and attending list (v1)
+services/api/src/routes/v1/member-self-profile.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/members-admin-operations.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/members-schemas.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.6	playa-0i3qp.11.3.6	event-aware member self surfaces and attending list (v1)
-services/api/src/routes/v1/members.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.6	playa-0i3qp.11.3.6	event-aware member self surfaces and attending list (v1)
+services/api/src/routes/v1/members.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/notifications.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/onboarding.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/org.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132

@@ -162,6 +162,17 @@ describe("event scope (ADR-132)", () => {
     expect(await res.json()).toMatchObject({ code: "CONFLICT" });
   });
 
+  it("returns the resolved eventId on detail, as MemberProfileDetails promises", async () => {
+    resolveScope.mockResolvedValue({ status: "event", event });
+    const onEvent = await router.request(`/members/admin/${OTHER_PROFILE_ID}/detail?eventId=${EVENT_ID}`, { headers });
+    expect(onEvent.status).toBe(200);
+    expect(await onEvent.json()).toMatchObject({ eventId: EVENT_ID });
+    resolveScope.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
+    const annual = await router.request(`/members/admin/${OTHER_PROFILE_ID}/detail`, { headers });
+    expect(annual.status).toBe(200);
+    expect(await annual.json()).toMatchObject({ eventId: null });
+  });
+
   it("reads detail and export for an event, and keeps the year for the annual path", async () => {
     resolveScope.mockResolvedValue({ status: "event", event });
     expect(

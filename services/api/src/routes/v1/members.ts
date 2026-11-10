@@ -15,12 +15,17 @@ import {
   setProfilePhoto,
 } from "@playa-os/portal-data/members/profile-photo";
 import { updateMemberSelf } from "@playa-os/portal-data/members/self-update";
-import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { getMemberPreferences, updateMemberPreferences } from "@playa-os/portal-data/settings/member-preferences";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { ApiError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors";
-import { rejectInvalidScopeParams, resolveRequestEventScope } from "../../lib/event-scope";
+import {
+  eventRequired409,
+  eventScopeQuery,
+  rejectInvalidScopeParams,
+  requireConfiguredCampYear,
+  resolveYearedEventScope,
+} from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { getMember, isAdminMember, requireMember, resolveMemberTarget } from "../../middleware/member-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
@@ -157,13 +162,13 @@ const listRoute = createRoute({
         .optional()
         .openapi({ description: "Sort column (default createdAt)" }),
       sortOrder: z.enum(["asc", "desc"]).optional().openapi({ description: "Sort direction (default desc)" }),
-      attending: z
-        .enum(["true", "false"])
-        .optional()
-        .openapi({ description: "Filter by attendance in the org's active camp year, or in `eventId` when given" }),
-      eventId: z.string().uuid().optional().openapi({
+      attending: z.enum(["true", "false"]).optional().openapi({
+        description: "Filter by attendance in the request's scope: `eventId`, `year`, or the configured camp year",
+      }),
+      year: eventScopeQuery.year,
+      eventId: eventScopeQuery.eventId.openapi({
         description:
-          "Canonical event (`events.id`) to scope attendance to; without `attending`, lists that event's participants",
+          "Canonical event (`events.id`) to scope attendance, shelters and shift types to; without `attending`, lists that event's participants",
       }),
       ...paginationQuery,
       offset: z.coerce
@@ -183,6 +188,7 @@ const listRoute = createRoute({
     401: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Insufficient scope" },
     404: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Event not found" },
+    409: eventRequired409,
     429: rateLimit429(MembersErrorSchema),
   },
 });
@@ -456,7 +462,8 @@ membersRouter.openapi(
       sortBy,
       sortOrder,
       attending,
-      eventId,
+      year: yearParam,
+      eventId: eventIdParam,
       limit,
       cursor,
       offset: rawOffset,
@@ -475,11 +482,24 @@ membersRouter.openapi(
         .map((part) => part.trim())
         .filter(Boolean);
 
-    // Camp-year history / attendance / shelter state for this page, in one batch.
-    // The year is the org's active camp year, not the server clock (AGENTS).
-    // An explicit event must belong to this org (ADR-132): unknown or foreign -> 404.
-    if (eventId) await resolveRequestEventScope(orgId, { eventId });
-    const year = await getActiveCampYear(orgId);
+    // Camp-year history / attendance / shelter state for this page, in one batch, for one scope
+    // (ADR-132), never the server clock. A scoped request (year, eventId, attending or directory)
+    // resolves it: a foreign event is 404, an ambiguous year 409, no configured year 400. A plain
+    // list stays available without a configured year and then carries no year context.
+    const scoped =
+      yearParam !== undefined || eventIdParam !== undefined || attending !== undefined || directory !== undefined;
+    let year: number | null;
+    let eventId: string | undefined;
+    if (scoped) {
+      const scope = await resolveYearedEventScope(orgId, { year: yearParam, eventId: eventIdParam });
+      year = scope.year;
+      eventId = scope.kind === "event" ? scope.event.id : undefined;
+    } else {
+      year = await requireConfiguredCampYear(orgId).catch((error: unknown) => {
+        if (error instanceof ValidationError) return null;
+        throw error;
+      });
+    }
     const filters = {
       role: directory ? undefined : role,
       status: directory ? undefined : status,
@@ -488,12 +508,12 @@ membersRouter.openapi(
       search: q,
       sortBy: directory ? ("name" as const) : sortBy,
       sortOrder: directory ? ("asc" as const) : sortOrder,
-      ...(directory ? { directory: true, id, homeCity, shelterId, shiftTypeId, year } : {}),
+      ...(directory ? { directory: true, id, homeCity, shelterId, shiftTypeId, year: year ?? undefined } : {}),
       // With an event, attendance reads that event's participations; otherwise it
       // is only meaningful against a year, so the two travel together.
       ...(eventId
         ? { eventId, ...(attending !== undefined ? { attending: attending === "true" } : {}) }
-        : attending !== undefined
+        : attending !== undefined && year !== null
           ? { attending: attending === "true", year }
           : {}),
     };

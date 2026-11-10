@@ -52,6 +52,7 @@ const { decideEventParticipation } = await import("../members/event-participatio
 const { updateOrgEvent } = await import("../org/event-writes");
 const { updateGroupMemberProfile } = await import("../queries/member-groups-edit");
 const { writeAdminFullProfile } = await import("../members/admin-full-profile-write");
+const { writeOwnProfile } = await import("./own-profile-write");
 const { requestPayerShelter } = await import("../shelters/payer-requests");
 const { runAdminMemberOperation } = await import("../members/admin-operations");
 
@@ -163,6 +164,11 @@ describe.skipIf(!enabled)(
         VALUES (${ids.org}, ${ids.eventA}, ${ids.writer}, 'confirmed')`;
         await tx`INSERT INTO public.event_participations (org_id, event_id, profile_id, status)
         VALUES (${ids.org}, ${ids.eventA}, ${ids.volunteer}, 'pending')`;
+        // The referrer-cycle members are registered for eventA, so an event-scoped own save writes
+        // their participation (writeEventScope) instead of failing as not registered.
+        await tx`INSERT INTO public.event_participations (org_id, event_id, profile_id, status) VALUES
+          (${ids.org}, ${ids.eventA}, ${ids.cycleA}, 'confirmed'),
+          (${ids.org}, ${ids.eventA}, ${ids.cycleB}, 'confirmed')`;
       });
     });
 
@@ -342,51 +348,80 @@ describe.skipIf(!enabled)(
       expect(await annualYears(ids.grouped)).toEqual([YEAR_A]);
     });
 
-    it("does not deadlock two admin full edits that set each other as referrer (#2352 review)", async () => {
-      // Each edit's UPDATE took its profile NO KEY UPDATE and, through the referrer foreign key,
-      // KEY SHARE on the other's; writeParticipation then upgraded its profile to FOR UPDATE, which
-      // that KEY SHARE blocks. Released together off an org hold, the two used to deadlock (40P01).
-      const edit = (profileId: string, referrerId: string) =>
-        writeAdminFullProfile({
-          orgId: ids.org,
-          profileId,
-          scope: { year: YEAR_A },
-          profile: { referredByUserId: referrerId },
-          participation: { arrivalDate: null },
-        });
-      for (let round = 0; round < 5; round++) {
-        await sql()`UPDATE public.profiles SET referred_by_user_id = NULL
-          WHERE org_id = ${ids.org} AND id IN (${ids.cycleA}, ${ids.cycleB})`;
-        let edits: Promise<PromiseSettledResult<void>[]> | undefined;
-        await sql().begin(async (tx) => {
-          const [{ pid }] = await tx<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
-          await tx`SELECT id FROM public.organizations WHERE id = ${ids.org} FOR UPDATE`;
-          edits = Promise.allSettled([edit(ids.cycleA, ids.cycleB), edit(ids.cycleB, ids.cycleA)]);
-          // Both edits queue on the org, then start together when this hold commits.
-          const deadline = Date.now() + 5_000;
-          for (;;) {
-            const [row] = await sql()<{ waiting: number }[]>`
-              SELECT count(*)::int AS waiting FROM pg_stat_activity WHERE ${pid}::int = ANY(pg_blocking_pids(pid))`;
-            if ((row?.waiting ?? 0) >= 2) break;
-            if (Date.now() > deadline) throw new Error("The two edits never queued on the org");
-            await new Promise((resolve) => setTimeout(resolve, 20));
-          }
-        });
-        const results = await (edits as Promise<PromiseSettledResult<void>[]>);
-        expect(results, `round ${round}`).toEqual([
-          { status: "fulfilled", value: undefined },
-          { status: "fulfilled", value: undefined },
-        ]);
-      }
-      const rows = await sql()<{ id: string; referred_by_user_id: string | null }[]>`
-        SELECT id, referred_by_user_id FROM public.profiles WHERE id IN (${ids.cycleA}, ${ids.cycleB}) ORDER BY id`;
-      expect(new Map(rows.map((r) => [r.id, r.referred_by_user_id]))).toEqual(
-        new Map([
-          [ids.cycleA, ids.cycleB],
-          [ids.cycleB, ids.cycleA],
-        ]),
+    type ReferrerEdit = (profileId: string, referrerId: string) => Promise<void>;
+    const adminFullEdit: ReferrerEdit = (profileId, referrerId) =>
+      writeAdminFullProfile({
+        orgId: ids.org,
+        profileId,
+        scope: { year: YEAR_A },
+        profile: { referredByUserId: referrerId },
+        participation: { arrivalDate: null },
+      });
+    /** The event own-profile save: writeEventScope on the member's eventA participation. */
+    const eventOwnSave: ReferrerEdit = async (profileId, referrerId) => {
+      await writeOwnProfile(
+        { orgId: ids.org, profileId },
+        { eventId: ids.eventA },
+        { referredByUserId: referrerId },
+        { arrivalDate: null },
       );
-    });
+    };
+    /** The annual own-profile save: the annual row, mirrored to YEAR_A's main event. */
+    const annualOwnSave: ReferrerEdit = async (profileId, referrerId) => {
+      const result = await updateMemberSelfProfile(ids.org, profileId, {
+        year: YEAR_A,
+        profile: { referredByUserId: referrerId },
+        campYear: { arrivalDate: `${YEAR_A}-08-26` },
+      });
+      expect(result).toMatchObject({ ok: true });
+    };
+    /** Each pair runs its first edit for A (referrer B) and its second for B (referrer A). */
+    const referrerEdits: Record<string, [ReferrerEdit, ReferrerEdit]> = {
+      "admin full edits (#2352 review)": [adminFullEdit, adminFullEdit],
+      "event own-profile saves (#2366 review)": [eventOwnSave, eventOwnSave],
+      "annual and event own-profile saves (#2366 review)": [annualOwnSave, eventOwnSave],
+    };
+
+    it.each(Object.entries(referrerEdits))(
+      "does not deadlock two %s that set each other as referrer",
+      async (_, [editA, editB]) => {
+        // Each edit's UPDATE took its profile NO KEY UPDATE and, through the referrer foreign key,
+        // KEY SHARE on the other's; writeParticipation then upgraded its profile to FOR UPDATE, which
+        // that KEY SHARE blocks. Released together off an org hold, the two used to deadlock (40P01).
+        for (let round = 0; round < 5; round++) {
+          await sql()`UPDATE public.profiles SET referred_by_user_id = NULL
+          WHERE org_id = ${ids.org} AND id IN (${ids.cycleA}, ${ids.cycleB})`;
+          let edits: Promise<PromiseSettledResult<void>[]> | undefined;
+          await sql().begin(async (tx) => {
+            const [{ pid }] = await tx<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+            await tx`SELECT id FROM public.organizations WHERE id = ${ids.org} FOR UPDATE`;
+            edits = Promise.allSettled([editA(ids.cycleA, ids.cycleB), editB(ids.cycleB, ids.cycleA)]);
+            // Both edits queue on the org, then start together when this hold commits.
+            const deadline = Date.now() + 5_000;
+            for (;;) {
+              const [row] = await sql()<{ waiting: number }[]>`
+              SELECT count(*)::int AS waiting FROM pg_stat_activity WHERE ${pid}::int = ANY(pg_blocking_pids(pid))`;
+              if ((row?.waiting ?? 0) >= 2) break;
+              if (Date.now() > deadline) throw new Error("The two edits never queued on the org");
+              await new Promise((resolve) => setTimeout(resolve, 20));
+            }
+          });
+          const results = await (edits as Promise<PromiseSettledResult<void>[]>);
+          expect(results, `round ${round}`).toEqual([
+            { status: "fulfilled", value: undefined },
+            { status: "fulfilled", value: undefined },
+          ]);
+        }
+        const rows = await sql()<{ id: string; referred_by_user_id: string | null }[]>`
+        SELECT id, referred_by_user_id FROM public.profiles WHERE id IN (${ids.cycleA}, ${ids.cycleB}) ORDER BY id`;
+        expect(new Map(rows.map((r) => [r.id, r.referred_by_user_id]))).toEqual(
+          new Map([
+            [ids.cycleA, ids.cycleB],
+            [ids.cycleB, ids.cycleA],
+          ]),
+        );
+      },
+    );
 
     it("takes the org before an annual payer request locks the profiles (pre-dates this PR)", async () => {
       const request = await holdOrgThenProfile(ids.requester, () =>
