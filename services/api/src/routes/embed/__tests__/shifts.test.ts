@@ -12,7 +12,7 @@ vi.mock("@playa-os/portal-data/shifts/signup", () => ({
 }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: {} }));
 
-import { embedShifts } from "../shifts";
+import { embedShifts, INACTIVE_MEMBER_SHIFT_ERROR } from "../shifts";
 
 /** A db whose only signup belongs to another member, on a shift of a draft event. */
 function draftEventForeignSignupDb() {
@@ -45,7 +45,7 @@ const signup = (body: unknown) =>
 
 beforeEach(() => {
   auth.fn.mockReset();
-  auth.fn.mockResolvedValue({ orgId: "org-1", profileId: "prof-1", error: null });
+  auth.fn.mockResolvedValue({ orgId: "org-1", profileId: "prof-1", profileStatus: "active", error: null });
   signUpMock.mockReset();
   cancelMock.mockReset();
 });
@@ -119,5 +119,33 @@ describe("DELETE /api/embed/v1/shifts/signups/:signupId", () => {
     expect(res.status).toBe(404);
     expect(await res.json()).toMatchObject({ code: "signup_not_found" });
     expect(db.delete).not.toHaveBeenCalled();
+  });
+});
+
+describe("embed shift writes require an active member (playa-0i3qp.11.71)", () => {
+  const cancel = () => embedShifts.request("/signups/signup-1", { method: "DELETE" });
+
+  it.each(["pending", "registered", "applicant", null])(
+    "refuses a %s profile with 403 FORBIDDEN and writes nothing",
+    async (profileStatus) => {
+      auth.fn.mockResolvedValue({ orgId: "org-1", profileId: "prof-1", profileStatus, error: null });
+
+      for (const res of [await signup({ shiftId: "shift-1" }), await cancel()]) {
+        expect(res.status).toBe(403);
+        expect(await res.json()).toEqual({ error: INACTIVE_MEMBER_SHIFT_ERROR, code: "FORBIDDEN" });
+      }
+      expect(signUpMock).not.toHaveBeenCalled();
+      expect(cancelMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it("lets an active member sign up and cancel", async () => {
+    signUpMock.mockResolvedValue({ ok: true, value: { signupId: "s-1", waitlisted: false } });
+    cancelMock.mockResolvedValue({ ok: true, value: { canceled: true, promotedSignupId: null } });
+
+    expect((await signup({ shiftId: "shift-1" })).status).toBe(201);
+    expect((await cancel()).status).toBe(200);
+    expect(signUpMock).toHaveBeenCalledWith(expect.objectContaining({ userId: "prof-1" }));
+    expect(cancelMock).toHaveBeenCalledWith(expect.objectContaining({ userId: "prof-1", signupId: "signup-1" }));
   });
 });
