@@ -62,6 +62,25 @@ const SHIFT_ROLES = [
   "compost_recycling",
 ] as const;
 
+/**
+ * portal-data `ANNUAL_EVENT_SHIFT` (shifts/signup-guards). Mirrored, not imported: portal-data is
+ * external to this bundle. `write.test.ts` asserts the two strings are equal.
+ */
+export const ANNUAL_EVENT_SHIFT_MESSAGE = "This shift belongs to an event. Choose the event to sign up for it";
+
+/**
+ * The annual-path refusal of an event's shift (playa-0i3qp.11.27), as the `VALIDATION` envelope
+ * the tool description advertises, or undefined for any other error. The guard throws a host-side
+ * portal-infra `ValidationError` (name `ActionError`, a different module copy), which
+ * `safeHandler` would sanitize to "Internal error", so it is matched by name, code and message.
+ * Only this refusal: other `ActionError`s keep the sanitizer.
+ */
+function annualEventShiftRefusal(err: unknown, year: number): EventScopeError | undefined {
+  if (!(err instanceof Error) || err.name !== "ActionError") return undefined;
+  if ((err as { code?: unknown }).code !== "VALIDATION" || err.message !== ANNUAL_EVENT_SHIFT_MESSAGE) return undefined;
+  return new EventScopeError(err.message, "VALIDATION", { year });
+}
+
 export function registerWriteTools(server: McpServer): void {
   // ─── playaos_update_application ───────────────────────────────────
   server.registerTool(
@@ -93,11 +112,14 @@ export function registerWriteTools(server: McpServer): void {
       title: "Sign a member up for a shift",
       annotations: CREATES,
       description:
-        "Atomically sign a member up for a shift. Throws if the shift is full, the member is already signed up, or the shift doesn't exist in this org.",
+        "Atomically sign a member up for a shift. Throws if the shift is full, the member is already signed up, or the shift doesn't exist in this org. " +
+        "Pass eventId (or a year matching one event) for an event's shift; with neither, the active camp year is used, which fails with EVENT_REQUIRED when it has several events. " +
+        "On a year with no event only event-less shifts can be booked: an event's shift is refused with VALIDATION. An archived event is read-only: the tool fails with EVENT_READ_ONLY.",
       inputSchema: {
         shiftId: z.string().uuid().describe("The shift ID (uuid)"),
         memberId: z.string().uuid().describe("The member's profile ID (uuid)"),
         role: z.enum(SHIFT_ROLES).optional().describe("Role for the signup (defaults to 'volunteer')"),
+        ...eventScopeInput,
       },
     },
     async (input) =>
@@ -113,8 +135,18 @@ export function registerWriteTools(server: McpServer): void {
           // Lazy import for the same reason as camp-write.ts: keeps `@playa-os/portal-data`
           // off the module-load path (external in the bundle, provided by the host), so the
           // base server still registers where portal-data is not resolvable.
+          //
+          // The scope is resolved here, once, and passed to the guard (ADR-132, playa-0i3qp.11.27):
+          // an event binds every read and the signup to it, and a year with no event books only
+          // that year's event-less shifts. The guard never re-reads the active year.
+          const scope = await resolveYearedToolEventScope(
+            ctx.orgId,
+            { year: input.year, eventId: input.eventId },
+            { access: "write", defaultToActiveYear: true },
+          );
           const { signUpMemberForShift } = await import("@playa-os/portal-data/shifts/signup-guards");
           const result = await signUpMemberForShift({
+            ...(scope.kind === "event" ? { eventId: scope.event.id } : { annualYear: scope.year }),
             orgId: ctx.orgId,
             targetProfileId: input.memberId,
             // An org API key has an org and scopes but NO profile, so there is no member
@@ -123,8 +155,10 @@ export function registerWriteTools(server: McpServer): void {
             actorProfileId: null,
             shiftId: input.shiftId,
             role: input.role,
+          }).catch((err: unknown) => {
+            throw annualEventShiftRefusal(err, scope.year) ?? err;
           });
-          return { signup: result };
+          return { scope: describeScope(scope), signup: result };
         }),
       ),
   );

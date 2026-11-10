@@ -340,13 +340,15 @@ export async function signUpGroupMemberForShiftAction(formData: FormData): Promi
 
   try {
     // Event path: every guard read and the signup are bound to the event, in its time zone. The
-    // annual path passes nothing extra, so the guard keeps its year-scoped behaviour.
+    // annual path is bound to the rendered scope's year; the guard does not re-read it.
     await signUpMemberForShift({
       orgId,
       targetProfileId,
       actorProfileId: profileId,
       shiftId,
-      ...(scope.kind === "event" ? { eventId: scope.event.id, timeZone: groupShiftTimeZone(scope) } : {}),
+      ...(scope.kind === "event"
+        ? { eventId: scope.event.id, timeZone: groupShiftTimeZone(scope) }
+        : { annualYear: scope.year }),
     });
   } catch (err) {
     // The eligibility failures are all user-safe and actionable — "this shift is full",

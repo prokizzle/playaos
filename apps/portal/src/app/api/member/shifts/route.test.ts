@@ -554,12 +554,26 @@ describe("POST /api/member/shifts", () => {
 
     expect(res.status).toBe(201);
     expect(await res.json()).toEqual({ success: true });
+    // The annual path carries the year the route's scope resolved; the guard does not re-read it
+    // (playa-0i3qp.11.27).
     expect(mockSignUpMemberForShift).toHaveBeenCalledWith({
       orgId: "org-1",
       targetProfileId: "member-1",
       actorProfileId: "member-1",
       shiftId: "shift-1",
+      annualYear: 2026,
     });
+  });
+
+  it("returns 400 for an event-tagged shift on the annual path, without writing", async () => {
+    mockSignUpMemberForShift.mockRejectedValue(
+      new ValidationError("This shift belongs to an event. Choose the event to sign up for it"),
+    );
+
+    const res = await POST(makeRequest("POST", "/api/member/shifts", { shiftId: "shift-1" }));
+
+    expect(res.status).toBe(400);
+    expect(mockSignUpMemberForShift).toHaveBeenCalledWith(expect.objectContaining({ annualYear: 2026 }));
   });
 
   it("returns 404 when the shift is missing or unpublished", async () => {
