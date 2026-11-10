@@ -2,9 +2,8 @@ import type { ReactNode } from "react";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockRequireOrgContext, mockHasAdminRole, mockGetScope, mockWhere, mockNotFound, mockRedirect, mockYearScope } =
-  vi.hoisted(() => ({
-    mockYearScope: vi.fn(),
+const { mockRequireOrgContext, mockHasAdminRole, mockGetScope, mockWhere, mockNotFound, mockRedirect } = vi.hoisted(
+  () => ({
     mockRequireOrgContext: vi.fn(),
     mockHasAdminRole: vi.fn(),
     mockGetScope: vi.fn(),
@@ -15,9 +14,13 @@ const { mockRequireOrgContext, mockHasAdminRole, mockGetScope, mockWhere, mockNo
     mockRedirect: vi.fn(() => {
       throw new Error("NEXT_REDIRECT");
     }),
-  }));
+  }),
+);
 
-vi.mock("@playa-os/portal-data/org/event-scope", () => ({ resolveEventScope: mockYearScope }));
+// The scope filter has its own test (discount-scope.test.ts); here it is a descriptor.
+vi.mock("./discount-scope", () => ({
+  discountScopeWhere: (orgId: string, scope: unknown) => ({ scope: [orgId, scope] }),
+}));
 
 vi.mock("next/navigation", () => ({ notFound: mockNotFound, redirect: mockRedirect }));
 vi.mock("@playa-os/portal-auth/context", () => ({ requireOrgContext: mockRequireOrgContext }));
@@ -30,8 +33,6 @@ vi.mock("@/lib/request-event-scope", () => ({
 }));
 
 vi.mock("drizzle-orm", () => ({
-  and: (...conds: unknown[]) => ({ and: conds }),
-  eq: (column: unknown, value: unknown) => ({ eq: [column, value] }),
   desc: (column: unknown) => ({ desc: column }),
 }));
 
@@ -113,37 +114,20 @@ describe("admin discounts page scope (ADR-129/132)", () => {
     mockHasAdminRole.mockReset().mockResolvedValue(true);
     mockRequireOrgContext.mockReset().mockResolvedValue({ ...actor, email: "admin@example.com" });
     mockGetScope.mockResolvedValue({ kind: "annual", year: 2030 });
-    mockYearScope.mockResolvedValue({ status: "event", event: eventA });
   });
 
-  it("notes that codes are year-wide when another event shares the event's year", async () => {
-    mockGetScope.mockResolvedValue({ kind: "event", event: eventA, year: 2030 });
-    mockYearScope.mockResolvedValue({ status: "event_required", year: 2030, candidates: [eventA, { id: "event-b" }] });
-
-    const tree = await render(await AdminDiscountsPage());
-
-    expect(mockYearScope).toHaveBeenCalledWith({ orgId: "org-1", year: 2030 });
-    // collectText joins JSX text fragments with spaces.
-    expect(collectText(tree)).toMatch(/year-wide.*every event in\s+2030\s*, not only\s+Burn 2030/);
-  });
-
-  it("shows no year-wide note when the event is alone in its year or on the annual path", async () => {
+  it("drops the year-wide note: event A lists only its own codes", async () => {
     mockGetScope.mockResolvedValue({ kind: "event", event: eventA, year: 2030 });
     expect(collectText(await render(await AdminDiscountsPage()))).not.toContain("year-wide");
-
-    mockGetScope.mockResolvedValue({ kind: "annual", year: 2030 });
-    expect(collectText(await render(await AdminDiscountsPage()))).not.toContain("year-wide");
   });
 
-  it("lists event A's year for org A only and binds A's token into the create form", async () => {
+  it("lists the codes linked to event A in org A and binds A's token into the create form", async () => {
     mockGetScope.mockResolvedValue({ kind: "event", event: eventA, year: 2030 });
 
     const tree = await render(await AdminDiscountsPage());
 
     expect(mockGetScope).toHaveBeenCalledWith(actor, "manage");
-    expect(mockWhere).toHaveBeenCalledWith({
-      and: [{ eq: ["discount_codes.year", 2030] }, { eq: ["discount_codes.org_id", "org-1"] }],
-    });
+    expect(mockWhere).toHaveBeenCalledWith({ scope: ["org-1", { kind: "event", eventId: "event-a" }] });
     expect(scopeInputs(tree)).toEqual(["event-a"]);
   });
 
@@ -152,9 +136,7 @@ describe("admin discounts page scope (ADR-129/132)", () => {
 
     const tree = await render(await AdminDiscountsPage());
 
-    expect(mockWhere).toHaveBeenCalledWith({
-      and: [{ eq: ["discount_codes.year", 2026] }, { eq: ["discount_codes.org_id", "org-1"] }],
-    });
+    expect(mockWhere).toHaveBeenCalledWith({ scope: ["org-1", { kind: "annual", year: 2026 }] });
     expect(scopeInputs(tree)).toEqual(["annual:2026"]);
   });
 

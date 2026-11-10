@@ -405,7 +405,8 @@ export const discountCodes = pgTable(
       name: "discount_codes_org_id_organizations_id_fk",
     }),
     unique("discount_codes_org_id_id_key").on(table.orgId, table.id),
-    unique("discount_codes_code_key").on(table.code),
+    // One code per camp, case-insensitive (playa-0i3qp.11.11); was a global unique(code).
+    uniqueIndex("discount_codes_org_id_code_key").using("btree", sql`org_id`, sql`upper(code)`),
     pgPolicy("discount_codes_select_admin", {
       as: "permissive",
       for: "select",

@@ -6,6 +6,7 @@ const {
   mockResolveRendered,
   mockGetScope,
   mockInsertValues,
+  mockLinkValues,
   mockUpdateReturning,
   whereArgs,
 } = vi.hoisted(() => ({
@@ -14,6 +15,7 @@ const {
   mockResolveRendered: vi.fn(),
   mockGetScope: vi.fn(),
   mockInsertValues: vi.fn(),
+  mockLinkValues: vi.fn(),
   mockUpdateReturning: vi.fn(),
   whereArgs: [] as unknown[],
 }));
@@ -42,23 +44,37 @@ vi.mock("drizzle-orm", () => ({
 
 vi.mock("@playa-os/db/schema", () => ({
   discountCodes: { id: "discount_codes.id", orgId: "discount_codes.org_id", year: "discount_codes.year" },
+  discountCodeEvents: "discount_code_events",
 }));
 
-vi.mock("@playa-os/db/client", () => ({
-  dbAdmin: {
-    insert: () => ({
-      values: (...args: unknown[]) => mockInsertValues(...args),
-    }),
-    update: () => ({
-      set: () => ({
-        where: (clause: unknown) => {
-          whereArgs.push(clause);
-          return { returning: () => mockUpdateReturning() };
-        },
-      }),
-    }),
-  },
+// The scope filter has its own test (discount-scope.test.ts); here it is a descriptor.
+vi.mock("./discount-scope", () => ({
+  discountScopeWhere: (orgId: string, scope: unknown) => ({ scope: [orgId, scope] }),
 }));
+
+vi.mock("@playa-os/db/client", () => {
+  // The code insert returns its id; the link insert (discount_code_events) is awaited directly.
+  const insert = (table: unknown) => ({
+    values: (values: unknown) => {
+      if (table === "discount_code_events") return Promise.resolve(mockLinkValues(values));
+      const pending = Promise.resolve().then(() => mockInsertValues(values));
+      return { returning: () => pending.then(() => [{ id: "disc-new" }]) };
+    },
+  });
+  return {
+    dbAdmin: {
+      transaction: (fn: (tx: unknown) => Promise<unknown>) => fn({ insert }),
+      update: () => ({
+        set: () => ({
+          where: (clause: unknown) => {
+            whereArgs.push(clause);
+            return { returning: () => mockUpdateReturning() };
+          },
+        }),
+      }),
+    },
+  };
+});
 
 vi.mock("@playa-os/portal-infra/cache", () => ({
   invalidate: { settingsDiscounts: vi.fn() },
@@ -88,6 +104,7 @@ describe("createDiscountCode", () => {
     mockHasAdminRole.mockReset().mockResolvedValue(true);
     mockResolveRendered.mockReset().mockResolvedValue({ kind: "annual", year: 2030 });
     mockInsertValues.mockReset().mockResolvedValue(undefined);
+    mockLinkValues.mockReset();
   });
 
   afterEach(() => {
@@ -119,7 +136,7 @@ describe("createDiscountCode", () => {
     expect(logError).not.toHaveBeenCalled();
   });
 
-  it("uses event A's year from the submitted token even after the selection switched to B", async () => {
+  it("links an event code to event A from the submitted token, with no year, even after the selection switched to B", async () => {
     // The cookie/selection would now say B (2031); the action must never read it.
     mockGetScope.mockResolvedValue({ kind: "event", event: { ...EVENT_A, id: "event-b" }, year: 2031 });
     mockResolveRendered.mockResolvedValue({ kind: "event", event: EVENT_A, year: 2030 });
@@ -130,7 +147,32 @@ describe("createDiscountCode", () => {
 
     expect(mockResolveRendered).toHaveBeenCalledWith(ACTOR, "event-a", "manage");
     expect(mockGetScope).not.toHaveBeenCalled();
+    // ADR-129: an event-owned code carries no year; the link row is its event.
+    expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ code: "A", year: null }));
+    expect(mockLinkValues).toHaveBeenCalledWith({ orgId: "org-1", discountCodeId: "disc-new", eventId: "event-a" });
+  });
+
+  it("writes no link row for an annual code", async () => {
+    await createDiscountCode(
+      discountForm({ code: "y", description: "Y", discount_type: "fixed", discount_value: "5", scope: "annual:2030" }),
+    );
+
     expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ year: 2030 }));
+    expect(mockLinkValues).not.toHaveBeenCalled();
+  });
+
+  it("answers a code the camp already has as CONFLICT", async () => {
+    mockInsertValues.mockImplementationOnce(() => {
+      throw new Error("Failed query", { cause: { code: "23505" } });
+    });
+
+    const result = await createDiscountCode(
+      discountForm({ code: "dup", description: "D", discount_type: "fixed", discount_value: "5", scope: "event-a" }),
+    );
+
+    expect(result).toMatchObject({ success: false, code: "CONFLICT" });
+    expect(mockLinkValues).not.toHaveBeenCalled();
+    expect(invalidate.settingsDiscounts).not.toHaveBeenCalled();
   });
 
   it("uses the configured active year on the annual path, not the clock in January of the next year", async () => {
@@ -271,7 +313,7 @@ describe("toggleDiscountCode", () => {
     mockUpdateReturning.mockReset().mockResolvedValue([{ id: "disc-1" }]);
   });
 
-  it("scopes the update to the org and the rendered year, then invalidates cache", async () => {
+  it("scopes the update to the codes linked to the rendered event, then invalidates cache", async () => {
     const result = await toggleDiscountCode("disc-1", false, "event-a");
 
     expect(result).toEqual({ success: true, data: undefined });
@@ -279,21 +321,27 @@ describe("toggleDiscountCode", () => {
     expect(mockGetScope).not.toHaveBeenCalled();
     expect(whereArgs).toEqual([
       {
-        and: [
-          { eq: ["discount_codes.id", "disc-1"] },
-          { eq: ["discount_codes.org_id", "org-1"] },
-          { eq: ["discount_codes.year", 2030] },
-        ],
+        and: [{ eq: ["discount_codes.id", "disc-1"] }, { scope: ["org-1", { kind: "event", eventId: "event-a" }] }],
       },
     ]);
     expect(invalidate.settingsDiscounts).toHaveBeenCalled();
     expect(logError).not.toHaveBeenCalled();
   });
 
+  it("scopes the annual path's update to the rendered year", async () => {
+    mockResolveRendered.mockResolvedValue({ kind: "annual", year: 2030 });
+
+    await toggleDiscountCode("disc-1", false, "annual:2030");
+
+    expect(whereArgs).toEqual([
+      { and: [{ eq: ["discount_codes.id", "disc-1"] }, { scope: ["org-1", { kind: "annual", year: 2030 }] }] },
+    ]);
+  });
+
   it("refuses a code outside the rendered scope as NOT_FOUND", async () => {
     mockUpdateReturning.mockResolvedValue([]);
 
-    const result = await toggleDiscountCode("disc-from-2031", true, "event-a");
+    const result = await toggleDiscountCode("disc-of-event-b", true, "event-a");
 
     expect(result).toMatchObject({ success: false, code: "NOT_FOUND" });
     expect(invalidate.settingsDiscounts).not.toHaveBeenCalled();

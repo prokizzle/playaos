@@ -76,7 +76,8 @@ describe.skipIf(!hasRls)("dues_summary + discount_codes RLS (integration)", () =
     const codeRows = await dbAdmin.execute<{ id: string }>(sql`
       INSERT INTO discount_codes (code, discount_type, discount_value, year, org_id, max_uses)
       VALUES (${`SCHOLAR-${SUFFIX}`}, 'fixed', 250, 2026, ${orgId}, 1)
-      ON CONFLICT (code) DO UPDATE SET org_id = EXCLUDED.org_id
+      -- One code per camp, case-insensitive (discount_codes_org_id_code_key, playa-0i3qp.11.11).
+      ON CONFLICT (org_id, upper(code)) DO UPDATE SET max_uses = EXCLUDED.max_uses
       RETURNING id
     `);
     discountCodeId = codeRows[0].id;
