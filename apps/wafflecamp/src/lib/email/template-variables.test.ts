@@ -73,6 +73,7 @@ describe("getVariableDefinitions", () => {
   it("returns variable definitions for a known template type", () => {
     const defs = getVariableDefinitions("application_received");
     expect(Array.isArray(defs)).toBe(true);
+    if (!defs) throw new Error("expected variable definitions for application_received");
     expect(defs.length).toBeGreaterThan(0);
     expect(defs[0].key).toBe("firstName");
   });

@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHmac } from "node:crypto";
 
 // Set TOKEN_SECRET before importing the module
-process.env.TOKEN_SECRET = "test-secret-for-shelter-invite-tokens";
+const TOKEN_SECRET = "test-secret-for-shelter-invite-tokens";
+process.env.TOKEN_SECRET = TOKEN_SECRET;
 
 vi.mock("@/lib/errors/logger", () => ({
   logError: vi.fn(),
@@ -68,7 +69,7 @@ describe("shelter invite token", () => {
     // Craft a token with a valid HMAC but an invalid payload shape
     const invalidPayload = { shelterId: 123, requesterId: null, expiresAt: "not-a-number" };
     const b64 = Buffer.from(JSON.stringify(invalidPayload)).toString("base64url");
-    const sig = createHmac("sha256", process.env.TOKEN_SECRET).update(b64).digest("base64url");
+    const sig = createHmac("sha256", TOKEN_SECRET).update(b64).digest("base64url");
     const token = `${b64}.${sig}`;
     expect(verifyShelterInviteToken(token)).toBeNull();
   });
@@ -76,7 +77,7 @@ describe("shelter invite token", () => {
   it("returns null and logs error when JSON.parse throws (malformed b64)", () => {
     // Forge a token with valid-looking hmac but b64 that decodes to invalid JSON
     const invalidB64 = Buffer.from("not-valid-json!!!").toString("base64url");
-    const sig = createHmac("sha256", process.env.TOKEN_SECRET).update(invalidB64).digest("base64url");
+    const sig = createHmac("sha256", TOKEN_SECRET).update(invalidB64).digest("base64url");
     const token = `${invalidB64}.${sig}`;
     expect(verifyShelterInviteToken(token)).toBeNull();
   });

@@ -1,6 +1,8 @@
 import { render } from "@react-email/render";
 import { describe, expect, it } from "vitest";
 
+import type { EmailTemplateContent } from "@/lib/storyblok/email-content";
+
 import { TravelDateNudgeEmail } from "./travel-date-nudge";
 
 describe("TravelDateNudgeEmail — default (no CMS content)", () => {
@@ -59,15 +61,15 @@ describe("TravelDateNudgeEmail — default (no CMS content)", () => {
 });
 
 describe("TravelDateNudgeEmail — CMS content path", () => {
-  const baseContent = {
+  const baseContent: EmailTemplateContent = {
     subject: "Confirm your dates",
     previewText: "We need your travel info",
     heading: "Travel info — {{firstName}}",
-    body: null,
-    signOff: null,
-    signOffName: null,
-    ctaText: null,
-    ctaUrl: null,
+    body: "",
+    signOff: "",
+    signOffName: "",
+    ctaText: "",
+    ctaUrl: "",
   };
 
   it("renders heading with interpolated firstName", async () => {
@@ -108,7 +110,7 @@ describe("TravelDateNudgeEmail — CMS content path", () => {
         profileUrl="https://app.example.com/profile"
         missingArrival={true}
         missingDeparture={false}
-        content={{ ...baseContent, ctaText: "Update Now", ctaUrl: null }}
+        content={{ ...baseContent, ctaText: "Update Now", ctaUrl: "" }}
       />,
     );
     expect(html).not.toContain("Update Now");
@@ -121,7 +123,7 @@ describe("TravelDateNudgeEmail — CMS content path", () => {
         profileUrl="https://app.example.com/profile"
         missingArrival={true}
         missingDeparture={false}
-        content={{ ...baseContent, ctaText: null, ctaUrl: "https://x.test" }}
+        content={{ ...baseContent, ctaText: "", ctaUrl: "https://x.test" }}
       />,
     );
     // No CTA without text
@@ -153,7 +155,7 @@ describe("TravelDateNudgeEmail — CMS content path", () => {
         profileUrl="https://app.example.com/profile"
         missingArrival={true}
         missingDeparture={false}
-        content={{ ...baseContent, signOff: "Cheers,", signOffName: null }}
+        content={{ ...baseContent, signOff: "Cheers,", signOffName: "" }}
       />,
     );
     expect(html).toContain("Cheers,");

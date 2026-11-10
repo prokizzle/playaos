@@ -84,7 +84,7 @@ describe("UserMenu", () => {
   });
 
   it("shows 'Signing out…' while signing out", async () => {
-    let resolve: () => void;
+    let resolve: (() => void) | undefined;
     const pending = new Promise<void>((res) => {
       resolve = res;
     });

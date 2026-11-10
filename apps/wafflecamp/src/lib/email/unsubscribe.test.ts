@@ -76,12 +76,12 @@ describe("unsubscribe tokens", () => {
     const originalNodeEnv = process.env.NODE_ENV;
     const originalSecret = process.env.SUPABASE_JWT_SECRET;
 
-    process.env.NODE_ENV = "production";
+    vi.stubEnv("NODE_ENV", "production");
     delete process.env.SUPABASE_JWT_SECRET;
 
     await expect(generateUnsubscribeToken("user-123")).rejects.toThrow("SUPABASE_JWT_SECRET is required in production");
 
-    process.env.NODE_ENV = originalNodeEnv;
+    vi.stubEnv("NODE_ENV", originalNodeEnv);
     if (originalSecret !== undefined) process.env.SUPABASE_JWT_SECRET = originalSecret;
   });
 });
@@ -92,6 +92,11 @@ describe("generateUnsubscribeUrl", () => {
     expect(url).toBe("https://wafflecamp.com/api/unsubscribe?token=my-token");
   });
 });
+
+interface ContentWithUnsubscribe {
+  subject: string;
+  unsubscribeUrl?: string;
+}
 
 describe("withUnsubscribeUrl", () => {
   beforeEach(() => {
@@ -104,13 +109,13 @@ describe("withUnsubscribeUrl", () => {
   });
 
   it("returns baseContent unchanged when userId is not provided", async () => {
-    const content = { subject: "Hello" };
+    const content: ContentWithUnsubscribe = { subject: "Hello" };
     const result = await withUnsubscribeUrl(content);
     expect(result).toBe(content);
   });
 
   it("returns baseContent with unsubscribeUrl on success", async () => {
-    const content = { subject: "Hello" };
+    const content: ContentWithUnsubscribe = { subject: "Hello" };
     const result = await withUnsubscribeUrl(content, "user-123");
     expect(result).toEqual({
       subject: "Hello",
@@ -122,14 +127,14 @@ describe("withUnsubscribeUrl", () => {
     const originalNodeEnv = process.env.NODE_ENV;
     const originalSecret = process.env.SUPABASE_JWT_SECRET;
 
-    process.env.NODE_ENV = "production";
+    vi.stubEnv("NODE_ENV", "production");
     delete process.env.SUPABASE_JWT_SECRET;
 
-    const content = { subject: "Hello" };
+    const content: ContentWithUnsubscribe = { subject: "Hello" };
     const result = await withUnsubscribeUrl(content, "user-123");
     expect(result).toBe(content);
 
-    process.env.NODE_ENV = originalNodeEnv;
+    vi.stubEnv("NODE_ENV", originalNodeEnv);
     if (originalSecret !== undefined) process.env.SUPABASE_JWT_SECRET = originalSecret;
   });
 });

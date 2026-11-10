@@ -43,11 +43,11 @@ describe("roster refresh after cutover", () => {
     await act(async () => {
       await Promise.resolve();
     });
-    const all = screen.getByRole("button", { name: "All", exact: true });
+    const all = screen.getByRole("button", { name: "All" });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(15_000);
     });
-    expect(screen.getByRole("button", { name: "All", exact: true })).toBe(all);
+    expect(screen.getByRole("button", { name: "All" })).toBe(all);
     await act(async () => {
       finish?.({ roster: [] });
     });

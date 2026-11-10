@@ -30,7 +30,7 @@ describe("Logger", () => {
   });
 
   afterEach(() => {
-    process.env.NODE_ENV = originalEnv;
+    vi.stubEnv("NODE_ENV", originalEnv);
   });
 
   describe("logError", () => {
@@ -50,7 +50,7 @@ describe("Logger", () => {
     });
 
     it("sends to Sentry in production", () => {
-      process.env.NODE_ENV = "production";
+      vi.stubEnv("NODE_ENV", "production");
       const error = new Error("Prod error");
       logError(error, { action: "testAction", userId: "user-123" });
 
@@ -62,7 +62,7 @@ describe("Logger", () => {
     });
 
     it("does NOT send to Sentry in development", () => {
-      process.env.NODE_ENV = "development";
+      vi.stubEnv("NODE_ENV", "development");
       logError(new Error("Dev error"));
 
       expect(log.error).toHaveBeenCalled();
@@ -70,7 +70,7 @@ describe("Logger", () => {
     });
 
     it("can keep Axiom logging while skipping Sentry in production", () => {
-      process.env.NODE_ENV = "production";
+      vi.stubEnv("NODE_ENV", "production");
       logError(new Error("Transient network error"), { action: "magicLink" }, { captureSentry: false });
 
       expect(log.error).toHaveBeenCalledWith("Transient network error", { action: "magicLink" });
@@ -78,7 +78,7 @@ describe("Logger", () => {
     });
 
     it("sends to Sentry without optional fields", () => {
-      process.env.NODE_ENV = "production";
+      vi.stubEnv("NODE_ENV", "production");
       logError(new Error("E"));
 
       expect(Sentry.captureException).toHaveBeenCalledWith(expect.any(Error), {
@@ -89,7 +89,7 @@ describe("Logger", () => {
     });
 
     it("wraps non-Error values in Error for Sentry", () => {
-      process.env.NODE_ENV = "production";
+      vi.stubEnv("NODE_ENV", "production");
       logError("string error");
 
       expect(Sentry.captureException).toHaveBeenCalledWith(
@@ -99,7 +99,7 @@ describe("Logger", () => {
     });
 
     it("wraps plain objects in Error for Sentry", () => {
-      process.env.NODE_ENV = "production";
+      vi.stubEnv("NODE_ENV", "production");
       const objError = { code: "PGRST301", message: "JWT expired" };
       logError(objError);
 
@@ -110,7 +110,7 @@ describe("Logger", () => {
     });
 
     it("unwraps cross-realm Errors instead of serializing them to '{}'", () => {
-      process.env.NODE_ENV = "production";
+      vi.stubEnv("NODE_ENV", "production");
       // A genuine cross-realm Error, as produced by a Safari extension: instanceof
       // fails, and JSON.stringify yields "{}" because message/stack are non-enumerable.
       const crossRealm = runInNewContext("new Error('cross realm boom')") as Error;
@@ -125,7 +125,7 @@ describe("Logger", () => {
     });
 
     it("keeps the stack from a cross-realm Error", () => {
-      process.env.NODE_ENV = "production";
+      vi.stubEnv("NODE_ENV", "production");
       const crossRealm = runInNewContext("new Error('with stack')") as Error;
 
       logError(crossRealm);
@@ -145,7 +145,7 @@ describe("Logger", () => {
     });
 
     it("does NOT send to Sentry", () => {
-      process.env.NODE_ENV = "production";
+      vi.stubEnv("NODE_ENV", "production");
       logWarning("Warning msg");
 
       expect(Sentry.captureException).not.toHaveBeenCalled();
@@ -182,7 +182,7 @@ describe("Logger", () => {
   describe("development mode (line 22 devLog branch)", () => {
     it("uses console.error in development mode instead of Axiom", async () => {
       const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
-      process.env.NODE_ENV = "development";
+      vi.stubEnv("NODE_ENV", "development");
 
       // Reset module cache so re-import re-evaluates IS_LOCAL_DEV = true
       vi.resetModules();

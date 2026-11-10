@@ -29,6 +29,7 @@ const API_MEMBER: ApiMemberDuesStatus = {
   ownsRvShelter: false,
   rvAmperage: null,
   attendanceResponse: "attending",
+  hasLoggedIn: null,
 };
 
 const API_SUMMARY: ApiDuesSummaryRow = {

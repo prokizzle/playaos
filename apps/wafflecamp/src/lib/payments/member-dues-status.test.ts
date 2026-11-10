@@ -26,7 +26,7 @@ function createBuilder(resolvedValue: { data: unknown; error: unknown }) {
 /** Mock for tests that only exercise the view path (no fallback). */
 function buildViewSupabase(viewResult: { data: unknown; error: unknown }) {
   const builder = createBuilder(viewResult);
-  return { from: vi.fn(() => builder) } as Parameters<typeof getMemberDuesStatus>[0];
+  return { from: vi.fn(() => builder) } as unknown as Parameters<typeof getMemberDuesStatus>[0];
 }
 
 interface FallbackOptions {

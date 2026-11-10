@@ -13,7 +13,8 @@ vi.mock("./member-dashboard-legacy", () => ({ loadLegacyMemberDashboard: vi.fn()
 
 const bootstrap: MemberBootstrap = {
   year: 2027,
-  gates: { year: 2027, steps: [], nextGate: "documents", remainingCount: 1, totalCount: 5 },
+  eventId: null,
+  gates: { year: 2027, eventId: null, steps: [], nextGate: "documents", remainingCount: 1, totalCount: 5 },
   profile: {
     id: "self",
     name: "Camper",
@@ -59,6 +60,7 @@ describe("member portal", () => {
   it("passes the canonical dashboard through once without replacing a failed read with empty data", async () => {
     const data: MemberDashboard = {
       year: 2027,
+      eventId: null,
       profile: bootstrap.profile,
       gateInput: {
         hasPaidBaseDues: true,

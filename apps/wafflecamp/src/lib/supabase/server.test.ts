@@ -21,7 +21,7 @@ vi.mock("./env", () => ({
 
 import { cookies } from "next/headers";
 
-import { createServerClient } from "@supabase/ssr";
+import { type CookieMethodsServer, createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 
 import { getSupabasePublishableKey, getSupabaseServiceRoleKey, getSupabaseUrl } from "./env";
@@ -183,13 +183,11 @@ describe("createClient (server)", () => {
     };
     vi.mocked(cookies).mockResolvedValue(mockCookieStore as unknown as Awaited<ReturnType<typeof cookies>>);
 
-    let capturedCookieConfig: { getAll?: () => unknown; setAll?: (c: unknown[]) => void } = {};
-    vi.mocked(createServerClient).mockImplementation(
-      (_url, _key, options: { cookies?: typeof capturedCookieConfig }) => {
-        capturedCookieConfig = options.cookies ?? {};
-        return { client: true } as unknown as ReturnType<typeof createServerClient>;
-      },
-    );
+    let capturedCookieConfig: Partial<CookieMethodsServer> = {};
+    vi.mocked(createServerClient).mockImplementation((_url, _key, options) => {
+      capturedCookieConfig = options.cookies ?? {};
+      return { client: true } as unknown as ReturnType<typeof createServerClient>;
+    });
 
     const { createClient: createClientFn } = await import("./server");
     await createClientFn();
@@ -206,19 +204,17 @@ describe("createClient (server)", () => {
     };
     vi.mocked(cookies).mockResolvedValue(mockCookieStore as unknown as Awaited<ReturnType<typeof cookies>>);
 
-    let capturedCookieConfig: { setAll?: (c: unknown[]) => void } = {};
-    vi.mocked(createServerClient).mockImplementation(
-      (_url, _key, options: { cookies?: typeof capturedCookieConfig }) => {
-        capturedCookieConfig = options.cookies ?? {};
-        return {} as ReturnType<typeof createServerClient>;
-      },
-    );
+    let capturedCookieConfig: Partial<CookieMethodsServer> = {};
+    vi.mocked(createServerClient).mockImplementation((_url, _key, options) => {
+      capturedCookieConfig = options.cookies ?? {};
+      return {} as ReturnType<typeof createServerClient>;
+    });
 
     const { createClient: createClientFn } = await import("./server");
     await createClientFn();
 
     // Should not throw
-    expect(() => capturedCookieConfig.setAll?.([{ name: "test", value: "val", options: {} }])).not.toThrow();
+    expect(() => capturedCookieConfig.setAll?.([{ name: "test", value: "val", options: {} }], {})).not.toThrow();
   });
 });
 

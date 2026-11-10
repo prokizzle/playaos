@@ -291,10 +291,12 @@ describe("email templates smoke coverage", () => {
         content={{
           subject: "New applicant",
           heading: "New Applicant: {{ applicantName }}",
-          body: null,
+          body: "",
           previewText: "Applicant preview",
           signOff: "Thanks, team",
           signOffName: "Waffles Bot",
+          ctaText: "",
+          ctaUrl: "",
         }}
       />,
     );
@@ -324,10 +326,12 @@ describe("email templates smoke coverage", () => {
         content={{
           subject: "Member update",
           heading: "Changes from {{ memberName }}",
-          body: null,
+          body: "",
           previewText: "Change preview",
           signOff: "Please review",
           signOffName: "Ops",
+          ctaText: "",
+          ctaUrl: "",
         }}
       />,
     );
@@ -438,6 +442,8 @@ describe("email templates smoke coverage", () => {
           body: "",
           signOff: "Check burners",
           signOffName: "Kitchen Lead",
+          ctaText: "",
+          ctaUrl: "",
         }}
       />,
     );
@@ -475,6 +481,7 @@ describe("email templates smoke coverage", () => {
           ctaText: "",
           ctaUrl: "",
           signOff: "",
+          signOffName: "",
         }}
       />,
     );

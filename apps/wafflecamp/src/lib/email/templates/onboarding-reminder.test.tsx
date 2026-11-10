@@ -1,6 +1,8 @@
 import { render } from "@react-email/render";
 import { describe, expect, it } from "vitest";
 
+import type { EmailTemplateContent } from "@/lib/storyblok/email-content";
+
 import { OnboardingReminderEmail } from "./onboarding-reminder";
 
 describe("OnboardingReminderEmail — default (no CMS content)", () => {
@@ -79,13 +81,15 @@ describe("OnboardingReminderEmail — default (no CMS content)", () => {
 });
 
 describe("OnboardingReminderEmail — CMS content path", () => {
-  const baseContent = {
+  const baseContent: EmailTemplateContent = {
     subject: "Reminder",
     previewText: "Don't forget your tasks",
     heading: "Hello {{firstName}}",
-    body: null,
-    signOff: null,
-    signOffName: null,
+    body: "",
+    signOff: "",
+    signOffName: "",
+    ctaText: "",
+    ctaUrl: "",
   };
 
   it("renders heading with interpolated firstName when content provided", async () => {
@@ -148,7 +152,7 @@ describe("OnboardingReminderEmail — CMS content path", () => {
         firstName="Waffle"
         daysSinceApproval={3}
         pendingItems={[{ title: "Pay dues", description: "Pay" }]}
-        content={{ ...baseContent, signOff: "Yours,", signOffName: null }}
+        content={{ ...baseContent, signOff: "Yours,", signOffName: "" }}
       />,
     );
     expect(html).toContain("Yours,");

@@ -26,7 +26,9 @@ vi.mock("@supabase/ssr", () => ({
 // Helper to create mock NextRequest
 function createMockRequest(pathname: string, options?: { cookieHeader?: string }): NextRequest {
   const url = new URL(pathname, "http://localhost:3000");
-  const init: RequestInit = options?.cookieHeader ? { headers: { Cookie: options.cookieHeader } } : {};
+  const init: ConstructorParameters<typeof NextRequest>[1] = options?.cookieHeader
+    ? { headers: { Cookie: options.cookieHeader } }
+    : {};
   return new NextRequest(url, init);
 }
 
@@ -143,8 +145,8 @@ describe("updateSession middleware", () => {
             getUser: mockGetUser,
             getSession: vi.fn(async () => {
               // Call setAll twice to trigger the existing-cookies restoration path (line 110)
-              setAll?.([{ name: "sb-first", value: "v1", options: {} }]);
-              setAll?.([{ name: "sb-second", value: "v2", options: {} }]);
+              setAll?.([{ name: "sb-first", value: "v1", options: {} }], {});
+              setAll?.([{ name: "sb-second", value: "v2", options: {} }], {});
               return mockGetSession();
             }),
           },
@@ -164,11 +166,11 @@ describe("updateSession middleware", () => {
         return {
           auth: {
             getUser: vi.fn(async () => {
-              setAll?.([{ name: "sb-auth-token", value: "refreshed", options: {} }]);
+              setAll?.([{ name: "sb-auth-token", value: "refreshed", options: {} }], {});
               return mockGetUser();
             }),
             getSession: vi.fn(async () => {
-              setAll?.([{ name: "sb-auth-token", value: "refreshed", options: {} }]);
+              setAll?.([{ name: "sb-auth-token", value: "refreshed", options: {} }], {});
               return mockGetSession();
             }),
           },

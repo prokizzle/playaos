@@ -7,9 +7,11 @@ function renderToHtml(body: string, vars: Record<string, string | number> = {}):
   const node = renderCmsBody(body, vars);
   // renderCmsBody returns a React element — serialize to check sanitized HTML
   // We extract the __html from the dangerouslySetInnerHTML prop
-  const element = node as React.ReactElement;
-  const div = element.props.children as React.ReactElement;
-  return div.props.dangerouslySetInnerHTML.__html as string;
+  const element = node as React.ReactElement<{
+    children: React.ReactElement<{ dangerouslySetInnerHTML: { __html: string } }>;
+  }>;
+  const div = element.props.children;
+  return div.props.dangerouslySetInnerHTML.__html;
 }
 
 describe("renderCmsBody", () => {

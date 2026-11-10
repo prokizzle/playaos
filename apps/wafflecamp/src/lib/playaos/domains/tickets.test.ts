@@ -14,12 +14,15 @@ const apiRow: AdminTicketRow = {
   orgId: "org-1",
   userId: "member-1",
   year: 2026,
+  eventId: null,
   ticketStatus: "need_ticket",
   ticketConfirmationNumber: "TICKET-123",
   ticketNotes: null,
   hasWillCallTicket: false,
   vehiclePassStatus: "not_needed",
   vehiclePassConfirmation: null,
+  participationStatus: null,
+  attendanceResponse: null,
   member: { id: "member-1", name: "Ada Member", email: "ada@example.com" },
 };
 

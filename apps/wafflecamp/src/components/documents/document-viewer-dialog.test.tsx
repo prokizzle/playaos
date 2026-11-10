@@ -195,7 +195,7 @@ describe("DocumentViewerDialog", () => {
   it("calls URL.revokeObjectURL when signed URL changes from one blob to another (lines 14 and 54)", async () => {
     const { act } = await import("react");
     const revokeSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
-    let capturedOnSignedUrlChange: ((url: string | null) => void) | null = null;
+    let capturedOnSignedUrlChange: ((url: string | null) => void) | undefined;
 
     vi.mocked(DocumentPreviewBody).mockImplementationOnce(({ onSignedUrlChange }) => {
       capturedOnSignedUrlChange = onSignedUrlChange;

@@ -50,7 +50,7 @@ describe("BaseTemplate", () => {
       footerUrl: "https://example.com",
       footerUrlText: "Visit us",
       noreplyText: "Do not reply to this email.",
-      unsubscribeUrl: null,
+      contactEmail: "info@example.com",
     };
     const html = await render(
       <BaseTemplate preview="Test" baseContent={baseContent}>
@@ -62,12 +62,13 @@ describe("BaseTemplate", () => {
 
   it("renders unsubscribe link when baseContent provides unsubscribeUrl (lines 38-44)", async () => {
     const baseContent = {
-      logoImage: null,
+      logoImage: "",
       logoText: "My Camp",
       footerText: "Footer",
       footerUrl: "https://example.com",
       footerUrlText: "Visit",
       noreplyText: "No reply.",
+      contactEmail: "info@example.com",
       unsubscribeUrl: "https://example.com/unsubscribe",
     };
     const html = await render(

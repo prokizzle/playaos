@@ -1,3 +1,5 @@
+import type { ComponentProps } from "react";
+
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -14,9 +16,11 @@ const refund: UnmatchedRefund = {
   givebutter_refund_id: 123,
 };
 
+type DialogActions = ComponentProps<typeof LinkRefundDialog>["actions"];
+
 const actions = {
-  getMemberPayments: vi.fn(async () => []),
-  linkRefundToPayment: vi.fn(async () => ({ success: true as const, data: undefined })),
+  getMemberPayments: vi.fn<DialogActions["getMemberPayments"]>(async () => []),
+  linkRefundToPayment: vi.fn<DialogActions["linkRefundToPayment"]>(async () => ({ success: true, data: undefined })),
 };
 
 const members = [

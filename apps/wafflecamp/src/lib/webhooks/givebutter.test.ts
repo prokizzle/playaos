@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PostgrestError } from "@supabase/supabase-js";
+import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 
 // Mock Sentry
 vi.mock("@sentry/nextjs", () => ({
@@ -93,7 +94,7 @@ import { sendEmail } from "@/lib/email/client";
 import { notifyAdminsOfMemberChange } from "@/lib/notifications/logistics";
 import { sendPush } from "@/lib/notifications/push";
 import { activateIfPaid } from "@/lib/payments/activate-if-paid";
-import { getMemberDuesStatus } from "@/lib/payments/member-dues-status";
+import { getMemberDuesStatus, type MemberDuesStatus } from "@/lib/payments/member-dues-status";
 
 import type { GivebutterPayload, GivebutterTicketPayload } from "./givebutter";
 import {
@@ -108,6 +109,15 @@ import {
 
 // --- Constants ---
 const PAYER = { id: "payer-user-id", name: "Alice Payer", email: "alice@example.com", status: "approved" };
+const UNPAID_DUES_STATUS: MemberDuesStatus = {
+  has_paid_base_dues: false,
+  has_paid_rv_dues: false,
+  owns_rv_shelter: false,
+  rv_amperage: null,
+  rv_type: null,
+  total_paid: 0,
+};
+const PAID_DUES_STATUS: MemberDuesStatus = { ...UNPAID_DUES_STATUS, has_paid_base_dues: true };
 type TransactionPayloadOverrides = Partial<GivebutterPayload["data"]> & { custom_rental_id?: string };
 
 // --- Fixtures ---
@@ -125,6 +135,7 @@ function makeTicketPayload(overrides: Partial<GivebutterTicketPayload["data"]> =
       last_name: "Payer",
       created_at: "2026-01-15T00:00:00Z",
       transaction_id: "txn-123",
+      description: undefined,
       ...overrides,
     },
   };
@@ -203,6 +214,7 @@ function makeRefundPayload(overrides: Partial<GivebutterPayload["data"]> = {}): 
 // --- Supabase mock ---
 // biome-ignore lint/suspicious/noExplicitAny: service client mock requires flexible shape
 const mockSupabase: Record<string, any> = {};
+type FromMock = Mock<(table: string) => unknown>;
 
 vi.mock("@/lib/supabase/server", () => ({
   createServiceClient: vi.fn(() => mockSupabase),
@@ -1000,7 +1012,7 @@ describe("processGivebutterPayment — payer not found", () => {
 describe("processGivebutterPayment — payer email changed since checkout", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    vi.mocked(getMemberDuesStatus).mockResolvedValue({ data: { has_paid_base_dues: false }, error: null });
+    vi.mocked(getMemberDuesStatus).mockResolvedValue({ data: UNPAID_DUES_STATUS, error: null, wasMissing: false });
     vi.mocked(activateIfPaid).mockResolvedValue(false);
   });
 
@@ -1014,7 +1026,7 @@ describe("processGivebutterPayment — payer email changed since checkout", () =
       id: "txn-email-changed",
       email: "old-givebutter-email@example.com",
       status: "succeeded",
-      transactions: [{ id: "txn-email-changed", amount: 200, line_items: [], refunded: false }],
+      transactions: [{ id: "txn-email-changed", amount: 200, line_items: [], refunded: false, fee_covered: false }],
     });
 
     const paymentsUpsert = vi.fn(() => mkChain({ data: { id: "pay-settled" }, error: null }));
@@ -1106,8 +1118,9 @@ describe("processGivebutterPayment — normal payment side effects", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(getMemberDuesStatus).mockResolvedValue({
-      data: { has_paid_base_dues: false },
+      data: UNPAID_DUES_STATUS,
       error: null,
+      wasMissing: false,
     });
     vi.mocked(activateIfPaid).mockResolvedValue(false);
   });
@@ -1122,6 +1135,7 @@ describe("processGivebutterPayment — normal payment side effects", () => {
           amount: 50,
           line_items: [{ type: "ticket", description: "Donation", price: 50, discount: 0, total: 50, quantity: 1 }],
           refunded: false,
+          fee_covered: false,
         },
       ],
     });
@@ -1189,6 +1203,7 @@ describe("processGivebutterPayment — normal payment side effects", () => {
             { type: "ticket", description: "Base Dues 2026", price: 125, discount: 0, total: 125, quantity: 1 },
           ],
           refunded: false,
+          fee_covered: false,
         },
       ],
     });
@@ -1253,8 +1268,9 @@ describe("processGivebutterPayment — normal payment side effects", () => {
 
   it("updates existing dues, records discounts, reserves bike rentals, backfills payer, and sends full confirmations", async () => {
     vi.mocked(getMemberDuesStatus).mockResolvedValue({
-      data: { has_paid_base_dues: true },
+      data: PAID_DUES_STATUS,
       error: null,
+      wasMissing: false,
     });
     vi.mocked(activateIfPaid).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
 
@@ -1279,6 +1295,7 @@ describe("processGivebutterPayment — normal payment side effects", () => {
               quantity: 1,
             },
           ],
+          fee_covered: false,
         },
       ],
     });
@@ -1612,7 +1629,7 @@ function buildRefundMock(opts: RefundMockOpts = {}) {
 }
 
 function fromTables(): string[] {
-  return (mockSupabase.from as ReturnType<typeof vi.fn>).mock.calls.map(([t]: [string]) => t);
+  return (mockSupabase.from as FromMock).mock.calls.map(([t]: [string]) => t);
 }
 
 // --- Refund scenario tests ---
@@ -1948,7 +1965,7 @@ function buildSuccessfulPaymentMock(opts: { recipientProfileInSideEffects?: obje
 describe("processGivebutterPayment — successful payment side effects", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(getMemberDuesStatus).mockResolvedValue({ data: { has_paid_base_dues: true }, error: null });
+    vi.mocked(getMemberDuesStatus).mockResolvedValue({ data: PAID_DUES_STATUS, error: null, wasMissing: false });
   });
 
   it("sends payment confirmation email and push for non-donation payment (fully paid)", async () => {
@@ -1963,7 +1980,7 @@ describe("processGivebutterPayment — successful payment side effects", () => {
   });
 
   it("sends payment_confirmation_partial email when dues are not fully paid", async () => {
-    vi.mocked(getMemberDuesStatus).mockResolvedValue({ data: { has_paid_base_dues: false }, error: null });
+    vi.mocked(getMemberDuesStatus).mockResolvedValue({ data: UNPAID_DUES_STATUS, error: null, wasMissing: false });
     buildSuccessfulPaymentMock();
     const payload = makeTransactionPayload();
 
@@ -2023,8 +2040,8 @@ describe("processGivebutterPayment — successful payment side effects", () => {
   });
 
   it("logs error but continues when getMemberDuesStatus returns an error", async () => {
-    const duesError = { message: "DB unavailable" };
-    vi.mocked(getMemberDuesStatus).mockResolvedValue({ data: null, error: duesError });
+    const duesError = new PostgrestError({ message: "DB unavailable", details: "", hint: "", code: "" });
+    vi.mocked(getMemberDuesStatus).mockResolvedValue({ data: UNPAID_DUES_STATUS, error: duesError, wasMissing: false });
     buildSuccessfulPaymentMock();
     const { logError } = await import("@/lib/errors/logger");
     const payload = makeTransactionPayload();
@@ -2341,7 +2358,7 @@ describe("processGivebutterPayment — replay mode and refund error paths", () =
 describe("processGivebutterPayment — line item branch coverage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(getMemberDuesStatus).mockResolvedValue({ data: { has_paid_base_dues: true }, error: null });
+    vi.mocked(getMemberDuesStatus).mockResolvedValue({ data: PAID_DUES_STATUS, error: null, wasMissing: false });
   });
 
   function buildPaymentMockWithDuesCapture() {
@@ -2670,12 +2687,8 @@ describe("processGivebutterPayment — line item branch coverage", () => {
     expect(scholarshipUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ status: "used", givebutter_used: 1, givebutter_active: false }),
     );
-    expect((mockSupabase.from as ReturnType<typeof vi.fn>).mock.calls.map(([table]) => table)).not.toContain(
-      "discount_codes",
-    );
-    expect((mockSupabase.from as ReturnType<typeof vi.fn>).mock.calls.map(([table]) => table)).not.toContain(
-      "discounts_applied",
-    );
+    expect((mockSupabase.from as FromMock).mock.calls.map(([table]) => table)).not.toContain("discount_codes");
+    expect((mockSupabase.from as FromMock).mock.calls.map(([table]) => table)).not.toContain("discounts_applied");
   });
 
   it("updates bike_rental to reserved when custom_rental_id is present", async () => {
@@ -3176,7 +3189,7 @@ describe("processGivebutterPayment — processRefund error paths", () => {
     await processGivebutterPayment(payload, JSON.stringify(payload));
 
     // identifyFromDb should be called exactly once for payer (not twice)
-    const calls = (identifyFromDb as ReturnType<typeof vi.fn>).mock.calls.filter(([id]: [string]) => id === PAYER.id);
+    const calls = vi.mocked(identifyFromDb).mock.calls.filter(([id]) => id === PAYER.id);
     expect(calls).toHaveLength(1);
   });
 });
@@ -3184,7 +3197,7 @@ describe("processGivebutterPayment — processRefund error paths", () => {
 describe("processGivebutterPayment — remaining branch coverage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(getMemberDuesStatus).mockResolvedValue({ data: { has_paid_base_dues: true }, error: null });
+    vi.mocked(getMemberDuesStatus).mockResolvedValue({ data: PAID_DUES_STATUS, error: null, wasMissing: false });
   });
 
   it("pushes recipient into activatedIds when activateIfPaid returns true", async () => {
@@ -3625,9 +3638,7 @@ describe("branch coverage — processGivebutterTicket dues_payments error branch
     const p = makeTicketPayload();
     const res = await processGivebutterTicket(p, JSON.stringify(p));
     expect(res).toMatchObject({ success: true });
-    const logCalls = (mockSupabase.from as ReturnType<typeof vi.fn>).mock.calls.filter(
-      ([t]: [string]) => t === "webhook_logs",
-    );
+    const logCalls = (mockSupabase.from as FromMock).mock.calls.filter(([t]: [string]) => t === "webhook_logs");
     expect(logCalls).toHaveLength(1); // only insert, no update
   });
 
@@ -3647,9 +3658,7 @@ describe("branch coverage — processGivebutterTicket dues_payments error branch
     });
     const p = makeTicketPayload();
     await expect(processGivebutterTicket(p, JSON.stringify(p))).rejects.toThrow();
-    const logCalls = (mockSupabase.from as ReturnType<typeof vi.fn>).mock.calls.filter(
-      ([t]: [string]) => t === "webhook_logs",
-    );
+    const logCalls = (mockSupabase.from as FromMock).mock.calls.filter(([t]: [string]) => t === "webhook_logs");
     expect(logCalls).toHaveLength(1); // only insert, no update (logId undefined)
   });
 
@@ -3701,7 +3710,7 @@ describe("branch coverage — processGivebutterPayment refund no-existing path",
     // Make webhook_logs insert return no id → logId=undefined
     buildRefundMock({ existingPayment: null });
     // Override webhook_logs to return no id
-    const origImpl = (mockSupabase.from as ReturnType<typeof vi.fn>).getMockImplementation()!;
+    const origImpl = (mockSupabase.from as FromMock).getMockImplementation()!;
     mockSupabase.from = vi.fn((table: string) => {
       if (table === "webhook_logs")
         return {
@@ -3713,9 +3722,7 @@ describe("branch coverage — processGivebutterPayment refund no-existing path",
     const p = makeRefundPayload();
     const res = await processGivebutterPayment(p, JSON.stringify(p));
     expect(res).toMatchObject({ success: true, refund: true });
-    const logCalls = (mockSupabase.from as ReturnType<typeof vi.fn>).mock.calls.filter(
-      ([t]: [string]) => t === "webhook_logs",
-    );
+    const logCalls = (mockSupabase.from as FromMock).mock.calls.filter(([t]: [string]) => t === "webhook_logs");
     expect(logCalls).toHaveLength(1); // only insert, no update
   });
 });
@@ -3872,7 +3879,7 @@ function makeDiscountPayload(discountAmount: number) {
 describe("branch coverage — processGivebutterPayment normal flow error branches", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(getMemberDuesStatus).mockResolvedValue({ data: { has_paid_base_dues: true }, error: null });
+    vi.mocked(getMemberDuesStatus).mockResolvedValue({ data: PAID_DUES_STATUS, error: null, wasMissing: false });
   });
 
   it("uses empty line_items when transactions array is empty (branch 73 ?? side)", async () => {
@@ -3880,7 +3887,7 @@ describe("branch coverage — processGivebutterPayment normal flow error branche
     buildNPErrorMock({ allDues: [], allDuesRows: [{ user_id: PAYER.id }] });
     // Override dues_payments: with no line items, first dues call is allDuesForPayment
     const duesN = { n: 0 };
-    const origImpl = (mockSupabase.from as ReturnType<typeof vi.fn>).getMockImplementation()!;
+    const origImpl = (mockSupabase.from as FromMock).getMockImplementation()!;
     mockSupabase.from = vi.fn((table: string) => {
       if (table === "dues_payments") {
         duesN.n++;
@@ -4023,9 +4030,7 @@ describe("branch coverage — processGivebutterPayment normal flow error branche
     const p = makeTransactionPayload();
     const res = await processGivebutterPayment(p, JSON.stringify(p));
     expect(res).toMatchObject({ success: true });
-    const logCalls = (mockSupabase.from as ReturnType<typeof vi.fn>).mock.calls.filter(
-      ([t]: [string]) => t === "webhook_logs",
-    );
+    const logCalls = (mockSupabase.from as FromMock).mock.calls.filter(([t]: [string]) => t === "webhook_logs");
     expect(logCalls).toHaveLength(1); // only insert
   });
 
@@ -4113,9 +4118,7 @@ describe("branch coverage — processGivebutterPayment catch + processRefund err
     const p = makeRefundPayload();
     const res = await processGivebutterPayment(p, JSON.stringify(p));
     expect(res).toMatchObject({ success: true, refund: true, skipped: true });
-    const logCalls = (mockSupabase.from as ReturnType<typeof vi.fn>).mock.calls.filter(
-      ([t]: [string]) => t === "webhook_logs",
-    );
+    const logCalls = (mockSupabase.from as FromMock).mock.calls.filter(([t]: [string]) => t === "webhook_logs");
     expect(logCalls).toHaveLength(1); // only insert
   });
 
@@ -4139,9 +4142,7 @@ describe("branch coverage — processGivebutterPayment catch + processRefund err
     const p = makeRefundPayload();
     const res = await processGivebutterPayment(p, JSON.stringify(p));
     expect(res).toMatchObject({ success: true, refund: true });
-    const logCalls = (mockSupabase.from as ReturnType<typeof vi.fn>).mock.calls.filter(
-      ([t]: [string]) => t === "webhook_logs",
-    );
+    const logCalls = (mockSupabase.from as FromMock).mock.calls.filter(([t]: [string]) => t === "webhook_logs");
     expect(logCalls).toHaveLength(1); // only insert
   });
 
@@ -4201,9 +4202,7 @@ describe("branch coverage — processGivebutterPayment catch + processRefund err
     const p = makeRefundPayload();
     const res = await processGivebutterPayment(p, JSON.stringify(p));
     expect(res).toMatchObject({ success: true, refund: true });
-    const discCalls = (mockSupabase.from as ReturnType<typeof vi.fn>).mock.calls.filter(
-      ([t]: [string]) => t === "discount_codes",
-    );
+    const discCalls = (mockSupabase.from as FromMock).mock.calls.filter(([t]: [string]) => t === "discount_codes");
     expect(discCalls).toHaveLength(0); // no discount_codes calls
   });
 

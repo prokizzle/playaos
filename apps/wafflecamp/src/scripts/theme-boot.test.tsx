@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ThemeBootScript } from "./theme-boot";
 
@@ -13,7 +13,7 @@ function renderBootScriptHtml(): string {
 
 describe("ThemeBootScript", () => {
   afterEach(() => {
-    process.env.NODE_ENV = originalNodeEnv;
+    vi.stubEnv("NODE_ENV", originalNodeEnv);
   });
 
   it("does not leave the DaisyUI theme localStorage read with an empty catch", () => {
@@ -24,10 +24,10 @@ describe("ThemeBootScript", () => {
   });
 
   it("logs localStorage read failures only in development", () => {
-    process.env.NODE_ENV = "development";
+    vi.stubEnv("NODE_ENV", "development");
     expect(renderBootScriptHtml()).toContain("var SHOULD_REPORT_STORAGE_READ_ERRORS = true;");
 
-    process.env.NODE_ENV = "production";
+    vi.stubEnv("NODE_ENV", "production");
     expect(renderBootScriptHtml()).toContain("var SHOULD_REPORT_STORAGE_READ_ERRORS = false;");
   });
 });

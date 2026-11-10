@@ -40,7 +40,6 @@ describe("Interview Booking Status State Machine", () => {
     });
 
     it("returns false for an unknown from status (runtime guard)", () => {
-      // @ts-expect-error testing the ?? false runtime fallback when from key is missing
       expect(isValidBookingTransition("unknown_status" as never, "confirmed")).toBe(false);
     });
   });

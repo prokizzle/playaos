@@ -11,6 +11,7 @@ const shelter: AdminShelter = {
   id: "shelter-1",
   orgId: "org-1",
   year: 2026,
+  eventId: null,
   name: "Big Tent",
   shelterType: "tent",
   ownerUserId: "owner-1",
@@ -108,7 +109,7 @@ describe("shelters domain — legacy backend", () => {
       shelter_assignments: [],
     };
     const query = {
-      select: vi.fn(() => query),
+      select: vi.fn((_columns: string) => query),
       eq: vi.fn(() => query),
       order: vi.fn(() => Promise.resolve({ data: [row] })),
     };

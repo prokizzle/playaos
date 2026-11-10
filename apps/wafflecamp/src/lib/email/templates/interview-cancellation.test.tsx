@@ -1,6 +1,8 @@
 import { render } from "@react-email/render";
 import { describe, expect, it } from "vitest";
 
+import type { EmailTemplateContent } from "@/lib/storyblok/email-content";
+
 import { InterviewCancellationEmail } from "./interview-cancellation";
 
 const baseProps = {
@@ -49,15 +51,15 @@ describe("InterviewCancellationEmail — interviewer copy default path", () => {
 });
 
 describe("InterviewCancellationEmail — CMS content path", () => {
-  const baseContent = {
+  const baseContent: EmailTemplateContent = {
     subject: "Interview cancelled",
     previewText: "Cancellation",
     heading: "Hi {{candidateName}}",
     body: "Your interview was cancelled",
-    signOff: null,
-    signOffName: null,
-    ctaText: null,
-    ctaUrl: null,
+    signOff: "",
+    signOffName: "",
+    ctaText: "",
+    ctaUrl: "",
   };
 
   it("interpolates candidateName into CMS heading", async () => {
@@ -91,7 +93,7 @@ describe("InterviewCancellationEmail — CMS content path", () => {
       <InterviewCancellationEmail
         {...baseProps}
         rebookUrl="https://rebook.test/x"
-        content={{ ...baseContent, ctaText: null, ctaUrl: "{{rebookUrl}}" }}
+        content={{ ...baseContent, ctaText: "", ctaUrl: "{{rebookUrl}}" }}
       />,
     );
     expect(html).not.toContain("Reschedule");

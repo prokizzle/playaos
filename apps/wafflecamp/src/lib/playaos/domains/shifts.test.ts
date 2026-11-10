@@ -115,11 +115,11 @@ describe("shifts domain — PlayaOS backend", () => {
       events: noEvents(),
     } as unknown as PlayaOSClient;
     const dates = {
-      list: vi.fn().mockResolvedValue([
+      list: vi.fn<ImportantDatesDomain["list"]>().mockResolvedValue([
         { id: "date-2", title: "Event end", description: null, date: "2026-08-27", endDate: null, category: "event" },
         { id: "date-1", title: "Event start", description: null, date: "2026-08-24", endDate: null, category: "event" },
       ]),
-    } as ImportantDatesDomain;
+    } as unknown as ImportantDatesDomain;
     const domain = buildShiftsDomain(() => client, dates, "playaos");
 
     await expect(domain.getAdminPageData(2026)).resolves.toEqual({
@@ -170,7 +170,9 @@ describe("shifts domain — PlayaOS backend", () => {
       tags: { assignments: vi.fn().mockResolvedValue([]) },
       events: noEvents(),
     } as unknown as PlayaOSClient;
-    const dates = { list: vi.fn().mockResolvedValue([]) } as ImportantDatesDomain;
+    const dates = {
+      list: vi.fn<ImportantDatesDomain["list"]>().mockResolvedValue([]),
+    } as unknown as ImportantDatesDomain;
     const domain = buildShiftsDomain(() => client, dates, "playaos");
 
     const result = await domain.getAdminPageData(2026);
@@ -256,7 +258,9 @@ describe("shifts domain — legacy backend", () => {
     });
     const { createClient } = await import("@/lib/supabase/server");
     vi.mocked(createClient).mockResolvedValue({ from } as never);
-    const dates = { list: vi.fn().mockResolvedValue([]) } as ImportantDatesDomain;
+    const dates = {
+      list: vi.fn<ImportantDatesDomain["list"]>().mockResolvedValue([]),
+    } as unknown as ImportantDatesDomain;
     const domain = buildShiftsDomain(() => ({}) as PlayaOSClient, dates, "legacy");
 
     await expect(domain.getAdminPageData(2026)).resolves.toMatchObject({
@@ -315,7 +319,7 @@ it("filters empty shelters and preserves travel eligibility", async () => {
   expect(await domain.getAvailableMembersForShift("2030-08-28")).toEqual({ members: [] });
   const result = await domain.getAvailableSheltersForShift("2030-08-28");
   expect(result.shelters).toHaveLength(1);
-  expect(result.shelters[0]).toMatchObject({ allAvailable: false, availableCount: 0 });
+  expect(result.shelters?.[0]).toMatchObject({ allAvailable: false, availableCount: 0 });
   expect(planner).toHaveBeenCalledWith({ year: 2030 });
 });
 it("maps published member view without losing coworkers", async () => {
@@ -358,7 +362,9 @@ describe("shifts domain — event scope (ADR-132)", () => {
   it("lists the admin page by year alone, leaving the event to the API even with a draft-only year", async () => {
     const adminList = vi.fn().mockResolvedValue({ data: [], nextCursor: null });
     const client = withEvents({ adminTypes: vi.fn().mockResolvedValue([]), adminList }, []);
-    const dates = { list: vi.fn().mockResolvedValue([]) } as ImportantDatesDomain;
+    const dates = {
+      list: vi.fn<ImportantDatesDomain["list"]>().mockResolvedValue([]),
+    } as unknown as ImportantDatesDomain;
     await buildShiftsDomain(() => client, dates, "playaos").getAdminPageData(2026);
     expect(adminList).toHaveBeenCalledWith({ year: 2026, limit: 100, cursor: undefined });
     expect(client.events.list).not.toHaveBeenCalled();
@@ -367,7 +373,9 @@ describe("shifts domain — event scope (ADR-132)", () => {
   it("keeps every row the API returns for the year, whatever event it resolved", async () => {
     const adminList = vi.fn().mockResolvedValue({ data: [{ ...row, eventId: "draft-event" }], nextCursor: null });
     const client = withEvents({ adminTypes: vi.fn().mockResolvedValue([]), adminList });
-    const dates = { list: vi.fn().mockResolvedValue([]) } as ImportantDatesDomain;
+    const dates = {
+      list: vi.fn<ImportantDatesDomain["list"]>().mockResolvedValue([]),
+    } as unknown as ImportantDatesDomain;
     const page = await buildShiftsDomain(() => client, dates, "playaos").getAdminPageData(2026);
     expect(page.shifts.map((shift) => shift.id)).toEqual(["shift-1"]);
   });

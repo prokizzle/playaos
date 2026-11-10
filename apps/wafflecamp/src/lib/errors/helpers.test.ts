@@ -23,7 +23,7 @@ describe("helpers", () => {
         auth: {
           getUser: vi.fn().mockResolvedValue({ data: { user: mockUser } }),
         },
-      } as Awaited<ReturnType<typeof createClient>>);
+      } as unknown as Awaited<ReturnType<typeof createClient>>);
 
       const user = await requireAuth();
 
@@ -35,7 +35,7 @@ describe("helpers", () => {
         auth: {
           getUser: vi.fn().mockResolvedValue({ data: { user: null } }),
         },
-      } as Awaited<ReturnType<typeof createClient>>);
+      } as unknown as Awaited<ReturnType<typeof createClient>>);
 
       await expect(requireAuth()).rejects.toThrow(AuthError);
       await expect(requireAuth()).rejects.toThrow("Not authenticated");
@@ -49,7 +49,7 @@ describe("helpers", () => {
           { name: "other", value: "y" },
         ],
         set: set,
-      } as Awaited<ReturnType<typeof cookies>>);
+      } as unknown as Awaited<ReturnType<typeof cookies>>);
 
       vi.mocked(createClient).mockResolvedValue({
         auth: {
@@ -58,7 +58,7 @@ describe("helpers", () => {
             error: { code: "refresh_token_not_found", message: "Invalid refresh" },
           }),
         },
-      } as Awaited<ReturnType<typeof createClient>>);
+      } as unknown as Awaited<ReturnType<typeof createClient>>);
 
       await expect(requireAuth()).rejects.toThrow(AuthError);
       expect(set).toHaveBeenCalledWith("sb-foo", "", { maxAge: 0, domain: undefined, path: "/" });
@@ -69,7 +69,7 @@ describe("helpers", () => {
       vi.mocked(cookies).mockResolvedValue({
         getAll: () => [{ name: "sb-token", value: "jwt" }],
         set: set,
-      } as Awaited<ReturnType<typeof cookies>>);
+      } as unknown as Awaited<ReturnType<typeof cookies>>);
 
       vi.mocked(createClient).mockResolvedValue({
         auth: {
@@ -78,7 +78,7 @@ describe("helpers", () => {
             error: { code: "bad_jwt", message: "Bad JWT" },
           }),
         },
-      } as Awaited<ReturnType<typeof createClient>>);
+      } as unknown as Awaited<ReturnType<typeof createClient>>);
 
       await expect(requireAuth()).rejects.toThrow(AuthError);
       expect(set).toHaveBeenCalledWith("sb-token", "", { maxAge: 0, domain: undefined, path: "/" });
@@ -89,7 +89,7 @@ describe("helpers", () => {
       vi.mocked(cookies).mockResolvedValue({
         getAll: () => [{ name: "sb-token", value: "jwt" }],
         set: set,
-      } as Awaited<ReturnType<typeof cookies>>);
+      } as unknown as Awaited<ReturnType<typeof cookies>>);
 
       vi.mocked(createClient).mockResolvedValue({
         auth: {
@@ -98,7 +98,7 @@ describe("helpers", () => {
             error: { code: "invalid_grant", message: "Invalid Refresh Token: Already used" },
           }),
         },
-      } as Awaited<ReturnType<typeof createClient>>);
+      } as unknown as Awaited<ReturnType<typeof createClient>>);
 
       await expect(requireAuth()).rejects.toThrow(AuthError);
       expect(set).toHaveBeenCalledWith("sb-token", "", { maxAge: 0, domain: undefined, path: "/" });
@@ -106,7 +106,7 @@ describe("helpers", () => {
 
     it("uses .wafflecamp.com cookie domain in production", async () => {
       const originalNodeEnv = process.env.NODE_ENV;
-      process.env.NODE_ENV = "production";
+      vi.stubEnv("NODE_ENV", "production");
       vi.resetModules();
 
       // Re-apply mocks for the fresh module load
@@ -118,7 +118,7 @@ describe("helpers", () => {
       vi.mocked(freshCookies).mockResolvedValue({
         getAll: () => [{ name: "sb-session", value: "v" }],
         set,
-      } as Awaited<ReturnType<typeof cookies>>);
+      } as unknown as Awaited<ReturnType<typeof cookies>>);
 
       vi.mocked(freshCreateClient).mockResolvedValue({
         auth: {
@@ -127,12 +127,12 @@ describe("helpers", () => {
             error: { code: "bad_jwt", message: "Bad JWT" },
           }),
         },
-      } as Awaited<ReturnType<typeof freshCreateClient>>);
+      } as unknown as Awaited<ReturnType<typeof freshCreateClient>>);
 
       await expect(freshRequireAuth()).rejects.toThrow("Not authenticated");
       expect(set).toHaveBeenCalledWith("sb-session", "", { maxAge: 0, domain: ".wafflecamp.com", path: "/" });
 
-      process.env.NODE_ENV = originalNodeEnv;
+      vi.stubEnv("NODE_ENV", originalNodeEnv);
       vi.resetModules();
     });
 
@@ -142,7 +142,7 @@ describe("helpers", () => {
         set: () => {
           throw new Error("read-only");
         },
-      } as Awaited<ReturnType<typeof cookies>>);
+      } as unknown as Awaited<ReturnType<typeof cookies>>);
 
       vi.mocked(createClient).mockResolvedValue({
         auth: {
@@ -151,7 +151,7 @@ describe("helpers", () => {
             error: { code: "bad_jwt", message: "Bad JWT" },
           }),
         },
-      } as Awaited<ReturnType<typeof createClient>>);
+      } as unknown as Awaited<ReturnType<typeof createClient>>);
 
       await expect(requireAuth()).rejects.toThrow(AuthError);
     });

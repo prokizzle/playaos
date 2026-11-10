@@ -29,6 +29,7 @@ const rental: AdminBikeRental = {
   bikeId: "bike-1",
   typeId: "type-1",
   year: 2026,
+  eventId: null,
   status: "checked_out",
   waiverSignedAt: "2026-07-01T00:00:00Z",
   waiverDocumentId: null,

@@ -10,7 +10,7 @@ vi.mock("next/navigation", () => ({
 
 // Mock supabase client
 const unsubscribeMock = vi.fn();
-const onAuthStateChangeMock = vi.fn(() => ({
+const onAuthStateChangeMock = vi.fn((_callback: (event: string) => void) => ({
   data: { subscription: { unsubscribe: unsubscribeMock } },
 }));
 

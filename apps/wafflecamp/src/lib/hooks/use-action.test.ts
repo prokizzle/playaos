@@ -40,7 +40,7 @@ describe("useAction", () => {
   });
 
   it("returns data on success", async () => {
-    const mockAction = vi.fn().mockResolvedValue({
+    const mockAction = vi.fn<() => Promise<Result<{ id: string }>>>().mockResolvedValue({
       success: true,
       data: { id: "123" },
     });

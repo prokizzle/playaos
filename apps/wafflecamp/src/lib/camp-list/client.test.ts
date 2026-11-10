@@ -8,7 +8,7 @@ vi.mock("@/lib/errors/logger", () => ({
 
 import { createCampListShelterListing } from "./client";
 
-const mockEq = vi.fn(() => Promise.resolve({ error: null }));
+const mockEq = vi.fn((): Promise<{ error: Error | null }> => Promise.resolve({ error: null }));
 const mockUpdate = vi.fn(() => ({ eq: mockEq }));
 const mockServiceFrom = vi.fn(() => ({ update: mockUpdate }));
 

@@ -31,6 +31,8 @@ const signature: AdminDocumentSignature = {
   profile: { id: "member-1", firstName: "Ada", lastName: "Lovelace", email: "ada@example.com", playaName: "Countess" },
 };
 
+const AUDIT = { ipAddress: "192.0.2.1", userAgent: "test-agent" };
+
 function fakeClient(client: Record<string, unknown>): () => PlayaOSClient {
   return () => client as unknown as PlayaOSClient;
 }
@@ -144,7 +146,7 @@ describe("document writes — PlayaOS", () => {
     const page = await domain.getMemberPage(2027, "legacy-member");
     expect(page.eventId).toBe("event-a");
     await expect(
-      domain.sign("doc", "data:image/png;base64,aA==", "Legal Name", "legacy-member", undefined, page.eventId),
+      domain.sign("doc", "data:image/png;base64,aA==", "Legal Name", "legacy-member", AUDIT, page.eventId),
     ).resolves.toBe("signature-1");
     expect(memberPage).toHaveBeenCalledWith({});
     expect(sign).toHaveBeenCalledWith("doc", expect.objectContaining({ eventId: "event-a" }));

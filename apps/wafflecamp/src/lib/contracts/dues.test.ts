@@ -271,12 +271,8 @@ describe("Dues Contracts", () => {
 
       it("throws when from is null and to is an invalid status (line 70 throw branch)", () => {
         // from === null → enters the null-creation guard; to is not in PAYMENT_STATUSES → throws
-        expect(() =>
-          assertValidPaymentTransition(
-            null,
-            "invalid_status" as ReturnType<(typeof PAYMENT_STATUSES)[number]["valueOf"]>,
-          ),
-        ).toThrow(ContractError);
+        // "invalid_status" as never: deliberately invalid input to exercise the runtime guard
+        expect(() => assertValidPaymentTransition(null, "invalid_status" as never)).toThrow(ContractError);
       });
 
       it("allows same-status no-op transition when from is non-null (line 75 from === to branch)", () => {

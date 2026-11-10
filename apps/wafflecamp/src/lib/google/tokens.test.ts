@@ -27,7 +27,7 @@ function createTokenTable(result: unknown) {
   const single = vi.fn(async () => result);
   const eq = vi.fn(() => ({ single }));
   const select = vi.fn(() => ({ eq }));
-  const updateEq = vi.fn(async () => ({ error: null }));
+  const updateEq = vi.fn(async (): Promise<{ error: Error | null }> => ({ error: null }));
   const update = vi.fn(() => ({ eq: updateEq }));
   const deleteEq = vi.fn(async () => ({ error: null }));
   const deleteMock = vi.fn(() => ({ eq: deleteEq }));

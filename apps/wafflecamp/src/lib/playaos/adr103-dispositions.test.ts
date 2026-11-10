@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { NextRequest } from "next/server";
+
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -70,14 +72,14 @@ vi.mock("@/lib/cache", () => ({ invalidate: { memberPackOrganizer: vi.fn() } }))
 vi.mock("@/app/(portal)/member/pack-organizer/pack-organizer-list", () => ({ PackOrganizerList: () => null }));
 vi.mock("@/app/(portal)/member/pack-organizer/[id]/bin-detail", () => ({ BinDetail: () => null }));
 
-type PageModule = { default: (props: unknown) => unknown };
-type ActionResult = { success: boolean; error?: string };
-type Handler = (request: Request, context?: unknown) => Promise<Response>;
-
 const props = {
   params: Promise.resolve({ id: "00000000-0000-0000-0000-000000000000" }),
   searchParams: Promise.resolve({}),
 };
+
+type PageModule = { default: (pageProps: typeof props) => unknown };
+type ActionResult = { success: boolean; error?: string };
+type Handler = (request: NextRequest, context: typeof props) => Promise<Response>;
 
 const PORTAL = "https://wafflecamp.playaos.app";
 
@@ -128,39 +130,27 @@ const REFUSED_ACTIONS: [string, () => Promise<ActionResult>][] = [
 ];
 
 const HIDDEN_ROUTES: [string, () => Promise<Handler>][] = [
-  ["GET /api/member/rideshare", async () => (await import("@/app/api/member/rideshare/route")).GET as Handler],
-  [
-    "POST /api/member/rideshare/join",
-    async () => (await import("@/app/api/member/rideshare/join/route")).POST as Handler,
-  ],
-  [
-    "POST /api/member/rideshare/offer",
-    async () => (await import("@/app/api/member/rideshare/offer/route")).POST as Handler,
-  ],
+  ["GET /api/member/rideshare", async () => (await import("@/app/api/member/rideshare/route")).GET],
+  ["POST /api/member/rideshare/join", async () => (await import("@/app/api/member/rideshare/join/route")).POST],
+  ["POST /api/member/rideshare/offer", async () => (await import("@/app/api/member/rideshare/offer/route")).POST],
   [
     "DELETE /api/member/rideshare/offer/[id]",
-    async () => (await import("@/app/api/member/rideshare/offer/[id]/route")).DELETE as Handler,
+    async () => (await import("@/app/api/member/rideshare/offer/[id]/route")).DELETE,
   ],
-  [
-    "POST /api/member/rideshare/request",
-    async () => (await import("@/app/api/member/rideshare/request/route")).POST as Handler,
-  ],
+  ["POST /api/member/rideshare/request", async () => (await import("@/app/api/member/rideshare/request/route")).POST],
   [
     "DELETE /api/member/rideshare/request/[id]",
-    async () => (await import("@/app/api/member/rideshare/request/[id]/route")).DELETE as Handler,
+    async () => (await import("@/app/api/member/rideshare/request/[id]/route")).DELETE,
   ],
-  ["GET /api/member/gates", async () => (await import("@/app/api/member/gates/route")).GET as Handler],
-  ["GET /api/admin/contacts", async () => (await import("@/app/api/admin/contacts/route")).GET as Handler],
-  ["GET /api/auth/google/callback", async () => (await import("@/app/api/auth/google/callback/route")).GET as Handler],
-  [
-    "POST /api/auth/google/disconnect",
-    async () => (await import("@/app/api/auth/google/disconnect/route")).POST as Handler,
-  ],
-  ["GET /api/mcp", async () => (await import("@/app/api/mcp/route")).GET as Handler],
-  ["POST /api/mcp", async () => (await import("@/app/api/mcp/route")).POST as Handler],
+  ["GET /api/member/gates", async () => (await import("@/app/api/member/gates/route")).GET],
+  ["GET /api/admin/contacts", async () => (await import("@/app/api/admin/contacts/route")).GET],
+  ["GET /api/auth/google/callback", async () => (await import("@/app/api/auth/google/callback/route")).GET],
+  ["POST /api/auth/google/disconnect", async () => (await import("@/app/api/auth/google/disconnect/route")).POST],
+  ["GET /api/mcp", async () => (await import("@/app/api/mcp/route")).GET],
+  ["POST /api/mcp", async () => (await import("@/app/api/mcp/route")).POST],
   [
     "GET /.well-known/oauth-protected-resource",
-    async () => (await import("@/app/.well-known/oauth-protected-resource/route")).GET as Handler,
+    async () => (await import("@/app/.well-known/oauth-protected-resource/route")).GET,
   ],
 ];
 
@@ -226,7 +216,7 @@ describe("under PLAYAOS_BACKEND=playaos", () => {
 
   it.each(HIDDEN_ROUTES)("%s returns 404", async (_name, load) => {
     const handler = await load();
-    const response = await handler(new Request("http://localhost/x", { method: "POST" }), props);
+    const response = await handler(new NextRequest("http://localhost/x", { method: "POST" }), props);
     expect(response.status).toBe(404);
   });
 

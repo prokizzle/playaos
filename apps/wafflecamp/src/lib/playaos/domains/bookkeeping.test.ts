@@ -26,7 +26,13 @@ const API_YEAR: ApiCampYear = {
   dateCount: 7,
 };
 
-const API_PREVIEW: ApiExportPreview = { year: 2026, memberCount: 42, menuCount: 5, shelterCount: 9 };
+const API_PREVIEW: ApiExportPreview = {
+  year: 2026,
+  eventId: null,
+  memberCount: 42,
+  menuCount: 5,
+  shelterCount: 9,
+};
 
 function fakeClient(client: {
   years?: () => Promise<ApiCampYear[]>;

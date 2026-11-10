@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 
 import type { Database } from "@/types/database";
 
@@ -22,8 +22,8 @@ function makeSupabase(opts: {
   insertId?: string;
   insertError?: { message: string };
   updateId?: string;
-  insertSpy?: ReturnType<typeof vi.fn>;
-  updateSpy?: ReturnType<typeof vi.fn>;
+  insertSpy?: Mock<(payload: unknown) => void>;
+  updateSpy?: Mock<(payload: unknown) => void>;
 }): SupabaseClient<Database> {
   const binResult: MaybeRow<{ id: string; name: string; year: number }> = opts.binError
     ? { data: null, error: opts.binError }

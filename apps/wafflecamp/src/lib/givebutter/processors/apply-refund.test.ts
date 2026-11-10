@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 
 import { identifyFromDb } from "@/lib/analytics";
 import { notifyAdminsOfMemberChange } from "@/lib/notifications/logistics";
@@ -19,8 +19,17 @@ interface MockChainResult {
   error: { message: string; code?: string } | null;
 }
 
-const makeChain = (result: MockChainResult): Promise<MockChainResult> & Record<string, unknown> => {
-  let chain: Promise<MockChainResult> & Record<string, unknown>;
+interface MockChain extends Promise<MockChainResult> {
+  eq: Mock<() => MockChain>;
+  in: Mock<() => MockChain>;
+  select: Mock<() => MockChain>;
+  single: Mock<() => Promise<MockChainResult>>;
+  maybeSingle: Mock<() => Promise<MockChainResult>>;
+  update: Mock<() => MockChain>;
+}
+
+const makeChain = (result: MockChainResult): MockChain => {
+  let chain: MockChain;
   chain = Object.assign(Promise.resolve(result), {
     eq: vi.fn(() => chain),
     in: vi.fn(() => chain),

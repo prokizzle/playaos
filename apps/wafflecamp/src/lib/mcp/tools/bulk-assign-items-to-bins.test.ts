@@ -14,7 +14,7 @@ function buildServer() {
 }
 
 const helperSpy = vi.fn();
-const normalizeSpy = vi.fn((f: { code: number; error: string }) => ({ code: f.code, error: f.error }));
+const normalizeSpy = vi.fn((f: { code: number; error: string }, _t: string) => ({ code: f.code, error: f.error }));
 
 vi.mock("./_shared/bin-helpers", () => ({
   assignOneItemToBin: (...args: unknown[]) => helperSpy(...args),

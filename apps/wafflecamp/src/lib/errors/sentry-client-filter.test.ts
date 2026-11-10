@@ -6,6 +6,7 @@ import { filterClientSentryEvent } from "./sentry-client-filter";
 describe("Vercel toolbar errors", () => {
   function toolbarEvent(): ErrorEvent {
     return {
+      type: undefined,
       exception: {
         values: [
           {
@@ -37,7 +38,10 @@ describe("Vercel toolbar errors", () => {
   });
 
   it("keeps errors with no stack identifying the toolbar", () => {
-    const event: ErrorEvent = { message: "TypeError: Cannot read properties of null (reading 'getItem')" };
+    const event: ErrorEvent = {
+      type: undefined,
+      message: "TypeError: Cannot read properties of null (reading 'getItem')",
+    };
     expect(filterClientSentryEvent(event)).toBe(event);
   });
 });
@@ -46,6 +50,7 @@ describe("Vercel toolbar errors", () => {
 describe("Givebutter raw-stack provenance", () => {
   function widgetEvent(): ErrorEvent {
     return {
+      type: undefined,
       exception: {
         values: [
           {

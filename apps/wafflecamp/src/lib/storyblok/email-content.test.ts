@@ -98,7 +98,6 @@ describe("resolveEmailBaseContent", () => {
     const blok: EmailBlok = {
       _uid: "1",
       component: "email_base",
-      // @ts-expect-error testing runtime guard: filename is not a string
       logo_image: { filename: 42, alt: "Logo" },
     };
 
@@ -109,7 +108,6 @@ describe("resolveEmailBaseContent", () => {
     const blok: EmailBlok = {
       _uid: "1",
       component: "email_base",
-      // @ts-expect-error testing plain-string URL fallback path in assetUrl()
       logo_image: "https://cdn.example.com/logo.png",
     };
 

@@ -40,6 +40,7 @@ const API_PROGRESS: ApiProgress = {
   userId: "u1",
   itemId: "item-1",
   year: 2026,
+  eventId: null,
   completed: true,
 };
 
@@ -51,6 +52,7 @@ const API_CUSTOM: ApiCustomItem = {
   name: "Buy goggles",
   completed: false,
   year: 2026,
+  eventId: null,
 };
 
 function page<T>(data: T[]): Promise<{ data: T[]; nextCursor: string | null }> {

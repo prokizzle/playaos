@@ -20,6 +20,7 @@ const mockedCreateServiceClient = vi.mocked(createServiceClient);
 
 const API_SUMMARY: ApiSummary = {
   year: 2026,
+  eventId: null,
   buildWeekCount: 12,
   confirmedBuildWeek: 8,
   strikeCrewCount: 5,
@@ -47,6 +48,7 @@ const API_HEADCOUNT: ApiHeadcount = {
 };
 
 const API_BREAKDOWNS: ApiBreakdowns = {
+  eventId: null,
   rvAmperage: [{ orgId: "org-1", amperage: "30", rvCount: 2, totalLengthFt: 40 }],
   shelterTypes: [{ orgId: "org-1", shelterType: "rv", shelterCount: 2, totalCapacity: 4, currentOccupants: 3 }],
   tshirtSizes: [{ orgId: "org-1", size: "M", count: 5 }],

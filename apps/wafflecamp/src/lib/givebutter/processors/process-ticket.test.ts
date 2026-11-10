@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 
 import { sendEmail } from "@/lib/email/client";
+import type { GivebutterTicketPayload } from "@/lib/webhooks/givebutter";
 
 import { processGivebutterTicket } from "./process-ticket";
 import type { ProcessorDeps } from "./types";
@@ -31,8 +32,19 @@ const NEW_USER_ID = "new-user-id";
 const MAGIC_LINK = "https://wafflecamp.com/auth?token=abc123";
 const NEW_PROFILE = { id: NEW_USER_ID, name: "Alice Payer", status: "active" };
 
-const makeChain = (result: MockChainResult): Promise<MockChainResult> & Record<string, unknown> => {
-  let chain: Promise<MockChainResult> & Record<string, unknown>;
+interface MockChain extends Promise<MockChainResult> {
+  eq: Mock<() => MockChain>;
+  insert: Mock<() => MockChain>;
+  is: Mock<() => MockChain>;
+  limit: Mock<() => Promise<MockChainResult>>;
+  maybeSingle: Mock<() => Promise<MockChainResult>>;
+  select: Mock<() => MockChain>;
+  single: Mock<() => Promise<MockChainResult>>;
+  update: Mock<() => MockChain>;
+}
+
+const makeChain = (result: MockChainResult): MockChain => {
+  let chain: MockChain;
   chain = Object.assign(Promise.resolve(result), {
     eq: vi.fn(() => chain),
     insert: vi.fn(() => chain),
@@ -56,7 +68,7 @@ const makeDeps = (admin: unknown): ProcessorDeps => ({
   logWarning: vi.fn(),
 });
 
-const makeTicketPayload = () => ({
+const makeTicketPayload = (): GivebutterTicketPayload => ({
   event: "ticket.created" as const,
   data: {
     id: "ticket-A",
@@ -69,6 +81,7 @@ const makeTicketPayload = () => ({
     last_name: "Payer",
     created_at: "2026-01-15T00:00:00Z",
     transaction_id: "txn-123",
+    description: undefined,
   },
 });
 

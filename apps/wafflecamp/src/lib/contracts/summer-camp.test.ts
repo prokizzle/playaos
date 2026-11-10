@@ -748,6 +748,7 @@ describe("Constants", () => {
 // =============================================================================
 
 import {
+  type AttendeeeMealRsvp,
   aggregateAllergies,
   aggregateDietaryRestrictions,
   assertArrivalDepartureWithinEvent,
@@ -1612,9 +1613,9 @@ describe("calculateDailyHeadcount — branch coverage", () => {
 
   // Branches: L898/901/904 `hasSpecificRsvps ? calculateMealHeadcount(...) : ...` true sides
   it("uses calculateMealHeadcount for each meal when specific RSVPs exist", () => {
-    const mealRsvps = [
+    const mealRsvps: AttendeeeMealRsvp[] = [
       // Only u1 opted in for all meals on this date
-      { user_id: "u1", date: "2025-06-02", meals: ["breakfast", "lunch", "dinner"] as const },
+      { user_id: "u1", date: "2025-06-02", meals: ["breakfast", "lunch", "dinner"] },
     ];
     const result = calculateDailyHeadcount("2025-06-02", attendees, [], mealRsvps);
     // hasSpecificRsvps = true → calculateMealHeadcount called for each meal

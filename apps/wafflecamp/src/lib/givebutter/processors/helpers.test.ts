@@ -1,9 +1,24 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, type Mock, vi } from "vitest";
 
 import { beginGivebutterWebhookLog, getGivebutterActivityId, parseGivebutterRawPayload } from "./helpers";
 
-const makeChain = (result: { data: unknown; error: Error | null }) => {
-  let chain: Promise<typeof result> & Record<string, unknown>;
+interface MockChainResult {
+  data: unknown;
+  error: Error | null;
+}
+
+interface MockChain extends Promise<MockChainResult> {
+  eq: Mock<() => MockChain>;
+  insert: Mock<() => MockChain>;
+  upsert: Mock<() => MockChain>;
+  select: Mock<() => MockChain>;
+  single: Mock<() => Promise<MockChainResult>>;
+  maybeSingle: Mock<() => Promise<MockChainResult>>;
+  update: Mock<() => MockChain>;
+}
+
+const makeChain = (result: MockChainResult): MockChain => {
+  let chain: MockChain;
   chain = Object.assign(Promise.resolve(result), {
     eq: vi.fn(() => chain),
     insert: vi.fn(() => chain),

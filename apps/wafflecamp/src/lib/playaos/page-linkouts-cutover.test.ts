@@ -23,7 +23,12 @@ vi.mock("next/navigation", () => ({
     throw new Error("NOT_FOUND");
   },
 }));
-const cases = [
+const pageProps = {
+  params: Promise.resolve({ id: "id", year: "2026", date: "2026-08-30" }),
+  searchParams: Promise.resolve({}),
+};
+type PageModule = { default: (props: typeof pageProps) => unknown };
+const cases: [() => Promise<PageModule>, string][] = [
   [() => import("@/app/(portal)/admin/applications/[id]/page"), "/admin/applications/id"],
   [() => import("@/app/(portal)/admin/bookkeeping/archive/page"), "/admin/bookkeeping/archive"],
   [() => import("@/app/(portal)/admin/bookkeeping/archive/[year]/page"), "/admin/bookkeeping/archive/2026"],
@@ -38,7 +43,7 @@ const cases = [
   [() => import("@/app/(portal)/member/referrals/page"), "/member/referrals"],
   [() => import("@/app/(portal)/member/directory/[id]/page"), "/member/directory/id"],
   [() => import("@/app/(portal)/member/playa/page"), "/member/playa"],
-] as const;
+];
 beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_PLAYAOS_ORG_SLUG", "wafflecamp");
   legacy.mockClear();
@@ -49,12 +54,7 @@ beforeAll(async () => {
 describe("verified portal-owned page destinations", () => {
   it.each(cases)("redirects to %s %s before legacy reads", async (load, path) => {
     const page = await load();
-    await expect(
-      page.default({
-        params: Promise.resolve({ id: "id", year: "2026", date: "2026-08-30" }),
-        searchParams: Promise.resolve({}),
-      }),
-    ).rejects.toThrow(`REDIRECT:https://wafflecamp.playaos.app${path}`);
+    await expect(page.default(pageProps)).rejects.toThrow(`REDIRECT:https://wafflecamp.playaos.app${path}`);
     expect(legacy).not.toHaveBeenCalled();
   });
 });

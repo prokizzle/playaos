@@ -381,12 +381,12 @@ describe("sendEmail — IS_LOCAL_DEV path", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     originalNodeEnv = process.env.NODE_ENV;
-    process.env.NODE_ENV = "development";
+    vi.stubEnv("NODE_ENV", "development");
     vi.resetModules();
   });
 
   afterEach(() => {
-    process.env.NODE_ENV = originalNodeEnv;
+    vi.stubEnv("NODE_ENV", originalNodeEnv);
     vi.resetModules();
   });
 
@@ -610,7 +610,7 @@ describe("sendEmail under PLAYAOS_BACKEND=playaos", () => {
   it("counts every bulk email as failed without sending", async () => {
     const result = await sendBulkEmails(
       [{ to: "a@b.com", subject: "S", react: mockReactElement, memberId: "u1" }],
-      "admin_broadcast",
+      "broadcast",
     );
 
     expect(result).toEqual({ succeeded: 0, failed: 1, total: 1 });

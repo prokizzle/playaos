@@ -1,6 +1,8 @@
 import { render } from "@react-email/render";
 import { describe, expect, it } from "vitest";
 
+import type { EmailTemplateContent } from "@/lib/storyblok/email-content";
+
 import { ShiftAssignmentNotificationEmail } from "./shift-assignment-notification";
 
 const oneShift = [
@@ -101,15 +103,15 @@ describe("ShiftAssignmentNotificationEmail — default path", () => {
 });
 
 describe("ShiftAssignmentNotificationEmail — CMS content path", () => {
-  const baseContent = {
+  const baseContent: EmailTemplateContent = {
     subject: "Your shifts",
     previewText: "Shift assignments",
     heading: "Shifts for {{firstName}}",
-    body: null,
-    signOff: null,
-    signOffName: null,
-    ctaText: null,
-    ctaUrl: null,
+    body: "",
+    signOff: "",
+    signOffName: "",
+    ctaText: "",
+    ctaUrl: "",
   };
 
   it("interpolates firstName into heading", async () => {
@@ -154,7 +156,7 @@ describe("ShiftAssignmentNotificationEmail — CMS content path", () => {
       <ShiftAssignmentNotificationEmail
         firstName="Waffle"
         shifts={oneShift}
-        content={{ ...baseContent, signOff: "Thanks,", signOffName: null }}
+        content={{ ...baseContent, signOff: "Thanks,", signOffName: "" }}
       />,
     );
     expect(html).toContain("Thanks,");
@@ -176,7 +178,7 @@ describe("ShiftAssignmentNotificationEmail — CMS content path", () => {
       <ShiftAssignmentNotificationEmail
         firstName="Waffle"
         shifts={oneShift}
-        content={{ ...baseContent, ctaText: "Open", ctaUrl: null }}
+        content={{ ...baseContent, ctaText: "Open", ctaUrl: "" }}
       />,
     );
     expect(html).not.toContain(">Open<");

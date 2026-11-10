@@ -398,7 +398,7 @@ describe("Bike Rental State Machine", () => {
     });
 
     it("blocks transitions from terminal states", () => {
-      expect(isValidRentalStatusTransition("returned", "available")).toBe(false);
+      expect(isValidRentalStatusTransition("returned", "reserved")).toBe(false);
       expect(isValidRentalStatusTransition("cancelled", "pending_waiver")).toBe(false);
     });
 

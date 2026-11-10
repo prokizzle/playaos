@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 
 import { sendEmail } from "@/lib/email/client";
 import { sendPush } from "@/lib/notifications/push";
+import type { GivebutterPayload } from "@/lib/webhooks/givebutter";
 
 import { processGivebutterPayment } from "./process-payment";
 import type { ProcessorDeps } from "./types";
@@ -48,10 +49,30 @@ interface MockChainResult {
   error: { message: string; code?: string } | null;
 }
 
+type GivebutterTransaction = NonNullable<GivebutterPayload["data"]["transactions"]>[number];
+
+/** Fixture payloads always carry transactions, so tests can index into them directly. */
+type GivebutterPayloadWithTransactions = GivebutterPayload & {
+  data: { transactions: GivebutterTransaction[] };
+};
+
 const PAYER = { id: "payer-id", name: "Alice Payer", email: "alice@example.com", status: "approved" };
 
-const makeChain = (result: MockChainResult): Promise<MockChainResult> & Record<string, unknown> => {
-  let chain: Promise<MockChainResult> & Record<string, unknown>;
+interface MockChain extends Promise<MockChainResult> {
+  eq: Mock<() => MockChain>;
+  in: Mock<() => MockChain>;
+  insert: Mock<() => MockChain>;
+  is: Mock<() => MockChain>;
+  limit: Mock<() => Promise<MockChainResult>>;
+  maybeSingle: Mock<() => Promise<MockChainResult>>;
+  select: Mock<() => MockChain>;
+  single: Mock<() => Promise<MockChainResult>>;
+  update: Mock<() => MockChain>;
+  upsert: Mock<() => MockChain>;
+}
+
+const makeChain = (result: MockChainResult): MockChain => {
+  let chain: MockChain;
   chain = Object.assign(Promise.resolve(result), {
     eq: vi.fn(() => chain),
     in: vi.fn(() => chain),
@@ -80,7 +101,7 @@ const makeDeps = (admin: unknown, client: Partial<ProcessorDeps["client"]> = {})
   logWarning: vi.fn(),
 });
 
-const makeDonationPayload = () => ({
+const makeDonationPayload = (): GivebutterPayloadWithTransactions => ({
   event: "transaction.succeeded" as const,
   data: {
     id: "txn-donation-1",
@@ -97,12 +118,13 @@ const makeDonationPayload = () => ({
         amount: 50,
         line_items: [{ type: "ticket", description: "Donation", price: 50, discount: 0, total: 50, quantity: 1 }],
         refunded: false,
+        fee_covered: false,
       },
     ],
   },
 });
 
-const makeDiscountPayload = () => ({
+const makeDiscountPayload = (): GivebutterPayloadWithTransactions => ({
   event: "transaction.succeeded" as const,
   data: {
     id: "txn-discount-1",
@@ -119,6 +141,7 @@ const makeDiscountPayload = () => ({
         amount: 595,
         line_items: [{ type: "ticket", description: "Base Dues", price: 995, discount: 400, total: 595, quantity: 1 }],
         refunded: false,
+        fee_covered: false,
       },
     ],
   },
@@ -255,7 +278,7 @@ describe("processGivebutterPayment", () => {
 
   it("records a pending payment but defers member notifications until it settles", async () => {
     const { from } = makeDiscountAdmin({ scholarship: null });
-    const payload = {
+    const payload: GivebutterPayload = {
       event: "transaction.succeeded" as const,
       data: {
         id: "txn-pending-ach",
@@ -272,6 +295,7 @@ describe("processGivebutterPayment", () => {
             id: "txn-pending-ach",
             amount: 1747,
             refunded: false,
+            fee_covered: false,
             line_items: [
               { type: "ticket", description: "W&H Standard Dues", price: 1747, discount: 0, total: 1747, quantity: 1 },
             ],
@@ -333,7 +357,7 @@ describe("processGivebutterPayment", () => {
     });
 
     // Stale replay: event is transaction.succeeded but data.status is still pending.
-    const payload = {
+    const payload: GivebutterPayload = {
       event: "transaction.succeeded" as const,
       data: {
         id: "txn-stale",
@@ -344,7 +368,7 @@ describe("processGivebutterPayment", () => {
         payment_method: "ach",
         status: "pending",
         created_at: "2026-01-15T00:00:00Z",
-        transactions: [{ id: "txn-stale", amount: 1747, refunded: false, line_items: [] }],
+        transactions: [{ id: "txn-stale", amount: 1747, refunded: false, fee_covered: false, line_items: [] }],
       },
     };
 

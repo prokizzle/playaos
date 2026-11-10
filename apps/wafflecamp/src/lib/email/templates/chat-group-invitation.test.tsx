@@ -1,6 +1,8 @@
 import { render } from "@react-email/render";
 import { describe, expect, it } from "vitest";
 
+import type { EmailTemplateContent } from "@/lib/storyblok/email-content";
+
 import { ChatGroupInvitationEmail } from "./chat-group-invitation";
 
 describe("ChatGroupInvitationEmail — default path", () => {
@@ -108,15 +110,15 @@ describe("ChatGroupInvitationEmail — default path", () => {
 });
 
 describe("ChatGroupInvitationEmail — CMS content path", () => {
-  const baseContent = {
+  const baseContent: EmailTemplateContent = {
     subject: "Join the chat",
     previewText: "Camp chat invite",
     heading: "Hi {{firstName}} - join {{groupName}}",
-    body: null,
-    signOff: null,
-    signOffName: null,
-    ctaText: null,
-    ctaUrl: null,
+    body: "",
+    signOff: "",
+    signOffName: "",
+    ctaText: "",
+    ctaUrl: "",
   };
 
   it("interpolates firstName and groupName into heading", async () => {
@@ -152,7 +154,7 @@ describe("ChatGroupInvitationEmail — CMS content path", () => {
         groupName="Camp Chat"
         platform="whatsapp"
         inviteLink="https://chat.example.com/x"
-        content={{ ...baseContent, ctaText: null, ctaUrl: "{{inviteLink}}" }}
+        content={{ ...baseContent, ctaText: "", ctaUrl: "{{inviteLink}}" }}
       />,
     );
     expect(html).toMatch(/Join on.*WhatsApp/);
@@ -165,7 +167,7 @@ describe("ChatGroupInvitationEmail — CMS content path", () => {
         groupName="Camp Chat"
         platform="whatsapp"
         inviteLink="https://chat.example.com/x"
-        content={{ ...baseContent, ctaText: "Custom Join", ctaUrl: null }}
+        content={{ ...baseContent, ctaText: "Custom Join", ctaUrl: "" }}
       />,
     );
     expect(html).toMatch(/Join on.*WhatsApp/);

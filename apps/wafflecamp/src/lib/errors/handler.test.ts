@@ -163,13 +163,13 @@ describe("withErrorHandling", () => {
       {
         code: "too_small",
         minimum: 1,
-        type: "string",
+        origin: "string",
         inclusive: true,
         exact: false,
         message: "Name is required",
         path: ["name"],
       },
-      { code: "invalid_email", message: "Invalid email", path: ["email"], validation: "email" },
+      { code: "invalid_format", format: "email", message: "Invalid email", path: ["email"] },
     ]);
 
     const result = await withErrorHandling(

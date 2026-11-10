@@ -1,6 +1,8 @@
 import { render } from "@react-email/render";
 import { describe, expect, it } from "vitest";
 
+import type { EmailTemplateContent } from "@/lib/storyblok/email-content";
+
 import { InterviewConfirmationEmail } from "./interview-confirmation";
 
 const baseProps = {
@@ -64,15 +66,15 @@ describe("InterviewConfirmationEmail — interviewer copy default path", () => {
 });
 
 describe("InterviewConfirmationEmail — CMS content path", () => {
-  const baseContent = {
+  const baseContent: EmailTemplateContent = {
     subject: "Interview confirmed",
     previewText: "See you soon",
     heading: "Hi {{candidateName}}",
     body: "Confirmed at {{interviewDate}}",
-    signOff: null,
-    signOffName: null,
-    ctaText: null,
-    ctaUrl: null,
+    signOff: "",
+    signOffName: "",
+    ctaText: "",
+    ctaUrl: "",
   };
 
   it("interpolates candidateName into CMS heading", async () => {
@@ -108,7 +110,7 @@ describe("InterviewConfirmationEmail — CMS content path", () => {
       <InterviewConfirmationEmail
         {...baseProps}
         meetLink="https://meet.test/abc"
-        content={{ ...baseContent, ctaText: null, ctaUrl: "{{meetLink}}" }}
+        content={{ ...baseContent, ctaText: "", ctaUrl: "{{meetLink}}" }}
       />,
     );
     // No CTA text rendered

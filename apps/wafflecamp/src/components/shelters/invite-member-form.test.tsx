@@ -203,7 +203,11 @@ describe("InviteMemberForm", () => {
   it("surfaces a failed invitation and keeps the member selectable", async () => {
     const user = userEvent.setup();
     const actions = buildActions({
-      invite: vi.fn(async () => ({ success: false as const, error: "Shelter is at capacity" })),
+      invite: vi.fn<InviteMemberFormActions["invite"]>(async () => ({
+        success: false,
+        error: "Shelter is at capacity",
+        code: "CONFLICT",
+      })),
     });
     renderForm(actions);
 
