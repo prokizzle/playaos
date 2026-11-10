@@ -16,6 +16,7 @@ import {
   profiles,
   userPaymentStatus,
 } from "../schema/schema";
+import { duesPaidFlagColumns } from "./dues-paid-flags";
 
 export type DuesTypeValue = (typeof duesType.enumValues)[number];
 
@@ -536,7 +537,8 @@ export type AnnualMemberDuesStatusRow = {
 };
 
 /**
- * One member's `member_dues_status` dues and RV columns for an explicit camp year. The view pins
+ * One member's `member_dues_status` dues and RV columns for an explicit camp year, with the views'
+ * paid-flag rules (`duesPaidFlagColumns`, playa-0i3qp.11.86). The view pins
  * every row to the org's latest active year; this repeats its rules with `year` as a parameter,
  * including which members get a row (approved/active, or an admin). Undefined when the member
  * would have no row.
@@ -557,9 +559,7 @@ export async function getAnnualMemberDuesStatus(
     FROM public.profiles p
     LEFT JOIN LATERAL (
       SELECT
-        bool_or(dp.dues_type = ANY (ARRAY['base_dues', 'standard_dues', 'supporter_dues', 'patron_dues']::public.dues_type[])) AS has_paid_base_dues,
-        bool_or(dp.dues_type = ANY (ARRAY['rv_30amp', 'rv_50amp']::public.dues_type[])) AS has_paid_rv_dues,
-        (array_agg(dp.dues_type::text) FILTER (WHERE dp.dues_type = ANY (ARRAY['rv_30amp', 'rv_50amp']::public.dues_type[])))[1] AS rv_type,
+        ${duesPaidFlagColumns},
         COALESCE(sum(dp.total) FILTER (WHERE dp.dues_type = ANY (ARRAY['base_dues', 'standard_dues', 'supporter_dues', 'patron_dues', 'rv_30amp', 'rv_50amp']::public.dues_type[])), 0) AS total_paid
       FROM public.dues_payments dp
       JOIN public.payments pay ON pay.id = dp.payment_id AND pay.org_id = p.org_id

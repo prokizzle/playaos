@@ -98,6 +98,17 @@ annual compatibility surfaces until their consumers are cut over. The event
 view is a server-side finance read and grants no `anon` or `authenticated`
 SELECT access.
 
+Both views net reversal lines (playa-0i3qp.11.86). A void or manual refund
+writes a negative dues line with the original `dues_type`, so
+`has_paid_base_dues` is true only when the base lines sum above zero, or when a
+$0 line (a comp) exists and no reversal does. `rv_type` is the RV type the
+member still holds by that rule, per type, `rv_50amp` before `rv_30amp`, and
+NULL after a full void or refund; `has_paid_rv_dues` is `rv_type IS NOT NULL`,
+so the paid flag and the amp badge cannot disagree. 50amp wins whenever it
+qualifies, paid or an unreversed comp, over any 30amp line.
+`getAnnualMemberDuesStatus` applies the same rules for any year through the
+shared `duesPaidFlagColumns` fragment (`packages/db/src/queries/dues-paid-flags.ts`).
+
 The admin dues, payments and scholarships pages read the request's event scope
 (ADR-132, playa-0i3qp.11.2.19): the selected event, the year's single event, or the
 annual path, never the active year directly. A selected event shows only its own
