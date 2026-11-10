@@ -6,7 +6,13 @@
  * the add-on block of the Givebutter processor
  * (packages/portal-data/src/givebutter/processors/process-payment.ts). Idempotent
  * on payments.crowded_payment_id (unique constraint, PLA-679 migration) and on
- * (memberId, addOnId, year) for member_add_ons.
+ * member_add_ons' event key (org, event, member, add-on) or annual key
+ * (org, member, add-on, year).
+ *
+ * Attribution (ADR-132, playa-0i3qp.11.4.6): the purchase belongs to the event or camp year of
+ * the add-on its collection is configured on, never the year of the webhook's timestamp. A
+ * collection no single active Crowded add-on claims, or an event add-on bought by a member who
+ * does not take part in the event, records the payment and credits nothing.
  *
  * OUT OF SCOPE: dues_payments recording (Crowded dues collection intents are
  * already recorded as "pending" payments by createIntentsForCollection —
@@ -15,9 +21,17 @@
  */
 
 import type { dbAdmin as DbType } from "@playa-os/db/client";
-import { addOns, memberAddOns, payments, profiles } from "@playa-os/db/schema";
+import {
+  addOns,
+  duesCollections,
+  eventParticipations,
+  memberAddOns,
+  payments,
+  profiles,
+  transactionReconciliationSkipped,
+} from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { and, eq, isNull, ne } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, ne, sql } from "drizzle-orm";
 
 import type { CrowdedPaymentEventData, CrowdedWebhookEventEnvelope } from "../types";
 
@@ -27,7 +41,7 @@ export const CONTACT_NOT_FOUND_ERROR = "Profile not found for Crowded contact";
 /** Returned when the globally-unique payment id maps to a payment owned by another org. */
 export const PAYMENT_ORG_MISMATCH_ERROR = "Payment belongs to a different org";
 
-/** Returned when event.timestamp is malformed (→ NaN year) — won't resolve on retry, so acked. */
+/** Returned when event.timestamp is malformed — won't resolve on retry, so acked. */
 export const INVALID_PAYLOAD_ERROR = "Invalid webhook payload";
 
 export interface CrowdedPaymentDeps {
@@ -38,7 +52,40 @@ export interface CrowdedPaymentResult {
   success: boolean;
   userId?: string | null;
   error?: string;
+  /** Why a recorded payment credited nothing: its collection is unmapped or unusable. */
+  unattributed?: CrowdedUnattributedReason;
 }
+
+export type CrowdedUnattributedReason =
+  | "unmapped_collection"
+  | "ambiguous_collection"
+  | "not_event_participant"
+  | "ledgerless_add_on";
+
+type Tx = Parameters<Parameters<typeof DbType.transaction>[0]>[0];
+
+/**
+ * A recorded Crowded payment that credited nothing (playa-0i3qp.11.4.6). Idempotent per payment:
+ * a redelivery only bumps last_seen_at, the marker the Givebutter attribution flag also writes.
+ * The structured warn line is the alert; rejecting the webhook would only make Crowded retry.
+ */
+async function flagCrowdedUnattributed(
+  tx: Tx,
+  input: { orgId: string; paymentId: string; collectionId: string; reason: CrowdedUnattributedReason },
+): Promise<void> {
+  await tx
+    .insert(transactionReconciliationSkipped)
+    .values({ orgId: input.orgId, markerKey: `crowded-attribution:${input.paymentId}`, reason: input.reason })
+    .onConflictDoUpdate({
+      target: [transactionReconciliationSkipped.orgId, transactionReconciliationSkipped.markerKey],
+      set: { lastSeenAt: sql`now()` },
+    });
+  // biome-ignore lint/suspicious/noConsole: structured Vercel log line
+  console.warn(JSON.stringify({ event: "crowded_unattributed", ...input }));
+}
+
+/** Add-ons that claim a Crowded collection; 2 rows are enough to see an ambiguous mapping. */
+const ADD_ON_MATCH_LIMIT = 2;
 
 /**
  * Process a verified collect.payment.succeeded event for `orgId`: record the payment
@@ -53,11 +100,10 @@ export async function processCrowdedPayment(
   const { db } = deps;
   const { data } = event;
 
-  // A malformed timestamp would write NaN into member_add_ons.year (NOT NULL integer) and
-  // break the add_ons year match. It won't become valid on retry — ack it (route.ts already
-  // guards this too, but the processor validates independently — it may gain other callers).
-  const currentYear = new Date(event.timestamp).getUTCFullYear();
-  if (Number.isNaN(currentYear)) {
+  // A malformed timestamp would be written as the payment and purchase time. It won't become
+  // valid on retry — ack it (route.ts already guards this too, but the processor validates
+  // independently — it may gain other callers). The timestamp never picks the camp year.
+  if (Number.isNaN(new Date(event.timestamp).getTime())) {
     return { success: false, error: INVALID_PAYLOAD_ERROR };
   }
 
@@ -105,50 +151,91 @@ export async function processCrowdedPayment(
       if (!payment) return { success: false, error: "Failed to find or create payment for Crowded payment" };
       if (payment.orgId !== orgId) return { success: false, error: PAYMENT_ORG_MISMATCH_ERROR };
 
-      // Add-on purchase verification: unlike Givebutter's free-text line-item description match
-      // (which needs N candidates fetched and compared), a Crowded event carries exactly one
-      // collectionId, so the match goes straight into the WHERE clause. Idempotent on
-      // (memberId, addOnId, year); setWhere stops a replayed success from resurrecting an add-on
-      // a refund already marked refunded.
-      const [addOn] = await tx
-        .select({ id: addOns.id })
+      // Add-on purchase verification: a Crowded event carries exactly one collectionId, so the
+      // match goes straight into the WHERE clause. No year filter: the add-on's own event or camp
+      // year attributes the purchase (playa-0i3qp.11.4.6). Two active add-ons on one collection
+      // cannot be told apart, so neither is credited.
+      const matches = await tx
+        .select({ id: addOns.id, eventId: addOns.eventId, year: addOns.year })
         .from(addOns)
         .where(
           and(
             eq(addOns.orgId, orgId),
-            eq(addOns.year, currentYear),
             eq(addOns.purchaseMethod, "crowded"),
             eq(addOns.isActive, true),
             eq(addOns.externalRef, data.collectionId),
           ),
-        );
+        )
+        .limit(ADD_ON_MATCH_LIMIT);
 
-      if (addOn) {
-        await tx
-          .insert(memberAddOns)
-          .values({
-            orgId,
-            memberId: payer.id,
-            addOnId: addOn.id,
+      const unattributed = async (reason: CrowdedUnattributedReason): Promise<CrowdedPaymentResult> => {
+        await flagCrowdedUnattributed(tx, { orgId, paymentId: payment.id, collectionId: data.collectionId, reason });
+        return { success: true, userId: payer.id, unattributed: reason };
+      };
+
+      if (matches.length > 1) return unattributed("ambiguous_collection");
+      const [addOn] = matches;
+      if (!addOn) {
+        // A dues collection's payment is reconciled on the dues side (playa-0i3qp.11.68); any
+        // other collection is one nothing here claims.
+        const [dues] = await tx
+          .select({ id: duesCollections.id })
+          .from(duesCollections)
+          .where(and(eq(duesCollections.orgId, orgId), eq(duesCollections.crowdedCollectionId, data.collectionId)))
+          .limit(1);
+        if (!dues) return unattributed("unmapped_collection");
+        return { success: true, userId: payer.id };
+      }
+
+      const { eventId, year } = addOn;
+      // A reusable add-on definition (no event, no year) names no ledger to credit, and
+      // member_add_ons requires one of the two; never fall back to a current year.
+      if (!eventId && year == null) return unattributed("ledgerless_add_on");
+      if (eventId) {
+        // member_add_ons' event rows reference the member's participation (FK), as on Givebutter.
+        const [participation] = await tx
+          .select({ profileId: eventParticipations.profileId })
+          .from(eventParticipations)
+          .where(
+            and(
+              eq(eventParticipations.orgId, orgId),
+              eq(eventParticipations.eventId, eventId),
+              eq(eventParticipations.profileId, payer.id),
+            ),
+          )
+          .limit(1);
+        if (!participation) return unattributed("not_event_participant");
+      }
+
+      // Idempotent on the event or annual key; setWhere stops a replayed success from resurrecting
+      // an add-on a refund already marked refunded.
+      await tx
+        .insert(memberAddOns)
+        .values({
+          orgId,
+          memberId: payer.id,
+          addOnId: addOn.id,
+          eventId,
+          status: "purchased",
+          purchasedAt: event.timestamp,
+          externalTransactionRef: data.paymentId,
+          source: "webhook",
+          year: eventId ? null : year,
+        })
+        .onConflictDoUpdate({
+          target: eventId
+            ? [memberAddOns.orgId, memberAddOns.eventId, memberAddOns.memberId, memberAddOns.addOnId]
+            : [memberAddOns.orgId, memberAddOns.memberId, memberAddOns.addOnId, memberAddOns.year],
+          targetWhere: eventId ? isNotNull(memberAddOns.eventId) : isNull(memberAddOns.eventId),
+          set: {
             status: "purchased",
             purchasedAt: event.timestamp,
             externalTransactionRef: data.paymentId,
-            source: "webhook",
-            year: currentYear,
-          })
-          .onConflictDoUpdate({
-            target: [memberAddOns.orgId, memberAddOns.memberId, memberAddOns.addOnId, memberAddOns.year],
-            targetWhere: isNull(memberAddOns.eventId),
-            set: {
-              status: "purchased",
-              purchasedAt: event.timestamp,
-              externalTransactionRef: data.paymentId,
-              refundedAt: null,
-              updatedAt: new Date().toISOString(),
-            },
-            setWhere: ne(memberAddOns.status, "refunded"),
-          });
-      }
+            refundedAt: null,
+            updatedAt: new Date().toISOString(),
+          },
+          setWhere: ne(memberAddOns.status, "refunded"),
+        });
 
       return { success: true, userId: payer.id };
     });

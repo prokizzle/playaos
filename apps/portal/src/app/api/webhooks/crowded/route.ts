@@ -4,6 +4,7 @@ import { dbAdmin } from "@playa-os/db/client";
 import { organizations } from "@playa-os/db/schema";
 import {
   CONTACT_NOT_FOUND_ERROR,
+  type CrowdedUnattributedReason,
   INVALID_PAYLOAD_ERROR,
   PAYMENT_ORG_MISMATCH_ERROR,
   processCrowdedPayment,
@@ -104,6 +105,9 @@ export async function POST(request: NextRequest) {
   // transitively here: processCrowdedPayment upserts on payments.crowded_payment_id (unique), so
   // a redelivered batch naturally no-ops rather than double-crediting.
   let retryable = false;
+  // Recorded payments that credited nothing (playa-0i3qp.11.4.6): acked, never retried, and
+  // listed in the 200 body so the outcome is visible to the sender and in request logs.
+  const unattributed: { eventId: string; reason: CrowdedUnattributedReason }[] = [];
   // Cache org lookups across the batch — events from the same chapter are common (batching
   // groups related events), so this avoids one findFirst per event for the typical batch.
   const orgByChapterId = new Map<string, { id: string } | null>();
@@ -145,6 +149,9 @@ export async function POST(request: NextRequest) {
       }
 
       const result = await processCrowdedPayment({ db: dbAdmin }, candidateEvent, org.id);
+      if (result.success && result.unattributed) {
+        unattributed.push({ eventId: candidateEvent.eventId, reason: result.unattributed });
+      }
       if (!result.success) {
         logWarning("Crowded collect.payment.succeeded processing did not complete", {
           action: "webhook:crowded",
@@ -168,5 +175,8 @@ export async function POST(request: NextRequest) {
     return new Response(JSON.stringify({ error: "Processing failed" }), { status: 500 });
   }
 
-  return new Response(JSON.stringify({ received: true, batchId: batch.batchId }), { status: 200 });
+  const body = unattributed.length
+    ? { received: true, batchId: batch.batchId, unattributed }
+    : { received: true, batchId: batch.batchId };
+  return new Response(JSON.stringify(body), { status: 200 });
 }
