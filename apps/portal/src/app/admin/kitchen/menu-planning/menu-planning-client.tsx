@@ -6,6 +6,7 @@ import { Button, Card } from "@playaos/ui-kit";
 import { format, parseISO } from "date-fns";
 
 import { addIngredient, createMenuItem, deleteMenuItem, removeIngredient } from "../actions";
+import { runMenuAction } from "../run-menu-action";
 
 interface Ingredient {
   id: string;
@@ -58,6 +59,8 @@ export function MenuPlanningClient({
   const [showAddForm, setShowAddForm] = useState(false);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  /** The add form's error: the form stays open until the item saves. */
+  const [formError, setFormError] = useState<string | null>(null);
 
   // Group menu items by date
   const itemsByDate = menuItems.reduce(
@@ -75,8 +78,13 @@ export function MenuPlanningClient({
 
   async function handleCreateItem(formData: FormData) {
     setLoading(true);
-    await createMenuItem(scopeToken, formData);
+    setFormError(null);
+    const error = await runMenuAction(() => createMenuItem(scopeToken, formData));
     setLoading(false);
+    if (error) {
+      setFormError(error);
+      return;
+    }
     setShowAddForm(false);
   }
 
@@ -107,7 +115,13 @@ export function MenuPlanningClient({
           <h1 className="font-bold text-2xl">Menu Planning</h1>
           <p className="text-base-content/60">Plan meals, ingredients, prep work, and assignments</p>
         </div>
-        <Button variant="primary" onClick={() => setShowAddForm(!showAddForm)}>
+        <Button
+          variant="primary"
+          onClick={() => {
+            setFormError(null);
+            setShowAddForm(!showAddForm);
+          }}
+        >
           Add Menu Item
         </Button>
       </div>
@@ -115,7 +129,15 @@ export function MenuPlanningClient({
       {/* Add Form */}
       {showAddForm && (
         <Card className="bg-base-200" headerVariant="uniform" title="New Menu Item">
-          <form action={handleCreateItem} className="space-y-4">
+          <form
+            // onSubmit, not a form action: a returning action resets the fields, which would drop the
+            // draft of a refused write (#2394 review).
+            onSubmit={async (event) => {
+              event.preventDefault();
+              await handleCreateItem(new FormData(event.currentTarget));
+            }}
+            className="space-y-4"
+          >
             <div className="grid gap-4 md:grid-cols-3">
               <fieldset className="fieldset">
                 <label className="fieldset-legend" htmlFor="menu-date">
@@ -203,6 +225,12 @@ export function MenuPlanningClient({
                 className="textarea textarea-bordered w-full bg-base-200"
               />
             </fieldset>
+
+            {formError && (
+              <div role="alert" className="alert alert-error text-sm">
+                <span>{formError}</span>
+              </div>
+            )}
 
             <div className="flex gap-2">
               <Button variant="primary" type="submit" loading={loading}>

@@ -6,6 +6,7 @@ import { Button, Card } from "@playaos/ui-kit";
 import { Leaf, Plus, Trash2, Wheat } from "lucide-react";
 
 import { addIngredient, createMenuItem, deleteMenuItem, removeIngredient } from "./actions";
+import { runMenuAction } from "./run-menu-action";
 
 interface Ingredient {
   id: string;
@@ -39,6 +40,10 @@ export function MenuBuilder({ menuItems, scopeToken }: MenuBuilderProps) {
   const [showAddForm, setShowAddForm] = useState(false);
   const [selectedItem, setSelectedItem] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  /** The add form's error: the form stays open until the item saves. */
+  const [formError, setFormError] = useState<string | null>(null);
+  /** An error from deleting an item or changing its ingredients. */
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // Group menu items by date
   const itemsByDate = menuItems.reduce(
@@ -52,34 +57,56 @@ export function MenuBuilder({ menuItems, scopeToken }: MenuBuilderProps) {
 
   async function handleCreateItem(formData: FormData) {
     setLoading(true);
-    await createMenuItem(scopeToken, formData);
+    setFormError(null);
+    const error = await runMenuAction(() => createMenuItem(scopeToken, formData));
     setLoading(false);
+    if (error) {
+      setFormError(error);
+      return;
+    }
     setShowAddForm(false);
+  }
+
+  /** Runs an item or ingredient change, showing its error above the menu. Returns that error. */
+  async function runItemAction(action: () => ReturnType<typeof deleteMenuItem>): Promise<string | null> {
+    setLoading(true);
+    setActionError(null);
+    const error = await runMenuAction(action);
+    setActionError(error);
+    setLoading(false);
+    return error;
   }
 
   async function handleDeleteItem(itemId: string) {
     if (!confirm("Remove this menu item?")) return;
-    setLoading(true);
-    await deleteMenuItem(scopeToken, itemId);
-    setLoading(false);
+    await runItemAction(() => deleteMenuItem(scopeToken, itemId));
   }
 
   async function handleAddIngredient(menuItemId: string, formData: FormData) {
-    setLoading(true);
-    await addIngredient(scopeToken, menuItemId, formData);
-    setLoading(false);
+    return runItemAction(() => addIngredient(scopeToken, menuItemId, formData));
   }
 
   async function handleRemoveIngredient(ingredientId: string) {
-    setLoading(true);
-    await removeIngredient(scopeToken, ingredientId);
-    setLoading(false);
+    await runItemAction(() => removeIngredient(scopeToken, ingredientId));
   }
 
   return (
     <div className="space-y-6">
       {/* Add New Item Button */}
-      <Button variant="primary" className="gap-2" onClick={() => setShowAddForm(!showAddForm)}>
+      {actionError && (
+        <div role="alert" className="alert alert-error text-sm">
+          <span>{actionError}</span>
+        </div>
+      )}
+
+      <Button
+        variant="primary"
+        className="gap-2"
+        onClick={() => {
+          setFormError(null);
+          setShowAddForm(!showAddForm);
+        }}
+      >
         <Plus className="h-4 w-4" />
         Add Menu Item
       </Button>
@@ -87,7 +114,15 @@ export function MenuBuilder({ menuItems, scopeToken }: MenuBuilderProps) {
       {/* Add Form */}
       {showAddForm && (
         <Card className="bg-base-200" headerVariant="uniform" title="New Menu Item">
-          <form action={handleCreateItem} className="space-y-4">
+          <form
+            // onSubmit, not a form action: a returning action resets the fields, which would drop the
+            // draft of a refused write (#2394 review).
+            onSubmit={async (event) => {
+              event.preventDefault();
+              await handleCreateItem(new FormData(event.currentTarget));
+            }}
+            className="space-y-4"
+          >
             <div className="grid gap-4 md:grid-cols-2">
               <fieldset className="fieldset">
                 <label className="fieldset-legend" htmlFor="menu-date">
@@ -163,6 +198,12 @@ export function MenuBuilder({ menuItems, scopeToken }: MenuBuilderProps) {
                 Gluten-Free
               </label>
             </div>
+
+            {formError && (
+              <div role="alert" className="alert alert-error text-sm">
+                <span>{formError}</span>
+              </div>
+            )}
 
             <div className="flex gap-2">
               <Button variant="primary" type="submit" loading={loading}>
@@ -279,7 +320,12 @@ export function MenuBuilder({ menuItems, scopeToken }: MenuBuilderProps) {
 
                           {/* Add Ingredient Form */}
                           <form
-                            action={(formData) => handleAddIngredient(item.id, formData)}
+                            onSubmit={async (event) => {
+                              event.preventDefault();
+                              const form = event.currentTarget;
+                              // Clear only a saved ingredient; a refused one stays to fix and retry.
+                              if (!(await handleAddIngredient(item.id, new FormData(form)))) form.reset();
+                            }}
                             className="mt-2 flex gap-2"
                             onClick={(e) => e.stopPropagation()}
                             onKeyDown={(e) => e.stopPropagation()}
