@@ -11,6 +11,20 @@ The `<playaos-directory>` element shows your camp's member directory. It is **ga
 </playaos-directory>
 ```
 
+## Attributes
+
+| Attribute | Required | Meaning |
+| --- | --- | --- |
+| `camp-key` | Yes | Your camp key. |
+| `event-id` | When your camp year has several published events | The event whose directory to show. It decides whose dues unlock the roster, who counts as attending, and the arrival and departure dates. |
+| `year` | No | A four-digit camp year to read instead of the current one. Other values are ignored. When the year has several events, `event-id` is still needed. |
+
+Without `event-id` or `year`, the widget reads your camp's current camp year. Changing either attribute on a signed-in widget reloads the directory. A change while the sign-in load is still running restarts that load with the new value, and the earlier result is dropped.
+
+```html
+<playaos-directory camp-key="pk_live_YOUR_KEY" event-id="YOUR_EVENT_ID"></playaos-directory>
+```
+
 ## What it renders
 
 | Situation | Behavior |
@@ -20,12 +34,14 @@ The `<playaos-directory>` element shows your camp's member directory. It is **ga
 | Signed in with paid dues | Renders a card per member. |
 | Signed in without paid dues | The request is rejected (`403`, requires paid dues); the widget currently surfaces this as its generic error message. |
 | No members | Shows **"No members to show."** |
-| Error | Shows **"Couldn't load the directory — please try again"** and re-enables the button. |
+| Several events this camp year and no `event-id` | Shows **"This camp has more than one event this year. The site owner needs to set the event-id attribute on &lt;playaos-directory&gt; to choose one."** No retry button is offered. |
+| Error before sign-in completes | Shows **"Couldn't load the directory — please try again"** and re-enables the sign-in button. |
+| Error after sign-in | Shows the same message with a **"Try again"** button. The retry keeps the current `event-id`, `year` and filters, and a successful load brings the filters back. |
 
 Clicking **"Sign in to view the directory"** opens the PlayaOS sign-in popup (see [Member sign-in](/embed-widgets/reference#member-sign-in)), then loads the directory.
 
 <Info>
-  The directory endpoint requires the signed-in member to have **paid dues** — it returns `403 dues_required` otherwise. Pair this widget with [`<playaos-dues>`](/embed-widgets/dues) so members can pay before viewing the roster.
+  The directory endpoint requires the signed-in member to have **paid dues** for the camp's current event or camp year. It returns `403 dues_required` otherwise. Pair this widget with [`<playaos-dues>`](/embed-widgets/dues) so members can pay before viewing the roster. If your camp runs several published events in its current camp year, the endpoint returns `409 EVENT_REQUIRED` until the request names one. Set the `event-id` attribute to choose it.
 </Info>
 
 ## Member cards

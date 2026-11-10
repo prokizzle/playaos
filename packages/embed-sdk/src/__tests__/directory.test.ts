@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("../auth", () => ({ ensureFreshToken: vi.fn().mockResolvedValue("tok-1") }));
 
 import { ensureFreshToken } from "../auth";
-import { EmbedDirectoryError, getDirectory, getMemberDetail } from "../directory";
+import { EmbedDirectoryError, getDirectory, getMemberDetail, isEventRequiredError } from "../directory";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -85,5 +85,54 @@ describe("getMemberDetail", () => {
   it("throws EmbedDirectoryError on non-ok (e.g. 404)", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("", { status: 404 }));
     await expect(getMemberDetail("camp-1", "missing")).rejects.toBeInstanceOf(EmbedDirectoryError);
+  });
+});
+
+describe("event scope (playa-0i3qp.11.73)", () => {
+  const EVENT_ID = "33333333-3333-4333-8333-333333333333";
+
+  it("sends eventId and year on the list and the detail", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("[]", { status: 200 }));
+    await getDirectory("camp-1", { eventId: ` ${EVENT_ID} `, year: 2031, attending: true });
+    await getMemberDetail("camp-1", "m9", { eventId: EVENT_ID, year: 2031 });
+    for (const [url] of fetchMock.mock.calls) {
+      const params = new URL(String(url)).searchParams;
+      expect(params.get("eventId")).toBe(EVENT_ID);
+      expect(params.get("year")).toBe("2031");
+    }
+    expect(new URL(String(fetchMock.mock.calls[0]?.[0])).searchParams.get("attending")).toBe("true");
+  });
+
+  it("omits eventId and year when unset", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("[]", { status: 200 }));
+    await getDirectory("camp-1");
+    await getMemberDetail("camp-1", "m9");
+    for (const [url] of fetchMock.mock.calls) {
+      const params = new URL(String(url)).searchParams;
+      expect(params.has("eventId")).toBe(false);
+      expect(params.has("year")).toBe(false);
+    }
+  });
+
+  it("carries the API error code, so a 409 EVENT_REQUIRED is recognizable", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ error: "Select an event", code: "EVENT_REQUIRED" }), { status: 409 }),
+    );
+    const err = await getDirectory("camp-1").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(EmbedDirectoryError);
+    expect(err).toMatchObject({ status: 409, code: "EVENT_REQUIRED" });
+    expect(isEventRequiredError(err)).toBe(true);
+  });
+
+  it("treats other failures, and a body with no code, as not EVENT_REQUIRED", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ error: "nope", code: "dues_required" }), { status: 403 }),
+    );
+    const forbidden = await getDirectory("camp-1").catch((e: unknown) => e);
+    expect(isEventRequiredError(forbidden)).toBe(false);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("not json", { status: 409 }));
+    const bare = await getMemberDetail("camp-1", "m9").catch((e: unknown) => e);
+    expect(bare).toMatchObject({ status: 409, code: null });
+    expect(isEventRequiredError(bare)).toBe(false);
   });
 });

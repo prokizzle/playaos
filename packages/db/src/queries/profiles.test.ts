@@ -299,41 +299,46 @@ describe("listDirectoryProfiles", () => {
       role: "member",
       is747: false,
     };
-    mockCampYearFindFirst.mockResolvedValue({ year: 2026 });
     // First orderBy resolves the profile rows, second resolves the admin-teams join.
     mockOrderBy.mockResolvedValueOnce([row]).mockResolvedValueOnce([]);
-    const rows = await listDirectoryProfiles("org-1");
+    const rows = await listDirectoryProfiles("org-1", {}, 2031);
     expect(rows).toEqual([{ ...row, adminTitle: null }]);
     expect(mockWhere).toHaveBeenCalled();
     expect(mockOrderBy).toHaveBeenCalled();
   });
 
-  it("applies a name search without the attending join", async () => {
-    mockCampYearFindFirst.mockResolvedValue({ year: 2026 });
+  it("applies a name search", async () => {
     mockOrderBy.mockResolvedValueOnce([{ id: "p1", name: "Ada" }]).mockResolvedValueOnce([]);
-    const rows = await listDirectoryProfiles("org-1", { search: "ada" });
+    const rows = await listDirectoryProfiles("org-1", { search: "ada" }, 2031);
     const predicate = rendered(mockWhere.mock.calls[0][0]);
     expect(predicate.sql).toContain("public.word_similarity");
     expect(predicate.sql).not.toContain('"profiles"."email"');
     expect(predicate.sql).not.toContain('"profiles"."playa_name"');
     expect(predicate.params).toContain("ada");
     expect(rows).toEqual([{ id: "p1", name: "Ada", adminTitle: null }]);
-    expect(mockWhere).toHaveBeenCalled();
-    // Active-year lookup now always runs — the admin-teams label join needs it
-    // regardless of the attending filter.
-    expect(mockCampYearFindFirst).toHaveBeenCalled();
-    // Only the admin-teams join runs — no member_camp_years attendance join without attendingOnly.
+    // Only the admin-teams join runs; attendance is the caller's, from its resolved scope.
     expect(mockInnerJoin).toHaveBeenCalledTimes(1);
   });
 
-  it("attendingOnly looks up the active camp year and inner-joins member_camp_years", async () => {
-    mockCampYearFindFirst.mockResolvedValue({ year: 2026 });
+  it("narrows to the given profiles, and an empty list reads nothing", async () => {
     mockOrderBy.mockResolvedValueOnce([{ id: "p2", name: "Bo" }]).mockResolvedValueOnce([]);
-    const rows = await listDirectoryProfiles("org-1", { attendingOnly: true });
-    expect(rows).toEqual([{ id: "p2", name: "Bo", adminTitle: null }]);
-    expect(mockCampYearFindFirst).toHaveBeenCalled();
-    // Both the attendance join and the admin-teams join run.
-    expect(mockInnerJoin).toHaveBeenCalledTimes(2);
+    await listDirectoryProfiles("org-1", { profileIds: ["p2"] }, 2031);
+    const predicate = rendered(mockWhere.mock.calls[0][0]);
+    expect(predicate.sql).toContain('"profiles"."id" in');
+    expect(predicate.params).toContain("p2");
+
+    mockWhere.mockClear();
+    await expect(listDirectoryProfiles("org-1", { profileIds: [] }, 2031)).resolves.toEqual([]);
+    expect(mockWhere).not.toHaveBeenCalled();
+  });
+
+  it("labels admin teams with the caller's year, never the active camp year or the clock (playa-0i3qp.11.73)", async () => {
+    mockOrderBy.mockResolvedValueOnce([{ id: "p1", name: "Ada" }]).mockResolvedValueOnce([]);
+    await listDirectoryProfiles("org-1", {}, 2031);
+    const teams = rendered(mockWhere.mock.calls[1][0]);
+    expect(teams.params).toContain(2031);
+    expect(teams.params).not.toContain(new Date().getFullYear());
+    expect(mockCampYearFindFirst).not.toHaveBeenCalled();
   });
 });
 
@@ -361,20 +366,20 @@ describe("getDirectoryMemberDetail", () => {
     ...over,
   });
 
-  it("returns detail with socials + camp-year data when the member allows socials", async () => {
-    mockLimit
-      .mockResolvedValueOnce([memberRow({})]) // member
-      .mockResolvedValueOnce([{ arrivalDate: "2026-08-25", departureDate: null }]); // active campYear
-    mockCampYearFindFirst.mockResolvedValue({ year: 2026 });
+  it("returns detail with socials + camp-year history when the member allows socials", async () => {
+    mockLimit.mockResolvedValueOnce([memberRow({})]);
     mockOrderBy.mockResolvedValue([{ year: 2024 }, { year: 2026 }]);
-    const d = await getDirectoryMemberDetail("org-1", "m1");
+    const d = await getDirectoryMemberDetail("org-1", "m1", 2031);
     expect(d?.socialMedia).toEqual({ instagram: "ada" });
     expect(d?.bio).toBe("hi");
-    expect(d?.arrivalDate).toBe("2026-08-25");
     expect(d?.yearsAttended).toEqual([2024, 2026]);
+    expect(d).not.toHaveProperty("arrivalDate");
+    expect(mockCampYearFindFirst).not.toHaveBeenCalled();
     const history = rendered(mockWhere.mock.calls[mockWhere.mock.calls.length - 2][0]);
     expect(history.params).toEqual(["m1", "org-1", "attending", new Date().getUTCFullYear()]);
     expect(history.sql).toContain('"member_camp_years"."year" <=');
+    const teams = rendered(mockWhere.mock.calls[mockWhere.mock.calls.length - 1][0]);
+    expect(teams.params).toContain(2031);
   });
 
   it("sanitizes socials — trims, drops non-string/empty, and skips unsafe keys", async () => {
@@ -382,27 +387,25 @@ describe("getDirectoryMemberDetail", () => {
     const rawSocials = JSON.parse(
       '{"instagram":"  ada  ","twitter":42,"tiktok":"  ","facebook":"fb","__proto__":"evil"}',
     );
-    mockLimit.mockResolvedValueOnce([memberRow({ socialMedia: rawSocials })]).mockResolvedValueOnce([]);
-    mockCampYearFindFirst.mockResolvedValue({ year: 2026 });
+    mockLimit.mockResolvedValueOnce([memberRow({ socialMedia: rawSocials })]);
     mockOrderBy.mockResolvedValue([]);
-    const d = await getDirectoryMemberDetail("org-1", "m1");
+    const d = await getDirectoryMemberDetail("org-1", "m1", 2031);
     expect(d?.socialMedia).toEqual({ instagram: "ada", facebook: "fb" }); // trimmed + filtered
     expect(Object.keys(d?.socialMedia ?? {})).not.toContain("__proto__");
   });
 
   it("nulls socials when the member hides them (showSocialsInDirectory=false)", async () => {
-    mockLimit.mockResolvedValueOnce([memberRow({ showSocialsInDirectory: false })]).mockResolvedValueOnce([]);
-    mockCampYearFindFirst.mockResolvedValue({ year: 2026 });
+    mockLimit.mockResolvedValueOnce([memberRow({ showSocialsInDirectory: false })]);
     mockOrderBy.mockResolvedValue([]);
-    const d = await getDirectoryMemberDetail("org-1", "m1");
+    const d = await getDirectoryMemberDetail("org-1", "m1", 2031);
     expect(d?.socialMedia).toBeNull();
   });
 
-  it("returns null for a non-directory member without doing year lookups", async () => {
+  it("returns null for a non-directory member", async () => {
     mockLimit.mockResolvedValueOnce([]);
-    const d = await getDirectoryMemberDetail("org-1", "nope");
+    const d = await getDirectoryMemberDetail("org-1", "nope", 2031);
     expect(d).toBeNull();
-    expect(mockCampYearFindFirst).not.toHaveBeenCalled();
+    expect(mockOrderBy).not.toHaveBeenCalled();
   });
 });
 

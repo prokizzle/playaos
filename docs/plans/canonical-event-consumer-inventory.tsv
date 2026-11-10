@@ -1985,6 +1985,7 @@ packages/db/src/seed/seed-org-lists.test.ts	packages/db	tests	owned:playa-0i3qp.
 packages/db/src/seed/seed-org-lists.ts	packages/db	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/tsdown.config.ts	packages/db	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/embed-sdk/src/__tests__/apply.test.ts	packages/embed-sdk	tests	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	embed custom elements take an event-id attribute
+packages/embed-sdk/src/__tests__/directory.test.ts	packages/embed-sdk	tests	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	embed custom elements take an event-id attribute
 packages/embed-sdk/src/__tests__/dues-status.test.ts	packages/embed-sdk	tests	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	embed custom elements take an event-id attribute
 packages/embed-sdk/src/__tests__/index.test.ts	packages/embed-sdk	tests	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	embed custom elements take an event-id attribute
 packages/embed-sdk/src/applications.ts	packages/embed-sdk	source-candidate	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	embed custom elements take an event-id attribute
@@ -2776,6 +2777,7 @@ services/api/src/routes/embed/__tests__/applications-event.integration.test.ts	s
 services/api/src/routes/embed/__tests__/applications.test.ts	services/api	tests	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes
 services/api/src/routes/embed/__tests__/commitments.test.ts	services/api	tests	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes
 services/api/src/routes/embed/__tests__/config.test.ts	services/api	tests	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes
+services/api/src/routes/embed/__tests__/directory.test.ts	services/api	tests	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes
 services/api/src/routes/embed/__tests__/dues.test.ts	services/api	tests	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes
 services/api/src/routes/embed/__tests__/shifts.test.ts	services/api	tests	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes
 services/api/src/routes/embed/__tests__/waivers.test.ts	services/api	tests	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes
@@ -2786,7 +2788,7 @@ services/api/src/routes/embed/admin/dues.ts	services/api	source-candidate	owned:
 services/api/src/routes/embed/applications.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes
 services/api/src/routes/embed/commitments.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes
 services/api/src/routes/embed/config.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes
-services/api/src/routes/embed/directory.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes
+services/api/src/routes/embed/directory.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/embed/dues.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes
 services/api/src/routes/embed/shifts.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes
 services/api/src/routes/embed/waivers.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes

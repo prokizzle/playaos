@@ -164,6 +164,25 @@ describe("authenticateEmbedRequest", () => {
     expect(errorStatus(result)).toBe(401);
     expect(result.error).toMatch(/no longer active/i);
   });
+
+  // Pins the member self-update policy (playa-0i3qp.11.73): like the portal profile page, a member
+  // not yet approved may still edit their own profile; only inactive and rejected are refused.
+  it.each(["pending", "registered", null])("admits a %s profile", async (status) => {
+    // biome-ignore lint/suspicious/noExplicitAny: test mock
+    mockFindFirst.mockResolvedValue({ id: "profile-1", status } as any);
+    const req = makeRequest({ "x-camp-key": "pk_live_abc", authorization: "Bearer token" });
+    const result = await authenticateEmbedRequest(req);
+    expect(result.error).toBeNull();
+    expect(result.profileId).toBe("profile-1");
+  });
+
+  it("returns 401 when member profile is rejected", async () => {
+    // biome-ignore lint/suspicious/noExplicitAny: test mock
+    mockFindFirst.mockResolvedValue({ id: "profile-1", status: "rejected" } as any);
+    const req = makeRequest({ "x-camp-key": "pk_live_abc", authorization: "Bearer token" });
+    const result = await authenticateEmbedRequest(req);
+    expect(errorStatus(result)).toBe(401);
+  });
 });
 
 function anonErrorStatus(result: AnonymousEmbedAuthResult): number | undefined {

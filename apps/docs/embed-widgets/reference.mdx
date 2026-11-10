@@ -5,12 +5,12 @@ description: Elements, attributes, the window.PlayaOS API, embed endpoints, camp
 
 ## Elements
 
-Importing the SDK bundle registers three custom elements as a side effect. Each takes a single `camp-key` attribute and renders into an open shadow root.
+Importing the SDK bundle registers three custom elements as a side effect. Each takes a `camp-key` attribute and renders into an open shadow root. `<playaos-directory>` also takes optional `event-id` and `year`.
 
 | Element | Attribute | Auth | Status |
 | --- | --- | --- | --- |
 | `<playaos-dues>` | `camp-key` (required) | Payment is anonymous; "check status" needs sign-in | Stable |
-| `<playaos-directory>` | `camp-key` (required) | Member sign-in + paid dues | Stable |
+| `<playaos-directory>` | `camp-key` (required), `event-id`, `year` ([details](/embed-widgets/directory#attributes)) | Member sign-in + paid dues | Stable |
 | `<playaos-apply>` | `camp-key` (required) | — | **Placeholder** |
 
 <Info>
@@ -80,7 +80,7 @@ The embed API endpoints relevant to these widgets, all under `https://api.playao
 | `GET /commitments` | `X-Camp-Key` header | Application commitment definitions. |
 | `POST /applications` | `X-Camp-Key` header | Anonymous application submission; `409` on duplicate. |
 | `GET /dues/me` | `X-Camp-Key` header + `Authorization: Bearer <token>` | The signed-in member's own dues status. |
-| `GET /directory` | `X-Camp-Key` header + `Authorization: Bearer <token>` | Member directory; `403` unless the member has paid dues. |
+| `GET /directory` | `X-Camp-Key` header + `Authorization: Bearer <token>` | Member directory for the camp's current event or camp year, or for an optional `?eventId=` / `?year=`. `403` unless the member has paid dues in that scope; `409 EVENT_REQUIRED` when the year has several published events. |
 
 > **Note** — Only `/config` takes the camp key as a query parameter (`camp_key`). Every other endpoint takes it as the **`X-Camp-Key`** request header.
 
