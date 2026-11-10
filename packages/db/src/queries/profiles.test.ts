@@ -9,13 +9,14 @@ const mockOrderBy = vi.fn();
 const mockLimit = vi.fn();
 const mockInnerJoin = vi.fn();
 const mockCampYearFindFirst = vi.fn();
-const mockWhere = vi.fn(() => ({
+// Each mock takes what the query builder passes, so mock.calls[n][0] is the SQL a test renders.
+const mockWhere = vi.fn<(where: SQL) => unknown>(() => ({
   groupBy: () => mockGroupBy(),
   orderBy: (...a: unknown[]) => mockOrderBy(...a),
   limit: (...a: unknown[]) => mockLimit(...a),
 }));
-const mockFrom = vi.fn(() => ({
-  where: (...a: unknown[]) => mockWhere(...a),
+const mockFrom = vi.fn<(...a: unknown[]) => unknown>(() => ({
+  where: (where: SQL) => mockWhere(where),
   innerJoin: (...a: unknown[]) => mockInnerJoin(...a),
 }));
 const mockSelect = vi.fn(() => ({ from: (...a: unknown[]) => mockFrom(...a) }));
@@ -73,9 +74,9 @@ describe("profile queries", () => {
       orderBy: (...a: unknown[]) => mockOrderBy(...a),
       limit: (...a: unknown[]) => mockLimit(...a),
     });
-    mockInnerJoin.mockReturnValue({ where: (...a: unknown[]) => mockWhere(...a) });
+    mockInnerJoin.mockReturnValue({ where: (where: SQL) => mockWhere(where) });
     mockFrom.mockReturnValue({
-      where: (...a: unknown[]) => mockWhere(...a),
+      where: (where: SQL) => mockWhere(where),
       innerJoin: (...a: unknown[]) => mockInnerJoin(...a),
     });
     mockSelect.mockReturnValue({ from: (...a: unknown[]) => mockFrom(...a) });
@@ -284,7 +285,7 @@ describe("listDirectoryProfiles", () => {
     mockCampYearFindFirst.mockReset();
     mockOrderBy.mockReset();
     mockInnerJoin.mockReset();
-    mockInnerJoin.mockReturnValue({ where: (...a: unknown[]) => mockWhere(...a) });
+    mockInnerJoin.mockReturnValue({ where: (where: SQL) => mockWhere(where) });
   });
 
   it("returns the org's safe rows", async () => {

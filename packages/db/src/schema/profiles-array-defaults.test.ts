@@ -1,4 +1,4 @@
-import { getTableColumns } from "drizzle-orm";
+import { getTableColumns, is, SQL } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
 import { profiles } from "./profiles";
@@ -24,7 +24,7 @@ const migrationSql = readFileSync(resolveMigrationPath(), "utf8");
 function columnDefaultSql(columnName: keyof typeof profiles._.columns): string {
   const column = getTableColumns(profiles)[columnName];
   const defaultValue = column.default;
-  if (defaultValue && typeof defaultValue === "object" && "queryChunks" in defaultValue) {
+  if (is(defaultValue, SQL)) {
     return defaultValue.queryChunks
       .map((chunk) => {
         if (typeof chunk === "string") return chunk;

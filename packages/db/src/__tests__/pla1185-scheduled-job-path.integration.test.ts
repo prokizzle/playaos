@@ -20,7 +20,7 @@
  * must not run them against whatever DATABASE_URL happens to be in the environment.
  */
 
-import postgres from "postgres";
+import postgres, { type Sql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { randomUUID } from "node:crypto";
@@ -544,7 +544,10 @@ describe.skipIf(!hasDb || !requireRlsTests)("PLA-1185 run ledger helpers (integr
     await client`DELETE FROM public.scheduled_job_runs WHERE job = ${JOB}`;
     await client.end();
     const { dbAdmin } = await import("../client");
-    await dbAdmin.$client.end();
+    // dbAdmin is typed as the query API alone, because callers pass transactions where it is
+    // expected. drizzle() still hangs its postgres.js pool off it as $client.
+    const pool: Sql = Reflect.get(dbAdmin, "$client");
+    await pool.end();
   });
 
   it("acquires, refuses an overlapping run, reaps an expired lease and records the outcome", async () => {

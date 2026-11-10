@@ -10,9 +10,9 @@ const { mockTransaction, mockTxExecute, mockTxItemRows } = vi.hoisted(() => ({
 
 const { mockOnConflictDoNothing, mockOnConflictDoUpdate, mockDeleteWhere, mockTemplateItemsWhere, mockJoinsWhere } =
   vi.hoisted(() => ({
-    mockOnConflictDoNothing: vi.fn(async () => undefined),
-    mockOnConflictDoUpdate: vi.fn(async () => undefined),
-    mockDeleteWhere: vi.fn(async () => undefined),
+    mockOnConflictDoNothing: vi.fn(async (_values: unknown, _opts: unknown) => undefined),
+    mockOnConflictDoUpdate: vi.fn(async (_values: unknown, _opts: unknown) => undefined),
+    mockDeleteWhere: vi.fn(async (_condition: unknown) => undefined),
     // Captures the condition passed to packingTemplateItems' `.where(...)` so tests can assert
     // whether the caller's joined sources widened it beyond the plain curated-only filter.
     mockTemplateItemsWhere: vi.fn((_condition: unknown) => [] as unknown[]),

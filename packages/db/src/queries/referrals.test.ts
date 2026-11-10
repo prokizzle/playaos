@@ -18,7 +18,7 @@ vi.mock("../client", () => ({
       profiles: { findFirst: (...args: unknown[]) => mockFindFirst(...args) },
       referrals: { findMany: (...args: unknown[]) => mockFindMany(...args) },
     },
-    transaction: (...args: unknown[]) => mockTransaction(...args),
+    transaction: (fn: (tx: unknown) => Promise<unknown>) => mockTransaction(fn),
   },
 }));
 

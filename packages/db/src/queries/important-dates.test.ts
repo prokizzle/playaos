@@ -3,7 +3,7 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockOrderBy = vi.fn();
-const mockWhere = vi.fn(() => ({ orderBy: mockOrderBy }));
+const mockWhere = vi.fn((_where: SQL) => ({ orderBy: mockOrderBy }));
 const mockFrom = vi.fn(() => ({ where: mockWhere }));
 const mockSelect = vi.fn(() => ({ from: mockFrom }));
 
@@ -40,7 +40,7 @@ describe("listImportantDates", () => {
     expect(mockWhere).toHaveBeenCalledOnce();
     expect(mockOrderBy).toHaveBeenCalledOnce();
 
-    const whereArg = mockWhere.mock.calls[0]?.[0] as SQL;
+    const whereArg = mockWhere.mock.calls[0][0];
     const query = rendered(whereArg);
     expect(query.params).toContain(ORG);
   });
@@ -48,7 +48,7 @@ describe("listImportantDates", () => {
   it("includes only visible rows (is_visible true or null)", async () => {
     await listImportantDates(ORG);
 
-    const whereArg = mockWhere.mock.calls[0]?.[0] as SQL;
+    const whereArg = mockWhere.mock.calls[0][0];
     const { sql, params } = rendered(whereArg);
     // Drizzle renders the real column refs; the shape is
     // org match AND (is_visible = $n OR is_visible IS NULL).
@@ -60,7 +60,7 @@ describe("listImportantDates", () => {
   it("filters by year when provided", async () => {
     await listImportantDates(ORG, 2026);
 
-    const whereArg = mockWhere.mock.calls[0]?.[0] as SQL;
+    const whereArg = mockWhere.mock.calls[0][0];
     const query = rendered(whereArg);
     expect(query.params).toEqual(expect.arrayContaining([ORG, 2026, true]));
   });

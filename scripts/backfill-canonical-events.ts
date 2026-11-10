@@ -22,10 +22,18 @@ import { pathToFileURL } from "node:url";
 const namespace = "44a3b56e-3a1b-5f09-8876-2f44b4e9cadd";
 const rollbackDryRun = new Error("CANONICAL_EVENT_BACKFILL_DRY_RUN");
 
+/** A legacy column value postgres.js can bind back as a parameter. */
+type LegacyScalar = null | string | number | boolean | Date | readonly LegacyScalar[];
+
 interface LegacyRow {
   org_id: string;
   source_json: string;
-  [key: string]: unknown;
+  /**
+   * A legacy column as postgres.js parsed it. The jsonb columns (itinerary, packing_list,
+   * available_nights, nights_attending) arrive as parsed JSON objects, not scalars; they are only
+   * ever passed to tx.json, which takes any JSON value, so they share this type.
+   */
+  [key: string]: LegacyScalar;
 }
 
 interface Mapping {
@@ -80,7 +88,7 @@ function dateOnly(value: unknown): string | null {
 }
 
 async function sourceRows(
-  tx: Sql,
+  tx: TransactionSql,
   table: "camp_years" | "member_camp_years" | "summer_camp_events" | "summer_camp_rsvps",
 ) {
   return tx<
@@ -88,7 +96,7 @@ async function sourceRows(
   >`SELECT source.*, to_jsonb(source)::text AS source_json FROM ${tx(table)} AS source ORDER BY source.org_id, to_jsonb(source)::text`;
 }
 
-async function existingMapping(tx: Sql, sourceTable: string, orgId: string, sourceKey: string) {
+async function existingMapping(tx: TransactionSql, sourceTable: string, orgId: string, sourceKey: string) {
   const rows = await tx<Mapping[]>`
     SELECT source_table, source_key, org_id, target_table, target_event_id,
       target_participation_event_id, target_participation_id, status, blocking_reason, source_fingerprint
@@ -98,7 +106,7 @@ async function existingMapping(tx: Sql, sourceTable: string, orgId: string, sour
   return rows[0];
 }
 
-async function saveMapping(tx: Sql, input: Omit<Mapping, "source_fingerprint"> & { sourceJson: string }) {
+async function saveMapping(tx: TransactionSql, input: Omit<Mapping, "source_fingerprint"> & { sourceJson: string }) {
   const sourceFingerprint = fingerprint(input.sourceJson);
   const previous = await existingMapping(tx, input.source_table, input.org_id, input.source_key);
   const deletedProfileExclusion = input.status === "excluded" && input.blocking_reason === "profile_account_deleted";
@@ -133,7 +141,7 @@ async function saveMapping(tx: Sql, input: Omit<Mapping, "source_fingerprint"> &
       updated_at = now()`;
 }
 
-async function isDeletedProfile(tx: Sql, profileId: string) {
+async function isDeletedProfile(tx: TransactionSql, profileId: string) {
   const rows = await tx<{ deleted: boolean }[]>`
     SELECT EXISTS (
       SELECT 1 FROM public.account_deletions WHERE profile_ids @> ARRAY[${profileId}::uuid]
@@ -141,14 +149,14 @@ async function isDeletedProfile(tx: Sql, profileId: string) {
   return rows[0]?.deleted === true;
 }
 
-async function resolveEventMapping(tx: Sql, orgId: string, sourceTable: string, sourceKey: string) {
+async function resolveEventMapping(tx: TransactionSql, orgId: string, sourceTable: string, sourceKey: string) {
   const rows = await tx<{ target_event_id: string | null }[]>`
     SELECT target_event_id FROM public.event_migration_mappings
     WHERE source_table = ${sourceTable} AND org_id = ${orgId} AND source_key = ${sourceKey}`;
   return rows[0]?.target_event_id ?? null;
 }
 
-async function reconcileCampYearLifecycle(tx: Sql, orgId: string, eventId: string, row: LegacyRow) {
+async function reconcileCampYearLifecycle(tx: TransactionSql, orgId: string, eventId: string, row: LegacyRow) {
   if (row.status === "finalized") {
     await tx`
       UPDATE public.events
@@ -162,7 +170,7 @@ async function reconcileCampYearLifecycle(tx: Sql, orgId: string, eventId: strin
   }
 }
 
-async function linkCampYearRollovers(tx: Sql, rows: LegacyRow[], tally: CountTally) {
+async function linkCampYearRollovers(tx: TransactionSql, rows: LegacyRow[], tally: CountTally) {
   for (const row of rows) {
     if (row.rolled_from_year === null || row.rolled_from_year === undefined) continue;
     const orgId = String(row.org_id);
@@ -230,7 +238,7 @@ async function linkCampYearRollovers(tx: Sql, rows: LegacyRow[], tally: CountTal
   }
 }
 
-async function upsertCampYearEvent(tx: Sql, row: LegacyRow, counts: CountSink) {
+async function upsertCampYearEvent(tx: TransactionSql, row: LegacyRow, counts: CountSink) {
   const year = Number(row.year);
   const key = String(year);
   const orgId = String(row.org_id);
@@ -345,11 +353,11 @@ async function upsertCampYearEvent(tx: Sql, row: LegacyRow, counts: CountSink) {
     addCount(counts, "camp_years", mappingStatus);
 }
 
-async function upsertSummerEvent(tx: Sql, row: LegacyRow, counts: CountSink) {
+async function upsertSummerEvent(tx: TransactionSql, row: LegacyRow, counts: CountSink) {
   const id = String(row.id);
   const orgId = String(row.org_id);
   let status: "mapped" | "unresolved" = "unresolved";
-  let blockingReason = "legacy_active_flag_does_not_prove_canonical_lifecycle_or_registration_window";
+  let blockingReason: string | null = "legacy_active_flag_does_not_prove_canonical_lifecycle_or_registration_window";
   const existing = await tx<
     {
       id: string;
@@ -502,7 +510,7 @@ async function upsertSummerEvent(tx: Sql, row: LegacyRow, counts: CountSink) {
   addCount(counts, "summer_camp_events", status);
 }
 
-async function upsertCampYearParticipation(tx: Sql, row: LegacyRow, counts: CountSink) {
+async function upsertCampYearParticipation(tx: TransactionSql, row: LegacyRow, counts: CountSink) {
   const orgId = String(row.org_id);
   const id = String(row.id);
   if (await isDeletedProfile(tx, String(row.user_id))) {
@@ -653,7 +661,7 @@ async function upsertCampYearParticipation(tx: Sql, row: LegacyRow, counts: Coun
   addCount(counts, "member_camp_years", "mapped");
 }
 
-async function upsertSummerRsvp(tx: Sql, row: LegacyRow, counts: CountSink) {
+async function upsertSummerRsvp(tx: TransactionSql, row: LegacyRow, counts: CountSink) {
   const orgId = String(row.org_id);
   const id = String(row.id);
   if (await isDeletedProfile(tx, String(row.user_id))) {
