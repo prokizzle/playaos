@@ -5,7 +5,14 @@ import { ConflictError } from "@playa-os/portal-infra/errors/errors";
 import { and, eq } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
-import { assertValidPaymentAmount, assertValidPaymentStatus } from "../contracts/dues";
+import { ContractError } from "../contracts";
+import {
+  assertValidPaymentAmount,
+  assertValidPaymentStatus,
+  assertValidPaymentTransition,
+  PAYMENT_STATUSES,
+  type PaymentStatus,
+} from "../contracts/dues";
 import { assertEventsWritable, assertEventWritable } from "../org/event-writable";
 import { lockOrgKeyShare } from "../participation/org-lock";
 import type { PaymentReadScope } from "../payments/read-scope";
@@ -162,6 +169,10 @@ function duesPatch(
  *
  * The lines are read unlocked. The payment lock does not block a concurrent line insert (its foreign
  * key takes KEY SHARE); only reconciliation writers insert lines, so that gap is accepted.
+ *
+ * A new `paymentStatus` must be a `PAYMENT_TRANSITIONS` step from the locked row's status
+ * (playa-0i3qp.11.2.52), checked under the payment lock so a concurrent writer cannot move the
+ * status in between. An invalid step is a `ContractError` precondition: 400 on REST and embed.
  */
 export async function updateDuesRecord(
   client: PostgresJsDatabase<DbSchema>,
@@ -186,6 +197,9 @@ export async function updateDuesRecord(
       .limit(1)
       .for("no key update");
     if (!existing) throw new Error("Dues record not found");
+    if (input.paymentStatus !== undefined) {
+      assertValidPaymentTransition(lockedPaymentStatus(existing.paymentStatus), input.paymentStatus as PaymentStatus);
+    }
 
     const patch = duesPatch(existing, input);
     if (patch.bills) await assertBilledEventsWritable(tx, orgId, existing);
@@ -199,6 +213,13 @@ export async function updateDuesRecord(
     if (!record) throw new Error("Failed to update dues record");
     return { paymentId: record.id };
   });
+}
+
+/** The locked row's status as a `PaymentStatus`, null when unset; an unknown stored value refuses the edit. */
+function lockedPaymentStatus(status: string | null): PaymentStatus | null {
+  if (status === null) return null;
+  if ((PAYMENT_STATUSES as readonly string[]).includes(status)) return status as PaymentStatus;
+  throw new ContractError(`Current payment status '${status}' is not recognised; it cannot be changed`, "precondition");
 }
 
 export const MISSING_DUES_COLLECTION = "Dues collection reference is missing; repair it before changing billing";
