@@ -1,5 +1,10 @@
 import { type NextRequest, NextResponse } from "next/server";
 
+import {
+  applySessionNoStore,
+  createSupabaseCacheHeaders,
+  type SupabaseCacheHeaders,
+} from "@playa-os/shared/supabase-cache-headers";
 import { withFetchTimeout } from "@playa-os/shared/supabase-timeout";
 import { createServerClient } from "@supabase/ssr";
 
@@ -17,8 +22,9 @@ function isPublicRoute(pathname: string): boolean {
 
 async function hasVerifiedSupabaseSession(
   request: NextRequest,
-): Promise<{ authenticated: boolean; response: NextResponse }> {
+): Promise<{ authenticated: boolean; response: NextResponse; cacheHeaders: SupabaseCacheHeaders }> {
   const response = NextResponse.next();
+  const cacheHeaders = createSupabaseCacheHeaders();
   const supabase = createServerClient(getSupabaseUrl(), getSupabasePublishableKey(), {
     global: { fetch: withFetchTimeout() },
     cookieOptions: getSupabaseCookieOptions(),
@@ -26,11 +32,12 @@ async function hasVerifiedSupabaseSession(
       getAll() {
         return request.cookies.getAll();
       },
-      setAll(cookiesToSet) {
+      setAll(cookiesToSet, headers) {
         for (const { name, value, options } of cookiesToSet) {
           request.cookies.set(name, value);
           response.cookies.set(name, value, options);
         }
+        cacheHeaders.record(headers);
       },
     },
   });
@@ -40,18 +47,19 @@ async function hasVerifiedSupabaseSession(
     error: userError,
   } = await supabase.auth.getUser();
   if (userError || !user) {
-    return { authenticated: false, response };
+    return { authenticated: false, response: cacheHeaders.applyTo(response), cacheHeaders };
   }
 
-  return { authenticated: true, response };
+  return { authenticated: true, response: cacheHeaders.applyTo(response), cacheHeaders };
 }
 
-function redirectWithCookies(url: URL, cookiesFrom: NextResponse) {
+// The redirect depends on the session, so it is private and no-store whether or not cookies were rotated.
+function redirectWithCookies(url: URL, cookiesFrom: NextResponse, cacheHeaders: SupabaseCacheHeaders) {
   const response = NextResponse.redirect(url);
   for (const cookie of cookiesFrom.cookies.getAll()) {
     response.cookies.set(cookie);
   }
-  return response;
+  return applySessionNoStore(cacheHeaders.applyTo(response));
 }
 
 function preventAuthenticatedResponseCaching(response: NextResponse) {
@@ -69,7 +77,7 @@ export default async function middleware(request: NextRequest) {
 
   const loginUrl = new URL("/login", request.url);
   loginUrl.searchParams.set("return_to", `${request.nextUrl.pathname}${request.nextUrl.search}`);
-  return redirectWithCookies(loginUrl, authResult.response);
+  return redirectWithCookies(loginUrl, authResult.response, authResult.cacheHeaders);
 }
 
 export const config = {

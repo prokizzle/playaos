@@ -62,4 +62,14 @@ describe("GET /auth/confirm", () => {
     const res = await GET(makeRequest("?token_hash=stale&type=invite") as never);
     expect(location(res)).toBe("/accept-invite?error=link_invalid");
   });
+
+  // playa-0i3qp.11.92: the confirmation redirect sets the session cookies.
+  it("marks every confirmation redirect private and no-store", async () => {
+    for (const query of ["?type=invite", "?token_hash=abc&type=invite"]) {
+      const res = await GET(makeRequest(query) as never);
+      expect(res.headers.get("cache-control")).toBe("private, no-cache, no-store, max-age=0, must-revalidate");
+      expect(res.headers.get("pragma")).toBe("no-cache");
+      expect(res.headers.get("expires")).toBe("0");
+    }
+  });
 });

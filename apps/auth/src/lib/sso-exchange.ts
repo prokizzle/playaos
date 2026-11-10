@@ -2,6 +2,7 @@ import "server-only";
 
 import { NextResponse } from "next/server";
 
+import { applySessionNoStore, createSupabaseCacheHeaders } from "@playa-os/shared/supabase-cache-headers";
 import * as Sentry from "@sentry/nextjs";
 
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -32,23 +33,26 @@ export async function handleSsoCallback(request: Request, completePath: string, 
   const completeUrl = withHandoff(new URL(completePath, url.origin), url.searchParams);
   const loginUrl = withHandoff(new URL(loginPath, url.origin), url.searchParams);
 
-  const supabase = await createServerSupabaseClient();
+  // Every redirect here sets or depends on the session cookies, so none may sit in a shared cache.
+  const cacheHeaders = createSupabaseCacheHeaders();
+  const redirect = (target: URL) => applySessionNoStore(cacheHeaders.applyTo(NextResponse.redirect(target)));
+  const supabase = await createServerSupabaseClient({ cacheHeaders });
 
   // Idempotent across reloads / back-navigation: if a prior load already
   // established the session, continue without re-exchanging the dead code.
   const { data: existing } = await supabase.auth.getUser();
-  if (existing.user) return NextResponse.redirect(completeUrl);
+  if (existing.user) return redirect(completeUrl);
 
   if (code) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) return NextResponse.redirect(completeUrl);
+    if (!error) return redirect(completeUrl);
     // A concurrent load may have consumed the code first — treat an established
     // session as success rather than surfacing the race as an error.
     const { data: afterError } = await supabase.auth.getUser();
-    if (afterError.user) return NextResponse.redirect(completeUrl);
+    if (afterError.user) return redirect(completeUrl);
     Sentry.captureException(error, { tags: { area: "auth", flow: "sso-callback" } });
   }
 
   loginUrl.searchParams.set("auth_error", "sso");
-  return NextResponse.redirect(loginUrl);
+  return redirect(loginUrl);
 }

@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 
+import { applySessionNoStore, createSupabaseCacheHeaders } from "@playa-os/shared/supabase-cache-headers";
 import * as Sentry from "@sentry/nextjs";
 import type { EmailOtpType } from "@supabase/supabase-js";
 
@@ -27,15 +28,16 @@ export async function GET(request: NextRequest) {
 
   // These redirects establish/refresh the auth cookie session, so they must never
   // be cached by an intermediary (a cached Set-Cookie-bearing redirect is a session
-  // leak / staleness risk).
+  // leak / staleness risk). They also carry the library's cache headers (playa-0i3qp.11.92).
+  const cacheHeaders = createSupabaseCacheHeaders();
   const redirect = (path: string) =>
-    NextResponse.redirect(new URL(path, url.origin), { headers: { "Cache-Control": "no-store" } });
+    applySessionNoStore(cacheHeaders.applyTo(NextResponse.redirect(new URL(path, url.origin))));
 
   if (!tokenHash || !type || !ALLOWED_TYPES.has(type)) {
     return redirect(INVALID_LINK);
   }
 
-  const supabase = await createServerSupabaseClient();
+  const supabase = await createServerSupabaseClient({ cacheHeaders });
   const { error } = await supabase.auth.verifyOtp({ type, token_hash: tokenHash });
   if (error) {
     // Expected user/environment error (expired or already-used link). Report at
