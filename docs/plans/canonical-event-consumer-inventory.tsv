@@ -2213,6 +2213,8 @@ packages/portal-data/src/gates/server.test.ts	packages/portal-data	tests	owned:p
 packages/portal-data/src/gates/server.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.8	playa-0i3qp.11.4.8	gates readiness and waiver vars take explicit event scope
 packages/portal-data/src/givebutter/campaigns.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.12	playa-0i3qp.11.4.12	Givebutter campaign, discount and dues attribution follow the event
 packages/portal-data/src/givebutter/campaigns.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.12	playa-0i3qp.11.4.12	Givebutter campaign, discount and dues attribution follow the event
+packages/portal-data/src/givebutter/processors/addon-rescope.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.12	playa-0i3qp.11.4.12	Givebutter campaign, discount and dues attribution follow the event
+packages/portal-data/src/givebutter/processors/addon-rescope.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.12	playa-0i3qp.11.4.12	Givebutter campaign, discount and dues attribution follow the event
 packages/portal-data/src/givebutter/processors/apply-refund.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.12	playa-0i3qp.11.4.12	Givebutter campaign, discount and dues attribution follow the event
 packages/portal-data/src/givebutter/processors/apply-refund.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.12	playa-0i3qp.11.4.12	Givebutter campaign, discount and dues attribution follow the event
 packages/portal-data/src/givebutter/processors/dues-helpers.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.12	playa-0i3qp.11.4.12	Givebutter campaign, discount and dues attribution follow the event

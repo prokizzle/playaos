@@ -81,6 +81,7 @@ export REQUIRE_EVENT_ANNUAL_REPORT_TESTS=1
 export REQUIRE_EVENT_DASHBOARD_TESTS=1
 export REQUIRE_EVENT_DAILY_PRESENCE_TESTS=1
 export REQUIRE_CANONICAL_EVENT_BACKFILL_LOCK_TESTS=1
+export REQUIRE_ADDON_RESCOPE_TESTS=1
 
 if ! docker info >/dev/null 2>&1; then
   red "Docker is not running — the local Supabase stack needs it."
@@ -222,6 +223,8 @@ src/__tests__/kitchen-allergy-alerts-year.integration.test.ts \
 # playa-0i3qp.11.60: an organizer decision or a registration status change leaves a newer annual
 # answer carried onto the main event, because the carry compares fields_updated_at.
 # playa-0i3qp.11.4.10: an admin push to one of two same-year events reaches only its own participants.
+# playa-0i3qp.11.9: a Givebutter replay that rescopes its payment revokes only that payment's
+# purchased add-on credits in the old scope; attestations, refunds and other payments stay.
 # playa-0i3qp.11.4.12: reassigning an expired event scholarship re-creates its Givebutter code after
 # the status transaction commits, never inside it (the link write would wait on its own row lock).
 pnpm --filter @playa-os/portal-data exec vitest run \
@@ -241,6 +244,7 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/payments/lifecycle-any-ledger.integration.test.ts \
   src/payments/refund-scholarship-scope.integration.test.ts \
   src/scholarships/refund-lock-order.integration.test.ts \
+  src/givebutter/processors/addon-rescope.integration.test.ts \
   src/email/contact-segment-ids.integration.test.ts \
   src/dues/create-archived.integration.test.ts \
   src/dues/update-archived.integration.test.ts \
