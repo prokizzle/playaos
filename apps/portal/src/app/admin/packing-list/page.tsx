@@ -111,8 +111,8 @@ export default async function AdminPackingListPage() {
     <div className="space-y-6">
       <PackingListHeader />
       <p className="text-base-content/60 text-sm">
-        The camp list is shared across events. Member status counts cover all of {scope.year}, so every event that year
-        shows the same totals.
+        The camp list is shared by every event in your camp. Member status counts cover all of {scope.year}, so every
+        event that year shows the same totals.
       </p>
 
       <PackingListAdmin categories={categories} items={items} />

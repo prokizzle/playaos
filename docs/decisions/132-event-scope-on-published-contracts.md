@@ -31,6 +31,8 @@ A `year` must be an integer from 2000 to 2100, otherwise 400, checked before any
 
 Annual-only surfaces stay year-based and do not take an event: the bookkeeping years list, close-year and rollover lifecycle, inventory, photo exports, the Burning Man reference catalog, personal packing, and directory `yearsAttended`.
 
+The camp packing layer is organization-wide: camp categories, camp items, template overrides and camp hides (`packing_template_hides_org`) have no event or year, so every event in the organization shares one camp list (ADR-071; amended 2026-11-09, Beads `playa-0i3qp.11.42`). Only its member usage counts are year-keyed, labelled by camp year. This is the organization-wide case of rule 3: `GET /api/v1/packing/camp-items` with neither `eventId` nor `year` returns the list with the camp's active year's counts, not 400. A per-event camp list would add a nullable `event_id` (NULL meaning every event), which needs no backfill, so it is deferred.
+
 A caller decides which candidates it may disclose. `/api/v1` keys are organization-scoped, so the 409 lists every candidate. Public embed responses list only published events (implemented in the embed slice).
 
 ### Production state at decision time

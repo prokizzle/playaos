@@ -107,8 +107,8 @@ describe("admin packing list on the request scope", () => {
       expect(h.mockResolved).not.toHaveBeenCalledWith(expect.objectContaining({ year }));
       expect(h.mockCounts).not.toHaveBeenCalledWith("org-1", year);
     }
-    expect(screen.getByText(/shared across events/).textContent).toBe(
-      "The camp list is shared across events. Member status counts cover all of 2027, so every event that year shows the same totals.",
+    expect(screen.getByText(/shared by every event/).textContent).toBe(
+      "The camp list is shared by every event in your camp. Member status counts cover all of 2027, so every event that year shows the same totals.",
     );
   });
 
@@ -131,7 +131,7 @@ describe("admin packing list on the request scope", () => {
     expect(h.mockRequireFeature).toHaveBeenCalledWith("Packing", "org-1", null);
     expect(h.mockResolved).toHaveBeenCalledWith({ orgId: "org-1", year: 2026 });
     expect(h.mockCounts).toHaveBeenCalledWith("org-1", 2026);
-    expect(screen.getByText(/shared across events/).textContent).toContain(
+    expect(screen.getByText(/shared by every event/).textContent).toContain(
       "cover all of 2026, so every event that year shows the same totals.",
     );
   });

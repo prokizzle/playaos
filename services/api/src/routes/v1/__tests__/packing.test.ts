@@ -343,6 +343,18 @@ describe("GET /packing/camp-items (PLA-1204)", () => {
     expect(listPackingCampAdminMock).toHaveBeenCalledWith(ORG, 2025);
   });
 
+  it("reads the org-wide camp list with the active year's counts when neither eventId nor year is sent", async () => {
+    // ADR-132 rule 3: the camp layer is organization-wide (playa-0i3qp.11.42), so no scope is not a 400.
+    // A year distinct from the suite default, so the assertion proves the handler passes the active year on.
+    getActiveCampYearMock.mockResolvedValue(2031);
+    listPackingCampAdminMock.mockResolvedValue({ categories: [], items: [], year: 2031 });
+    const res = await packingRouter.request("/packing/camp-items", { headers: { ...ORG_KEY_ONLY, ...asAdmin() } });
+    expect(res.status).toBe(200);
+    expect(resolveEventScopeMock).not.toHaveBeenCalled();
+    expect(getActiveCampYearMock).toHaveBeenCalledWith(ORG);
+    expect(listPackingCampAdminMock).toHaveBeenCalledWith(ORG, 2031);
+  });
+
   it("403s for a non-admin member", async () => {
     const res = await packingRouter.request("/packing/camp-items", { headers: authed() });
     expect(res.status).toBe(403);
