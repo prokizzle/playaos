@@ -10,6 +10,7 @@ import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const HOOK = resolve(dirname(fileURLToPath(import.meta.url)), "../../.husky/pre-push");
+const DERIVE = resolve(dirname(fileURLToPath(import.meta.url)), "rls-trigger-paths.mjs");
 const ZERO = "0".repeat(40);
 const scratch = [];
 // The stub runner records whether it ran under bash proper (not dash, not bash in POSIX mode as
@@ -46,17 +47,20 @@ function repo() {
     git("commit", "-q", "-m", path);
     return git("rev-parse", "HEAD");
   };
-  // The stub runner records that the suites ran; it is the base commit, so it is not a change.
-  commit("scripts/test-rls.sh", STUB);
+  // The stub runner records that the suites ran; it is the base commit, so it is not a change. Its
+  // second line is never run, but the hook's derivation reads it as one suite in packages/x.
+  commit("scripts/test-rls.sh", `${STUB}\nexit 0\npnpm --filter @t/x exec vitest run src/a/lock.integration.test.ts`);
+  commit("packages/x/package.json", JSON.stringify({ name: "@t/x" }));
+  commit("scripts/ci/rls-trigger-paths.mjs", readFileSync(DERIVE, "utf8"));
   commit("README.md");
   return { dir, git, commit };
 }
 
 /** Runs the hook with one stdin line per ref and reports whether it ran the suites. */
-function push({ dir }, lines) {
+function push({ dir }, lines, env = {}) {
   rmSync(join(dir, ".rls-ran"), { force: true });
   const input = `${lines.map((l) => `refs/heads/b ${l.local} refs/heads/b ${l.remote}`).join("\n")}\n`;
-  const result = spawnSync("sh", [HOOK], { cwd: dir, input, encoding: "utf8", env: GIT_ENV });
+  const result = spawnSync("sh", [HOOK], { cwd: dir, input, encoding: "utf8", env: { ...GIT_ENV, ...env } });
   assert.equal(
     result.status,
     0,
@@ -111,6 +115,59 @@ test("a push that changes scripts/test-rls.sh runs the suites", () => {
   const remote = r.git("rev-parse", "HEAD");
   const local = r.commit("scripts/test-rls.sh", `${STUB} # new suite`);
   assert.equal(push(r, [{ local, remote }]).ran, true);
+});
+
+test("a push that changes a suite file test-rls.sh runs triggers the suites (playa-0i3qp.11.36)", () => {
+  const r = repo();
+  setOriginMain(r);
+  r.git("checkout", "-q", "-b", "b");
+  const remote = r.git("rev-parse", "HEAD");
+  const local = r.commit("packages/x/src/a/lock.integration.test.ts");
+  assert.equal(push(r, [{ local, remote }]).ran, true);
+});
+
+test("portal-data lock and writability source triggers the suites; other portal-data does not", () => {
+  for (const [path, ran] of [
+    ["packages/portal-data/src/participation/org-lock.ts", true],
+    ["packages/portal-data/src/org/event-writable.ts", true],
+    ["apps/portal/src/lib/row-event-writable.ts", true],
+    ["packages/portal-data/src/participation/write.ts", false],
+    ["packages/x/src/a/other.ts", false],
+  ]) {
+    const r = repo();
+    setOriginMain(r);
+    r.git("checkout", "-q", "-b", "b");
+    const remote = r.git("rev-parse", "HEAD");
+    const local = r.commit(path);
+    assert.equal(push(r, [{ local, remote }]).ran, ran, path);
+  }
+});
+
+test("runs the suites, loudly, when the trigger derivation fails", () => {
+  const r = repo();
+  setOriginMain(r);
+  r.git("checkout", "-q", "-b", "b");
+  const remote = r.git("rev-parse", "HEAD");
+  // A derivation that throws must not read as "nothing triggered".
+  const local = r.commit("scripts/ci/rls-trigger-paths.mjs", "throw new Error('broken');");
+  const { ran, stdout } = push(r, [{ local, remote }]);
+  assert.equal(ran, true);
+  assert.match(stdout, /cannot derive the RLS trigger paths/);
+});
+
+test("stderr from a derivation that succeeds is not read as a trigger", () => {
+  const r = repo();
+  setOriginMain(r);
+  r.git("checkout", "-q", "-b", "b");
+  const remote = r.git("rev-parse", "HEAD");
+  const local = r.commit("docs/a.md");
+  // Node writes warnings to stderr; preload one so the derivation prints noise and no hits.
+  const preload = join(r.dir, "noise.mjs"); // untracked, so not part of the push
+  writeFileSync(preload, 'console.error("(node) warning: noise");\n');
+  const noisy = { NODE_OPTIONS: `--import=${preload}` };
+  const { ran, stdout } = push(r, [{ local, remote }], noisy);
+  assert.equal(ran, false, stdout);
+  assert.doesNotMatch(stdout, /noise/);
 });
 
 test("a force-push after a rebase runs the suites for the branch's own db commits", () => {
