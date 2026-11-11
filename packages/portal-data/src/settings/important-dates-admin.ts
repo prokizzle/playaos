@@ -5,17 +5,24 @@ import { and, asc, eq, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
 import { importantDatesScopeCondition } from "../dates/important-dates-scope";
+import { linkYearDates } from "../dates/link-year-dates";
 import { assertEventWritable } from "../org/event-writable";
-import { lockOrgKeyShare } from "../participation/org-lock";
+import { lockOrgKeyShare, lockOrgYearOwnership } from "../participation/org-lock";
 import { getActiveYear } from "../queries/active-year";
 import { SettingsError } from "./admin";
 
 /**
  * Lock one important date for an update or delete, then refuse it when its event is archived
- * (ADR-132, playa-0i3qp.11.2.35). Order: the date row, then its event FOR SHARE, as the fee tier
- * edit does (event-row-lock-order.md), held to commit so an archive of the event waits for this
- * write. `where` narrows the lookup (the portal's rendered scope); a miss returns undefined and
- * locks nothing. An annual date (no event) is always writable.
+ * (ADR-132, playa-0i3qp.11.2.35). Held to commit so an archive of the event waits for this write.
+ * `where` narrows the lookup (the portal's rendered scope); a miss returns undefined. An annual date
+ * (no event) is always writable.
+ *
+ * Order: the event FOR SHARE, then the date row (event-row-lock-order.md). An event edit that moves
+ * the start year holds the event FOR UPDATE and then links that year's NULL-event dates
+ * (`linkYearDates`, playa-0i3qp.11.81), so locking the date row first would close a cycle
+ * with it. The event is found by an unlocked read; if the locked row then names another event (the
+ * link committed in between), that event is checked too. Taking it after the row cannot wait on a
+ * link: the link touches only `event_id IS NULL` rows, and this row no longer is one.
  *
  * `scopeEventId` is the rendered event when the caller wrote through an event scope. That scope also
  * admits legacy dates with no `event_id` (camp-year provenance), so a NULL-event row checks and locks
@@ -27,14 +34,20 @@ export async function lockWritableImportantDate(
   id: string,
   options: { lock: "no key update" | "update"; where?: SQL; scopeEventId?: string },
 ) {
+  const where = and(eq(importantDates.orgId, orgId), eq(importantDates.id, id), options.where);
+  const eventOf = (row: { eventId: string | null }) => row.eventId ?? options.scopeEventId ?? null;
+  const [seen] = await tx.select({ eventId: importantDates.eventId }).from(importantDates).where(where).limit(1);
+  if (!seen) return undefined;
+  const checked = eventOf(seen);
+  await assertEventWritable(tx, orgId, checked);
   const [row] = await tx
     .select({ id: importantDates.id, eventId: importantDates.eventId, isSystem: importantDates.isSystem })
     .from(importantDates)
-    .where(and(eq(importantDates.orgId, orgId), eq(importantDates.id, id), options.where))
+    .where(where)
     .limit(1)
     .for(options.lock);
   if (!row) return undefined;
-  await assertEventWritable(tx, orgId, row.eventId ?? options.scopeEventId ?? null);
+  if (eventOf(row) !== checked) await assertEventWritable(tx, orgId, eventOf(row));
   return row;
 }
 export const dateInputSchema = z
@@ -102,16 +115,27 @@ export async function listAdminImportantDates(orgId: string, scope?: { year: num
  * Insert a custom date, refusing an archived event at the insert, not only at scope resolution
  * (ADR-132, playa-0i3qp.11.19). A resolved scope is a pre-check: the event can be archived before
  * the insert. Lock order (event-row-lock-order.md): the org KEY SHARE for the `org_id` foreign key,
- * then the event FOR SHARE, held to commit so an archive waits for this insert. An annual date
- * (`eventId` null) takes only the org lock.
+ * then the event FOR SHARE, held to commit so an archive waits for this insert.
+ *
+ * An annual date (`eventId` null) decides year ownership like an event create (playa-0i3qp.11.81):
+ * it takes the org FOR NO KEY UPDATE first, inserts, then links the year's NULL-event dates to the
+ * year's sole owner, if any. Without the lock, an insert racing an event create into the same year
+ * missed that event's uncommitted link and stayed annual in an owned year.
  */
 export async function insertImportantDate(
   orgId: string,
   values: Omit<typeof importantDates.$inferInsert, "orgId">,
 ): Promise<void> {
   await dbAdmin.transaction(async (tx) => {
+    const eventId = values.eventId ?? null;
+    if (eventId === null) {
+      await lockOrgYearOwnership(tx, orgId);
+      await tx.insert(importantDates).values({ ...values, orgId });
+      await linkYearDates(tx, orgId, values.year);
+      return;
+    }
     await lockOrgKeyShare(tx, orgId);
-    await assertEventWritable(tx, orgId, values.eventId ?? null);
+    await assertEventWritable(tx, orgId, eventId);
     await tx.insert(importantDates).values({ ...values, orgId });
   });
 }

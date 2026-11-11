@@ -9,6 +9,8 @@ import { EventReadOnlyError, NotFoundError } from "@playa-os/portal-infra/errors
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
+import { eventIdsInLockOrder } from "./event-lock-order";
+
 /** A transaction or `dbAdmin`: only `select` is used. */
 export type EventWritableExecutor = Pick<Tx, "select">;
 
@@ -71,8 +73,10 @@ export async function assertEventsWritable(
   eventIds: readonly (string | null)[],
   options: { lock?: "share" | "update"; alsoLock?: readonly string[] } = {},
 ): Promise<void> {
-  const checked = new Set(eventIds.filter((id): id is string => id !== null));
-  const ids = [...new Set([...checked, ...(options.alsoLock ?? [])])].sort();
+  const checked = new Set(eventIdsInLockOrder(eventIds.filter((id): id is string => id !== null)));
+  // The lock order is the statement's ORDER BY; lowercasing keeps the found and archived lookups
+  // below matching the lowercase ids PostgreSQL returns.
+  const ids = eventIdsInLockOrder([...checked, ...(options.alsoLock ?? [])]);
   if (ids.length === 0) return;
   const malformed = ids.find((id) => !eventIdSchema.safeParse(id).success);
   if (malformed) throw new NotFoundError("Event", malformed);

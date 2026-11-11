@@ -285,6 +285,8 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/notifications/event-admin-push.integration.test.ts \
   src/scholarships/reassign-provider-sync.integration.test.ts \
   src/crowded/processors/intent-dedupe.integration.test.ts \
+  src/dates/link-year-dates.integration.test.ts \
+  src/dates/year-ownership-races.integration.test.ts \
   --pool=forks --maxWorkers=1
 
 # playa-0i3qp.11.2.39 PR3b-B: the applicant create paths record their event and refuse an archived

@@ -40,3 +40,25 @@ export async function lockOrgShare(tx: Pick<Tx, "select">, orgId: string): Promi
     .for("share");
   if (!org) throw new NotFoundError("Organization", orgId);
 }
+
+/**
+ * The org row FOR NO KEY UPDATE, the first lock of every writer that decides which event owns a
+ * year's important dates (playa-0i3qp.11.81): createOrgEvent, updateOrgEvent with a start date,
+ * an annual insertImportantDate, and rollover_year (20261110240000). Each reads the year's events
+ * and then writes dates on that reading, so two of them running together each miss the other's
+ * uncommitted row and leave the year's dates unlinked. This lock serializes them per org.
+ *
+ * It does not conflict with FOR KEY SHARE, so `lockOrgKeyShare` writers and org_id foreign-key
+ * checks do not wait on it. It conflicts with FOR SHARE (`lockOrgShare`), FOR UPDATE and UPDATE
+ * of the org row (settings), and the canonical-event backfill, which all take the org before any
+ * event or date lock, so queueing here closes no cycle.
+ */
+export async function lockOrgYearOwnership(tx: Pick<Tx, "select">, orgId: string): Promise<void> {
+  const [org] = await tx
+    .select({ id: organizations.id })
+    .from(organizations)
+    .where(eq(organizations.id, orgId))
+    .limit(1)
+    .for("no key update");
+  if (!org) throw new NotFoundError("Organization", orgId);
+}

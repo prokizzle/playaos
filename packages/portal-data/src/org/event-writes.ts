@@ -1,4 +1,4 @@
-import type { Tx } from "@playa-os/db";
+import { eventInYear, type Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { events } from "@playa-os/db/schema";
 import { isDeadlockDetected, isUniqueViolation } from "@playa-os/portal-infra/db/errors";
@@ -9,7 +9,7 @@ import {
   ValidationError,
 } from "@playa-os/portal-infra/errors/errors";
 import { logInfo } from "@playa-os/portal-infra/errors/logger";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import {
@@ -18,6 +18,9 @@ import {
   eventConfigurationSchema,
   isEventStatusTransitionAllowed,
 } from "../contracts/events";
+import { type LinkedYearDates, linkYearDates } from "../dates/link-year-dates";
+import { lockOrgYearOwnership } from "../participation/org-lock";
+import { eventIdsInLockOrder } from "./event-lock-order";
 
 export type OrgEventRow = typeof events.$inferSelect;
 
@@ -67,18 +70,22 @@ export async function createOrgEvent(ctx: OrgEventWriteContext, input: CreateOrg
 
   const created = await withWriteErrors(config.slug, () =>
     dbAdmin.transaction(async (tx) => {
+      // Year ownership is decided under the org row, before any other lock (playa-0i3qp.11.81).
+      await lockOrgYearOwnership(tx, ctx.orgId);
       await assertCreateSourceInOrg(tx, ctx.orgId, config.sourceEventId);
       const [row] = await tx
         .insert(events)
         .values({ ...config, orgId: ctx.orgId })
         .returning();
       if (!row) throw new Error("Event insert returned no row");
-      return row;
+      const year = startYear(row.startDate);
+      return { row, linkedDates: year === null ? [] : [await linkYearDates(tx, ctx.orgId, year)] };
     }),
   );
   const setFields = CONFIGURATION_KEYS.filter((key) => key === "status" || key in input);
-  logEventWrite(ctx, created.id, "create", setFields);
-  return created;
+  logEventWrite(ctx, created.row.id, "create", setFields);
+  logLinkedDates(ctx, created.linkedDates);
+  return created.row;
 }
 
 /**
@@ -92,6 +99,12 @@ export async function updateOrgEvent(
 ): Promise<OrgEventRow> {
   const result = await withWriteErrors(patch.slug, () =>
     dbAdmin.transaction(async (tx) => {
+      // A start date can move the event between years: decide ownership under the org row, taken
+      // first (playa-0i3qp.11.81). Other edits keep the event-first order.
+      if (patch.startDate !== undefined) {
+        await lockOrgYearOwnership(tx, ctx.orgId);
+        await lockRedateEventsInIdOrder(tx, ctx.orgId, eventId, patch.startDate, requestedSource(patch));
+      }
       const { row, sourceFound } = await lockEventAndSource(tx, ctx.orgId, eventId, requestedSource(patch));
       const status = toEventStatus(row);
       if (status === "archived") throw new EventReadOnlyError(eventId);
@@ -102,7 +115,7 @@ export async function updateOrgEvent(
       assertFixedFieldsUnchanged(status, before, next);
 
       const changedFields = changedConfigurationKeys(before, next);
-      if (changedFields.length === 0) return { row, changedFields };
+      if (changedFields.length === 0) return { row, changedFields, linkedDates: [] as LinkedYearDates[] };
       if (changedFields.includes("sourceEventId")) assertUpdateSource(row.id, next.sourceEventId, sourceFound);
 
       // Only the changed columns: `events_bike_rental_window_guard` is `AFTER UPDATE OF start_date,
@@ -115,10 +128,21 @@ export async function updateOrgEvent(
         .where(scope(ctx.orgId, eventId))
         .returning();
       if (!updated) throw new NotFoundError("Event", eventId);
-      return { row: updated, changedFields };
+      // A draft whose start moves between years can change the owner of both years
+      // (playa-0i3qp.11.81): the new year may now be this event's alone, and the year it left may now
+      // be another event's (E2) alone. Both are linked. Every event the links lock was already taken
+      // above in id order (`lockRedateEventsInIdOrder`), so the links' FOR SHARE re-locks are no-ops
+      // and only the date rows are new (event-row-lock-order.md).
+      const fromYear = startYear(row.startDate);
+      const toYear = startYear(updated.startDate);
+      const years = fromYear === toYear ? [] : [toYear, fromYear].filter((y): y is number => y !== null);
+      const linkedDates: LinkedYearDates[] = [];
+      for (const year of years) linkedDates.push(await linkYearDates(tx, ctx.orgId, year));
+      return { row: updated, changedFields, linkedDates };
     }),
   );
   if (result.changedFields.length > 0) logEventWrite(ctx, eventId, "update", result.changedFields);
+  logLinkedDates(ctx, result.linkedDates);
   return result.row;
 }
 
@@ -257,6 +281,52 @@ function requestedSource(patch: UpdateOrgEventPatch): string | null {
  * edits pointing A at B and B at A each wait on the other (40P01). Locking both rows FOR UPDATE in
  * id order means the FK finds its lock already held and no two writers take them in opposite order.
  */
+/**
+ * A re-date's events, locked before any other event lock, in ascending id order (Copilot 4532112973):
+ * this event and its requested source FOR UPDATE, and the event that will own the year it leaves
+ * (E2) FOR SHARE, as `linkYearDates` takes it. Writers that lock several events (a source edit,
+ * promoteToActive, assertEventsWritable) take them in one id-ordered statement without the org
+ * lock, so a re-date holding this event while it waits for a lower-id E2 closed a cycle with them.
+ * The org lock this transaction holds keeps every event's year fixed, so the set read here is the
+ * set the links use. The new year's owner can only be this event.
+ */
+async function lockRedateEventsInIdOrder(
+  tx: Tx,
+  orgId: string,
+  eventId: string,
+  startDate: string | null | undefined,
+  sourceEventId: string | null,
+): Promise<void> {
+  assertEventIdShape(eventId);
+  const [current] = await tx.select({ startDate: events.startDate }).from(events).where(scope(orgId, eventId)).limit(1);
+  if (!current) return;
+  const fromYear = startYear(current.startDate);
+  const toYear = startYear(startDate ?? null);
+  const exclusive = new Set(
+    eventIdsInLockOrder([
+      eventId,
+      ...(sourceEventId && eventIdSchema.safeParse(sourceEventId).success ? [sourceEventId] : []),
+    ]),
+  );
+  const shared = new Set<string>();
+  if (fromYear !== null && fromYear !== toYear) {
+    const others = await tx
+      .select({ id: events.id })
+      .from(events)
+      .where(and(eq(events.orgId, orgId), eventInYear(fromYear), ne(events.id, eventId)))
+      .limit(2);
+    const [owner] = others;
+    if (others.length === 1 && owner && !exclusive.has(owner.id.toLowerCase())) shared.add(owner.id);
+  }
+  for (const id of eventIdsInLockOrder([...exclusive, ...shared])) {
+    await tx
+      .select({ id: events.id })
+      .from(events)
+      .where(scope(orgId, id))
+      .for(exclusive.has(id) ? "update" : "share");
+  }
+}
+
 async function lockEventAndSource(
   tx: Tx,
   orgId: string,
@@ -348,6 +418,25 @@ function logEventWrite(
     action: `events.${action}`,
     extra: { orgId: ctx.orgId, eventId, actorProfileId: ctx.actorProfileId, changedFields: [...changedFields] },
   });
+}
+
+function startYear(startDate: string | null): number | null {
+  return startDate ? Number(startDate.slice(0, 4)) : null;
+}
+
+/**
+ * A year's owner took its unlinked important dates (linkYearDates). Logged after commit, so an
+ * admin who finds rolled-over dates on an event can see where they came from. The owner can be
+ * another event than the one written: a start-year change links the year it left too.
+ */
+function logLinkedDates(ctx: OrgEventWriteContext, links: readonly LinkedYearDates[]): void {
+  for (const { eventId, year, linked } of links) {
+    if (linked === 0 || eventId === null) continue;
+    logInfo("Important dates linked to event", {
+      action: "events.link_year_dates",
+      extra: { orgId: ctx.orgId, eventId, actorProfileId: ctx.actorProfileId, year, linked },
+    });
+  }
 }
 
 async function withWriteErrors<T>(slug: string | undefined, write: () => Promise<T>): Promise<T> {
