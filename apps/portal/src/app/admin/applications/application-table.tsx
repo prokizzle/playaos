@@ -31,10 +31,27 @@ interface Application {
   } | null;
 }
 
-export function ApplicationTable({ applications }: { applications: Application[] }) {
+/** The message of a refused action result (`{ error }`), or null when it succeeded. */
+function refusal(result: unknown): string | null {
+  if (result && typeof result === "object" && "error" in result) {
+    const { error } = result as { error: unknown };
+    if (typeof error === "string" && error) return error;
+  }
+  return null;
+}
+
+export function ApplicationTable({
+  applications,
+  readOnly = false,
+}: {
+  applications: Application[];
+  readOnly?: boolean;
+}) {
   const [selectedApp, setSelectedApp] = useState<Application | null>(null);
   const [noteText, setNoteText] = useState("");
   const [rejectReason, setRejectReason] = useState("");
+  const [noteError, setNoteError] = useState<string | null>(null);
+  const [rejectError, setRejectError] = useState<string | null>(null);
   const [isApproving, setIsApproving] = useState(false);
   const noteDialogRef = useRef<HTMLDialogElement>(null);
   const rejectDialogRef = useRef<HTMLDialogElement>(null);
@@ -42,7 +59,16 @@ export function ApplicationTable({ applications }: { applications: Application[]
   const { toast } = useToast();
 
   async function handleSendInvite(id: string) {
-    await sendInterviewInvite(id);
+    try {
+      const error = refusal(await sendInterviewInvite(id));
+      if (error) {
+        toast(error, "error");
+        return;
+      }
+      toast("Vibe check invite sent", "success");
+    } catch {
+      toast("Failed to send vibe check invite", "error");
+    }
   }
 
   async function handleApprove() {
@@ -63,20 +89,39 @@ export function ApplicationTable({ applications }: { applications: Application[]
     }
   }
 
+  // A refused write keeps its dialog open with the typed text, and shows why.
   async function handleReject() {
-    if (selectedApp && rejectReason) {
-      await rejectApplication(selectedApp.id, rejectReason);
-      rejectDialogRef.current?.close();
-      setRejectReason("");
+    if (!selectedApp || !rejectReason) return;
+    setRejectError(null);
+    try {
+      const error = refusal(await rejectApplication(selectedApp.id, rejectReason));
+      if (error) {
+        setRejectError(error);
+        return;
+      }
+    } catch {
+      setRejectError("Failed to reject application");
+      return;
     }
+    rejectDialogRef.current?.close();
+    setRejectReason("");
   }
 
   async function handleAddNote() {
-    if (selectedApp && noteText) {
-      await addInterviewNote(selectedApp.id, noteText);
-      noteDialogRef.current?.close();
-      setNoteText("");
+    if (!selectedApp || !noteText) return;
+    setNoteError(null);
+    try {
+      const error = refusal(await addInterviewNote(selectedApp.id, noteText));
+      if (error) {
+        setNoteError(error);
+        return;
+      }
+    } catch {
+      setNoteError("Failed to add note");
+      return;
     }
+    noteDialogRef.current?.close();
+    setNoteText("");
   }
 
   return (
@@ -140,7 +185,7 @@ export function ApplicationTable({ applications }: { applications: Application[]
                           View Details
                         </Link>
                       </li>
-                      {app.status === "pending" && (
+                      {!readOnly && app.status === "pending" && (
                         <li>
                           <button type="button" onClick={() => handleSendInvite(app.id)}>
                             <Send className="h-4 w-4" />
@@ -148,7 +193,7 @@ export function ApplicationTable({ applications }: { applications: Application[]
                           </button>
                         </li>
                       )}
-                      {["invite_sent", "interview_scheduled", "interviewed"].includes(app.status) && (
+                      {!readOnly && ["invite_sent", "interview_scheduled", "interviewed"].includes(app.status) && (
                         <>
                           <li>
                             <button
@@ -167,6 +212,7 @@ export function ApplicationTable({ applications }: { applications: Application[]
                               type="button"
                               onClick={() => {
                                 setSelectedApp(app);
+                                setRejectError(null);
                                 rejectDialogRef.current?.showModal();
                               }}
                             >
@@ -176,18 +222,21 @@ export function ApplicationTable({ applications }: { applications: Application[]
                           </li>
                         </>
                       )}
-                      <li>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedApp(app);
-                            noteDialogRef.current?.showModal();
-                          }}
-                        >
-                          <MessageSquare className="h-4 w-4" />
-                          Add Note
-                        </button>
-                      </li>
+                      {!readOnly && (
+                        <li>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedApp(app);
+                              setNoteError(null);
+                              noteDialogRef.current?.showModal();
+                            }}
+                          >
+                            <MessageSquare className="h-4 w-4" />
+                            Add Note
+                          </button>
+                        </li>
+                      )}
                     </ul>
                   </div>
                 </td>
@@ -209,6 +258,11 @@ export function ApplicationTable({ applications }: { applications: Application[]
               rows={4}
               className="textarea textarea-bordered w-full bg-base-200"
             />
+            {noteError && (
+              <p role="alert" className="text-error text-sm">
+                {noteError}
+              </p>
+            )}
             <Button variant="primary" disabled={!noteText} onClick={handleAddNote}>
               Add Note
             </Button>
@@ -260,6 +314,11 @@ export function ApplicationTable({ applications }: { applications: Application[]
               rows={4}
               className="textarea textarea-bordered w-full bg-base-200"
             />
+            {rejectError && (
+              <p role="alert" className="text-error text-sm">
+                {rejectError}
+              </p>
+            )}
             <Button variant="error" disabled={!rejectReason} onClick={handleReject}>
               Reject Application
             </Button>

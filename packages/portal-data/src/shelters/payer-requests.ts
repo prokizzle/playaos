@@ -8,6 +8,7 @@ import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 
 import { sendEmail } from "../email/client";
 import { ShelterPayerRequestEmail } from "../email/templates/shelter-payer-request";
+import type { CampScope, EventOrYearScope } from "../org/camp-scope";
 import { assertEventWritable } from "../org/event-writable";
 import { lockOrgKeyShare } from "../participation/org-lock";
 import { eligibleEventShelterProfileIds, hasEventShelterEligibility } from "./event-eligibility";
@@ -25,16 +26,11 @@ const failure = (code: "not_found" | "conflict" | "validation" | "forbidden" | "
 });
 
 /**
- * Event scope (ADR-132): the caller resolves it first. With `eventId` the request, the payer's
- * shelter and the requester's wizard flag are the event's, and `year` only labels the email.
- * Without it, the annual (`event_id IS NULL`) rows for `year` or the active camp year.
+ * Event scope (ADR-132): the caller resolves it first (playa-0i3qp.11.5.8). With `eventId` the
+ * request, the payer's shelter and the requester's wizard flag are the event's, and `year` only
+ * labels the email. Without it, the annual (`event_id IS NULL`) rows for `year`.
  */
-interface PayerScope {
-  year?: number;
-  eventId?: string;
-}
-
-export async function requestPayerShelter(input: Actor & PayerScope & { payerUserId: string }) {
+export async function requestPayerShelter(input: Actor & CampScope & { payerUserId: string }) {
   if (input.userId === input.payerUserId) return failure("validation", "Choose another member as payer");
   if (input.eventId) return requestEventPayerShelter({ ...input, eventId: input.eventId });
   let notification: { email: string; name: string; requester: string; year: number } | undefined;
@@ -44,10 +40,7 @@ export async function requestPayerShelter(input: Actor & PayerScope & { payerUse
     await lockOrgKeyShare(tx, input.orgId);
     const year = await tx.query.campYears.findFirst({
       columns: { year: true },
-      where: and(
-        eq(campYears.orgId, input.orgId),
-        input.year === undefined ? eq(campYears.status, "active") : eq(campYears.year, input.year),
-      ),
+      where: and(eq(campYears.orgId, input.orgId), eq(campYears.year, input.year)),
     });
     if (!year) return failure("validation", "Camp year not found");
     const members = await tx
@@ -94,7 +87,7 @@ export async function requestPayerShelter(input: Actor & PayerScope & { payerUse
 }
 
 async function requestEventPayerShelter(
-  input: Actor & { payerUserId: string; eventId: string; year?: number },
+  input: Actor & { payerUserId: string; eventId: string; year: number },
 ): Promise<ReturnType<typeof failure> | { ok: true; value: { existingShelterId: string | null } }> {
   const { orgId, eventId } = input;
   let notification: { email: string; name: string; requester: string; year: number } | undefined;
@@ -130,7 +123,7 @@ async function requestEventPayerShelter(
       .onConflictDoNothing()
       .returning({ id: shelterPayerRequests.id });
     const payer = members.find((member) => member.id === input.payerUserId);
-    if (inserted.length > 0 && payer?.email && input.year !== undefined)
+    if (inserted.length > 0 && payer?.email)
       notification = {
         email: payer.email,
         name: payer.name ?? "Camp Mate",
@@ -179,8 +172,8 @@ async function notifyPayer(
   }
 }
 
-export async function listPendingPayerRequests(input: Actor & PayerScope) {
-  if (input.eventId) {
+export async function listPendingPayerRequests(input: Actor & EventOrYearScope) {
+  if (input.eventId !== undefined) {
     return dbAdmin
       .select({ assignmentId: shelterPayerRequests.id, userId: shelterPayerRequests.requesterId, name: profiles.name })
       .from(shelterPayerRequests)
@@ -196,10 +189,7 @@ export async function listPendingPayerRequests(input: Actor & PayerScope) {
   }
   const year = await dbAdmin.query.campYears.findFirst({
     columns: { year: true },
-    where: and(
-      eq(campYears.orgId, input.orgId),
-      input.year === undefined ? eq(campYears.status, "active") : eq(campYears.year, input.year),
-    ),
+    where: and(eq(campYears.orgId, input.orgId), eq(campYears.year, input.year)),
   });
   if (!year) return [];
   return dbAdmin

@@ -90,7 +90,7 @@ beforeEach(() => {
 });
 describe("member self profile transaction", () => {
   it("updates only submitted emergency fields without requiring an active year", async () => {
-    expect(await updateMemberSelfProfile(org, member, { profile: { emergencyContactPhone: "123" } })).toEqual({
+    expect(await updateMemberSelfProfile(org, member, { profile: { emergencyContactPhone: "123" } }, 2027)).toEqual({
       ok: true,
       value: { profileId: member, year: null },
     });
@@ -104,21 +104,29 @@ describe("member self profile transaction", () => {
   it("validates year before writing either profile or travel", async () => {
     mocks.camp.mockResolvedValue(undefined);
     expect(
-      await updateMemberSelfProfile(org, member, { profile: { bio: "test" }, campYear: { isStrike: true } }),
+      await updateMemberSelfProfile(org, member, { profile: { bio: "test" }, campYear: { isStrike: true } }, 2027),
     ).toMatchObject({ ok: false, code: "validation" });
     expect(mocks.set).not.toHaveBeenCalled();
     expect(mocks.write).not.toHaveBeenCalled();
     expect(mocks.notify).not.toHaveBeenCalled();
   });
-  it("writes the active year through the participation writer and notifies after commit", async () => {
-    await updateMemberSelfProfile(org, member, { campYear: { arrivalDate: "2027-08-22", isStrike: false } });
+  it("refuses camp fields without reading camp years when no year is configured", async () => {
+    expect(await updateMemberSelfProfile(org, member, { campYear: { isStrike: true } }, null)).toMatchObject({
+      ok: false,
+      code: "validation",
+    });
+    expect(mocks.camp).not.toHaveBeenCalled();
+    expect(mocks.write).not.toHaveBeenCalled();
+  });
+  it("writes the caller's year through the participation writer and notifies after commit", async () => {
+    await updateMemberSelfProfile(org, member, { campYear: { arrivalDate: "2027-08-22", isStrike: false } }, 2027);
     expect(mocks.write).toHaveBeenCalledWith(
       tx,
       { orgId: org, profileId: member, scope: { year: 2027 } },
       { arrivalDate: "2027-08-22", isStrike: false },
       { create: false, capturePreEdit: true, deferSeatRelease: true },
     );
-    expect(new PgDialect().sqlToQuery(mocks.camp.mock.calls[0][0].where).params).toEqual([org, "active"]);
+    expect(new PgDialect().sqlToQuery(mocks.camp.mock.calls[0][0].where).params).toEqual([org, 2027]);
     // The notice compares against the writer's pre-edit values.
     expect(mocks.notify).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -128,26 +136,31 @@ describe("member self profile transaction", () => {
       }),
     );
   });
-  it("targets the requested year, not the active one", async () => {
+  it("targets the year the caller passes", async () => {
     mocks.camp.mockResolvedValue({ year: 2026 });
-    await updateMemberSelfProfile(org, member, { year: 2026, campYear: { departureDate: "2026-09-01" } });
+    await updateMemberSelfProfile(org, member, { year: 2026, campYear: { departureDate: "2026-09-01" } }, 2026);
     expect(new PgDialect().sqlToQuery(mocks.camp.mock.calls[0][0].where).params).toEqual([org, 2026]);
     expect(mocks.write.mock.calls[0][1]).toEqual({ orgId: org, profileId: member, scope: { year: 2026 } });
   });
   it("does not notify when nothing a member sees changed", async () => {
     mocks.write.mockResolvedValue(written({ arrivalDate: "2027-08-22" }));
-    await updateMemberSelfProfile(org, member, { campYear: { arrivalDate: "2027-08-22" } });
+    await updateMemberSelfProfile(org, member, { campYear: { arrivalDate: "2027-08-22" } }, 2027);
     expect(mocks.notify).not.toHaveBeenCalled();
   });
   it("does not notify when a travel write rolls back", async () => {
     mocks.write.mockRejectedValue(new Error("write failed"));
-    await expect(updateMemberSelfProfile(org, member, { campYear: { arrivalDate: "2027-08-22" } })).rejects.toThrow(
-      "write failed",
-    );
+    await expect(
+      updateMemberSelfProfile(org, member, { campYear: { arrivalDate: "2027-08-22" } }, 2027),
+    ).rejects.toThrow("write failed");
     expect(mocks.notify).not.toHaveBeenCalled();
   });
   it("takes the org, then the profile, then writes the profile before the participation", async () => {
-    await updateMemberSelfProfile(org, member, { profile: { bio: "Hi" }, campYear: { arrivalDate: "2027-08-22" } });
+    await updateMemberSelfProfile(
+      org,
+      member,
+      { profile: { bio: "Hi" }, campYear: { arrivalDate: "2027-08-22" } },
+      2027,
+    );
     const order = (fn: { mock: { invocationCallOrder: number[] } }) => fn.mock.invocationCallOrder[0] ?? 0;
     expect(mocks.lockOrg).toHaveBeenCalledWith(tx, org);
     expect(order(mocks.lockOrg)).toBeLessThan(order(mocks.lock));
@@ -155,10 +168,15 @@ describe("member self profile transaction", () => {
     expect(order(mocks.set)).toBeLessThan(order(mocks.write));
   });
   it("releases the written event's seats once, after the profile and participation writes", async () => {
-    await updateMemberSelfProfile(org, member, {
-      profile: { bio: "Hi" },
-      campYear: { attendanceResponse: "not_attending" },
-    });
+    await updateMemberSelfProfile(
+      org,
+      member,
+      {
+        profile: { bio: "Hi" },
+        campYear: { attendanceResponse: "not_attending" },
+      },
+      2027,
+    );
     expect(mocks.release).toHaveBeenCalledTimes(1);
     expect(mocks.release).toHaveBeenCalledWith(tx, { orgId: org, eventId: EVENT, profileId: member });
     expect(mocks.release.mock.invocationCallOrder[0]).toBeGreaterThan(mocks.write.mock.invocationCallOrder[0] ?? 0);
@@ -169,16 +187,18 @@ describe("member self profile transaction", () => {
       event: { status: "skipped", reason: "no_main_event" },
       preEdit: {},
     });
-    await updateMemberSelfProfile(org, member, { campYear: { attendanceResponse: "not_attending" } });
+    await updateMemberSelfProfile(org, member, { campYear: { attendanceResponse: "not_attending" } }, 2027);
     expect(mocks.release).not.toHaveBeenCalled();
   });
   it("rejects cross-camp or ineligible referrers before writes", async () => {
     mocks.profile.mockResolvedValueOnce({ id: member }).mockResolvedValueOnce(undefined);
     const referrer = "33333333-3333-4333-8333-333333333333";
-    expect(await updateMemberSelfProfile(org, member, { profile: { referredByUserId: referrer } })).toMatchObject({
-      ok: false,
-      code: "validation",
-    });
+    expect(await updateMemberSelfProfile(org, member, { profile: { referredByUserId: referrer } }, 2027)).toMatchObject(
+      {
+        ok: false,
+        code: "validation",
+      },
+    );
     const params = new PgDialect().sqlToQuery(mocks.profile.mock.calls[1][0].where).params;
     expect(params).toEqual([org, referrer, member, "member", "admin", "super_admin"]);
     expect(mocks.set).not.toHaveBeenCalled();
@@ -222,10 +242,15 @@ describe("member self profile transaction", () => {
 
 describe("attendance history (ADR-132 annual-only, playa-0i3qp.11.5.4)", () => {
   it("writes the history through the annual helper and never the participation writer", async () => {
-    const result = await updateMemberSelfProfile(org, member, {
-      yearsAttended: [2025, 2026],
-      profile: { bio: "Hello" },
-    });
+    const result = await updateMemberSelfProfile(
+      org,
+      member,
+      {
+        yearsAttended: [2025, 2026],
+        profile: { bio: "Hello" },
+      },
+      2027,
+    );
     expect(result.ok).toBe(true);
     expect(mocks.history).toHaveBeenCalledWith(
       tx,
@@ -238,21 +263,26 @@ describe("attendance history (ADR-132 annual-only, playa-0i3qp.11.5.4)", () => {
     expect(mocks.camp).not.toHaveBeenCalled();
   });
   it("takes the org and profile locks, then the profile write, before the history", async () => {
-    await updateMemberSelfProfile(org, member, { yearsAttended: [], profile: { bio: "Hello" } });
+    await updateMemberSelfProfile(org, member, { yearsAttended: [], profile: { bio: "Hello" } }, 2027);
     const order = (fn: { mock: { invocationCallOrder: number[] } }) => fn.mock.invocationCallOrder[0] ?? 0;
     expect(order(mocks.lockOrg)).toBeLessThan(order(mocks.lock));
     expect(order(mocks.set)).toBeLessThan(order(mocks.history));
   });
   it("writes history before the current year's travel edit, so the explicit answer wins", async () => {
-    await updateMemberSelfProfile(org, member, {
-      yearsAttended: [2025],
-      campYear: { attendanceResponse: "attending" },
-    });
+    await updateMemberSelfProfile(
+      org,
+      member,
+      {
+        yearsAttended: [2025],
+        campYear: { attendanceResponse: "attending" },
+      },
+      2027,
+    );
     expect(mocks.history.mock.invocationCallOrder[0]).toBeLessThan(mocks.write.mock.invocationCallOrder[0] ?? 0);
   });
   it("does not write history after losing the profile while acquiring its lock", async () => {
     mocks.lock.mockResolvedValue([]);
-    expect(await updateMemberSelfProfile(org, member, { yearsAttended: [2025] })).toMatchObject({
+    expect(await updateMemberSelfProfile(org, member, { yearsAttended: [2025] }, 2027)).toMatchObject({
       ok: false,
       code: "not_found",
     });
@@ -261,7 +291,7 @@ describe("attendance history (ADR-132 annual-only, playa-0i3qp.11.5.4)", () => {
   it("propagates history write failures through the same profile transaction", async () => {
     mocks.history.mockRejectedValueOnce(new Error("history write failed"));
     await expect(
-      updateMemberSelfProfile(org, member, { yearsAttended: [2025], profile: { bio: "Hello" } }),
+      updateMemberSelfProfile(org, member, { yearsAttended: [2025], profile: { bio: "Hello" } }, 2027),
     ).rejects.toThrow("history write failed");
     expect(mocks.notify).not.toHaveBeenCalled();
   });
@@ -275,7 +305,7 @@ describe("member profile history read", () => {
     for (const where of [profileWhere, annualWhere, historyWhere]) {
       mocks.readSelect.mockImplementationOnce(() => ({ from: () => ({ where }) }));
     }
-    expect(await getMemberSelfProfile(org, member)).toMatchObject({
+    expect(await getMemberSelfProfile(org, member, { year: 2027 })).toMatchObject({
       campYear: { year: 2027 },
       yearsAttended: [2025],
     });
@@ -296,7 +326,7 @@ describe("member profile history read", () => {
     }
     mocks.ownedYears.mockResolvedValue(new Set([2024, 2025, thisYear + 1]));
     mocks.eventAttended.mockResolvedValue(new Set([2025, thisYear + 1]));
-    expect((await getMemberSelfProfile(org, member))?.yearsAttended).toEqual([2023, 2025]);
+    expect((await getMemberSelfProfile(org, member, { year: 2027 }))?.yearsAttended).toEqual([2023, 2025]);
   });
 });
 

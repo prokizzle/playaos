@@ -2,10 +2,10 @@ import { redirect } from "next/navigation";
 
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
-import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 
+import { AdminScopeUnavailable } from "@/components/admin-scope-unavailable";
 import { delegatedScopeActor } from "@/lib/delegated-event-scope";
-import { getRequestEventContext } from "@/lib/request-event-context";
+import { getRequestEventScope } from "@/lib/request-event-scope";
 
 import { loadWidgetSettings } from "./data";
 import { WidgetCategorySection } from "./widget-category-section";
@@ -18,13 +18,20 @@ export default async function AdminGivebutterWidgetsPage() {
 
   const { orgId, profileId, role } = await requireOrgContext();
   // Finance delegates (role "member" + adminRoles ["finance"]) passed the gate above.
-  const selectedEvent = await getRequestEventContext(
-    delegatedScopeActor({ orgId, profileId, role }, hasFinance),
-    "manage",
-  );
-  const year = selectedEvent?.startDate ? Number(selectedEvent.startDate.slice(0, 4)) : await getActiveCampYear(orgId);
-  const sections = await loadWidgetSettings(orgId, year, selectedEvent?.id);
-  const scope = { eventId: selectedEvent?.id ?? null, year };
+  const resolved = await getRequestEventScope(delegatedScopeActor({ orgId, profileId, role }, hasFinance), "manage");
+  if (resolved.kind !== "event" && resolved.kind !== "annual") {
+    return (
+      <AdminScopeUnavailable
+        scope={resolved}
+        action="/admin/settings/givebutter-widgets"
+        feature="Givebutter widgets"
+      />
+    );
+  }
+  // The request scope supplies the year (playa-0i3qp.11.5.8): an event's own year, or the annual year.
+  const selectedEvent = resolved.kind === "event" ? resolved.event : undefined;
+  const sections = await loadWidgetSettings(orgId, resolved.year, selectedEvent?.id);
+  const scope = { eventId: selectedEvent?.id ?? null, year: resolved.year };
 
   return (
     <div className="space-y-8">
@@ -35,7 +42,7 @@ export default async function AdminGivebutterWidgetsPage() {
           widget ID is needed (the short alphanumeric code from Givebutter).
           {selectedEvent
             ? ` These settings apply to ${selectedEvent.name}.`
-            : " These settings apply to the active camp year."}
+            : ` These settings apply to ${resolved.year}.`}
         </p>
       </div>
 

@@ -84,7 +84,7 @@ async function runWorkflow(orgId: string, actorProfileId: string, operation: Wor
   );
   const scope =
     resolved.kind === "event" ? { year: resolved.year, eventId: resolved.event.id } : { year: resolved.year };
-  return runShiftAdminWorkflow(orgId, actorProfileId, { action: "publish" }, scope);
+  return runShiftAdminWorkflow(orgId, actorProfileId, { action: "publish", scope });
 }
 
 export const shiftWorkflowRouter = new OpenAPIHono();

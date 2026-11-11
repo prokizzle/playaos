@@ -14,8 +14,8 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@playa-os/portal-auth/roles", () => ({ hasAdminRole: mockHasAdminRole }));
 vi.mock("@playa-os/portal-auth/context", () => ({ requireOrgContext: mockRequireOrgContext }));
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveCampYear: vi.fn().mockResolvedValue(2030) }));
-vi.mock("@/lib/request-event-context", () => ({ getRequestEventContext: mockGetEventContext }));
+vi.mock("@/lib/request-event-scope", () => ({ getRequestEventScope: mockGetEventContext }));
+vi.mock("@/components/admin-scope-unavailable", () => ({ AdminScopeUnavailable: () => null }));
 vi.mock("./data", () => ({ loadWidgetSettings: mockLoad }));
 vi.mock("./widget-category-section", () => ({ WidgetCategorySection: () => null }));
 
@@ -27,7 +27,7 @@ describe("givebutter widgets page scope (playa-0i3qp.11.2.27)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockRequireOrgContext.mockResolvedValue(DELEGATE);
-    mockGetEventContext.mockResolvedValue(undefined);
+    mockGetEventContext.mockResolvedValue({ kind: "annual", year: 2030 });
     mockLoad.mockResolvedValue([]);
   });
 
@@ -38,6 +38,29 @@ describe("givebutter widgets page scope (playa-0i3qp.11.2.27)", () => {
 
     expect(mockHasAdminRole).toHaveBeenCalledWith("finance");
     expect(mockGetEventContext).toHaveBeenCalledWith({ ...DELEGATE, role: "admin" }, "manage");
+  });
+
+  it("reads the year from the request scope, never the active year by itself (playa-0i3qp.11.5.8)", async () => {
+    mockHasAdminRole.mockResolvedValue(true);
+    mockGetEventContext.mockResolvedValue({ kind: "event", event: { id: "event-1", name: "Burn" }, year: 2041 });
+    await AdminGivebutterWidgetsPage();
+    expect(mockLoad).toHaveBeenCalledWith("org-1", 2041, "event-1");
+
+    mockGetEventContext.mockResolvedValue({ kind: "annual", year: 2030 });
+    await AdminGivebutterWidgetsPage();
+    expect(mockLoad).toHaveBeenLastCalledWith("org-1", 2030, undefined);
+  });
+
+  it("loads nothing when the scope needs a choice of event or has no year", async () => {
+    mockHasAdminRole.mockResolvedValue(true);
+    for (const scope of [
+      { kind: "event_required", year: 2041, candidates: [] },
+      { kind: "year_required", reason: "no_active_year" },
+    ]) {
+      mockGetEventContext.mockResolvedValue(scope);
+      await AdminGivebutterWidgetsPage();
+    }
+    expect(mockLoad).not.toHaveBeenCalled();
   });
 
   it("redirects a caller without the finance role before resolving any scope", async () => {

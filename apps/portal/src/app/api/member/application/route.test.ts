@@ -125,12 +125,19 @@ vi.mock("@playa-os/portal-data/applications/application-scope", async (importOri
   resolveApplicationScope: (...args: unknown[]) => mockResolveApplicationScope(...args),
 }));
 
+// The portal's one configured-year source (ADR-132): the route reads it, never the clock.
+const mockConfiguredCampYear = vi.fn();
+vi.mock("@/lib/request-event-scope", () => ({
+  configuredCampYear: (...args: unknown[]) => mockConfiguredCampYear(...args),
+}));
+
 const { getAuthenticatedUser } = await import("@playa-os/portal-infra/api/auth");
 const { GET, POST, PATCH } = await import("./route");
 
 const ACTIVE_YEAR = 2030;
 const ANNUAL_SCOPE = { status: "resolved", year: ACTIVE_YEAR, eventId: null, eventStatus: null };
 mockResolveApplicationScope.mockResolvedValue(ANNUAL_SCOPE);
+mockConfiguredCampYear.mockResolvedValue(ACTIVE_YEAR);
 
 const validApplication = {
   firstName: "River",
@@ -440,7 +447,7 @@ describe("application event scope (ADR-132)", () => {
     });
     const res = await POST(makePostRequest(validApplication));
     expect(res.status).toBe(200);
-    expect(mockResolveApplicationScope).toHaveBeenCalledWith("org-1", undefined);
+    expect(mockResolveApplicationScope).toHaveBeenCalledWith("org-1", { year: ACTIVE_YEAR, eventId: undefined });
     expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ year: ACTIVE_YEAR, eventId: EVENT_ID }));
   });
 
@@ -456,7 +463,7 @@ describe("application event scope (ADR-132)", () => {
       });
       const res = await POST(makePostRequest({ ...validApplication, eventId: EVENT_ID }));
       expect(res.status).toBe(200);
-      expect(mockResolveApplicationScope).toHaveBeenCalledWith("org-1", EVENT_ID);
+      expect(mockResolveApplicationScope).toHaveBeenCalledWith("org-1", { year: ACTIVE_YEAR, eventId: EVENT_ID });
       expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ year: ACTIVE_YEAR, eventId: EVENT_ID }));
     } finally {
       vi.clearAllTimers();
@@ -484,7 +491,7 @@ describe("application event scope (ADR-132)", () => {
     }) as unknown as NextRequest;
     const res = await PATCH(req);
     expect(res.status).toBe(200);
-    expect(mockResolveApplicationScope).toHaveBeenCalledWith("org-1", EVENT_ID);
+    expect(mockResolveApplicationScope).toHaveBeenCalledWith("org-1", { year: ACTIVE_YEAR, eventId: EVENT_ID });
     expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ year: ACTIVE_YEAR, eventId: EVENT_ID }));
   });
 
@@ -600,8 +607,9 @@ describe("application event scope (ADR-132)", () => {
   it("404 for a foreign eventId and 503 with no active camp year", async () => {
     mockResolveApplicationScope.mockResolvedValueOnce({ status: "event_not_found", eventId: EVENT_ID });
     expect((await POST(makePostRequest({ ...validApplication, eventId: EVENT_ID }))).status).toBe(404);
-    mockResolveApplicationScope.mockResolvedValueOnce({ status: "no_active_year" });
+    mockConfiguredCampYear.mockResolvedValueOnce(null);
     expect((await GET(makeGetRequest())).status).toBe(503);
+    expect(mockResolveApplicationScope).toHaveBeenCalledTimes(1);
     expect(mockTransaction).not.toHaveBeenCalled();
   });
 });

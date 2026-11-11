@@ -2,11 +2,18 @@ import { dbAdmin } from "@playa-os/db/client";
 import { applications, profiles } from "@playa-os/db/schema";
 import { and, eq, ilike, inArray, ne, sql } from "drizzle-orm";
 
-import { getActiveCampYear } from "../queries/active-year";
+import type { CampScope } from "../org/camp-scope";
 
-/** Org-scoped selectors for application administration; derive workload year from camp data. */
-export async function getApplicationWorkflowOptions(orgId: string, input: { q?: string; excludeUserId?: string }) {
-  const year = await getActiveCampYear(orgId);
+/**
+ * Org-scoped selectors for application administration. Interviewer workload counts the
+ * applications in the caller's scope: its year, and its event when one is selected.
+ */
+export async function getApplicationWorkflowOptions(
+  orgId: string,
+  scope: CampScope,
+  input: { q?: string; excludeUserId?: string },
+) {
+  const { year, eventId } = scope;
   const q = input.q?.trim() ?? "";
   const [admins, workload, referrers] = await Promise.all([
     dbAdmin
@@ -30,6 +37,7 @@ export async function getApplicationWorkflowOptions(orgId: string, input: { q?: 
           eq(applications.assignedInterviewerId, profiles.id),
           eq(applications.orgId, orgId),
           eq(applications.year, year),
+          ...(eventId === undefined ? [] : [eq(applications.eventId, eventId)]),
         ),
       )
       .where(and(eq(profiles.orgId, orgId), inArray(profiles.role, ["admin", "super_admin"])))

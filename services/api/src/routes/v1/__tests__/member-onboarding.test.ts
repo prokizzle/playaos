@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const validateApiKeyMock = vi.fn();
 const updateMock = vi.fn();
+const getActiveYearMock = vi.fn();
+
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: getActiveYearMock }));
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
@@ -37,6 +40,7 @@ const ORG_KEY_ONLY = { Authorization: "Bearer pk_live_test" };
 
 beforeEach(() => {
   vi.clearAllMocks();
+  getActiveYearMock.mockResolvedValue({ year: 2029 });
   asAdmin();
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG,
@@ -56,7 +60,18 @@ describe("PATCH member onboarding", () => {
     expect(
       (await onboardingRouter.request(url, { method: "PATCH", headers, body: JSON.stringify(payload) })).status,
     ).toBe(200);
-    expect(updateMock).toHaveBeenCalledWith({ orgId: ORG, profileId: SELF_PROFILE_ID, payload });
+    expect(updateMock).toHaveBeenCalledWith({ orgId: ORG, profileId: SELF_PROFILE_ID, payload, year: 2028 });
+  });
+  it("defaults the year to the configured camp year, or null with none (ADR-132)", async () => {
+    asMember();
+    updateMock.mockResolvedValue({ ok: true, value: { profileId: SELF_PROFILE_ID, year: 2029 } });
+    const payload = { attendanceResponse: "attending" };
+    const patch = () => onboardingRouter.request(url, { method: "PATCH", headers, body: JSON.stringify(payload) });
+    expect((await patch()).status).toBe(200);
+    expect(updateMock).toHaveBeenLastCalledWith({ orgId: ORG, profileId: SELF_PROFILE_ID, payload, year: 2029 });
+    getActiveYearMock.mockResolvedValue(null);
+    await patch();
+    expect(updateMock).toHaveBeenLastCalledWith({ orgId: ORG, profileId: SELF_PROFILE_ID, payload, year: null });
   });
   it.each([
     {},

@@ -290,6 +290,7 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/crowded/processors/intent-dedupe.integration.test.ts \
   src/dates/link-year-dates.integration.test.ts \
   src/dates/year-ownership-races.integration.test.ts \
+  src/gates/readiness-dues-year.integration.test.ts \
   src/settings/camp-year-lifecycle.integration.test.ts \
   --pool=forks --maxWorkers=1
 

@@ -201,31 +201,26 @@ describe("POST /admin/shifts/workflow event scope", () => {
   it("publishes an explicit event", async () => {
     mocks.resolveScope.mockResolvedValue({ status: "event", event: eventA });
     expect((await workflow({ action: "publish", eventId: EVENT_A })).status).toBe(200);
-    expect(mocks.workflow).toHaveBeenCalledWith(
-      ORG,
-      SELF_PROFILE_ID,
-      { action: "publish" },
-      {
-        year: 2027,
-        eventId: EVENT_A,
-      },
-    );
+    expect(mocks.workflow).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, {
+      action: "publish",
+      scope: { year: 2027, eventId: EVENT_A },
+    });
     expect(mocks.activeYear).not.toHaveBeenCalled();
   });
   it("publishes the configured year when no scope is sent, never the clock", async () => {
     mocks.activeYear.mockResolvedValue({ year: 2031 });
     expect((await workflow({ action: "publish" })).status).toBe(200);
     expect(mocks.resolveScope).toHaveBeenCalledWith({ orgId: ORG, year: 2031, eventId: undefined });
-    expect(mocks.workflow).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, { action: "publish" }, { year: 2031 });
+    expect(mocks.workflow).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, { action: "publish", scope: { year: 2031 } });
   });
   it("resolves a single-event year to that event", async () => {
     mocks.resolveScope.mockResolvedValue({ status: "event", event: eventA });
     expect((await workflow({ action: "publish", year: 2027 })).status).toBe(200);
-    expect(mocks.workflow.mock.calls[0][3]).toEqual({ year: 2027, eventId: EVENT_A });
+    expect(mocks.workflow.mock.calls[0][2].scope).toEqual({ year: 2027, eventId: EVENT_A });
   });
   it("publishes the annual path for a year with no event", async () => {
     expect((await workflow({ action: "publish", year: 2026 })).status).toBe(200);
-    expect(mocks.workflow.mock.calls[0][3]).toEqual({ year: 2026 });
+    expect(mocks.workflow.mock.calls[0][2].scope).toEqual({ year: 2026 });
   });
   it("answers 400 when no camp year is configured and no scope is sent", async () => {
     mocks.activeYear.mockResolvedValue(null);
@@ -273,7 +268,7 @@ describe("POST /admin/shifts/workflow event scope", () => {
     }));
     await workflow({ action: "publish", eventId: EVENT_A });
     await workflow({ action: "publish", eventId: EVENT_B });
-    expect(mocks.workflow.mock.calls.map((call) => call[3])).toEqual([
+    expect(mocks.workflow.mock.calls.map((call) => call[2].scope)).toEqual([
       { year: 2027, eventId: EVENT_A },
       { year: 2027, eventId: EVENT_B },
     ]);

@@ -2,21 +2,15 @@ import type { ReactNode } from "react";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const {
-  mockRequireAdminContext,
-  mockRequireOrgContext,
-  mockFetchAll,
-  mockGetScope,
-  mockLoadMealReport,
-  mockActiveYear,
-} = vi.hoisted(() => ({
-  mockRequireAdminContext: vi.fn(),
-  mockRequireOrgContext: vi.fn(),
-  mockFetchAll: vi.fn(),
-  mockGetScope: vi.fn(),
-  mockLoadMealReport: vi.fn(),
-  mockActiveYear: vi.fn(),
-}));
+const { mockRequireAdminContext, mockRequireOrgContext, mockFetchAll, mockGetScope, mockLoadMealReport } = vi.hoisted(
+  () => ({
+    mockRequireAdminContext: vi.fn(),
+    mockRequireOrgContext: vi.fn(),
+    mockFetchAll: vi.fn(),
+    mockGetScope: vi.fn(),
+    mockLoadMealReport: vi.fn(),
+  }),
+);
 
 vi.mock("next/link", () => ({
   default: ({ children, href }: { children: ReactNode; href: string }) => <a href={href}>{children}</a>,
@@ -34,7 +28,6 @@ vi.mock("@playa-os/portal-data/gates/bulk", () => ({
 // The meals page resolves its event scope and loads rows through meal-rows (ADR-132); the scope
 // kinds themselves are covered by meals/page-scope.test.tsx.
 vi.mock("@/lib/request-event-scope", () => ({ getRequestEventScope: mockGetScope }));
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: mockActiveYear }));
 vi.mock("./meals/meal-rows", () => ({ BUILD_WEEK_DAYS: 5, STRIKE_DAYS: 7, loadMealReport: mockLoadMealReport }));
 
 const { default: ReportsIndexPage } = await import("./page");
@@ -69,7 +62,6 @@ describe("admin reports pages", () => {
   });
 
   it("readiness report requires admin access and passes the active year to fetchAllMemberReadiness", async () => {
-    mockActiveYear.mockResolvedValueOnce({ year: 2026 });
     await ReadinessReportPage({ searchParams: Promise.resolve({}) });
     expect(mockRequireAdminContext).toHaveBeenCalledTimes(1);
     expect(mockRequireOrgContext).not.toHaveBeenCalled();
@@ -77,7 +69,9 @@ describe("admin reports pages", () => {
   });
 
   it("readiness report lists no members when no camp year is active (playa-0i3qp.11.4.8)", async () => {
-    mockActiveYear.mockResolvedValueOnce(null);
+    // The page reads its year from the request scope (playa-0i3qp.11.5.8), so "no active year" is the
+    // scope resolver's year_required outcome.
+    mockGetScope.mockResolvedValueOnce({ kind: "year_required", reason: "no_active_year" });
     await ReadinessReportPage({ searchParams: Promise.resolve({}) });
     expect(mockFetchAll).not.toHaveBeenCalled();
   });

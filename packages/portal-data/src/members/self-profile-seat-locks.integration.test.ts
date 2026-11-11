@@ -145,7 +145,7 @@ describe.skipIf(!enabled)("self-profile save vs a referrer's participation write
   it("un-ticking an event-owned year writes nothing to member_camp_years and leaves the participation", async () => {
     const [annualBefore] = await readAnnual();
     const [before] = await readParticipation();
-    expect((await updateMemberSelfProfile(ids.org, ids.member, { yearsAttended: [] })).ok).toBe(true);
+    expect((await updateMemberSelfProfile(ids.org, ids.member, { yearsAttended: [] }, YEAR)).ok).toBe(true);
     expect(await readAnnual()).toEqual([annualBefore]);
     expect(await readParticipation()).toEqual([before]);
     expect(before?.attendance_response).toBe("attending");
@@ -153,11 +153,16 @@ describe.skipIf(!enabled)("self-profile save vs a referrer's participation write
 
   it("a history un-tick saved with travel keeps the main event attending and its seat (Copilot 4532072557)", async () => {
     await withMemberSeat(async () => {
-      const result = await updateMemberSelfProfile(ids.org, ids.member, {
-        year: YEAR,
-        yearsAttended: [],
-        campYear: { transportMode: "burner_bus" },
-      });
+      const result = await updateMemberSelfProfile(
+        ids.org,
+        ids.member,
+        {
+          year: YEAR,
+          yearsAttended: [],
+          campYear: { transportMode: "burner_bus" },
+        },
+        YEAR,
+      );
       expect(result.ok).toBe(true);
       expect((await readParticipation())[0]?.attendance_response).toBe("attending");
       expect((await readAnnual())[0]?.attendance_response).toBe("attending");
@@ -166,11 +171,16 @@ describe.skipIf(!enabled)("self-profile save vs a referrer's participation write
 
   it("a history un-tick then a transport-only save keeps the main event attending and its seat", async () => {
     await withMemberSeat(async () => {
-      expect((await updateMemberSelfProfile(ids.org, ids.member, { yearsAttended: [] })).ok).toBe(true);
-      const travel = await updateMemberSelfProfile(ids.org, ids.member, {
-        year: YEAR,
-        campYear: { transportMode: "rv" },
-      });
+      expect((await updateMemberSelfProfile(ids.org, ids.member, { yearsAttended: [] }, YEAR)).ok).toBe(true);
+      const travel = await updateMemberSelfProfile(
+        ids.org,
+        ids.member,
+        {
+          year: YEAR,
+          campYear: { transportMode: "rv" },
+        },
+        YEAR,
+      );
       expect(travel.ok).toBe(true);
       expect((await readParticipation())[0]?.attendance_response).toBe("attending");
     });
@@ -180,6 +190,7 @@ describe.skipIf(!enabled)("self-profile save vs a referrer's participation write
     const result = await updateMemberOnboarding({
       orgId: ids.org,
       profileId: ids.member,
+      year: YEAR,
       eventId: ids.otherEvent,
       payload: { firstName: "Refused", attendanceResponse: "not_attending" },
     });
@@ -207,11 +218,16 @@ describe.skipIf(!enabled)("self-profile save vs a referrer's participation write
       await tx.execute(
         dsql`SELECT id FROM public.profiles WHERE org_id = ${ids.org} AND id = ${ids.referrer} FOR UPDATE`,
       );
-      save = updateMemberSelfProfile(ids.org, ids.member, {
-        year: YEAR,
-        campYear: { attendanceResponse: "not_attending" },
-        profile: { referredByUserId: ids.referrer },
-      });
+      save = updateMemberSelfProfile(
+        ids.org,
+        ids.member,
+        {
+          year: YEAR,
+          campYear: { attendanceResponse: "not_attending" },
+          profile: { referredByUserId: ids.referrer },
+        },
+        YEAR,
+      );
       // Swallow until awaited below, so a rejection is not reported as unhandled.
       save.catch(() => undefined);
       await waitForBlockedBy(pid);

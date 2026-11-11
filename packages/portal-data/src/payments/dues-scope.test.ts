@@ -17,7 +17,6 @@ vi.mock("../queries/active-year", () => ({ getActiveYear: m.getActiveYear }));
 
 const {
   DuesEventRequiredError,
-  getActiveYearDuesBalance,
   getMemberDuesBalance,
   activeYearLedgers,
   applyProfileLifecycle,
@@ -122,27 +121,6 @@ describe("getMemberDuesBalance", () => {
     await expect(getMemberDuesBalance("org", "user-1", { year: 2024 }, tx as never)).resolves.toBeUndefined();
     expect(tx.execute).toHaveBeenCalledOnce();
     expect(m.execute).not.toHaveBeenCalled();
-  });
-});
-
-describe("getActiveYearDuesBalance", () => {
-  it("returns undefined when the org has no active camp year", async () => {
-    m.getActiveYear.mockResolvedValue(null);
-    await expect(getActiveYearDuesBalance("org", "user-1")).resolves.toBeUndefined();
-    expect(m.resolveEventScope).not.toHaveBeenCalled();
-  });
-
-  it("reads the active year's ledger", async () => {
-    m.getActiveYear.mockResolvedValue({ year: 2026 });
-    m.resolveEventScope.mockResolvedValue({ status: "event", event: EVENT });
-    m.select.mockReturnValue(
-      eventQuery([{ paymentStatus: "unpaid", amountOwed: "300", amountPaid: "0", balance: "300" }]),
-    );
-
-    await expect(getActiveYearDuesBalance("org", "user-1")).resolves.toMatchObject({
-      eventId: "event-1",
-      paymentStatus: "unpaid",
-    });
   });
 });
 

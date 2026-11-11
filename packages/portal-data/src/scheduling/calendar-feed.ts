@@ -8,18 +8,10 @@ import {
 } from "@playa-os/db/schema";
 import { and, asc, eq, gte, inArray, isNull, lt, or } from "drizzle-orm";
 
-import { getActiveYear } from "../queries/active-year";
-import { SettingsError } from "../settings/admin";
 /** Resolved feed scope (ADR-132): with `eventId`, that event's applicants; else the year's bookings. */
 export interface CalendarFeedScope {
   year: number;
   eventId?: string;
-}
-
-async function activeYearScope(orgId: string): Promise<CalendarFeedScope> {
-  const active = await getActiveYear(orgId);
-  if (!active) throw new SettingsError("conflict", "No active camp year");
-  return { year: active.year };
 }
 
 /**
@@ -27,13 +19,13 @@ async function activeYearScope(orgId: string): Promise<CalendarFeedScope> {
  * lives in the server-only `profile_calendar_feed_tokens` table, never on `profiles`.
  *
  * `resolveScope` runs only after the token is accepted, so an invalid token never learns whether
- * an event exists. Without it the feed covers the active camp year's bookings.
+ * an event exists. The caller resolves the scope (playa-0i3qp.11.5.8); there is no active-year default.
  */
 export async function getInterviewCalendarFeed(
   orgId: string,
   token: string,
   interviewerId: string,
-  resolveScope?: () => Promise<CalendarFeedScope>,
+  resolveScope: () => Promise<CalendarFeedScope>,
 ) {
   const subscription = await dbAdmin.query.profileCalendarFeedTokens.findFirst({
     where: and(eq(profileCalendarFeedTokens.orgId, orgId), eq(profileCalendarFeedTokens.token, token)),
@@ -50,7 +42,7 @@ export async function getInterviewCalendarFeed(
     columns: { id: true },
   });
   if (!actor) return null;
-  const scope = resolveScope ? await resolveScope() : await activeYearScope(orgId);
+  const scope = await resolveScope();
   const { eventId } = scope;
   return dbAdmin
     .select({

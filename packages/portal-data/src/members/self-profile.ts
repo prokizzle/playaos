@@ -317,12 +317,13 @@ export const MEMBER_CAMP_YEAR_FIELDS = Object.keys(yearSelection).filter((field)
  * The member's editable profile with one scope's travel state (ADR-132). With `scope.eventId` the
  * travel state is that event's participation (`null` for a non-participant), with the annual
  * values carried onto the year's main event exactly as a save would carry them. Otherwise it is
- * the annual row for `scope.year`, or for the active camp year when no year is given.
+ * the annual row for `scope.year`. The caller supplies the year (ADR-132): null, when no camp year
+ * is configured, reads the profile with no travel state.
  */
 export async function getMemberSelfProfile(
   orgId: string,
   profileId: string,
-  scope: { year?: number; eventId?: string } = {},
+  scope: { year: number | null; eventId?: string },
 ) {
   const { year, eventId } = scope;
   const [profile] = await dbAdmin
@@ -331,19 +332,19 @@ export async function getMemberSelfProfile(
     .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)))
     .limit(1);
   if (!profile) return null;
-  if (eventId !== undefined && year !== undefined)
+  if (eventId !== undefined && year !== null)
     return {
       profile,
       campYear: await eventTravelState({ orgId, eventId, profileId }, year),
       yearsAttended: await attendedYears(orgId, profileId),
     };
-  const active = await dbAdmin.query.campYears.findFirst({
-    columns: { year: true },
-    where: and(
-      eq(campYears.orgId, orgId),
-      year === undefined ? eq(campYears.status, "active") : eq(campYears.year, year),
-    ),
-  });
+  const active =
+    year === null
+      ? undefined
+      : await dbAdmin.query.campYears.findFirst({
+          columns: { year: true },
+          where: and(eq(campYears.orgId, orgId), eq(campYears.year, year)),
+        });
   const [rows, history] = await Promise.all([
     active
       ? dbAdmin
@@ -427,7 +428,17 @@ function travelChanges(campYear: NonNullable<MemberSelfProfilePatch["campYear"]>
   return changes;
 }
 
-export async function updateMemberSelfProfile(orgId: string, profileId: string, input: MemberSelfProfilePatch) {
+/**
+ * Save the member's own profile and annual travel state. `annualYear` is the caller's year
+ * (ADR-132): the payload's, else its configured camp year, or null when none is configured. Camp
+ * fields then fail validation; this module never defaults a year.
+ */
+export async function updateMemberSelfProfile(
+  orgId: string,
+  profileId: string,
+  input: MemberSelfProfilePatch,
+  annualYear: number | null,
+) {
   const payload = memberSelfProfilePatchSchema.parse(input);
   let notification: Parameters<typeof notifyAdminsOfMemberChange>[0] | undefined;
   const result = await dbAdmin.transaction(async (tx) => {
@@ -449,13 +460,13 @@ export async function updateMemberSelfProfile(orgId: string, profileId: string, 
     if (!locked) return { ok: false as const, code: "not_found" as const, error: "Member not found" };
     let resolvedYear: number | null = null;
     if (Object.keys(payload.campYear ?? {}).length > 0) {
-      const active = await tx.query.campYears.findFirst({
-        columns: { year: true },
-        where: and(
-          eq(campYears.orgId, orgId),
-          payload.year === undefined ? eq(campYears.status, "active") : eq(campYears.year, payload.year),
-        ),
-      });
+      const active =
+        annualYear === null
+          ? undefined
+          : await tx.query.campYears.findFirst({
+              columns: { year: true },
+              where: and(eq(campYears.orgId, orgId), eq(campYears.year, annualYear)),
+            });
       if (!active) return { ok: false as const, code: "validation" as const, error: "Camp year not found" };
       resolvedYear = active.year;
     }

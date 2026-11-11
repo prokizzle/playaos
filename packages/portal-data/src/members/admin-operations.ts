@@ -77,19 +77,15 @@ function participationEditOf(input: AdminMemberOperation) {
   return { patch, params: { year: input.year, eventId: input.eventId } };
 }
 
-/** Year-scoped edits default to the active camp year; an explicit year must already exist. */
-async function targetYear(tx: Tx, orgId: string, year?: number) {
+/**
+ * An annual edit's year, which must already exist in `camp_years`. The caller's scope resolver
+ * supplies it (ADR-132); this module never defaults one.
+ */
+async function targetYear(tx: Tx, orgId: string, year: number) {
   const row = await tx.query.campYears.findFirst({
-    where: and(
-      eq(campYears.orgId, orgId),
-      year === undefined ? eq(campYears.status, "active") : eq(campYears.year, year),
-    ),
+    where: and(eq(campYears.orgId, orgId), eq(campYears.year, year)),
   });
-  if (!row)
-    throw new AdminMemberError(
-      "validation",
-      year === undefined ? "No active camp year; pass a year" : `Camp year ${year} not found`,
-    );
+  if (!row) throw new AdminMemberError("validation", `Camp year ${year} not found`);
   return row.year;
 }
 /**

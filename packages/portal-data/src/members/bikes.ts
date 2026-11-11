@@ -15,18 +15,15 @@ import { bikeRentalScopeCondition } from "./bike-rental-scope";
 interface Actor {
   orgId: string;
   profileId: string;
-  year?: number;
-  /**
-   * The event the caller resolved (ADR-132), with `year` as its label. Unset is the annual path:
-   * `year`, or the configured active camp year.
-   */
+  /** The caller's year (ADR-132): the event's label, or the annual year. This module never defaults one. */
+  year: number;
+  /** The event the caller resolved (ADR-132), with `year` as its label. Unset is the annual path. */
   eventId?: string;
 }
 
-/** The event scope an actor names, or null on the annual path. Requires `year` with `eventId`. */
+/** The event scope an actor names, or null on the annual path. */
 function eventScopeOf(input: Actor): { kind: "event"; event: { id: string }; year: number } | null {
   if (!input.eventId) return null;
-  if (input.year === undefined) throw new MemberBikeError("validation", "An event scope needs its year");
   return { kind: "event", event: { id: input.eventId }, year: input.year };
 }
 export class MemberBikeError extends Error {
@@ -40,10 +37,7 @@ export class MemberBikeError extends Error {
 async function resolveYear(db: PostgresJsDatabase<DbSchema>, input: Actor) {
   const row = await db.query.campYears.findFirst({
     columns: { year: true },
-    where: and(
-      eq(campYears.orgId, input.orgId),
-      input.year === undefined ? eq(campYears.status, "active") : eq(campYears.year, input.year),
-    ),
+    where: and(eq(campYears.orgId, input.orgId), eq(campYears.year, input.year)),
   });
   if (!row) throw new MemberBikeError("validation", "Camp year not found");
   return row.year;

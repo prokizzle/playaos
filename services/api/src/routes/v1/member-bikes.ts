@@ -14,6 +14,7 @@ import {
   eventScopeBody,
   eventScopeQuery,
   rejectInvalidScopeParams,
+  requireConfiguredCampYear,
   resolveOptionalCallerEventScope,
 } from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
@@ -127,10 +128,11 @@ memberBikesRouter.openapi(
     const { orgId } = requireApiScope(c, "members:read");
     const member = requireMember(c);
     const { profileId } = member;
-    // With neither param, portal-data falls back to the configured active camp year. A draft
-    // event is visible to an active admin only (ADR-128).
+    // With neither param, the annual path of the configured camp year (ADR-132). A draft event is
+    // visible to an active admin only (ADR-128).
     const scope = await resolveOptionalCallerEventScope(orgId, c.req.valid("query"), isActiveAdminMember(member));
-    return c.json(await run(() => getMemberFleetStatus({ ...scope, orgId, profileId })), 200);
+    const year = scope.year ?? (await requireConfiguredCampYear(orgId));
+    return c.json(await run(() => getMemberFleetStatus({ ...scope, year, orgId, profileId })), 200);
   },
   rejectInvalidScopeParams,
 );
@@ -144,7 +146,8 @@ memberBikesRouter.openapi(
     const scope = await resolveOptionalCallerEventScope(orgId, params, isActiveAdminMember(member), {
       access: "write",
     });
-    return c.json(await run(() => reserveMemberFleetBike({ bikeTypeId, ...scope, orgId, profileId })), 201);
+    const year = scope.year ?? (await requireConfiguredCampYear(orgId));
+    return c.json(await run(() => reserveMemberFleetBike({ bikeTypeId, ...scope, year, orgId, profileId })), 201);
   },
   rejectInvalidScopeParams,
 );

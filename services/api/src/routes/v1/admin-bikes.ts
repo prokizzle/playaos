@@ -4,6 +4,7 @@ import { BIKE_STATUSES, RENTAL_STATUSES } from "@playa-os/portal-data/contracts/
 import { AdminBikeError, runAdminBikeOperation } from "@playa-os/portal-data/members/admin-bikes";
 
 import { ApiError } from "../../lib/errors";
+import { requireConfiguredCampYear } from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
@@ -69,7 +70,10 @@ adminBikesRouter.openapi(route, async (c) => {
   const input = c.req.valid("json");
   if (input.action === "booking_link" || input.action === "nudge_interest") requireApiScope(c, "emails:write");
   try {
-    return c.json(await runAdminBikeOperation(orgId, actor.profileId, input), 200);
+    // The nudge reads one camp year: the configured one (ADR-132), never portal-data's own default.
+    const operation =
+      input.action === "nudge_interest" ? { ...input, year: await requireConfiguredCampYear(orgId) } : input;
+    return c.json(await runAdminBikeOperation(orgId, actor.profileId, operation), 200);
   } catch (err) {
     if (err instanceof ContractError) throw new ApiError(err.message, "VALIDATION", 400);
     // A conflict (rental not reserved, bike not available) stays the 400 VALIDATION this route has always returned.

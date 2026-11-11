@@ -26,6 +26,8 @@ import { isAdminRole } from "@playa-os/shared";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
+import { configuredCampYear } from "@/lib/request-event-scope";
+
 // Application submission schema (mirrors web app)
 const applicationSchema = z.object({
   // Step 1 - Contact
@@ -79,8 +81,8 @@ const draftSchema = z.object({
 });
 
 /**
- * The application's scope (ADR-132): the active camp year's event, or its annual path when it has
- * none. Never the server clock. An ambiguous year needs `eventId`; a foreign one is 404.
+ * The application's scope (ADR-132): the configured camp year's event, or its annual path when it
+ * has none. Never the server clock. An ambiguous year needs `eventId`; a foreign one is 404.
  *
  * Non-admin callers get the applicant view (ADR-128): a draft is 404, an archived event is
  * readable but 403 on `write`, and an ambiguous year lists only published candidates. A `write`
@@ -92,7 +94,11 @@ async function resolveScope(
   eventId: string | undefined,
   caller: { role: string | null | undefined; access: "read" | "write" },
 ): Promise<{ scope: ResolvedApplicationScope } | { response: NextResponse }> {
-  const resolved = await resolveApplicationScope(orgId, eventId);
+  const year = await configuredCampYear(orgId);
+  if (year === null) {
+    return { response: apiError("Applications are unavailable until a camp year is configured", 503) };
+  }
+  const resolved = await resolveApplicationScope(orgId, { year, eventId });
   const resolution =
     caller.access === "read" && isAdminRole(caller.role)
       ? resolved
@@ -100,8 +106,6 @@ async function resolveScope(
   switch (resolution.status) {
     case "resolved":
       return { scope: { year: resolution.year, eventId: resolution.eventId } };
-    case "no_active_year":
-      return { response: apiError("Applications are unavailable until a camp year is configured", 503) };
     case "event_not_found":
       return { response: apiError("Event not found", 404) };
     case "event_read_only":

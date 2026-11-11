@@ -23,7 +23,8 @@ export type AdminBikeOperation =
   | { action: "mark_paid"; rentalId: string; confirmationNumber: string }
   | { action: "bike_status"; bikeId: string; status: BikeStatus; notes?: string }
   | { action: "rental_status"; rentalId: string; status: RentalStatus }
-  | { action: "nudge_interest" }
+  /** `year` is the caller's camp year (ADR-132); the v1 route supplies its configured one. */
+  | { action: "nudge_interest"; year: number }
   | { action: "booking_link"; memberId: string };
 export interface AdminBikeOperationResult {
   success: true;
@@ -37,7 +38,7 @@ export async function runAdminBikeOperation(
   actorId: string,
   input: AdminBikeOperation,
 ): Promise<AdminBikeOperationResult> {
-  if (input.action === "nudge_interest") return { success: true, ...(await nudgeBikeInterest(orgId)) };
+  if (input.action === "nudge_interest") return { success: true, ...(await nudgeBikeInterest(orgId, input.year)) };
   if (input.action === "booking_link") {
     await sendBikeBookingLink(orgId, input.memberId);
     return { success: true, sent: 1 };

@@ -3,71 +3,47 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // Side-effect import first: register vi.mock factories before ./actions loads.
 import "./actions.test-harness";
 
-import { checkCapacity, getActiveInterviewerCount, getApplicationListScope, getApprovedCount } from "./actions";
-import { drizzleSelectQueue, mockApplicationScope, mockCapacity, resetDrizzleMock } from "./actions.test-harness";
+import { ForbiddenError } from "@playa-os/portal-infra/errors";
+
+import { checkCapacity, getActiveInterviewerCount } from "./actions";
+import {
+  ANNUAL_TOKEN,
+  drizzleSelectQueue,
+  mockCapacity,
+  mockRenderedScope,
+  resetDrizzleMock,
+} from "./actions.test-harness";
 
 describe("checkCapacity", () => {
-  it("returns not at capacity when CAMP_CAPACITY is 0 or unset", async () => {
-    const result = await checkCapacity();
-    expect(result).toEqual({ atCapacity: false, current: 0, limit: 0 });
-  });
-
-  it("reports no capacity without reading it when no scope resolves", async () => {
-    mockApplicationScope.mockResolvedValueOnce({ status: "no_active_year" });
-    mockCapacity.getApplicationCapacityForOrg.mockClear();
-    expect(await checkCapacity()).toEqual({ atCapacity: false, current: 0, limit: 0 });
-    expect(mockCapacity.getApplicationCapacityForOrg).not.toHaveBeenCalled();
-  });
-});
-
-describe("getApprovedCount", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    resetDrizzleMock();
-    mockCapacity.getApprovedApplicationCount.mockResolvedValue(0);
   });
 
-  it("returns count of approved applications for current year", async () => {
-    mockCapacity.getApprovedApplicationCount.mockResolvedValueOnce(5);
-
-    const result = await getApprovedCount();
-    expect(result).toBe(5);
-    expect(mockCapacity.getApprovedApplicationCount).toHaveBeenCalledWith("org-1", expect.anything(), { year: 2026 });
+  it("returns not at capacity when CAMP_CAPACITY is 0 or unset", async () => {
+    const result = await checkCapacity(ANNUAL_TOKEN);
+    expect(result).toEqual({ atCapacity: false, current: 0, limit: 0 });
+    expect(mockCapacity.getApplicationCapacityForOrg).toHaveBeenCalledWith("org-1", expect.anything(), { year: 2026 });
   });
 
-  it("counts the active year's single event, never the clock year", async () => {
-    mockApplicationScope.mockResolvedValueOnce({ status: "resolved", year: 2026, eventId: "event-1" });
-    mockCapacity.getApprovedApplicationCount.mockResolvedValueOnce(2);
-    expect(await getApprovedCount()).toBe(2);
-    expect(mockCapacity.getApprovedApplicationCount).toHaveBeenCalledWith("org-1", expect.anything(), {
+  it("reads the rendered event's capacity, re-authorized from its token", async () => {
+    mockRenderedScope.mockResolvedValueOnce({ kind: "event", event: { id: "event-1" }, year: 2026 });
+    await checkCapacity("event-1");
+    expect(mockRenderedScope).toHaveBeenCalledWith(
+      expect.objectContaining({ orgId: "org-1", role: "admin" }),
+      "event-1",
+      "manage",
+      { access: "read" },
+    );
+    expect(mockCapacity.getApplicationCapacityForOrg).toHaveBeenCalledWith("org-1", expect.anything(), {
       year: 2026,
       eventId: "event-1",
     });
   });
 
-  it("returns 0 without counting when no scope resolves", async () => {
-    mockApplicationScope.mockResolvedValueOnce({ status: "event_required", year: 2026, candidates: [] });
-    expect(await getApprovedCount()).toBe(0);
-    expect(mockCapacity.getApprovedApplicationCount).not.toHaveBeenCalled();
-  });
-
-  it("returns 0 when count is null/empty", async () => {
-    mockCapacity.getApprovedApplicationCount.mockResolvedValueOnce(0);
-
-    const result = await getApprovedCount();
-    expect(result).toBe(0);
-  });
-});
-
-describe("getApplicationListScope", () => {
-  it("reports the resolved scope for the active camp year", async () => {
-    expect(await getApplicationListScope()).toBe("resolved");
-    expect(mockApplicationScope).toHaveBeenCalledWith("org-1");
-  });
-
-  it("reports an unresolved outcome so the page can show its notice", async () => {
-    mockApplicationScope.mockResolvedValueOnce({ status: "event_required", year: 2026, candidates: [] });
-    expect(await getApplicationListScope()).toBe("event_required");
+  it("reports no capacity without reading it when the token is refused", async () => {
+    mockRenderedScope.mockRejectedValueOnce(new ForbiddenError("Event scope is no longer current"));
+    expect(await checkCapacity("annual:2025")).toEqual({ atCapacity: false, current: 0, limit: 0 });
+    expect(mockCapacity.getApplicationCapacityForOrg).not.toHaveBeenCalled();
   });
 });
 
