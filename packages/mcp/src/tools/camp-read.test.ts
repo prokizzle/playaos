@@ -22,7 +22,7 @@ vi.mock("@playa-os/db", () => ({
   listContainersWithCounts: (...a: unknown[]) => mockListContainersWithCounts(...a),
   SHELTER_TYPES: ["rv", "shiftpod", "tent", "hexayurt", "other", "car", "truck", "van", "trailer"] as const,
 }));
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({
   getActiveYear: (orgId: string) => mockGetActiveYear(orgId),
 }));
 vi.mock("@playa-os/portal-data/org/event-scope", () => ({

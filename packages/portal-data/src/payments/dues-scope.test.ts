@@ -13,7 +13,7 @@ vi.mock("@playa-os/db", () => ({ resolveYearOnlyEvent: m.resolveYearOnlyEvent })
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logInfo: m.logInfo }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: { select: m.select, execute: m.execute } }));
 vi.mock("../org/event-scope", () => ({ resolveEventScope: m.resolveEventScope }));
-vi.mock("../queries/active-year", () => ({ getActiveYear: m.getActiveYear }));
+vi.mock("../settings/camp-year-lifecycle-reads", () => ({ getActiveYear: m.getActiveYear }));
 
 const {
   DuesEventRequiredError,

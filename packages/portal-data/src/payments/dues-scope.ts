@@ -16,7 +16,7 @@ import { logInfo } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, sql } from "drizzle-orm";
 
 import { resolveEventScope } from "../org/event-scope";
-import { getActiveYear } from "../queries/active-year";
+import { getActiveYear } from "../settings/camp-year-lifecycle-reads";
 import type { PaymentReadScope } from "./read-scope";
 
 export type DuesPaymentStatus = "unpaid" | "partial" | "paid";

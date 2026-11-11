@@ -14,7 +14,7 @@ vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
   resolveEventScope: mocks.resolve,
 }));
 vi.mock("@playa-os/portal-data/sheetdb/service", () => ({ syncGoogleSheets: mocks.sync }));
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: mocks.active }));
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ getActiveYear: mocks.active }));
 vi.mock("@playa-os/db", () => ({
   validateApiKey: mocks.key,
   isAccountDeletionPending: vi.fn().mockResolvedValue(false),

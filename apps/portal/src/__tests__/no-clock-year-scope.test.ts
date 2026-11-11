@@ -147,8 +147,8 @@ describe("no-clock-year-scope rules", () => {
     ["a clock year", filterIn("loadRows", "orgId: string", "", "new Date().getFullYear()")],
     ["getActiveYear()", filterIn("loadRows", "orgId: string", "", "(await getActiveYear(orgId)).year")],
     [
-      "getActiveCampYear()",
-      filterIn("loadRows", "orgId: string", "const year = await getActiveCampYear(orgId);", "year"),
+      "getPlanningYear()",
+      filterIn("loadRows", "orgId: string", "const year = (await getPlanningYear(orgId)).year;", "year"),
     ],
     ["a year parameter of a non-annual function", filterIn("loadRows", "orgId: string, year: number", "", "year")],
     ["a literal year", filterIn("loadAnnualRows", "orgId: string", "", "2026")],
@@ -166,7 +166,12 @@ describe("no-clock-year-scope rules", () => {
     ],
     [
       "a local year that shadows the annual parameter",
-      filterIn("loadAnnualRows", "orgId: string, year: number", "const year = await getActiveCampYear(orgId);", "year"),
+      filterIn(
+        "loadAnnualRows",
+        "orgId: string, year: number",
+        "const year = await loadConfiguredYear(orgId);",
+        "year",
+      ),
     ],
     [
       "a year parameter of a non-annual arrow with an expression body",
@@ -186,7 +191,7 @@ describe("no-clock-year-scope rules", () => {
     ],
     [
       "a reassigned annual-loader parameter",
-      filterIn("loadAnnualRows", "orgId: string, year: number", "year = await getActiveCampYear(orgId);", "year"),
+      filterIn("loadAnnualRows", "orgId: string, year: number", "year = await loadConfiguredYear(orgId);", "year"),
     ],
     [
       "an annual-loader parameter incremented",

@@ -24,7 +24,6 @@ export {
   sumPaymentsForUser,
 } from "@playa-os/db";
 
-export * from "./active-year";
 export * from "./camp-years";
 export * from "./event-logistics";
 export * from "./member-groups";

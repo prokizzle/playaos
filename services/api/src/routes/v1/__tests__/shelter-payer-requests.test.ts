@@ -12,7 +12,7 @@ vi.mock("@playa-os/portal-data/org/event-scope", () => ({
   MAX_EVENT_SCOPE_YEAR: 2100,
 }));
 // No-scope requests read the configured active camp year, never the clock (ADR-132).
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: activeYearMock }));
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ getActiveYear: activeYearMock }));
 const EVENT_ID = "abababab-abab-4bab-8bab-abababababab";
 const event = { id: EVENT_ID, name: "Burn 2027", slug: "burn-2027", startDate: "2027-08-29", endDate: null };
 

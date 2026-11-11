@@ -13,7 +13,7 @@ const SRC = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 const SCOPED_READERS = ["gates/server.ts", "gates/bulk.ts", "onboarding/progress.ts", "waivers/vars.ts"];
 
-const FORBIDDEN = [/\bgetActiveYear\b/, /\bgetActiveCampYear\b/, /\bgetFullYear\b/, /new Date\(\)/];
+const FORBIDDEN = [/\bgetActiveYear\b/, /\bgetFullYear\b/, /new Date\(\)/];
 
 describe("explicit read scope guard (playa-0i3qp.11.4.8)", () => {
   it.each(SCOPED_READERS)("%s reads no active year and no clock", (file) => {

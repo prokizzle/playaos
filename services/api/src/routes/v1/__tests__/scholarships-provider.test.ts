@@ -20,7 +20,7 @@ vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
   ...(await original<typeof import("@playa-os/portal-data/org/event-scope")>()),
   resolveEventScope: m.resolveScope,
 }));
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({
   getActiveYear: vi.fn().mockResolvedValue({ year: 2030 }),
 }));
 vi.mock("@playa-os/db", async () => ({

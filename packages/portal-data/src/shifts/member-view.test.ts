@@ -14,7 +14,7 @@ vi.mock("@playa-os/db/client", () => ({
     query: { memberCampYears: { findFirst: m.campYear }, eventParticipations: { findFirst: m.participation } },
   },
 }));
-vi.mock("../queries/active-year", () => ({ getActiveYear: m.activeYear }));
+vi.mock("../settings/camp-year-lifecycle-reads", () => ({ getActiveYear: m.activeYear }));
 
 const { getMemberShiftView } = await import("./member-view");
 

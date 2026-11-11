@@ -43,7 +43,7 @@ vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
   resolveEventScope: resolveScope,
   getEventCampYear: eventCampYear,
 }));
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: activeYear }));
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ getActiveYear: activeYear }));
 const { memberSelfProfileRouter: router } = await import("../member-self-profile");
 const { errorHandler } = await import("../../../middleware/error-handler");
 const { memberSelfCampYearSchema, memberSelfProfileFieldsSchema } = await import(

@@ -34,7 +34,7 @@ vi.mock("@playa-os/db/client", () => ({
   ),
 }));
 
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({
   getActiveYear: vi.fn(),
 }));
 

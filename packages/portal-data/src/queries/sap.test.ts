@@ -84,7 +84,7 @@ function selectChain(rows: unknown) {
   return promise;
 }
 
-vi.mock("./active-year", () => ({ getActiveYear: mockGetActiveYear }));
+vi.mock("../settings/camp-year-lifecycle-reads", () => ({ getActiveYear: mockGetActiveYear }));
 vi.mock("../org/event-writable", () => ({ assertEventWritable: mockAssertEventWritable }));
 vi.mock("../participation/org-lock", () => ({ lockOrgKeyShare: mockLockOrgKeyShare }));
 vi.mock("../shelters/profile-lock", () => ({ lockShelterProfiles: mockLockShelterProfiles }));

@@ -16,7 +16,7 @@ export const PORTAL_DATA_BUNDLED: readonly string[] = [
   "applications/event-write-lock",
   "org/event-scope",
   "org/event-writable",
-  "queries/active-year",
+  "settings/camp-year-lifecycle-reads",
   "payments/event-dues-status",
   // The checked document and shelter creates (playa-0i3qp.11.2.43) and the two lock helpers they
   // call. Without them the npm CLI's create tools fail to resolve their lazy import.

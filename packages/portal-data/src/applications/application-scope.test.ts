@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ getActiveYear: vi.fn(), resolveEventScope: vi.fn() }));
 
 // Spied, never stubbed with a year: the resolver must not read one itself.
-vi.mock("../queries/active-year", () => ({ getActiveYear: mocks.getActiveYear }));
+vi.mock("../settings/camp-year-lifecycle-reads", () => ({ getActiveYear: mocks.getActiveYear }));
 vi.mock("../org/event-scope", () => ({ resolveEventScope: mocks.resolveEventScope }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: {} }));
 

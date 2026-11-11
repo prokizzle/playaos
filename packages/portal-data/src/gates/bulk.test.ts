@@ -12,7 +12,7 @@ const status = vi.hoisted(() => ({
   loadEventComparisonYear: vi.fn(),
 }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: { execute } }));
-vi.mock("../queries/active-year", () => ({ getActiveYear }));
+vi.mock("../settings/camp-year-lifecycle-reads", () => ({ getActiveYear }));
 vi.mock("../members/event-requirement-status", async (importOriginal) => ({
   // Keep the real first-timer / completion-version resolver; stub only the reads.
   resolveMemberEventRequirements: (await importOriginal<typeof import("../members/event-requirement-status")>())

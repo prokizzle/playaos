@@ -33,7 +33,7 @@ vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
   ...(await original<typeof import("@playa-os/portal-data/org/event-scope")>()),
   resolveEventScope: m.resolveScope,
 }));
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: m.activeYear }));
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ getActiveYear: m.activeYear }));
 vi.mock("@playa-os/portal-data/payments/admin", () => ({ requireFinanceProfile: m.requireFinance }));
 vi.mock("@playa-os/portal-data/payments/admin-pages", () => ({ getAdminScholarshipsPage: m.page }));
 vi.mock("@playa-os/portal-data/scholarships/provider-write", () => ({

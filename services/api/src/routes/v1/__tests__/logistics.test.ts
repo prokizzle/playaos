@@ -15,7 +15,9 @@ vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
 }));
 
 // Headcount and breakdowns default to the active camp year (ADR-132 rule 2).
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: vi.fn(async () => ({ year: 2026 })) }));
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({
+  getActiveYear: vi.fn(async () => ({ year: 2026 })),
+}));
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");

@@ -150,7 +150,7 @@ vi.mock("@playa-os/portal-data/shifts/over-assign", () => ({
   logShiftOverAssign: (...args: unknown[]) => mocks.overAssign(...args),
 }));
 
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({
   getActiveYear: (...args: unknown[]) => mocks.mockGetActiveYear(...args),
 }));
 

@@ -163,7 +163,7 @@ describe("archived-event write route coverage (ADR-128/132)", () => {
 
     it("does not count when the via module has no refusal of its own", () => {
       // Arrange: active-year reads the configured year and never checks an event.
-      const noRefusal = "@playa-os/portal-data/queries/active-year";
+      const noRefusal = "@playa-os/portal-data/settings/camp-year-lifecycle-reads";
 
       // Act
       const counted = refuses(`import { getActiveYear } from "${noRefusal}";`, { kind: "refuses", via: noRefusal });

@@ -41,8 +41,8 @@ vi.mock("@playa-os/portal-data/notifications/logistics", () => ({
 }));
 
 // Mock active-year lookup
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
-  getActiveCampYear: vi.fn().mockResolvedValue(2026),
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({
+  getActiveYear: vi.fn().mockResolvedValue({ year: 2026 }),
 }));
 
 // Mock fee calculator

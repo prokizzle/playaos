@@ -37,7 +37,7 @@ vi.mock("@/lib/event-features", async () => {
   const { ORG_FEATURES } = await import("@playa-os/casl/abilities");
   return { getRequestEventFeatures: vi.fn().mockResolvedValue(Object.fromEntries(ORG_FEATURES.map((f) => [f, true]))) };
 });
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: mockGetActiveYear }));
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ getActiveYear: mockGetActiveYear }));
 // The layout resolves group leadership for the leader-only "My Group" nav item (PLA-970).
 // member-groups pulls in dbAdmin at module load, so it must be mocked like the other queries.
 vi.mock("@playa-os/portal-data/queries/member-groups", () => ({ getLeadGroup: () => Promise.resolve(null) }));

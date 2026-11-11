@@ -28,7 +28,7 @@ vi.mock("@playa-os/auth", async (original) => ({
 }));
 // Unscoped reads resolve the configured active camp year (ADR-132); the scope rules are covered in
 // finance-config-scope.test.ts.
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: activeYear }));
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ getActiveYear: activeYear }));
 vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
   ...(await original<typeof import("@playa-os/portal-data/org/event-scope")>()),
   resolveEventScope: resolveScope,

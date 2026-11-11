@@ -11,8 +11,10 @@ vi.mock("@playa-os/db/client", () => ({
 }));
 
 import { dbAdmin } from "@playa-os/db/client";
+import { campYears } from "@playa-os/db/schema";
+import { desc } from "drizzle-orm";
 
-import { getActiveYear, getPlanningYear } from "./active-year";
+import { getActiveYear, getPlanningYear } from "./camp-year-lifecycle-reads";
 
 describe("getActiveYear", () => {
   it("returns the active year row when one exists", async () => {
@@ -54,6 +56,15 @@ describe("getPlanningYear", () => {
 
     const result = await getPlanningYear("org-1");
     expect(result).toMatchObject({ year: 2027, status: "planning" });
+  });
+
+  it("asks for the newest planning year, since an org can have several", async () => {
+    vi.mocked(dbAdmin.query.campYears.findFirst).mockResolvedValue(undefined);
+
+    await getPlanningYear("org-1");
+    expect(vi.mocked(dbAdmin.query.campYears.findFirst).mock.lastCall?.[0]).toMatchObject({
+      orderBy: [desc(campYears.year)],
+    });
   });
 
   it("returns null when no planning year exists", async () => {

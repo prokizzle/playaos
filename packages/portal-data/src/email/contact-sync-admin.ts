@@ -28,9 +28,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  * The camp year `member_dues_status` reads: the org's newest `active` camp year, or null without
  * one. The view has no year parameter, so an annual contact sync is correct only for this year.
  * This is a deliberate active-year read (ADR-128/ADR-132): it decides nothing about scope, it only
- * refuses an annual year the view cannot serve. It is inline rather than `getActiveCampYear`, which
- * is deprecated and falls back to the server clock. It is not on `ACTIVE_YEAR_READERS`, which
- * tracks importers of the legacy helpers (#2374 review).
+ * refuses an annual year the view cannot serve. It is inline rather than an import of the camp-year
+ * lifecycle reads, so it is not on `ACTIVE_YEAR_READERS`, which tracks their importers (#2374 review).
  */
 async function memberDuesStatusYearGuard(orgId: string): Promise<number | null> {
   const [row] = await dbAdmin

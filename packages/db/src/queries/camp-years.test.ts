@@ -30,12 +30,7 @@ vi.mock("../client", () => ({
   },
 }));
 
-import {
-  getExportPreviewCounts,
-  getOperationalCampYear,
-  getYearsAttended,
-  listCampYearsWithCounts,
-} from "./camp-years";
+import { getExportPreviewCounts, getYearsAttended, listCampYearsWithCounts } from "./camp-years";
 
 describe("camp-years queries", () => {
   beforeEach(() => {
@@ -71,25 +66,6 @@ describe("camp-years queries", () => {
     selectResults = [[]];
     await expect(listCampYearsWithCounts("org-1")).resolves.toEqual([]);
     expect(mockSelect).toHaveBeenCalledTimes(1);
-  });
-
-  it("getOperationalCampYear prefers the newest planning/active year", async () => {
-    selectResults = [
-      [
-        { year: 2026, status: "planning" },
-        { year: 2025, status: "active" },
-        { year: 2024, status: "finalized" },
-      ],
-    ];
-    await expect(getOperationalCampYear("org-1")).resolves.toBe(2026);
-  });
-
-  it("getOperationalCampYear falls back to the newest year, then null", async () => {
-    selectResults = [[{ year: 2024, status: "finalized" }]];
-    await expect(getOperationalCampYear("org-1")).resolves.toBe(2024);
-
-    selectResults = [[]];
-    await expect(getOperationalCampYear("org-1")).resolves.toBeNull();
   });
 
   it("getExportPreviewCounts returns the three counts", async () => {

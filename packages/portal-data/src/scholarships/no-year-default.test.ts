@@ -7,7 +7,7 @@ import { join } from "node:path";
  * Scholarship reads and writes take a scope the caller resolved (ADR-132), so nothing in this
  * folder may fall back to the active camp year or the server clock (playa-0i3qp.11.4.11).
  */
-const FORBIDDEN = /\bgetActiveCampYear\b|\bgetActiveYear\b|getFullYear\(|queries\/active-year/;
+const FORBIDDEN = /\bgetActiveYear\b|getFullYear\(|camp-year-lifecycle-reads/;
 
 describe("scholarship scope guard", () => {
   const dir = __dirname;

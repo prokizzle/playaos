@@ -19,10 +19,10 @@ const SCOPED_FILES = [
   "shopping/page.tsx",
   "shopping/actions.ts",
 ];
-const FORBIDDEN = /getFullYear|getActiveCampYear/;
+const FORBIDDEN = /getFullYear|getActiveYear/;
 
 describe("kitchen and shopping never derive the year from the clock", () => {
-  it.each(SCOPED_FILES)("%s has no getFullYear or getActiveCampYear", (file) => {
+  it.each(SCOPED_FILES)("%s has no getFullYear or getActiveYear", (file) => {
     const source = readFileSync(join(ADMIN, file), "utf8");
     const hits = source
       .split("\n")
