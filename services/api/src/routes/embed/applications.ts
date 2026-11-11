@@ -19,6 +19,7 @@ import { Hono } from "hono";
 import { configuredCampYear } from "../../lib/event-scope";
 import { signWaiverSigningToken } from "../../lib/waiver-signing-token";
 import { isEventReadOnlyError } from "../../middleware/event-read-only";
+import { applicantScopeErrorResponse } from "./applicant-scope";
 import { parseEmbedJsonBody } from "./parse-body";
 import { createHash } from "node:crypto";
 
@@ -158,34 +159,7 @@ embedApplications.post("/", async (c) => {
       await resolveApplicationScope(orgId, { year: configuredYear, eventId: data.event_id }),
       "write",
     );
-    if (scope.status === "event_required") {
-      return c.json(
-        {
-          error: "This camp has several events this year; send event_id",
-          code: "EVENT_REQUIRED",
-          details: {
-            year: scope.year,
-            candidates: scope.candidates.map(({ id, name, slug, startDate, endDate }) => ({
-              id,
-              name,
-              slug,
-              startDate,
-              endDate,
-            })),
-          },
-        },
-        409,
-      );
-    }
-    if (scope.status === "event_not_found") {
-      return c.json({ error: "Event not found", code: "event_not_found" }, 404);
-    }
-    if (scope.status === "event_read_only") {
-      return c.json(
-        { error: "This event is archived and no longer accepts applications", code: "event_read_only" },
-        403,
-      );
-    }
+    if (scope.status !== "resolved") return applicantScopeErrorResponse(c, scope);
     const { year, eventId } = scope;
     // Only a verified Bearer names an existing profile; an anonymous email is never looked up.
     const existingProfile = signedInProfileId

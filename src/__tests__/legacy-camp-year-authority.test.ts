@@ -319,6 +319,9 @@ const ACTIVE_YEAR_READERS: readonly string[] = [
   // resolvers over them. Every route below imports one, so an unscoped request reads the configured
   // camp year (ADR-132 annual fallback); a request's eventId or year wins.
   "services/api/src/lib/event-scope.ts",
+  // New (playa-0i3qp.11.3.20): the application form's commitments and waiver reads resolve their
+  // scope as the submit does. With no event_id the configured camp year is the default; never the clock.
+  "services/api/src/routes/embed/applicant-scope.ts",
   "services/api/src/routes/embed/applications.ts",
   // New (playa-0i3qp.11.5.8): embed config has no event or year param; its dues widgets read the
   // configured camp year (null-safe), the sanctioned services/api default, instead of portal-data's.

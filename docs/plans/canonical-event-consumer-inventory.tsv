@@ -2766,9 +2766,12 @@ packages/react/src/ApplicationForm.tsx	packages/react	source-candidate	owned:pla
 packages/react/src/application-form/form-state.test.ts	packages/react	tests	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	React bindings release event-aware contracts
 packages/react/src/application-form/form-state.ts	packages/react	source-candidate	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	React bindings release event-aware contracts
 packages/react/src/application-form/steps.tsx	packages/react	source-candidate	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	React bindings release event-aware contracts
+packages/react/src/application-form/types.ts	packages/react	source-candidate	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	React bindings release event-aware contracts
+packages/react/src/components/waiver-signature.test.tsx	packages/react	tests	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	React bindings release event-aware contracts
 packages/react/src/components/waiver-signature.tsx	packages/react	source-candidate	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	React bindings release event-aware contracts
 packages/react/src/hooks/admin-hooks.test.tsx	packages/react	tests	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	React bindings release event-aware contracts
 packages/react/src/hooks/hooks.test.tsx	packages/react	tests	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	React bindings release event-aware contracts
+packages/react/src/hooks/use-active-waiver.ts	packages/react	source-candidate	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	React bindings release event-aware contracts
 packages/react/src/hooks/use-application-status-transition.ts	packages/react	source-candidate	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	React bindings release event-aware contracts
 packages/react/src/hooks/use-application-submit.ts	packages/react	source-candidate	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	React bindings release event-aware contracts
 packages/react/src/hooks/use-applications.ts	packages/react	source-candidate	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	React bindings release event-aware contracts
@@ -2889,6 +2892,7 @@ services/api/src/routes/embed/__tests__/wiring.test.ts	services/api	tests	owned:
 services/api/src/routes/embed/admin/__tests__/applications.test.ts	services/api	tests	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes
 services/api/src/routes/embed/admin/applications.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes
 services/api/src/routes/embed/admin/dues.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes
+services/api/src/routes/embed/applicant-scope.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes
 services/api/src/routes/embed/applications.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes
 services/api/src/routes/embed/commitments.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes
 services/api/src/routes/embed/config.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	event-aware embed routes

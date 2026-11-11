@@ -34,6 +34,12 @@ export interface ApplicationFormProps {
    * The acknowledgment checkbox is always rendered (required by the schema).
    */
   acknowledgmentContent?: ReactNode;
+  /**
+   * The event the application is for. Required when the camp has several events in its configured
+   * year: without it the commitments read and the submit answer 409 EVENT_REQUIRED. Sent as
+   * `event_id` on the commitments read and the submit.
+   */
+  eventId?: string;
   /** PlayaOS IdP JWT to submit on behalf of a known profile (otherwise anonymous). */
   accessToken?: string;
   className?: string;

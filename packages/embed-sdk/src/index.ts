@@ -661,6 +661,10 @@ class PlayaosApplyElement extends PlayaosElement {
       // Read referral-code fresh at submit time so a late attribute change isn't stale.
       const referralCode = this.getAttribute("referral-code");
       if (referralCode) payload.referral_code = referralCode;
+      // The event applied to (ADR-132): required when the camp has several events in the configured
+      // year, where a submit without it answers 409 EVENT_REQUIRED. Read fresh like referral-code.
+      const eventId = this.getAttribute("event-id")?.trim();
+      if (eventId) payload.event_id = eventId;
       const answers = JSON.stringify(payload);
       if (lastSentAnswers !== null && answers !== lastSentAnswers) submissionId = crypto.randomUUID();
       lastSentAnswers = answers;

@@ -31,6 +31,7 @@ export function ApplicationForm({
   theme,
   referralCode = "",
   acknowledgmentContent,
+  eventId,
   accessToken,
   className,
 }: ApplicationFormProps) {
@@ -47,7 +48,7 @@ export function ApplicationForm({
   const submit = useApplicationSubmit({ accessToken });
   const rootStyle = useMemo(() => themeToStyle(theme), [theme]);
 
-  const commitmentsQuery = useCommitments();
+  const commitmentsQuery = useCommitments({ eventId });
   const commitmentDefs = useMemo(() => commitmentsQuery.data ?? [], [commitmentsQuery.data]);
 
   // Seed a default for each commitment once the definitions load, so step 4 renders
@@ -113,12 +114,18 @@ export function ApplicationForm({
     }
     // mutate (not mutateAsync) so a rejection lands in submit.error/isError for the
     // alert instead of becoming an unhandled promise rejection.
-    const answers = JSON.stringify(parsed.data);
+    // The server hashes event_id into the receipt, so the retry key must cover it: the same answers
+    // sent to another event are a new submission, not a retry of the first.
+    const payload: ApplicationCreatePayload = {
+      ...(parsed.data as ApplicationCreatePayload),
+      ...(eventId ? { event_id: eventId } : {}),
+    };
+    const answers = JSON.stringify(payload);
     if (submission.current.id === "" || answers !== submission.current.lastSentAnswers) {
       submission.current = { id: crypto.randomUUID(), lastSentAnswers: answers };
     }
     submit.mutate(
-      { ...(parsed.data as ApplicationCreatePayload), submission_id: submission.current.id },
+      { ...payload, submission_id: submission.current.id },
       {
         onSuccess: (result) => {
           setSubmitted(true);
