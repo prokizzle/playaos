@@ -22,6 +22,11 @@ const dbMock = vi.hoisted(() => {
 const resolveEventScope = vi.hoisted(() => vi.fn());
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: dbMock }));
 vi.mock("@playa-os/portal-data/org/event-scope", () => ({ resolveEventScope }));
+// The route reads the API's single configured-year default (ADR-132); the stub reads the same
+// camp-year row the scenarios below set.
+vi.mock("../../../lib/event-scope", () => ({
+  configuredCampYear: async () => (await dbMock.query.campYears.findFirst())?.year ?? null,
+}));
 vi.mock("@playa-os/db/schema", () => ({
   campKeys: {},
   campYears: {},

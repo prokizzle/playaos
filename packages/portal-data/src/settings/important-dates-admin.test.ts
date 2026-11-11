@@ -22,12 +22,10 @@ vi.mock("@playa-os/db/client", () => {
   };
   return { dbAdmin: { ...db, transaction: async (fn: (tx: unknown) => unknown) => fn(db) } };
 });
-vi.mock("../queries/active-year", () => ({ getActiveYear: vi.fn() }));
 vi.mock("../org/event-writable", () => ({ assertEventWritable: m.assertWritable }));
 vi.mock("../participation/org-lock", () => ({ lockOrgKeyShare: m.lockOrg, lockOrgYearOwnership: m.lockYear }));
 vi.mock("../dates/link-year-dates", () => ({ linkYearDates: m.link }));
 const { PgDialect } = await import("drizzle-orm/pg-core");
-const { getActiveYear } = await import("../queries/active-year");
 const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors/errors");
 const { listAdminImportantDates, updateAdminImportantDates } = await import("./important-dates-admin");
 const EVENT = "33333333-3333-4333-8333-333333333333";
@@ -59,7 +57,6 @@ beforeEach(() => {
 });
 it("lists the selected event's dates plus legacy dates of its camp-year provenance, as the portal does (playa-0i3qp.11.19)", async () => {
   await listAdminImportantDates("org", { year: 2027, eventId: EVENT });
-  expect(getActiveYear).not.toHaveBeenCalled();
   const query = new PgDialect().sqlToQuery(m.where.mock.calls[0][0]);
   // The shared rule: a legacy NULL-event date is the event's only through its org-pinned provenance,
   // never by the scope's year alone (another event of the same year would reach it).
@@ -67,15 +64,12 @@ it("lists the selected event's dates plus legacy dates of its camp-year provenan
   expect(query.sql).toContain('lcy.org_id = $3 and lcy.event_id = $4 and lcy.source_year = "important_dates"."year"');
   expect(query.params).toEqual(["org", EVENT, "org", EVENT]);
 });
-it("lists the active camp year's unclaimed dates without a scope and conflicts when none is active", async () => {
-  vi.mocked(getActiveYear).mockResolvedValueOnce({ year: 2026 } as never);
-  await listAdminImportantDates("org");
+it("lists the scope year's unclaimed dates on the annual path", async () => {
+  await listAdminImportantDates("org", { year: 2026 });
   const query = new PgDialect().sqlToQuery(m.where.mock.calls[0][0]);
   // The annual path never lists a date an event has claimed.
   expect(query.sql).toContain('("important_dates"."event_id" is null and "important_dates"."year" = $2)');
   expect(query.params).toEqual(["org", 2026]);
-  vi.mocked(getActiveYear).mockResolvedValueOnce(null);
-  await expect(listAdminImportantDates("org")).rejects.toMatchObject({ code: "conflict" });
 });
 it("creates a date for the requested event with its own calendar year", async () => {
   const values = vi.fn();

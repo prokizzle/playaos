@@ -16,6 +16,7 @@ import { applicationSchema } from "@playaos/api-client/schemas";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 
+import { configuredCampYear } from "../../lib/event-scope";
 import { signWaiverSigningToken } from "../../lib/waiver-signing-token";
 import { isEventReadOnlyError } from "../../middleware/event-read-only";
 import { parseEmbedJsonBody } from "./parse-body";
@@ -144,13 +145,19 @@ embedApplications.post("/", async (c) => {
     if (receipt) return receipt;
     // An anonymous submission: drafts stay hidden and archived events are read-only (ADR-128), and
     // an ambiguous year lists only published events (ADR-132, as resolveEmbedYearedEventScope).
-    const scope = restrictApplicationScopeForApplicant(await resolveApplicationScope(orgId, data.event_id), "write");
-    if (scope.status === "no_active_year") {
+    // The year is the configured one (the API's single default-year read); an event_id of another
+    // year stays 404.
+    const configuredYear = await configuredCampYear(orgId);
+    if (configuredYear === null) {
       return c.json(
         { error: "Applications are unavailable until a camp year is configured", code: "camp_year_unavailable" },
         503,
       );
     }
+    const scope = restrictApplicationScopeForApplicant(
+      await resolveApplicationScope(orgId, { year: configuredYear, eventId: data.event_id }),
+      "write",
+    );
     if (scope.status === "event_required") {
       return c.json(
         {

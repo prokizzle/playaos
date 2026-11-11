@@ -97,7 +97,8 @@ vi.mock("@playa-os/portal-data/queries/active-year", () => ({
   getActiveYear: vi.fn().mockResolvedValue({ year: 2030 }),
 }));
 
-vi.mock("@playa-os/portal-data/org/event-scope", () => ({
+vi.mock("@playa-os/portal-data/org/event-scope", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@playa-os/portal-data/org/event-scope")>()),
   resolveEventScope: vi.fn().mockResolvedValue({ status: "annual", year: 2030 }),
 }));
 
@@ -240,6 +241,15 @@ describe("POST /", () => {
       const response = await submit({ ...validBody, event_id: EVENT_ID });
       expect(response.status).toBe(404);
       expect(await response.json()).toMatchObject({ code: "event_not_found" });
+    });
+
+    it("503s before resolving any event when no camp year is configured", async () => {
+      vi.mocked(getActiveYear).mockResolvedValue(null);
+      const response = await submit({ ...validBody, event_id: EVENT_ID });
+      expect(response.status).toBe(503);
+      expect(await response.json()).toMatchObject({ code: "camp_year_unavailable" });
+      expect(resolveEventScope).not.toHaveBeenCalled();
+      expect(dbMock.applicationInsertValues).not.toHaveBeenCalled();
     });
 
     it("404s a draft event like a foreign one, before any write (ADR-128)", async () => {

@@ -8,12 +8,21 @@ import { canSendInterviewInvite } from "@playa-os/portal-data/contracts";
 import { sendEmail } from "@playa-os/portal-data/email/client";
 import { EventReadOnlyError } from "@playa-os/portal-infra/errors/errors";
 
-import { addInterviewNote, addRedFlag, assignInterviewer, sendInterviewInvite } from "./actions";
+import {
+  addInterviewNote,
+  addRedFlag,
+  assignInterviewer,
+  checkCapacity,
+  getApplications,
+  sendInterviewInvite,
+} from "./actions";
 import {
   drizzleFindFirstQueue,
   drizzleSelectQueue,
   mockAssertEventWritable,
+  mockCapacity,
   mockLockApplicationProfilesForWrite,
+  mockRenderedScope,
   mockTransaction,
   resetDrizzleMock,
   txPassthrough,
@@ -140,5 +149,41 @@ describe("admin application actions on an archived event", () => {
     );
 
     expect(await sendInterviewInvite("app-1")).toEqual({ error: "Cannot send vibe check invite" });
+  });
+});
+
+/**
+ * #2449 review: the list and capacity re-authorize the page's token with read access, so an archived
+ * event's applications stay visible read-only, as on the member detail and scholarship stats. The
+ * writes above still refuse that event.
+ */
+describe("admin application reads on an archived event", () => {
+  const ARCHIVED = { kind: "event", event: { id: "event-old", status: "archived" }, year: 2024 };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDrizzleMock();
+  });
+
+  it("lists the event's applications, resolved against the caller's org with read access", async () => {
+    mockRenderedScope.mockResolvedValueOnce(ARCHIVED);
+    drizzleSelectQueue.push([
+      { application: { id: "app-1", status: "approved" }, profile: { id: "user-1", name: "A" }, referred_by: null },
+    ]);
+    const result = await getApplications("event-old", "all");
+    expect(result.map((row) => row.id)).toEqual(["app-1"]);
+    expect(mockRenderedScope).toHaveBeenCalledWith(expect.objectContaining({ orgId: "org-1" }), "event-old", "manage", {
+      access: "read",
+    });
+  });
+
+  it("reports the event's capacity", async () => {
+    mockRenderedScope.mockResolvedValueOnce(ARCHIVED);
+    mockCapacity.getApplicationCapacityForOrg.mockResolvedValueOnce({ atCapacity: true, current: 40, limit: 40 });
+    expect(await checkCapacity("event-old")).toEqual({ atCapacity: true, current: 40, limit: 40 });
+    expect(mockCapacity.getApplicationCapacityForOrg).toHaveBeenCalledWith("org-1", expect.anything(), {
+      year: 2024,
+      eventId: "event-old",
+    });
   });
 });

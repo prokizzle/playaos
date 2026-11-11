@@ -1,6 +1,5 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { getInterviewCalendarFeed } from "@playa-os/portal-data/scheduling/calendar-feed";
-import { SettingsError } from "@playa-os/portal-data/settings/admin";
 
 import { ConflictError } from "../../lib/errors";
 import {
@@ -70,13 +69,7 @@ schedulingFeedRouter.openapi(
       const scope = await resolveYearedEventScope(orgId, { year: scopeYear, eventId });
       return scope.kind === "event" ? { year: scope.year, eventId: scope.event.id } : { year: scope.year };
     };
-    let rows: Awaited<ReturnType<typeof getInterviewCalendarFeed>>;
-    try {
-      rows = await getInterviewCalendarFeed(orgId, token, c.req.valid("param").interviewerId, resolveScope);
-    } catch (cause) {
-      if (cause instanceof SettingsError && cause.code === "conflict") throw new ConflictError(cause.message);
-      throw cause;
-    }
+    const rows = await getInterviewCalendarFeed(orgId, token, c.req.valid("param").interviewerId, resolveScope);
     if (rows === null) return c.json({ error: "Invalid calendar subscription", code: "UNAUTHORIZED" }, 401);
     c.header("Cache-Control", "no-store");
     return c.json(rows, 200);

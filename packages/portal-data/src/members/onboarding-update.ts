@@ -33,19 +33,27 @@ export type MemberOnboardingUpdate = z.infer<typeof memberOnboardingUpdateSchema
 
 /**
  * Member-owned fields only; profile and participation commit together. `eventId` writes that
- * event's participation (ADR-132); without it, `payload.year` (or the active camp year) is the
- * legacy `{ year }` scope, which writes the annual row and mirrors onto the year's single main event.
- * Neither scope creates a participation.
+ * event's participation (ADR-132); without it, `year` is the legacy `{ year }` scope, which writes
+ * the annual row and mirrors onto the year's single main event. The caller supplies `year` (the
+ * payload's, else its configured camp year, or null when none is configured): this module never
+ * defaults one. Neither scope creates a participation.
  */
 export async function updateMemberOnboarding(input: {
   orgId: string;
   profileId: string;
   payload: MemberOnboardingUpdate;
+  year: number | null;
   eventId?: string;
 }) {
   const parsed = memberOnboardingUpdateSchema.safeParse(input.payload);
   if (!parsed.success) return { ok: false as const, code: "validation" as const, error: parsed.error.message };
-  const { year, transportMode: transport, attendanceResponse, shelterWizardDone, ...profileFields } = parsed.data;
+  const {
+    year: _payloadYear,
+    transportMode: transport,
+    attendanceResponse,
+    shelterWizardDone,
+    ...profileFields
+  } = parsed.data;
   const yearFields = {
     ...(transport !== undefined ? { transportMode: transport } : {}),
     ...(attendanceResponse !== undefined ? { attendanceResponse } : {}),
@@ -61,13 +69,13 @@ export async function updateMemberOnboarding(input: {
     if (Object.keys(yearFields).length > 0) {
       if (input.eventId !== undefined) scope = { eventId: input.eventId };
       else {
-        const campYear = await tx.query.campYears.findFirst({
-          columns: { year: true },
-          where: and(
-            eq(campYears.orgId, input.orgId),
-            year !== undefined ? eq(campYears.year, year) : eq(campYears.status, "active"),
-          ),
-        });
+        const campYear =
+          input.year === null
+            ? undefined
+            : await tx.query.campYears.findFirst({
+                columns: { year: true },
+                where: and(eq(campYears.orgId, input.orgId), eq(campYears.year, input.year)),
+              });
         if (!campYear) return { ok: false as const, code: "validation" as const, error: "Camp year not found" };
         scope = { year: campYear.year };
       }

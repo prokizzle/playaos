@@ -98,9 +98,9 @@ it("rejects missing or inactive foreign bike type", async () => {
   await expect(reserveMemberFleetBike(input)).rejects.toThrow("Bike type not found");
   expect(mocks.values).not.toHaveBeenCalled();
 });
-it("fails without a camp year instead of using server clock", async () => {
+it("fails when the caller's year has no camp year row instead of using server clock", async () => {
   mocks.year.mockResolvedValue(undefined);
-  await expect(reserveMemberFleetBike({ ...input, year: undefined })).rejects.toThrow("Camp year not found");
+  await expect(reserveMemberFleetBike(input)).rejects.toThrow("Camp year not found");
   expect(mocks.values).not.toHaveBeenCalled();
 });
 it("refuses an annual reservation for a year that has become an event, writing nothing", async () => {

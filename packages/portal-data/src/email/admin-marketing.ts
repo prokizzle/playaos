@@ -7,7 +7,6 @@ import { render } from "react-email";
 
 import type { SegmentKey } from "../contracts/segments";
 import { isDemoMode } from "../demo-mode";
-import { getActiveCampYear } from "../queries/active-year";
 import { EmailAdminError } from "./admin-delivery";
 import { type EmailAudienceScope, type EmailRecipientFilter, getEmailRecipients } from "./admin-recipients";
 import { broadcastScopeCondition } from "./broadcast-scope";
@@ -34,7 +33,7 @@ export async function sendCampBroadcast(
   orgId: string,
   actorProfileId: string,
   input: { subject: string; body: string; filter?: EmailRecipientFilter; segmentKey?: SegmentKey },
-  scope?: EmailAudienceScope,
+  scope: EmailAudienceScope,
 ) {
   if (isDemoMode()) throw new EmailAdminError("validation", "External email is disabled in demo mode");
   const context = await marketingContext(orgId);
@@ -57,8 +56,8 @@ export async function sendCampBroadcast(
     throw new EmailAdminError("validation", `Segment ${input.segmentKey} is not configured; run contact setup first`);
   const id = randomUUID();
   const isHtml = /<[^>]+>/.test(input.body);
-  const year = scope?.year ?? (await getActiveCampYear(orgId));
-  const eventId = scope?.eventId ?? null;
+  const { year } = scope;
+  const eventId = scope.eventId ?? null;
   const props = await getEmailSendProps(
     "broadcast",
     { firstName: "{{{FIRST_NAME|Member}}}", subject: input.subject, body: input.body },

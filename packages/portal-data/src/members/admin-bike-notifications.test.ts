@@ -67,7 +67,7 @@ describe("bike interest notification gates", () => {
       { userId: "member", documentId: "required" },
       { userId: "no-shelter", documentId: "required" },
     ]);
-    expect(await nudgeBikeInterest("org")).toEqual({ sent: 1, failed: 0 });
+    expect(await nudgeBikeInterest("org", 2026)).toEqual({ sent: 1, failed: 0 });
     expect(mocks.send).toHaveBeenCalledTimes(1);
     expect(mocks.send).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -89,11 +89,11 @@ describe("bike interest notification gates", () => {
       ])
       .mockResolvedValueOnce([]);
     mocks.send.mockResolvedValueOnce({ success: true }).mockRejectedValueOnce(new Error("provider down"));
-    expect(await nudgeBikeInterest("org")).toEqual({ sent: 1, failed: 2 });
+    expect(await nudgeBikeInterest("org", 2026)).toEqual({ sent: 1, failed: 2 });
   });
   it("fails closed when no active year is configured", async () => {
     mocks.camp.mockResolvedValue(undefined);
-    await expect(nudgeBikeInterest("org")).rejects.toThrow("Active camp year");
+    await expect(nudgeBikeInterest("org", 2026)).rejects.toThrow("Camp year 2026 not found");
     expect(mocks.send).not.toHaveBeenCalled();
   });
   it("booking reports failed delivery", async () => {

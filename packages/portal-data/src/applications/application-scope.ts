@@ -2,7 +2,8 @@
  * Which event an application belongs to (ADR-132). Every application writer and the admin list use
  * this, so a new application lands in the same scope that event-resolved reads and capacity count:
  *
- * - the year is the org's configured active camp year, never the server clock
+ * - the year is the caller's: a request's resolved scope, or its surface's configured camp year
+ *   (ADR-132's default resolvers), never the server clock and never read here
  * - a year with one event: that event (event_id set)
  * - a year with no event: the annual path (event_id NULL)
  * - a year with several events: the caller must name one (event_required); never pick one
@@ -18,7 +19,6 @@ import { applications } from "@playa-os/db/schema";
 import { and, eq, isNull, type SQL } from "drizzle-orm";
 
 import { resolveEventScope } from "../org/event-scope";
-import { getActiveYear } from "../queries/active-year";
 
 export interface ResolvedApplicationScope {
   year: number;
@@ -29,7 +29,6 @@ export interface ResolvedApplicationScope {
 export type ApplicationScopeResolution =
   /** `eventStatus` is the event's lifecycle status (ADR-128); null on the annual path. */
   | ({ status: "resolved"; eventStatus: string | null } & ResolvedApplicationScope)
-  | { status: "no_active_year" }
   | { status: "event_required"; year: number; candidates: YearEventCandidate[] }
   /** `eventId` is absent when a year's only candidates are events the caller may not see. */
   | { status: "event_not_found"; eventId?: string };
@@ -37,11 +36,11 @@ export type ApplicationScopeResolution =
 /** The applicant view adds the archived outcome: readable, but not writable (ADR-128). */
 export type ApplicantScopeResolution = ApplicationScopeResolution | { status: "event_read_only"; eventId: string };
 
-export async function resolveApplicationScope(orgId: string, eventId?: string): Promise<ApplicationScopeResolution> {
-  const active = await getActiveYear(orgId);
-  if (!active) return { status: "no_active_year" };
-  const year = active.year;
-
+export async function resolveApplicationScope(
+  orgId: string,
+  scope: { year: number; eventId?: string },
+): Promise<ApplicationScopeResolution> {
+  const { year, eventId } = scope;
   const resolution = await resolveEventScope({ orgId, year, eventId });
   switch (resolution.status) {
     case "event":
@@ -57,7 +56,7 @@ export async function resolveApplicationScope(orgId: string, eventId?: string): 
       return { status: "event_not_found", eventId: resolution.eventId };
     case "invalid_year":
     case "scope_required":
-      throw new Error(`Active camp year ${year} produced an unexpected event scope: ${resolution.status}`);
+      throw new Error(`Camp year ${year} produced an unexpected event scope: ${resolution.status}`);
     default: {
       const unexpected: never = resolution;
       throw new Error(`Unexpected event scope resolution: ${JSON.stringify(unexpected)}`);

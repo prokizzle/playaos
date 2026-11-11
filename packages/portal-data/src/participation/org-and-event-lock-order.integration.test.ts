@@ -120,7 +120,8 @@ function writeAttending() {
  * YEAR_ANNUAL is written; no main event is touched.
  */
 function saveHistory() {
-  return updateMemberSelfProfile(ids.org, ids.historian, { yearsAttended: [YEAR_A, YEAR_ANNUAL] });
+  // A history-only save sends no camp fields, so it needs no annual year.
+  return updateMemberSelfProfile(ids.org, ids.historian, { yearsAttended: [YEAR_A, YEAR_ANNUAL] }, null);
 }
 
 async function annualYears(profileId: string): Promise<number[]> {
@@ -369,11 +370,16 @@ describe.skipIf(!enabled)(
     };
     /** The annual own-profile save: the annual row, mirrored to YEAR_A's main event. */
     const annualOwnSave: ReferrerEdit = async (profileId, referrerId) => {
-      const result = await updateMemberSelfProfile(ids.org, profileId, {
-        year: YEAR_A,
-        profile: { referredByUserId: referrerId },
-        campYear: { arrivalDate: `${YEAR_A}-08-26` },
-      });
+      const result = await updateMemberSelfProfile(
+        ids.org,
+        profileId,
+        {
+          year: YEAR_A,
+          profile: { referredByUserId: referrerId },
+          campYear: { arrivalDate: `${YEAR_A}-08-26` },
+        },
+        YEAR_A,
+      );
       expect(result).toMatchObject({ ok: true });
     };
     /** Each pair runs its first edit for A (referrer B) and its second for B (referrer A). */

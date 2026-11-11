@@ -108,8 +108,13 @@ describe.skipIf(!client)("annual bike reservations for a year migrated to an eve
     expect(await rentals(MIGRATED_YEAR)).toBe(0);
   });
 
-  it("still reserves for a year with no event, including the active year by default", async () => {
-    const reserved = await reserveMemberFleetBike({ orgId: ids.org, profileId: ids.member, bikeTypeId: ids.type });
+  it("still reserves for a year with no event", async () => {
+    const reserved = await reserveMemberFleetBike({
+      orgId: ids.org,
+      profileId: ids.member,
+      bikeTypeId: ids.type,
+      year: ANNUAL_YEAR,
+    });
     expect(reserved.status).toBe("pending_waiver");
     expect(await rentals(ANNUAL_YEAR)).toBe(1);
   });

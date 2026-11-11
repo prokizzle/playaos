@@ -95,11 +95,16 @@ it("rejects caller-supplied member identity on reservation", async () => {
   expect(updateMock).not.toHaveBeenCalled();
 });
 
-it("leaves the year to portal-data's configured active camp year when no scope is sent", async () => {
+it("reads the configured camp year's annual path when no scope is sent", async () => {
   updateMock.mockResolvedValue({ bikeTypes: [], rental: null, hasSignedWaiver: false, year: 2026, eventId: null });
   expect((await onboardingRouter.request("/members/me/bikes", { headers: memberHeaders() })).status).toBe(200);
   expect(resolveEventScopeMock).not.toHaveBeenCalled();
-  expect(updateMock).toHaveBeenCalledWith({ orgId: ORG, profileId: SELF_PROFILE_ID });
+  expect(updateMock).toHaveBeenCalledWith({ orgId: ORG, profileId: SELF_PROFILE_ID, year: 2026 });
+});
+it("400s without reading bikes when no scope is sent and no camp year is configured", async () => {
+  getActiveYearMock.mockResolvedValue(null);
+  expect((await onboardingRouter.request("/members/me/bikes", { headers: memberHeaders() })).status).toBe(400);
+  expect(updateMock).not.toHaveBeenCalled();
 });
 it("reads an explicit event, labelled with its start year", async () => {
   resolveEventScopeMock.mockResolvedValue({ status: "event", event });

@@ -14,6 +14,7 @@ import {
   eventScopeQuery,
   rejectInvalidScopeParams,
   resolveOptionalEventIdentity,
+  resolveRequestEventScope,
   resolveYearedEventScope,
 } from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
@@ -161,7 +162,8 @@ shelterPayerRequestsRouter.openapi(
       year = configured;
     }
     // The event path filters on the event alone, so an undated event needs no year label.
-    const scope = await resolveOptionalEventIdentity(orgId, { year, eventId: params.eventId });
+    const resolved = await resolveRequestEventScope(orgId, { year, eventId: params.eventId });
+    const scope = resolved.kind === "event" ? { eventId: resolved.event.id } : { year: resolved.year };
     return c.json({ data: await listPendingPayerRequests({ ...scope, orgId, userId: member.profileId }) }, 200);
   },
   rejectInvalidScopeParams,

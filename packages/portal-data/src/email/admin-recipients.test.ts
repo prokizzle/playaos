@@ -45,7 +45,7 @@ beforeEach(() => {
 describe("getEmailRecipients", () => {
   it("bounds the database audience read and excludes blank emails before the limit", async () => {
     m.results.push([{ id: "p1", name: "Member", email: "member@example.com" }]);
-    await expect(getEmailRecipients("org-1", {}, 5_001)).resolves.toHaveLength(1);
+    await expect(getEmailRecipients("org-1", {}, 5_001, null)).resolves.toHaveLength(1);
     expect(m.calls.find((call) => call.method === "limit")?.args).toEqual([5_001]);
     expect(whereAt().sql.toLowerCase()).toContain("nullif(btrim(");
     expect(whereAt().sql.toLowerCase()).toContain("is not null");
@@ -53,7 +53,7 @@ describe("getEmailRecipients", () => {
 
   it("targets explicit member ids within the camp and ignores the other filters", async () => {
     m.results.push([{ id: "p1", name: "A", email: "a@example.com" }]);
-    await getEmailRecipients("org-1", { memberIds: ["p1"], status: ["active"], isAttending: true });
+    await getEmailRecipients("org-1", { memberIds: ["p1"], status: ["active"], isAttending: true }, undefined, null);
     const { sql, params } = whereAt();
     expect(sql).toContain('"profiles"."org_id" = $1');
     expect(sql).toContain('"profiles"."id" in ($2)');
@@ -63,7 +63,7 @@ describe("getEmailRecipients", () => {
   });
 
   it("scopes status, role and tag filters to the camp", async () => {
-    await getEmailRecipients("org-1", { status: ["active"], roles: ["admin"], tagIds: ["t1"] });
+    await getEmailRecipients("org-1", { status: ["active"], roles: ["admin"], tagIds: ["t1"] }, undefined, null);
     const { sql, params } = whereAt();
     expect(sql).toContain('"profiles"."status" in');
     expect(sql).toContain('"profiles"."role" in');
@@ -73,9 +73,11 @@ describe("getEmailRecipients", () => {
     expect(m.activeYear).not.toHaveBeenCalled();
   });
 
-  it("reads payment and attendance for the active camp year, negating attendance when false", async () => {
-    await getEmailRecipients("org-1", { paymentStatus: ["unpaid"], isAttending: false, isBuildWeek: true });
-    expect(m.activeYear).toHaveBeenCalledWith("org-1");
+  it("reads payment and attendance for the scope's year, negating attendance when false", async () => {
+    await getEmailRecipients("org-1", { paymentStatus: ["unpaid"], isAttending: false, isBuildWeek: true }, undefined, {
+      year: 2030,
+    });
+    expect(m.activeYear).not.toHaveBeenCalled();
     const { sql, params } = whereAt();
     // Payment status is computed for the resolved year, not read from the active-year-only view.
     expect(sql).toContain('public.get_payment_status("profiles"."id", $2::int) in ($3)');
@@ -86,13 +88,24 @@ describe("getEmailRecipients", () => {
     expect(params).toEqual(expect.arrayContaining(["org-1", 2030, "unpaid", true]));
   });
 
+  it("refuses a year-dependent filter without a scope instead of guessing the active year", async () => {
+    await expect(getEmailRecipients("org-1", { paymentStatus: ["unpaid"] }, undefined, null)).rejects.toMatchObject({
+      code: "validation",
+      message: "Choose an event or camp year for this filter",
+    });
+    expect(m.activeYear).not.toHaveBeenCalled();
+    expect(m.calls).toEqual([]);
+  });
+
   it("drops recipients with a blank or missing email", async () => {
     m.results.push([
       { id: "p1", name: "A", email: "a@example.com" },
       { id: "p2", name: "B", email: "  " },
       { id: "p3", name: "C", email: null },
     ]);
-    await expect(getEmailRecipients("org-1", {})).resolves.toEqual([{ id: "p1", name: "A", email: "a@example.com" }]);
+    await expect(getEmailRecipients("org-1", {}, undefined, null)).resolves.toEqual([
+      { id: "p1", name: "A", email: "a@example.com" },
+    ]);
   });
 });
 
@@ -109,7 +122,7 @@ describe("getEmailComposerOptions", () => {
       [{ build: 7, ticket: 5 }],
       [{ count: 9 }],
     );
-    const result = await getEmailComposerOptions("org-1");
+    const result = await getEmailComposerOptions("org-1", undefined, { year: 2030 });
     expect(result.tags).toEqual([{ id: "t1", name: "Kitchen", color: "#6b7280", memberCount: 3 }]);
     expect(result.members).toEqual([{ id: "p1", name: "A", email: "a@example.com" }]);
     expect(result.segmentCounts).toEqual({
@@ -127,13 +140,13 @@ describe("getEmailComposerOptions", () => {
   });
 
   it("returns zero counts for an empty camp", async () => {
-    const result = await getEmailComposerOptions("org-1");
+    const result = await getEmailComposerOptions("org-1", undefined, { year: 2030 });
     expect(result.segmentCounts).toMatchObject({ unpaidDues: 0, admins: 0, attendingSummerCamp: 0 });
     expect(result.tags).toEqual([]);
   });
 
   it("escapes LIKE wildcards in the member search", async () => {
-    await getEmailComposerOptions("org-1", " 50%_off ");
+    await getEmailComposerOptions("org-1", " 50%_off ", { year: 2030 });
     // The second query is the member search (tags are first).
     const { params } = whereAt(1);
     expect(params).toContain("%50\\%\\_off%");

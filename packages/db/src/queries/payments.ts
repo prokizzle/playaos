@@ -16,7 +16,7 @@ import {
   profiles,
   userPaymentStatus,
 } from "../schema/schema";
-import { duesPaidFlagColumns } from "./dues-paid-flags";
+import { annualDuesLinesFor, duesPaidFlagColumns } from "./dues-paid-flags";
 
 export type DuesTypeValue = (typeof duesType.enumValues)[number];
 
@@ -561,14 +561,7 @@ export async function getAnnualMemberDuesStatus(
       SELECT
         ${duesPaidFlagColumns},
         COALESCE(sum(dp.total) FILTER (WHERE dp.dues_type = ANY (ARRAY['base_dues', 'standard_dues', 'supporter_dues', 'patron_dues', 'rv_30amp', 'rv_50amp']::public.dues_type[])), 0) AS total_paid
-      FROM public.dues_payments dp
-      JOIN public.payments pay ON pay.id = dp.payment_id AND pay.org_id = p.org_id
-      WHERE dp.user_id = p.id
-        AND dp.org_id = p.org_id
-        AND pay.payment_status = 'succeeded'
-        AND pay.refunded_at IS NULL
-        AND dp.refunded = false
-        AND dp.year = ${year}::int
+      ${annualDuesLinesFor(year)}
     ) dp_agg ON true
     LEFT JOIN LATERAL (
       SELECT (count(*) > 0) AS owns_rv_shelter, (array_agg(s.rv_amperage))[1] AS rv_amperage

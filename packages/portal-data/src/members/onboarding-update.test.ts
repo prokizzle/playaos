@@ -39,9 +39,10 @@ beforeEach(() => {
 });
 
 describe("member onboarding updates", () => {
-  it("atomically combines scoped profile fields with the active camp year", async () => {
+  it("atomically combines scoped profile fields with the caller's camp year", async () => {
     const result = await updateMemberOnboarding({
       ...base,
+      year: 2028,
       payload: { firstName: " Casey ", dietaryRestrictions: ["vegan"], transportMode: "burner_air" },
     });
     expect(result).toEqual({ ok: true, value: { profileId: base.profileId, year: 2028 } });
@@ -54,10 +55,10 @@ describe("member onboarding updates", () => {
     );
     const dialect = new PgDialect();
     expect(dialect.sqlToQuery(mocks.where.mock.calls[0][0]).params).toEqual([base.profileId, base.orgId]);
-    expect(dialect.sqlToQuery(mocks.year.mock.calls[0][0].where).params).toEqual([base.orgId, "active"]);
+    expect(dialect.sqlToQuery(mocks.year.mock.calls[0][0].where).params).toEqual([base.orgId, 2028]);
   });
   it("never writes dietary or shirt size when the save leaves them out, so a stored null stays null", async () => {
-    const result = await updateMemberOnboarding({ ...base, payload: { firstName: "Casey", phone: "555" } });
+    const result = await updateMemberOnboarding({ ...base, year: 2028, payload: { firstName: "Casey", phone: "555" } });
     expect(result.ok).toBe(true);
     expect(mocks.set).toHaveBeenCalledWith({ firstName: "Casey", phone: "555" });
     expect(mocks.set.mock.calls[0][0]).not.toHaveProperty("dietaryRestrictions");
@@ -65,7 +66,7 @@ describe("member onboarding updates", () => {
   });
   it("checks an explicit year against the camp", async () => {
     mocks.year.mockResolvedValue({ year: 2027 });
-    await updateMemberOnboarding({ ...base, payload: { year: 2027, attendanceResponse: "undecided" } });
+    await updateMemberOnboarding({ ...base, year: 2027, payload: { year: 2027, attendanceResponse: "undecided" } });
     expect(new PgDialect().sqlToQuery(mocks.year.mock.calls[0][0].where).params).toEqual([base.orgId, 2027]);
     expect(mocks.write).toHaveBeenCalledWith(
       tx,
@@ -77,6 +78,7 @@ describe("member onboarding updates", () => {
   it("passes every participation field to one writer call, and no profile field", async () => {
     await updateMemberOnboarding({
       ...base,
+      year: 2028,
       payload: {
         firstName: "Casey",
         bikeRentalInterest: true,
@@ -93,21 +95,36 @@ describe("member onboarding updates", () => {
     });
   });
   it("locks the org before the profile write and the participation write", async () => {
-    await updateMemberOnboarding({ ...base, payload: { firstName: "Casey", attendanceResponse: "attending" } });
+    await updateMemberOnboarding({
+      ...base,
+      year: 2028,
+      payload: { firstName: "Casey", attendanceResponse: "attending" },
+    });
     expect(mocks.lockOrg).toHaveBeenCalledWith(tx, base.orgId);
     expect(mocks.lockOrg.mock.invocationCallOrder[0]).toBeLessThan(mocks.set.mock.invocationCallOrder[0] ?? 0);
     expect(mocks.set.mock.invocationCallOrder[0]).toBeLessThan(mocks.write.mock.invocationCallOrder[0] ?? 0);
   });
   it("does not partially write a profile when camp year is missing", async () => {
     mocks.year.mockResolvedValue(undefined);
-    const result = await updateMemberOnboarding({ ...base, payload: { firstName: "Casey", shelterWizardDone: true } });
+    const result = await updateMemberOnboarding({
+      ...base,
+      year: 2028,
+      payload: { firstName: "Casey", shelterWizardDone: true },
+    });
     expect(result.ok).toBe(false);
     expect(mocks.set).not.toHaveBeenCalled();
+    expect(mocks.write).not.toHaveBeenCalled();
+  });
+  it("refuses a yearly field without reading camp years when no year is configured", async () => {
+    const result = await updateMemberOnboarding({ ...base, year: null, payload: { attendanceResponse: "attending" } });
+    expect(result).toMatchObject({ ok: false, code: "validation" });
+    expect(mocks.year).not.toHaveBeenCalled();
     expect(mocks.write).not.toHaveBeenCalled();
   });
   it("allows profile-only completion without an active year", async () => {
     const result = await updateMemberOnboarding({
       ...base,
+      year: null,
       payload: { onboardingPasswordDone: true, bikeRentalInterest: false },
     });
     expect(result).toEqual({ ok: true, value: { profileId: base.profileId, year: null } });
@@ -116,13 +133,15 @@ describe("member onboarding updates", () => {
   });
   it("rejects privileged fields before entering transaction", async () => {
     const payload = { firstName: "Casey", role: "admin" };
-    const result = await updateMemberOnboarding({ ...base, payload });
+    const result = await updateMemberOnboarding({ ...base, year: 2028, payload });
     expect(result.ok).toBe(false);
     expect(mocks.transaction).not.toHaveBeenCalled();
   });
   it("does not write for a missing member", async () => {
     mocks.profile.mockResolvedValue(undefined);
-    expect(await updateMemberOnboarding({ ...base, payload: { onboardingPasswordDone: true } })).toMatchObject({
+    expect(
+      await updateMemberOnboarding({ ...base, year: 2028, payload: { onboardingPasswordDone: true } }),
+    ).toMatchObject({
       ok: false,
       code: "not_found",
     });
@@ -131,7 +150,7 @@ describe("member onboarding updates", () => {
   it("propagates writer failures so transaction rolls back", async () => {
     mocks.write.mockRejectedValue(new Error("write failed"));
     await expect(
-      updateMemberOnboarding({ ...base, payload: { firstName: "Casey", shelterWizardDone: true } }),
+      updateMemberOnboarding({ ...base, year: 2028, payload: { firstName: "Casey", shelterWizardDone: true } }),
     ).rejects.toThrow("write failed");
   });
 
@@ -140,6 +159,7 @@ describe("member onboarding updates", () => {
       mocks.write.mockResolvedValue(written(null, "event-2"));
       const result = await updateMemberOnboarding({
         ...base,
+        year: 2028,
         eventId: "event-2",
         payload: { year: 2027, attendanceResponse: "attending" },
       });
@@ -156,6 +176,7 @@ describe("member onboarding updates", () => {
       mocks.write.mockResolvedValue(written(2027, "event-2"));
       const result = await updateMemberOnboarding({
         ...base,
+        year: 2028,
         eventId: "event-2",
         payload: { attendanceResponse: "attending" },
       });
@@ -165,6 +186,7 @@ describe("member onboarding updates", () => {
       mocks.write.mockResolvedValue({ annualYear: null, event: { status: "skipped", reason: "no_participation" } });
       const result = await updateMemberOnboarding({
         ...base,
+        year: 2028,
         eventId: "event-2",
         payload: { firstName: "Casey", attendanceResponse: "attending" },
       });
@@ -178,7 +200,11 @@ describe("member onboarding updates", () => {
     });
     it("keeps a year write successful when no main event takes the mirror", async () => {
       mocks.write.mockResolvedValue({ annualYear: 2028, event: { status: "skipped", reason: "no_main_event" } });
-      const result = await updateMemberOnboarding({ ...base, payload: { attendanceResponse: "attending" } });
+      const result = await updateMemberOnboarding({
+        ...base,
+        year: 2028,
+        payload: { attendanceResponse: "attending" },
+      });
       expect(result).toEqual({ ok: true, value: { profileId: base.profileId, year: 2028 } });
     });
   });

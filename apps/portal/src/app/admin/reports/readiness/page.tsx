@@ -1,9 +1,12 @@
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { fetchAllMemberReadiness, type MemberReadiness } from "@playa-os/portal-data/gates/bulk";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { Button } from "@playaos/ui-kit";
 import { AlertTriangle, CheckCircle2, ClipboardList, Filter, Users } from "lucide-react";
 import type { Metadata } from "next";
+
+import { AdminScopeUnavailable } from "@/components/admin-scope-unavailable";
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
+import { getRequestEventScope } from "@/lib/request-event-scope";
 
 export const metadata: Metadata = {
   title: "Member Readiness | Reports",
@@ -212,11 +215,15 @@ function ReadinessTable({
 }
 
 export default async function ReadinessReportPage({ searchParams }: { searchParams: Promise<{ filter?: string }> }) {
-  const { orgId } = await requireAdminContext();
-  // Org-wide report on the active camp year, unchanged (playa-0i3qp.11.4.8): with none set, no rows.
-  // Recorded in the ACTIVE_YEAR_READERS ratchet until the report takes an event scope.
-  const active = await getActiveYear(orgId);
-  const members = active ? await fetchAllMemberReadiness(orgId, active.year) : [];
+  const { orgId, profileId, role } = await requireAdminContext();
+  // gate: requireAdminContext() above admitted the caller, delegates included: that is the gate result.
+  const scope = await getRequestEventScope(delegatedScopeActor({ orgId, profileId, role }, true), "manage");
+  if (scope.kind !== "event" && scope.kind !== "annual") {
+    return <AdminScopeUnavailable scope={scope} action="/admin/reports/readiness" feature="member readiness" />;
+  }
+  // The readiness rows are annual (camp-year, dues and team rows), so an event reads its own year
+  // (playa-0i3qp.11.5.8): the year comes from the request scope, never the active year by itself.
+  const members = await fetchAllMemberReadiness(orgId, scope.year);
   const params = await searchParams;
   const showOutstandingOnly = params.filter === "outstanding";
 

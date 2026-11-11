@@ -77,6 +77,18 @@ describe("payer request endpoints", () => {
     expect(response.status).toBe(200);
     expect(updateMock).toHaveBeenCalledWith({ orgId: ORG, userId: SELF_PROFILE_ID, payerUserId: id, year: 2027 });
   });
+  it("gives a request with no year the configured camp year and the same response (playa-0i3qp.11.5.8)", async () => {
+    asMember();
+    updateMock.mockResolvedValue({ ok: true, value: { existingShelterId: null } });
+    const response = await onboardingRouter.request("/shelters/payer-requests", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ payerUserId: id }),
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ existingShelterId: null });
+    expect(updateMock).toHaveBeenCalledWith({ orgId: ORG, userId: SELF_PROFILE_ID, payerUserId: id, year: 2026 });
+  });
   it("lists only acting payer even for admin", async () => {
     listMock.mockResolvedValue([]);
     expect((await onboardingRouter.request("/shelters/payer-requests?year=2027", { headers })).status).toBe(200);

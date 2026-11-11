@@ -93,7 +93,7 @@ describe("self shelter API", () => {
       headers: member,
     });
     expect(response.status).toBe(200);
-    expect(mocks.page).toHaveBeenCalledWith({ orgId, userId: SELF_PROFILE_ID, year: 2027 });
+    expect(mocks.page).toHaveBeenCalledWith({ orgId, userId: SELF_PROFILE_ID, scope: { year: 2027 } });
   });
   it("forbids mutations with read-only key scope", async () => {
     mocks.key.mockResolvedValue({ orgId, scopes: ["members:read"], keyId: "key-1", plan: "free" });
@@ -135,13 +135,13 @@ describe("self shelter event scope (ADR-132)", () => {
     mocks.resolveEventScope.mockResolvedValue({ status: "event", event });
     const response = await shelterSelfRouter.request("/members/me/shelters?year=2027", { headers: member });
     expect(response.status).toBe(200);
-    expect(mocks.page).toHaveBeenCalledWith({ orgId, userId: SELF_PROFILE_ID, year: 2027, eventId });
+    expect(mocks.page).toHaveBeenCalledWith({ orgId, userId: SELF_PROFILE_ID, scope: { eventId } });
   });
   it("reads an undated event's member page from eventId alone, without asking for a year", async () => {
     mocks.resolveEventScope.mockResolvedValue({ status: "event", event: { ...event, startDate: null } });
     const response = await shelterSelfRouter.request(`/members/me/shelters?eventId=${eventId}`, { headers: member });
     expect(response.status).toBe(200);
-    expect(mocks.page).toHaveBeenCalledWith({ orgId, userId: SELF_PROFILE_ID, eventId });
+    expect(mocks.page).toHaveBeenCalledWith({ orgId, userId: SELF_PROFILE_ID, scope: { eventId } });
   });
   it("returns 409 EVENT_REQUIRED for a year that matches two events", async () => {
     mocks.resolveEventScope.mockResolvedValue({

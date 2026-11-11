@@ -322,7 +322,13 @@ describe.skipIf(!enabled)("member shelter writes against an archive (playa-0i3qp
   it("takes the org before the members' profiles in an event payer request", async () => {
     // The payer owns no shelter on the event, so the request reaches its insert.
     const request = await holdOrgThenProfile(ids.member, () =>
-      requestPayerShelter({ orgId: ids.org, userId: ids.member, payerUserId: ids.creator, eventId: ids.event }),
+      requestPayerShelter({
+        orgId: ids.org,
+        userId: ids.member,
+        payerUserId: ids.creator,
+        year: 2099,
+        eventId: ids.event,
+      }),
     );
     await expect(request.work).resolves.toMatchObject({ ok: true, value: { existingShelterId: null } });
   });

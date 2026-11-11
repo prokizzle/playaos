@@ -15,6 +15,7 @@ export * from "./contacts";
 export * from "./custom-domains";
 export * from "./dashboard";
 export * from "./documents";
+export * from "./dues-paid-flags";
 export * from "./event-finance-summary";
 export * from "./event-logistics";
 export * from "./event-reports";

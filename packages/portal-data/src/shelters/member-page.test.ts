@@ -43,7 +43,7 @@ describe("member shelter page", () => {
     ]);
     const owners = query([{ id: "owner", name: "Owner" }]);
     select.mockReturnValueOnce(shelters).mockReturnValueOnce(assignments).mockReturnValueOnce(owners);
-    const page = await getMemberShelterPage({ orgId: "org-a", userId: "self" });
+    const page = await getMemberShelterPage({ orgId: "org-a", userId: "self", scope: { year: 2027 } });
     expect(page.currentAssignment).toBeNull();
     expect(page.pendingInvites).toEqual([
       { id: "a2", shelter: { id: "s1", name: "Tent", shelterType: "tent", ownerName: "Owner" } },
@@ -58,7 +58,7 @@ describe("member shelter page", () => {
   });
   it("does not query assignments when this camp year has no shelters", async () => {
     select.mockReturnValue(query([]));
-    expect(await getMemberShelterPage({ orgId: "org-a", userId: "self", year: 2028 })).toEqual({
+    expect(await getMemberShelterPage({ orgId: "org-a", userId: "self", scope: { year: 2028 } })).toEqual({
       currentAssignment: null,
       availableShelters: [],
       pendingInvites: [],

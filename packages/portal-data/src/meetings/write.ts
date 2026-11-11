@@ -4,7 +4,6 @@ import { and, eq } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
 import { assertEventWritable } from "../org/event-writable";
-import { getActiveYear } from "../queries/active-year";
 import { lockMeetingWriter } from "./write-locks";
 
 type Db = PostgresJsDatabase<DbSchema>;
@@ -47,15 +46,14 @@ export interface MeetingWriteScope {
 
 /**
  * Create a camp meeting + its date options (PLA-1266, gap G11). The year comes from `scope`, which
- * the caller resolves through the event-scope rule, or else the org's active camp year; never the
- * server clock.
+ * the caller resolves through the event-scope rule (playa-0i3qp.11.5.8); never the server clock.
  */
 export async function createMeeting(input: {
   db: Db;
   orgId: string;
   profileId: string;
   data: CreateMeetingInput;
-  scope?: MeetingWriteScope;
+  scope: MeetingWriteScope;
 }): Promise<{ ok: true; value: { id: string } } | { ok: false; code: MeetingWriteErrorCode; error: string }> {
   const { db, orgId, profileId, data, scope } = input;
   const title = data.title?.trim();
@@ -63,20 +61,11 @@ export async function createMeeting(input: {
   const dateError = validateDateOptions(data.dateOptions);
   if (dateError) return { ok: false, code: "validation", error: dateError };
 
-  const activeYear = scope ?? (await getActiveYear(orgId));
-  if (!activeYear) {
-    return {
-      ok: false,
-      code: "conflict",
-      error: "No active camp year — set one in Bookkeeping before scheduling meetings",
-    };
-  }
-
   const id = await db.transaction(async (tx) => {
     // ADR-132: an archived event takes no new meeting. Lock order (event-row-lock-order.md): org KEY
     // SHARE and the creator's profile KEY SHARE (the insert's foreign keys), then the event SHARE.
     await lockMeetingWriter(tx, orgId, profileId);
-    await assertEventWritable(tx, orgId, scope?.eventId ?? null);
+    await assertEventWritable(tx, orgId, scope.eventId ?? null);
     const [meeting] = await tx
       .insert(meetings)
       .values({
@@ -85,8 +74,8 @@ export async function createMeeting(input: {
         isMandatory: data.isMandatory,
         targetGroup: data.targetGroup,
         createdBy: profileId,
-        year: activeYear.year,
-        eventId: scope?.eventId ?? null,
+        year: scope.year,
+        eventId: scope.eventId ?? null,
         orgId,
       })
       .returning({ id: meetings.id });

@@ -155,7 +155,9 @@ vi.mock("@playa-os/portal-data/applications/capacity", () => ({
 vi.mock("@playa-os/portal-data/applications/application-scope", () => ({
   // Shaped like the drizzle-orm mock's eq so the org-scope assertions can read its bound value.
   applicationScopeCondition: vi.fn((orgId: string) => ({ type: "eq", left: "applications.org_id", right: orgId })),
-  resolveApplicationScope: vi.fn().mockResolvedValue({ status: "resolved", year: 2026, eventId: null }),
+}));
+vi.mock("@/lib/request-event-scope", () => ({
+  resolveRenderedEventScope: vi.fn().mockResolvedValue({ kind: "annual", year: 2026 }),
 }));
 vi.mock("@playa-os/portal-data/config/org-branding", () => ({ getOrgName: h.mockGetOrgName }));
 vi.mock("@playa-os/portal-data/config/camp", () => ({ getCampBranding: () => ({ inboundDomain: "inbound.test" }) }));
@@ -232,7 +234,7 @@ describe("getApplications", () => {
       },
     ]);
 
-    const rows = await getApplications("all");
+    const rows = await getApplications("annual:2026", "all");
 
     expect(rows).toHaveLength(1);
     expect(boundValues(h.state.whereConditions[0])).toContain("org-1");

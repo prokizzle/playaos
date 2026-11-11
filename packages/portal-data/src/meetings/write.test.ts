@@ -1,11 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockGetActiveYear, mockLockWriter, mockAssertWritable } = vi.hoisted(() => ({
-  mockGetActiveYear: vi.fn(),
+const { mockLockWriter, mockAssertWritable } = vi.hoisted(() => ({
   mockLockWriter: vi.fn(),
   mockAssertWritable: vi.fn(),
 }));
-vi.mock("../queries/active-year", () => ({ getActiveYear: mockGetActiveYear }));
 vi.mock("./write-locks", () => ({ lockMeetingWriter: mockLockWriter }));
 vi.mock("../org/event-writable", () => ({ assertEventWritable: mockAssertWritable }));
 
@@ -38,24 +36,24 @@ const PROFILE = "user-1";
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockGetActiveYear.mockResolvedValue({ year: 2026 });
   mockLockedMeeting.mockResolvedValue([{ id: "m1", eventId: null }]);
   mockUpdate.mockResolvedValue(undefined);
   mockAssertWritable.mockResolvedValue(undefined);
 });
 
 describe("createMeeting", () => {
-  it("creates a meeting using the active year", async () => {
+  it("creates a meeting in the scope's year", async () => {
     const res = await createMeeting({
       db: makeDb(),
       orgId: ORG,
       profileId: PROFILE,
+      scope: { year: 2026 },
       data: { title: "Kickoff", isMandatory: false, targetGroup: "all_members", dateOptions: [] },
     });
     expect(res).toEqual({ ok: true, value: { id: "m1" } });
   });
 
-  it("writes the resolved event and year without reading the active year (ADR-132)", async () => {
+  it("writes the resolved event and year (ADR-132)", async () => {
     const EVENT = "33333333-3333-4333-8333-333333333333";
     const res = await createMeeting({
       db: makeDb(),
@@ -65,7 +63,6 @@ describe("createMeeting", () => {
       scope: { year: 2027, eventId: EVENT },
     });
     expect(res.ok).toBe(true);
-    expect(mockGetActiveYear).not.toHaveBeenCalled();
     expect(mockMeetingValues).toHaveBeenCalledWith(expect.objectContaining({ year: 2027, eventId: EVENT, orgId: ORG }));
   });
 
@@ -74,6 +71,7 @@ describe("createMeeting", () => {
       db: makeDb(),
       orgId: ORG,
       profileId: PROFILE,
+      scope: { year: 2026 },
       data: { title: "Kickoff", isMandatory: false, targetGroup: "all_members", dateOptions: [] },
     });
     expect(mockMeetingValues).toHaveBeenCalledWith(expect.objectContaining({ year: 2026, eventId: null }));
@@ -104,21 +102,10 @@ describe("createMeeting", () => {
       db: makeDb(),
       orgId: ORG,
       profileId: PROFILE,
+      scope: { year: 2026 },
       data: { title: "Kickoff", isMandatory: false, targetGroup: "all_members", dateOptions: [] },
     });
     expect(mockAssertWritable).toHaveBeenCalledWith(expect.anything(), ORG, null);
-  });
-
-  it("conflicts when there is no active camp year", async () => {
-    mockGetActiveYear.mockResolvedValue(null);
-    const res = await createMeeting({
-      db: makeDb(),
-      orgId: ORG,
-      profileId: PROFILE,
-      data: { title: "Kickoff", isMandatory: false, targetGroup: "all_members", dateOptions: [] },
-    });
-    expect(res.ok).toBe(false);
-    if (!res.ok) expect(res.code).toBe("conflict");
   });
 
   it("validates the title and date ranges", async () => {
@@ -129,6 +116,7 @@ describe("createMeeting", () => {
           db,
           orgId: ORG,
           profileId: PROFILE,
+          scope: { year: 2026 },
           data: { title: "  ", isMandatory: false, targetGroup: "all_members", dateOptions: [] },
         })
       ).ok,
@@ -138,6 +126,7 @@ describe("createMeeting", () => {
       db,
       orgId: ORG,
       profileId: PROFILE,
+      scope: { year: 2026 },
       data: {
         title: "Kickoff",
         isMandatory: false,

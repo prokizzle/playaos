@@ -405,7 +405,21 @@ describe("application workflow", () => {
       headers: ADMIN_HEADER,
     });
     expect(res.status).toBe(200);
-    expect(workflowOptionsMock).toHaveBeenCalledWith(ORG_ID, { q: "Alice" });
+    expect(workflowOptionsMock).toHaveBeenCalledWith(ORG_ID, { year: 2026 }, { q: "Alice" });
+  });
+  it("reads workload for the configured camp year, and is 400 with none configured", async () => {
+    validateApiKeyMock.mockResolvedValue({
+      orgId: ORG_ID,
+      keyId: "key",
+      scopes: ["applications:read", "members:read"],
+      plan: "free",
+    });
+    activeYearMock.mockResolvedValue(null);
+    const res = await applicationsAdminRouter.request("/admin/applications/workflow-options?q=Alice", {
+      headers: ADMIN_HEADER,
+    });
+    expect(res.status).toBe(400);
+    expect(workflowOptionsMock).not.toHaveBeenCalled();
   });
   it("requires members:read for selectors", async () => {
     const res = await applicationsAdminRouter.request("/admin/applications/workflow-options?q=Alice", {

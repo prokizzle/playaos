@@ -13,10 +13,10 @@ import { isUniqueViolation } from "@playa-os/portal-infra/db/errors";
 import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
 import { and, eq, isNull, type SQL, sql } from "drizzle-orm";
 
+import type { CampScope } from "../org/camp-scope";
 import { assertEventWritable } from "../org/event-writable";
 import { lockOrgKeyShare } from "../participation/org-lock";
 import { lockShelterProfiles } from "../shelters/profile-lock";
-import { getActiveYear } from "./active-year";
 
 /**
  * SAP (Special Access Pass) domain queries for `/api/v1` (PLA-1202, gap G14).
@@ -33,24 +33,17 @@ import { getActiveYear } from "./active-year";
  * event is never inferred from a year here.
  */
 
-/** Resolved SAP scope. A bare number is the legacy year-only form. */
+/** An id-keyed row's scope. Without a year, any annual row of the org matches; never an inferred year. */
 export interface SapScope {
   year?: number;
   eventId?: string;
 }
 
-interface ResolvedSapScope {
-  year: number;
-  eventId?: string;
-}
+type ResolvedSapScope = CampScope;
 
-async function resolveSapScope(orgId: string, scope: number | SapScope | undefined): Promise<ResolvedSapScope> {
-  const input = typeof scope === "number" ? { year: scope } : (scope ?? {});
-  if (input.eventId) {
-    if (input.year === undefined) throw new ValidationError("A year label is required with eventId");
-    return { year: input.year, eventId: input.eventId };
-  }
-  return { year: input.year ?? (await requireActiveSapYear(orgId)) };
+/** The caller resolves the scope (ADR-132, playa-0i3qp.11.5.8): there is no active-year default. */
+function resolveSapScope(scope: CampScope): ResolvedSapScope {
+  return scope.eventId ? { year: scope.year, eventId: scope.eventId } : { year: scope.year };
 }
 
 type ScopedTable = typeof sapAllocations | typeof sapAssignments | typeof sapDayAllocations;
@@ -75,12 +68,6 @@ function rowScope(table: ScopedTable, scope: SapScope = {}): SQL {
 /** Event rows store no year (they may predate or straddle one); annual rows keep theirs. */
 function scopeColumns(scope: ResolvedSapScope): { year: number | null; eventId: string | null } {
   return scope.eventId ? { year: null, eventId: scope.eventId } : { year: scope.year, eventId: null };
-}
-
-export async function requireActiveSapYear(orgId: string): Promise<number> {
-  const active = await getActiveYear(orgId);
-  if (!active) throw new ConflictError("No active camp year — set one in Bookkeeping first");
-  return active.year;
 }
 
 function requireLegacyYear(year: number | null, label?: number): number {
@@ -173,8 +160,8 @@ export interface SapAllocationSummary {
 }
 
 /** Allocation + derived totals for the scope (default: the active camp year's annual rows). */
-export async function getSapAllocation(orgId: string, selected?: number | SapScope): Promise<SapAllocationSummary> {
-  const scope = await resolveSapScope(orgId, selected);
+export async function getSapAllocation(orgId: string, selected: CampScope): Promise<SapAllocationSummary> {
+  const scope = resolveSapScope(selected);
   const { year } = scope;
 
   const allocation = await dbAdmin.query.sapAllocations.findFirst({
@@ -196,13 +183,13 @@ export async function getSapAllocation(orgId: string, selected?: number | SapSco
   };
 }
 
-export interface UpdateSapAllocationInput extends SapScope {
+export interface UpdateSapAllocationInput extends CampScope {
   totalAllocated: number;
   notes?: string | null;
 }
 
 /**
- * Update (or create) the active-year allocation. Fail-closed across org boundary.
+ * Update (or create) the scope's allocation. Fail-closed across org boundary.
  *
  * Returns the updated summary directly (rather than making the caller re-fetch
  * via `getSapAllocation`) so a route handler never re-validates the active year
@@ -213,7 +200,7 @@ export async function updateSapAllocation(
   orgId: string,
   input: UpdateSapAllocationInput,
 ): Promise<SapAllocationSummary> {
-  const scope = await resolveSapScope(orgId, { year: input.year, eventId: input.eventId });
+  const scope = resolveSapScope(input);
   const { year } = scope;
 
   // The archived check runs here, inside the write's transaction (ADR-132): the route's write-mode
@@ -277,11 +264,8 @@ export interface SapDayAllocationRow {
 }
 
 /** Day allocations for the scope (default: the active camp year's annual rows). */
-export async function listSapDayAllocations(
-  orgId: string,
-  selected?: number | SapScope,
-): Promise<SapDayAllocationRow[]> {
-  const scope = await resolveSapScope(orgId, selected);
+export async function listSapDayAllocations(orgId: string, selected: CampScope): Promise<SapDayAllocationRow[]> {
+  const scope = resolveSapScope(selected);
   const rows = await dbAdmin.query.sapDayAllocations.findMany({
     where: and(inScope(sapDayAllocations, scope), eq(sapDayAllocations.orgId, orgId)),
     orderBy: (table, { asc }) => [asc(table.accessDate)],
@@ -296,7 +280,7 @@ export async function listSapDayAllocations(
   }));
 }
 
-export interface UpsertSapDayAllocationInput extends SapScope {
+export interface UpsertSapDayAllocationInput extends CampScope {
   accessDate: string;
   slotsAvailable: number;
   notes?: string | null;
@@ -315,7 +299,7 @@ export function insertSapDayAllocation(
 }
 
 /**
- * Add or update the day allocation for `accessDate` in the org's active year.
+ * Add or update the day allocation for `accessDate` in the scope.
  *
  * Mirrors `addDayAllocation` / `updateDayAllocation` (actions.ts): legacy
  * rows are scoped to the organization, and an update cannot drop slots below
@@ -327,7 +311,7 @@ export async function upsertSapDayAllocation(
   expectedId?: string,
   options: { insertOnly?: boolean } = {},
 ): Promise<SapDayAllocationRow> {
-  const scope = await resolveSapScope(orgId, { year: input.year, eventId: input.eventId });
+  const scope = resolveSapScope(input);
   const { year } = scope;
 
   return dbAdmin.transaction(async (tx) => {
@@ -466,15 +450,15 @@ function toAssignmentRow(
 }
 
 /** SAP assignments for the scope (default: the active camp year's annual rows). */
-export async function listSapAssignments(orgId: string, selected?: number | SapScope): Promise<SapAssignmentRow[]> {
-  const scope = await resolveSapScope(orgId, selected);
+export async function listSapAssignments(orgId: string, selected: CampScope): Promise<SapAssignmentRow[]> {
+  const scope = resolveSapScope(selected);
   const rows = await dbAdmin.query.sapAssignments.findMany({
     where: and(inScope(sapAssignments, scope), eq(sapAssignments.orgId, orgId)),
   });
   return rows.map((row) => toAssignmentRow(row, scope.year));
 }
 
-export interface CreateSapAssignmentInput extends SapScope {
+export interface CreateSapAssignmentInput extends CampScope {
   userId: string;
   sapNumber?: string | null;
   vehicleDescription?: string | null;
@@ -488,7 +472,7 @@ export interface CreateSapAssignmentInput extends SapScope {
  * a participant in it (the row's participant foreign key requires one).
  */
 export async function createSapAssignment(orgId: string, input: CreateSapAssignmentInput): Promise<SapAssignmentRow> {
-  const scope = await resolveSapScope(orgId, { year: input.year, eventId: input.eventId });
+  const scope = resolveSapScope(input);
 
   return dbAdmin.transaction(async (tx) => {
     // Lock order (context/knowledge/patterns/event-row-lock-order.md): org KEY SHARE, the member's
@@ -709,8 +693,8 @@ export async function deleteSapDayAllocation(orgId: string, id: string, scope: S
  * Members with their build arrival date. For an event, only its participants, with the event's
  * build arrival date; otherwise every member with the year's annual arrival.
  */
-export async function getSapRoster(orgId: string, selected?: number | SapScope) {
-  const scope = await resolveSapScope(orgId, selected);
+export async function getSapRoster(orgId: string, selected: CampScope) {
+  const scope = resolveSapScope(selected);
   if (scope.eventId) return getEventSapRoster(orgId, scope.eventId);
   const { year } = scope;
   return dbAdmin

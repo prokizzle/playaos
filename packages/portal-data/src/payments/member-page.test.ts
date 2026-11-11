@@ -13,7 +13,7 @@ vi.mock("@playa-os/db/client", () => ({ dbAdmin: { select } }));
 vi.mock("@playa-os/db", () => ({ getAnnualMemberDuesStatus: annualStatus }));
 vi.mock("../queries/active-year", () => ({ getActiveYear: activeYear }));
 
-import { getMemberPaymentsPage, MemberPaymentsUnavailableError, requireActivePaymentYear } from "./member-page";
+import { getMemberPaymentsPage, MemberPaymentsUnavailableError } from "./member-page";
 
 beforeEach(() => {
   activeYear.mockReset().mockResolvedValue({ year: 2027 });
@@ -54,13 +54,6 @@ it("scopes every annual read to the org, member data to the verified profile, an
   expect(result.duesStatus.totalPaid).toBe(250.5);
   expect(result.payments[0]).toMatchObject({ amount: 250.5, paymentDate: "2027-01-01" });
   expect(result.donationWidgetId).toBe("w");
-});
-it("rejects missing configured years instead of using the calendar year", async () => {
-  activeYear.mockResolvedValue(null);
-  await expect(requireActivePaymentYear("org-1")).rejects.toBeInstanceOf(MemberPaymentsUnavailableError);
-  expect(activeYear).toHaveBeenCalledWith("org-1");
-  activeYear.mockResolvedValue({ year: 2027 });
-  await expect(requireActivePaymentYear("org-1")).resolves.toBe(2027);
 });
 it("reads the event's dues row, payments with an event dues line, and the event's donation widget", async () => {
   results.push([{ totalPaid: "90", hasPaidBaseDues: true }], [], [{ widgetId: "event-widget" }]);
@@ -125,6 +118,4 @@ it("propagates database errors without recasting them as missing payment context
   await expect(getMemberPaymentsPage({ orgId: "org-1", profileId: "profile-1", scope: { year: 2027 } })).rejects.toBe(
     failure,
   );
-  activeYear.mockRejectedValueOnce(failure);
-  await expect(requireActivePaymentYear("org-1")).rejects.toBe(failure);
 });

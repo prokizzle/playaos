@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ getActiveYear: vi.fn(), resolveEventScope: vi.fn() }));
 
+// Spied, never stubbed with a year: the resolver must not read one itself.
 vi.mock("../queries/active-year", () => ({ getActiveYear: mocks.getActiveYear }));
 vi.mock("../org/event-scope", () => ({ resolveEventScope: mocks.resolveEventScope }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: {} }));
@@ -13,19 +14,20 @@ const event = { id: EVENT_ID, name: "Main", slug: "main", status: "published", s
 
 describe("resolveApplicationScope (ADR-132)", () => {
   beforeEach(() => {
-    mocks.getActiveYear.mockReset().mockResolvedValue({ year: 2027 });
+    mocks.getActiveYear.mockReset();
     mocks.resolveEventScope.mockReset();
   });
 
-  it("never falls back to the clock: no active camp year is its own outcome", async () => {
-    mocks.getActiveYear.mockResolvedValue(null);
-    await expect(resolveApplicationScope("org-1")).resolves.toEqual({ status: "no_active_year" });
-    expect(mocks.resolveEventScope).not.toHaveBeenCalled();
+  it("resolves the caller's year and never reads a configured year itself", async () => {
+    mocks.resolveEventScope.mockResolvedValue({ status: "annual", year: 2031 });
+    await expect(resolveApplicationScope("org-1", { year: 2031 })).resolves.toMatchObject({ year: 2031 });
+    expect(mocks.resolveEventScope).toHaveBeenCalledWith({ orgId: "org-1", year: 2031, eventId: undefined });
+    expect(mocks.getActiveYear).not.toHaveBeenCalled();
   });
 
-  it("sets the event when the active year has one", async () => {
+  it("sets the event when the year has one", async () => {
     mocks.resolveEventScope.mockResolvedValue({ status: "event", event });
-    await expect(resolveApplicationScope("org-1")).resolves.toEqual({
+    await expect(resolveApplicationScope("org-1", { year: 2027 })).resolves.toEqual({
       status: "resolved",
       year: 2027,
       eventId: EVENT_ID,
@@ -34,9 +36,9 @@ describe("resolveApplicationScope (ADR-132)", () => {
     expect(mocks.resolveEventScope).toHaveBeenCalledWith({ orgId: "org-1", year: 2027, eventId: undefined });
   });
 
-  it("keeps the annual path when the active year has no event", async () => {
+  it("keeps the annual path when the year has no event", async () => {
     mocks.resolveEventScope.mockResolvedValue({ status: "annual", year: 2027 });
-    await expect(resolveApplicationScope("org-1")).resolves.toEqual({
+    await expect(resolveApplicationScope("org-1", { year: 2027 })).resolves.toEqual({
       status: "resolved",
       year: 2027,
       eventId: null,
@@ -44,9 +46,9 @@ describe("resolveApplicationScope (ADR-132)", () => {
     });
   });
 
-  it("asks for an event when the active year has several", async () => {
+  it("asks for an event when the year has several", async () => {
     mocks.resolveEventScope.mockResolvedValue({ status: "event_required", year: 2027, candidates: [event] });
-    await expect(resolveApplicationScope("org-1")).resolves.toEqual({
+    await expect(resolveApplicationScope("org-1", { year: 2027 })).resolves.toEqual({
       status: "event_required",
       year: 2027,
       candidates: [event],
@@ -55,14 +57,14 @@ describe("resolveApplicationScope (ADR-132)", () => {
 
   it("passes an explicit event through and rejects a foreign or other-year one", async () => {
     mocks.resolveEventScope.mockResolvedValueOnce({ status: "event_not_found", eventId: EVENT_ID });
-    await expect(resolveApplicationScope("org-1", EVENT_ID)).resolves.toEqual({
+    await expect(resolveApplicationScope("org-1", { year: 2027, eventId: EVENT_ID })).resolves.toEqual({
       status: "event_not_found",
       eventId: EVENT_ID,
     });
     expect(mocks.resolveEventScope).toHaveBeenCalledWith({ orgId: "org-1", year: 2027, eventId: EVENT_ID });
 
     mocks.resolveEventScope.mockResolvedValueOnce({ status: "year_mismatch", eventId: EVENT_ID, year: 2027 });
-    await expect(resolveApplicationScope("org-1", EVENT_ID)).resolves.toEqual({
+    await expect(resolveApplicationScope("org-1", { year: 2027, eventId: EVENT_ID })).resolves.toEqual({
       status: "event_not_found",
       eventId: EVENT_ID,
     });

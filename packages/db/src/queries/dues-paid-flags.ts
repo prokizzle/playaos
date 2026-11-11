@@ -26,3 +26,20 @@ export const duesPaidFlagColumns = sql`
   ${held(sql`dp.dues_type = ANY (${BASE})`)} AS has_paid_base_dues,
   (${RV_TYPE}) IS NOT NULL AS has_paid_rv_dues,
   ${RV_TYPE} AS rv_type`;
+
+/**
+ * The member's succeeded, unrefunded `dues_payments dp` lines for one camp year, as the FROM/WHERE of
+ * a LATERAL subquery over profile alias `p`. getAnnualMemberDuesStatus and portal-data's bulk
+ * readiness report share it, so their year-aware paid flags cannot drift (playa-0i3qp.11.5.8).
+ * Matches member_dues_status for its active year, including counting event-attributed lines.
+ */
+export function annualDuesLinesFor(year: number): SQL {
+  return sql`FROM public.dues_payments dp
+      JOIN public.payments pay ON pay.id = dp.payment_id AND pay.org_id = p.org_id
+      WHERE dp.user_id = p.id
+        AND dp.org_id = p.org_id
+        AND pay.payment_status = 'succeeded'
+        AND pay.refunded_at IS NULL
+        AND dp.refunded = false
+        AND dp.year = ${year}::int`;
+}
