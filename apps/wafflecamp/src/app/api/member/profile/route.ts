@@ -29,6 +29,25 @@ const splitProfileName = (name: string): { firstName: string; lastName: string }
 const LEGACY_EVENT_MESSAGE = "This camp's profile is not organised by event; send no eventId";
 const eventIdSchema = z.string().uuid("Invalid eventId").optional();
 
+/** The events a 409 EVENT_REQUIRED lists, passed on as-is once their shape checks out. */
+const eventCandidatesSchema = z.object({
+  candidates: z.array(
+    z
+      .object({ id: z.string(), name: z.string(), startDate: z.string().nullable(), endDate: z.string().nullable() })
+      .passthrough(),
+  ),
+});
+
+/** True for the API's 409 EVENT_REQUIRED: the camp year has several events. */
+function isEventRequired(error: unknown): error is ApiClientError {
+  return error instanceof ApiClientError && error.status === 409 && error.code === "EVENT_REQUIRED";
+}
+
+function eventCandidates(error: ApiClientError) {
+  const parsed = eventCandidatesSchema.safeParse(error.details);
+  return parsed.success ? parsed.data.candidates : [];
+}
+
 const updateProfileSchema = z.object({
   expectedProfileId: z.string().min(1).optional(),
   expectedBackend: z.enum(["legacy", "playaos"]).optional(),
@@ -200,7 +219,21 @@ export async function GET(request: NextRequest) {
         });
       }
       const profileYear = await domains.members.getSelfProfileYear();
-      const profile = await domains.members.getSelfProfile(user.id, profileYear);
+      const profile = await domains.members.getSelfProfile(user.id, profileYear).catch(async (error: unknown) => {
+        if (!isEventRequired(error)) throw error;
+        // A year with several events has no annual answer (playa-0i3qp.11.4.19): read the profile
+        // alone and list the events, so the app gates on the profile and asks for attendance per event.
+        return { profileOnly: await domains.members.getSelfProfileOnly(), candidates: eventCandidates(error) };
+      });
+      if (profile && "profileOnly" in profile)
+        return apiSuccess({
+          ...toMobileProfile(fromApiSelfProfile(profile.profileOnly)),
+          profileYear: null,
+          profileScope: "profile",
+          profileEventCandidates: profile.candidates,
+          profileBackend: "playaos",
+          profileWriteVersion: 1,
+        });
       if (!profile) return apiError("Profile not found", 404);
       return apiSuccess({
         ...toMobileProfile(profile),
@@ -360,65 +393,75 @@ export async function PATCH(request: NextRequest) {
         return apiError("Choose a supported transport mode", 400);
       const name: Partial<{ firstName: string; lastName: string }> =
         data.name === undefined ? {} : splitProfileName(data.name);
-      await (
-        playaosAuth?.domains ?? getPlayaos(request.headers.get("authorization")?.slice(7) ?? "")
-      ).members.patchSelfProfile(user.id, {
+      const profile = {
+        ...name,
+        playaName: data.playaName,
+        homeCity: data.homeCity,
+        socialMedia: data.socialMedia,
+        showSocialsInDirectory: data.showSocialsInDirectory,
+        directoryNameDisplay: data.directoryNameDisplay,
+        teamInterests: data.teamInterests,
+        firstName: data.firstName ?? name.firstName,
+        lastName: data.lastName ?? name.lastName,
+        phone: data.phone,
+        birthday: data.birthday,
+        bio: data.bio,
+        emergencyContact: data.emergencyContact,
+        emergencyContactName: data.emergencyContactName,
+        emergencyContactRelationship: data.emergencyContactRelationship,
+        emergencyContactPhone: data.emergencyContactPhone,
+        dietaryRestrictions: data.dietaryRestrictions,
+        otherAllergies: data.otherAllergies,
+        hasEpipen: data.hasEpipen,
+        tshirtSize: data.tshirtSize,
+      };
+      const campYear = {
+        attendanceResponse: data.attendanceResponse,
+        arrivalTime: data.arrivalTime,
+        departureTime: data.departureTime,
+        departureTransportMode: data.departureTransportMode,
+        burnerBusDepartureDate: data.burnerBusDepartureDate,
+        burnerBusDepartureTime: data.burnerBusDepartureTime,
+        burnerAirArrivalDate: data.burnerAirArrivalDate,
+        burnerAirArrivalTime: data.burnerAirArrivalTime,
+        burnerAirDepartureDate: data.burnerAirDepartureDate,
+        burnerAirDepartureTime: data.burnerAirDepartureTime,
+        privatePlaneArrivalDate: data.privatePlaneArrivalDate,
+        privatePlaneArrivalTime: data.privatePlaneArrivalTime,
+        privatePlaneDepartureDate: data.privatePlaneDepartureDate,
+        privatePlaneDepartureTime: data.privatePlaneDepartureTime,
+
+        arrivalDate: data.arrivalDate,
+        departureDate: data.departureDate,
+        isBuildWeek: data.isBuildWeek,
+        buildArrivalDate: data.buildArrivalDate,
+        isStrike: data.isStrike,
+        transportMode: data.transportMode,
+        burnerBusArrivalDate: data.burnerBusArrivalDate,
+        burnerBusArrivalTime: data.burnerBusArrivalTime,
+        containerService: data.containerService,
+        containerItemCount: data.containerItemCount,
+        containerShippingNotes: data.containerShippingNotes,
+        wantsBikeRental: data.wantsBikeRental,
+        bikeTypePreference: data.bikeTypePreference,
+        cookOrCleanPreference: data.cookOrCleanPreference,
+      };
+      const members = (playaosAuth?.domains ?? getPlayaos(request.headers.get("authorization")?.slice(7) ?? ""))
+        .members;
+      // No year, no event and no camp field: a profile-only edit, saved with no camp scope so it also
+      // works in a year with several events (playa-0i3qp.11.4.19). Camp fields without a year or
+      // event still go unscoped; PlayaOS answers 409 EVENT_REQUIRED in such a year.
+      const hasCampFields = Object.values(campYear).some((value) => value !== undefined);
+      if (data.year === undefined && data.eventId === undefined && !hasCampFields) {
+        await members.patchSelfProfile(user.id, { yearsAttended: data.yearsAttended, profile }, { scope: "profile" });
+        return apiSuccess({ success: true });
+      }
+      await members.patchSelfProfile(user.id, {
         year: data.year,
         ...(data.eventId === undefined ? {} : { eventId: data.eventId }),
         yearsAttended: data.yearsAttended,
-        profile: {
-          ...name,
-          playaName: data.playaName,
-          homeCity: data.homeCity,
-          socialMedia: data.socialMedia,
-          showSocialsInDirectory: data.showSocialsInDirectory,
-          directoryNameDisplay: data.directoryNameDisplay,
-          teamInterests: data.teamInterests,
-          firstName: data.firstName ?? name.firstName,
-          lastName: data.lastName ?? name.lastName,
-          phone: data.phone,
-          birthday: data.birthday,
-          bio: data.bio,
-          emergencyContact: data.emergencyContact,
-          emergencyContactName: data.emergencyContactName,
-          emergencyContactRelationship: data.emergencyContactRelationship,
-          emergencyContactPhone: data.emergencyContactPhone,
-          dietaryRestrictions: data.dietaryRestrictions,
-          otherAllergies: data.otherAllergies,
-          hasEpipen: data.hasEpipen,
-          tshirtSize: data.tshirtSize,
-        },
-        campYear: {
-          attendanceResponse: data.attendanceResponse,
-          arrivalTime: data.arrivalTime,
-          departureTime: data.departureTime,
-          departureTransportMode: data.departureTransportMode,
-          burnerBusDepartureDate: data.burnerBusDepartureDate,
-          burnerBusDepartureTime: data.burnerBusDepartureTime,
-          burnerAirArrivalDate: data.burnerAirArrivalDate,
-          burnerAirArrivalTime: data.burnerAirArrivalTime,
-          burnerAirDepartureDate: data.burnerAirDepartureDate,
-          burnerAirDepartureTime: data.burnerAirDepartureTime,
-          privatePlaneArrivalDate: data.privatePlaneArrivalDate,
-          privatePlaneArrivalTime: data.privatePlaneArrivalTime,
-          privatePlaneDepartureDate: data.privatePlaneDepartureDate,
-          privatePlaneDepartureTime: data.privatePlaneDepartureTime,
-
-          arrivalDate: data.arrivalDate,
-          departureDate: data.departureDate,
-          isBuildWeek: data.isBuildWeek,
-          buildArrivalDate: data.buildArrivalDate,
-          isStrike: data.isStrike,
-          transportMode: data.transportMode,
-          burnerBusArrivalDate: data.burnerBusArrivalDate,
-          burnerBusArrivalTime: data.burnerBusArrivalTime,
-          containerService: data.containerService,
-          containerItemCount: data.containerItemCount,
-          containerShippingNotes: data.containerShippingNotes,
-          wantsBikeRental: data.wantsBikeRental,
-          bikeTypePreference: data.bikeTypePreference,
-          cookOrCleanPreference: data.cookOrCleanPreference,
-        },
+        profile,
+        campYear,
       });
       return apiSuccess({ success: true });
     }

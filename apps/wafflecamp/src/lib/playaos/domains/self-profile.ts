@@ -26,9 +26,15 @@ export interface MobileSelfProfilePatch extends MemberSelfProfilePatch {
 export interface SelfProfileOperations {
   /** With `eventId`, that event's travel state (ADR-132); `year` is ignored then. */
   getSelfProfileDetails(year?: number, eventId?: string): Promise<MemberProfileDetails>;
+  /**
+   * The profile alone, with `campYear: null` and no event resolved (`scope=profile`,
+   * playa-0i3qp.11.4.19). Answers in a year with several events, where the annual read is 409.
+   */
+  getSelfProfileOnly(): Promise<MemberProfileDetails>;
   /** Annual target from the same backend/client as the profile operations. */
   getSelfProfileYear(): Promise<number>;
-  patchSelfProfile(userId: string, input: MobileSelfProfilePatch): Promise<void>;
+  /** `scope: "profile"` saves profile fields and `yearsAttended` only, with no camp scope. */
+  patchSelfProfile(userId: string, input: MobileSelfProfilePatch, options?: { scope?: "profile" }): Promise<void>;
   getSelfProfile(userId: string, year?: number): Promise<Profile | null>;
   updateSelfProfile(userId: string, data: ProfileFormData, year: number): Promise<void>;
   searchReferrers(
@@ -179,6 +185,9 @@ export function buildSelfProfileOperations(
       async getSelfProfileDetails() {
         throw new Error("Canonical profile details require the PlayaOS backend");
       },
+      async getSelfProfileOnly() {
+        throw new Error("Canonical profile details require the PlayaOS backend");
+      },
       getSelfProfile: () => getSelfProfileLegacy(),
       getSelfProfileYear: async () => new Date().getFullYear(),
       patchSelfProfile: patchSelfProfileLegacy,
@@ -189,11 +198,16 @@ export function buildSelfProfileOperations(
   return {
     getSelfProfileDetails: (year, eventId) =>
       getClient().members.selfProfile(eventId !== undefined ? { eventId } : year === undefined ? undefined : { year }),
+    getSelfProfileOnly: () => getClient().members.selfProfile({ scope: "profile" }),
     async getSelfProfileYear() {
       return (await getClient().org.get()).activeCampYear;
     },
-    async patchSelfProfile(_userId, input) {
-      await getClient().members.updateSelfProfile(input);
+    async patchSelfProfile(_userId, input, options) {
+      const members = getClient().members;
+      // Unscoped saves keep their one-argument call, so callers that pass no scope send what they did before.
+      await (options?.scope
+        ? members.updateSelfProfile(input, { scope: options.scope })
+        : members.updateSelfProfile(input));
     },
     async getSelfProfile(_userId, year) {
       const data = await getClient().members.selfProfile({ year });

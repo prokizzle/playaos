@@ -38,6 +38,7 @@ vi.mock("@/lib/queries/camp-years", () => ({
 
 const mockApiProfile = vi.hoisted(() => ({
   details: vi.fn(),
+  profileOnly: vi.fn(),
   get: vi.fn(),
   patch: vi.fn(),
   authenticate: vi.fn(),
@@ -49,6 +50,7 @@ vi.mock("@/lib/playaos", () => ({
     members: {
       getSelfProfileYear: mockApiProfile.year,
       getSelfProfileDetails: mockApiProfile.details,
+      getSelfProfileOnly: mockApiProfile.profileOnly,
       getSelfProfile: mockApiProfile.get,
       patchSelfProfile: mockApiProfile.patch,
     },
@@ -438,7 +440,9 @@ describe("profile REST cutover", () => {
     expect((await PATCH(makePatchRequest({ emergencyContactPhone: "123" }))).status).toBe(200);
     const body = JSON.parse(JSON.stringify(mockApiProfile.patch.mock.calls[0][1]));
     expect(body.profile).toEqual({ emergencyContactPhone: "123" });
-    expect(body.campYear).toEqual({});
+    // No year, event or camp field: a profile-only save (playa-0i3qp.11.4.19).
+    expect(body).not.toHaveProperty("campYear");
+    expect(mockApiProfile.patch.mock.calls[0][2]).toEqual({ scope: "profile" });
     expect(mockUpsertCampYear).not.toHaveBeenCalled();
   });
   it("preserves the mobile response fields from API profile projection", async () => {
@@ -474,6 +478,7 @@ describe("mobile profile bearer parity", () => {
     members: {
       getSelfProfileYear: mockApiProfile.year,
       getSelfProfileDetails: mockApiProfile.details,
+      getSelfProfileOnly: mockApiProfile.profileOnly,
       getSelfProfile: mockApiProfile.get,
       patchSelfProfile: mockApiProfile.patch,
     },
@@ -581,6 +586,7 @@ describe("mobile profile bearer parity", () => {
     expect(mockApiProfile.patch).toHaveBeenCalledWith(
       "canonical-profile",
       expect.objectContaining({ yearsAttended: [2025] }),
+      { scope: "profile" },
     );
     expect(mockUpsertCampYear).not.toHaveBeenCalled();
   });
@@ -850,5 +856,130 @@ describe("event-scoped profile (ADR-132, playa-0i3qp.11.4.7)", () => {
     expect(mockApiProfile.get).toHaveBeenLastCalledWith("user-1", 2027);
     expect((await PATCH(makePatchRequest({ year: 2027, bio: "hello" }))).status).toBe(200);
     expect(mockApiProfile.patch.mock.lastCall?.[1]).not.toHaveProperty("eventId");
+  });
+});
+
+describe("profile-only scope in a year with several events (playa-0i3qp.11.4.19)", () => {
+  const EVENT_A = "11111111-1111-4111-8111-111111111111";
+  const EVENT_B = "22222222-2222-4222-8222-222222222222";
+  const candidates = [
+    { id: EVENT_A, name: "Burn A", slug: "burn-a", startDate: "2027-08-23", endDate: "2027-08-31" },
+    { id: EVENT_B, name: "Burn B", slug: "burn-b", startDate: null, endDate: null },
+  ];
+  const eventRequired = async () => {
+    const { ApiClientError } = await import("@playaos/api-client");
+    return new ApiClientError(409, "EVENT_REQUIRED", "Year 2027 matches more than one event", undefined, {
+      year: 2027,
+      candidates,
+    });
+  };
+  const profileOnly = {
+    profile: { id: "user-1", firstName: "Jane", lastName: "Doe", phone: "555-1234", email: "jane@example.com" },
+    campYear: null,
+    yearsAttended: [2025],
+    eventId: null,
+  };
+  afterEach(() => vi.unstubAllEnvs());
+  beforeEach(() => {
+    vi.stubEnv("PLAYAOS_BACKEND__MEMBERS", "playaos");
+    mockAuth();
+    mockApiProfile.get.mockReset();
+    mockApiProfile.details.mockReset();
+    mockApiProfile.profileOnly.mockReset();
+    mockApiProfile.patch.mockReset().mockResolvedValue(undefined);
+  });
+
+  it("GET falls back to the profile alone and lists the events when the year read is 409", async () => {
+    mockApiProfile.get.mockRejectedValue(await eventRequired());
+    mockApiProfile.profileOnly.mockResolvedValue(profileOnly);
+    const response = await GET(makeGetRequest());
+    expect(response.status).toBe(200);
+    expect(mockApiProfile.get).toHaveBeenCalledWith("user-1", 2027);
+    expect(mockApiProfile.profileOnly).toHaveBeenCalledTimes(1);
+    expect(await response.json()).toMatchObject({
+      id: "user-1",
+      firstName: "Jane",
+      phone: "555-1234",
+      yearsAttended: [2025],
+      attendanceResponse: null,
+      arrivalDate: null,
+      isAttendingThisYear: false,
+      profileYear: null,
+      profileScope: "profile",
+      profileEventCandidates: candidates,
+      profileBackend: "playaos",
+      profileWriteVersion: 1,
+    });
+  });
+
+  it("GET lists no candidates when the 409 body has none in the expected shape", async () => {
+    const { ApiClientError } = await import("@playaos/api-client");
+    mockApiProfile.get.mockRejectedValue(new ApiClientError(409, "EVENT_REQUIRED", "ambiguous", undefined, {}));
+    mockApiProfile.profileOnly.mockResolvedValue(profileOnly);
+    const body = await (await GET(makeGetRequest())).json();
+    expect(body).toMatchObject({ profileScope: "profile", profileEventCandidates: [] });
+  });
+
+  it("GET does not fall back for another 409, and passes it through", async () => {
+    const { ApiClientError } = await import("@playaos/api-client");
+    mockApiProfile.get.mockRejectedValue(new ApiClientError(409, "CONFLICT", "Something else"));
+    const response = await GET(makeGetRequest());
+    expect(response.status).toBe(409);
+    expect(mockApiProfile.profileOnly).not.toHaveBeenCalled();
+  });
+
+  it("GET passes on a failure of the profile-only read", async () => {
+    const { ApiClientError } = await import("@playaos/api-client");
+    mockApiProfile.get.mockRejectedValue(await eventRequired());
+    mockApiProfile.profileOnly.mockRejectedValue(new ApiClientError(404, "NOT_FOUND", "Member not found"));
+    expect((await GET(makeGetRequest())).status).toBe(404);
+  });
+
+  it("GET in a single-event or annual year is unchanged: no profile scope, no fallback", async () => {
+    mockApiProfile.get.mockResolvedValue({ ...mockProfile, years_attended: [] });
+    const body = await (await GET(makeGetRequest())).json();
+    expect(body).toMatchObject({ profileYear: 2027, profileBackend: "playaos" });
+    expect(body).not.toHaveProperty("profileScope");
+    expect(body).not.toHaveProperty("profileEventCandidates");
+    expect(mockApiProfile.profileOnly).not.toHaveBeenCalled();
+  });
+
+  it("PATCH sends a no-year profile and history edit as scope=profile with no camp fields", async () => {
+    const response = await PATCH(makePatchRequest({ phone: "555-0100", yearsAttended: [2025] }));
+    expect(response.status).toBe(200);
+    const [identity, payload, options] = mockApiProfile.patch.mock.calls[0];
+    expect(identity).toBe("user-1");
+    expect(JSON.parse(JSON.stringify(payload))).toEqual({ yearsAttended: [2025], profile: { phone: "555-0100" } });
+    expect(options).toEqual({ scope: "profile" });
+  });
+
+  it("PATCH with camp fields and no year stays unscoped, and passes a 409 EVENT_REQUIRED on", async () => {
+    mockApiProfile.patch.mockRejectedValue(await eventRequired());
+    const response = await PATCH(makePatchRequest({ phone: "555-0100", arrivalDate: "2027-08-25" }));
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      error: "Year 2027 matches more than one event",
+      code: "EVENT_REQUIRED",
+      details: { year: 2027, candidates },
+    });
+    const [, payload, options] = mockApiProfile.patch.mock.calls[0];
+    expect(options).toBeUndefined();
+    expect(JSON.parse(JSON.stringify(payload)).campYear).toEqual({ arrivalDate: "2027-08-25" });
+  });
+
+  it("PATCH that clears a camp field with null and sends no year stays unscoped", async () => {
+    expect((await PATCH(makePatchRequest({ arrivalDate: null }))).status).toBe(200);
+    const [, payload, options] = mockApiProfile.patch.mock.calls[0];
+    expect(options).toBeUndefined();
+    expect(JSON.parse(JSON.stringify(payload)).campYear).toEqual({ arrivalDate: null });
+  });
+
+  it.each([
+    ["a year", { year: 2027, bio: "hello" }],
+    ["an eventId", { eventId: EVENT_A, bio: "hello" }],
+  ])("PATCH with %s keeps the scoped write unchanged", async (_label, body) => {
+    expect((await PATCH(makePatchRequest(body))).status).toBe(200);
+    expect(mockApiProfile.patch.mock.calls[0]).toHaveLength(2);
+    expect(mockApiProfile.patch.mock.calls[0][1]).toHaveProperty("campYear");
   });
 });

@@ -78,6 +78,23 @@ describe("self profile REST facade", () => {
     const input = { profile: { emergencyContactPhone: "123" } };
     await buildSelfProfileOperations(client, "playaos").patchSelfProfile("legacy-id", input);
     expect(updateSelfProfile).toHaveBeenCalledWith(input);
+    expect(updateSelfProfile.mock.calls[0]).toHaveLength(1);
+  });
+  it("sends a profile-only save with scope=profile and reads the profile alone (playa-0i3qp.11.4.19)", async () => {
+    const input = { profile: { bio: "hi" }, yearsAttended: [2024] };
+    const domain = buildSelfProfileOperations(client, "playaos");
+    await domain.patchSelfProfile("legacy-id", input, { scope: "profile" });
+    expect(updateSelfProfile).toHaveBeenCalledWith(input, { scope: "profile" });
+    const details = { profile: { id: "self" }, campYear: null, yearsAttended: [2024], eventId: null };
+    selfProfile.mockResolvedValue(details);
+    expect(await domain.getSelfProfileOnly()).toBe(details);
+    expect(selfProfile).toHaveBeenCalledWith({ scope: "profile" });
+  });
+  it("refuses a profile-only read on the legacy backend", async () => {
+    await expect(buildSelfProfileOperations(client, "legacy").getSelfProfileOnly()).rejects.toThrow(
+      "Canonical profile details require the PlayaOS backend",
+    );
+    expect(selfProfile).not.toHaveBeenCalled();
   });
   it("surfaces upstream failures without legacy writes", async () => {
     updateSelfProfile.mockRejectedValue(new Error("unavailable"));
