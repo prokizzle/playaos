@@ -23,6 +23,8 @@ export const EXCEPTION_RULES = {
     "test that mocks, seeds through the sanctioned mirror, or forbids an annual read; it runs no product read",
   "reusable-document":
     "reusable year document: one event-less document serves every event of its year; each event keeps its own signatures",
+  "camp-year-rollup":
+    "whole camp year: the year's annual rows plus every event of that year, each once; reconciles with getCampYearFinanceSummary",
 } as const;
 
 export type ExceptionRule = keyof typeof EXCEPTION_RULES;
@@ -94,6 +96,10 @@ export const REVIEWED_EXCEPTION_ENTRIES: readonly ReviewedException[] = [
   ...under("reusable-document", {
     "services/api/src/routes/embed/waivers.ts":
       "waiverScope takes the event's own waiver, else the year's event-less waiver, for any event of the year: a reusable waiver shared by the year's events by design. The signature lookup is per event (#2464), so each event still gets its own signature.",
+  }),
+  ...under("camp-year-rollup", {
+    "packages/db/src/queries/camp-year-ledger.ts":
+      "the bookkeeping year export's rows (playa-0i3qp.11.3.23). The event list is getCampYearEvents(orgId, year), the summary's placement rule; each source ORs its annual arm with inArray(event_id, that list). Line 39 is budget_items' annual arm: year = Y and budget_items.event_id IS NULL. Line 57 is vendor_payments' annual arm: the paid vendor's year = Y and vendor_payments.event_id IS NULL (vendors has no event_id). Line 77 is the vendor list: the year's vendors (no event_id on vendors) plus every vendor paid by an event of the list.",
   }),
   ...under("annual-scope-branch", {
     "packages/db/src/queries/finance-summary.ts":

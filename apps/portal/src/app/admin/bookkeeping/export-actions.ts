@@ -1,9 +1,8 @@
 "use server";
 
+import { getCampYearLedger } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import {
-  budgetItems,
-  duesPayments,
   feeTiers,
   inventoryItems,
   memberCampYears,
@@ -16,8 +15,6 @@ import {
   shifts,
   shiftTypes,
   tasks,
-  vendorPayments,
-  vendors,
 } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
@@ -54,11 +51,8 @@ export async function getYearExportData(orgId: string, year: number): Promise<Ex
   const [
     memberRows,
     campYearRows,
-    duesRows,
+    ledger,
     feeTierRows,
-    budgetRows,
-    vendorRows,
-    vendorPaymentRows,
     scholarshipRows,
     shelterRows,
     inventoryRows,
@@ -78,48 +72,15 @@ export async function getYearExportData(orgId: string, year: number): Promise<Ex
       columns: { userId: true, arrivalDate: true, departureDate: true, ticketStatus: true },
     }),
 
-    dbAdmin.query.duesPayments.findMany({
-      where: and(eq(duesPayments.year, year), eq(duesPayments.orgId, orgId)),
-      columns: {
-        id: true,
-        userId: true,
-        description: true,
-        duesType: true,
-        total: true,
-        createdAt: true,
-        refunded: true,
-      },
-      orderBy: [asc(duesPayments.createdAt)],
-    }),
+    // Dues, budget and vendor rows: annual rows plus every event of the camp year, each once, so
+    // the workbook's totals reconcile with the year summary cards (playa-0i3qp.11.3.23).
+    getCampYearLedger(orgId, year),
 
     dbAdmin.query.feeTiers.findMany({
       where: and(eq(feeTiers.year, year), eq(feeTiers.orgId, orgId)),
       columns: { displayName: true, name: true, amount: true, isActive: true, guideline: true },
       orderBy: [asc(feeTiers.displayName)],
     }),
-
-    dbAdmin.query.budgetItems.findMany({
-      where: and(eq(budgetItems.year, year), eq(budgetItems.orgId, orgId)),
-      columns: { category: true, description: true, estimatedAmount: true, actualAmount: true, notes: true },
-    }),
-
-    dbAdmin.query.vendors.findMany({
-      where: and(eq(vendors.year, year), eq(vendors.orgId, orgId)),
-      columns: { id: true, name: true, serviceType: true, contactName: true, contactEmail: true, vendorType: true },
-      orderBy: [asc(vendors.name)],
-    }),
-
-    dbAdmin
-      .select({
-        vendorId: vendorPayments.vendorId,
-        amount: vendorPayments.amount,
-        description: vendorPayments.description,
-        status: vendorPayments.status,
-        paidDate: vendorPayments.paidDate,
-      })
-      .from(vendorPayments)
-      .innerJoin(vendors, eq(vendorPayments.vendorId, vendors.id))
-      .where(and(eq(vendors.year, year), eq(vendors.orgId, orgId), eq(vendorPayments.orgId, orgId))),
 
     dbAdmin.query.scholarships.findMany({
       where: and(eq(scholarships.year, year), eq(scholarships.orgId, orgId)),
@@ -165,6 +126,13 @@ export async function getYearExportData(orgId: string, year: number): Promise<Ex
       : Promise.resolve([]),
   ]);
 
+  const {
+    events: yearEvents,
+    duesLines: duesRows,
+    budgetLines: budgetRows,
+    vendors: vendorRows,
+    vendorPayments: vendorPaymentRows,
+  } = ledger;
   const profileMap = new Map(memberRows.map((p) => [p.id, p]));
   const campYearMap = new Map(campYearRows.map((cy) => [cy.userId, cy]));
   const shiftTypeMap = new Map(shiftTypeRows.map((st) => [st.id, st.name]));
@@ -187,7 +155,10 @@ export async function getYearExportData(orgId: string, year: number): Promise<Ex
       : Promise.resolve([]),
   ]);
 
-  const totalDuesRevenue = duesRows.filter((d) => !d.refunded).reduce((sum, d) => sum + Number(d.total ?? 0), 0);
+  // The collected lines, by the year summary cards' revenue rule, so the two totals match.
+  const totalDuesRevenue = duesRows.filter((d) => d.collected).reduce((sum, d) => sum + Number(d.total ?? 0), 0);
+  const eventNameMap = new Map(yearEvents.map((event) => [event.id, event.name]));
+  const eventLabel = (eventId: string | null) => (eventId ? (eventNameMap.get(eventId) ?? "Unknown event") : "Annual");
   const totalBudgeted = budgetRows.reduce((sum, b) => sum + Number(b.estimatedAmount ?? 0), 0);
   const totalSpent = budgetRows.reduce((sum, b) => sum + Number(b.actualAmount ?? 0), 0);
   const totalVendorPaid = vendorPaymentRows
@@ -221,10 +192,19 @@ export async function getYearExportData(orgId: string, year: number): Promise<Ex
 
   tabs.push({
     name: "Dues Transactions",
-    headers: ["Date", "Member", "Description", "Type", "Amount", "Refunded"],
+    headers: ["Date", "Member", "Event", "Description", "Type", "Amount", "Refunded", "Counted in Revenue"],
     rows: duesRows.map((d) => {
       const profile = d.userId ? profileMap.get(d.userId) : null;
-      return [d.createdAt, profile?.name ?? "Unknown", d.description, d.duesType, d.total, d.refunded ? "Yes" : ""];
+      return [
+        d.createdAt,
+        profile?.name ?? "Unknown",
+        eventLabel(d.eventId),
+        d.description,
+        d.duesType,
+        d.total,
+        d.refunded ? "Yes" : "",
+        d.collected ? "Yes" : "No",
+      ];
     }),
   });
 
@@ -236,11 +216,19 @@ export async function getYearExportData(orgId: string, year: number): Promise<Ex
 
   tabs.push({
     name: "Budget",
-    headers: ["Category", "Description", "Estimated", "Actual", "Variance", "Notes"],
+    headers: ["Event", "Category", "Description", "Estimated", "Actual", "Variance", "Notes"],
     rows: budgetRows.map((b) => {
       const est = Number(b.estimatedAmount ?? 0);
       const act = Number(b.actualAmount ?? 0);
-      return [b.category, b.description, b.estimatedAmount, b.actualAmount, (est - act).toFixed(2), b.notes];
+      return [
+        eventLabel(b.eventId),
+        b.category,
+        b.description,
+        b.estimatedAmount,
+        b.actualAmount,
+        (est - act).toFixed(2),
+        b.notes,
+      ];
     }),
   });
 
@@ -252,9 +240,10 @@ export async function getYearExportData(orgId: string, year: number): Promise<Ex
 
   tabs.push({
     name: "Vendor Payments",
-    headers: ["Vendor", "Amount", "Description", "Status", "Paid Date"],
+    headers: ["Vendor", "Event", "Amount", "Description", "Status", "Paid Date"],
     rows: vendorPaymentRows.map((vp) => [
       vendorNameMap.get(vp.vendorId) ?? "Unknown",
+      eventLabel(vp.eventId),
       vp.amount,
       vp.description,
       vp.status,
