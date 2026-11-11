@@ -22,13 +22,19 @@
  *   On a TSV conflict: take either side, `git add -N` new files, regenerate, then `--check`.
  */
 
+import {
+  activeYearReaderReason,
+  CLOSED_OWNERS,
+  OPEN_OWNERS,
+  REVIEWED_EXCEPTIONS,
+} from "./lib/canonical-event-inventory-exceptions";
 import { OWNER_RULES, type OwnerRule } from "./lib/canonical-event-inventory-owners";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export { OWNER_RULES, type OwnerRule };
+export { CLOSED_OWNERS, OPEN_OWNERS, OWNER_RULES, type OwnerRule, REVIEWED_EXCEPTIONS };
 
 export const INVENTORY_PATH = "docs/plans/canonical-event-consumer-inventory.tsv";
 export const SCHEMA_INVENTORY_PATH = "docs/plans/canonical-event-schema-inventory.tsv";
@@ -39,6 +45,8 @@ export type Signal = (typeof SIGNALS)[number];
 export const DISPOSITIONS = [
   "removed",
   "migrated",
+  "not-annual",
+  "reviewed-exception",
   "legacy-backend",
   "annual-exception",
   "external-id",
@@ -101,12 +109,56 @@ const EVENT_AWARE_PATTERN =
  * camp-years modules (a barrel that still exposes the annual readers). A plain `year: number`
  * parameter does not block: ADR-132 resolvers accept a year and resolve it to an event.
  */
-export const MIGRATION_BLOCKERS: readonly { name: MigrationBlocker; pattern: RegExp }[] = [
+/** SQL comparison operators a year predicate can use; `=>` (an arrow) never follows a year column here. */
+const SQL_COMPARISON = String.raw`(?:<>|!=|>=|<=|=|>|<|\bIN\b|\bBETWEEN\b)`;
+const SQL_SYMBOLIC_COMPARISON = "(?:<>|!=|>=|<=|=|>|<)";
+
+export const MIGRATION_BLOCKERS: readonly { name: MigrationBlocker; pattern: RegExp; unlessLine?: RegExp }[] = [
   { name: "clock-year", pattern: /\bnew Date\(\s*\)\s*\.\s*get(?:UTC)?FullYear\s*\(/ },
-  { name: "year-predicate", pattern: /\beq\(\s*[\w.]+\.(?:year|campYear|camp_year)\s*,/ },
-  { name: "legacy-module", pattern: /\bfrom\s+["'][^"']*(?:active-year|camp-years?)["']/ },
+  // Any drizzle comparison on a year column: eq, ne, gt/gte/lt/lte, inArray/notInArray, between.
+  {
+    name: "year-predicate",
+    pattern: /\b(?:eq|ne|gte?|lte?|inArray|notInArray|between|notBetween)\(\s*[\w.]+\.(?:year|campYear|camp_year)\s*,/,
+  },
+  // A year predicate in SQL text, a tagged sql`` template or a raw string: `dp.year = ${year}`,
+  // `"year" = $1` (or `$10`), `year IN (${…})`, `year = ANY(${…})`, `year >= ${…}`, `year BETWEEN ${…}`.
+  // `${` and `$1` occur only inside SQL text, so a TypeScript assignment (`const year = 1`) never
+  // matches; a URL query (`?year=${y}`) is skipped. A line that also says `event_id IS NULL` is a
+  // guarded annual arm, not a blocker.
+  {
+    name: "sql-year-predicate",
+    pattern: new RegExp(
+      `(?<![?&\\w])(?:\\.|")?(?:year|camp_year)"?\\s*${SQL_COMPARISON}\\s*(?:ANY\\s*)?\\(?\\s*(?:\\$\\{|\\$\\d+)`,
+      "i",
+    ),
+    unlessLine: /event_id"?\s+IS\s+NULL/i,
+  },
+  // The same predicate with an interpolated drizzle column on either side of the comparison:
+  // sql`${view.year} = ${scope.year}`, sql`${t.year} IN ${…}`, sql`${t.col} >= ${scope.year}`.
+  // On the value side only symbolic operators count: prose such as `must fall in ${scope.year}`
+  // in an error message is not SQL.
+  {
+    name: "sql-year-predicate",
+    pattern: new RegExp(
+      `\\$\\{\\s*[\\w.]+\\.(?:year|campYear|camp_year)\\s*\\}\\s*${SQL_COMPARISON}|${SQL_SYMBOLIC_COMPARISON}\\s*(?:ANY\\s*)?\\(?\\s*\\$\\{\\s*[\\w.]+\\.(?:year|campYear|camp_year)\\s*\\}`,
+      "i",
+    ),
+    unlessLine: /event_id"?\s+IS\s+NULL/i,
+  },
+  // The schema module `schema/camp-years` holds tables (important_dates among them), not the readers.
+  {
+    name: "legacy-module",
+    pattern: /\bfrom\s+["'](?![^"']*schema\/camp-years)[^"']*(?:active-year|camp-years?|camp-year-lifecycle-reads)["']/,
+  },
 ];
-export type MigrationBlocker = "clock-year" | "year-predicate" | "legacy-module";
+export type MigrationBlocker = "clock-year" | "year-predicate" | "sql-year-predicate" | "legacy-module";
+
+/** Whether `code` carries the blocker: some line matches its pattern and not its `unlessLine` guard. */
+function hasBlocker(blocker: (typeof MIGRATION_BLOCKERS)[number], code: string): boolean {
+  const { pattern, unlessLine } = blocker;
+  if (!unlessLine) return pattern.test(code);
+  return code.split("\n").some((line) => pattern.test(line) && !unlessLine.test(line));
+}
 
 /** Drop line and block comments so a reader named only in a comment does not count. */
 export function stripComments(content: string): string {
@@ -126,6 +178,9 @@ const SELF_PATHS: ReadonlySet<string> = new Set([
   "scripts/canonical-event-consumer-inventory.ts",
   "scripts/canonical-event-consumer-inventory.test.ts",
   "scripts/lib/canonical-event-inventory-owners.ts",
+  "scripts/lib/canonical-event-inventory-exceptions.ts",
+  "scripts/lib/canonical-event-inventory-reviewed.ts",
+  "scripts/lib/active-year-readers.ts",
   "src/__tests__/canonical-event-consumer-inventory.test.ts",
 ]);
 
@@ -145,6 +200,10 @@ export interface FileScan {
   externalEventIdOnly: boolean;
   /** Annual or clock-year patterns that keep an event-aware file from counting as migrated. */
   migrationBlockers?: MigrationBlocker[];
+  /** A legacy-context word outside comments (a word only in a comment does not make a file annual). */
+  legacyInCode?: boolean;
+  /** An integration fixture that seeds the annual mirror through withLegacyAnnualSeed. */
+  seedsAnnualMirror?: boolean;
 }
 
 export interface InventoryRow {
@@ -172,6 +231,7 @@ export function isCandidatePath(path: string): boolean {
 export function kindOf(path: string): Kind {
   if (/\.(?:test|spec)\.tsx?$/.test(path)) return "tests";
   if (path.startsWith("e2e/")) return "tests";
+  if (/\.test-(?:harness|helpers?|fixtures?)\.tsx?$/.test(path)) return "tests";
   return /(?:^|\/)(?:__tests__|test)\//.test(path) ? "tests" : "source-candidate";
 }
 
@@ -215,7 +275,11 @@ export function scanSource(path: string, content: string, affectedSymbols: Reado
       Boolean(signals["event-context"]) &&
       !signals["affected-domain"] &&
       (externalOnly || EXTERNAL_EVENT_ID_PATH.test(path)),
-    migrationBlockers: MIGRATION_BLOCKERS.filter((blocker) => blocker.pattern.test(code)).map((b) => b.name),
+    migrationBlockers: [
+      ...new Set(MIGRATION_BLOCKERS.filter((blocker) => hasBlocker(blocker, code)).map((b) => b.name)),
+    ],
+    legacyInCode: (code.match(WORD) ?? []).some((word) => LEGACY_CONTEXT_WORDS.has(word)),
+    seedsAnnualMirror: /\bwithLegacyAnnualSeed\b/.test(code),
   };
 }
 
@@ -268,8 +332,16 @@ export function ownerFor(path: string): OwnerRule | undefined {
   return OWNER_RULES_BY_SPECIFICITY.find((rule) => path.startsWith(rule.prefix));
 }
 
-/** Classify a discovered file, or a baseline row whose file no longer matches (`scan` null). */
-export function classify(path: string, scan: FileScan | null): Classification {
+/**
+ * Classify a discovered file, or a baseline row whose file no longer matches (`scan` null).
+ * `reviewed` is the reviewed-exception map; the stale-entry check passes an empty one to judge a
+ * listed file on its own signals.
+ */
+export function classify(
+  path: string,
+  scan: FileScan | null,
+  reviewed: ReadonlyMap<string, string> = REVIEWED_EXCEPTIONS,
+): Classification {
   if (!scan)
     return { disposition: "removed", owner: "-", reason: "file deleted or no longer matches a discovery signal" };
   if (HISTORICAL.test(path)) {
@@ -286,6 +358,14 @@ export function classify(path: string, scan: FileScan | null): Classification {
       reason: "waffles-admin legacy backend behind the ADR-103 backend guard",
     };
   }
+  const rule = ownerFor(path);
+  const openOwned: Classification | undefined =
+    rule && !CLOSED_OWNERS.has(rule.owner)
+      ? { disposition: `${OWNER_PREFIX}${rule.owner}`, owner: rule.owner, reason: rule.reason }
+      : undefined;
+  // An active-year reader is reviewed through its ratchet entry, whatever else it matches.
+  const activeYear = activeYearReaderReason(path);
+  if (activeYear) return openOwned ?? { disposition: "reviewed-exception", owner: "ADR-132", reason: activeYear };
   const legacy = signals(scan, "legacy-operating-context").length > 0;
   if (scan.eventAware && !legacy && (scan.migrationBlockers ?? []).length === 0) {
     return {
@@ -304,9 +384,77 @@ export function classify(path: string, scan: FileScan | null): Classification {
       reason: "event id is a provider, calendar, catalog or webhook delivery id, not a tenant event",
     };
   }
-  const rule = ownerFor(path);
-  if (rule) return { disposition: `${OWNER_PREFIX}${rule.owner}`, owner: rule.owner, reason: rule.reason };
+  return openOwned ?? classifyUnowned(path, scan, reviewed);
+}
+
+/** A file with no open owner: not annual, a reviewed exception, or unclassified (playa-0i3qp.11.5.11). */
+function classifyUnowned(path: string, scan: FileScan, reviewed: ReadonlyMap<string, string>): Classification {
+  const reason = reviewed.get(path);
+  if (reason) return { disposition: "reviewed-exception", owner: "ADR-132", reason };
+  // `legacyInCode` is absent on a hand-built scan: fall back to the raw legacy signal.
+  const legacy = scan.legacyInCode ?? signals(scan, "legacy-operating-context").length > 0;
+  if (!legacy && (scan.migrationBlockers ?? []).length === 0) {
+    return {
+      disposition: "not-annual",
+      owner: "-",
+      reason: "no legacy-context word, year predicate, clock year or active-year/camp-years import",
+    };
+  }
   return { disposition: "unclassified", owner: "-", reason: "" };
+}
+
+/** What a test's classification can lean on: every scan by path, and every tracked file. */
+export interface ClassifyContext {
+  scans: ReadonlyMap<string, FileScan>;
+  tracked: ReadonlySet<string>;
+}
+
+export function classifyContext(scans: readonly FileScan[], tracked?: ReadonlySet<string>): ClassifyContext {
+  return {
+    scans: new Map(scans.map((scan) => [scan.path, scan])),
+    tracked: tracked ?? new Set(scans.map((s) => s.path)),
+  };
+}
+
+/** The source file a test covers: `x.test.ts`, `x.<variant>.test.ts` or `__tests__/x.test.ts` → `x.ts(x)`. */
+export function subjectOf(testPath: string, tracked: ReadonlySet<string>): string | undefined {
+  const stem = testPath
+    .replace(/\.(?:test|spec)\.tsx?$/, "")
+    .replace(/(?:^|\/)__tests__\//, (m) => m.replace("__tests__/", ""));
+  const stems = [stem, stem.replace(/\.[\w-]+$/, "")];
+  for (const candidate of stems.flatMap((base) => [`${base}.ts`, `${base}.tsx`])) {
+    if (candidate !== testPath && tracked.has(candidate) && kindOf(candidate) === "source-candidate") return candidate;
+  }
+  return undefined;
+}
+
+/**
+ * `classify`, plus two test rules for a test the base rules leave unclassified: it follows its
+ * subject source file's disposition, or, with no subject, a withLegacyAnnualSeed fixture is a
+ * reviewed exception (the seed is the sanctioned test writer of the annual mirror).
+ */
+export function classifyWith(path: string, scan: FileScan | null, context: ClassifyContext): Classification {
+  const base = classify(path, scan);
+  if (scan?.kind !== "tests" || base.disposition !== "unclassified") return base;
+  const subject = subjectOf(path, context.tracked);
+  if (subject) {
+    const subjectScan = context.scans.get(subject);
+    const followed = subjectScan
+      ? classify(subject, subjectScan)
+      : { disposition: "not-annual", owner: "-", reason: "subject has no discovery signal" };
+    if (followed.disposition !== "unclassified") {
+      return { disposition: followed.disposition, owner: followed.owner, reason: `follows its subject ${subject}` };
+    }
+    return base;
+  }
+  if (scan.seedsAnnualMirror) {
+    return {
+      disposition: "reviewed-exception",
+      owner: "ADR-132",
+      reason: "integration fixture seeds the annual compatibility mirror through withLegacyAnnualSeed",
+    };
+  }
+  return base;
 }
 
 /** A stored disposition that is known and not `unclassified` (those rows already fail on their own). */
@@ -366,8 +514,8 @@ export function serializeInventory(rows: readonly InventoryRow[]): string {
   return `${[HEADER.join("\t"), ...body].join("\n")}\n`;
 }
 
-export function rowFromScan(scan: FileScan): InventoryRow {
-  return { path: scan.path, surface: scan.surface, kind: scan.kind, ...classify(scan.path, scan) };
+export function rowFromScan(scan: FileScan, context: ClassifyContext = classifyContext([scan])): InventoryRow {
+  return { path: scan.path, surface: scan.surface, kind: scan.kind, ...classifyWith(scan.path, scan, context) };
 }
 
 /** `--explain`: the scan-time signals and matching line numbers the TSV no longer stores. */
@@ -382,8 +530,13 @@ export function explainScans(scans: readonly FileScan[], paths: readonly string[
 }
 
 /** Merge current discovery with baseline rows; baseline paths that no longer match become `removed`. */
-export function buildInventory(scans: readonly FileScan[], baseline: readonly InventoryRow[]): InventoryRow[] {
-  const found = new Map(scans.map((scan) => [scan.path, rowFromScan(scan)]));
+export function buildInventory(
+  scans: readonly FileScan[],
+  baseline: readonly InventoryRow[],
+  tracked?: ReadonlySet<string>,
+): InventoryRow[] {
+  const context = classifyContext(scans, tracked);
+  const found = new Map(scans.map((scan) => [scan.path, rowFromScan(scan, context)]));
   const removed = baseline
     .filter((row) => !found.has(row.path))
     .map((row) => ({ ...row, ...classify(row.path, null) }));
@@ -406,11 +559,18 @@ export interface CheckResult {
  * file); a source-candidate row lacks a disposition or reason or is unclassified. A missing test
  * row with only weaker signals and stale rows are warnings, and match-line drift never fails.
  */
-export function checkInventory(rows: readonly InventoryRow[], scans: readonly FileScan[]): CheckResult {
+export function checkInventory(
+  rows: readonly InventoryRow[],
+  scans: readonly FileScan[],
+  tracked?: ReadonlySet<string>,
+): CheckResult {
+  const context = classifyContext(scans, tracked);
   const errors: string[] = [];
   const warnings: string[] = [];
   const byPath = new Map(rows.map((row) => [row.path, row]));
   const discovered = new Set(scans.map((scan) => scan.path));
+  // A file that classifies as unclassified is reported once, by the scan loop; the row loop skips it.
+  const reportedUnclassified = new Set<string>();
 
   for (const scan of scans) {
     const hasLegacy = signals(scan, "legacy-operating-context").length > 0;
@@ -420,11 +580,14 @@ export function checkInventory(rows: readonly InventoryRow[], scans: readonly Fi
       if (hasLegacy || scan.kind === "source-candidate") errors.push(message);
       else warnings.push(message);
     }
-    if (scan.kind !== "source-candidate") continue;
-    const current = classify(scan.path, scan).disposition;
+    const current = classifyWith(scan.path, scan, context).disposition;
     if (current === "unclassified") {
-      errors.push(`${scan.path}: source candidate matches no disposition rule`);
-    } else if (row && isClassified(row.disposition) && row.disposition !== current) {
+      reportedUnclassified.add(scan.path);
+      errors.push(`${scan.path}: ${scan.kind === "tests" ? "test" : "source candidate"} matches no disposition rule`);
+      continue;
+    }
+    if (scan.kind !== "source-candidate") continue;
+    if (row && isClassified(row.disposition) && row.disposition !== current) {
       errors.push(`${scan.path}: row says "${row.disposition}" but the file now classifies as "${current}"`);
     }
   }
@@ -432,14 +595,42 @@ export function checkInventory(rows: readonly InventoryRow[], scans: readonly Fi
   for (const row of rows) {
     if (row.kind === "source-candidate") {
       if (!row.disposition || !row.reason) errors.push(`${row.path}: source-candidate row lacks disposition or reason`);
-      else if (dispositionKind(row.disposition) === "unclassified") errors.push(`${row.path}: row is unclassified`);
       else if (!dispositionKind(row.disposition)) errors.push(`${row.path}: unknown disposition "${row.disposition}"`);
     }
+    const unclassifiedRow = dispositionKind(row.disposition) === "unclassified";
+    if (unclassifiedRow && !reportedUnclassified.has(row.path)) errors.push(`${row.path}: row is unclassified`);
+    if (CLOSED_OWNERS.has(row.owner)) errors.push(`${row.path}: owned by closed bead ${row.owner}`);
     if (!discovered.has(row.path) && row.disposition !== "removed") {
       warnings.push(`${row.path}: no longer matches discovery; regenerate to mark it removed`);
     }
   }
+  errors.push(...staleReviewedExceptions(scans, tracked));
   return { errors, warnings };
+}
+
+/**
+ * A REVIEWED_EXCEPTIONS entry must still be needed, so the map can only shrink. The file is judged
+ * on its own signals, with the map left out: an entry is stale unless the file would otherwise be
+ * unclassified (a file that dropped its last annual read classifies as not-annual or migrated,
+ * and an open owner takes precedence anyway). With the repo's tracked files, an entry that is no
+ * longer discovered is stale too; a hand-built scan set (unit tests) checks only the entries it
+ * scanned.
+ */
+const NO_REVIEWED_EXCEPTIONS: ReadonlyMap<string, string> = new Map();
+
+function staleReviewedExceptions(scans: readonly FileScan[], tracked?: ReadonlySet<string>): string[] {
+  const byPath = new Map(scans.map((scan) => [scan.path, scan]));
+  const errors: string[] = [];
+  for (const path of REVIEWED_EXCEPTIONS.keys()) {
+    const scan = byPath.get(path);
+    if (scan ? classify(path, scan, NO_REVIEWED_EXCEPTIONS).disposition === "unclassified" : !tracked) continue;
+    errors.push(
+      !scan && !tracked?.has(path)
+        ? `${path}: REVIEWED_EXCEPTIONS entry points to a missing or untracked file; drop it`
+        : `${path}: REVIEWED_EXCEPTIONS entry is not needed (the file classifies without it); drop it`,
+    );
+  }
+  return errors;
 }
 
 // ---------------------------------------------------------------------------
@@ -465,11 +656,19 @@ export function loadAffectedSymbols(root: string): Set<string> {
   return symbols;
 }
 
-export function discover(root: string): FileScan[] {
+/** Every tracked path; a test's subject may have no discovery signal of its own. */
+export function trackedFiles(root: string): Set<string> {
+  return new Set(
+    execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })
+      .split("\0")
+      .filter((path) => path.length > 0),
+  );
+}
+
+/** `tracked` is the repo's tracked paths; a caller that also needs them lists them once and passes them in. */
+export function discover(root: string, tracked: ReadonlySet<string> = trackedFiles(root)): FileScan[] {
   const symbols = loadAffectedSymbols(root);
-  const files = execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })
-    .split("\0")
-    .filter(isCandidatePath);
+  const files = [...tracked].filter(isCandidatePath);
   const scans: FileScan[] = [];
   for (const path of files) {
     let content: string;
@@ -503,7 +702,8 @@ function main(argv: readonly string[]): number {
   const root = repoRoot();
   const tsvPath = join(root, INVENTORY_PATH);
   const current = parseInventory(readFileSync(tsvPath, "utf8"));
-  const scans = discover(root);
+  const tracked = trackedFiles(root);
+  const scans = discover(root, tracked);
 
   if (argv.includes("--explain")) {
     const paths = argv.filter((arg) => !arg.startsWith("--"));
@@ -512,7 +712,7 @@ function main(argv: readonly string[]): number {
   }
 
   if (argv.includes("--check")) {
-    const { errors, warnings } = checkInventory(current, scans);
+    const { errors, warnings } = checkInventory(current, scans, tracked);
     for (const warning of warnings) report("warn", `warn: ${warning}`);
     for (const error of errors) report("error", `error: ${error}`);
     report(
@@ -523,7 +723,7 @@ function main(argv: readonly string[]): number {
     return errors.length > 0 ? 1 : 0;
   }
 
-  const rows = buildInventory(scans, current);
+  const rows = buildInventory(scans, current, tracked);
   writeFileSync(tsvPath, serializeInventory(rows));
   report("log", JSON.stringify({ rows: rows.length, ...summarize(rows) }, null, 2));
   return 0;

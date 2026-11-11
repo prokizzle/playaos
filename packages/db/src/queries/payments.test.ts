@@ -51,16 +51,12 @@ import {
   aggregateDuesByStatus,
   aggregateEventDuesByStatus,
   getDuesStatus,
-  getFeeAssignment,
   getPaymentById,
   getPaymentByIdRls,
-  getUserPaymentStatus,
   listDuesPayments,
-  listDuesPaymentsRls,
   listDuesSummary,
   listEventDuesPayments,
   listEventMemberDuesStatus,
-  listFeeAssignments,
   listPayments,
   listPaymentsRls,
   sumPaymentsForUser,
@@ -94,51 +90,6 @@ describe("payments queries", () => {
     mockPaymentsFindMany.mockResolvedValue([{ amount: "5" }]);
     const rows = await sumPaymentsForUser("u1", "org-1");
     expect(rows).toEqual([{ amount: "5" }]);
-  });
-
-  it("getFeeAssignment delegates to feeAssignments.findFirst", async () => {
-    mockFeeAssignmentsFindFirst.mockResolvedValue({ userId: "u1", year: 2026 });
-    const row = await getFeeAssignment("u1", 2026, "org-1");
-    expect(row).toEqual({ userId: "u1", year: 2026 });
-  });
-
-  it("listFeeAssignments applies optional filters", async () => {
-    mockFeeAssignmentsFindMany.mockResolvedValue([]);
-    await listFeeAssignments("org-1", { userId: "u1", year: 2026, feeTierId: "tier-1" });
-    expect(mockFeeAssignmentsFindMany).toHaveBeenCalledOnce();
-  });
-
-  it("listFeeAssignments applies single optional filters", async () => {
-    mockFeeAssignmentsFindMany.mockResolvedValue([]);
-    await listFeeAssignments("org-1", { userId: "u1" });
-    await listFeeAssignments("org-1", { year: 2025 });
-    await listFeeAssignments("org-1", { feeTierId: "tier-x" });
-    expect(mockFeeAssignmentsFindMany).toHaveBeenCalledTimes(3);
-  });
-
-  it("getUserPaymentStatus runs select/from/where", async () => {
-    const rows = [{ userId: "u1", orgId: "org-1" }];
-    mockSelect.mockReturnValue({
-      from: () => ({
-        where: () => Promise.resolve(rows),
-      }),
-    });
-    const result = await getUserPaymentStatus("org-1", "u1", 2026);
-    expect(result).toBe(rows);
-    expect(mockSelect).toHaveBeenCalled();
-  });
-
-  it("getUserPaymentStatus narrows by org only or one optional dimension", async () => {
-    const chain = {
-      from: () => ({
-        where: () => Promise.resolve([]),
-      }),
-    };
-    mockSelect.mockReturnValue(chain);
-    await getUserPaymentStatus("org-1");
-    await getUserPaymentStatus("org-1", "u-only");
-    await getUserPaymentStatus("org-1", undefined, 2024);
-    expect(mockSelect).toHaveBeenCalledTimes(3);
   });
 
   it("listDuesPayments respects user and year filters", async () => {
@@ -404,27 +355,5 @@ describe("payments queries", () => {
     await listPaymentsRls({ supabaseUserId: "supabase-1", orgId: "org-1" });
     expect(mockRls).toHaveBeenCalledOnce();
     expect(mockPaymentsFindMany).toHaveBeenCalledOnce();
-  });
-
-  it("listDuesPaymentsRls passes filters through and delegates to duesPayments.findMany", async () => {
-    mockDuesPaymentsFindMany.mockResolvedValue([]);
-    await listDuesPaymentsRls({ supabaseUserId: "supabase-1", orgId: "org-1" }, { userId: "u1", year: 2099 });
-    expect(mockRls).toHaveBeenCalledOnce();
-    expect(mockDuesPaymentsFindMany).toHaveBeenCalledOnce();
-    // Filters present → a `where` clause must have been built. Without this,
-    // the test would still pass if the helper silently dropped filters.
-    const [query] = mockDuesPaymentsFindMany.mock.calls[0] as [{ where?: unknown }];
-    expect(query.where).toBeDefined();
-  });
-
-  it("listDuesPaymentsRls works with no filters", async () => {
-    mockDuesPaymentsFindMany.mockResolvedValue([]);
-    await listDuesPaymentsRls({ supabaseUserId: "supabase-1", orgId: "org-1" });
-    expect(mockRls).toHaveBeenCalledOnce();
-    expect(mockDuesPaymentsFindMany).toHaveBeenCalledOnce();
-    // No filters → `where` must be undefined (Drizzle would AND a wrapping
-    // boolean otherwise; we keep the call shape minimal).
-    const [query] = mockDuesPaymentsFindMany.mock.calls[0] as [{ where?: unknown }];
-    expect(query.where).toBeUndefined();
   });
 });
