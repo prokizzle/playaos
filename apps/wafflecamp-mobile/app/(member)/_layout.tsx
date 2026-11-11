@@ -23,6 +23,7 @@ function OnboardingGateRouter({
   isError,
   unsignedDocs,
   missingFields,
+  requiredFields,
   profile,
 }: OnboardingStatus) {
   const [isSigningOut, setIsSigningOut] = useState(false);
@@ -75,7 +76,13 @@ function OnboardingGateRouter({
     case 'documents':
       return <DocumentSigningGate unsignedDocs={unsignedDocs} />;
     case 'profile':
-      return <ProfileCompletionGate missingFields={missingFields} profile={profile} />;
+      return (
+        <ProfileCompletionGate
+          missingFields={missingFields}
+          requiredFields={requiredFields}
+          profile={profile}
+        />
+      );
     default:
       return null;
   }

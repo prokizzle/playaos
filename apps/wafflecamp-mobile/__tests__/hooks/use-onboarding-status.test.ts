@@ -374,4 +374,52 @@ describe('useOnboardingStatus', () => {
 
     expect(result.current.profile).toBe(profile);
   });
+
+  describe('profile read alone in a year with several events (playa-0i3qp.11.4.19)', () => {
+    function mockQueries(profile: MemberProfile, documents: Document[] = []) {
+      mockUseProfile.mockReturnValue({ data: profile, isLoading: false, isError: false, error: null } as any);
+      mockUseDocuments.mockReturnValue({
+        data: { documents },
+        isLoading: false,
+        isError: false,
+        error: null,
+      } as any);
+    }
+    const profileOnly = (overrides: Partial<MemberProfile> = {}) =>
+      makeProfile({
+        profileScope: 'profile',
+        profileYear: null,
+        attendanceResponse: null,
+        transportMode: undefined,
+        ...overrides,
+      });
+
+    it('has no attendance gate and does not require travel', () => {
+      mockQueries(profileOnly());
+      const { result } = renderHook(() => useOnboardingStatus(), { wrapper: createWrapper() });
+      expect(result.current.currentGate).toBe('complete');
+      expect(result.current.requiredFields).not.toContain('transportMode');
+      expect(result.current.missingFields).toEqual([]);
+    });
+
+    it('still gates on unsigned documents', () => {
+      mockQueries(profileOnly(), [makeDoc()]);
+      const { result } = renderHook(() => useOnboardingStatus(), { wrapper: createWrapper() });
+      expect(result.current.currentGate).toBe('documents');
+    });
+
+    it('still gates on missing org-level profile fields', () => {
+      mockQueries(profileOnly({ phone: undefined }));
+      const { result } = renderHook(() => useOnboardingStatus(), { wrapper: createWrapper() });
+      expect(result.current.currentGate).toBe('profile');
+      expect(result.current.missingFields).toEqual(['phone']);
+    });
+
+    it('keeps the annual gates for every other read', () => {
+      mockQueries(makeProfile({ attendanceResponse: null }));
+      const { result } = renderHook(() => useOnboardingStatus(), { wrapper: createWrapper() });
+      expect(result.current.currentGate).toBe('attendance');
+      expect(result.current.requiredFields).toContain('transportMode');
+    });
+  });
 });

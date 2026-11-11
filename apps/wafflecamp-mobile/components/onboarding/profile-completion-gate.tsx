@@ -37,14 +37,20 @@ const FIELD_CONFIG: Record<string, { label: string; section: string }> = {
 
 interface ProfileCompletionGateProps {
   missingFields: (keyof MemberProfile)[];
+  /** The fields this profile must have; defaults to every field the gate knows. */
+  requiredFields?: (keyof MemberProfile)[];
   profile?: MemberProfile;
 }
 
-export function ProfileCompletionGate({ missingFields, profile }: ProfileCompletionGateProps) {
+export function ProfileCompletionGate({
+  missingFields,
+  requiredFields,
+  profile,
+}: ProfileCompletionGateProps) {
   const theme = useTheme();
   // The gate's profile is the annual read (useOnboardingStatus), so it saves annually too.
   const updateProfile = useUpdateProfile({ scope: 'annual' });
-  const totalFields = Object.keys(FIELD_CONFIG).length;
+  const totalFields = requiredFields?.length ?? Object.keys(FIELD_CONFIG).length;
   const completedCount = totalFields - missingFields.length;
   const [isSigningOut, setIsSigningOut] = useState(false);
 

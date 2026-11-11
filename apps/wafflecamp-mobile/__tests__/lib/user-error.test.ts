@@ -94,5 +94,12 @@ describe('getUserErrorMessage', () => {
     expect(message).toBe('fallback');
     expect(mockCaptureException).toHaveBeenCalledWith('raw string error', { context: 'some-context' });
   });
-});
 
+  it('shows the pick-an-event refusal verbatim and treats it as non-fatal (playa-0i3qp.11.4.19)', () => {
+    // Same text as PICK_EVENT_TO_SAVE_MESSAGE in lib/services/profile-requests.ts.
+    const message =
+      'Pick an event to save travel and attendance details. Your other profile details can be saved now.';
+    expect(getUserErrorMessage(new Error(message), 'profile-save', 'Failed to save.')).toBe(message);
+    expect(mockCaptureException).not.toHaveBeenCalled();
+  });
+});

@@ -16,6 +16,22 @@ const REQUIRED_PROFILE_FIELDS: (keyof MemberProfile)[] = [
   'transportMode',
 ];
 
+/**
+ * A profile read alone (a year with several events, none picked) has no annual answer, so travel
+ * is not required there: it is answered per event under the picker (playa-0i3qp.11.4.19).
+ */
+const PROFILE_ONLY_REQUIRED_FIELDS = REQUIRED_PROFILE_FIELDS.filter(
+  (field) => field !== 'transportMode',
+);
+
+function isProfileOnly(profile: MemberProfile | undefined): boolean {
+  return profile?.profileScope === 'profile';
+}
+
+export function requiredProfileFields(profile: MemberProfile | undefined): (keyof MemberProfile)[] {
+  return isProfileOnly(profile) ? PROFILE_ONLY_REQUIRED_FIELDS : REQUIRED_PROFILE_FIELDS;
+}
+
 function getUnsignedDocs(documents: Document[]): Document[] {
   return documents.filter(
     (doc) => doc.status === 'pending' && doc.isRequired && requiresSignature(doc.type),
@@ -23,7 +39,7 @@ function getUnsignedDocs(documents: Document[]): Document[] {
 }
 
 function getMissingFields(profile: MemberProfile): (keyof MemberProfile)[] {
-  return REQUIRED_PROFILE_FIELDS.filter((field) => {
+  return requiredProfileFields(profile).filter((field) => {
     const value = profile[field];
     if (Array.isArray(value)) return value.length === 0;
     return !value;
@@ -36,7 +52,8 @@ function determineGate(
 ): OnboardingGate {
   if (!profile) return 'attendance';
 
-  if (!profile.attendanceResponse) return 'attendance';
+  // No attendance gate without an annual answer: attendance is per event under the picker.
+  if (!isProfileOnly(profile) && !profile.attendanceResponse) return 'attendance';
 
   if (documents) {
     const unsigned = getUnsignedDocs(documents);
@@ -60,7 +77,8 @@ export function useOnboardingStatus() {
 
   const currentGate = determineGate(profile, documents);
   const unsignedDocs = documents ? getUnsignedDocs(documents) : [];
-  const missingFields = profile ? getMissingFields(profile) : REQUIRED_PROFILE_FIELDS;
+  const requiredFields = requiredProfileFields(profile);
+  const missingFields = profile ? getMissingFields(profile) : requiredFields;
 
   return {
     currentGate,
@@ -69,6 +87,7 @@ export function useOnboardingStatus() {
     error: profileQuery.error || documentsQuery.error,
     unsignedDocs,
     missingFields,
+    requiredFields,
     profile,
   };
 }

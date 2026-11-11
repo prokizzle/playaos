@@ -2,6 +2,7 @@ import { logger } from '@/lib/logger';
 import {
   ACTIVE_BIKE_RESERVATION_PATTERN,
   EMAIL_TOO_LONG_PATTERN,
+  PICK_EVENT_TO_SAVE_PATTERN,
   sanitizeServerMessage,
 } from '@/lib/server-message';
 
@@ -18,6 +19,7 @@ const NON_FATAL_ERROR_PATTERNS: RegExp[] = [
   AUTH_UNKNOWN_REASON_PATTERN,
   INVALID_CREDENTIALS_PATTERN,
   ACTIVE_BIKE_RESERVATION_PATTERN,
+  PICK_EVENT_TO_SAVE_PATTERN,
 ];
 
 /**

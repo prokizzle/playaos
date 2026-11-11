@@ -21,6 +21,14 @@ export const DEFAULT_NOTIFICATION_PREFS: PushNotificationPrefs = {
   document_requests: true,
 };
 
+export interface ProfileEventCandidate {
+  id: string;
+  name: string;
+  slug?: string;
+  startDate: string | null;
+  endDate: string | null;
+}
+
 export interface MemberProfile {
   /**
    * Server-selected annual target; absent on older API hosts. Never infer from the device clock.
@@ -30,6 +38,14 @@ export interface MemberProfile {
   /** The event this profile was read for (ADR-132); absent on an unscoped read. */
   profileEventId?: string | null;
   profileBackend?: 'legacy' | 'playaos';
+  /**
+   * `profile`: the host read the profile alone, because the year has several events and none was
+   * picked (playa-0i3qp.11.4.19). There is no annual attendance answer: `profileYear` is null and
+   * the annual fields are empty. Absent on every other read.
+   */
+  profileScope?: 'profile';
+  /** The events to choose from when `profileScope` is `profile`. */
+  profileEventCandidates?: ProfileEventCandidate[];
   /** Version 1 supports guarded profile PATCH writes. */
   profileWriteVersion?: number;
   /** Client-stamped origin of this cached response, used to reject cross-host replay. */

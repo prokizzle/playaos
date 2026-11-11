@@ -34,6 +34,9 @@ const CONTRACT_PREFIX_PATTERN =
 
 export const ACTIVE_BIKE_RESERVATION_PATTERN = /already have an active bike reservation/i;
 export const EMAIL_TOO_LONG_PATTERN = /email address is too long/i;
+/** A travel or attendance save with no event picked in a year with several events (playa-0i3qp.11.4.19). */
+export const PICK_EVENT_TO_SAVE_PATTERN =
+  /^Pick an event to save travel and attendance details\. Your other profile details can be saved now\.$/;
 
 /**
  * Raw infrastructure errors rewritten into product copy. These are matched
@@ -90,6 +93,8 @@ export const PASSTHROUGH_RULES: readonly RegExp[] = [
   /^Shelter name is too long \(max \d+ characters\)$/,
   /^Item name is too long \(max \d+ characters\)$/,
   /^Item name cannot be empty$/,
+  // Event scope (client-raised; see lib/services/profile-requests.ts)
+  PICK_EVENT_TO_SAVE_PATTERN,
 ];
 
 function matchesPassthrough(message: string): boolean {

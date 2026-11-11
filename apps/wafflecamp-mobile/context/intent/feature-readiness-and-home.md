@@ -10,6 +10,7 @@ Reduce missed preparation tasks and give members a useful starting point for cam
 - [x] Attendance asks about the camp’s selected year; unavailable camp information prevents guessing a response target.
 - [x] Home surfaces useful next actions and preparation progress.
 - [x] Onboarding identifies attendance, unsigned required documents, and missing profile information.
+- [x] In a year with several events and none picked, onboarding has no attendance step and does not ask for travel. It gates on required documents and org-level profile fields only, because attendance is answered per event under the picker. Profile-only edits save online and replay offline with no year or event. A travel or attendance save without an event is refused with a message to pick an event (playa-0i3qp.11.4.19).
 - [x] Data-loading failures have a visible recovery or degraded-state treatment.
 
 - [x] Failed preparation statuses are shown as unavailable rather than complete or a zero balance.

@@ -94,7 +94,11 @@ function buildFormState(profile: MemberProfile): FormState {
   };
 }
 
-function formToPayload(form: FormState): Partial<MemberProfile> {
+/**
+ * `profileOnly`: the profile was read alone (a year with several events, none picked). Cook or clean
+ * is a camp-year answer there, so it is neither shown nor sent (playa-0i3qp.11.4.19).
+ */
+function formToPayload(form: FormState, profileOnly: boolean): Partial<MemberProfile> {
   const socialMedia: SocialMedia = {};
   if (form.instagram) socialMedia.instagram = form.instagram;
   if (form.twitter) socialMedia.twitter = form.twitter;
@@ -110,7 +114,7 @@ function formToPayload(form: FormState): Partial<MemberProfile> {
     homeCity: form.homeCity,
     birthday: validateBirthdayInput(form.birthday).value,
     tshirtSize: form.tshirtSize,
-    cookOrCleanPreference: form.cookOrCleanPreference,
+    ...(profileOnly ? {} : { cookOrCleanPreference: form.cookOrCleanPreference }),
     socialMedia,
     showSocialsInDirectory: form.showSocialsInDirectory,
     directoryNameDisplay: form.directoryNameDisplay,
@@ -250,7 +254,7 @@ export default function EditProfileScreen() {
   async function handleSave() {
     if (birthdayValidation.error) return;
     try {
-      await updateProfile.mutateAsync(formToPayload(form));
+      await updateProfile.mutateAsync(formToPayload(form, profile?.profileScope === 'profile'));
       router.back();
     } catch (e: unknown) {
       Alert.alert(
@@ -430,14 +434,21 @@ export default function EditProfileScreen() {
             value={form.tshirtSize}
             onSelect={(v) => update('tshirtSize', v)}
           />
-          <Text variant="bodySmall" style={[styles.mbXs, { color: theme.colors.onSurfaceVariant }]}>
-            Cook or Clean?
-          </Text>
-          <ChipSelect
-            options={COOK_CLEAN_OPTIONS}
-            value={form.cookOrCleanPreference}
-            onSelect={(v) => update('cookOrCleanPreference', v)}
-          />
+          {profile?.profileScope === 'profile' ? null : (
+            <>
+              <Text
+                variant="bodySmall"
+                style={[styles.mbXs, { color: theme.colors.onSurfaceVariant }]}
+              >
+                Cook or Clean?
+              </Text>
+              <ChipSelect
+                options={COOK_CLEAN_OPTIONS}
+                value={form.cookOrCleanPreference}
+                onSelect={(v) => update('cookOrCleanPreference', v)}
+              />
+            </>
+          )}
         </Section>
 
         <Section

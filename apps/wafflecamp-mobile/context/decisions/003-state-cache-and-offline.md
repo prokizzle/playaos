@@ -38,7 +38,7 @@ and sign-out clearing remains; recovery explains the export-before-sign-out requ
 
 ## Review outcome — 2026-10-11
 
-The attendance gate restores and subscribes to matching pending attendance entries bound to account, API host, profile, backend and captured year. Unknown/malformed entries do not hydrate its state. The gate uses loaded profile-year metadata and disables writes when it is absent.
+The attendance gate restores and subscribes to matching pending attendance entries bound to account, API host, profile, backend and captured year. Unknown/malformed entries do not hydrate its state. The gate uses loaded profile-year metadata and disables writes when it is absent. A profile read alone (`profileScope: "profile"`, a year with several events and none picked) captures a profile-only write: no year, no event, `scope: "profile"`. It carries profile fields and `yearsAttended` only. A camp-year or attendance field is refused before it is sent or queued, and replay refuses a persisted profile-only entry that names a year, an event or a camp field. Replay re-reads the unscoped profile and still sends no year, so it lands even if the year has since become single-event (playa-0i3qp.11.4.19).
 
 ## Related
 - [Decision: Remaining member API boundaries](015-remaining-member-api-boundaries.md)
