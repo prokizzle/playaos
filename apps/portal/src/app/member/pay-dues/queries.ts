@@ -27,6 +27,14 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { getMemberCommitmentValues } from "@/app/member/commitments/queries";
 import { getOrgContent } from "@/lib/content/get-org-content";
 
+/** Annual path (no event for the year): the member's transport from the year's member_camp_years row. */
+function loadAnnualTransportRow(orgId: string, userId: string, year: number) {
+  return dbAdmin.query.memberCampYears.findFirst({
+    where: and(eq(memberCampYears.userId, userId), eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId)),
+    columns: { transportMode: true },
+  });
+}
+
 /** Fetch every raw row the pay-dues page needs, in parallel. */
 export async function loadPayDuesRows({
   orgId,
@@ -158,14 +166,7 @@ export async function loadPayDuesRows({
             ),
           )
           .then((rows) => rows[0])
-      : dbAdmin.query.memberCampYears.findFirst({
-          where: and(
-            eq(memberCampYears.userId, userId),
-            eq(memberCampYears.year, year),
-            eq(memberCampYears.orgId, orgId),
-          ),
-          columns: { transportMode: true },
-        }),
+      : loadAnnualTransportRow(orgId, userId, year),
 
     dbAdmin
       .select({
