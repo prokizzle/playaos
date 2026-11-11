@@ -106,6 +106,8 @@ export const REVIEWED_EXCEPTION_ENTRIES: readonly ReviewedException[] = [
       "the bookkeeping year export's rows (playa-0i3qp.11.3.23). The event list is getCampYearEvents(orgId, year), the summary's placement rule; each source ORs its annual arm with inArray(event_id, that list). Line 39 is budget_items' annual arm: year = Y and budget_items.event_id IS NULL. Line 57 is vendor_payments' annual arm: the paid vendor's year = Y and vendor_payments.event_id IS NULL (vendors has no event_id). Line 77 is the vendor list: the year's vendors (no event_id on vendors) plus every vendor paid by an event of the list.",
   }),
   ...under("annual-scope-branch", {
+    "packages/portal-data/src/gates/bulk.ts":
+      "fetchEventMemberReadiness is the event path, keyed by eventId; fetchAllMemberReadiness runs only on annual scope (the readiness report's annual arm) and reads the year's annual documents, admin teams and shelters (event_id IS NULL) and member_camp_years. Its dues lines come from annualDuesLinesFor, owned by playa-0i3qp.11.99 (playa-0i3qp.11.2.62).",
     "packages/db/src/queries/finance-summary.ts":
       "getAnnualYearFinanceRollups is the annual bookkeeping rollup only (playa-0i3qp.11.3.22): dues, budget and vendor payments filter event_id IS NULL, vendors has no event_id, and memberCount is the year's member_camp_years mirror; event rollups come from event-finance-summary.",
     "packages/db/src/queries/annual-rows.ts":
