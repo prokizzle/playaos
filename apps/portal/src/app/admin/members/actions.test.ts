@@ -106,7 +106,6 @@ const { mockGetCampYear, mockGetYearsAttended } = vi.hoisted(() => ({
   mockGetYearsAttended: vi.fn().mockResolvedValue([]),
 }));
 vi.mock("@playa-os/portal-data/queries/camp-years", () => ({
-  upsertCampYear: vi.fn().mockResolvedValue(undefined),
   getCampYear: (...args: unknown[]) => mockGetCampYear(...args),
   getYearsAttended: (...args: unknown[]) => mockGetYearsAttended(...args),
 }));
@@ -214,7 +213,6 @@ vi.mock("@playa-os/portal-infra/supabase/server", () => ({
 }));
 
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
-import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError } from "@playa-os/portal-infra/errors/errors";
 
@@ -764,7 +762,6 @@ describe("setBikeInterest", () => {
     expect(getActiveCampYear).not.toHaveBeenCalled();
     expect(mockLockRow).not.toHaveBeenCalled();
     expect(mockSyncMainEvent).not.toHaveBeenCalled();
-    expect(upsertCampYear).not.toHaveBeenCalled();
   });
 
   it("scopes a delegated admin (role member + adminRoles) as an organizer for the resolver", async () => {
@@ -984,9 +981,14 @@ describe("inviteUser", () => {
     expect(result.success).toBe(true);
     // The rendered annual year, re-authorized (playa-0i3qp.11.2.20), not the clock.
     expect(mockResolveRenderedEventScope).toHaveBeenCalledWith(expect.any(Object), ANNUAL_TOKEN, "manage");
-    expect(upsertCampYear).toHaveBeenCalledWith(expect.any(String), 2031, expect.any(String), {
-      attendanceResponse: "attending",
-    });
+    // The shared writer in year scope (playa-0i3qp.11.5.9): it mirrors onto the year's main event,
+    // creating the participation as admin provisioning does.
+    expect(mockWriteParticipation).toHaveBeenCalledWith(
+      mockTx,
+      { orgId: "org-1", profileId: expect.any(String), scope: { year: 2031 } },
+      { attendanceResponse: "attending" },
+      { create: "approved" },
+    );
   });
 
   it("refuses an attendance choice on an event before creating anything (.11.5.3 owns event lifecycle)", async () => {
@@ -999,7 +1001,7 @@ describe("inviteUser", () => {
       error: "Attendance for an event is set when the member joins that event",
     });
     expect(mockCreateUser).not.toHaveBeenCalled();
-    expect(upsertCampYear).not.toHaveBeenCalled();
+    expect(mockWriteParticipation).not.toHaveBeenCalled();
   });
 
   it("does not resolve a scope when no attendance is chosen", async () => {
@@ -1012,19 +1014,19 @@ describe("inviteUser", () => {
     expect(mockResolveRenderedEventScope).not.toHaveBeenCalled();
   });
 
-  it("skips upsertCampYear when attending field is empty", async () => {
+  it("writes no participation when attending field is empty", async () => {
     mockCreateUser.mockResolvedValueOnce(supabaseUser("u-att-2"));
     mockProfileInsert();
 
     await inviteUser(ANNUAL_TOKEN, makeFormData());
 
-    expect(upsertCampYear).not.toHaveBeenCalled();
+    expect(mockWriteParticipation).not.toHaveBeenCalled();
   });
 
-  it("returns success even when upsertCampYear throws (member already created)", async () => {
+  it("returns success even when the attendance write throws (member already created)", async () => {
     mockCreateUser.mockResolvedValueOnce(supabaseUser("u-att-3"));
     mockProfileInsert();
-    vi.mocked(upsertCampYear).mockRejectedValueOnce(new Error("DB error"));
+    mockWriteParticipation.mockRejectedValueOnce(new Error("DB error"));
 
     const result = await inviteUser(ANNUAL_TOKEN, makeFormData({ attending: "not_attending" }));
 
@@ -1106,7 +1108,6 @@ describe("updateProfileFull", () => {
     expect(mockFindFirst).not.toHaveBeenCalled();
     expect(mockResolveRenderedEventScope).not.toHaveBeenCalled();
     expect(mockWriteParticipation).not.toHaveBeenCalled();
-    expect(upsertCampYear).not.toHaveBeenCalled();
     expect(mockUpdate).not.toHaveBeenCalled();
   });
 
@@ -1168,7 +1169,6 @@ describe("updateProfileFull", () => {
       expect.any(Object),
       { create: false },
     );
-    expect(upsertCampYear).not.toHaveBeenCalled();
   });
 
   it("refuses a member with no participation in event A and writes no edit log", async () => {

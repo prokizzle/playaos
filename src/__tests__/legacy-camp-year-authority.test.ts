@@ -296,8 +296,6 @@ function staleVerdict(stale: readonly string[], strict: boolean): "ok" | "report
  * getCampYearsForUsers, isAttending). Cut each over to event participation, then drop it.
  */
 const CAMP_YEAR_HELPERS: readonly string[] = [
-  "apps/portal/src/app/admin/members/actions.ts",
-  "apps/portal/src/app/admin/shifts/scope-attendance.ts",
   "apps/portal/src/app/admin/tickets/actions.ts",
   "apps/portal/src/app/admin/vehicle-passes/actions.ts",
   "apps/portal/src/app/api/admin/applications/[id]/route.ts",
@@ -307,13 +305,11 @@ const CAMP_YEAR_HELPERS: readonly string[] = [
   "packages/db/src/queries/index.ts",
   // Moved, not new: net-neutral in intent (the same writer in a new file). updateProfileFull's legacy
   // annual write, extracted from admin/members/actions.ts so it can take the org lock first
-  // (playa-0i3qp.11.2.33). actions.ts keeps its inviteUser upsert. Removal is tracked by .11.34.
+  // (playa-0i3qp.11.2.33). Removal is tracked by .11.34.
   "packages/portal-data/src/members/admin-full-profile-write.ts",
   "packages/portal-data/src/members/main-event-sync.ts",
   "packages/portal-data/src/participation/write.ts",
   "packages/portal-data/src/queries/index.ts",
-  "services/api/src/routes/v1/tickets.ts",
-  "services/api/src/routes/v1/vehicle-passes.ts",
 ];
 
 /**
@@ -452,7 +448,6 @@ const ACTIVE_YEAR_READERS: readonly string[] = [
 
 /** Files writing `member_camp_years` or `camp_years` through Drizzle. */
 const CAMP_YEAR_WRITERS: readonly string[] = [
-  "packages/db/src/queries/tickets.ts",
   "packages/portal-data/src/queries/camp-years.ts",
   "packages/portal-data/src/settings/camp-year-lifecycle.ts",
 ];
