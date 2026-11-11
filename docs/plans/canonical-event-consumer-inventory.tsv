@@ -2164,6 +2164,9 @@ packages/portal-data/src/crowded/processors/process-payment.ts	packages/portal-d
 packages/portal-data/src/crowded/processors/record-crowded-payment.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.6	playa-0i3qp.11.4.6	Crowded payments attribute to the payment's event
 packages/portal-data/src/crowded/types.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.6	playa-0i3qp.11.4.6	Crowded payments attribute to the payment's event
 packages/portal-data/src/dates/important-dates-scope.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/dates/link-year-dates.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/dates/link-year-dates.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/dates/year-ownership-races.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/documents/admin.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/documents/admin.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/documents/contract-html.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
@@ -2426,6 +2429,7 @@ packages/portal-data/src/participation/member-profile-read.ts	packages/portal-da
 packages/portal-data/src/participation/mirror.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/org-and-event-lock-order.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/org-lock-callers.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
+packages/portal-data/src/participation/org-lock.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/own-profile-write.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/own-profile-write.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/read.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror

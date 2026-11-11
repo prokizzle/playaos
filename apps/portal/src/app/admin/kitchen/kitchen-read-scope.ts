@@ -1,8 +1,8 @@
-import { getEventDailyHeadcount } from "@playa-os/db";
+import { getEventDailyHeadcount, importantDatesScopeCondition } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { dailyHeadcount, importantDates } from "@playa-os/db/schema";
 import { eventRowScope } from "@playa-os/portal-data/kitchen/scope";
-import { and, type Column, eq, gte, lte, type SQL, sql } from "drizzle-orm";
+import { and, type Column, eq, gte, lte, type SQL } from "drizzle-orm";
 
 import { eventRowScopeOf } from "@/lib/event-row-scope";
 import type { RenderableEventScope } from "@/lib/request-event-scope";
@@ -23,17 +23,14 @@ export function kitchenRowScope(table: KitchenScopedTable, scope: RenderableEven
 }
 
 /**
- * The important dates a rendered scope owns. `important_dates.event_id` has no backfill yet, so on
- * the event path a legacy row (no event) still belongs to the event when this event's camp-year
- * provenance maps its year, the rule admin teams and the bulk gates use (ADR-128). A same-year event
- * with no provenance row never sees it. The annual path is `kitchenRowScope`.
+ * The important dates a rendered scope owns: on the event path the shared rule
+ * (`importantDatesScopeCondition`, the event's dates plus unlinked dates of its camp-year
+ * provenance year, playa-0i3qp.11.19), so the kitchen and member status cards read what the
+ * settings page and REST read. The annual path is `kitchenRowScope`.
  */
 export function importantDateScope(orgId: string, scope: RenderableEventScope): SQL {
   if (scope.kind !== "event") return kitchenRowScope(importantDates, scope);
-  return sql`(${importantDates.eventId} = ${scope.event.id} OR (${importantDates.eventId} IS NULL AND EXISTS (
-    SELECT 1 FROM legacy_camp_year_details lcy
-    WHERE lcy.org_id = ${orgId} AND lcy.event_id = ${scope.event.id} AND lcy.source_year = ${importantDates.year}
-  )))`;
+  return importantDatesScopeCondition(orgId, { kind: "event", eventId: scope.event.id });
 }
 
 /** `?eventId=` for links between kitchen pages, so the next page renders the same event; empty on the annual path. */
