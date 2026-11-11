@@ -106,7 +106,6 @@ const { mockGetCampYear, mockGetYearsAttended } = vi.hoisted(() => ({
   mockGetYearsAttended: vi.fn().mockResolvedValue([]),
 }));
 vi.mock("@playa-os/portal-data/queries/camp-years", () => ({
-  getCampYear: (...args: unknown[]) => mockGetCampYear(...args),
   getYearsAttended: (...args: unknown[]) => mockGetYearsAttended(...args),
 }));
 

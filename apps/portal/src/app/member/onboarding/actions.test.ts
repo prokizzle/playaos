@@ -95,12 +95,6 @@ vi.mock("@playa-os/portal-infra/cache", () => ({
   },
 }));
 
-// Mock upsertCampYear
-const mockUpsertCampYear = vi.fn().mockResolvedValue(undefined);
-vi.mock("@playa-os/portal-data/queries/camp-years", () => ({
-  upsertCampYear: (...args: unknown[]) => mockUpsertCampYear(...args),
-}));
-
 const mockGetActiveCampYear = vi.hoisted(() => vi.fn().mockResolvedValue(2026));
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({
   getActiveCampYear: (...args: unknown[]) => mockGetActiveCampYear(...args),
@@ -546,7 +540,6 @@ describe("skipPasswordGate", () => {
 describe("markShelterWizardDone", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUpsertCampYear.mockResolvedValue(undefined);
   });
 
   it("marks shelter readiness on the selected event participation", async () => {
@@ -577,7 +570,6 @@ describe("createShelterAndMarkWizardDone", () => {
     }));
     mockInsertReturning.mockResolvedValue([{ id: "shelter-1" }]);
     mockQueryFindFirst.mockResolvedValue(null);
-    mockUpsertCampYear.mockResolvedValue(undefined);
   });
 
   it("stores null name when name is empty string", async () => {
@@ -733,7 +725,6 @@ describe("createRvShelterAndMarkWizardDone", () => {
     }));
     mockInsertReturning.mockResolvedValue([{ id: "shelter-rv-1" }]);
     mockQueryFindFirst.mockResolvedValue(null);
-    mockUpsertCampYear.mockResolvedValue(undefined);
   });
 
   it("stores null name for RV shelter when name is empty string", async () => {
@@ -967,7 +958,6 @@ describe("requestShelterJoin", () => {
 
     expect(mockQueryFindFirst).not.toHaveBeenCalled();
     expect(mockInsertValues).not.toHaveBeenCalled();
-    expect(mockUpsertCampYear).not.toHaveBeenCalled();
   });
 
   it("invalidates the member profile on success", async () => {

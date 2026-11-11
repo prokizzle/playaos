@@ -31,11 +31,9 @@ vi.mock("../client", () => ({
 }));
 
 import {
-  getCampYear,
   getExportPreviewCounts,
   getOperationalCampYear,
   getYearsAttended,
-  isAttending,
   listCampYearsWithCounts,
 } from "./camp-years";
 
@@ -47,31 +45,10 @@ describe("camp-years queries", () => {
     selectResults = [];
   });
 
-  it("getCampYear returns first match", async () => {
-    mockFindFirst.mockResolvedValue({ year: 2025 });
-    const row = await getCampYear("u1", 2025, "org-1");
-    expect(row?.year).toBe(2025);
-  });
-
   it("getYearsAttended maps year column", async () => {
     mockFindMany.mockResolvedValue([{ year: 2024 }, { year: 2025 }]);
     const years = await getYearsAttended("u1", "org-1");
     expect(years).toEqual([2024, 2025]);
-  });
-
-  it("isAttending is true when response is attending", async () => {
-    mockFindFirst.mockResolvedValue({ attendanceResponse: "attending" });
-    await expect(isAttending("u1", 2025, "org-1")).resolves.toBe(true);
-  });
-
-  it("isAttending is false when row missing", async () => {
-    mockFindFirst.mockResolvedValue(undefined);
-    await expect(isAttending("u1", 2025, "org-1")).resolves.toBe(false);
-  });
-
-  it("isAttending is false when not attending", async () => {
-    mockFindFirst.mockResolvedValue({ attendanceResponse: "maybe" });
-    await expect(isAttending("u1", 2025, "org-1")).resolves.toBe(false);
   });
 
   it("listCampYearsWithCounts zero-fills years with no members or dates", async () => {

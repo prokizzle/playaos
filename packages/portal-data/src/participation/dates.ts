@@ -8,8 +8,8 @@
  * Garbage reached Postgres as an unmapped 500.
  *
  * `assertParticipationDates` refuses anything but a real `YYYY-MM-DD` calendar day before a
- * writer takes a lock. `writeParticipation` and `upsertCampYear` both call it, so a caller that
- * writes the annual row directly is covered too.
+ * writer takes a lock. `writeParticipation` and its annual mirror (`writeAnnualMirror`) both call
+ * it, so every annual row write is covered too.
  */
 
 import { ValidationError } from "@playa-os/portal-infra/errors";

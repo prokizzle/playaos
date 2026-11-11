@@ -27,10 +27,9 @@ vi.mock("@playa-os/db/client", () => ({
     query: { campYears: { findFirst: mocks.camp } },
   },
 }));
-vi.mock("../participation/write", () => ({ writeParticipation: mocks.write }));
+vi.mock("../participation/write", () => ({ writeParticipation: mocks.write, setAttendedYears: mocks.history }));
 vi.mock("../participation/org-lock", () => ({ lockOrgKeyShare: mocks.lockOrg }));
 vi.mock("../queries/camp-years", () => ({
-  setAttendedYears: mocks.history,
   eventOwnedYears: mocks.ownedYears,
   eventAttendedYears: mocks.eventAttended,
 }));
