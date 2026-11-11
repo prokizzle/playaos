@@ -10,8 +10,8 @@ import { notifyAdminsOfMemberChange } from "../notifications/logistics";
 import { readMemberEventParticipationFields } from "../participation/member-profile-read";
 import { lockOrgKeyShare } from "../participation/org-lock";
 import { lockEditProfiles } from "../participation/profile-edit-locks";
-import { writeParticipation } from "../participation/write";
-import { eventAttendedYears, eventOwnedYears, setAttendedYears } from "../queries/camp-years";
+import { setAttendedYears, writeParticipation } from "../participation/write";
+import { eventAttendedYears, eventOwnedYears } from "../queries/camp-years";
 import { releaseEventShiftSeats } from "../shifts/release-event-seats";
 
 const text = (max: number) => z.string().max(max).nullable();

@@ -13,7 +13,6 @@ const mockUpdate = vi.fn();
 const mockDelete = vi.fn();
 const mockGetCampYear = vi.fn();
 const mockGetYearsAttended = vi.fn();
-const mockUpsertCampYear = vi.fn();
 const mockGetAdminTeamNamesByProfile = vi.fn();
 
 vi.mock("@playa-os/portal-infra/api/auth", () => ({
@@ -59,9 +58,7 @@ vi.mock("@playa-os/db/queries", () => ({
 }));
 
 vi.mock("@playa-os/portal-data/queries/camp-years", () => ({
-  getCampYear: (...args: unknown[]) => mockGetCampYear(...args),
   getYearsAttended: (...args: unknown[]) => mockGetYearsAttended(...args),
-  upsertCampYear: (...args: unknown[]) => mockUpsertCampYear(...args),
 }));
 
 const { mockDeleteOrgProfile } = vi.hoisted(() => ({ mockDeleteOrgProfile: vi.fn() }));
@@ -601,7 +598,6 @@ describe("PATCH /api/admin/members/:id", () => {
   it("sets bike interest for a member", async () => {
     mockAdminAuth();
     mockQueryProfilesFindFirst.mockResolvedValue({ id: MEMBER_ID, role: "member", status: "active" });
-    mockUpsertCampYear.mockResolvedValue(undefined);
 
     const res = await PATCH(
       makeRequest("PATCH", { action: "set_bike_interest", wantsBikeRental: true, bikeTypePreference: "ebike" }),
@@ -622,7 +618,6 @@ describe("PATCH /api/admin/members/:id", () => {
   it("clears bike type preference when a member declines bike rental", async () => {
     mockAdminAuth();
     mockQueryProfilesFindFirst.mockResolvedValue({ id: MEMBER_ID, role: "member", status: "active" });
-    mockUpsertCampYear.mockResolvedValue(undefined);
 
     const res = await PATCH(makeRequest("PATCH", { action: "set_bike_interest", wantsBikeRental: false }), {
       params: promiseParams,
@@ -641,7 +636,6 @@ describe("PATCH /api/admin/members/:id", () => {
   it("normalizes bikeTypePreference to null when declining, even if the caller sends one", async () => {
     mockAdminAuth();
     mockQueryProfilesFindFirst.mockResolvedValue({ id: MEMBER_ID, role: "member", status: "active" });
-    mockUpsertCampYear.mockResolvedValue(undefined);
 
     const res = await PATCH(
       makeRequest("PATCH", { action: "set_bike_interest", wantsBikeRental: false, bikeTypePreference: "ebike" }),
@@ -675,7 +669,6 @@ describe("PATCH /api/admin/members/:id", () => {
       wantsBikeRental: true,
       bikeTypePreference: null,
     });
-    expect(mockUpsertCampYear).not.toHaveBeenCalled();
   });
 
   it("returns 404 when the member has no participation in the event", async () => {

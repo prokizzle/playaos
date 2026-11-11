@@ -28,7 +28,7 @@ if (!campYear) throw new ValidationError("No active camp year — arrival/depart
 ## Files Using This Pattern
 
 - `packages/portal-data/src/queries/active-year.ts` — `getActiveYear`
-- `packages/portal-data/src/queries/camp-years.ts` — `upsertCampYear`, `getCampYear`
+- `packages/portal-data/src/queries/camp-years.ts` — `getYearsAttended` (annual history; the per-year helpers were deleted in playa-0i3qp.11.5.9)
 - Admin reporting and dashboard aggregates
 - `apps/portal/src/app/admin/tasks/{page,actions}.ts` — list filter + createTask (PLA-1150)
 

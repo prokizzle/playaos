@@ -580,7 +580,7 @@ apps/portal/src/app/api/admin/applications/route.test.ts	apps/portal	tests	migra
 apps/portal/src/app/api/admin/applications/route.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal API routes follow the camp route cutover
 apps/portal/src/app/api/admin/bookkeeping/export/route.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal API routes follow the camp route cutover
 apps/portal/src/app/api/admin/documents/signed-pdf/route.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal API routes follow the camp route cutover
-apps/portal/src/app/api/admin/members/[id]/route.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal API routes follow the camp route cutover
+apps/portal/src/app/api/admin/members/[id]/route.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/api/admin/members/[id]/route.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal API routes follow the camp route cutover
 apps/portal/src/app/api/admin/members/member-list-scope.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal API routes follow the camp route cutover
 apps/portal/src/app/api/admin/members/member-list-scope.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal API routes follow the camp route cutover
@@ -773,7 +773,7 @@ apps/portal/src/app/member/pay-rv-fees/queries.test.ts	apps/portal	tests	owned:p
 apps/portal/src/app/member/pay-rv-fees/queries.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.21	playa-0i3qp.11.2.21	member clock-year pages use event scope
 apps/portal/src/app/member/payments/page.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/payments/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
-apps/portal/src/app/member/profile/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.23	playa-0i3qp.11.2.23	member dashboard, profile and documents drop active-year and clock fallbacks
+apps/portal/src/app/member/profile/actions.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/profile/actions.ts	apps/portal	source-candidate	removed	-	file deleted or no longer matches a discovery signal
 apps/portal/src/app/member/profile/components/arrival-departure-section.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2.23	playa-0i3qp.11.2.23	member dashboard, profile and documents drop active-year and clock fallbacks
 apps/portal/src/app/member/profile/components/arrival-departure-section.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.23	playa-0i3qp.11.2.23	member dashboard, profile and documents drop active-year and clock fallbacks
@@ -2472,6 +2472,7 @@ packages/portal-data/src/participation/own-profile-write.ts	packages/portal-data
 packages/portal-data/src/participation/read.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/read.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/status-change-carry.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
+packages/portal-data/src/participation/write-annual.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/write.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/write.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/write.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror

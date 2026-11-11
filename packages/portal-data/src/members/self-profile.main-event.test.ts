@@ -5,16 +5,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Runs the real participation writer and history helper against an in-memory event row: a travel
 // edit reaches the main event, an attendance-history edit never does (ADR-132, playa-0i3qp.11.5.4).
-const mocks = vi.hoisted(() => ({ transaction: vi.fn(), upsert: vi.fn(), notify: vi.fn() }));
+const mocks = vi.hoisted(() => ({ transaction: vi.fn(), notify: vi.fn() }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: { transaction: mocks.transaction } }));
 // The org KEY SHARE is pinned by participation/org-and-event-lock-order.integration.test.ts.
 vi.mock("../participation/org-lock", () => ({ lockOrgKeyShare: vi.fn().mockResolvedValue(undefined) }));
-// The participation writer's annual upsert is recorded; setAttendedYears runs for real against the
-// chain-mocked tx below, so its annual writes land in `annualWrites`.
-vi.mock("../queries/camp-years", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../queries/camp-years")>()),
-  upsertCampYear: mocks.upsert,
-}));
+// The participation writer's annual mirror and setAttendedYears both run for real against the
+// chain-mocked tx below, so every annual write lands in `annualWrites`.
 const releaseSeats = vi.hoisted(() => vi.fn());
 vi.mock("../shifts/release-event-seats", () => ({ releaseEventShiftSeats: releaseSeats }));
 vi.mock("../notifications/logistics", () => ({ notifyAdminsOfMemberChange: mocks.notify }));
@@ -189,7 +185,7 @@ describe("self-profile edit after an earlier main-event answer (playa-0i3qp.25)"
     );
     expect(result.ok).toBe(true);
     expect(state.participation.arrivalDate).toBe("2027-08-22");
-    const stored = mocks.upsert.mock.calls.at(-1)?.[3];
+    const stored = state.annualWrites.at(-1);
     expect(stored).toMatchObject({ arrivalDate: "2027-08-22", transportMode: "burner_bus" });
   });
 

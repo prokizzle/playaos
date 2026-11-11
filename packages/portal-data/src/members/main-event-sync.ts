@@ -8,13 +8,13 @@ import {
   type ParticipationPatch,
   type PreEditYearRow,
 } from "../participation/mirror";
-import { upsertCampYear } from "../queries/camp-years";
+import { writeAnnualMirror } from "../participation/write";
 import { releaseEventShiftSeats } from "../shifts/release-event-seats";
 
 export { lockMainEventsInOrder, lockMemberYear, type PreEditYearRow } from "../participation/mirror";
 export { lockOrgKeyShare } from "../participation/org-lock";
 
-type AnnualYearPatch = Parameters<typeof upsertCampYear>[3];
+type AnnualYearPatch = Parameters<typeof writeAnnualMirror>[2];
 
 /** Annual fields an admin member edit mirrors onto the year's main event (ADR-132, playa-0i3qp.24). */
 export type MainEventYearPatch = Pick<
@@ -87,7 +87,7 @@ export async function syncMainEventParticipation(
     before,
     create: false,
   });
-  if (snapshot) await upsertCampYear(profileId, year, orgId, { ...snapshot, ...annualPatch }, tx);
+  if (snapshot) await writeAnnualMirror(tx, { orgId, profileId, year }, { ...snapshot, ...annualPatch });
   if (event.status !== "written") return null;
   if (options.deferSeatRelease) return event.eventId;
   await releaseEventShiftSeats(tx, { orgId, eventId: event.eventId, profileId });

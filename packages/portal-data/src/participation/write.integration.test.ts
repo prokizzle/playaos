@@ -3,10 +3,13 @@
 import type { Tx } from "@playa-os/db";
 import * as schema from "@playa-os/db/schema";
 import { ValidationError } from "@playa-os/portal-infra/errors";
+import { getTableColumns } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import type { AnnualEventField } from "./field-map";
+import type { ParticipationPatch } from "./write";
 import { randomUUID } from "node:crypto";
 
 vi.mock("server-only", () => ({}));
@@ -30,6 +33,8 @@ const ids = {
   org: randomUUID(),
   member: randomUUID(),
   newcomer: randomUUID(),
+  mirror: randomUUID(),
+  participationMirror: randomUUID(),
   eventA: randomUUID(),
   eventB: randomUUID(),
   eventC: randomUUID(),
@@ -41,6 +46,14 @@ const year = 2036;
 const ambiguousYear = 2037;
 
 const { writeParticipation } = await import("./write");
+const {
+  ANNUAL_CAMP_DETAILS_FIELDS,
+  ANNUAL_IDENTITY_FIELDS,
+  ANNUAL_PARTICIPATION_FIELDS,
+  ANNUAL_TO_CAMP_DETAILS,
+  ANNUAL_TO_PARTICIPATION,
+  toSnakeCase,
+} = await import("./field-map");
 
 function inTx<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
   if (!db) throw new Error("DATABASE_URL must point at an isolated local Supabase database");
@@ -86,10 +99,12 @@ describe.skipIf(!client)("shared participation writer — isolated local Supabas
       await tx`INSERT INTO public.organizations (id, name, slug) VALUES (${ids.org}, 'Writer Camp', ${`writer-${ids.org}`})`;
       await tx`INSERT INTO auth.users (id, email) VALUES
         (${ids.member}, ${`writer-${ids.member}@events.invalid`}),
-        (${ids.newcomer}, ${`writer-${ids.newcomer}@events.invalid`})`;
+        (${ids.newcomer}, ${`writer-${ids.newcomer}@events.invalid`}),
+        (${ids.mirror}, ${`writer-${ids.mirror}@events.invalid`})`;
       await tx`INSERT INTO public.profiles (id, org_id, supabase_user_id, referral_code, role, status) VALUES
         (${ids.member}, ${ids.org}, ${ids.member}, ${ids.member.slice(0, 12)}, 'member', 'active'),
-        (${ids.newcomer}, ${ids.org}, ${ids.newcomer}, ${ids.newcomer.slice(0, 12)}, 'member', 'active')`;
+        (${ids.newcomer}, ${ids.org}, ${ids.newcomer}, ${ids.newcomer.slice(0, 12)}, 'member', 'active'),
+        (${ids.mirror}, ${ids.org}, ${ids.mirror}, ${ids.mirror.slice(0, 12)}, 'member', 'active')`;
       // A is the 2036 main event (legacy mapping). B starts in 2036 but is not mapped.
       // C and D are both mapped to 2037, so 2037 has no single main event.
       await tx`INSERT INTO public.events (id, org_id, slug, name, status, start_date) VALUES
@@ -108,6 +123,12 @@ describe.skipIf(!client)("shared participation writer — isolated local Supabas
         (${ids.participationB}, ${ids.org}, ${ids.eventB}, ${ids.member}, 'confirmed', NULL, NULL, '2036-06-03')`;
       await tx`INSERT INTO public.camp_participation_details (org_id, event_id, participation_id, is_build_crew)
         VALUES (${ids.org}, ${ids.eventA}, ${ids.participationA}, false)`;
+      // The mirror member has the 2036 main event to itself, so the order and dual-read tests
+      // (playa-0i3qp.11.5.9) leave the shared member's rows as the other tests expect them.
+      await tx`INSERT INTO public.member_camp_years (org_id, user_id, year, attendance_response)
+        VALUES (${ids.org}, ${ids.mirror}, ${year}, 'undecided')`;
+      await tx`INSERT INTO public.event_participations (id, org_id, event_id, profile_id, status, attendance_response)
+        VALUES (${ids.participationMirror}, ${ids.org}, ${ids.eventA}, ${ids.mirror}, 'confirmed', 'undecided')`;
     });
   });
 
@@ -121,7 +142,7 @@ describe.skipIf(!client)("shared participation writer — isolated local Supabas
       await tx`DELETE FROM public.events WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.profiles WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.organizations WHERE id = ${ids.org}`;
-      await tx`DELETE FROM auth.users WHERE id IN (${ids.member}, ${ids.newcomer})`;
+      await tx`DELETE FROM auth.users WHERE id IN (${ids.member}, ${ids.newcomer}, ${ids.mirror})`;
     });
     await client.end();
   });
@@ -162,6 +183,123 @@ describe.skipIf(!client)("shared participation writer — isolated local Supabas
     expect(result.event).toMatchObject({ status: "written", eventId: ids.eventA, created: false });
     expect(await annual(year)).toMatchObject({ attendance_response: "attending", is_build_week: true });
     expect(await participation(ids.eventA)).toMatchObject({ attendance_response: "attending", is_build_crew: true });
+  });
+
+  // playa-0i3qp.11.5.9: event participation is the authority and member_camp_years its derived
+  // mirror. The trigger refuses any annual write for the member whose attendance the main event's
+  // participation does not already hold, so the write passes only if the event side was written first.
+  it("a year-scope write to a mapped year writes the event participation before the annual mirror", async () => {
+    if (!client) throw new Error("no database");
+    const fn = `pg_temp.annual_after_event_${ids.org.replaceAll("-", "")}`;
+    await client.unsafe(`
+      CREATE FUNCTION ${fn}() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        IF NEW.org_id = '${ids.org}' AND NEW.user_id = '${ids.mirror}' AND NEW.year = ${year} AND NOT EXISTS (
+          SELECT 1 FROM public.event_participations p
+           WHERE p.org_id = NEW.org_id AND p.event_id = '${ids.eventA}' AND p.profile_id = NEW.user_id
+             AND p.attendance_response IS NOT DISTINCT FROM NEW.attendance_response
+        ) THEN
+          RAISE EXCEPTION 'member_camp_years written before the event participation';
+        END IF;
+        RETURN NEW;
+      END $$;
+      CREATE TRIGGER annual_after_event_probe BEFORE INSERT OR UPDATE ON public.member_camp_years
+        FOR EACH ROW EXECUTE FUNCTION ${fn}();`);
+    try {
+      const result = await inTx((tx) =>
+        writeParticipation(
+          tx,
+          { orgId: ids.org, profileId: ids.mirror, scope: { year } },
+          { attendanceResponse: "not_attending" },
+          { create: false },
+        ),
+      );
+      expect(result.event).toMatchObject({ status: "written", eventId: ids.eventA });
+    } finally {
+      await client.unsafe(`DROP TRIGGER annual_after_event_probe ON public.member_camp_years; DROP FUNCTION ${fn}();`);
+    }
+    expect(await participation(ids.eventA, ids.mirror)).toMatchObject({ attendance_response: "not_attending" });
+    expect(await annual(year, ids.mirror)).toMatchObject({ attendance_response: "not_attending" });
+  });
+
+  // playa-0i3qp.11.5.9: every mirrored column, not a hand-picked few. MIRRORED comes from the
+  // writer's field map, and the first assertion fails if a member_camp_years column is neither
+  // mirrored nor row identity. The table holds no fee tier, shelter-fee or scholarship column;
+  // dues live in payments.
+  it("dual read: every mirrored annual column equals the main event's value after a year-scope write", async () => {
+    if (!client) throw new Error("no database");
+    const MIRRORED = [...ANNUAL_PARTICIPATION_FIELDS, ...ANNUAL_CAMP_DETAILS_FIELDS];
+    const identity: readonly string[] = ANNUAL_IDENTITY_FIELDS;
+    expect([...MIRRORED].sort()).toEqual(
+      Object.keys(getTableColumns(schema.memberCampYears))
+        .filter((column) => !identity.includes(column))
+        .sort(),
+    );
+
+    // Typed over every mirrored field, so a column added to the map without a value here fails tsc.
+    const patch: Required<Pick<ParticipationPatch, AnnualEventField>> = {
+      attendanceResponse: "attending",
+      arrivalDate: "2036-08-21",
+      departureDate: "2036-09-03",
+      isBuildWeek: true,
+      isStrike: true,
+      transportMode: "rv",
+      ticketStatus: "have_ticket",
+      ticketConfirmationNumber: "T-1",
+      vehiclePassStatus: "have_pass",
+      vehiclePassConfirmation: "V-1",
+      ticketNotes: "will call",
+      hasWillCallTicket: true,
+      wantsBikeRental: true,
+      bikeTypePreference: "ebike",
+      cookOrCleanPreference: "cook",
+      arrivalTime: "morning",
+      buildArrivalDate: "2036-08-15",
+      burnerBusArrivalDate: "2036-08-21",
+      burnerBusArrivalTime: "10:00:00",
+      burnerAirArrivalDate: "2036-08-21",
+      burnerAirArrivalTime: "11:00:00",
+      privatePlaneArrivalDate: "2036-08-21",
+      privatePlaneArrivalTime: "12:00:00",
+      departureTime: "evening",
+      departureTransportMode: "rv",
+      burnerBusDepartureDate: "2036-09-03",
+      burnerBusDepartureTime: "13:00:00",
+      burnerAirDepartureDate: "2036-09-03",
+      burnerAirDepartureTime: "14:00:00",
+      privatePlaneDepartureDate: "2036-09-03",
+      privatePlaneDepartureTime: "15:00:00",
+      shelterWizardDone: true,
+      containerService: "shipping",
+      containerItemCount: 2,
+      containerShippingNotes: "two bins",
+    };
+    await inTx((tx) =>
+      writeParticipation(tx, { orgId: ids.org, profileId: ids.mirror, scope: { year } }, patch, { create: false }),
+    );
+
+    const [row] = await client<
+      { annual: Record<string, unknown>; participation: Record<string, unknown>; details: Record<string, unknown> }[]
+    >`
+      SELECT to_jsonb(m) AS annual, to_jsonb(p) AS participation, to_jsonb(d) AS details
+      FROM public.member_camp_years m
+      JOIN public.event_participations p
+        ON p.org_id = m.org_id AND p.event_id = ${ids.eventA} AND p.profile_id = m.user_id
+      JOIN public.camp_participation_details d
+        ON d.org_id = p.org_id AND d.event_id = p.event_id AND d.participation_id = p.id
+      WHERE m.org_id = ${ids.org} AND m.user_id = ${ids.mirror} AND m.year = ${year}`;
+    if (!row) throw new Error("no mapped-year row");
+    const pairs = MIRRORED.map((field) => {
+      const annual = row.annual[toSnakeCase(field)];
+      const event =
+        field in ANNUAL_TO_PARTICIPATION
+          ? row.participation[toSnakeCase(ANNUAL_TO_PARTICIPATION[field as keyof typeof ANNUAL_TO_PARTICIPATION])]
+          : row.details[toSnakeCase(ANNUAL_TO_CAMP_DETAILS[field as keyof typeof ANNUAL_TO_CAMP_DETAILS])];
+      return { field, annual, event };
+    });
+    // Every column carries the fixture's value, so the comparison below is never null against null.
+    expect(pairs.filter((pair) => pair.annual === null || pair.annual === undefined)).toEqual([]);
+    expect(pairs.filter((pair) => pair.annual !== pair.event)).toEqual([]);
   });
 
   it("a year with two mapped events writes the annual row only and reports no mirror", async () => {
