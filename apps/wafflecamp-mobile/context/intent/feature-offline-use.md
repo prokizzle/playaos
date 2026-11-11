@@ -19,6 +19,9 @@ Support camp preparation and participation when connectivity is unreliable.
 - [x] People can export a copy, retry, and confirm removal of an individual pending edit.
 - [x] Removing one pending edit preserves other edits, including newer ones.
 - [x] A queued shift sign-up or cancellation keeps the event that was picked when the member acted. A later change of event does not move it. Edits queued before an event was picked are sent without one (playa-0i3qp.11.43).
+- [x] A queued packing status or profile edit keeps the event it was made for, and replays against that event even after the member picks another (playa-0i3qp.11.4.7).
+- [x] An edit that cannot be replayed for an event reason stays pending, with a notice that says what to do and which item or fields it changes. Edits saved after it wait behind it, and the dialog says so.
+- [x] An older edit saved without its camp year stays pending; the app never takes a year from the device clock.
 
 - Maintenance pauses camp access and pending-edit replay while preserving saved edits on the device.
 - A compatible downloaded update remains installable while maintenance is active.

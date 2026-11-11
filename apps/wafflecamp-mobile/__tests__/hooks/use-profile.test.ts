@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
 import { createTestQueryClient } from './test-utils';
-import { QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClientProvider } from '@tanstack/react-query';
 import React from 'react';
 
 vi.mock('@/lib/offline/network', () => ({ getIsOnline: vi.fn().mockResolvedValue(true) }));
@@ -37,9 +37,15 @@ vi.mock('@/lib/queries/profiles', () => ({
   upsertMyCampYear: vi.fn().mockResolvedValue({ error: null }),
 }));
 
-vi.mock('@/stores/auth-store', () => ({
-  useAuthStore: vi.fn((selector: any) => selector({ session: { user: { id: 'user-1' } } })),
-}));
+vi.mock('@/stores/auth-store', () => {
+  // lib/event-scope reads the session with getState(); mirror whatever the hook mock returns.
+  const useAuthStore = vi.fn((selector: any) => selector({ session: { user: { id: 'user-1' } } }));
+  return {
+    useAuthStore: Object.assign(useAuthStore, {
+      getState: () => useAuthStore((state: unknown) => state) ?? { session: null },
+    }),
+  };
+});
 
 import { api } from '@/lib/api';
 import { getIsOnline } from '@/lib/offline/network';
@@ -248,7 +254,7 @@ describe.each([useUpdateProfile, useUpdateCampYear])('member API profile saves: 
 
   function setup(profile = writeProfile) {
     const client = createTestQueryClient();
-    client.setQueryData(['profile', 'api-v1', 'user-1', 'https://api.test'], profile);
+    client.setQueryData(['profile', 'api-v1', 'user-1', 'https://api.test', null], profile);
     const invalidate = vi.spyOn(client, 'invalidateQueries');
     const wrapper = ({ children }: { children: React.ReactNode }) =>
       React.createElement(QueryClientProvider, { client }, children);
@@ -265,7 +271,7 @@ describe.each([useUpdateProfile, useUpdateCampYear])('member API profile saves: 
       firstName: 'Alice', yearsAttended: [], attendanceResponse: 'not_attending',
       burnerAirArrivalDate: null, isStrike: false, year: 2030,
       expectedProfileId: 'canonical-profile', expectedBackend: 'playaos',
-    });
+    }, expect.objectContaining({ expectedAuthUserId: expect.any(String) }));
     expect(updateMyProfile).not.toHaveBeenCalled();
     expect(upsertMyCampYear).not.toHaveBeenCalled();
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['profile', 'api-v1', 'user-1', 'https://api.test'] });
@@ -285,6 +291,20 @@ describe.each([useUpdateProfile, useUpdateCampYear])('member API profile saves: 
     expect(api.get).not.toHaveBeenCalled();
     expect(updateMyProfile).not.toHaveBeenCalled();
     expect(invalidate).not.toHaveBeenCalled();
+  });
+
+  it('queues at once while React Query is offline, instead of pausing until reconnect', async () => {
+    vi.mocked(getIsOnline).mockResolvedValue(false);
+    onlineManager.setOnline(false);
+    try {
+      const { result } = setup();
+      act(() => result.current.mutate({ phone: '' }));
+      // A paused mutation would never reach the queue; waitFor fails instead of hanging the test.
+      await waitFor(() => expect(enqueueOfflineMutation).toHaveBeenCalledTimes(1));
+      expect(result.current.isPaused).toBe(false);
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 
   it('rejects older host metadata offline instead of guessing a year', async () => {
@@ -363,7 +383,7 @@ describe('profileQueryOptions member API reads', () => {
       pushNotificationPrefs: { shift_reminders: false, event_updates: true, camp_announcements: false,
         payment_reminders: true, document_requests: false },
     });
-    expect(api.get).toHaveBeenCalledWith('/api/member/profile');
+    expect(api.get).toHaveBeenCalledWith('/api/member/profile', expect.any(Object));
     expect(api.get).toHaveBeenCalledWith('/api/member/notifications');
     expect(api.get).toHaveBeenCalledWith('/api/member/preferences');
     expect(supabase.from).not.toHaveBeenCalled();

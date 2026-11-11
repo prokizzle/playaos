@@ -103,3 +103,32 @@ it('reports export failure and leaves edits available', async () => {
   await screen.findByText('Could not complete that action. Review the pending list and try again.');
   expect(mocks.discard).not.toHaveBeenCalled();
 });
+
+it('shows the held item, what to do, and that later edits wait behind it (playa-0i3qp.11.4.7)', () => {
+  mocks.get.mockReturnValue([
+    {
+      id: 'held',
+      kind: 'packing-api-v1',
+      createdAt: '2026-08-01',
+      notice: 'Pick the event, make the change again, then remove this entry.',
+      payload: { itemId: 'base/tent', itemName: 'Tent', status: 'packed' },
+    },
+    {
+      id: 'behind',
+      kind: 'profile-api-v1',
+      createdAt: '2026-08-02',
+      payload: { patch: { arrivalDate: '2026-08-25' } },
+    },
+  ]);
+  render(<PendingChangesDialog isOnline onClose={vi.fn()} />);
+  expect(screen.getByText('Tent: packed')).toBeTruthy();
+  expect(screen.getByText('Pick the event, make the change again, then remove this entry.')).toBeTruthy();
+  expect(screen.getByText(/Changes saved after this one wait until it is removed/)).toBeTruthy();
+  expect(screen.getByText('Changes arrival date')).toBeTruthy();
+});
+
+it('shows no held-behind line when nothing is held', () => {
+  render(<PendingChangesDialog isOnline onClose={vi.fn()} />);
+  expect(screen.queryByText(/wait until it is removed/)).toBeNull();
+});
+

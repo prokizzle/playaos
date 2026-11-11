@@ -42,7 +42,8 @@ interface ProfileCompletionGateProps {
 
 export function ProfileCompletionGate({ missingFields, profile }: ProfileCompletionGateProps) {
   const theme = useTheme();
-  const updateProfile = useUpdateProfile();
+  // The gate's profile is the annual read (useOnboardingStatus), so it saves annually too.
+  const updateProfile = useUpdateProfile({ scope: 'annual' });
   const totalFields = Object.keys(FIELD_CONFIG).length;
   const completedCount = totalFields - missingFields.length;
   const [isSigningOut, setIsSigningOut] = useState(false);

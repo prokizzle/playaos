@@ -184,7 +184,7 @@ describe('mutation onSuccess callbacks', () => {
     expect(api.patch).toHaveBeenCalledWith('/api/member/profile', {
       firstName: 'Updated', lastName: 'Name', year: 2030,
       expectedProfileId: 'profile-1', expectedBackend: 'playaos',
-    });
+    }, expect.objectContaining({ expectedAuthUserId: expect.any(String) }));
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['profile', 'api-v1', 'user-1', 'https://api.test'] });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboard'] });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['gates'] });

@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   packingQueryOptions,
   usePacking,
@@ -22,6 +22,8 @@ import { getIsOnline } from '@/lib/offline/network';
 import { enqueueOfflineMutation } from '@/lib/offline/mutation-queue';
 import { updatePackingStatus } from '@/lib/services/packing';
 import { useAuthStore } from '@/stores/auth-store';
+import { useEventScopeStore } from '@/stores/event-scope-store';
+import type { PackingSnapshot } from '@/types/packing';
 
 vi.mock('@/lib/api', () => ({
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
@@ -32,7 +34,15 @@ vi.mock('@/lib/supabase', () => ({
 }));
 vi.mock('@/lib/offline/network', () => ({ getIsOnline: vi.fn() }));
 vi.mock('@/lib/offline/mutation-queue', () => ({ enqueueOfflineMutation: vi.fn() }));
-vi.mock('@/stores/auth-store', () => ({ useAuthStore: vi.fn() }));
+vi.mock('@/stores/auth-store', () => {
+  // lib/event-scope reads the session with getState(); mirror whatever the hook mock returns.
+  const useAuthStore = vi.fn();
+  return {
+    useAuthStore: Object.assign(useAuthStore, {
+      getState: () => useAuthStore((state: unknown) => state) ?? { session: null },
+    }),
+  };
+});
 const showToast = vi.hoisted(() => vi.fn());
 vi.mock('@/stores/toast-store', () => ({
   useToastStore: (selector: (s: { showToast: typeof showToast }) => unknown) =>
@@ -117,13 +127,16 @@ describe('packing API boundary', () => {
       'api-v1',
       'user-1',
       'https://api.test',
+      null,
     ]);
+    // Each event gets its own cache entry, so a list read for one event never serves another.
+    expect(packingQueryOptions('user-1', 'event-a').queryKey.at(-1)).toBe('event-a');
     expect(packingQueryOptions(undefined).enabled).toBe(false);
   });
   it('reads through the live hook', async () => {
     const { result } = renderHook(usePacking, { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(api.get).toHaveBeenCalledWith('/api/member/packing');
+    expect(api.get).toHaveBeenCalledWith('/api/member/packing', { expectedAuthUserId: 'user-1' });
     expect(result.current.data?.memberStatuses.get('base/shelter')?.status).toBe('need');
   });
   it('propagates errors without storage fallback', async () => {
@@ -207,7 +220,7 @@ describe('packing API boundary', () => {
   });
   it('optimistically updates and restores on failed status save', async () => {
     const list = await fetchPacking();
-    client.setQueryData(queryKeys.packingApi('user-1', 'https://api.test'), list);
+    client.setQueryData(queryKeys.packingApi('user-1', 'https://api.test', null), list);
     vi.mocked(api.patch).mockRejectedValue(new Error('failed'));
     const { result } = renderHook(useUpdatePackingStatus, { wrapper });
     await act(async () => {
@@ -215,10 +228,10 @@ describe('packing API boundary', () => {
         result.current.mutateAsync({ itemId: 'base/shelter', status: 'packed' }),
       ).rejects.toThrow('failed');
     });
-    expect(client.getQueryData(queryKeys.packingApi('user-1', 'https://api.test'))).toEqual(list);
+    expect(client.getQueryData(queryKeys.packingApi('user-1', 'https://api.test', null))).toEqual(list);
   });
   it('adds personal items using the server category and context', async () => {
-    client.setQueryData(queryKeys.packingApi('user-1', 'https://api.test'), await fetchPacking());
+    client.setQueryData(queryKeys.packingApi('user-1', 'https://api.test', null), await fetchPacking());
     const { result } = renderHook(useAddCustomPackingItem, { wrapper });
     await act(async () => {
       await result.current.mutateAsync({ name: 'Blanket' });
@@ -230,7 +243,7 @@ describe('packing API boundary', () => {
     });
   });
   it('deletes and changes personal items through authenticated guarded API', async () => {
-    client.setQueryData(queryKeys.packingApi('user-1', 'https://api.test'), await fetchPacking());
+    client.setQueryData(queryKeys.packingApi('user-1', 'https://api.test', null), await fetchPacking());
     const remove = renderHook(useDeleteCustomPackingItem, { wrapper });
     await act(async () => {
       await remove.result.current.mutateAsync({ id: 'personal/item' });
@@ -292,7 +305,7 @@ describe('packing mutation recovery', () => {
   });
   it('keeps queued status visibly pending without marking server data refreshed', async () => {
     const list = await fetchPacking();
-    client.setQueryData(queryKeys.packingApi('user-1', 'https://api.test'), list);
+    client.setQueryData(queryKeys.packingApi('user-1', 'https://api.test', null), list);
     vi.mocked(getIsOnline).mockResolvedValue(false);
     const invalidate = vi.spyOn(client, 'invalidateQueries');
     const { result } = renderHook(useUpdatePackingStatus, { wrapper });
@@ -304,7 +317,7 @@ describe('packing mutation recovery', () => {
     expect(api.patch).not.toHaveBeenCalled();
   });
   it('refreshes status after an acknowledged online save', async () => {
-    client.setQueryData(queryKeys.packingApi('user-1', 'https://api.test'), await fetchPacking());
+    client.setQueryData(queryKeys.packingApi('user-1', 'https://api.test', null), await fetchPacking());
     const invalidate = vi.spyOn(client, 'invalidateQueries');
     const { result } = renderHook(useUpdatePackingStatus, { wrapper });
     await act(async () => {
@@ -317,20 +330,20 @@ describe('packing mutation recovery', () => {
   });
   it('does not manufacture a category for a personal addition', async () => {
     const list = { ...(await fetchPacking()), categories: [] };
-    client.setQueryData(queryKeys.packingApi('user-1', 'https://api.test'), list);
+    client.setQueryData(queryKeys.packingApi('user-1', 'https://api.test', null), list);
     const { result } = renderHook(useAddCustomPackingItem, { wrapper });
     await act(async () => {
       await expect(result.current.mutateAsync({ name: 'Blanket' })).rejects.toThrow(
         'No packing categories',
       );
     });
-    expect(client.getQueryData(queryKeys.packingApi('user-1', 'https://api.test'))).toEqual(list);
+    expect(client.getQueryData(queryKeys.packingApi('user-1', 'https://api.test', null))).toEqual(list);
     expect(api.post).not.toHaveBeenCalled();
   });
   it('restores personal rows after failed deletion or status changes', async () => {
     const list = await fetchPacking();
     list.customItems.push({ id: 'other', name: 'Other', status: 'need', year: 2026 });
-    client.setQueryData(queryKeys.packingApi('user-1', 'https://api.test'), list);
+    client.setQueryData(queryKeys.packingApi('user-1', 'https://api.test', null), list);
     vi.mocked(api.delete).mockRejectedValue(new Error('failed'));
     vi.mocked(api.patch).mockRejectedValue(new Error('failed'));
     const remove = renderHook(useDeleteCustomPackingItem, { wrapper });
@@ -339,20 +352,20 @@ describe('packing mutation recovery', () => {
         'failed',
       );
     });
-    expect(client.getQueryData(queryKeys.packingApi('user-1', 'https://api.test'))).toEqual(list);
+    expect(client.getQueryData(queryKeys.packingApi('user-1', 'https://api.test', null))).toEqual(list);
     const update = renderHook(useUpdateCustomPackingStatus, { wrapper });
     await act(async () => {
       await expect(
         update.result.current.mutateAsync({ id: 'personal/item', status: 'packed' }),
       ).rejects.toThrow('failed');
     });
-    expect(client.getQueryData(queryKeys.packingApi('user-1', 'https://api.test'))).toEqual(list);
+    expect(client.getQueryData(queryKeys.packingApi('user-1', 'https://api.test', null))).toEqual(list);
   });
 });
 
 it('preserves member notes while a status edit waits offline', async () => {
   const list = await fetchPacking();
-  const key = queryKeys.packingApi('user-1', 'https://api.test');
+  const key = queryKeys.packingApi('user-1', 'https://api.test', null);
   client.setQueryData(key, list);
   vi.mocked(getIsOnline).mockResolvedValue(false);
   const { result } = renderHook(useUpdatePackingStatus, { wrapper });
@@ -366,4 +379,67 @@ it('preserves member notes while a status edit waits offline', async () => {
     memberNotes: 'Check',
   });
   expect(api.patch).not.toHaveBeenCalled();
+});
+
+describe('packing writes capture the event once (playa-0i3qp.11.4.7)', () => {
+  const PICKED = 'event-picked';
+  const pickedContext = { ...context, eventId: PICKED };
+  const pickedKey = queryKeys.packingApi('user-1', 'https://api.test', PICKED);
+  afterEach(() => useEventScopeStore.setState({ selectedEventId: null }));
+
+  async function seedPicked() {
+    vi.mocked(api.get).mockResolvedValue({ ...response, writeContext: pickedContext });
+    client.setQueryData(pickedKey, await fetchPacking(PICKED));
+    useEventScopeStore.setState({ selectedEventId: PICKED });
+  }
+
+  it('keeps the optimistic row and the request on the event picked at submission', async () => {
+    await seedPicked();
+    const { result } = renderHook(useUpdateCustomPackingStatus, { wrapper });
+    await act(async () => {
+      const save = result.current.mutateAsync({ id: 'personal/item', status: 'packed' });
+      useEventScopeStore.setState({ selectedEventId: 'event-later' });
+      await save;
+    });
+    expect(api.patch).toHaveBeenCalledWith('/api/member/packing/personal%2Fitem', {
+      status: 'packed',
+      isCustom: true,
+      writeContext: pickedContext,
+    });
+    const optimistic = client.getQueryData<PackingSnapshot>(pickedKey);
+    expect(optimistic?.customItems.find((item) => item.id === 'personal/item')?.status).toBe('packed');
+  });
+
+  it('queues a status at once while React Query is offline, for the event picked then', async () => {
+    await seedPicked();
+    vi.mocked(getIsOnline).mockResolvedValue(false);
+    onlineManager.setOnline(false);
+    try {
+      const { result } = renderHook(useUpdatePackingStatus, { wrapper });
+      act(() => {
+        result.current.mutate({ itemId: 'base/shelter', status: 'packed' });
+        useEventScopeStore.setState({ selectedEventId: 'event-later' });
+      });
+      // A paused mutation would never reach the queue; waitFor fails instead of hanging the test.
+      await waitFor(() =>
+        expect(enqueueOfflineMutation).toHaveBeenCalledWith({
+          kind: 'packing-api-v1',
+          payload: expect.objectContaining({ writeContext: pickedContext }),
+        }),
+      );
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+});
+
+describe('an older host with no write context (#2448 review)', () => {
+  it("refuses its annual list for a requested event, so it is not cached under that event's key", async () => {
+    vi.mocked(api.get).mockResolvedValue({ ...response, writeContext: undefined });
+    await expect(fetchPacking('event-1')).rejects.toThrow('does not match the event');
+  });
+  it('still accepts it unscoped', async () => {
+    vi.mocked(api.get).mockResolvedValue({ ...response, writeContext: undefined });
+    await expect(fetchPacking(null)).resolves.toMatchObject({ year: 2026 });
+  });
 });

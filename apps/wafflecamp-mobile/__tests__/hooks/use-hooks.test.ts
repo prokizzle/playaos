@@ -262,7 +262,7 @@ describe('paymentsQueryOptions', () => {
 describe('profileQueryOptions', () => {
   it('has correct query key', () => {
     const opts = profileQueryOptions('user-1');
-    expect(opts.queryKey).toEqual(['profile', 'api-v1', 'user-1', 'https://api.test']);
+    expect(opts.queryKey).toEqual(['profile', 'api-v1', 'user-1', 'https://api.test', null]);
   });
 
   it('is disabled when userId is empty', () => {

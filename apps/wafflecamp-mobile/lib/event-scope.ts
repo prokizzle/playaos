@@ -56,14 +56,19 @@ export function withEventId(path: string, eventId: string | null | undefined): s
   return `${path}${separator}eventId=${encodeURIComponent(eventId)}`;
 }
 
+/**
+ * The host sends the bare message. PlayaOS itself appends the id ("Event not found: <id>"), so that
+ * form is accepted too, as a defense. Longer messages ("Event not found in this organization") are
+ * not this error.
+ */
 const eventNotFoundSchema = z.object({
   status: z.literal(404),
   code: z.literal('NOT_FOUND'),
-  message: z.literal('Event not found'),
+  message: z.string().regex(/^Event not found(?::\s*\S+)?$/),
 });
 
 /** The server could not use the `?eventId=` sent (a stale or unpublished pick). */
-function isEventNotFound(error: unknown): boolean {
+export function isEventNotFound(error: unknown): boolean {
   return eventNotFoundSchema.safeParse(error).success;
 }
 

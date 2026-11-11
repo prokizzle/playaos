@@ -336,3 +336,22 @@ AuthGate redirects applicant member deep links; the member layout requires a res
 - Queued `shift-signup-v1` / `shift-cancel-v1` writes store the event picked when the member acted, and replay with that event. Older entries replay with no event. Real-queue regressions cover both cases.
 - The pick is kept between launches in the app's sync storage, keyed by account and API host (the camp). A stored pick is used only while the server still offers it: a 409 whose candidates leave it out drops it and opens the picker. A 404 "Event not found" for the sent id drops it too. No scoped call is retried; the dropped pick re-keys the reads, which fetch again. Sign-out deletes it.
 
+## 2026-11-10 — Packing and profile edits keep their event (playa-0i3qp.11.4.7)
+
+- `fetchPacking(eventId)` and `fetchProfile(eventId)` run through `runEventScoped` in pinned mode and send `?eventId=`. `queryKeys.packingApi` / `profileApi` take the event as a last key part; without it the key is the invalidation prefix for every event.
+- `packing-api-v1` and `profile-api-v1` writes capture the event (`writeContext.eventId`, `profileEventId`). Replay preflights against that event, not the current pick, and keeps the entry when the server answers for another event. A profile write may have no year when it has an event.
+- Legacy `packing-status` / `profile-update` replay uses only a captured year. Without one, the entry is kept with the `noYear` notice.
+- `flushQueue` stores a per-entry `notice` from `replayNotice` (`lib/offline/replay-notice.ts`) and clears it when a later attempt fails for a transient reason. Only the `REPLAY_NOTICE` copy is stored; account or backend mismatches leave the stored bytes unchanged. The dialog shows the notice, the affected item or fields (`lib/offline/pending-entry.ts`), and a line under the first held entry that later edits wait behind it.
+- Regressions: `event-pinned-replay.test.ts` (pinned id after the pick changed, mismatched event kept, 409/403 notices, transient clear, legacy no-year), `replay-notice.test.ts`, and the dialog tests.
+- Review round (#2448):
+  - An event-scoped profile save sends `yearsAttended` in its own annual PATCH, with no year or event. The PlayaOS writer refuses attendance history alongside `eventId` (400), and a queued entry held on that 400 blocked every later edit.
+  - `fetchProfile` refuses a response whose `profileEventId` differs from the requested event, as `fetchPacking` does. An older host's annual answer is no longer cached under an event.
+  - `useUpdateProfile` and `useUpdatePackingStatus` use `networkMode: 'always'`. They queue themselves offline, so React Query must not pause them until reconnect, when a different event may be picked.
+  - The four packing mutations capture the cache key and the list once, in `mutate`/`mutateAsync`. The optimistic row and the request then share one event.
+  - `EVENT_SCOPED_KEY_LAYOUTS` includes the packing and profile keys, so dropping a pick resets their null-event caches.
+  - An account, host or backend refusal (`OfflineReplayContextError`, now also thrown by the packing and profile preflights) keeps an entry's existing notice. Any other failure still clears it.
+- Review round 2 (#2448):
+  - Onboarding reads and writes the annual profile. `useOnboardingStatus` uses `useAnnualProfile` (unscoped), and `useUpdateCampYear` and `ProfileCompletionGate` save with `useUpdateProfile({ scope: 'annual' })`. Previously, picking an event the member had no participation in read a null year and attendance, which held a non-admin at an `AttendanceGate` whose buttons were all disabled.
+  - Profile PATCHes pass `expectedAuthUserId` and `isCurrent` to the API client. A queue cleared while the event save is in flight never starts the attendance-history request.
+  - `fetchPacking` treats a missing write context as no event. An older host's annual list is refused for a requested event and still accepted unscoped.
+

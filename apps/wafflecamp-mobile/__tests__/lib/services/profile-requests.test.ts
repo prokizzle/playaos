@@ -22,7 +22,7 @@ describe('bound profile request', () => {
     await executeProfileApiWrite(write);
     expect(api.patch).toHaveBeenCalledWith('/api/member/profile', {
       phone: null, yearsAttended: [], year: 2030, expectedProfileId: 'profile-1', expectedBackend: 'playaos',
-    });
+    }, expect.objectContaining({ expectedAuthUserId: expect.any(String) }));
   });
   it.each([
     { profileApiBaseUrl: undefined }, { profileApiBaseUrl: 'https://other.test' },
@@ -75,5 +75,57 @@ describe('bound profile request', () => {
   it('propagates server rejection instead of reporting a successful save', async () => {
     vi.mocked(api.patch).mockRejectedValue(new Error('Backend changed'));
     await expect(executeProfileApiWrite(createProfileApiWrite('auth-1', profile, {}))).rejects.toThrow('Backend changed');
+  });
+});
+
+describe('event-scoped profile request (playa-0i3qp.11.4.7)', () => {
+  const EVENT = 'event-1';
+  const eventProfile: MemberProfile = { ...profile, profileYear: null, profileEventId: EVENT };
+  const expected = { expectedProfileId: 'profile-1', expectedBackend: 'playaos' };
+  beforeEach(() => vi.mocked(api.get).mockResolvedValue(eventProfile));
+
+  it('sends annual attendance history apart from the event save, which refuses it', async () => {
+    const write = createProfileApiWrite('auth-1', eventProfile, { bio: 'hi', yearsAttended: [2024] });
+    await executeProfileApiWrite(write);
+    expect(api.patch).toHaveBeenNthCalledWith(1, '/api/member/profile', { bio: 'hi', eventId: EVENT, ...expected }, expect.objectContaining({ expectedAuthUserId: expect.any(String) }));
+    expect(api.patch).toHaveBeenNthCalledWith(2, '/api/member/profile', { yearsAttended: [2024], ...expected }, expect.objectContaining({ expectedAuthUserId: expect.any(String) }));
+  });
+  it('sends only the annual request when the edit is attendance history alone', async () => {
+    await executeProfileApiWrite(createProfileApiWrite('auth-1', eventProfile, { yearsAttended: [] }));
+    expect(api.patch).toHaveBeenCalledTimes(1);
+    expect(api.patch).toHaveBeenCalledWith('/api/member/profile', { yearsAttended: [], ...expected }, expect.objectContaining({ expectedAuthUserId: expect.any(String) }));
+  });
+  it('sends one event request when there is no attendance history', async () => {
+    await executeProfileApiWrite(createProfileApiWrite('auth-1', eventProfile, { bio: 'hi' }));
+    expect(api.patch).toHaveBeenCalledTimes(1);
+    expect(api.patch).toHaveBeenCalledWith('/api/member/profile', { bio: 'hi', eventId: EVENT, ...expected }, expect.objectContaining({ expectedAuthUserId: expect.any(String) }));
+  });
+  it.each([
+    ['an older host answering annually', { ...profile, profileEventId: undefined }],
+    ['another event', { ...eventProfile, profileEventId: 'event-2' }],
+  ])('refuses a response for %s before writing', async (_label, current) => {
+    const write = createProfileApiWrite('auth-1', eventProfile, { bio: 'hi' });
+    vi.mocked(api.get).mockResolvedValue(current);
+    await expect(executeProfileApiWrite(write)).rejects.toThrow('does not match the event');
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+});
+
+describe('profile requests check the replay generation and account', () => {
+  it('hands each PATCH the account and cancellation check, so a cleared queue stops the second', async () => {
+    const eventProfile: MemberProfile = { ...profile, profileYear: null, profileEventId: 'event-1' };
+    vi.mocked(api.get).mockResolvedValue(eventProfile);
+    let current = true;
+    const isCurrent = () => current;
+    vi.mocked(api.patch).mockImplementation(async (_path, _body, options) => {
+      if (options?.isCurrent && !options.isCurrent()) throw new Error('cancelled in client');
+      current = false; // the queue is cleared while the first request is in flight
+      return { success: true };
+    });
+    const write = createProfileApiWrite('auth-1', eventProfile, { bio: 'hi', yearsAttended: [2024] });
+    await expect(executeProfileApiWrite(write, isCurrent)).rejects.toThrow('cancelled in client');
+    for (const call of vi.mocked(api.patch).mock.calls) {
+      expect(call[2]).toEqual({ expectedAuthUserId: 'auth-1', isCurrent });
+    }
   });
 });

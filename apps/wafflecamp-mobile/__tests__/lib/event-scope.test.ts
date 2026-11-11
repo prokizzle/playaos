@@ -136,6 +136,20 @@ describe('runEventScoped', () => {
     expect(useEventScopeStore.getState().selectedEventId).toBeNull();
   });
 
+  it('drops the pick on the id-suffixed form PlayaOS sends, but not on a longer message', async () => {
+    select(EVENT);
+    const suffixed = Object.assign(new Error(`Event not found: ${EVENT}`), { status: 404, code: 'NOT_FOUND' });
+    await expect(runEventScoped(() => Promise.reject(suffixed), pinned(EVENT))).rejects.toBe(suffixed);
+    expect(useEventScopeStore.getState().selectedEventId).toBeNull();
+    select(EVENT);
+    const other = Object.assign(new Error('Event not found in this organization'), {
+      status: 404,
+      code: 'NOT_FOUND',
+    });
+    await expect(runEventScoped(() => Promise.reject(other), pinned(EVENT))).rejects.toBe(other);
+    expect(useEventScopeStore.getState().selectedEventId).toBe(EVENT);
+  });
+
   it('keeps the pick on any other 404', async () => {
     select(EVENT);
     const missing = Object.assign(new Error('Signup not found'), { status: 404, code: 'NOT_FOUND' });

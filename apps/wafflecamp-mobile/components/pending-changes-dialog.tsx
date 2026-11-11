@@ -9,6 +9,7 @@ import {
   getQueuedOfflineMutations,
   subscribeOfflineMutationQueue,
 } from '@/lib/offline/mutation-queue';
+import { HELD_BEHIND_NOTICE, pendingEntryDetail } from '@/lib/offline/pending-entry';
 
 const labels: Record<string, string> = {
   'profile-api-v1': 'Profile change',
@@ -37,6 +38,7 @@ export function PendingChangesDialog({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   useEffect(() => subscribeOfflineMutationQueue(() => setQueue(getQueuedOfflineMutations())), []);
+  const firstHeldId = queue.find((entry) => entry.notice !== undefined)?.id;
 
   async function run(action: () => Promise<void>): Promise<void> {
     setBusy(true);
@@ -85,15 +87,22 @@ export function PendingChangesDialog({
             {queue.length === 0 ? (
               <Text>No pending changes.</Text>
             ) : (
-              queue.map((entry) => (
-                <Dialog.Content key={entry.id}>
-                  <Text>{labels[entry.kind] ?? 'Saved change'}</Text>
-                  <Text>{entry.createdAt}</Text>
-                  <Button disabled={busy} onPress={() => discard(entry.id)}>
-                    Remove
-                  </Button>
-                </Dialog.Content>
-              ))
+              queue.map((entry) => {
+                const detail = pendingEntryDetail(entry);
+                const isFirstHeld = entry.notice !== undefined && entry.id === firstHeldId;
+                return (
+                  <Dialog.Content key={entry.id}>
+                    <Text>{labels[entry.kind] ?? 'Saved change'}</Text>
+                    {detail ? <Text>{detail}</Text> : null}
+                    <Text>{entry.createdAt}</Text>
+                    {entry.notice ? <Text accessibilityRole="alert">{entry.notice}</Text> : null}
+                    {isFirstHeld && queue.length > 1 ? <Text>{HELD_BEHIND_NOTICE}</Text> : null}
+                    <Button disabled={busy} onPress={() => discard(entry.id)}>
+                      Remove
+                    </Button>
+                  </Dialog.Content>
+                );
+              })
             )}
           </ScrollView>
           {message ? <Text accessibilityRole="alert">{message}</Text> : null}

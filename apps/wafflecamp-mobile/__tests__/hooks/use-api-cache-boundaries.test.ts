@@ -24,7 +24,7 @@ it('does not hydrate a legacy or other-host profile snapshot', async () => {
   client.setQueryData(queryKeys.profileApi('me', 'https://other.test'), { id: 'other-host' });
   vi.mocked(api.get).mockImplementation(async (path) => path === '/api/member/profile' ? { id: 'verified' } : path === '/api/member/notifications' ? { topics: [] } : { emailMarketingOptIn: false });
   expect((await client.fetchQuery(profileQueryOptions('me'))).id).toBe('verified');
-  expect(api.get).toHaveBeenCalledWith('/api/member/profile');
+  expect(api.get).toHaveBeenCalledWith('/api/member/profile', expect.any(Object));
   expect(profileQueryOptions('other').queryKey).not.toEqual(profileQueryOptions('me').queryKey);
 });
 it.each([['available', availableShiftsQueryOptions, queryKeys.shiftsAvailable], ['my-shifts', myShiftsQueryOptions, queryKeys.shiftsMine]] as const)('does not hydrate old %s shifts and pins the request cutoff to its cache key', async (view, factory, legacy) => {

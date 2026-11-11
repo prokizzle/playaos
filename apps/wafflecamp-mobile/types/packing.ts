@@ -40,6 +40,8 @@ export interface PackingWriteContext {
   profileId: string;
   backend: 'legacy' | 'playaos';
   year: number;
+  /** The event the list was read for (ADR-132, playa-0i3qp.11.4.7); absent on older entries. */
+  eventId?: string;
   writeVersion: 1;
 }
 

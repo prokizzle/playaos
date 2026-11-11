@@ -197,13 +197,13 @@ describe('offline mutation queue', () => {
           id: '1',
           createdAt: '2026-01-01T00:00:00.000Z',
           kind: 'packing-status',
-          payload: { userId: 'u1', itemId: 'i1', status: 'packed' },
+          payload: { userId: 'u1', itemId: 'i1', status: 'packed', year: 2026 },
         },
         {
           id: '2',
           createdAt: '2026-01-01T00:00:00.000Z',
           kind: 'profile-update',
-          payload: { userId: 'u1', data: { firstName: 'Nick' } },
+          payload: { userId: 'u1', data: { firstName: 'Nick' }, year: 2026 },
         },
         {
           id: '3',
@@ -499,7 +499,7 @@ describe('versioned profile replay boundary', () => {
     expect(apiMock.patch).toHaveBeenCalledWith('/api/member/profile', {
       yearsAttended: [2025], phone: null, year: 2030,
       expectedProfileId: 'canonical-profile', expectedBackend: 'playaos',
-    });
+    }, expect.objectContaining({ expectedAuthUserId: expect.any(String) }));
     expect(updateMyProfileMock).not.toHaveBeenCalled();
     expect(getQueuedOfflineMutations()).toEqual([]);
   });

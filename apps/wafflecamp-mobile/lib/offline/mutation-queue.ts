@@ -1,5 +1,4 @@
 import { type ApiRequestOptions, api } from '@/lib/api';
-import { campYear } from '@/lib/camp-year';
 import { logger } from '@/lib/logger';
 import { syncStorage } from '@/lib/mmkv-storage';
 import {
@@ -8,6 +7,7 @@ import {
   OfflineReplayContextError,
   readOfflineMutationOwner,
 } from '@/lib/offline/mutation-context';
+import { REPLAY_NOTICE, replayNotice } from '@/lib/offline/replay-notice';
 import { updateMyProfile, upsertMyCampYear } from '@/lib/queries/profiles';
 import { executePackingApiWrite, type PackingApiWrite } from '@/lib/services/packing-requests';
 import { executeProfileApiWrite, type ProfileApiWrite } from '@/lib/services/profile-requests';
@@ -16,7 +16,6 @@ import { supabase } from '@/lib/supabase';
 import type { MemberProfile } from '@/types/member';
 
 const OFFLINE_MUTATION_QUEUE_KEY = 'wafflecamp-offline-mutation-queue';
-const currentYear = campYear();
 const queueListeners = new Set<(count: number) => void>();
 let queueEpoch = 0;
 let flushInFlight: Promise<number> | null = null;
@@ -26,6 +25,8 @@ type OfflineMutationBase = {
   id: string;
   createdAt: string;
   owner?: OfflineMutationOwner;
+  /** Why replay stopped at this entry, for Pending changes; cleared when it is retried. */
+  notice?: string;
 };
 
 export type OfflineMutation =
@@ -162,6 +163,28 @@ export function subscribeOfflineMutationQueue(listener: (count: number) => void)
   };
 }
 
+/** A legacy entry's own year. Without one it is kept for the member, never guessed. */
+function requireCapturedYear(year: number | undefined): number {
+  if (year === undefined || !Number.isInteger(year)) {
+    throw new OfflineReplayContextError(REPLAY_NOTICE.noYear);
+  }
+  return year;
+}
+
+/** Record (or clear) the notice on one entry of the latest queue. */
+function setNotice(id: string, notice: string | undefined): void {
+  const queue = readQueue();
+  const entry = queue.find((candidate) => candidate.id === id);
+  if (!entry || entry.notice === notice) return;
+  writeQueue(
+    queue.map((candidate) => {
+      if (candidate.id !== id) return candidate;
+      const { notice: _previous, ...rest } = candidate;
+      return (notice === undefined ? rest : { ...rest, notice }) as OfflineMutation;
+    }),
+  );
+}
+
 async function runMutation(mutation: OfflineMutation, epoch: number): Promise<void> {
   if (
     ['bike-rental-request', 'shift-signup', 'shift-cancel', 'shelter-invite-response'].includes(
@@ -215,11 +238,13 @@ async function runMutation(mutation: OfflineMutation, epoch: number): Promise<vo
   if (epoch !== queueEpoch) return;
   if (mutation.kind === 'packing-status') {
     const { userId, itemId, status, year } = mutation.payload;
+    // Never a year from when the edit was saved or from the device clock (playa-0i3qp.11.4.7).
+    const targetYear = requireCapturedYear(year);
     const { error } = await supabase.from('member_packing_items').upsert(
       {
         user_id: userId,
         item_id: itemId,
-        year: year ?? (new Date(mutation.createdAt).getFullYear() || currentYear),
+        year: targetYear,
         status,
       },
       { onConflict: 'user_id,item_id,year' },
@@ -232,6 +257,7 @@ async function runMutation(mutation: OfflineMutation, epoch: number): Promise<vo
 
   if (mutation.kind === 'profile-update') {
     const { userId, data, year } = mutation.payload;
+    const targetYear = requireCapturedYear(year);
     const { data: updated, error } = await updateMyProfile(supabase, userId, data);
     if (error) {
       throw error;
@@ -240,7 +266,6 @@ async function runMutation(mutation: OfflineMutation, epoch: number): Promise<vo
       throw new Error('Profile not found');
     }
     if (epoch !== queueEpoch) return;
-    const targetYear = year ?? (new Date(mutation.createdAt).getFullYear() || currentYear);
     const { error: campYearError } = await upsertMyCampYear(supabase, userId, targetYear, data);
     if (campYearError) {
       throw campYearError;
@@ -299,10 +324,15 @@ async function flushQueue(epoch: number): Promise<number> {
     } catch (error) {
       if (epoch !== queueEpoch) break;
       const context = { context: 'offline-mutation-flush', mutationKind: mutation.kind };
-      if (
+      const notice = replayNotice(error);
+      const isContextRefusal =
         error instanceof Error &&
-        (error.name === 'OfflineReplayContextError' || error.name === 'ApiRequestContextError')
-      ) {
+        (error.name === 'OfflineReplayContextError' || error.name === 'ApiRequestContextError');
+      // Kept with a notice that says what to do. A refusal for another account, host or backend says
+      // nothing about the event, so it keeps an older notice; any other failure clears it.
+      if (notice !== null) setNotice(mutation.id, notice);
+      else if (!isContextRefusal) setNotice(mutation.id, undefined);
+      if (isContextRefusal) {
         logger.warn('Pending offline edit retained after account or backend change', context);
       } else {
         logger.captureException(error, context);

@@ -1,4 +1,6 @@
 import { api } from '@/lib/api';
+import { runEventScoped, withEventId } from '@/lib/event-scope';
+import { OfflineReplayContextError } from '@/lib/offline/mutation-context';
 import { toProfilePatch } from '@/lib/services/profile-payload';
 import { apiBaseUrl, supabase } from '@/lib/supabase';
 import type { MemberProfile } from '@/types/member';
@@ -8,8 +10,36 @@ export interface ProfileApiWrite {
   profileId: string;
   backend: 'legacy' | 'playaos';
   apiBaseUrl: string;
-  year: number;
+  /** The annual target. Null only on an event-scoped write with no participation in that event. */
+  year: number | null;
+  /**
+   * The event the profile was read for (ADR-132, playa-0i3qp.11.4.7). Replay sends it, not
+   * today's pick. Absent on an unscoped read and on entries from before events.
+   */
+  eventId?: string;
   patch: Record<string, unknown>;
+}
+
+/**
+ * The member's profile for `eventId` (null: unscoped), with the event pinned. A response for another
+ * event (an older host answers annually, with no `profileEventId`) is refused rather than cached
+ * under the event it was requested for.
+ */
+export async function fetchProfile(eventId: string | null): Promise<MemberProfile> {
+  const profile = await runEventScoped(
+    ({ eventId: sent, options }) =>
+      api.get<MemberProfile>(withEventId('/api/member/profile', sent), options),
+    { kind: 'pinned', eventId },
+  );
+  if ((profile?.profileEventId ?? null) !== eventId) {
+    throw new Error('Profile does not match the event it was read for.');
+  }
+  return profile;
+}
+
+/** A captured year, or null only when the write is pinned to an event. */
+function isWriteYear(year: number | null | undefined, eventId: string | undefined): boolean {
+  return Number.isInteger(year) || (year === null && eventId !== undefined);
 }
 
 export function createProfileApiWrite(
@@ -17,11 +47,12 @@ export function createProfileApiWrite(
   profile: MemberProfile,
   data: Partial<MemberProfile>,
 ): ProfileApiWrite {
+  const eventId = profile.profileEventId ?? undefined;
   if (
     !profile.id ||
     profile.profileApiBaseUrl !== apiBaseUrl ||
     profile.profileWriteVersion !== 1 ||
-    !Number.isInteger(profile.profileYear) ||
+    !isWriteYear(profile.profileYear, eventId) ||
     (profile.profileBackend !== 'legacy' && profile.profileBackend !== 'playaos')
   ) {
     throw new Error('Refresh your profile while online before saving.');
@@ -34,6 +65,7 @@ export function createProfileApiWrite(
     backend: profile.profileBackend,
     apiBaseUrl,
     year,
+    ...(eventId === undefined ? {} : { eventId }),
     patch: toProfilePatch(data),
   };
 }
@@ -47,34 +79,60 @@ export async function executeProfileApiWrite(
     !write.authUserId ||
     !write.profileId ||
     write.apiBaseUrl !== apiBaseUrl ||
-    !Number.isInteger(write.year) ||
+    !isWriteYear(write.year, write.eventId) ||
     (write.backend !== 'legacy' && write.backend !== 'playaos')
   ) {
-    throw new Error('Profile save target changed. Your pending edit has been retained.');
+    throw new OfflineReplayContextError(
+      'Profile save target changed. Your pending edit has been retained.',
+    );
   }
   const {
     data: { session },
     error,
   } = await supabase.auth.getSession();
   if (error || session?.user.id !== write.authUserId) {
-    throw new Error('Sign in to the account that created this profile edit before retrying.');
+    throw new OfflineReplayContextError(
+      'Sign in to the account that created this profile edit before retrying.',
+    );
   }
   if (!isCurrent()) throw new Error('Profile replay was cancelled.');
-  const current = await api.get<MemberProfile>('/api/member/profile');
+  const current = await fetchProfile(write.eventId ?? null);
   if (
     current.id !== write.profileId ||
     current.profileBackend !== write.backend ||
-    current.profileWriteVersion !== 1
+    current.profileWriteVersion !== 1 ||
+    (current.profileEventId ?? undefined) !== write.eventId
   ) {
-    throw new Error('Profile save target changed. Your pending edit has been retained.');
+    throw new OfflineReplayContextError(
+      'Profile save target changed. Your pending edit has been retained.',
+    );
   }
   if (!isCurrent()) throw new Error('Profile replay was cancelled.');
   // The server verifies these expectations again, closing a transition after preflight.
-  // Captured year deliberately wins over the current active year on delayed replay.
-  await api.patch('/api/member/profile', {
-    ...write.patch,
-    year: write.year,
-    expectedProfileId: write.profileId,
-    expectedBackend: write.backend,
-  });
+  const expected = { expectedProfileId: write.profileId, expectedBackend: write.backend };
+  const { yearsAttended, ...scoped } = write.patch;
+  // Attendance history is annual: an event-scoped save that carries it is refused whole (400), so
+  // it goes in its own request with no year or event. Both requests set values, so a replay after
+  // only the first landed repeats it harmlessly.
+  const splitsHistory = write.eventId !== undefined && yearsAttended !== undefined;
+  const patch = splitsHistory ? scoped : write.patch;
+  // Each request rechecks the replay generation and the account before dispatch and on retry, so a
+  // queue cleared while the first is in flight (sign-out, account change) never starts the second.
+  const options = { expectedAuthUserId: write.authUserId, isCurrent };
+  if (!splitsHistory || Object.keys(patch).length > 0) {
+    // Captured year deliberately wins over the current active year on delayed replay.
+    await api.patch(
+      '/api/member/profile',
+      {
+        ...patch,
+        ...(write.year === null ? {} : { year: write.year }),
+        ...(write.eventId === undefined ? {} : { eventId: write.eventId }),
+        ...expected,
+      },
+      options,
+    );
+  }
+  if (splitsHistory) {
+    await api.patch('/api/member/profile', { yearsAttended, ...expected }, options);
+  }
 }

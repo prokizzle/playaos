@@ -1,5 +1,5 @@
 import { useDocuments } from '@/hooks/use-documents';
-import { useProfile } from '@/hooks/use-profile';
+import { useAnnualProfile } from '@/hooks/use-profile';
 import type { Document } from '@/types/documents';
 import { requiresSignature } from '@/types/documents';
 import type { MemberProfile } from '@/types/member';
@@ -50,7 +50,8 @@ function determineGate(
 }
 
 export function useOnboardingStatus() {
-  const profileQuery = useProfile();
+  // Annual, never the picked event: see useAnnualProfile.
+  const profileQuery = useAnnualProfile();
   const documentsQuery = useDocuments();
 
   const profile = profileQuery.data;

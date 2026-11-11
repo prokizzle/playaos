@@ -1,21 +1,27 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { TRANSPORT_MODES } from '@/constants/transport';
 import { api } from '@/lib/api';
+import { selectedEventId, useSelectedEventId } from '@/lib/event-scope';
 import { enqueueOfflineMutation } from '@/lib/offline/mutation-queue';
 import { getIsOnline } from '@/lib/offline/network';
 import { queryKeys } from '@/lib/query-keys';
-import { createProfileApiWrite, executeProfileApiWrite } from '@/lib/services/profile-requests';
+import {
+  createProfileApiWrite,
+  executeProfileApiWrite,
+  fetchProfile,
+} from '@/lib/services/profile-requests';
 import { apiBaseUrl } from '@/lib/supabase';
 import { useAuthStore } from '@/stores/auth-store';
 import { useToastStore } from '@/stores/toast-store';
 import { type MemberProfile, type PushNotificationPrefs } from '@/types/member';
 
-export function profileQueryOptions(userId: string) {
+/** The member's profile for `eventId` (null: unscoped). The key pins the event it was read for. */
+export function profileQueryOptions(userId: string, eventId: string | null = null) {
   return queryOptions({
-    queryKey: queryKeys.profileApi(userId, apiBaseUrl),
+    queryKey: queryKeys.profileApi(userId, apiBaseUrl, eventId),
     queryFn: async (): Promise<MemberProfile> => {
       const [profile, notifications, preferences] = await Promise.all([
-        api.get<MemberProfile>('/api/member/profile'),
+        fetchProfile(eventId),
         api.get<{ topics: { id: keyof PushNotificationPrefs; enabled: boolean }[] }>(
           '/api/member/notifications',
         ),
@@ -51,7 +57,17 @@ export function profileQueryOptions(userId: string) {
 
 export function useProfile() {
   const userId = useAuthStore((s) => s.session?.user?.id);
-  return useQuery(profileQueryOptions(userId || ''));
+  const eventId = useSelectedEventId();
+  return useQuery(profileQueryOptions(userId || '', eventId));
+}
+
+/**
+ * The annual profile, whatever event is picked. Onboarding gates on it: an event the member has no
+ * participation in reads a null year and attendance, which must not lock them out of the app.
+ */
+export function useAnnualProfile() {
+  const userId = useAuthStore((s) => s.session?.user?.id);
+  return useQuery(profileQueryOptions(userId || '', null));
 }
 
 export function useUpdateNotificationPrefs() {
@@ -87,31 +103,39 @@ export function useUpdateEmailMarketingOptIn() {
   });
 }
 
+/** Onboarding's attendance answer: always the annual row, as `useAnnualProfile` reads it. */
 export function useUpdateCampYear() {
-  return useUpdateProfile();
+  return useUpdateProfile({ scope: 'annual' });
 }
 
-export function useUpdateProfile() {
+interface UpdateProfileOptions {
+  /** `selected` (default): the picked event. `annual`: no event, for onboarding's annual reads. */
+  scope?: 'selected' | 'annual';
+}
+
+export function useUpdateProfile({ scope = 'selected' }: UpdateProfileOptions = {}) {
   const queryClient = useQueryClient();
   const userId = useAuthStore((s) => s.session?.user?.id);
   const showToast = useToastStore((s) => s.showToast);
 
   return useMutation({
+    // The save queues itself offline, so it must run (and capture the event) now: a paused
+    // mutation would reach the queue only after reconnect, under whatever event is picked then.
+    networkMode: 'always',
     mutationFn: async (data: Partial<MemberProfile>) => {
       if (!userId) throw new Error('Not authenticated');
+      // The event picked when the member acts, captured before any wait (playa-0i3qp.11.4.7).
+      const eventId = scope === 'annual' ? null : selectedEventId();
       const isOnline = await getIsOnline();
       const cached = queryClient.getQueryData<MemberProfile>(
-        queryKeys.profileApi(userId, apiBaseUrl),
+        queryKeys.profileApi(userId, apiBaseUrl, eventId),
       );
       const profile =
         (cached?.profileWriteVersion === 1 && cached.profileApiBaseUrl === apiBaseUrl
           ? cached
           : undefined) ??
         (isOnline
-          ? {
-              ...(await api.get<MemberProfile>('/api/member/profile')),
-              profileApiBaseUrl: apiBaseUrl,
-            }
+          ? { ...(await fetchProfile(eventId)), profileApiBaseUrl: apiBaseUrl }
           : undefined);
       if (!profile) throw new Error('Load your profile while online before saving offline edits.');
       const write = createProfileApiWrite(userId, profile, data);

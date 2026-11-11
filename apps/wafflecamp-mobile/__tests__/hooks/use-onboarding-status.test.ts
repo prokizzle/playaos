@@ -7,17 +7,17 @@ vi.mock('@/hooks/use-documents', () => ({
 }));
 
 vi.mock('@/hooks/use-profile', () => ({
-  useProfile: vi.fn(),
+  useAnnualProfile: vi.fn(),
 }));
 
 import { useDocuments } from '@/hooks/use-documents';
-import { useProfile } from '@/hooks/use-profile';
+import { useAnnualProfile } from '@/hooks/use-profile';
 import { useOnboardingStatus } from '@/hooks/use-onboarding-status';
 import type { MemberProfile } from '@/types/member';
 import type { Document } from '@/types/documents';
 
 const mockUseDocuments = vi.mocked(useDocuments);
-const mockUseProfile = vi.mocked(useProfile);
+const mockUseProfile = vi.mocked(useAnnualProfile);
 
 function makeProfile(overrides: Partial<MemberProfile> = {}): MemberProfile {
   return {

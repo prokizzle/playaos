@@ -22,8 +22,13 @@ export const DEFAULT_NOTIFICATION_PREFS: PushNotificationPrefs = {
 };
 
 export interface MemberProfile {
-  /** Server-selected annual target; absent on older API hosts. Never infer from the device clock. */
-  profileYear?: number;
+  /**
+   * Server-selected annual target; absent on older API hosts. Never infer from the device clock.
+   * Null on an event-scoped read when the member has no participation in that event.
+   */
+  profileYear?: number | null;
+  /** The event this profile was read for (ADR-132); absent on an unscoped read. */
+  profileEventId?: string | null;
   profileBackend?: 'legacy' | 'playaos';
   /** Version 1 supports guarded profile PATCH writes. */
   profileWriteVersion?: number;

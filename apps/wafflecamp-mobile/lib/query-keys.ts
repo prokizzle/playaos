@@ -9,7 +9,11 @@ import type { DirectoryFilters } from '@/lib/queries/profiles';
 export const queryKeys = {
   // profile
   profile: (userId: string) => ['profile', userId] as const,
-  profileApi: (userId: string, host: string) => ['profile', 'api-v1', userId, host] as const,
+  /** As `packingApi`: with `eventId`, one event's profile; without, the prefix of all of them. */
+  profileApi: (userId: string, host: string, eventId?: string | null) =>
+    eventId === undefined
+      ? (['profile', 'api-v1', userId, host] as const)
+      : (['profile', 'api-v1', userId, host, eventId] as const),
   profileAll: () => ['profile'] as const,
 
   // dashboard
@@ -82,8 +86,14 @@ export const queryKeys = {
   unreadCount: (userId: string) => ['unread-count', userId] as const,
   unreadCountAll: () => ['unread-count'] as const,
 
-  packingApi: (userId: string | undefined, host: string) =>
-    ['packing', 'api-v1', userId ?? null, host] as const,
+  /**
+   * With `eventId` (null: the server picks), one event's list (ADR-132, playa-0i3qp.11.4.7).
+   * Without it, the prefix of every event's list, for invalidation.
+   */
+  packingApi: (userId: string | undefined, host: string, eventId?: string | null) =>
+    eventId === undefined
+      ? (['packing', 'api-v1', userId ?? null, host] as const)
+      : (['packing', 'api-v1', userId ?? null, host, eventId] as const),
   directoryOptionsApi: (userId: string, host: string) =>
     ['directory-options-api-v1', userId, host] as const,
   payDuesDataApi: (userId: string | undefined, host: string) =>
@@ -121,6 +131,8 @@ const EVENT_SCOPED_KEY_LAYOUTS = [
   { prefix: ['shifts', 'api-v1'], user: 2, event: 4 },
   { prefix: ['directory-api-v1'], user: 1, event: 3 },
   { prefix: ['shelter'], user: 1, event: 2 },
+  { prefix: ['packing', 'api-v1'], user: 2, event: 4 },
+  { prefix: ['profile', 'api-v1'], user: 2, event: 4 },
 ] as const;
 
 /**
