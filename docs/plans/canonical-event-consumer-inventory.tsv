@@ -1391,7 +1391,9 @@ apps/wafflecamp/src/app/api/member/inbox/route.test.ts	apps/wafflecamp	tests	leg
 apps/wafflecamp/src/app/api/member/mobile-host-cutover.test.ts	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/api/member/packing/[id]/route.test.ts	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/api/member/packing/[id]/route.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
+apps/wafflecamp/src/app/api/member/packing/playaos-errors.ts	apps/wafflecamp	source-candidate	removed	-	file deleted or no longer matches a discovery signal
 apps/wafflecamp/src/app/api/member/packing/route.playaos.test.ts	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
+apps/wafflecamp/src/app/api/member/packing/route.test.ts	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/api/member/packing/route.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/api/member/packing/write-context.test.ts	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/api/member/packing/write-context.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
@@ -1613,6 +1615,7 @@ apps/wafflecamp/src/lib/payments/succeeded-payments.ts	apps/wafflecamp	source-ca
 apps/wafflecamp/src/lib/playaos/admin-dashboard.test.ts	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/lib/playaos/admin-dashboard.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/lib/playaos/adr103-dispositions.test.ts	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
+apps/wafflecamp/src/lib/playaos/api-client-error-response.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/lib/playaos/client.test.ts	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/lib/playaos/client.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/lib/playaos/domains/accounts.test.ts	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
