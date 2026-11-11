@@ -1,11 +1,27 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { parseAst } from "vitest/node";
 
 import { ACTIVE_YEAR_READER_PATHS } from "../../scripts/lib/active-year-readers";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import {
+  ACTIVE_YEAR_MODULE,
+  ACTIVE_YEAR_MODULES,
+  type AstNode,
+  CAMP_YEARS_MODULE,
+  CAMP_YEARS_MODULES,
+  isModuleSpecifier,
+  isNode,
+  type LegacyModule,
+  nameOf,
+  PORTAL_DATA_QUERIES,
+  parse,
+  parseSource,
+  ROOT,
+  toRepoPath,
+  walk,
+} from "./legacy-camp-year-modules";
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 
 /**
  * Ratchet on the legacy annual camp-year authority (ADR-132, bead playa-0i3qp.11.5.1).
@@ -21,9 +37,12 @@ import { dirname, join, relative, resolve, sep } from "node:path";
  *  2. ACTIVE_YEAR_READERS — files importing getActiveYear / getPlanningYear / hasNoCampYears
  *     from portal-data `settings/camp-year-lifecycle-reads`, or a wrapper that reads the active year
  *     for its caller: services/api's configuredCampYear /
- *     requireConfiguredCampYear / resolveYearedEventScope / resolveEmbedYearedEventScope (whose no-scope default is the
- *     configured active camp year), and the MCP's configuredCampYear. A new wrapper over a legacy helper is itself a reader:
- *     add it to ACTIVE_YEAR_MODULES so its importers are counted too.
+ *     requireConfiguredCampYear / resolveYearedEventScope / resolveEmbedYearedEventScope and the
+ *     resolvers over them (whose no-scope default is the configured active camp year), the portal's
+ *     and the MCP's configuredCampYear. A new wrapper over a legacy helper is itself a reader: add it
+ *     to ACTIVE_YEAR_MODULES so its importers are counted too. active-year-wrapper-closure.test.ts fails an
+ *     exported function in a reader file that reaches one of these names unless it is in a module or
+ *     in NON_DEFAULTING with why its importers need not count (playa-0i3qp.11.5.17).
  *  3. CAMP_YEAR_WRITERS — files calling Drizzle insert / update / delete on the
  *     `memberCampYears` or `campYears` tables.
  *
@@ -37,139 +56,12 @@ import { dirname, join, relative, resolve, sep } from "node:path";
  * write the frozen Waffles database and are governed by its legacy-db guard (ADR-103).
  */
 
-function repoRoot(): string {
-  let dir = process.cwd();
-  for (let i = 0; i < 6; i += 1) {
-    if (existsSync(join(dir, "pnpm-workspace.yaml"))) return dir;
-    dir = dirname(dir);
-  }
-  throw new Error(`Could not locate pnpm-workspace.yaml from ${process.cwd()}`);
-}
-
-const ROOT = repoRoot();
 const SCAN_ROOTS = ["apps", "packages", "services", "src"] as const;
 const EXCLUDED_DIRS = new Set(["node_modules", "dist", ".next", ".turbo", "coverage", "__tests__", "__mocks__"]);
 const EXCLUDED_PATHS = new Set(["apps/wafflecamp"]);
 
-const PORTAL_DATA_QUERIES = "packages/portal-data/src/queries";
-const DB_QUERIES = "packages/db/src/queries";
-
-interface LegacyModule {
-  /** Repo paths (without extension) that resolve to this module, barrels included. */
-  readonly files: readonly string[];
-  /** Package specifiers that resolve to this module, barrels included. */
-  readonly specifiers: readonly string[];
-  readonly names: readonly string[];
-}
-
-const CAMP_YEARS_MODULE: LegacyModule = {
-  files: [`${PORTAL_DATA_QUERIES}/camp-years`, PORTAL_DATA_QUERIES, `${PORTAL_DATA_QUERIES}/index`],
-  specifiers: [
-    "@playa-os/portal-data/queries/camp-years",
-    "@playa-os/portal-data/queries",
-    "@playa-os/portal-data/queries/index",
-  ],
-  names: ["upsertCampYear", "getCampYear", "getCampYearsForUsers", "isAttending"],
-};
-
-/** The camp-year lifecycle's own reads (playa-0i3qp.11.5.8): no barrel re-exports them. */
-const ACTIVE_YEAR_MODULE: LegacyModule = {
-  files: ["packages/portal-data/src/settings/camp-year-lifecycle-reads"],
-  specifiers: ["@playa-os/portal-data/settings/camp-year-lifecycle-reads"],
-  names: ["getActiveYear", "getPlanningYear", "hasNoCampYears"],
-};
-
-/** `@playa-os/db`'s own camp-years queries, reached through its root and `queries` barrels. */
-const DB_CAMP_YEARS_FILES = [
-  `${DB_QUERIES}/camp-years`,
-  DB_QUERIES,
-  `${DB_QUERIES}/index`,
-  "packages/db/src",
-  "packages/db/src/index",
-] as const;
-const DB_CAMP_YEARS_SPECIFIERS = ["@playa-os/db", "@playa-os/db/queries"] as const;
-
-const DB_CAMP_YEARS_MODULE: LegacyModule = {
-  files: DB_CAMP_YEARS_FILES,
-  specifiers: DB_CAMP_YEARS_SPECIFIERS,
-  names: ["getCampYear", "isAttending"],
-};
-
-/** services/api wrappers whose no-scope default is the configured active camp year. */
-const API_EVENT_SCOPE_MODULE: LegacyModule = {
-  files: ["services/api/src/lib/event-scope"],
-  specifiers: [],
-  names: ["configuredCampYear", "requireConfiguredCampYear", "resolveEmbedYearedEventScope", "resolveYearedEventScope"],
-};
-
-/**
- * The MCP's configured-year read (playa-0i3qp.11.5.8). Its own resolvers default the same way, but
- * every MCP tool takes them; this counts only the tools that read the configured year directly.
- */
-const MCP_EVENT_SCOPE_MODULE: LegacyModule = {
-  files: ["packages/mcp/src/tools/event-scope"],
-  specifiers: [],
-  names: ["configuredCampYear"],
-};
-
-const CAMP_YEARS_MODULES: readonly LegacyModule[] = [CAMP_YEARS_MODULE, DB_CAMP_YEARS_MODULE];
-const ACTIVE_YEAR_MODULES: readonly LegacyModule[] = [
-  ACTIVE_YEAR_MODULE,
-  API_EVENT_SCOPE_MODULE,
-  MCP_EVENT_SCOPE_MODULE,
-];
-
 const LEGACY_TABLES = new Set(["memberCampYears", "campYears"]);
 const WRITE_METHODS = new Set(["insert", "update", "delete"]);
-
-/** Loose view of an oxc ESTree node (TypeScript-aware): only the fields this guard reads. */
-interface AstNode {
-  readonly type: string;
-  readonly [key: string]: unknown;
-}
-
-const isNode = (value: unknown): value is AstNode =>
-  typeof value === "object" && value !== null && typeof (value as { type?: unknown }).type === "string";
-
-function walk(node: AstNode, visit: (node: AstNode) => void): void {
-  visit(node);
-  for (const value of Object.values(node)) {
-    for (const child of Array.isArray(value) ? value : [value]) {
-      if (isNode(child)) walk(child, visit);
-    }
-  }
-}
-
-const nameOf = (node: unknown): string | undefined => {
-  if (!isNode(node)) return undefined;
-  if (node.type === "Identifier") return node.name as string;
-  if (node.type === "Literal" && typeof node.value === "string") return node.value;
-  return undefined;
-};
-
-function parseSource(text: string, lang: "ts" | "tsx" = "tsx"): AstNode {
-  return parseAst(text, { lang } as Parameters<typeof parseAst>[1]) as unknown as AstNode;
-}
-
-const toRepoPath = (path: string): string => relative(ROOT, path).split(sep).join("/");
-
-/** The `@/*` alias root (`<app>/src`) for a file under apps/* or services/*. */
-function aliasRoot(fromRepoPath: string): string | undefined {
-  const [group, app] = fromRepoPath.split("/");
-  return (group === "apps" || group === "services") && app ? `${group}/${app}/src` : undefined;
-}
-
-function isModuleSpecifier(specifier: unknown, fromRepoPath: string, module: LegacyModule): boolean {
-  if (typeof specifier !== "string") return false;
-  if (module.specifiers.includes(specifier)) return true;
-  let base: string | undefined;
-  let rest = specifier;
-  if (specifier.startsWith(".")) base = dirname(fromRepoPath);
-  else if (specifier.startsWith("@/")) [base, rest] = [aliasRoot(fromRepoPath), specifier.slice(2)];
-  if (base === undefined) return false;
-  const target = toRepoPath(resolve(ROOT, base, rest)).replace(/\.(ts|tsx|js)$/, "");
-  return module.files.includes(target);
-}
 
 /** Legacy names this file imports from any of `modules`, deduplicated and sorted. */
 function legacyImports(program: AstNode, repoPath: string, modules: readonly LegacyModule[]): string[] {
@@ -245,8 +137,6 @@ function listSourceFiles(dir: string): string[] {
     return /\.(test|spec)\.tsx?$/.test(entry.name) ? [] : [path];
   });
 }
-
-const parse = (path: string): AstNode => parseSource(readFileSync(path, "utf8"), path.endsWith(".tsx") ? "tsx" : "ts");
 
 interface ScannedFile {
   readonly path: string;

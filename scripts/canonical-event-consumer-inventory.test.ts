@@ -8,6 +8,7 @@ import {
   explainScans,
   type FileScan,
   HEADER,
+  INVENTORY_PATH,
   type InventoryRow,
   isCandidatePath,
   kindOf,
@@ -280,6 +281,11 @@ describe("classify", () => {
 });
 
 describe("buildInventory and TSV", () => {
+  it("writes a removed path once even when the baseline lists it twice", () => {
+    const gone = row("apps/portal/src/gone.tsx");
+    expect(buildInventory([], [gone, gone]).map((r) => r.path)).toEqual(["apps/portal/src/gone.tsx"]);
+  });
+
   it("keeps baseline rows that no longer match as removed and sorts by path", () => {
     const baseline = [row("apps/portal/src/z.tsx"), row("apps/portal/src/gone.tsx")];
     const rows = buildInventory([scan("apps/portal/src/z.tsx"), scan("apps/portal/src/a.tsx")], baseline);
@@ -330,7 +336,7 @@ describe("buildInventory and TSV", () => {
 
 describe("merging the TSV (playa-0i3qp.11.24)", () => {
   /** 3-way merge with git's own file merge; returns null on a conflict. */
-  function merge(base: string, ours: string, theirs: string): string | null {
+  function merge(base: string, ours: string, theirs: string, union = false): string | null {
     const dir = mkdtempSync(join(tmpdir(), "inventory-merge-"));
     try {
       const [b, o, t] = ["base", "ours", "theirs"].map((name) => join(dir, name));
@@ -338,7 +344,8 @@ describe("merging the TSV (playa-0i3qp.11.24)", () => {
       writeFileSync(o as string, ours);
       writeFileSync(t as string, theirs);
       try {
-        execFileSync("git", ["merge-file", o as string, b as string, t as string], { stdio: "ignore" });
+        const driver = union ? ["--union"] : [];
+        execFileSync("git", ["merge-file", ...driver, o as string, b as string, t as string], { stdio: "ignore" });
       } catch {
         return null;
       }
@@ -369,6 +376,40 @@ describe("merging the TSV (playa-0i3qp.11.24)", () => {
   it("leaves a row unchanged when only its line numbers moved", () => {
     const moved = baseScans.map((s) => ({ ...s, signals: { "affected-domain": [99] } }));
     expect(build(moved)).toBe(base);
+  });
+
+  describe("with the union driver (.gitattributes)", () => {
+    const path = "apps/portal/src/a/file-2.ts";
+    const reclassify = (disposition: string) =>
+      serializeInventory(
+        buildInventory(baseScans, []).map((r) => (r.path === path ? { ...r, disposition, reason: disposition } : r)),
+      );
+
+    it("sets the union driver on the committed TSV", () => {
+      const attr = execFileSync("git", ["check-attr", "merge", "--", INVENTORY_PATH], { encoding: "utf8" });
+      expect(attr.trim()).toBe(`${INVENTORY_PATH}: merge: union`);
+    });
+
+    it("keeps both rows when both sides change one row, and --check fails until regenerated", () => {
+      const merged = merge(base, reclassify("migrated"), reclassify("not-annual"), true);
+      expect(merged).not.toBeNull();
+      const rows = parseInventory(merged ?? "");
+      expect(rows.filter((r) => r.path === path)).toHaveLength(2);
+      expect(checkInventory(rows, baseScans).errors).toContain(`${path}: listed more than once; regenerate`);
+      const regenerated = buildInventory(baseScans, rows);
+      expect(checkInventory(regenerated, baseScans).errors).toEqual([]);
+    });
+
+    it("fails --check when both sides add rows at the same spot in the wrong order", () => {
+      const ours = build([...baseScans, scan("apps/portal/src/a/file-2b.ts")]);
+      const theirs = build([...baseScans, scan("apps/portal/src/a/file-2a.ts")]);
+      const rows = parseInventory(merge(base, ours, theirs, true) ?? "");
+      const scans = [...baseScans, scan("apps/portal/src/a/file-2a.ts"), scan("apps/portal/src/a/file-2b.ts")];
+      expect(checkInventory(rows, scans).errors).toEqual([
+        "apps/portal/src/a/file-2a.ts: row is out of path order; regenerate",
+      ]);
+      expect(checkInventory(buildInventory(scans, rows), scans).errors).toEqual([]);
+    });
   });
 });
 
