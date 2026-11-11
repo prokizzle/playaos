@@ -19,7 +19,10 @@
  *   them, so they are computed at scan time and never committed; `--explain` prints them.
  *   An old 8-column file (with signals/match_lines) still parses.
  *
- *   On a TSV conflict: take either side, `git add -N` new files, regenerate, then `--check`.
+ *   `.gitattributes` merges this file with git's union driver, so git keeps both sides of a
+ *   conflicting hunk instead of stopping. A wrong union (a path twice, rows out of order, a stale
+ *   row) fails `--check`; fix it by regenerating, never by hand. On a TSV conflict without the
+ *   driver: take either side, `git add -N` new files, regenerate, then `--check`.
  */
 
 import {
@@ -537,10 +540,31 @@ export function buildInventory(
 ): InventoryRow[] {
   const context = classifyContext(scans, tracked);
   const found = new Map(scans.map((scan) => [scan.path, rowFromScan(scan, context)]));
-  const removed = baseline
-    .filter((row) => !found.has(row.path))
-    .map((row) => ({ ...row, ...classify(row.path, null) }));
-  return [...found.values(), ...removed].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  // Keyed by path, so a duplicated baseline row (a bad union merge) comes out once.
+  const removed = new Map(
+    baseline.filter((row) => !found.has(row.path)).map((row) => [row.path, { ...row, ...classify(row.path, null) }]),
+  );
+  return [...found.values(), ...removed.values()].sort(byPath);
+}
+
+function byPath(a: { path: string }, b: { path: string }): number {
+  return a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
+}
+
+/**
+ * The TSV merges with git's union driver (`.gitattributes`), which keeps both sides of a
+ * conflicting hunk. A row both sides changed then appears twice, and two rows both sides added
+ * at the same spot can land out of order. Both fail here, so a bad union is red until regenerated.
+ */
+function rowOrderErrors(rows: readonly InventoryRow[]): string[] {
+  const errors: string[] = [];
+  for (const [index, row] of rows.entries()) {
+    const previous = rows[index - 1];
+    if (!previous) continue;
+    if (previous.path === row.path) errors.push(`${row.path}: listed more than once; regenerate`);
+    else if (byPath(previous, row) > 0) errors.push(`${row.path}: row is out of path order; regenerate`);
+  }
+  return errors;
 }
 
 // ---------------------------------------------------------------------------
@@ -604,6 +628,7 @@ export function checkInventory(
       warnings.push(`${row.path}: no longer matches discovery; regenerate to mark it removed`);
     }
   }
+  errors.push(...rowOrderErrors(rows));
   errors.push(...staleReviewedExceptions(scans, tracked));
   return { errors, warnings };
 }

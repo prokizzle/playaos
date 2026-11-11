@@ -24,6 +24,9 @@ const ANNUAL_LEDGER =
 const API_CONFIGURED_YEAR =
   "services/api's configured-year default: configuredCampYear / requireConfiguredCampYear and the resolvers over them. Every route below imports one, so an unscoped request reads the configured camp year (ADR-132 annual fallback); a request's eventId or year wins.";
 
+const APPLICANT_FORM =
+  "New (playa-0i3qp.11.5.17): the application form's reads take resolveApplicantReadScope, the configured camp year narrowed by an optional event_id, resolved as the submit resolves it. Never the clock.";
+
 export const ACTIVE_YEAR_READERS: readonly ActiveYearReader[] = [
   ...readers(
     "Camp-year lifecycle UI: the bookkeeping dashboard and year setup manage the camp_years rows themselves (active, planning, first-year bootstrap), so they read the lifecycle state directly.",
@@ -32,6 +35,10 @@ export const ACTIVE_YEAR_READERS: readonly ActiveYearReader[] = [
   ...readers(
     `${ANNUAL_LEDGER} Surface: the dues page's no-active-year banner, which offers the planning year when one exists.`,
     ["apps/portal/src/app/admin/dues/page.tsx"],
+  ),
+  ...readers(
+    "New (playa-0i3qp.11.5.17): the member application route pins its scope to the portal's configured camp year (configuredCampYear), narrowed by an optional event_id, as the embed applicant scope does. Never the clock.",
+    ["apps/portal/src/app/api/member/application/route.ts"],
   ),
   ...readers(
     "The portal's configured-year default (configuredCampYear): getRequestEventScope's no-selection input, never the server clock (ADR-132).",
@@ -47,6 +54,10 @@ export const ACTIVE_YEAR_READERS: readonly ActiveYearReader[] = [
     "packages/mcp/src/tools/read.ts",
   ]),
   ...readers(
+    "New (playa-0i3qp.11.5.17): an unscoped MCP dues write (the checkout link) takes resolveActiveDuesScope, the configured camp year's event or annual year, so the balance and the link read one ledger. A sent eventId or year wins.",
+    ["packages/mcp/src/tools/write.ts"],
+  ),
+  ...readers(
     `${ANNUAL_LEDGER} Surface: the email composer's duesKnown check (member_dues_status). It also counts the summer-camp audience from confirmed summer_camp_rsvps joined to the year-keyed summer_camp_events; that read goes when playa-0i3qp.11.102 moves summer camp off the year-keyed table.`,
     ["packages/portal-data/src/email/admin-recipients.ts"],
   ),
@@ -58,12 +69,18 @@ export const ACTIVE_YEAR_READERS: readonly ActiveYearReader[] = [
     `${ANNUAL_LEDGER} Surface: the profile lifecycle gate (lifecycleLedgers) promotes and demotes on the active year's ledgers.`,
     ["packages/portal-data/src/payments/dues-scope.ts"],
   ),
+  ...readers(
+    "Owned by playa-0i3qp.11.4.23 (defect, not a reason): the Givebutter catalog job calls resolvePaymentScope(orgId, {}), so it syncs only the configured camp year and a year with several events is 409 EVENT_REQUIRED inside the job.",
+    ["services/api/src/jobs/givebutter-catalog.ts"],
+  ),
   ...readers(API_CONFIGURED_YEAR, ["services/api/src/lib/event-scope.ts"]),
+  ...readers(API_CONFIGURED_YEAR, ["services/api/src/routes/embed/admin/dues.ts"]),
   ...readers(
     "New (playa-0i3qp.11.3.20): the application form's commitments and waiver reads resolve their scope as the submit does. With no event_id the configured camp year is the default; never the clock.",
     ["services/api/src/routes/embed/applicant-scope.ts"],
   ),
   ...readers(API_CONFIGURED_YEAR, ["services/api/src/routes/embed/applications.ts"]),
+  ...readers(APPLICANT_FORM, ["services/api/src/routes/embed/commitments.ts"]),
   ...readers(
     "New (playa-0i3qp.11.5.8): embed config has no event or year param; its dues widgets read the configured camp year (null-safe), the sanctioned services/api default, instead of portal-data's.",
     ["services/api/src/routes/embed/config.ts"],
@@ -73,6 +90,10 @@ export const ACTIVE_YEAR_READERS: readonly ActiveYearReader[] = [
     ["services/api/src/routes/embed/directory.ts"],
   ),
   ...readers(API_CONFIGURED_YEAR, ["services/api/src/routes/embed/dues.ts"]),
+  ...readers(
+    `${APPLICANT_FORM} The waiver is one event-less document serving every event of its year, each event keeping its own signatures.`,
+    ["services/api/src/routes/embed/waivers.ts"],
+  ),
   ...readers(
     "New, net −4 +1 (playa-0i3qp.11.5.3): the promote op moved off the active year in portal-data but keeps its no-scope default here for the unscoped wafflecamp caller. Drop once that caller sends a scope.",
     ["services/api/src/routes/v1/accounts-admin.ts"],
@@ -87,15 +108,30 @@ export const ACTIVE_YEAR_READERS: readonly ActiveYearReader[] = [
     "services/api/src/routes/v1/bike-rentals.ts",
     "services/api/src/routes/v1/bikes.ts",
     "services/api/src/routes/v1/bookkeeping.ts",
+    "services/api/src/routes/v1/camp-settings-admin.ts",
     "services/api/src/routes/v1/documents-management.ts",
     "services/api/src/routes/v1/documents.ts",
     "services/api/src/routes/v1/dues.ts",
     "services/api/src/routes/v1/emails-admin.ts",
+    "services/api/src/routes/v1/givebutter-catalog-admin.ts",
+    "services/api/src/routes/v1/givebutter-widgets-admin.ts",
     "services/api/src/routes/v1/important-dates-admin.ts",
     "services/api/src/routes/v1/logistics.ts",
     "services/api/src/routes/v1/meetings.ts",
   ]),
+  ...readers(
+    "New (playa-0i3qp.11.5.8, wrapper since #2471): an unscoped member fleet read or reserve resolves through resolveCallerYearedEventScope, so it defaults to the configured camp year (400 when none); the request's eventId or year wins.",
+    ["services/api/src/routes/v1/member-bikes.ts"],
+  ),
+  ...readers(
+    "New (playa-0i3qp.11.5.17): the member bootstrap and mobile dashboard self-reads take memberReadScope, so an unscoped read is the configured camp year's event or annual year; the request's eventId or year wins.",
+    ["services/api/src/routes/v1/member-bootstrap.ts"],
+  ),
   ...readers(API_CONFIGURED_YEAR, ["services/api/src/routes/v1/member-directory-options.ts"]),
+  ...readers(
+    "New (playa-0i3qp.11.5.17): the member bootstrap and mobile dashboard self-reads take memberReadScope, so an unscoped read is the configured camp year's event or annual year; the request's eventId or year wins.",
+    ["services/api/src/routes/v1/member-mobile-dashboard.ts"],
+  ),
   ...readers(
     "New (playa-0i3qp.11.5.8): an onboarding PATCH without a year writes the configured camp year; with none, yearly fields fail validation in portal-data. The request's year wins.",
     ["services/api/src/routes/v1/member-onboarding.ts"],
@@ -112,6 +148,7 @@ export const ACTIVE_YEAR_READERS: readonly ActiveYearReader[] = [
     "services/api/src/routes/v1/org.ts",
     "services/api/src/routes/v1/packing-organizer.ts",
     "services/api/src/routes/v1/packing.ts",
+    "services/api/src/routes/v1/payments-admin.ts",
     "services/api/src/routes/v1/sap.ts",
     "services/api/src/routes/v1/scheduling-feed.ts",
     "services/api/src/routes/v1/scholarships-admin.ts",
