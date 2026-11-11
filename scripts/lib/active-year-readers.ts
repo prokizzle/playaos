@@ -70,7 +70,7 @@ export const ACTIVE_YEAR_READERS: readonly ActiveYearReader[] = [
     ["packages/portal-data/src/payments/dues-scope.ts"],
   ),
   ...readers(
-    "Owned by playa-0i3qp.11.4.23 (defect, not a reason): the Givebutter catalog job calls resolvePaymentScope(orgId, {}), so it syncs only the configured camp year and a year with several events is 409 EVENT_REQUIRED inside the job.",
+    "New (playa-0i3qp.11.4.23): the Givebutter tier drift cron has no request scope, so it checks the configured camp year: every event of that year, or its annual tier when the year has no events. Never an implicit single-event scope.",
     ["services/api/src/jobs/givebutter-catalog.ts"],
   ),
   ...readers(API_CONFIGURED_YEAR, ["services/api/src/lib/event-scope.ts"]),

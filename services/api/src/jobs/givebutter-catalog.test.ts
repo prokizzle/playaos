@@ -8,7 +8,8 @@ const m = vi.hoisted(() => ({
   getCatalog: vi.fn(),
   updateCatalog: vi.fn(),
   logError: vi.fn(),
-  scope: vi.fn(),
+  configuredYear: vi.fn(),
+  yearEvents: vi.fn(),
 }));
 
 vi.mock("@playa-os/db/client", () => ({
@@ -33,7 +34,8 @@ vi.mock("@playa-os/portal-data/settings/givebutter-catalog-admin", () => ({
   updateAdminGivebutterCatalog: m.updateCatalog,
 }));
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: m.logError }));
-vi.mock("../lib/event-scope", () => ({ resolvePaymentScope: m.scope }));
+vi.mock("@playa-os/db", () => ({ getCampYearEvents: m.yearEvents }));
+vi.mock("../lib/event-scope", () => ({ requireConfiguredCampYear: m.configuredYear }));
 
 import { sql } from "drizzle-orm";
 
@@ -95,7 +97,8 @@ beforeEach(() => {
   m.orgs.mockResolvedValue([{ orgId: "org-a" }, { orgId: "org-b" }]);
   m.updateCatalog.mockResolvedValue({ campaigns: 1, items: 1 });
   m.getCatalog.mockResolvedValue(catalog());
-  m.scope.mockImplementation(async (orgId: string) => ({ year: 2030, eventId: `event-${orgId}` }));
+  m.configuredYear.mockResolvedValue(2030);
+  m.yearEvents.mockImplementation(async (orgId: string) => [{ id: `event-${orgId}`, name: "Burn" }]);
 });
 
 describe("runGivebutterCatalogSync", () => {
@@ -176,14 +179,49 @@ describe("runGivebutterTierDriftCheck", () => {
     await expect(run()).resolves.toEqual({ orgs: 2, checked: 2, orgErrors: 0, deadlineHit: false, findings: [] });
   });
 
-  it("checks the tier mapped for each camp's active-year scope (ADR-132)", async () => {
+  it("checks the tier mapped for each event of the camp's configured year (ADR-132)", async () => {
     await run();
-    expect(m.scope).toHaveBeenCalledWith("org-a", {});
+    expect(m.yearEvents).toHaveBeenCalledWith("org-a", 2030);
     expect(m.getCatalog).toHaveBeenCalledWith("org-a", { year: 2030, eventId: "event-org-a" });
   });
 
-  it("counts a camp whose active year matches several events as an org error and keeps going", async () => {
-    m.scope.mockRejectedValueOnce(new Error("Year 2030 matches more than one event; specify eventId"));
+  it("checks every event of a year with two events, and reports each finding with its event", async () => {
+    m.orgs.mockResolvedValue([{ orgId: "org-a" }]);
+    m.yearEvents.mockResolvedValue([
+      { id: "burn", name: "Burn" },
+      { id: "work-weekend", name: "Work weekend" },
+    ]);
+    m.getCatalog.mockImplementation(async (_orgId: string, scope: { eventId?: string }) =>
+      catalog(scope.eventId === "work-weekend" ? { tier: false } : {}),
+    );
+    await expect(run()).resolves.toEqual({
+      orgs: 1,
+      checked: 1,
+      orgErrors: 0,
+      deadlineHit: false,
+      findings: [
+        expect.objectContaining({ orgId: "org-a", year: 2030, eventId: "work-weekend", kind: "no_tier_configured" }),
+      ],
+    });
+    expect(m.getCatalog.mock.calls).toEqual([
+      ["org-a", { year: 2030, eventId: "burn" }],
+      ["org-a", { year: 2030, eventId: "work-weekend" }],
+    ]);
+    expect(m.logError).not.toHaveBeenCalled();
+  });
+
+  it("checks the annual tier when the configured year has no events", async () => {
+    m.orgs.mockResolvedValue([{ orgId: "org-a" }]);
+    m.yearEvents.mockResolvedValue([]);
+    m.getCatalog.mockResolvedValue(catalog({ tier: false }));
+    const { findings } = await run();
+    expect(m.getCatalog.mock.calls).toEqual([["org-a", { year: 2030 }]]);
+    expect(findings).toEqual([expect.objectContaining({ orgId: "org-a", year: 2030, kind: "no_tier_configured" })]);
+    expect(findings[0]).not.toHaveProperty("eventId");
+  });
+
+  it("counts a camp with no configured camp year as an org error and keeps going", async () => {
+    m.configuredYear.mockRejectedValueOnce(new Error("Specify eventId or year: no active camp year is configured"));
     await expect(run()).resolves.toMatchObject({ checked: 1, orgErrors: 1 });
     expect(m.logError).toHaveBeenCalledTimes(1);
   });
