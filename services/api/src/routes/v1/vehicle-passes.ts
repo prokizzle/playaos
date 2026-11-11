@@ -1,12 +1,6 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import {
-  getVehiclePassById,
-  InvalidMemberError,
-  listEventTicketRows,
-  listVehiclePasses,
-  upsertMemberTicketFields,
-} from "@playa-os/db";
-import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
+import { getVehiclePassById, InvalidMemberError, listEventTicketRows, listVehiclePasses } from "@playa-os/db";
+import { writeYearTicketFields, type YearTicketFields } from "@playa-os/portal-data/participation/year-ticket-fields";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { NotFoundError } from "../../lib/errors";
@@ -251,10 +245,10 @@ vehiclePassesRouter.openapi(updateVehiclePassRoute, async (c) => {
   const body = c.req.valid("json");
   const row = await getVehiclePassById(id, orgId);
   if (!row) throw new NotFoundError("Vehicle pass", id);
-  const fields: Record<string, unknown> = {};
+  const fields: YearTicketFields = {};
   if (body.vehiclePassStatus !== undefined) fields.vehiclePassStatus = body.vehiclePassStatus;
   if (body.vehiclePassConfirmation !== undefined) fields.vehiclePassConfirmation = body.vehiclePassConfirmation;
-  await upsertCampYear(row.userId, row.year, orgId, fields);
+  await writeYearTicketFields(orgId, row.userId, row.year, fields);
   const updated = await getVehiclePassById(id, orgId);
   if (!updated) throw new NotFoundError("Vehicle pass", id);
   return c.json(serializeVehiclePass(updated), 200);
@@ -270,7 +264,7 @@ vehiclePassesRouter.openapi(upsertVehiclePassRoute, async (c) => {
     return c.json(await writeEventVehiclePass(orgId, memberId, scope.event, year, fields), 200);
   }
   try {
-    const row = await upsertMemberTicketFields(memberId, year, orgId, fields);
+    const row = await writeYearTicketFields(orgId, memberId, year, fields);
     return c.json(serializeVehiclePass(row), 200);
   } catch (error) {
     if (error instanceof InvalidMemberError) throw new NotFoundError("Member", memberId);

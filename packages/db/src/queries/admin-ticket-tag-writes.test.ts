@@ -38,7 +38,6 @@ vi.mock("../client", () => ({
 }));
 
 import { changeMemberTagAssignment, InvalidMemberError, InvalidMemberTagError } from "./member-tags";
-import { upsertMemberTicketFields } from "./tickets";
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -51,31 +50,6 @@ function assertOrgScoped(condition: Parameters<PgDialect["sqlToQuery"]>[0], tabl
   expect(query.sql).toContain(`"${table}"."org_id"`);
   expect(query.params).toContain("org");
 }
-
-describe("member/year ticket writes", () => {
-  it("locks the org-owned member and only updates explicitly supplied fields", async () => {
-    await upsertMemberTicketFields("member", 2027, "org", { ticketConfirmationNumber: null });
-    assertOrgScoped(mocks.where.mock.calls[0][0], "profiles");
-    expect(mocks.lock).toHaveBeenCalledWith("share");
-    expect(mocks.values).toHaveBeenCalledWith({
-      userId: "member",
-      year: 2027,
-      orgId: "org",
-      ticketConfirmationNumber: null,
-    });
-    expect(mocks.conflict.mock.calls[0][0].set).toEqual({
-      ticketConfirmationNumber: null,
-      updatedAt: expect.any(String),
-    });
-  });
-  it("cannot create a camp-year for a foreign member", async () => {
-    mocks.lock.mockResolvedValue([]);
-    await expect(upsertMemberTicketFields("foreign", 2027, "org", { vehiclePassStatus: null })).rejects.toBeInstanceOf(
-      InvalidMemberError,
-    );
-    expect(mocks.values).not.toHaveBeenCalled();
-  });
-});
 
 describe("single tag assignment writes", () => {
   const input = { memberId: "member", tagId: "tag", orgId: "org", assignedBy: "admin" };

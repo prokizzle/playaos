@@ -3,7 +3,6 @@ import { and, eq, type SQL } from "drizzle-orm";
 import { dbAdmin } from "../client";
 import { memberCampYears } from "../schema/camp-years";
 import { profiles } from "../schema/profiles";
-import { InvalidMemberError } from "./member-tags";
 
 type TicketFilters = {
   /** Filter by camp year. */
@@ -93,37 +92,5 @@ export async function getTicketById(id: string, orgId: string) {
       ticketNotes: true,
       hasWillCallTicket: true,
     },
-  });
-}
-
-/** Upsert only ticket/pass fields after locking the org-owned member in the same transaction. */
-export async function upsertMemberTicketFields(
-  memberId: string,
-  year: number,
-  orgId: string,
-  fields: Partial<
-    Pick<
-      typeof memberCampYears.$inferInsert,
-      "ticketStatus" | "ticketConfirmationNumber" | "vehiclePassStatus" | "vehiclePassConfirmation"
-    >
-  >,
-) {
-  return dbAdmin.transaction(async (tx) => {
-    const [member] = await tx
-      .select({ id: profiles.id })
-      .from(profiles)
-      .where(and(eq(profiles.id, memberId), eq(profiles.orgId, orgId)))
-      .for("share");
-    if (!member) throw new InvalidMemberError();
-    const [row] = await tx
-      .insert(memberCampYears)
-      .values({ ...fields, userId: memberId, year, orgId })
-      .onConflictDoUpdate({
-        target: [memberCampYears.userId, memberCampYears.year, memberCampYears.orgId],
-        set: { ...fields, updatedAt: new Date().toISOString() },
-      })
-      .returning();
-    if (!row) throw new Error("Camp-year write returned no row");
-    return row;
   });
 }

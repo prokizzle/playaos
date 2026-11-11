@@ -513,6 +513,7 @@ apps/portal/src/app/admin/shelters/transfer-shelter-ownership.test.ts	apps/porta
 apps/portal/src/app/admin/shelters/update-shelter.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.12	playa-0i3qp.11.2.12	admin shelters and SAP read the selected event
 apps/portal/src/app/admin/shifts/page-auth.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2.10	playa-0i3qp.11.2.10	admin shifts page and Server Actions read the selected event
 apps/portal/src/app/admin/shifts/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.10	playa-0i3qp.11.2.10	admin shifts page and Server Actions read the selected event
+apps/portal/src/app/admin/shifts/scope-attendance.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.10	playa-0i3qp.11.2.10	admin shifts page and Server Actions read the selected event
 apps/portal/src/app/admin/shifts/scope-attendance.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.10	playa-0i3qp.11.2.10	admin shifts page and Server Actions read the selected event
 apps/portal/src/app/admin/shifts/shelter-scope-where.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.10	playa-0i3qp.11.2.10	admin shifts page and Server Actions read the selected event
 apps/portal/src/app/admin/shifts/shift-actions.test-harness.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.10	playa-0i3qp.11.2.10	admin shifts page and Server Actions read the selected event
@@ -2469,6 +2470,8 @@ packages/portal-data/src/participation/status-change-carry.integration.test.ts	p
 packages/portal-data/src/participation/write.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/write.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/write.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
+packages/portal-data/src/participation/year-ticket-fields.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
+packages/portal-data/src/participation/year-ticket-fields.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/payments/admin-pages.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/payments/admin-pages.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/payments/admin-reads.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
@@ -2928,8 +2931,8 @@ services/api/src/routes/v1/__tests__/shifts-event-scope.test.ts	services/api	tes
 services/api/src/routes/v1/__tests__/shifts.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/__tests__/summer-camp.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/__tests__/tasks.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
-services/api/src/routes/v1/__tests__/tickets.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
-services/api/src/routes/v1/__tests__/vehicle-passes.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
+services/api/src/routes/v1/__tests__/tickets.test.ts	services/api	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+services/api/src/routes/v1/__tests__/vehicle-passes.test.ts	services/api	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/__tests__/vendors.test.ts	services/api	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/__tests__/wiring.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/accounts-admin.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.7	playa-0i3qp.11.3.7	event-aware applications, admin member ops, tickets and vehicle passes (v1)

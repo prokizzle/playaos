@@ -15,6 +15,7 @@ import {
   PROFILE_ROLES,
   type ProfileStatus,
 } from "@playa-os/portal-data/contracts";
+import { isValidAttendanceResponse } from "@playa-os/portal-data/contracts/attendance";
 import {
   checkPlanLimit,
   runWithOrgLock,
@@ -23,7 +24,8 @@ import {
 } from "@playa-os/portal-data/gates/plan-limits";
 import { writeAdminFullProfile } from "@playa-os/portal-data/members/admin-full-profile-write";
 import { deleteOrgProfile } from "@playa-os/portal-data/members/delete-profile";
-import { getYearsAttended, upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
+import { writeParticipation } from "@playa-os/portal-data/participation/write";
+import { getYearsAttended } from "@playa-os/portal-data/queries/camp-years";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import {
   adminReadOrFallback,
@@ -406,8 +408,7 @@ export async function inviteUser(scopeToken: unknown, formData: FormData) {
       const virginBurner = formData.get("virgin_burner") === "on";
       const sendInvite = formData.get("send_invite") === "on";
       const attendingRaw = formData.get("attending") as string | null;
-      const attending =
-        attendingRaw && ["attending", "not_attending", "undecided"].includes(attendingRaw) ? attendingRaw : null;
+      const attending = attendingRaw && isValidAttendanceResponse(attendingRaw) ? attendingRaw : null;
 
       if (isAdminRole(role) && !callerMayMutateAdminRoles(ctx)) {
         throw new ForbiddenError("Only super admins can grant an admin role");
@@ -458,10 +459,20 @@ export async function inviteUser(scopeToken: unknown, formData: FormData) {
 
       if (attending && attendanceYear !== null) {
         try {
-          await upsertCampYear(profileId, attendanceYear, orgId, { attendanceResponse: attending });
+          // Through the shared writer (playa-0i3qp.11.5.9): it takes the member-year lock and
+          // mirrors the answer onto the year's main event, creating the participation the way
+          // admin provisioning does.
+          await dbAdmin.transaction((tx) =>
+            writeParticipation(
+              tx,
+              { orgId, profileId, scope: { year: attendanceYear } },
+              { attendanceResponse: attending },
+              { create: "approved" },
+            ),
+          );
         } catch (campYearError) {
-          // Member was already created — don't fail the action over a non-critical attendance upsert
-          logError(campYearError, { action: "inviteUser:upsertCampYear", extra: { profileId, orgId } });
+          // Member was already created — don't fail the action over a non-critical attendance write
+          logError(campYearError, { action: "inviteUser:writeParticipation", extra: { profileId, orgId } });
         }
       }
 

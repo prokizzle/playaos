@@ -78,6 +78,8 @@ const ORG_FIRST: Record<string, string> = {
   "packages/portal-data/src/members/event-registration.ts:createParticipation": "registerForEvent",
   "packages/portal-data/src/members/accounts-promote-to-active.ts:promoteToActive": "promoteToActive",
   "packages/portal-data/src/participation/own-profile-write.ts:writeOwnProfile": "writeOwnProfile",
+  // playa-0i3qp.11.5.9: the annual ticket and vehicle-pass REST writes.
+  "packages/portal-data/src/participation/year-ticket-fields.ts:writeYearTicketFields": "writeYearTicketFields",
 };
 
 /**
@@ -88,6 +90,9 @@ const FIRST_LOCK: Record<string, string> = {
   "apps/portal/src/lib/write-rendered-scope.ts:writeScopeFields":
     "runs writeParticipation in its own transaction, with no earlier lock",
   "services/api/src/routes/v1/shared/event-ticket-fields.ts:writeEventTicketFields":
+    "runs writeParticipation in its own transaction, with no earlier lock",
+  // playa-0i3qp.11.5.9: the invite's attendance answer, after the profile insert committed.
+  "apps/portal/src/app/admin/members/actions.ts:inviteUser":
     "runs writeParticipation in its own transaction, with no earlier lock",
   "packages/portal-data/src/members/provision.ts:provisionMembership":
     "inserts the profile (no lock on an existing row), then writeParticipation takes the org first",
@@ -103,9 +108,6 @@ const EXCLUDED: Record<string, string> = {
   // (verified on prod 2026-11-08 for member_camp_years, shelter_payer_requests and
   // event_participations). Fragile: trigger names follow constraint oids, so dropping and re-adding
   // an FK can flip the order. These are the legacy clock-year writers (`.11.34`).
-  "apps/portal/src/app/admin/members/actions.ts:inviteUser": "single-statement upsert, no transaction",
-  "services/api/src/routes/v1/tickets.ts:writeEventTicket": "single-statement upsert, no transaction",
-  "services/api/src/routes/v1/vehicle-passes.ts:writeEventVehiclePass": "single-statement upsert, no transaction",
   // Internal: the helpers themselves, called only from the writers above.
   "packages/portal-data/src/members/main-event-sync.ts:syncMainEventParticipation":
     "internal: the annual mirror, called only from the ORG_FIRST writers",
