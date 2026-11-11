@@ -46,8 +46,9 @@ describe("annual bike reservations and the event backfill (playa-0i3qp.11.39)", 
   });
 
   it("locks every org FOR NO KEY UPDATE, in id order, before the backfill's table locks", () => {
-    // The backfill takes its locks through acquireBackfillLocks (playa-0i3qp.11.44); lockOnce is one attempt.
-    expect(fn("scripts/backfill-canonical-events.ts", "backfillCanonicalEvents")).toContain("acquireBackfillLocks(tx");
+    // The backfill takes its locks through withBackfillLocks (playa-0i3qp.11.44, .11.5.15); lockOnce is
+    // one attempt's acquisition.
+    expect(fn("scripts/backfill-canonical-events.ts", "backfillCanonicalEvents")).toContain("withBackfillLocks(tx");
     const body = fn("scripts/backfill-locks.ts", "lockOnce");
     expect(body).not.toMatch(/organizations ORDER BY id FOR UPDATE/);
     const orgs = body.search(/SELECT id FROM public\.organizations ORDER BY id FOR NO KEY UPDATE/);

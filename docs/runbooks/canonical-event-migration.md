@@ -49,6 +49,8 @@ Production execution remains a separate, explicitly approved task. Before schedu
    ALLOW_CANONICAL_EVENT_BACKFILL=1 pnpm exec tsx scripts/backfill-event-logistics.ts --apply
    ```
 
+   Quiescence is still required. If a member write does run during the canonical-event backfill, the backfill gives way instead of deadlocking with it (playa-0i3qp.11.44, .11.5.15). It takes its locks `NOWAIT` and runs under a 200ms `lock_timeout` (`BACKFILL_ROW_LOCK_TIMEOUT`, below `deadlock_timeout`). On a lock conflict (`55P03`) or a deadlock (`40P01`) it rolls back the whole attempt, logs one `canonical_event_backfill_lock_retry` JSON line to stderr (attempt, max attempts, SQLSTATE, blocked relation), backs off and retries. `CANONICAL_EVENT_BACKFILL_LOCK_ATTEMPTS` sets the attempt count (default 8). When it runs out it exits `1`, names the last blocked relation and SQLSTATE, and commits nothing. Retry lines mean writers are not quiesced: stop and find them rather than raising the attempt count.
+
    Reconcile per-organization/event counts, financial totals/refunds, provider IDs, signature IDs/content/PDFs, participation and logistics before enabling consumer cutover. These production commands are documented for a future approved task and must not be run from the synthetic rehearsal.
 
    The member document/waiver gate is event-only (PR #2233). Run the 10.2.1 documents backfill before publishing any event in an org that has legacy year-scoped documents, or members on that event will see no required documents.
