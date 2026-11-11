@@ -15,6 +15,8 @@ interface WaiverSignatureProps {
   /** Required without an accessToken: pass the `signingToken` from the application submit response. */
   signingToken?: string;
   signerName: string;
+  /** The event the application is for; required when the camp has several events that year. */
+  eventId?: string;
   onSigned: (signatureId: string) => void;
   onCancel?: () => void;
 }
@@ -28,17 +30,25 @@ interface WaiverSignatureProps {
  * application flows (e.g., after <ApplicationForm>): pass the submit
  * response's `applicationId` and `signingToken`, or an `accessToken` for a
  * signed-in member.
+ *
+ * The flow is keyed by `eventId`: switching events starts a fresh signature, so a drawing made
+ * for one event's waiver can never be submitted for another's.
  */
-export function WaiverSignature({
+export function WaiverSignature(props: WaiverSignatureProps) {
+  return <WaiverSignatureFlow key={props.eventId ?? ""} {...props} />;
+}
+
+function WaiverSignatureFlow({
   orgId,
   applicationId,
   accessToken,
   signingToken,
   signerName,
+  eventId,
   onSigned,
   onCancel,
 }: WaiverSignatureProps) {
-  const { data: waiver, isLoading, error: loadError } = useActiveWaiver(orgId);
+  const { data: waiver, isLoading, error: loadError } = useActiveWaiver(orgId, { eventId });
   const signMutation = useSignWaiver({ accessToken, signingToken });
 
   const canvasRef = useRef<HTMLCanvasElement>(null);

@@ -20,11 +20,12 @@ vi.mock("@playa-os/db/client", () => ({ dbAdmin: dbMock }));
 // Real drizzle-orm with isNull spied, so a test can see the anonymous-only signature filter.
 vi.mock("drizzle-orm", async (importOriginal) => {
   const actual = await importOriginal<typeof import("drizzle-orm")>();
-  return { ...actual, isNull: vi.fn(actual.isNull) };
+  return { ...actual, eq: vi.fn(actual.eq), isNull: vi.fn(actual.isNull) };
 });
 vi.mock("@playa-os/db/schema", () => ({
   documents: {},
-  documentSignatures: {},
+  // A named column, so a test can tell the anonymous-signature filter from the waiver scope's own isNull.
+  documentSignatures: { userId: "documentSignatures.userId", eventId: "documentSignatures.eventId" },
   applications: {},
 }));
 
@@ -39,6 +40,14 @@ vi.mock("@playa-os/portal-data/org/event-writable", () => ({
   assertEventWritable: (...a: unknown[]) => writable.assert(...a),
 }));
 
+// The scope: the configured camp year, resolved as the application submit resolves it.
+const scopeMock = vi.hoisted(() => ({ configuredCampYear: vi.fn(), resolveApplicationScope: vi.fn() }));
+vi.mock("../../../lib/event-scope", () => ({ configuredCampYear: scopeMock.configuredCampYear }));
+vi.mock("@playa-os/portal-data/applications/application-scope", () => ({
+  resolveApplicationScope: scopeMock.resolveApplicationScope,
+  restrictApplicationScopeForApplicant: (resolution: unknown) => resolution,
+}));
+
 import { EventReadOnlyError } from "@playa-os/portal-infra/errors";
 
 import { resetWaiverSigningTokenWarningForTests, signWaiverSigningToken } from "../../../lib/waiver-signing-token";
@@ -48,9 +57,21 @@ function req(path: string, init?: RequestInit) {
   return embedWaivers.request(path, init);
 }
 
+// A year the server clock is not in: an org planning ahead (playa-0i3qp.11.3.20).
+const CONFIGURED_YEAR = new Date().getFullYear() + 3;
+const EVENT_ID = "11111111-1111-4111-8111-111111111111";
+const SIGNATURE_USER_ID = "documentSignatures.userId";
+
 beforeEach(() => {
   vi.clearAllMocks();
   auth.fn.mockResolvedValue({ orgId: "org-1", profileId: null, ip: "1.2.3.4", error: null });
+  scopeMock.configuredCampYear.mockResolvedValue(CONFIGURED_YEAR);
+  scopeMock.resolveApplicationScope.mockResolvedValue({
+    status: "resolved",
+    year: CONFIGURED_YEAR,
+    eventId: null,
+    eventStatus: null,
+  });
 });
 
 describe("GET /:orgId/active", () => {
@@ -59,13 +80,60 @@ describe("GET /:orgId/active", () => {
       id: "w1",
       version: 2,
       name: "Liability Waiver",
-      year: new Date().getFullYear(),
+      year: CONFIGURED_YEAR,
       content: { title: "t", sections: [] },
     });
 
     const res = await req("/org-1/active");
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ id: "w1", version: 2 });
+  });
+
+  it("reads the configured camp year's waiver, not the clock year's", async () => {
+    dbMock.query.documents.findFirst.mockResolvedValue({ id: "w1", version: 1 });
+    const res = await req("/org-1/active");
+    expect(res.status).toBe(200);
+    expect(scopeMock.resolveApplicationScope).toHaveBeenCalledWith("org-1", {
+      year: CONFIGURED_YEAR,
+      eventId: undefined,
+    });
+    const where = JSON.stringify(dbMock.query.documents.findFirst.mock.calls[0]?.[0]?.where?.queryChunks ?? []);
+    expect(where).toContain(String(CONFIGURED_YEAR));
+    expect(where).not.toContain(String(new Date().getFullYear()));
+  });
+
+  it("reads an event's waiver when event_id names one", async () => {
+    scopeMock.resolveApplicationScope.mockResolvedValue({
+      status: "resolved",
+      year: CONFIGURED_YEAR,
+      eventId: EVENT_ID,
+      eventStatus: "published",
+    });
+    dbMock.query.documents.findFirst.mockResolvedValue({ id: "w-event", version: 1 });
+    const res = await req(`/org-1/active?event_id=${EVENT_ID}`);
+    expect(res.status).toBe(200);
+    expect(scopeMock.resolveApplicationScope).toHaveBeenCalledWith("org-1", {
+      year: CONFIGURED_YEAR,
+      eventId: EVENT_ID,
+    });
+    expect(JSON.stringify(dbMock.query.documents.findFirst.mock.calls[0]?.[0]?.where?.queryChunks ?? [])).toContain(
+      EVENT_ID,
+    );
+  });
+
+  it("is 503 with no configured camp year and reads no waiver", async () => {
+    scopeMock.configuredCampYear.mockResolvedValue(null);
+    const res = await req("/org-1/active");
+    expect(res.status).toBe(503);
+    expect((await res.json()).code).toBe("camp_year_unavailable");
+    expect(dbMock.query.documents.findFirst).not.toHaveBeenCalled();
+  });
+
+  it("is 404 for a hidden or foreign event", async () => {
+    scopeMock.resolveApplicationScope.mockResolvedValue({ status: "event_not_found", eventId: EVENT_ID });
+    const res = await req(`/org-1/active?event_id=${EVENT_ID}`);
+    expect(res.status).toBe(404);
+    expect((await res.json()).code).toBe("event_not_found");
   });
 
   it("404s when there is no active waiver", async () => {
@@ -407,14 +475,65 @@ describe("GET /:orgId/status", () => {
     const { isNull } = await import("drizzle-orm");
     const res = await status(signWaiverSigningToken("org-1", APP));
     expect(res.status).toBe(200);
-    expect(vi.mocked(isNull)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(isNull).mock.calls.filter(([column]) => (column as unknown) === SIGNATURE_USER_ID)).toHaveLength(
+      1,
+    );
+  });
+
+  it("reads the configured camp year's waiver status, and only after the caller is authorized", async () => {
+    const res = await status(signWaiverSigningToken("org-1", APP));
+    expect(res.status).toBe(200);
+    expect(scopeMock.resolveApplicationScope).toHaveBeenCalledWith("org-1", {
+      year: CONFIGURED_YEAR,
+      eventId: undefined,
+    });
+    vi.clearAllMocks();
+    await status(null);
+    expect(scopeMock.configuredCampYear).not.toHaveBeenCalled();
+  });
+
+  it("does not let a signature for one event answer for another event sharing the fallback waiver", async () => {
+    const EVENT_A = "aaaaaaaa-0000-4000-8000-00000000000a";
+    const EVENT_B = "bbbbbbbb-0000-4000-8000-00000000000b";
+    asMember("member-1");
+    // Neither event has its own waiver: both fall back to the year's event-less one.
+    dbMock.query.documents.findFirst.mockResolvedValue({ id: "w-annual", version: 1 });
+    const { eq } = await import("drizzle-orm");
+    // The member signed only for event A. Answer like the database: match the event the query binds.
+    dbMock.query.documentSignatures.findFirst.mockImplementation(async () => {
+      const bound = vi
+        .mocked(eq)
+        .mock.calls.filter(([column]) => (column as unknown) === "documentSignatures.eventId")
+        .map(([, value]) => value);
+      return bound.at(-1) === EVENT_A ? { id: "sig-a", signedAt: "2026-06-01T00:00:00Z" } : undefined;
+    });
+    const read = async (eventId: string) => {
+      vi.mocked(eq).mockClear();
+      scopeMock.resolveApplicationScope.mockResolvedValue({
+        status: "resolved",
+        year: CONFIGURED_YEAR,
+        eventId,
+        eventStatus: "published",
+      });
+      return (await status(null, `?event_id=${eventId}`)).json();
+    };
+
+    expect(await read(EVENT_A)).toMatchObject({ signed: true, signatureId: "sig-a" });
+    expect(await read(EVENT_B)).toMatchObject({ signed: false, signatureId: null });
+  });
+
+  it("reads the annual path's signature without an event filter", async () => {
+    asMember("member-1");
+    const { eq } = await import("drizzle-orm");
+    await status(null, "");
+    expect(vi.mocked(eq)).not.toHaveBeenCalledWith("documentSignatures.eventId", expect.anything());
   });
 
   it("does not filter a member's read to anonymous signatures", async () => {
     asMember("member-1");
     const { isNull } = await import("drizzle-orm");
     await status(null);
-    expect(vi.mocked(isNull)).not.toHaveBeenCalled();
+    expect(vi.mocked(isNull)).not.toHaveBeenCalledWith(SIGNATURE_USER_ID);
   });
 
   it("ignores a token passed in the query string", async () => {

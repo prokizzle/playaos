@@ -457,6 +457,24 @@ describe("PlayaOSClient", () => {
       expect((init.headers as Record<string, string>)["X-Camp-Key"]).toBe("pk_live_test");
     });
 
+    it("forwards eventId as event_id on status, active and commitments.list", async () => {
+      const fetchMock = vi.fn().mockImplementation(async () => new Response("{}", { status: 200 }));
+      vi.stubGlobal("fetch", fetchMock);
+      const c = createClient({ baseUrl: "https://x/", apiKey: "pk_live_test" });
+
+      await c.waivers.status("org-1", { applicationId: "app-1", eventId: "ev-1" });
+      await c.waivers.active("org-1", { eventId: "ev-1" });
+      await c.commitments.list({ eventId: "ev-1" });
+      await c.commitments.list();
+
+      expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+        "https://x/api/embed/v1/waivers/org-1/status?applicationId=app-1&event_id=ev-1&camp_key=pk_live_test",
+        "https://x/api/embed/v1/waivers/org-1/active?event_id=ev-1&camp_key=pk_live_test",
+        "https://x/api/embed/v1/commitments?event_id=ev-1&camp_key=pk_live_test",
+        "https://x/api/embed/v1/commitments?camp_key=pk_live_test",
+      ]);
+    });
+
     it("calls signedPdf with the signatureId in the path and Bearer when given", async () => {
       const fetchMock = vi.fn().mockResolvedValue(
         new Response(JSON.stringify({ url: "https://signed/url" }), {

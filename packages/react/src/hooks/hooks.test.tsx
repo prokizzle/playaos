@@ -8,8 +8,10 @@ import { describe, expect, it, vi } from "vitest";
 
 import { PlayaOSProvider } from "../provider.js";
 import { keys } from "../query-keys.js";
+import { useActiveWaiver } from "./use-active-waiver.js";
 import { useApplicationSubmit } from "./use-application-submit.js";
 import { useApplications } from "./use-applications.js";
+import { useCommitments } from "./use-commitments.js";
 import { useDues } from "./use-dues.js";
 import { useMember, useMembers } from "./use-members.js";
 import { useOrg } from "./use-org.js";
@@ -376,5 +378,32 @@ describe("useSignWaiver (playa-0i3qp.11.74)", () => {
     await result.current.mutateAsync(PAYLOAD);
 
     expect(sign).toHaveBeenCalledWith(PAYLOAD, { accessToken: undefined, signingToken: "tok.sig" });
+  });
+});
+
+describe("event selection on the application-form reads (playa-0i3qp.11.3.20)", () => {
+  it("useCommitments forwards eventId and keys the cache by it", async () => {
+    const client = makeClient();
+    const listSpy = vi.spyOn(client.commitments, "list").mockResolvedValue({ commitments: [] });
+    const qc = makeQC();
+    const { result } = renderHook(() => useCommitments({ eventId: "ev-1" }), { wrapper: makeWrapper(client, qc) });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(listSpy).toHaveBeenCalledWith(expect.objectContaining({ eventId: "ev-1" }));
+    expect(qc.getQueryData(keys.commitments.list("ev-1"))).toEqual([]);
+    expect(qc.getQueryData(keys.commitments.list())).toBeUndefined();
+  });
+
+  it("useActiveWaiver forwards eventId and keys the cache by it", async () => {
+    const client = makeClient();
+    const waiver = { id: "w1", version: 1, name: "W", year: 2026, content: { title: "W", sections: [] } };
+    const activeSpy = vi.spyOn(client.waivers, "active").mockResolvedValue(waiver as never);
+    const qc = makeQC();
+    const { result } = renderHook(() => useActiveWaiver("org1", { eventId: "ev-1" }), {
+      wrapper: makeWrapper(client, qc),
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(activeSpy).toHaveBeenCalledWith("org1", expect.objectContaining({ eventId: "ev-1" }));
+    expect(qc.getQueryData(keys.waivers.active("org1", "ev-1"))).toEqual(waiver);
+    expect(qc.getQueryData(keys.waivers.active("org1"))).toBeUndefined();
   });
 });

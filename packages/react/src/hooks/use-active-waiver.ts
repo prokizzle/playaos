@@ -6,11 +6,13 @@ import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 import { usePlayaOSClient } from "../provider.js";
 import { keys } from "../query-keys.js";
 
-export function useActiveWaiver(orgId: string): UseQueryResult<Waiver, ApiClientError> {
+/** The active waiver for the camp year, or for `eventId` when the camp has several events that year. */
+export function useActiveWaiver(orgId: string, opts?: { eventId?: string }): UseQueryResult<Waiver, ApiClientError> {
   const client = usePlayaOSClient();
+  const eventId = opts?.eventId;
   return useQuery({
-    queryKey: keys.waivers.active(orgId),
-    queryFn: ({ signal }) => client.waivers.active(orgId, { signal }),
+    queryKey: keys.waivers.active(orgId, eventId),
+    queryFn: ({ signal }) => client.waivers.active(orgId, { eventId, signal }),
     enabled: Boolean(orgId),
   });
 }

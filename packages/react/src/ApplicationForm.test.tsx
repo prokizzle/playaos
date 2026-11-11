@@ -20,14 +20,14 @@ function makeClient(
 }
 
 function renderForm(props: Partial<ComponentProps<typeof ApplicationForm>> = {}, commitmentDefs: Commitment[] = []) {
-  const { create, client } = makeClient(undefined, commitmentDefs);
+  const { create, list, client } = makeClient(undefined, commitmentDefs);
   const onSubmitted = vi.fn();
   const result = render(
     <PlayaOSProvider client={client}>
       <ApplicationForm orgId="camp-1" onSubmitted={onSubmitted} {...props} />
     </PlayaOSProvider>,
   );
-  return { create, onSubmitted, ...result };
+  return { create, list, onSubmitted, ...result };
 }
 
 function next() {
@@ -116,6 +116,34 @@ describe("ApplicationForm", () => {
     // shelter_type = shiftpod reveals shelter_mates
     fireEvent.click(screen.getByRole("radio", { name: /shiftpod/i }));
     expect(screen.getByLabelText(/who's sharing your shelter/i)).toBeTruthy();
+  });
+
+  it("reads commitments for eventId and submits it as event_id", async () => {
+    const defs: Commitment[] = [
+      {
+        id: "c-early",
+        name: "early",
+        displayName: "Early arrival",
+        description: null,
+        dataType: "boolean",
+        minValue: null,
+        maxValue: null,
+      },
+    ];
+    const { create, list } = renderForm({ eventId: "ev-1" }, defs);
+    fillToStep4();
+    await screen.findByRole("checkbox", { name: "Early arrival" });
+    expect(list).toHaveBeenCalledWith(expect.objectContaining({ eventId: "ev-1" }));
+    next();
+
+    fireEvent.change(screen.getByLabelText(/why do you want to join/i), {
+      target: { value: "I want to contribute shifts, help build, and live the principles on the playa." },
+    });
+    fireEvent.click(screen.getByRole("checkbox", { name: /10 principles/i }));
+    fireEvent.click(screen.getByRole("button", { name: /submit/i }));
+
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(create.mock.calls[0][0].event_id).toBe("ev-1");
   });
 
   it("renders org commitments in step 4 and submits them in the payload", async () => {
@@ -276,6 +304,42 @@ describe("ApplicationForm", () => {
     );
     expect(edited).not.toBe(first);
     expect(retried).toBe(edited);
+  });
+
+  it("sends a new submission_id when the event changes after a failed attempt (playa-0i3qp.11.3.20)", async () => {
+    // The receipt hashes event_id, so reusing event A's key for event B would be a 409 submission_conflict.
+    const create = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("Network down"))
+      .mockResolvedValueOnce({ applicationId: "app-1", status: "pending" });
+    const { client } = makeClient(create);
+    const { rerender } = render(
+      <PlayaOSProvider client={client}>
+        <ApplicationForm orgId="camp-1" eventId="ev-a" />
+      </PlayaOSProvider>,
+    );
+    await fillThroughStep4();
+    fireEvent.change(screen.getByLabelText(/why do you want to join/i), {
+      target: { value: "Plenty to say here about why I want to join this camp and contribute right now." },
+    });
+    fireEvent.click(screen.getByRole("checkbox", { name: /10 principles/i }));
+    fireEvent.click(screen.getByRole("button", { name: /submit/i }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Network down"));
+
+    rerender(
+      <PlayaOSProvider client={client}>
+        <ApplicationForm orgId="camp-1" eventId="ev-b" />
+      </PlayaOSProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /submit/i }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+
+    const [first, second] = create.mock.calls.map(
+      ([payload]) => payload as { submission_id?: string; event_id?: string },
+    );
+    expect(first.event_id).toBe("ev-a");
+    expect(second.event_id).toBe("ev-b");
+    expect(second.submission_id).not.toBe(first.submission_id);
   });
 
   it("sends one submission_id per form and reuses it on retry (playa-0i3qp.11.76)", async () => {

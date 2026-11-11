@@ -84,11 +84,11 @@ export const keys = {
 
   commitments: {
     all: () => ["@playaos", "commitments"] as const,
-    list: () => ["@playaos", "commitments", "list"] as const,
+    list: (eventId?: string) => ["@playaos", "commitments", "list", eventId ?? null] as const,
   },
 
   waivers: {
     all: () => ["@playaos", "waivers"] as const,
-    active: (orgId: string) => ["@playaos", "waivers", "active", orgId] as const,
+    active: (orgId: string, eventId?: string) => ["@playaos", "waivers", "active", orgId, eventId ?? null] as const,
   },
 } as const;
