@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { select } = vi.hoisted(() => ({ select: vi.fn() }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: { select } }));
-vi.mock("../queries/active-year", () => ({ getActiveCampYear: vi.fn().mockResolvedValue(2027) }));
+vi.mock("../settings/camp-year-lifecycle-reads", () => ({ getActiveYear: vi.fn().mockResolvedValue({ year: 2027 }) }));
 const { getMemberShelterPage } = await import("./member-page");
 function query(rows: unknown[]) {
   const chain = {

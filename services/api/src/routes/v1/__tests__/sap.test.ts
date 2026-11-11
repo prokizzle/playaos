@@ -30,7 +30,7 @@ vi.mock("@playa-os/portal-data/queries/sap", () => ({
 }));
 
 // The configured camp year (null: none configured), read through services/api's configuredCampYear.
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({
   getActiveYear: async (orgId: string) => {
     const year = await configuredYearMock(orgId);
     return year === null ? null : { year };

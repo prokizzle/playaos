@@ -21,7 +21,7 @@ vi.mock("@playa-os/portal-data/org/event-scope", () => ({
   MIN_EVENT_SCOPE_YEAR: 2000,
   MAX_EVENT_SCOPE_YEAR: 2100,
 }));
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: m.activeYear }));
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ getActiveYear: m.activeYear }));
 vi.mock("@playa-os/db", async () => ({
   validateApiKey: m.key,
   checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),

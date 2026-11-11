@@ -4,7 +4,7 @@ const validateApiKeyMock = vi.fn();
 const updateMock = vi.fn();
 const getActiveYearMock = vi.fn();
 
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: getActiveYearMock }));
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ getActiveYear: getActiveYearMock }));
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");

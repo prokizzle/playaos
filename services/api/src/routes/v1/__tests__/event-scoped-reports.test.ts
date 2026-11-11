@@ -29,7 +29,6 @@ const db = vi.hoisted(() => ({
   getEventFinanceSummary: vi.fn(),
   getExportPreviewCounts: vi.fn(),
   getEventExportPreviewCounts: vi.fn(),
-  getOperationalCampYear: vi.fn(),
 }));
 const { resolveScopeMock, activeYearMock } = vi.hoisted(() => ({
   resolveScopeMock: vi.fn(),
@@ -45,7 +44,10 @@ vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
   ...(await original<typeof import("@playa-os/portal-data/org/event-scope")>()),
   resolveEventScope: resolveScopeMock,
 }));
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: activeYearMock }));
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({
+  getActiveYear: activeYearMock,
+  getPlanningYear: vi.fn().mockResolvedValue(null),
+}));
 
 const { logisticsRouter } = await import("../logistics");
 const { reportsRouter } = await import("../reports");
@@ -307,8 +309,7 @@ describe("event payload shapes", () => {
     });
   });
 
-  it("export preview resolves the operational year like a year-only request", async () => {
-    db.getOperationalCampYear.mockResolvedValue(2027);
+  it("export preview resolves its default year like a year-only request", async () => {
     resolveScopeMock.mockResolvedValue({ status: "event", event: EVENTS[REGIONAL] });
     const res = await get("/bookkeeping/export-preview");
     expect(await res.json()).toEqual({ year: 2027, eventId: REGIONAL, memberCount: 5, menuCount: 1, shelterCount: 1 });

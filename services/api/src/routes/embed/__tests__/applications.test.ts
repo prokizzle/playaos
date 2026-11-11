@@ -93,7 +93,7 @@ const dbMock = vi.hoisted(() => {
   };
 });
 
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({
   getActiveYear: vi.fn().mockResolvedValue({ year: 2030 }),
 }));
 
@@ -140,7 +140,7 @@ vi.mock("drizzle-orm", () => ({
 
 import { canApprove } from "@playa-os/portal-data/contracts/application-status";
 import { resolveEventScope } from "@playa-os/portal-data/org/event-scope";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
+import { getActiveYear } from "@playa-os/portal-data/settings/camp-year-lifecycle-reads";
 import { authenticateEmbedSubmissionRequest } from "@playa-os/portal-infra/embed/auth";
 import { EventReadOnlyError } from "@playa-os/portal-infra/errors/errors";
 

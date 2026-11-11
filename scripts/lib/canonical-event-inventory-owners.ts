@@ -22,7 +22,7 @@ export const OWNER_RULES: readonly OwnerRule[] = [
     ["packages/portal-data/src/queries/camp-years"],
   ),
   ...group("playa-0i3qp.11.5.8", "active-year helpers retire as operational read authority", [
-    "packages/portal-data/src/queries/active-year",
+    "packages/portal-data/src/settings/camp-year-lifecycle-reads",
   ]),
   ...group("playa-0i3qp.11.5.2", "shared event-participation writer with annual compatibility mirror", [
     "packages/portal-data/src/participation",

@@ -29,6 +29,7 @@ if (requested && (!databaseUrl || !localDatabase)) {
 const client = requested && databaseUrl && localDatabase ? postgres(databaseUrl, { max: 4, prepare: false }) : null;
 
 const lifecycle = await import("./camp-year-lifecycle");
+const { getPlanningYear } = await import("./camp-year-lifecycle-reads");
 const { campYearEventId, sourceFingerprint } = await import("./camp-year-event-id");
 const { ACTIVE_YEAR_NEEDS_DATES } = await import("./camp-year-event-sync");
 const { insertImportantDate } = await import("./important-dates-admin");
@@ -65,6 +66,7 @@ const orgs = {
   finalizeNextPlanning: randomUUID(),
   finalizeNextActive: randomUUID(),
   rolloverNextExists: randomUUID(),
+  severalPlanning: randomUUID(),
 };
 
 function sql() {
@@ -603,6 +605,15 @@ describe.skipIf(!client)("camp-year lifecycle mints and mirrors the main event (
 
     expect(await eventsOf(orgId)).toEqual(before);
     expect(await mappingOf(orgId, YEAR + 1)).toBeUndefined();
+  });
+
+  it("getPlanningYear returns the newest of several planning years, whatever the insert order", async () => {
+    const orgId = orgs.severalPlanning;
+    // The newest is not inserted last, so insert order alone would not return it.
+    for (const year of [YEAR + 4, YEAR + 2, YEAR + 3]) await insertYear(orgId, year, "planning");
+    await insertYear(orgId, YEAR + 5, "finalized");
+
+    expect(await getPlanningYear(orgId)).toMatchObject({ year: YEAR + 4, status: "planning" });
   });
 
   it("a resync refuses a finalized year and changes nothing, so it never archives", async () => {

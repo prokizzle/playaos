@@ -18,7 +18,7 @@ vi.mock("@playa-os/portal-data/org/event-writable", () => ({ assertEventWritable
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: { select: () => ({ from: () => ({ where: () => ({ limit: tierRowsMock }) }) }) },
 }));
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: activeYearMock }));
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ getActiveYear: activeYearMock }));
 vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
   ...(await original<typeof import("@playa-os/portal-data/org/event-scope")>()),
   resolveEventScope: resolveScopeMock,

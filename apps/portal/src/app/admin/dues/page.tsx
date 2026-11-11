@@ -5,11 +5,11 @@ import { dbAdmin } from "@playa-os/db/client";
 import { duesPayments, memberDuesStatus, payments, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
-import { getPlanningYear } from "@playa-os/portal-data/queries/active-year";
 import {
   computeAttendanceSegments,
   computeEngagementFunnel,
 } from "@playa-os/portal-data/queries/dues-attendance-segments";
+import { getPlanningYear } from "@playa-os/portal-data/settings/camp-year-lifecycle-reads";
 import { NoActiveYearBanner } from "@playa-os/portal-ui/admin/no-active-year-banner";
 import { and, asc, eq, isNull } from "drizzle-orm";
 

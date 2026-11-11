@@ -1,7 +1,7 @@
 import type { Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { campYears } from "@playa-os/db/schema";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 
 /**
  * Get the active camp year for an org. Returns null if no year is active.
@@ -24,24 +24,11 @@ export async function getActiveYear(
 }
 
 /**
- * Resolve the org's active camp year as a number, falling back to the current
- * calendar year when no camp year is marked active. Centralizes the
- * `getActiveYear(orgId)?.year ?? new Date().getFullYear()` pattern so year-keyed
- * writes/reads can't drift between call sites (PLA-681).
- *
- * @deprecated Legacy annual authority (ADR-132). Resolve the request's event with
- * `getRequestEventContext` (portal) or `resolveEventScope`
- * (`@playa-os/portal-data/org/event-scope`) instead. New callers fail
- * `src/__tests__/legacy-camp-year-authority.test.ts`.
- */
-export async function getActiveCampYear(orgId: string): Promise<number> {
-  const active = await getActiveYear(orgId);
-  return active?.year ?? new Date().getFullYear();
-}
-
-/**
  * Get the planning camp year for an org. Returns null if no year is in planning.
  * Used by Bookkeeping to show the Year Setup page and dynamic nav item.
+ *
+ * Planning years are not unique per org, so this returns the newest one: the year being set up,
+ * and the export preview's default when no year is active.
  *
  * @deprecated Legacy annual authority (ADR-132). Resolve the request's event with
  * `getRequestEventContext` (portal) or `resolveEventScope`
@@ -51,6 +38,7 @@ export async function getActiveCampYear(orgId: string): Promise<number> {
 export async function getPlanningYear(orgId: string) {
   const row = await dbAdmin.query.campYears.findFirst({
     where: and(eq(campYears.orgId, orgId), eq(campYears.status, "planning")),
+    orderBy: [desc(campYears.year)],
   });
   return row ?? null;
 }

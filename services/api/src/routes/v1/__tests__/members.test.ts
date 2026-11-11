@@ -45,8 +45,8 @@ vi.mock("../../../lib/event-scope", async (importOriginal) => ({
   resolveYearedEventScope: resolveYearedMock,
   requireConfiguredCampYear: configuredYearMock,
 }));
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
-  getActiveCampYear: vi.fn().mockResolvedValue(2026),
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({
+  getActiveYear: vi.fn().mockResolvedValue({ year: 2026 }),
 }));
 
 vi.mock("@playa-os/portal-data/members/admin", () => ({

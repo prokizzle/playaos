@@ -31,7 +31,7 @@ vi.mock("@playa-os/portal-auth/context", () => ({
 }));
 // The real resolveRenderedEventScope runs; only its data lookups are mocked.
 vi.mock("@playa-os/portal-auth", () => ({ resolveEventContextSelection: h.resolveEvent }));
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: h.activeYear }));
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ getActiveYear: h.activeYear }));
 vi.mock("@playa-os/portal-data/org/event-scope", () => ({
   MIN_EVENT_SCOPE_YEAR: 2000,
   MAX_EVENT_SCOPE_YEAR: 2100,

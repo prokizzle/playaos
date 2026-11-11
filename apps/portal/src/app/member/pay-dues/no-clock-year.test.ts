@@ -10,7 +10,7 @@ import { join } from "node:path";
 
 const FILES = ["actions.ts", "page.tsx"];
 const CLOCK_YEAR = /getFullYear\(|getUTCFullYear\(|new Date\(\)/;
-const LEGACY_YEAR = /\bgetActiveCampYear\b|\bgetActiveYear\b/;
+const LEGACY_YEAR = /\bgetActiveYear\b/;
 
 describe("pay-dues reads no clock year", () => {
   it.each(FILES)("%s", (file) => {

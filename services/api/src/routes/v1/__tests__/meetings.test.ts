@@ -52,7 +52,7 @@ vi.mock("@playa-os/portal-data/org/event-scope", () => ({
   MAX_EVENT_SCOPE_YEAR: 2100,
 }));
 // Unscoped creates read the configured active camp year, never the clock (ADR-132).
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: getActiveYearMock }));
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ getActiveYear: getActiveYearMock }));
 
 const { meetingsRouter } = await import("../meetings");
 const { errorHandler } = await import("../../../middleware/error-handler");

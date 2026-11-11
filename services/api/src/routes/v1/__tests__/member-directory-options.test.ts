@@ -17,7 +17,7 @@ vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
   ...(await original<typeof import("@playa-os/portal-data/org/event-scope")>()),
   resolveEventScope: m.resolveScope,
 }));
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: m.activeYear }));
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ getActiveYear: m.activeYear }));
 const { memberDirectoryOptionsRouter: router } = await import("../member-directory-options");
 const { errorHandler } = await import("../../../middleware/error-handler");
 const { asMember, MEMBER_HEADER, SELF_PROFILE_ID, getMemberProfileForSupabaseUserMock } = await import(

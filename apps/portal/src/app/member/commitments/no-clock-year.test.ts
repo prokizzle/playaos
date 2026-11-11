@@ -11,7 +11,7 @@ import { join } from "node:path";
 
 const FILES = ["actions.ts", "page.tsx"];
 const CLOCK_YEAR = /getFullYear\(|getUTCFullYear\(/;
-const LEGACY_YEAR = /\bgetActiveCampYear\b|\bgetActiveYear\b/;
+const LEGACY_YEAR = /\bgetActiveYear\b/;
 
 describe("commitments reads no clock year", () => {
   it.each(FILES)("%s", (file) => {

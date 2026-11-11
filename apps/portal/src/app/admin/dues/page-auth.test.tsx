@@ -26,7 +26,7 @@ vi.mock("@playa-os/portal-auth/roles", () => ({
   hasAdminRole: mockHasAdminRole,
 }));
 
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getPlanningYear: mockGetPlanningYear }));
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ getPlanningYear: mockGetPlanningYear }));
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: new Proxy(

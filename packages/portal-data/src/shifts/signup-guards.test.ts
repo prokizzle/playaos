@@ -126,7 +126,9 @@ vi.mock("@playa-os/db/client", () => {
   };
 });
 
-vi.mock("../queries/active-year", () => ({ getActiveYear: (...args: unknown[]) => mockGetActiveYear(...args) }));
+vi.mock("../settings/camp-year-lifecycle-reads", () => ({
+  getActiveYear: (...args: unknown[]) => mockGetActiveYear(...args),
+}));
 
 vi.mock("@playa-os/portal-infra/errors/errors", () => ({
   ConflictError: class ConflictError extends Error {},

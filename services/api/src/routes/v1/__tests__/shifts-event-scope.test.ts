@@ -39,7 +39,7 @@ const {
   orgLockMock: vi.fn(),
 }));
 
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: activeYearMock }));
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ getActiveYear: activeYearMock }));
 const { WRITE_TX, txEventMock } = vi.hoisted(() => {
   const txEventMock = vi.fn();
   return { txEventMock, WRITE_TX: { tx: "shift-write", query: { events: { findFirst: txEventMock } } } };

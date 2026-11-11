@@ -37,7 +37,7 @@ vi.mock("@playa-os/portal-data/org/event-scope", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@playa-os/portal-data/org/event-scope")>()),
   resolveEventScope: mocks.resolveEventScope,
 }));
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: mocks.getActiveYear }));
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ getActiveYear: mocks.getActiveYear }));
 vi.mock("@playa-os/portal-data/members/event-requirement-status", () => ({
   loadEventComparisonYear: async () => CAMP_YEAR,
 }));

@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const validateApiKeyMock = vi.fn();
-const getActiveCampYearMock = vi.fn();
+const configuredYearMock = vi.fn();
 
 // The configured camp year (null: none configured), read through services/api's configuredCampYear.
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({
   getActiveYear: async (orgId: string) => {
-    const year = await getActiveCampYearMock(orgId);
+    const year = await configuredYearMock(orgId);
     return year === null ? null : { year };
   },
 }));
@@ -84,7 +84,7 @@ function authed() {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  getActiveCampYearMock.mockResolvedValue(2027);
+  configuredYearMock.mockResolvedValue(2027);
   // A year with no event stays on the annual path, so year-only requests keep their year.
   resolveEventScopeMock.mockImplementation(async ({ year }: { year: number }) => ({ status: "annual", year }));
   // No camp-year mapping by default: an event's storage year is its start year.
@@ -139,7 +139,7 @@ describe("GET /packing", () => {
     getResolvedPackingListMock.mockResolvedValue([]);
     const res = await packingRouter.request("/packing", { headers: authed() });
     expect(res.status).toBe(200);
-    expect(getActiveCampYearMock).toHaveBeenCalledWith(ORG);
+    expect(configuredYearMock).toHaveBeenCalledWith(ORG);
     expect(getResolvedPackingListMock).toHaveBeenCalledWith(expect.objectContaining({ year: 2027 }));
     expect(await res.json()).toMatchObject({ year: 2027 });
   });
@@ -148,7 +148,7 @@ describe("GET /packing", () => {
     // Before: the server clock's year (here 2031) and that year's list. Now: 400, read nothing.
     vi.useFakeTimers({ now: new Date("2031-06-01T12:00:00Z"), toFake: ["Date"] });
     try {
-      getActiveCampYearMock.mockResolvedValue(null);
+      configuredYearMock.mockResolvedValue(null);
       const res = await packingRouter.request("/packing", { headers: authed() });
       expect(res.status).toBe(400);
       expect(await res.json()).toMatchObject({ code: "VALIDATION" });
@@ -414,12 +414,12 @@ describe("GET /packing/camp-items (PLA-1204)", () => {
   it("reads the org-wide camp list with the active year's counts when neither eventId nor year is sent", async () => {
     // ADR-132 rule 3: the camp layer is organization-wide (playa-0i3qp.11.42), so no scope is not a 400.
     // A year distinct from the suite default, so the assertion proves the handler passes the active year on.
-    getActiveCampYearMock.mockResolvedValue(2031);
+    configuredYearMock.mockResolvedValue(2031);
     listPackingCampAdminMock.mockResolvedValue({ categories: [], items: [], year: 2031 });
     const res = await packingRouter.request("/packing/camp-items", { headers: { ...ORG_KEY_ONLY, ...asAdmin() } });
     expect(res.status).toBe(200);
     expect(resolveEventScopeMock).not.toHaveBeenCalled();
-    expect(getActiveCampYearMock).toHaveBeenCalledWith(ORG);
+    expect(configuredYearMock).toHaveBeenCalledWith(ORG);
     expect(listPackingCampAdminMock).toHaveBeenCalledWith(ORG, 2031);
   });
 
@@ -575,7 +575,7 @@ describe("event scope (ADR-132, playa-0i3qp.11.3.10)", () => {
     expect(await res.json()).toMatchObject({ year: 2028 });
     expect(resolveEventScopeMock).toHaveBeenCalledWith({ orgId: ORG, year: undefined, eventId: EVENT_A });
     expect(getResolvedPackingListMock).toHaveBeenCalledWith(expect.objectContaining({ year: 2028 }));
-    expect(getActiveCampYearMock).not.toHaveBeenCalled();
+    expect(configuredYearMock).not.toHaveBeenCalled();
   });
 
   it("writes status at the event's year", async () => {
@@ -663,7 +663,7 @@ describe("event scope (ADR-132, playa-0i3qp.11.3.10)", () => {
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({ code: "VALIDATION" });
     expect(getResolvedPackingListMock).not.toHaveBeenCalled();
-    expect(getActiveCampYearMock).not.toHaveBeenCalled();
+    expect(configuredYearMock).not.toHaveBeenCalled();
   });
 
   it("keeps the active-year default when no scope is sent", async () => {
@@ -720,7 +720,7 @@ describe("POST /packing/unpack-all (playa-0i3qp.11.64)", () => {
   it("refuses a request with no year or eventId and never falls back to the active year", async () => {
     const res = await unpack({});
     expect(res.status).toBe(400);
-    expect(getActiveCampYearMock).not.toHaveBeenCalled();
+    expect(configuredYearMock).not.toHaveBeenCalled();
     expect(unpackAllForYearMock).not.toHaveBeenCalled();
   });
 

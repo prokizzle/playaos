@@ -4,7 +4,11 @@ import { redirect } from "next/navigation";
 
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
-import { getActiveYear, getPlanningYear, hasNoCampYears } from "@playa-os/portal-data/queries/active-year";
+import {
+  getActiveYear,
+  getPlanningYear,
+  hasNoCampYears,
+} from "@playa-os/portal-data/settings/camp-year-lifecycle-reads";
 import { NoActiveYearBanner } from "@playa-os/portal-ui/admin/no-active-year-banner";
 import type { Metadata } from "next";
 

@@ -18,7 +18,7 @@ vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
   getEventCampYear: mocks.campYear,
 }));
 // The configured camp year (null: none configured), read through services/api's configuredCampYear.
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({
   getActiveYear: async (orgId: string) => {
     const year = await mocks.year(orgId);
     return year === null ? null : { year };

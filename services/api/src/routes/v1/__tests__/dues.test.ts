@@ -31,7 +31,7 @@ vi.mock("@playa-os/db", async () => {
 });
 
 // No-scope requests read the configured active camp year, never the clock (ADR-132).
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({
   getActiveYear: activeYearMock,
 }));
 

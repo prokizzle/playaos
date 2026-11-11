@@ -16,7 +16,7 @@ const FILES = [
   "sections/onboarding-section.tsx",
 ];
 
-const FORBIDDEN = ["getActiveYear", "getActiveCampYear", "getFullYear", "memberCampYears", "toISOString().split"];
+const FORBIDDEN = ["getActiveYear", "getFullYear", "memberCampYears", "toISOString().split"];
 
 describe("admin dashboard sources", () => {
   it.each(FILES)("%s reads no active year, clock year or camp-year table", (file) => {

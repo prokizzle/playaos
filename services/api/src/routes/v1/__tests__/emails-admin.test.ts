@@ -35,7 +35,7 @@ vi.mock("@playa-os/portal-data/org/event-scope", () => ({
   MIN_EVENT_SCOPE_YEAR: 2000,
   MAX_EVENT_SCOPE_YEAR: 2100,
 }));
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: mocks.activeYear }));
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ getActiveYear: mocks.activeYear }));
 vi.mock("@playa-os/portal-data/email/admin-recipients", async () => ({
   filterNeedsAudienceScope: (
     await vi.importActual<typeof import("@playa-os/portal-data/email/admin-recipients")>(
