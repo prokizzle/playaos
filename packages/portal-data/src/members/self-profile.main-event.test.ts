@@ -3,13 +3,18 @@ import { memberCampYears } from "@playa-os/db/schema/camp-years";
 import { profiles } from "@playa-os/db/schema/profiles";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// Runs the real main-event mirror against an in-memory event row, so these tests prove the event
-// read sees the member's newer answer after PR #2262 removed the member_camp_years read fallback.
+// Runs the real participation writer and history helper against an in-memory event row: a travel
+// edit reaches the main event, an attendance-history edit never does (ADR-132, playa-0i3qp.11.5.4).
 const mocks = vi.hoisted(() => ({ transaction: vi.fn(), upsert: vi.fn(), notify: vi.fn() }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: { transaction: mocks.transaction } }));
 // The org KEY SHARE is pinned by participation/org-and-event-lock-order.integration.test.ts.
 vi.mock("../participation/org-lock", () => ({ lockOrgKeyShare: vi.fn().mockResolvedValue(undefined) }));
-vi.mock("../queries/camp-years", () => ({ upsertCampYear: mocks.upsert }));
+// The participation writer's annual upsert is recorded; setAttendedYears runs for real against the
+// chain-mocked tx below, so its annual writes land in `annualWrites`.
+vi.mock("../queries/camp-years", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../queries/camp-years")>()),
+  upsertCampYear: mocks.upsert,
+}));
 const releaseSeats = vi.hoisted(() => vi.fn());
 vi.mock("../shifts/release-event-seats", () => ({ releaseEventShiftSeats: releaseSeats }));
 vi.mock("../notifications/logistics", () => ({ notifyAdminsOfMemberChange: mocks.notify }));
@@ -27,6 +32,8 @@ interface EventState {
   participation: Record<string, unknown>;
   details: Record<string, unknown> | undefined;
   annual: Record<string, unknown>[];
+  /** Every member_camp_years write: an update's set, or an insert's values. */
+  annualWrites: Record<string, unknown>[];
 }
 let state: EventState;
 
@@ -74,13 +81,15 @@ const tx = {
     set: (set: Record<string, unknown>) => ({
       where: async () => {
         if (table === eventParticipations) state.participation = { ...state.participation, ...set };
+        if (table === memberCampYears) state.annualWrites.push(set);
       },
     }),
   }),
-  insert: () => ({
+  insert: (table: unknown) => ({
     values: (values: Record<string, unknown>) => ({
       onConflictDoUpdate: async ({ set }: { set: Record<string, unknown> }) => {
-        state.details = state.details ? { ...state.details, ...set } : values;
+        if (table === memberCampYears) state.annualWrites.push(values);
+        else state.details = state.details ? { ...state.details, ...set } : values;
       },
     }),
   }),
@@ -114,6 +123,7 @@ beforeEach(() => {
         updatedAt: OLDER,
       },
     ],
+    annualWrites: [],
   };
 });
 
@@ -127,27 +137,37 @@ describe("self-profile edit after an earlier main-event answer (playa-0i3qp.25)"
     expect(state.details).toMatchObject({ wantsBikeRental: false, bikeTypePreference: null });
   });
 
-  it("marks a year removed from attendance history as not attending on its main event", async () => {
+  // ADR-132 / playa-0i3qp.11.5.4: attendance history is annual-only. Toggling a past year writes
+  // member_camp_years and never that year's main event participation.
+  it("leaves the main event untouched when a past year is removed from attendance history", async () => {
     state.annual = [{ ...state.annual[0], year: 2025 }];
+    const before = { ...state.participation };
     const result = await updateMemberSelfProfile(ORG, MEMBER, { yearsAttended: [] });
     expect(result.ok).toBe(true);
-    expect(state.participation.attendanceResponse).toBe("not_attending");
-    expect(state.details).toMatchObject({ wantsBikeRental: true, bikeTypePreference: "ebike" });
+    expect(state.participation).toEqual(before);
+    expect(state.details).toMatchObject({ wantsBikeRental: true, bikeTypePreference: "ebike", updatedAt: NEWER });
+    expect(state.annualWrites).toEqual([{ attendanceResponse: "not_attending", updatedAt: expect.any(String) }]);
+    expect(releaseSeats).not.toHaveBeenCalled();
   });
 
-  it("marks a year added to attendance history as attending on its main event", async () => {
+  it("leaves the main event untouched when a past year is added to attendance history", async () => {
     state.participation = { ...state.participation, attendanceResponse: "not_attending" };
     state.annual = [];
+    const before = { ...state.participation };
     const result = await updateMemberSelfProfile(ORG, MEMBER, { yearsAttended: [2025] });
     expect(result.ok).toBe(true);
-    expect(state.participation.attendanceResponse).toBe("attending");
+    expect(state.participation).toEqual(before);
+    expect(state.annualWrites).toEqual([
+      expect.objectContaining({ userId: MEMBER, year: 2025, orgId: ORG, attendanceResponse: "attending" }),
+    ]);
   });
 
-  it("leaves the main event alone for an unticked year the member never marked as attended", async () => {
+  it("does not rewrite an unticked year the member never marked as attended", async () => {
     state.annual = [{ ...state.annual[0], year: 2025, attendanceResponse: "undecided" }];
     const result = await updateMemberSelfProfile(ORG, MEMBER, { yearsAttended: [] });
     expect(result.ok).toBe(true);
     expect(state.participation).toMatchObject({ attendanceResponse: "attending", fieldsUpdatedAt: NEWER });
+    expect(state.annualWrites).toEqual([]);
   });
 
   // Copilot #4489974013: the final reconcile keeps every submitted annual field, not only the
@@ -163,25 +183,12 @@ describe("self-profile edit after an earlier main-event answer (playa-0i3qp.25)"
     expect(stored).toMatchObject({ arrivalDate: "2027-08-22", transportMode: "burner_bus" });
   });
 
-  // Copilot #4489973989: the history edit hands the mirror the full pre-edit row, so annual-only
-  // camp details the event lacks are carried forward instead of reconciled to null.
-  it("keeps annual transport and shelter-wizard answers when attendance history changes", async () => {
-    state.annual = [{ ...state.annual[0], year: 2025, transportMode: "car", shelterWizardDone: true }];
-    const result = await updateMemberSelfProfile(ORG, MEMBER, { yearsAttended: [] });
-    expect(result.ok).toBe(true);
-    const stored = mocks.upsert.mock.calls.at(-1)?.[3];
-    expect(stored).toMatchObject({
-      attendanceResponse: "not_attending",
-      transportMode: "car",
-      shelterWizardDone: true,
-    });
-  });
-
-  it("does not re-assert an unchanged attended year over a newer event answer", async () => {
+  it("does not rewrite an unchanged attended year", async () => {
     state.participation = { ...state.participation, attendanceResponse: "not_attending" };
     state.annual = [{ ...state.annual[0], year: 2025 }];
     const result = await updateMemberSelfProfile(ORG, MEMBER, { yearsAttended: [2025] });
     expect(result.ok).toBe(true);
     expect(state.participation).toMatchObject({ attendanceResponse: "not_attending", fieldsUpdatedAt: NEWER });
+    expect(state.annualWrites).toEqual([]);
   });
 });

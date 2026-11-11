@@ -1,4 +1,3 @@
-import type { Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { campYears } from "@playa-os/db/schema/camp-years";
 import { transportMode } from "@playa-os/db/schema/enums";
@@ -8,13 +7,8 @@ import { z } from "zod";
 
 import { ATTENDANCE_RESPONSES } from "../contracts/attendance";
 import { normalizeDietaryRestrictions } from "../contracts/dietary-restrictions";
-import { upsertCampYear } from "../queries/camp-years";
-import {
-  lockAnnualYearRow,
-  lockOrgKeyShare,
-  type MainEventYearPatch,
-  syncMainEventParticipation,
-} from "./main-event-sync";
+import { lockOrgKeyShare } from "../participation/org-lock";
+import { type ParticipationScope, writeParticipation } from "../participation/write";
 
 export const memberOnboardingUpdateSchema = z
   .object({
@@ -37,11 +31,17 @@ export const memberOnboardingUpdateSchema = z
 
 export type MemberOnboardingUpdate = z.infer<typeof memberOnboardingUpdateSchema>;
 
-/** Member-owned fields only; profile and yearly state commit together. */
+/**
+ * Member-owned fields only; profile and participation commit together. `eventId` writes that
+ * event's participation (ADR-132); without it, `payload.year` (or the active camp year) is the
+ * legacy `{ year }` scope, which writes the annual row and mirrors onto the year's single main event.
+ * Neither scope creates a participation.
+ */
 export async function updateMemberOnboarding(input: {
   orgId: string;
   profileId: string;
   payload: MemberOnboardingUpdate;
+  eventId?: string;
 }) {
   const parsed = memberOnboardingUpdateSchema.safeParse(input.payload);
   if (!parsed.success) return { ok: false as const, code: "validation" as const, error: parsed.error.message };
@@ -51,26 +51,27 @@ export async function updateMemberOnboarding(input: {
     ...(attendanceResponse !== undefined ? { attendanceResponse } : {}),
     ...(shelterWizardDone !== undefined ? { shelterWizardDone } : {}),
   };
-  // Only fields both stores share; transport and the shelter wizard are annual-only.
-  const eventPatch: MainEventYearPatch = attendanceResponse !== undefined ? { attendanceResponse } : {};
-  return dbAdmin.transaction(async (tx) => {
+  const outcome = dbAdmin.transaction(async (tx) => {
     const profile = await tx.query.profiles.findFirst({
       columns: { id: true },
       where: and(eq(profiles.id, input.profileId), eq(profiles.orgId, input.orgId)),
     });
     if (!profile) return { ok: false as const, code: "not_found" as const, error: "Member not found" };
-    let resolvedYear: number | null = null;
+    let scope: ParticipationScope | null = null;
     if (Object.keys(yearFields).length > 0) {
-      const campYear = await tx.query.campYears.findFirst({
-        columns: { year: true },
-        where: and(
-          eq(campYears.orgId, input.orgId),
-          year !== undefined ? eq(campYears.year, year) : eq(campYears.status, "active"),
-        ),
-      });
-      if (!campYear) return { ok: false as const, code: "validation" as const, error: "Camp year not found" };
-      resolvedYear = campYear.year;
-      // The org before the profile write: the annual insert takes it anyway (event-row-lock-order.md).
+      if (input.eventId !== undefined) scope = { eventId: input.eventId };
+      else {
+        const campYear = await tx.query.campYears.findFirst({
+          columns: { year: true },
+          where: and(
+            eq(campYears.orgId, input.orgId),
+            year !== undefined ? eq(campYears.year, year) : eq(campYears.status, "active"),
+          ),
+        });
+        if (!campYear) return { ok: false as const, code: "validation" as const, error: "Camp year not found" };
+        scope = { year: campYear.year };
+      }
+      // The org before the profile write: the writer takes it anyway (event-row-lock-order.md).
       await lockOrgKeyShare(tx, input.orgId);
     }
     if (Object.keys(profileFields).length > 0) {
@@ -79,31 +80,22 @@ export async function updateMemberOnboarding(input: {
         .set(profileFields)
         .where(and(eq(profiles.id, input.profileId), eq(profiles.orgId, input.orgId)));
     }
-    if (resolvedYear !== null) {
-      await writeCampYear(tx, input.orgId, input.profileId, resolvedYear, yearFields, eventPatch);
-    }
-    return { ok: true as const, value: { profileId: input.profileId, year: resolvedYear } };
+    if (scope === null) return { ok: true as const, value: { profileId: input.profileId, year: null } };
+    const result = await writeParticipation(tx, { orgId: input.orgId, profileId: input.profileId, scope }, yearFields, {
+      create: false,
+    });
+    // A refusal must roll back the profile write above, so it throws rather than returns.
+    if ("eventId" in scope && result.event.status === "skipped" && result.event.reason === "no_participation")
+      throw new NoEventParticipationRefusal();
+    return { ok: true as const, value: { profileId: input.profileId, year: result.annualYear } };
   });
+  try {
+    return await outcome;
+  } catch (error) {
+    if (!(error instanceof NoEventParticipationRefusal)) throw error;
+    return { ok: false as const, code: "not_found" as const, error: "Member has no participation in this event" };
+  }
 }
 
-/**
- * Upserts the annual row and mirrors the main-event subset onto the year's main event in the same
- * transaction, reading the pre-edit row first so the sync can carry older annual values (ADR-132).
- * Every write takes the common member lock order (`lockAnnualYearRow`) first.
- */
-async function writeCampYear(
-  tx: Tx,
-  orgId: string,
-  profileId: string,
-  year: number,
-  yearFields: Parameters<typeof upsertCampYear>[3],
-  eventPatch: MainEventYearPatch,
-): Promise<void> {
-  // Locked even for an annual-only edit: a first-save INSERT takes the profile's FK KEY SHARE lock
-  // after its unique-key entry, so without the common lock order it can deadlock against a
-  // mirroring save that holds the profile and waits on that key (Copilot #4490184006).
-  const before = await lockAnnualYearRow(tx, orgId, profileId, year);
-  await upsertCampYear(profileId, year, orgId, yearFields, tx);
-  if (Object.keys(eventPatch).length > 0)
-    await syncMainEventParticipation(tx, orgId, profileId, year, eventPatch, before, yearFields);
-}
+/** Aborts the onboarding transaction when the requested event has no participation for the member. */
+class NoEventParticipationRefusal extends Error {}

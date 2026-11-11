@@ -89,6 +89,7 @@ details is the only approach that scales.
 - Deselecting a past year preserves its travel and ticket records; future attendance planning remains intact.
 - History cannot claim future years, and one camp's history update cannot affect another camp.
 - An explicit annual attendance choice takes precedence when supplied with a history update.
+- Attendance history is annual-only (ADR-132): ticking or un-ticking a year writes only that year's annual record. It never creates, changes or releases seats on that year's main event participation (playa-0i3qp.11.5.4).
 
 - [x] Organizers can request changes to agreement text and see the applied changes before publishing
 - [x] The assistant receives the current agreement text and reports failed edits, including requests rejected before an edit can be applied
@@ -174,6 +175,7 @@ and [BRC identity decision](../decisions/047-brc-api-identity.md).
 - **Updated**: 2026-11-02 (event attendance and readiness are independent per event; profile saves bind to the rendered event)
 - **Updated**: 2026-10-07 (Waffles cutover: invitation delivery-claim release, active-year default for member operations, profile-delete FK guard)
 - **Updated**: 2026-10-09 (WAF-380 nondestructive attendance history)
+- **Updated**: 2026-11-10 (attendance history no longer mirrors onto the year's main event; member profile and onboarding saves go through the shared participation writer)
 - **Updated**: 2026-11-07 (member profile saves attendance and travel to the selected event)
 - **Updated**: 2026-11-08 (participation dates must be canonical ISO days; legacy-year inverted pairs are refused); 2026-11-05 (application lists and capacity are event-scoped; the approval cap counts per event; admin member edits, detail and export are event-scoped through the shared participation writer)
 - **Updated**: 2026-11-08 (admin application writers refuse an archived event and lock profiles before the application; interviewer auto-assignment works on server paths)
