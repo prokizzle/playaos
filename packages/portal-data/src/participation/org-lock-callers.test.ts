@@ -97,6 +97,10 @@ const FIRST_LOCK: Record<string, string> = {
     "runs writeParticipation in its own transaction, with no earlier lock",
   "packages/portal-data/src/members/provision.ts:provisionMembership":
     "inserts the profile (no lock on an existing row), then writeParticipation takes the org first",
+  // playa-0i3qp.11.5.16: the importer's chunk. Before each row it only reads the application decision.
+  // The first row's writeParticipation takes the org, held to commit, before any later row's profile.
+  "packages/portal-data/src/participation/import-camp-years.ts:writeRow":
+    "only reads an application before writeParticipation, which takes the org first",
 };
 
 /**

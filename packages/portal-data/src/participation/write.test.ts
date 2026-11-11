@@ -17,6 +17,7 @@ import {
   ANNUAL_TO_CAMP_DETAILS,
   ANNUAL_TO_PARTICIPATION,
   annualRowToCampDetailsColumns,
+  createModeFromDecision,
   participationStatusForCreate,
   participationStatusFromDecision,
   participationStatusFromRsvp,
@@ -75,6 +76,15 @@ describe("participation field map", () => {
     expect(participationStatusForCreate("pending")).toBe("pending");
     expect(participationStatusForCreate("legacy_unknown")).toBe("legacy_unknown");
   });
+
+  it.each(["approved", "waitlisted", "rejected", "pending", null, undefined])(
+    "creates an imported participation with the backfill's status for decision %s (playa-0i3qp.11.5.16)",
+    (decision) => {
+      expect(participationStatusForCreate(createModeFromDecision(decision))).toBe(
+        participationStatusFromDecision(decision),
+      );
+    },
+  );
 });
 
 const dialect = new PgDialect();

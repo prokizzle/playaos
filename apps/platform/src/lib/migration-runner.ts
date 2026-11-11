@@ -9,6 +9,7 @@
  * member→profile FK lookup so children resolve even when profiles were imported on an earlier run.
  */
 
+import { campYearsWaitReason, completionHoldReason, recordCompletedTable } from "./migration-camp-year-steps";
 import type {
   ColumnMapping,
   FanoutMapping,
@@ -142,6 +143,24 @@ export interface RunnerPorts {
    * resolved are not written; their event ids come back in `archivedEventIds`.
    */
   writeWidgetRows?: (rows: TargetRow[]) => Promise<{ insertedIds: string[]; archivedEventIds: string[] }>;
+  /**
+   * Write `member_camp_years` rows as event participation (playa-0i3qp.11.5.16): each year's event is
+   * opened and the rows are written with their id mappings in the same transaction. A year the
+   * import provisioned stays planning until {@link RunnerPorts.completeCampYears}. Records its own
+   * mappings.
+   */
+  writeCampYearRows?(
+    rows: { sourceUuid: string; row: TargetRow }[],
+    mapKey: string,
+  ): Promise<{ insertedIds: string[]; refused: number; warnings: string[] }>;
+  /**
+   * Complete every camp year an import provisioned to its source status. The runner calls it last,
+   * so a finalized year's event is archived only after nothing else in the run needs to write to it.
+   * With a `hold` reason (a table failed, the run was cancelled) it completes nothing and returns
+   * that reason as a warning, but only when some provisioned year is waiting. A year already
+   * completed is left as it is.
+   */
+  completeCampYears?(hold: string | null): Promise<{ warnings: string[] }>;
   /** Merge only the contractTemplate object into the existing target org settings. */
   mergeContractTemplate?(template: Record<string, unknown>): Promise<void>;
   /** All source rows for a table (the adapter paginates). */
@@ -182,6 +201,8 @@ export interface TableResult {
 
 export interface RunResult {
   tables: TableResult[];
+  /** Run-level warnings, such as camp years left planning, when no table result carries them. */
+  warnings?: string[];
 }
 
 /**
@@ -994,6 +1015,24 @@ async function runTable(
   }
   let insertedIds: string[];
   let writtenRows = rows.length;
+  if (mapping.targetTable === "member_camp_years") {
+    if (!ports.writeCampYearRows) throw new Error("Camp year migration requires the event participation writer");
+    if ((mapping.fanouts ?? []).length > 0) throw new Error("Camp year rows cannot carry fan-outs");
+    const written = await ports.writeCampYearRows(
+      rows.map((row, i) => ({ sourceUuid: mappings[i]?.sourceUuid ?? "", row })),
+      mapping.idMapKey ?? mapping.sourceTable,
+    );
+    warnings.push(...written.warnings);
+    return {
+      targetTable: mapping.targetTable,
+      sourceTable: mapping.sourceTable,
+      read: sourceRows.length,
+      inserted: written.insertedIds.length,
+      skipped: skipped + written.refused,
+      status: "done",
+      ...(warnings.length > 0 ? { warnings } : {}),
+    };
+  }
   if (widgetEvents && rows.length > 0) {
     if (!ports.writeWidgetRows) throw new Error("Givebutter widget migration requires the event-checked writer");
     const written = await ports.writeWidgetRows(rows);
@@ -1103,7 +1142,11 @@ export async function runMigration(
       // Only the profiles mapping itself is the member source; another mapping that reads the same source
       // table (the calendar feed tokens) is an ordinary child table resolving through the member map.
       const isMemberSource = mapping.sourceTable === memberSource && mapping.targetTable === "profiles";
+      const waitReason =
+        mapping.targetTable === "member_camp_years" ? await campYearsWaitReason(plan, tables, ports) : null;
+      if (waitReason) throw new Error(waitReason);
       const result = await runTable(mapping, orgId, ports, memberLookup, isMemberSource, emit);
+      await recordCompletedTable(ports, result.targetTable, orgId);
       tables.push(result);
       emit({ type: "table_done", result });
     } catch (err) {
@@ -1125,7 +1168,31 @@ export async function runMigration(
     }
   }
 
-  const result: RunResult = { tables };
+  const result = await completeCampYears(plan, tables, ports, signal?.aborted === true, emit);
   emit({ type: "run_done", result });
   return result;
+}
+
+/**
+ * The run's final step: complete the camp years the import provisioned, unless an enabled table is
+ * not known complete or the run was cancelled ({@link completionHoldReason}). Its warnings go on the
+ * camp-year table's result when this run had one, and otherwise on the run result, which the wizard
+ * shows on its own.
+ */
+async function completeCampYears(
+  plan: MappingPlan,
+  tables: TableResult[],
+  ports: RunnerPorts,
+  aborted: boolean,
+  emit: (event: ProgressEvent) => void,
+): Promise<RunResult> {
+  if (!ports.completeCampYears) return { tables };
+  const { warnings } = await ports.completeCampYears(await completionHoldReason(plan, tables, aborted, ports));
+  if (warnings.length === 0) return { tables };
+  const index = tables.findIndex((t) => t.targetTable === "member_camp_years" && t.status === "done");
+  const campYears = index === -1 ? undefined : tables[index];
+  if (!campYears) return { tables, warnings };
+  const updated: TableResult = { ...campYears, warnings: [...(campYears.warnings ?? []), ...warnings] };
+  emit({ type: "table_done", result: updated });
+  return { tables: tables.map((t, i) => (i === index ? updated : t)) };
 }

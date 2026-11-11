@@ -123,6 +123,10 @@ apps/platform/src/components/migration-wizard/map-fields-panel.test.tsx	apps/pla
 apps/platform/src/components/migration-wizard/map-fields-panel.tsx	apps/platform	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/components/migration-wizard/verify-panel.test.tsx	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/components/migration-wizard/wizard-context.test.ts	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
+apps/platform/src/components/migration-wizard/wizard-context.tsx	apps/platform	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
+apps/platform/src/lib/migration-camp-year-steps.ts	apps/platform	source-candidate	owned:playa-0i3qp.11.5.16	playa-0i3qp.11.5.16	platform importer writes member camp years through the participation writer
+apps/platform/src/lib/migration-camp-years.test.ts	apps/platform	tests	owned:playa-0i3qp.11.5.16	playa-0i3qp.11.5.16	platform importer writes member camp years through the participation writer
+apps/platform/src/lib/migration-camp-years.ts	apps/platform	source-candidate	owned:playa-0i3qp.11.5.16	playa-0i3qp.11.5.16	platform importer writes member camp years through the participation writer
 apps/platform/src/lib/migration-dry-run.test.ts	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/lib/migration-dry-run.ts	apps/platform	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/lib/migration-execute.test.ts	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
@@ -134,6 +138,7 @@ apps/platform/src/lib/migration-packing.test.ts	apps/platform	tests	owned:playa-
 apps/platform/src/lib/migration-personal-packing.test.ts	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/lib/migration-plan-schema.test.ts	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/lib/migration-plan-schema.ts	apps/platform	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
+apps/platform/src/lib/migration-runner-camp-years.test.ts	apps/platform	tests	owned:playa-0i3qp.11.5.16	playa-0i3qp.11.5.16	platform importer writes member camp years through the participation writer
 apps/platform/src/lib/migration-runner.test.ts	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/lib/migration-runner.ts	apps/platform	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/lib/migration-source.test.ts	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
@@ -2472,6 +2477,10 @@ packages/portal-data/src/participation/event-seats.test.ts	packages/portal-data	
 packages/portal-data/src/participation/event-seats.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/event-tickets.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/field-map.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
+packages/portal-data/src/participation/import-camp-years-errors.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.16	playa-0i3qp.11.5.16	platform importer writes member camp years through the participation writer
+packages/portal-data/src/participation/import-camp-years.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.16	playa-0i3qp.11.5.16	platform importer writes member camp years through the participation writer
+packages/portal-data/src/participation/import-camp-years.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.16	playa-0i3qp.11.5.16	platform importer writes member camp years through the participation writer
+packages/portal-data/src/participation/import-camp-years.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.16	playa-0i3qp.11.5.16	platform importer writes member camp years through the participation writer
 packages/portal-data/src/participation/member-bike-interest.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/member-bike-interest.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror
 packages/portal-data/src/participation/member-profile-read.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.2	playa-0i3qp.11.5.2	shared event-participation writer with annual compatibility mirror

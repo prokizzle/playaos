@@ -56,7 +56,6 @@ const SETTING_DEFINED_IN = "packages/db/src/legacy-mirror.ts";
 const FLAG = "flagLegacyMirrorWrite";
 /** The sanctioned legacy annual writers (playa-0i3qp.11.5.10 merge 1). Adding one is a review decision. */
 const SANCTIONED_FLAG_CALLERS = new Set([
-  "apps/platform/src/lib/migration-execute.ts",
   "packages/portal-data/src/members/accounts-merge.ts",
   "packages/portal-data/src/members/delete-account.ts",
   "packages/portal-data/src/participation/write.ts",

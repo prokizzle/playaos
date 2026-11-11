@@ -12,7 +12,14 @@ const values = vi.fn((chunk: { id?: unknown }[]) => {
   return { onConflictDoNothing, returning };
 });
 const findFeeTier = vi.fn();
-const flagLegacyMirrorWrite = vi.fn(async (_tx: unknown) => undefined);
+const writeImportedCampYearRows = vi.fn(async (..._args: unknown[]) => ({
+  insertedIds: ["p-1"],
+  refused: 0,
+  warnings: [],
+}));
+vi.mock("./migration-camp-years", () => ({
+  writeImportedCampYearRows: (...args: unknown[]) => writeImportedCampYearRows(...args),
+}));
 txInsert.mockReturnValue({ values });
 const txExecute = vi.fn(async (_query: unknown) => undefined);
 const fakeTx = { insert: txInsert, execute: txExecute };
@@ -24,11 +31,9 @@ vi.mock("@playa-os/db", () => {
       transaction: vi.fn(async (cb: (tx: unknown) => unknown) => cb(fakeTx)),
       query: { feeTiers: { findFirst: (...args: unknown[]) => findFeeTier(...args) } },
     },
-    flagLegacyMirrorWrite: (tx: unknown) => flagLegacyMirrorWrite(tx),
     profiles: table("profiles"),
     organizations: table("organizations"),
     applications: table("applications"),
-    memberCampYears: table("member_camp_years"),
     payments: table("payments"),
     duesPayments: table("dues_payments"),
     shelters: table("shelters"),
@@ -270,16 +275,30 @@ describe("writeRows", () => {
     expect(ids).toEqual(["1", "3"]);
   });
 
-  it("flags only a member_camp_years write as a sanctioned legacy annual write (playa-0i3qp.11.5.10)", async () => {
+  it("never inserts member_camp_years rows directly (playa-0i3qp.11.5.16)", async () => {
     const ports = createRunnerPorts(CONFIG);
+    txInsert.mockClear();
 
-    await ports.writeRows("profiles", [{ id: "1" }]);
-    expect(flagLegacyMirrorWrite).not.toHaveBeenCalled();
+    await expect(ports.writeRows("member_camp_years", [{ id: "2" }])).rejects.toThrow(
+      "Camp year rows require the event participation writer",
+    );
+    expect(txInsert).not.toHaveBeenCalled();
+  });
 
-    await ports.writeRows("member_camp_years", [{ id: "2" }]);
-    expect(flagLegacyMirrorWrite).toHaveBeenCalledExactlyOnceWith(fakeTx);
-    expect(flagLegacyMirrorWrite.mock.invocationCallOrder[0]).toBeLessThan(
-      txInsert.mock.invocationCallOrder.at(-1) ?? 0,
+  it("routes camp year rows to the participation import for the session's org", async () => {
+    const ports = createRunnerPorts(CONFIG);
+    const rows = [{ sourceUuid: "mcy-1", row: { user_id: "p", year: 2024 } }];
+
+    await expect(ports.writeCampYearRows?.(rows, "member_camp_years")).resolves.toEqual({
+      insertedIds: ["p-1"],
+      refused: 0,
+      warnings: [],
+    });
+    expect(writeImportedCampYearRows).toHaveBeenCalledWith(
+      CONFIG.orgId,
+      rows,
+      "member_camp_years",
+      expect.any(Function),
     );
   });
 });

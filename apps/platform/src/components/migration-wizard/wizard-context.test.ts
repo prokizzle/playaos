@@ -196,6 +196,16 @@ describe("applyExecuteEvent", () => {
     expect(state?.tables.find((t) => t.targetTable === "payments")?.status).toBe("error");
   });
 
+  it("run_done keeps the run-level warnings, and the next run_started clears them", () => {
+    let state = applyExecuteEvent(started(), { type: "run_done", result: { tables: [], warnings: ["held"] } });
+    expect(state?.warnings).toEqual(["held"]);
+    state = applyExecuteEvent(state, {
+      type: "run_started",
+      tables: [{ targetTable: "profiles", sourceTable: "members" }],
+    });
+    expect(state?.warnings).toBeUndefined();
+  });
+
   it("a re-run resets only the failed tables to pending and keeps the done ones", () => {
     let state = started();
     state = applyExecuteEvent(state, { type: "table_done", result: doneResult("profiles", "members", 3) });
