@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 
+import { annualRows } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { memberCampYears, profiles, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
 import { loadShiftEventParticipation } from "@playa-os/portal-data/shifts/event-participation";
@@ -172,7 +173,7 @@ export async function GET(request: NextRequest) {
           gte(shifts.shiftDate, dateFilter),
           eq(shifts.orgId, orgId),
           eq(shifts.isPublished, true),
-          scope.kind === "event" ? eq(shifts.eventId, scope.event.id) : eq(shifts.year, scope.year),
+          scope.kind === "event" ? eq(shifts.eventId, scope.event.id) : annualRows(shifts, scope.year),
         ),
       )
       .orderBy(asc(shifts.shiftDate), asc(shifts.startTime));

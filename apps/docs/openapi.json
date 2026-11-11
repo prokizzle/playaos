@@ -11526,6 +11526,7 @@
       "get": {
         "tags": ["Applications"],
         "summary": "List application admin selectors",
+        "description": "Admin users, interviewer workload and matching referrers. Workload is scoped with `eventId` or `year` (ADR-132); with neither, the configured camp year. A year matching several events is 409 EVENT_REQUIRED; retry with `eventId`.",
         "security": [
           {
             "apiKey": [],
@@ -11550,6 +11551,29 @@
             "required": false,
             "name": "excludeUserId",
             "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
+            },
+            "required": false,
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
+            "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
+            "in": "query"
           }
         ],
         "responses": {
@@ -11559,6 +11583,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApplicationWorkflowOptions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationsAdminError"
                 }
               }
             }
@@ -11579,6 +11613,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApplicationsAdminError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Event not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationsAdminError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }

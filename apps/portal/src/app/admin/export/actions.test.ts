@@ -93,7 +93,8 @@ const schema = vi.hoisted(
 
 vi.mock("@playa-os/db/schema", () => schema);
 
-vi.mock("drizzle-orm", () => ({
+vi.mock("drizzle-orm", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("drizzle-orm")>()),
   and: (...conditions: Condition[]): Condition => ({ type: "and", conditions }),
   eq: (left: unknown, right: unknown): Condition => ({ type: "eq", left, right }),
   inArray: (left: unknown, values: unknown[]): Condition => ({ type: "inArray", left, values }),
@@ -103,6 +104,10 @@ vi.mock("drizzle-orm", () => ({
   isNull: (left: unknown): Condition => ({ type: "isNull", left }),
   isNotNull: (left: unknown): Condition => ({ type: "isNotNull", left }),
 }));
+
+// The db barrel loads drizzle-zod schemas that cannot build from the fake tables above, so serve
+// only the real annual-rows helper; it composes through the mocked drizzle-orm operators.
+vi.mock("@playa-os/db", () => vi.importActual("../../../../../../packages/db/src/queries/annual-rows"));
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {

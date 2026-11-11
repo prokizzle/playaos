@@ -78,11 +78,24 @@ it("uses requested year and verified camp and preserves readiness rows", async (
   expect(mocks.list).toHaveBeenCalledWith("camp-a", 2028);
   expect(mocks.year).not.toHaveBeenCalled();
 });
-it("defaults to the camp active year", async () => {
+it("defaults to the camp active year, resolved like a year-only request", async () => {
+  mocks.resolve.mockResolvedValue({ status: "annual", year: 2027 });
   expect((await request()).status).toBe(200);
   expect(mocks.year).toHaveBeenCalledWith("camp-a");
+  expect(mocks.resolve).toHaveBeenCalledWith(expect.objectContaining({ orgId: "camp-a", year: 2027 }));
   expect(mocks.list).toHaveBeenCalledWith("camp-a", 2027);
-  expect(mocks.resolve).not.toHaveBeenCalled();
+  expect(mocks.listEvent).not.toHaveBeenCalled();
+});
+it("reads the configured year's event when a no-parameter request's year has one", async () => {
+  // Before: the annual reader for 2027, which drops the event's confirmed shelters and documents.
+  mocks.resolve.mockResolvedValue({
+    status: "event",
+    event: { id: EVENT_A, name: "a", slug: "a", startDate: "2027-08-30", status: "published" },
+  });
+  mocks.listEvent.mockResolvedValue([{ userId: "in-event" }]);
+  expect(await (await request()).json()).toEqual({ year: 2027, eventId: EVENT_A, data: [{ userId: "in-event" }] });
+  expect(mocks.listEvent).toHaveBeenCalledWith("camp-a", EVENT_A, 2027);
+  expect(mocks.list).not.toHaveBeenCalled();
 });
 afterEach(() => {
   vi.useRealTimers();

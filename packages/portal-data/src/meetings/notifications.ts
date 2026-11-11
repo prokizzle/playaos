@@ -1,3 +1,4 @@
+import { annualRows } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { applications, eventParticipations, memberCampYears, organizations, profiles } from "@playa-os/db/schema";
 import { MEMBER_VISIBLE_PARTICIPATION_STATUSES } from "@playa-os/db/schema/event-participation";
@@ -72,7 +73,7 @@ export async function sendMeetingInvitations(orgId: string, meeting: MeetingInvi
               .where(
                 and(
                   eq(applications.orgId, orgId),
-                  eventId ? eq(applications.eventId, eventId) : eq(applications.year, meeting.year),
+                  eventId ? eq(applications.eventId, eventId) : annualRows(applications, meeting.year),
                   eq(applications.status, "approved"),
                   eq(applications.burningManBefore, false),
                 ),

@@ -421,6 +421,65 @@ describe("application workflow", () => {
     expect(res.status).toBe(400);
     expect(workflowOptionsMock).not.toHaveBeenCalled();
   });
+  it("counts workload for the configured year's event when that year has one", async () => {
+    validateApiKeyMock.mockResolvedValue({
+      orgId: ORG_ID,
+      keyId: "key",
+      scopes: ["applications:read", "members:read"],
+      plan: "free",
+    });
+    resolveScopeMock.mockResolvedValue({
+      status: "event",
+      event: { id: EVENT_ID, name: "Burn 2026", slug: "burn-2026", startDate: "2026-08-30", endDate: null },
+    });
+    workflowOptionsMock.mockResolvedValue({ admins: [], workload: [], referrers: [] });
+    const res = await applicationsAdminRouter.request("/admin/applications/workflow-options?q=Alice", {
+      headers: ADMIN_HEADER,
+    });
+    expect(res.status).toBe(200);
+    expect(resolveScopeMock).toHaveBeenCalledWith(expect.objectContaining({ orgId: ORG_ID, year: 2026 }));
+    expect(workflowOptionsMock).toHaveBeenCalledWith(ORG_ID, { year: 2026, eventId: EVENT_ID }, { q: "Alice" });
+  });
+  it("answers a configured year with two events 409, and the retry with its eventId reads that event", async () => {
+    // Before: the route accepted only q and excludeUserId, so the suggested retry failed the same way.
+    validateApiKeyMock.mockResolvedValue({
+      orgId: ORG_ID,
+      keyId: "key",
+      scopes: ["applications:read", "members:read"],
+      plan: "free",
+    });
+    const burn = { id: EVENT_ID, name: "Burn 2026", slug: "burn-2026", startDate: "2026-08-30", endDate: null };
+    const retreat = { ...burn, id: OTHER_EVENT_ID, name: "Retreat", slug: "retreat" };
+    resolveScopeMock.mockResolvedValueOnce({ status: "event_required", year: 2026, candidates: [burn, retreat] });
+    const first = await applicationsAdminRouter.request("/admin/applications/workflow-options?q=Alice", {
+      headers: ADMIN_HEADER,
+    });
+    expect(first.status).toBe(409);
+    expect(await first.json()).toMatchObject({ code: "EVENT_REQUIRED", details: { year: 2026 } });
+
+    resolveScopeMock.mockResolvedValueOnce({ status: "event", event: burn });
+    workflowOptionsMock.mockResolvedValue({ admins: [], workload: [], referrers: [] });
+    const retry = await applicationsAdminRouter.request(
+      `/admin/applications/workflow-options?q=Alice&eventId=${EVENT_ID}`,
+      { headers: ADMIN_HEADER },
+    );
+    expect(retry.status).toBe(200);
+    expect(resolveScopeMock).toHaveBeenLastCalledWith(expect.objectContaining({ orgId: ORG_ID, eventId: EVENT_ID }));
+    expect(workflowOptionsMock).toHaveBeenCalledWith(ORG_ID, { year: 2026, eventId: EVENT_ID }, { q: "Alice" });
+  });
+  it("rejects an invalid scope param on selectors with 400", async () => {
+    validateApiKeyMock.mockResolvedValue({
+      orgId: ORG_ID,
+      keyId: "key",
+      scopes: ["applications:read", "members:read"],
+      plan: "free",
+    });
+    const res = await applicationsAdminRouter.request("/admin/applications/workflow-options?eventId=nope", {
+      headers: ADMIN_HEADER,
+    });
+    expect(res.status).toBe(400);
+    expect(workflowOptionsMock).not.toHaveBeenCalled();
+  });
   it("requires members:read for selectors", async () => {
     const res = await applicationsAdminRouter.request("/admin/applications/workflow-options?q=Alice", {
       headers: ADMIN_HEADER,

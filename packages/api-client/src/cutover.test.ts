@@ -112,6 +112,10 @@ describe("cutover member-bound transport", () => {
     expect(vi.mocked(fetch).mock.lastCall?.[0]).toBe(
       "https://camp.example/api/v1/admin/applications/workflow-options?q=a+b&excludeUserId=u1",
     );
+    await client.admin.applications.workflowOptions({ q: "a", eventId: "e1" });
+    expect(vi.mocked(fetch).mock.lastCall?.[0]).toBe(
+      "https://camp.example/api/v1/admin/applications/workflow-options?q=a&eventId=e1",
+    );
     await client.admin.applications.activity("app/1");
     expect(vi.mocked(fetch).mock.lastCall?.[0]).toBe("https://camp.example/api/v1/admin/applications/app%2F1/activity");
   });

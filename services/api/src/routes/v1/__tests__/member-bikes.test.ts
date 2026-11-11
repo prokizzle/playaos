@@ -98,8 +98,27 @@ it("rejects caller-supplied member identity on reservation", async () => {
 it("reads the configured camp year's annual path when no scope is sent", async () => {
   updateMock.mockResolvedValue({ bikeTypes: [], rental: null, hasSignedWaiver: false, year: 2026, eventId: null });
   expect((await onboardingRouter.request("/members/me/bikes", { headers: memberHeaders() })).status).toBe(200);
-  expect(resolveEventScopeMock).not.toHaveBeenCalled();
+  expect(resolveEventScopeMock).toHaveBeenCalledWith(expect.objectContaining({ orgId: ORG, year: 2026 }));
   expect(updateMock).toHaveBeenCalledWith({ orgId: ORG, profileId: SELF_PROFILE_ID, year: 2026 });
+});
+// Before: the annual path for 2026, which misses the event's bike waiver and active rentals.
+const event2026 = { ...event, startDate: "2026-08-30" };
+it("reads the configured year's event when no scope is sent and that year has one", async () => {
+  resolveEventScopeMock.mockResolvedValue({ status: "event", event: event2026 });
+  expect((await onboardingRouter.request("/members/me/bikes", { headers: memberHeaders() })).status).toBe(200);
+  expect(updateMock).toHaveBeenCalledWith({ orgId: ORG, profileId: SELF_PROFILE_ID, year: 2026, eventId: EVENT_ID });
+});
+it("reserves in the configured year's event when no scope is sent and that year has one", async () => {
+  resolveEventScopeMock.mockResolvedValue({ status: "event", event: event2026 });
+  updateMock.mockResolvedValue({ id: "r1", status: "pending_waiver", depositAmount: null, waiverSigned: false });
+  expect((await reserve({ bikeTypeId: SELF_PROFILE_ID })).status).toBe(201);
+  expect(updateMock).toHaveBeenCalledWith({
+    bikeTypeId: SELF_PROFILE_ID,
+    year: 2026,
+    eventId: EVENT_ID,
+    orgId: ORG,
+    profileId: SELF_PROFILE_ID,
+  });
 });
 it("400s without reading bikes when no scope is sent and no camp year is configured", async () => {
   getActiveYearMock.mockResolvedValue(null);

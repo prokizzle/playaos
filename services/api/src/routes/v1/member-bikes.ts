@@ -14,8 +14,8 @@ import {
   eventScopeBody,
   eventScopeQuery,
   rejectInvalidScopeParams,
-  requireConfiguredCampYear,
-  resolveOptionalCallerEventScope,
+  resolveCallerYearedEventScope,
+  type YearedEventScope,
 } from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { isActiveAdminMember, requireMember } from "../../middleware/member-auth";
@@ -122,17 +122,21 @@ async function run<T>(operation: () => Promise<T>) {
 export const memberBikesRouter = new OpenAPIHono();
 memberBikesRouter.use("*", ...withApiKeyAndMember());
 /** A resolved scope as the fleet functions' `year` / `eventId` (ADR-132). */
+function fleetScope(scope: YearedEventScope): { year: number; eventId?: string } {
+  return scope.kind === "event" ? { year: scope.year, eventId: scope.event.id } : { year: scope.year };
+}
 memberBikesRouter.openapi(
   getRoute,
   async (c) => {
     const { orgId } = requireApiScope(c, "members:read");
     const member = requireMember(c);
     const { profileId } = member;
-    // With neither param, the annual path of the configured camp year (ADR-132). A draft event is
-    // visible to an active admin only (ADR-128).
-    const scope = await resolveOptionalCallerEventScope(orgId, c.req.valid("query"), isActiveAdminMember(member));
-    const year = scope.year ?? (await requireConfiguredCampYear(orgId));
-    return c.json(await run(() => getMemberFleetStatus({ ...scope, year, orgId, profileId })), 200);
+    // With neither param, the configured camp year, resolved like a year-only request: its event
+    // when it has one, else its annual rows (ADR-132). A draft is visible to an active admin only (ADR-128).
+    const scope = fleetScope(
+      await resolveCallerYearedEventScope(orgId, c.req.valid("query"), isActiveAdminMember(member)),
+    );
+    return c.json(await run(() => getMemberFleetStatus({ ...scope, orgId, profileId })), 200);
   },
   rejectInvalidScopeParams,
 );
@@ -143,11 +147,10 @@ memberBikesRouter.openapi(
     const member = requireMember(c);
     const { profileId } = member;
     const { bikeTypeId, ...params } = c.req.valid("json");
-    const scope = await resolveOptionalCallerEventScope(orgId, params, isActiveAdminMember(member), {
-      access: "write",
-    });
-    const year = scope.year ?? (await requireConfiguredCampYear(orgId));
-    return c.json(await run(() => reserveMemberFleetBike({ bikeTypeId, ...scope, year, orgId, profileId })), 201);
+    const scope = fleetScope(
+      await resolveCallerYearedEventScope(orgId, params, isActiveAdminMember(member), { access: "write" }),
+    );
+    return c.json(await run(() => reserveMemberFleetBike({ bikeTypeId, ...scope, orgId, profileId })), 201);
   },
   rejectInvalidScopeParams,
 );

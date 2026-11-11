@@ -13,7 +13,9 @@ import type { MemberReadContext } from "./bootstrap";
  * - With `scope.eventId`, the self shelter is the confirmed assignment in that event's shelters, so
  *   a shelter in another event of the same year never counts.
  * - Without it, the self shelter is matched by `scope.year` alone, as before: a shelter that also
- *   belongs to an event of that year still counts.
+ *   belongs to an event of that year still counts. This is a recorded product decision
+ *   (playa-0i3qp.11.4.9) and a deliberate exception to the annual-rows rule (playa-0i3qp.11.100):
+ *   keep it until that decision is revisited, even though other annual readers use `annualRows`.
  *
  * Shift types are organization-wide in either scope.
  */

@@ -1,3 +1,4 @@
+import { annualRows } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { applications, profiles } from "@playa-os/db/schema";
 import { and, eq, ilike, inArray, ne, sql } from "drizzle-orm";
@@ -6,7 +7,9 @@ import type { CampScope } from "../org/camp-scope";
 
 /**
  * Org-scoped selectors for application administration. Interviewer workload counts the
- * applications in the caller's scope: its year, and its event when one is selected.
+ * applications in the caller's scope: the selected event's rows by `event_id` alone, or the
+ * year's annual rows. The event branch ignores `year`, because an event's applications keep the
+ * year they were stored under, which can differ from the event's start year.
  */
 export async function getApplicationWorkflowOptions(
   orgId: string,
@@ -36,8 +39,7 @@ export async function getApplicationWorkflowOptions(
         and(
           eq(applications.assignedInterviewerId, profiles.id),
           eq(applications.orgId, orgId),
-          eq(applications.year, year),
-          ...(eventId === undefined ? [] : [eq(applications.eventId, eventId)]),
+          eventId === undefined ? annualRows(applications, year) : eq(applications.eventId, eventId),
         ),
       )
       .where(and(eq(profiles.orgId, orgId), inArray(profiles.role, ["admin", "super_admin"])))
