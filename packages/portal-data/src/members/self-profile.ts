@@ -392,7 +392,8 @@ async function attendedYears(orgId: string, profileId: string): Promise<number[]
 
 /** The event's travel state in the annual field names a profile read returns, or null. */
 async function eventTravelState(ids: { orgId: string; eventId: string; profileId: string }, year: number) {
-  const fields = await readMemberEventParticipationFields(ids, year);
+  // Member-facing: a declined or cancelled participation reads as absent, as the writer treats it.
+  const fields = await readMemberEventParticipationFields(ids, year, { memberVisibleOnly: true });
   if (fields === null) return null;
   // A field the event does not hold, or a value the annual contract cannot carry, reads as null.
   const values: Record<string, unknown> = fields;
