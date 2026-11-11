@@ -98,13 +98,26 @@ export function participationStatusFromRsvp(
   return "legacy_unknown";
 }
 
-/** How a writer that may create a participation says what it knows about the member. */
-export type ParticipationCreateMode = "approved" | "pending" | "legacy_unknown";
+/**
+ * How a writer that may create a participation says what it knows about the member. `waitlisted`
+ * and `declined` come only from {@link createModeFromDecision}, for the importer.
+ */
+export type ParticipationCreateMode = "approved" | "pending" | "legacy_unknown" | "waitlisted" | "declined";
 
 /** Status for a participation the writer creates. `approved` uses the backfill's decision rule. */
 export function participationStatusForCreate(
   mode: ParticipationCreateMode,
-): "confirmed" | "pending" | "legacy_unknown" {
+): "confirmed" | "pending" | "legacy_unknown" | "waitlisted" | "declined" {
   if (mode === "approved") return "confirmed";
   return mode;
+}
+
+/**
+ * The create mode for a member's latest application decision. It goes through
+ * {@link participationStatusFromDecision}, so an imported participation gets the status the
+ * backfill gives the same decision (playa-0i3qp.11.5.16).
+ */
+export function createModeFromDecision(decision: string | null | undefined): ParticipationCreateMode {
+  const status = participationStatusFromDecision(decision);
+  return status === "confirmed" ? "approved" : status;
 }

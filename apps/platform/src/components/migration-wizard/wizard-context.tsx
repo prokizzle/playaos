@@ -30,6 +30,11 @@ export interface ExecuteState {
   tables: ExecuteTable[];
   /** Set when the whole run failed (the SSE `run_failed` event), distinct from a per-table error. */
   error?: string;
+  /**
+   * Run-level warnings from the runner's final step (e.g. imported camp years held planning), which
+   * belong to no table result — a retry without a camp-year table still has to show them.
+   */
+  warnings?: string[];
   /** Orphan-member auth provisioning sub-phase (PLA-835): `count` to provision, `provisioned` once done. */
   authProvision?: { count: number; provisioned?: number };
 }
@@ -141,8 +146,10 @@ export function applyExecuteEvent(prev: ExecuteState | null, event: ProgressEven
         status: "error",
         error: event.error,
       }));
-    case "run_done":
-      return prev ? { ...prev, status: "done" } : { status: "done", tables: [] };
+    case "run_done": {
+      const warnings = event.result.warnings?.length ? { warnings: event.result.warnings } : {};
+      return prev ? { ...prev, status: "done", ...warnings } : { status: "done", tables: [], ...warnings };
+    }
     case "run_failed":
       return { status: "done", tables: prev?.tables ?? [], error: event.error };
   }

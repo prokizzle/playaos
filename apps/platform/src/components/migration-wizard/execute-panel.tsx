@@ -130,6 +130,14 @@ export function ExecutePanel({ executeUrl }: ExecutePanelProps) {
         </div>
       ) : null}
 
+      {execute?.warnings?.length ? (
+        <ul className="mt-3 space-y-1 text-sm text-warning" data-testid="execute-run-warnings">
+          {execute.warnings.map((warning) => (
+            <li key={warning}>{warning}</li>
+          ))}
+        </ul>
+      ) : null}
+
       {execute?.error ? (
         <p className="mt-3 text-error text-sm" role="alert">
           {execute.error}

@@ -113,6 +113,23 @@ describe("ExecutePanel", () => {
     expect(runSpy).toHaveBeenCalledWith({ sessionHandle: "h", plan: PLAN, only: ["payments"] });
   });
 
+  it("shows a run-level warning that no table result carries", async () => {
+    const held = "Camp year 2072 stays planning: camp year 2072 is already active.";
+    renderPanel({
+      withState: true,
+      events: [
+        { type: "run_started", tables: [{ targetTable: "profiles", sourceTable: "members" }] },
+        {
+          type: "table_done",
+          result: { targetTable: "profiles", sourceTable: "members", read: 1, inserted: 1, skipped: 0, status: "done" },
+        },
+        { type: "run_done", result: { tables: [], warnings: [held] } },
+      ],
+    });
+
+    expect(await screen.findByTestId("execute-run-warnings")).toHaveTextContent(held);
+  });
+
   it("flags rows where the DB skipped pre-existing records on conflict", async () => {
     renderPanel({
       withState: true,

@@ -201,6 +201,25 @@ export async function upsertCampDetails(
     });
 }
 
+/**
+ * Create the participation's camp details row when it has none. The canonical-event backfill writes
+ * one for every annual row, so the importer's identity-only rows need one too. It starts as an
+ * untouched annual row would copy over: every value null except `shelterWizardDone`, which is NOT
+ * NULL on the annual row and defaults to false (as `annualSnapshot` reads a missing row).
+ */
+export async function ensureCampDetails(tx: Tx, ids: { orgId: string; eventId: string; participationId: string }) {
+  await tx
+    .insert(campParticipationDetails)
+    .values({ ...ids, shelterWizardDone: false })
+    .onConflictDoNothing({
+      target: [
+        campParticipationDetails.orgId,
+        campParticipationDetails.eventId,
+        campParticipationDetails.participationId,
+      ],
+    });
+}
+
 /** Events `legacy_camp_year_details` maps to the year. At most two are read: two already means ambiguous. */
 export async function findMainEvents(tx: Pick<Tx, "select">, orgId: string, year: number): Promise<string[]> {
   const rows = await tx

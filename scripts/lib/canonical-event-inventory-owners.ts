@@ -24,6 +24,12 @@ export const OWNER_RULES: readonly OwnerRule[] = [
   ...group("playa-0i3qp.11.5.16", "imported camp years open as drafts and complete to their source status", [
     "packages/portal-data/src/settings/camp-year-import",
   ]),
+  ...group("playa-0i3qp.11.5.16", "platform importer writes member camp years through the participation writer", [
+    "apps/platform/src/lib/migration-camp-year-steps",
+    "apps/platform/src/lib/migration-camp-years",
+    "apps/platform/src/lib/migration-runner-camp-years",
+    "packages/portal-data/src/participation/import-camp-years",
+  ]),
   ...group("playa-0i3qp.11.5.8", "active-year helpers retire as operational read authority", [
     "packages/portal-data/src/settings/camp-year-lifecycle-reads",
   ]),

@@ -235,6 +235,14 @@ export interface ImportedYearOpen {
   event: YearEventSync | null;
 }
 
+export interface OpenImportedCampYearOptions {
+  /**
+   * Runs in the open's transaction when it creates the year, after the event is linked. The importer
+   * records there that it provisioned the year, so the record commits if and only if the year does.
+   */
+  onCreated?: (tx: Tx, eventId: string) => Promise<void>;
+}
+
 /**
  * Open an imported year for writing. A year the org lacks is created as planning, so its event is
  * minted (or adopted) as a draft: drafts are admin-only (ADR-128), so members never see it as an
@@ -250,9 +258,13 @@ export interface ImportedYearOpen {
  * So does a year this call would create whose event is not a draft (`event_not_draft`): the org
  * already runs that event for members, and the import must not write into it while it is visible.
  */
-export async function openImportedCampYear(orgId: string, source: ImportedCampYear): Promise<ImportedYearOpen> {
+export async function openImportedCampYear(
+  orgId: string,
+  source: ImportedCampYear,
+  options: OpenImportedCampYearOptions = {},
+): Promise<ImportedYearOpen> {
   try {
-    return await openImportedYearInTransaction(orgId, source);
+    return await openImportedYearInTransaction(orgId, source, options);
   } catch (err) {
     if (err instanceof ImportedYearRefused) return err.result;
     throw err;
@@ -266,7 +278,11 @@ class ImportedYearRefused extends Error {
   }
 }
 
-function openImportedYearInTransaction(orgId: string, source: ImportedCampYear): Promise<ImportedYearOpen> {
+function openImportedYearInTransaction(
+  orgId: string,
+  source: ImportedCampYear,
+  options: OpenImportedCampYearOptions,
+): Promise<ImportedYearOpen> {
   return inLifecycle(orgId, async (tx) => {
     const { year } = source;
     const [existing] = await tx
@@ -302,6 +318,7 @@ function openImportedYearInTransaction(orgId: string, source: ImportedCampYear):
     if (!existing && event.eventId && !(await isDraftEvent(tx, orgId, event.eventId))) {
       throw new ImportedYearRefused({ year, created: false, eventId: null, refusal: "event_not_draft", event });
     }
+    if (!existing && event.eventId) await options.onCreated?.(tx, event.eventId);
     return { year, created: !existing, eventId: event.eventId, refusal: null, event };
   });
 }
