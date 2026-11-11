@@ -47882,6 +47882,17 @@
             "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
             "name": "eventId",
             "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": ["profile"],
+              "description": "`profile` reads or writes the member's own profile only: no `year`, no `eventId`, and no camp-year fields. The read returns `campYear: null` and resolves no event; the write accepts `profile` and `yearsAttended`."
+            },
+            "required": false,
+            "description": "`profile` reads or writes the member's own profile only: no `year`, no `eventId`, and no camp-year fields. The read returns `campYear: null` and resolves no event; the write accepts `profile` and `yearsAttended`.",
+            "name": "scope",
+            "in": "query"
           }
         ],
         "responses": {
@@ -48462,11 +48473,24 @@
       "patch": {
         "tags": ["Members"],
         "summary": "Atomically update the acting member's profile, attendance history and camp-year travel fields",
-        "description": "Scoped by `eventId`, or by `year` when exactly one event matches it (ADR-132). With neither, the org's active camp year, as before. With an explicit `eventId` the travel fields write that event's participation, and a draft event is 404 unless the member is an active admin; a `year` alone writes the annual row, even when that year resolves to one event. Refused with 400 rather than dropped: `yearsAttended` (annual only), camp-detail fields on an event without camp logistics, and a member with no participation in the event. An archived event answers 403 EVENT_READ_ONLY.",
+        "description": "Scoped by `eventId`, or by `year` when exactly one event matches it (ADR-132). With neither, the org's active camp year, as before. With an explicit `eventId` the travel fields write that event's participation, and a draft event is 404 unless the member is an active admin; a `year` alone writes the annual row, even when that year resolves to one event. With neither, camp-year fields in a configured year that has several events answer 409 EVENT_REQUIRED instead of writing the annual row; profile fields and `yearsAttended` alone still save. With `scope=profile` the body takes `profile` and `yearsAttended` only. Refused with 400 rather than dropped: `yearsAttended` (annual only), camp-detail fields on an event without camp logistics, a member with no participation in the event, and `campYear`, `year` or `eventId` under `scope=profile`. An archived event answers 403 EVENT_READ_ONLY.",
         "security": [
           {
             "apiKey": [],
             "memberToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": ["profile"],
+              "description": "`profile` reads or writes the member's own profile only: no `year`, no `eventId`, and no camp-year fields. The read returns `campYear: null` and resolves no event; the write accepts `profile` and `yearsAttended`."
+            },
+            "required": false,
+            "description": "`profile` reads or writes the member's own profile only: no `year`, no `eventId`, and no camp-year fields. The read returns `campYear: null` and resolves no event; the write accepts `profile` and `yearsAttended`.",
+            "name": "scope",
+            "in": "query"
           }
         ],
         "requestBody": {

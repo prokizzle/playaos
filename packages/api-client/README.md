@@ -140,6 +140,15 @@ const myDues = await me.dues.list({ year: 2026 });    // pinned to the signed-in
 const page = await me.payments.page();                // memberId defaults to the signed-in member
 ```
 
+In a year with several events there is no annual attendance answer, so a member who has not picked an event reads and saves their own profile with `scope: "profile"`:
+
+```typescript
+const mine = await me.members.selfProfile({ scope: "profile" });  // campYear is null; no event is resolved
+await me.members.updateSelfProfile({ profile: { phone: "555-0100" } }, { scope: "profile" });  // profile and yearsAttended only
+```
+
+A save with no `year` or `eventId` that carries `campYear` fields is `409 EVENT_REQUIRED` in such a year; resend it with an `eventId`.
+
 Org-level endpoints (`org.get`, `shifts.list`, `documents.list`, `contacts.list`, …) do not require the member token, so the derived client works for both — but a token that is sent must still verify: an expired or invalid one is a `401` on any `/api/v1` route that installs the member middleware, org-level or not. Refresh the session before deriving the client.
 
 ## Error handling

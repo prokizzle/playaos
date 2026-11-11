@@ -1843,6 +1843,7 @@ packages/api-client/src/finance-config-scope.test.ts	packages/api-client	tests	o
 packages/api-client/src/index.ts	packages/api-client	source-candidate	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	typed client releases event-aware contracts
 packages/api-client/src/member-gates.test.ts	packages/api-client	tests	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	typed client releases event-aware contracts
 packages/api-client/src/member-payments.test.ts	packages/api-client	tests	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	typed client releases event-aware contracts
+packages/api-client/src/member-self-profile-scope.test.ts	packages/api-client	tests	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	typed client releases event-aware contracts
 packages/api-client/src/ticket-scope.test.ts	packages/api-client	tests	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	typed client releases event-aware contracts
 packages/api-client/src/types.ts	packages/api-client	source-candidate	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	typed client releases event-aware contracts
 packages/api-client/tsdown.config.ts	packages/api-client	source-candidate	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	typed client releases event-aware contracts
