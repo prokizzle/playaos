@@ -1,9 +1,12 @@
 // @vitest-environment node
 
+import { campYearEventId } from "@playa-os/portal-data/settings/camp-year-event-id";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { backfillCanonicalEvents } from "../../../../scripts/backfill-canonical-events";
 import { acquireBackfillLocks, type BackfillLockRetry } from "../../../../scripts/backfill-locks";
+import { withLegacyAnnualSeed } from "../testing/legacy-annual-seed";
 import { randomUUID } from "node:crypto";
 
 /**
@@ -114,7 +117,6 @@ describe.skipIf(!client)("canonical event backfill locks vs a two-table member w
       await tx`DELETE FROM public.profiles WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.organizations WHERE id = ${ids.org}`;
     });
-    await client.end();
   });
 
   it("deadlocks when the backfill takes its locks without a timeout", async () => {
@@ -219,4 +221,177 @@ describe.skipIf(!client)("canonical event backfill locks vs a two-table member w
     }
     expect(retries).toHaveLength(1);
   });
+});
+
+/**
+ * playa-0i3qp.11.5.15: once the backfill holds its locks it still waits on rows, and a row lock takes
+ * only ROW SHARE on its table, which the NOWAIT acquisition does not see. A writer that holds such a
+ * row and then writes a SHARE-locked table closes a cycle after acquisition:
+ * - a participation writer holds the member's profile FOR UPDATE, then writes member_camp_years,
+ *   while the backfill's event_participations insert waits on that profile through its foreign key;
+ * - a writer holds an events row (here an uncommitted insert of the year's event), then writes
+ *   camp_years, while the backfill's insert of the same event waits on it. This is the shape of the
+ *   lifecycle suite's cleanup that deadlocked the backfill on #2442.
+ * In both, the backfill must give up its wait before the deadlock detector fires, roll back to
+ * release its SHARE locks so the writer commits, and then finish on a retry.
+ */
+const rowIds = {
+  memberOrg: randomUUID(),
+  memberProfile: randomUUID(),
+  memberYear: randomUUID(),
+  eventOrg: randomUUID(),
+};
+const ROW_YEAR = 2038;
+
+/** The backend whose wait is blocked by `pid`, once there is one. */
+async function waitForBlockedBy(sql: postgres.Sql, pid: number): Promise<number> {
+  for (let i = 0; i < 500; i += 1) {
+    const [row] = await sql<{ pid: number }[]>`
+      SELECT pid FROM pg_stat_activity WHERE ${pid} = ANY(pg_blocking_pids(pid)) LIMIT 1`;
+    if (row) return row.pid;
+    await sleep(10);
+  }
+  throw new Error(`No backend waited on ${pid}`);
+}
+
+/** Table locks `pid` holds in SHARE mode on the backfill's legacy tables. */
+async function shareLocksHeldBy(sql: postgres.Sql, pid: number): Promise<string[]> {
+  const rows = await sql<{ relation: string }[]>`
+    SELECT relation::regclass::text AS relation FROM pg_locks
+    WHERE pid = ${pid} AND locktype = 'relation' AND mode = 'ShareLock' AND granted`;
+  return rows.map((row) => row.relation);
+}
+
+/**
+ * Runs the backfill (dry run) against `writer`, a transaction that takes a row the backfill will wait
+ * on and then, once the backfill waits on it, writes a SHARE-locked table. Returns both outcomes in
+ * finish order, plus the retries and the SHARE locks the backfill held while it backed off.
+ */
+async function raceBackfill(
+  sql: postgres.Sql,
+  writer: (tx: postgres.TransactionSql, blocked: () => Promise<void>) => Promise<void>,
+) {
+  const retries: BackfillLockRetry[] = [];
+  const heldWhileBackingOff: string[][] = [];
+  const finished: string[] = [];
+  let backfillPid: number | undefined;
+  const writerHeld = deferred();
+  const writerDone = sql
+    .begin(async (tx) => {
+      const [{ pid }] = await tx<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+      await writer(tx, async () => {
+        writerHeld.resolve();
+        backfillPid = await waitForBlockedBy(sql, pid);
+      });
+      return "committed";
+    })
+    .finally(() => finished.push("writer"));
+  await writerHeld.promise;
+  const backfillDone = backfillCanonicalEvents(sql, false, {
+    backoffMs: 25,
+    maxAttempts: 40,
+    log: (retry) => retries.push(retry),
+    sleep: async (ms) => {
+      if (backfillPid !== undefined) heldWhileBackingOff.push(await shareLocksHeldBy(sql, backfillPid));
+      await sleep(ms);
+    },
+  }).finally(() => finished.push("backfill"));
+  const [writerResult, backfillResult] = await Promise.allSettled([writerDone, backfillDone]);
+  return { writerResult, backfillResult, retries, heldWhileBackingOff, finished };
+}
+
+function expectBackfillYielded(outcome: Awaited<ReturnType<typeof raceBackfill>>) {
+  const reason = outcome.backfillResult.status === "rejected" ? codeOf(outcome.backfillResult.reason) : undefined;
+  expect(reason, "the backfill was not a deadlock victim").toBeUndefined();
+  expect(outcome.writerResult).toEqual({ status: "fulfilled", value: "committed" });
+  expect(outcome.backfillResult.status).toBe("fulfilled");
+  expect(outcome.finished, "the writer commits while the backfill backs off").toEqual(["writer", "backfill"]);
+  expect(outcome.retries[0]).toMatchObject({
+    event: "canonical_event_backfill_lock_retry",
+    attempt: 1,
+    sqlstate: "55P03",
+  });
+  // Rolling the attempt's savepoint back released every SHARE table lock before the backoff.
+  expect(outcome.heldWhileBackingOff.length).toBeGreaterThan(0);
+  expect(outcome.heldWhileBackingOff.every((held) => held.length === 0)).toBe(true);
+}
+
+describe.skipIf(!client)("canonical event backfill vs a writer holding a row it waits on", () => {
+  beforeAll(async () => {
+    if (!client) return;
+    await withLegacyAnnualSeed(client, async (tx) => {
+      for (const org of [rowIds.memberOrg, rowIds.eventOrg]) {
+        await tx`INSERT INTO public.organizations (id, name, slug, preset)
+          VALUES (${org}, 'Backfill Row Lock Camp', ${`backfill-row-lock-${org}`}, 'theme_camp')`;
+        await tx`INSERT INTO public.camp_years (org_id, year, status) VALUES (${org}, ${ROW_YEAR}, 'planning')`;
+      }
+      await tx`INSERT INTO public.profiles (id, org_id, referral_code, role, status)
+        VALUES (${rowIds.memberProfile}, ${rowIds.memberOrg}, ${rowIds.memberProfile.slice(0, 8)}, 'member', 'active')`;
+      await tx`INSERT INTO public.member_camp_years (id, org_id, user_id, year)
+        VALUES (${rowIds.memberYear}, ${rowIds.memberOrg}, ${rowIds.memberProfile}, ${ROW_YEAR})`;
+    });
+  });
+
+  afterAll(async () => {
+    if (!client) return;
+    const orgIds = [rowIds.memberOrg, rowIds.eventOrg];
+    await withLegacyAnnualSeed(client, async (tx) => {
+      // The orgs first, as the backfill takes them, so this cleanup cannot close a cycle with a run.
+      await tx`SELECT id FROM public.organizations WHERE id = ANY(${orgIds}) ORDER BY id FOR NO KEY UPDATE`;
+      await tx`DELETE FROM public.event_migration_mappings WHERE org_id = ANY(${orgIds})`;
+      await tx`DELETE FROM public.event_participations WHERE org_id = ANY(${orgIds})`;
+      await tx`DELETE FROM public.legacy_camp_year_details WHERE org_id = ANY(${orgIds})`;
+      await tx`DELETE FROM public.events WHERE org_id = ANY(${orgIds})`;
+      await tx`DELETE FROM public.member_camp_years WHERE org_id = ANY(${orgIds})`;
+      await tx`DELETE FROM public.camp_years WHERE org_id = ANY(${orgIds})`;
+      await tx`DELETE FROM public.profiles WHERE org_id = ANY(${orgIds})`;
+      await tx`DELETE FROM public.organizations WHERE id = ANY(${orgIds})`;
+    });
+  });
+
+  it("yields to a participation writer that holds the profile and then writes member_camp_years", async () => {
+    if (!databaseUrl) return;
+    const sql = postgres(databaseUrl, { max: 4, prepare: false });
+    try {
+      const outcome = await raceBackfill(sql, async (tx, blocked) => {
+        await tx`SELECT id FROM public.organizations WHERE id = ${rowIds.memberOrg} FOR KEY SHARE`;
+        await tx`SELECT id FROM public.profiles WHERE id = ${rowIds.memberProfile} FOR UPDATE`;
+        // The backfill's event_participations insert checks this profile through its foreign key.
+        await blocked();
+        await withLegacyAnnualSeed(
+          tx,
+          (sp) => sp`UPDATE public.member_camp_years SET updated_at = now() WHERE id = ${rowIds.memberYear}`,
+        );
+      });
+      expectBackfillYielded(outcome);
+    } finally {
+      await sql.end();
+    }
+  });
+
+  it("yields to a writer that holds the year's event row and then writes camp_years", async () => {
+    if (!databaseUrl) return;
+    const sql = postgres(databaseUrl, { max: 4, prepare: false });
+    try {
+      const outcome = await raceBackfill(sql, async (tx, blocked) => {
+        await tx`INSERT INTO public.events (id, org_id, slug, name, status)
+          VALUES (${campYearEventId(rowIds.eventOrg, ROW_YEAR)}, ${rowIds.eventOrg}, ${`camp-year-${ROW_YEAR}`},
+            'Held event', 'draft')`;
+        // The backfill inserts the same event and waits on this uncommitted row.
+        await blocked();
+        await withLegacyAnnualSeed(
+          tx,
+          (sp) =>
+            sp`UPDATE public.camp_years SET status = status WHERE org_id = ${rowIds.eventOrg} AND year = ${ROW_YEAR}`,
+        );
+      });
+      expectBackfillYielded(outcome);
+    } finally {
+      await sql.end();
+    }
+  });
+});
+
+afterAll(async () => {
+  await client?.end();
 });

@@ -6,7 +6,7 @@ import {
 import { campYearEventId, sourceFingerprint } from "@playa-os/portal-data/settings/camp-year-event-id";
 import postgres, { type Sql, type TransactionSql } from "postgres";
 
-import { acquireBackfillLocks, type BackfillLockOptions, parseLockAttempts } from "./backfill-locks";
+import { type BackfillLockOptions, parseLockAttempts, withBackfillLocks } from "./backfill-locks";
 import {
   addCount,
   type CountSink,
@@ -812,8 +812,7 @@ export async function backfillCanonicalEvents(
   apply = false,
   lockOptions: BackfillLockOptions = {},
 ) {
-  const tally = createCountTally();
-  let report: BackfillReport = { mappings: tally.total, cutover: { ready: false, unresolvedMappings: 0 }, byOrg: {} };
+  let report: BackfillReport = { mappings: {}, cutover: { ready: false, unresolvedMappings: 0 }, byOrg: {} };
   try {
     await inEventBackfillTransaction(database, apply, async (tx) => {
       // Every org FOR NO KEY UPDATE, in id order, before the table locks. An annual bike reservation
@@ -824,49 +823,55 @@ export async function backfillCanonicalEvents(
       // run's SHARE lock on profiles below would then deadlock with it.
       // Then SHARE on the legacy tables. A member write holding one of them that writes another closes
       // a cycle with these locks, so they are taken NOWAIT and retried, rather than
-      // left to the deadlock detector (playa-0i3qp.11.44).
-      await acquireBackfillLocks(tx, lockOptions);
-      const owned = await lifecycleOwnership(tx);
-      const campYears = partitionOwned(await sourceRows(tx, "camp_years"), (row) => {
-        const orgId = String(row.org_id);
-        return (
-          owned.years.has(`${orgId}:${String(row.year)}`) || owned.targets.has(campYearEventId(orgId, Number(row.year)))
-        );
-      });
-      const summer = partitionOwned(await sourceRows(tx, "summer_camp_events"), (row) =>
-        owned.targets.has(String(row.id)),
-      );
-      const years = campYears.write;
-      const summerEvents = summer.write;
-      const members = await sourceRows(tx, "member_camp_years");
-      const rsvps = await sourceRows(tx, "summer_camp_rsvps");
-      const sink = (row: LegacyRow) => tally.sinkFor(String(row.org_id));
-      for (const row of years) await upsertCampYearEvent(tx, row, sink(row));
-      await linkCampYearRollovers(tx, years, tally);
-      for (const row of summerEvents) await upsertSummerEvent(tx, row, sink(row));
-      for (const row of members) await upsertCampYearParticipation(tx, row, sink(row));
-      for (const row of rsvps) await upsertSummerRsvp(tx, row, sink(row));
-      const unresolved = await tx<
-        { count: number }[]
-      >`SELECT count(*)::int AS count FROM public.event_migration_mappings WHERE status = 'unresolved'`;
-      const unresolvedMappings = Number(unresolved[0]?.count ?? 0);
-      const skipped = skippedReport({ camp_years: campYears.skip, summer_camp_events: summer.skip });
-      const byOrg: BackfillReport["byOrg"] = await orgReports(tx, tally);
-      for (const [orgId, counts] of Object.entries(skipped.byOrg)) {
-        byOrg[orgId] = { ...(byOrg[orgId] ?? { mappings: {}, unresolvedMappings: 0 }), skipped: counts };
-      }
-      report = {
-        mappings: structuredClone(tally.total),
-        cutover: { ready: unresolvedMappings === 0, unresolvedMappings },
-        byOrg,
-        ...(skipped.total ? { skipped: skipped.total } : {}),
-      };
+      // left to the deadlock detector (playa-0i3qp.11.44). The run itself is part of each attempt,
+      // under a short lock_timeout, because a writer holding a row this run waits on closes the same
+      // cycle after acquisition (playa-0i3qp.11.5.15).
+      const { result } = await withBackfillLocks(tx, (sp) => backfillOnce(sp), lockOptions);
+      report = result;
       if (!apply) throw rollbackDryRun;
     });
   } catch (error) {
     if (error !== rollbackDryRun) throw error;
   }
   return report;
+}
+
+/** One attempt's run, holding the backfill's locks. It starts from a fresh tally on every attempt. */
+async function backfillOnce(tx: TransactionSql): Promise<BackfillReport> {
+  const tally = createCountTally();
+  const owned = await lifecycleOwnership(tx);
+  const campYears = partitionOwned(await sourceRows(tx, "camp_years"), (row) => {
+    const orgId = String(row.org_id);
+    return (
+      owned.years.has(`${orgId}:${String(row.year)}`) || owned.targets.has(campYearEventId(orgId, Number(row.year)))
+    );
+  });
+  const summer = partitionOwned(await sourceRows(tx, "summer_camp_events"), (row) => owned.targets.has(String(row.id)));
+  const years = campYears.write;
+  const summerEvents = summer.write;
+  const members = await sourceRows(tx, "member_camp_years");
+  const rsvps = await sourceRows(tx, "summer_camp_rsvps");
+  const sink = (row: LegacyRow) => tally.sinkFor(String(row.org_id));
+  for (const row of years) await upsertCampYearEvent(tx, row, sink(row));
+  await linkCampYearRollovers(tx, years, tally);
+  for (const row of summerEvents) await upsertSummerEvent(tx, row, sink(row));
+  for (const row of members) await upsertCampYearParticipation(tx, row, sink(row));
+  for (const row of rsvps) await upsertSummerRsvp(tx, row, sink(row));
+  const unresolved = await tx<
+    { count: number }[]
+  >`SELECT count(*)::int AS count FROM public.event_migration_mappings WHERE status = 'unresolved'`;
+  const unresolvedMappings = Number(unresolved[0]?.count ?? 0);
+  const skipped = skippedReport({ camp_years: campYears.skip, summer_camp_events: summer.skip });
+  const byOrg: BackfillReport["byOrg"] = await orgReports(tx, tally);
+  for (const [orgId, counts] of Object.entries(skipped.byOrg)) {
+    byOrg[orgId] = { ...(byOrg[orgId] ?? { mappings: {}, unresolvedMappings: 0 }), skipped: counts };
+  }
+  return {
+    mappings: structuredClone(tally.total),
+    cutover: { ready: unresolvedMappings === 0, unresolvedMappings },
+    byOrg,
+    ...(skipped.total ? { skipped: skipped.total } : {}),
+  };
 }
 
 async function main() {

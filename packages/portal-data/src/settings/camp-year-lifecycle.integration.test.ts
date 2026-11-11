@@ -128,6 +128,10 @@ describe.skipIf(!client)("camp-year lifecycle mints and mirrors the main event (
     if (!client) return;
     const ids = Object.values(orgs);
     await withLegacyAnnualSeed(client, async (tx) => {
+      // The orgs first, in id order, as the canonical-event backfill takes them. Without it this
+      // cleanup held event and mapping rows and then waited on the backfill's SHARE lock on camp_years
+      // while the backfill waited on those rows (40P01 on #2442, playa-0i3qp.11.5.15).
+      await tx`SELECT id FROM public.organizations WHERE id = ANY(${ids}) ORDER BY id FOR NO KEY UPDATE`;
       await tx`DELETE FROM public.important_dates WHERE org_id = ANY(${ids})`;
       await tx`DELETE FROM public.event_migration_mappings WHERE org_id = ANY(${ids})`;
       await tx`DELETE FROM public.legacy_camp_year_details WHERE org_id = ANY(${ids})`;
