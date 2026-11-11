@@ -1,4 +1,4 @@
-import type { Tx } from "@playa-os/db";
+import { flagLegacyMirrorWrite, type Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { campYears, eventMigrationMappings } from "@playa-os/db/schema";
 import { and, eq, sql } from "drizzle-orm";
@@ -53,6 +53,7 @@ export async function startCampYear(orgId: string, year: number): Promise<CampYe
     if (existing) {
       throw new SettingsError("conflict", "This org already has camp years. Use the year lifecycle to manage them.");
     }
+    await flagLegacyMirrorWrite(tx);
     await tx.insert(campYears).values({ year, status: "active", startedAt: new Date().toISOString(), orgId });
     await lockYearEventSet(tx, orgId, [year], []);
     return { year, event: await syncYear(tx, orgId, year) };
@@ -243,6 +244,8 @@ async function rolloverInTransaction(
   // The event first, then the clones join it. A blocked or ambiguous link has no event id, so the
   // cloned important dates stay annual rather than joining an event the link refused.
   const target = await linkYearEvent(tx, orgId, toYear);
+  // rollover_year_into_event inserts the next camp_years row.
+  await flagLegacyMirrorWrite(tx);
   await tx.execute(
     sql`SELECT rollover_year_into_event(${orgId}::uuid, ${fromYear}, ${toYear}, ${target.eventId}::uuid)`,
   );
@@ -282,6 +285,7 @@ function predecessorOf(rolledFromYear: number | null): number[] {
 }
 
 async function updateCampYear(tx: Tx, orgId: string, year: number, values: Partial<typeof campYears.$inferInsert>) {
+  await flagLegacyMirrorWrite(tx);
   await tx
     .update(campYears)
     .set(values)

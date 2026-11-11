@@ -147,7 +147,10 @@ describe("self-profile edit after an earlier main-event answer (playa-0i3qp.25)"
     expect(result.ok).toBe(true);
     expect(state.participation).toEqual(before);
     expect(state.details).toMatchObject({ wantsBikeRental: true, bikeTypePreference: "ebike", updatedAt: NEWER });
-    expect(state.annualWrites).toEqual([{ attendanceResponse: "not_attending", updatedAt: expect.any(String) }]);
+    // The un-tick writes through writeAnnualMirror (playa-0i3qp.11.5.10): an upsert of the year's row.
+    expect(state.annualWrites).toEqual([
+      { userId: MEMBER, year: 2025, orgId: ORG, attendanceResponse: "not_attending", updatedAt: expect.any(String) },
+    ]);
     expect(releaseSeats).not.toHaveBeenCalled();
   });
 

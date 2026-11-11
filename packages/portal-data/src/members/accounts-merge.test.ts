@@ -7,8 +7,10 @@ const fake = vi.hoisted(() => ({
   remove: vi.fn(),
   audit: vi.fn(),
   lock: vi.fn(),
+  flag: vi.fn(),
 }));
 vi.mock("./profile-delete-lock", () => ({ lockProfilesForDelete: fake.lock }));
+vi.mock("@playa-os/db", () => ({ flagLegacyMirrorWrite: fake.flag }));
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
     transaction: async (run: (tx: unknown) => unknown) =>
@@ -35,6 +37,8 @@ import { mergeCampProfiles } from "./accounts-merge";
 beforeEach(() => {
   vi.clearAllMocks();
   fake.profiles = [];
+  // clearAllMocks keeps mockResolvedValueOnce queues; reset so no test inherits another's.
+  fake.execute.mockReset();
   fake.execute.mockResolvedValue([]);
   fake.lock.mockResolvedValue(new Set());
 });
@@ -124,4 +128,30 @@ it("locks the duplicate, its referees and the survivor in one pass before readin
     alsoLock: ["primary"],
     alsoLockMode: "update",
   });
+});
+
+it("flags the transaction before moving member_camp_years rows, and only for that table (playa-0i3qp.11.5.10)", async () => {
+  fake.profiles = [
+    { id: "primary", role: "member", supabaseUserId: null },
+    { id: "duplicate", role: "member", supabaseUserId: null },
+  ];
+  fake.execute
+    .mockResolvedValueOnce([
+      { table_name: "applications", column_name: "user_id", has_org: true },
+      { table_name: "member_camp_years", column_name: "user_id", has_org: true },
+    ])
+    .mockResolvedValueOnce([{ count: 1, foreign_count: 0 }])
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([{ count: 1, foreign_count: 0 }])
+    .mockResolvedValueOnce([]);
+  await mergeCampProfiles("org", "actor", "primary", "duplicate");
+  expect(fake.flag).toHaveBeenCalledOnce();
+  const moves = fake.execute.mock.calls
+    .map(([query], index) => ({ index, text: (query as { strings: string[] }).strings.join("?") }))
+    .filter((call) => call.text.startsWith("update "));
+  expect(moves).toHaveLength(2);
+  const [applicationsMove, campYearsMove] = moves;
+  const flaggedAt = fake.flag.mock.invocationCallOrder[0] ?? 0;
+  expect(fake.execute.mock.invocationCallOrder[applicationsMove?.index ?? 0]).toBeLessThan(flaggedAt);
+  expect(flaggedAt).toBeLessThan(fake.execute.mock.invocationCallOrder[campYearsMove?.index ?? 0] ?? 0);
 });

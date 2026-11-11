@@ -1566,6 +1566,12 @@
       ]
     },
     {
+      "table": "legacy_annual_write_audit",
+      "rls_enabled": true,
+      "realtime_published": false,
+      "policies": []
+    },
+    {
       "table": "legacy_camp_year_details",
       "rls_enabled": true,
       "realtime_published": false,

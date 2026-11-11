@@ -32,6 +32,7 @@ import {
   emailLogs,
   feeAssignments,
   feeTiers,
+  flagLegacyMirrorWrite,
   givebutterTierMappings,
   givebutterWidgets,
   globalAccounts,
@@ -515,6 +516,8 @@ async function writeTargetRows(
       // table back. Deferring lets it resolve once every profile row is present. Non-deferrable
       // constraints (every other FK here) still check immediately, so enforcement is unchanged.
       await tx.execute(sql`set constraints all deferred`);
+      // Annual-only rows: this importer does not write the matching event participation.
+      if (targetTable === "member_camp_years") await flagLegacyMirrorWrite(tx);
       const toWrite = prepare ? await prepare(tx) : rows;
       for (let i = 0; i < toWrite.length; i += WRITE_CHUNK) {
         insertedIds.push(

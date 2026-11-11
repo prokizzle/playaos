@@ -154,6 +154,8 @@ const DENY_ALL_TABLES = new Set([
   "notification_reads",
   // Global deletion claims are managed only through dbAdmin; browser access stays denied.
   "account_deletions",
+  // playa-0i3qp.11.5.10: unflagged legacy annual writes, written by a trigger, read by service_role.
+  "legacy_annual_write_audit",
   // Payer requests expose personal shelter intentions; API enforces actor + tenant scope.
   "shelter_payer_requests",
   "refund_events",

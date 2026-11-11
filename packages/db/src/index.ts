@@ -4,6 +4,7 @@ export type { DbSchema } from "./client";
 export { dbAdmin, dbRls } from "./client";
 export { assertDemoEnvironment, configuredSupabaseProjectRef } from "./demo-environment";
 export * from "./hashids";
+export * from "./legacy-mirror";
 export * from "./plan-limit-error";
 export * from "./plan-limit-nouns";
 export * from "./plan-limits";
