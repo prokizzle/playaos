@@ -5,7 +5,7 @@ import { getGateStatuses } from "@playa-os/portal-data/gates/server";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 
-import { getMemberApiEventScope } from "@/lib/member-api-scope";
+import { getMemberApiEventScope, memberScopeNotice } from "@/lib/member-api-scope";
 import { apiEventScopeError } from "@/lib/request-event-scope";
 import { toResolvedReadScope } from "@/lib/resolved-read-scope";
 
@@ -78,6 +78,9 @@ export async function GET(request: NextRequest) {
     // nothing to gate: every gate unlocked with no requirements, as the shifts route returns an
     // empty list, not an error home screen. 409 EVENT_REQUIRED stays for a real ambiguity.
     if (scope.kind === "year_required" && scope.reason === "no_active_year") return apiSuccess(toGatesBody(NO_GATES));
+    // No event of the configured year is open to this member: the web member shell renders no gate
+    // for them, so neither does this route (playa-0i3qp.11.2.61). The web shows no notice here.
+    if (memberScopeNotice(scope)) return apiSuccess(toGatesBody(NO_GATES));
     const scopeError = apiEventScopeError(scope);
     if (scopeError) return scopeError;
     if (scope.kind !== "event" && scope.kind !== "annual") return apiError("Unresolved event scope", 500);

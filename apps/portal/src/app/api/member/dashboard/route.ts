@@ -19,7 +19,7 @@ import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, eq, gte } from "drizzle-orm";
 
 import { getMemberScopeDocuments } from "@/app/member/documents/load-member-documents";
-import { getMemberApiEventScope } from "@/lib/member-api-scope";
+import { getMemberApiEventScope, memberScopeNotice } from "@/lib/member-api-scope";
 import { apiEventScopeError } from "@/lib/request-event-scope";
 import { buildPortalRequestUrl } from "@/lib/request-origin";
 import { toResolvedReadScope } from "@/lib/resolved-read-scope";
@@ -49,12 +49,15 @@ export async function GET(request: NextRequest) {
     // A camp with no configured year or event yet (a fresh org, or one that never runs events)
     // gets its profile and empty sections, as the shifts route does, not an error home screen.
     const noActiveYear = requested.kind === "year_required" && requested.reason === "no_active_year";
-    if (!noActiveYear) {
+    // No event of the configured year is open to this member: the web dashboard keeps the profile
+    // hero and shows the notice in place of the scoped sections (playa-0i3qp.11.2.61).
+    const scopeNotice = memberScopeNotice(requested);
+    if (!noActiveYear && !scopeNotice) {
       const scopeError = apiEventScopeError(requested);
       if (scopeError) return scopeError;
     }
     const scope = requested.kind === "event" || requested.kind === "annual" ? requested : null;
-    if (!scope && !noActiveYear) return apiError("Unresolved event scope", 500);
+    if (!scope && !noActiveYear && !scopeNotice) return apiError("Unresolved event scope", 500);
     const readScope = scope ? toResolvedReadScope(scope) : null;
     const eventId = readScope?.kind === "event" ? readScope.eventId : undefined;
     const ledger = readScope ? (eventId ? { year: readScope.year, eventId } : { year: readScope.year }) : null;
@@ -196,6 +199,7 @@ export async function GET(request: NextRequest) {
         category: d.category,
       })),
       referralLink,
+      ...(scopeNotice ? { scopeNotice } : {}),
     });
   } catch (error) {
     logError(error, { action: "member/dashboard" });

@@ -30,6 +30,24 @@ export function getMemberApiEventScope(
   );
 }
 
+/** The notice a member page shows when the configured year has no event open to this member. */
+export interface MemberScopeNotice {
+  code: "EVENT_REQUIRED";
+  year: number;
+  candidates: [];
+}
+
+/**
+ * The configured year resolves to events, but none this member may use (no member-visible
+ * participation): the web member pages render the profile shell with an EventRequiredNotice, not an
+ * error (playa-0i3qp.11.2.61). Null for any other scope. A year with real candidates stays 409, and
+ * an explicit `?eventId=` stays 404, as on the web.
+ */
+export function memberScopeNotice(scope: RequestEventScope): MemberScopeNotice | null {
+  if (scope.kind !== "event_required" || scope.candidates.length > 0) return null;
+  return { code: "EVENT_REQUIRED", year: scope.year, candidates: [] };
+}
+
 /** The event a refused write scope was for, when exactly one is known. */
 async function refusedScopeEventId(user: MemberApiUser, scope: RequestEventScope): Promise<string | null> {
   // An explicit `?eventId=` the actor could not use for the write.

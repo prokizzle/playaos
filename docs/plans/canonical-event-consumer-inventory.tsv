@@ -619,6 +619,7 @@ apps/portal/src/app/api/member/shelter/route.ts	apps/portal	source-candidate	own
 apps/portal/src/app/api/member/shelters/route.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/api/member/shifts/route.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.25	playa-0i3qp.11.2.25	member operational API routes accept eventId
 apps/portal/src/app/api/member/shifts/route.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.25	playa-0i3qp.11.2.25	member operational API routes accept eventId
+apps/portal/src/app/api/member/unregistered-member-scope.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.25	playa-0i3qp.11.2.25	member operational API routes accept eventId
 apps/portal/src/app/api/storage/upload-url/route.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal API routes follow the camp route cutover
 apps/portal/src/app/api/webhooks/crowded/route.test.ts	apps/portal	tests	external-id	ADR-128	event id is a provider, calendar, catalog or webhook delivery id, not a tenant event
 apps/portal/src/app/api/webhooks/crowded/route.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.4.6	playa-0i3qp.11.4.6	Crowded payments attribute to the payment's event

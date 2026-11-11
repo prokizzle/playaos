@@ -5,7 +5,7 @@ import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-inf
 import { logError } from "@playa-os/portal-infra/errors/logger";
 
 import { getMemberScopeDocuments } from "@/app/member/documents/load-member-documents";
-import { getMemberApiEventScope } from "@/lib/member-api-scope";
+import { getMemberApiEventScope, memberScopeNotice } from "@/lib/member-api-scope";
 import { apiEventScopeError } from "@/lib/request-event-scope";
 
 /**
@@ -31,6 +31,10 @@ export async function GET(request: NextRequest) {
 
   try {
     const scope = await getMemberApiEventScope(user);
+    // No event of the configured year is open to this member: the web documents page shows the
+    // notice and no list, so this answers an empty list with it (playa-0i3qp.11.2.61).
+    const scopeNotice = memberScopeNotice(scope);
+    if (scopeNotice) return apiSuccess({ documents: [], unsignedCount: 0, scopeNotice });
     const scopeError = apiEventScopeError(scope);
     if (scopeError) return scopeError;
     if (scope.kind !== "event" && scope.kind !== "annual") return apiError("Unresolved event scope", 500);
