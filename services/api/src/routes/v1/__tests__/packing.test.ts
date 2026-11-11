@@ -147,6 +147,53 @@ describe("GET /packing", () => {
   });
 });
 
+// playa-0i3qp.11.5.12: the shelter filter reads the member's assignment in the request's event, or
+// in the annual year when that year has no event. An event-created shelter stores no year.
+describe("GET /packing shelter scope", () => {
+  const EVENT_ID = "33333333-3333-4333-8333-333333333333";
+
+  beforeEach(() => {
+    getResolvedPackingListMock.mockResolvedValue([]);
+  });
+
+  it("scopes the shelter filter to the requested event", async () => {
+    resolveEventScopeMock.mockResolvedValue({
+      status: "event",
+      event: { id: EVENT_ID, name: "Main", slug: "main", status: "published", startDate: "2026-08-24" },
+    });
+    const res = await packingRouter.request(`/packing?eventId=${EVENT_ID}`, { headers: authed() });
+    expect(res.status).toBe(200);
+    expect(getResolvedPackingListMock).toHaveBeenCalledWith(
+      expect.objectContaining({ year: 2026, shelterScope: { kind: "event", eventId: EVENT_ID } }),
+    );
+  });
+
+  it("resolves a year with one event to that event, not the annual branch", async () => {
+    resolveEventScopeMock.mockResolvedValue({
+      status: "event",
+      event: { id: EVENT_ID, name: "Main", slug: "main", status: "published", startDate: "2026-08-24" },
+    });
+    await packingRouter.request("/packing?year=2026", { headers: authed() });
+    expect(getResolvedPackingListMock).toHaveBeenCalledWith(
+      expect.objectContaining({ shelterScope: { kind: "event", eventId: EVENT_ID } }),
+    );
+  });
+
+  it("uses the annual branch for a year with no event", async () => {
+    await packingRouter.request("/packing?year=2025", { headers: authed() });
+    expect(getResolvedPackingListMock).toHaveBeenCalledWith(
+      expect.objectContaining({ year: 2025, shelterScope: { kind: "annual", year: 2025 } }),
+    );
+  });
+
+  it("reads no assignment on the active-year default and keeps the explicit shelter", async () => {
+    await packingRouter.request("/packing?shelter=rv", { headers: authed() });
+    expect(getResolvedPackingListMock).toHaveBeenCalledWith(
+      expect.objectContaining({ year: 2027, shelterScope: { kind: "none" }, shelter: "rv" }),
+    );
+  });
+});
+
 describe("PUT /packing/items/status", () => {
   it("returns 404 when the write was skipped because the item is gone", async () => {
     setPackingItemStatusMock.mockResolvedValue(false);
@@ -172,6 +219,7 @@ describe("PUT /packing/items/status", () => {
       supabaseUserId: SELF_SUB,
       orgId: ORG,
       year: 2026,
+      shelterScope: { kind: "annual", year: 2026 },
       slug: "water/1-5-gal-person-day",
       shelter: undefined,
     });

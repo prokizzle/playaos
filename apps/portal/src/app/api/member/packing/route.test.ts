@@ -418,3 +418,40 @@ describe("packing year follows the request event scope (ADR-132, playa-0i3qp.11.
     expect(mockSetPackingItemStatus).not.toHaveBeenCalled();
   });
 });
+
+// playa-0i3qp.11.5.12: this route used to pass only the year, so the shelter filter matched
+// `shelters.year`, which an event-created shelter does not store. The scope now travels with it.
+describe("shelter filter follows the request event scope (playa-0i3qp.11.5.12)", () => {
+  const event = { id: "event-a", name: "A", slug: "a", status: "published", startDate: "2028-05-01" };
+
+  beforeEach(() => {
+    mockAuth();
+    mockGetResolvedPackingList.mockReset();
+    mockIsKnownPackingSlug.mockReset();
+    mockSetPackingItemStatus.mockReset();
+    mockGetResolvedPackingList.mockResolvedValue([]);
+    mockIsKnownPackingSlug.mockResolvedValue(true);
+    mockSetPackingItemStatus.mockResolvedValue(true);
+  });
+
+  it.each([
+    [
+      { kind: "event", event, year: 2028 },
+      { kind: "event", eventId: "event-a" },
+    ],
+    [
+      { kind: "annual", year: 2025 },
+      { kind: "annual", year: 2025 },
+    ],
+    // A year shared by several events names no one event: no assignment, never the annual branch.
+    [{ kind: "event_required", year: 2028, candidates: [] }, { kind: "none" }],
+  ])("maps request scope %o to shelter scope %o on read and write", async (requestScope, shelterScope) => {
+    mockGetMemberApiEventScope.mockResolvedValue(requestScope);
+
+    await GET(makeGetRequest());
+    await PATCH(makeJsonRequest("PATCH", { slug: "shelter-setup/tent", status: "packed" }));
+
+    expect(mockGetResolvedPackingList).toHaveBeenCalledWith(expect.objectContaining({ shelterScope }));
+    expect(mockIsKnownPackingSlug).toHaveBeenCalledWith(expect.objectContaining({ shelterScope }));
+  });
+});

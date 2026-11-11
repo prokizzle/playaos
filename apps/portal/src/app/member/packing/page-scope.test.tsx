@@ -141,7 +141,13 @@ describe("member packing page on the request scope", () => {
 
     render(await MemberPackingPage());
 
-    expect(h.mockResolved).toHaveBeenCalledWith({ supabaseUserId: "sb-1", orgId: "org-1", year: 2027 });
+    expect(h.mockResolved).toHaveBeenCalledWith({
+      supabaseUserId: "sb-1",
+      orgId: "org-1",
+      year: 2027,
+      // The shelter filter reads the member's assignment in event A, whose shelters may store no year.
+      shelterScope: { kind: "event", eventId: "event-a" },
+    });
     for (const year of [CLOCK_YEAR, EVENT_B_YEAR]) {
       expect(h.mockResolved).not.toHaveBeenCalledWith(expect.objectContaining({ year }));
     }
@@ -178,7 +184,12 @@ describe("member packing page on the request scope", () => {
     render(await MemberPackingPage());
 
     expect(h.mockRequireFeature).toHaveBeenCalledWith("Packing", "org-1", null);
-    expect(h.mockResolved).toHaveBeenCalledWith({ supabaseUserId: "sb-1", orgId: "org-1", year: 2026 });
+    expect(h.mockResolved).toHaveBeenCalledWith({
+      supabaseUserId: "sb-1",
+      orgId: "org-1",
+      year: 2026,
+      shelterScope: { kind: "annual", year: 2026 },
+    });
     expect(h.mockResolved).not.toHaveBeenCalledWith(expect.objectContaining({ year: CLOCK_YEAR }));
     expect(screen.getByText(/shared across events/).textContent).toBe(
       "Your packing status covers 2026. Every event that year shares it, and so does any other camp you belong to. The camp list is shared across events.",

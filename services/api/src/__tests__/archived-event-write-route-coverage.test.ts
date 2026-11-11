@@ -60,6 +60,10 @@ const CLASSIFIED: Record<string, Classification> = {
   "v1/onboarding.ts": { kind: "refuses", via: "@playa-os/portal-data/onboarding/member-checklist-writes" },
   "v1/org.ts": { kind: "not-event-scoped", why: "org settings are not event-scoped" },
   "v1/packing.ts": { kind: "not-event-scoped", why: "packing status is year-keyed; eventId only picks the year" },
+  "v1/packing-organizer.ts": {
+    kind: "not-event-scoped",
+    why: "containers and placements are year-keyed; the routes take no eventId",
+  },
   "v1/payments-admin.ts": { kind: "refuses" },
   "v1/photo-exports.ts": { kind: "reconciliation", why: "an export reads an archived event's photos" },
   "v1/sap.ts": { kind: "refuses" },

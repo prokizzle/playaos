@@ -6,6 +6,7 @@ import {
   deletePersonalItem,
   getResolvedPackingList,
   isKnownPackingSlug,
+  type PackingShelterScope,
   personalItemIdFromSlug,
   setPackingItemStatus,
   toPortalPackingList,
@@ -15,6 +16,7 @@ import { logError } from "@playa-os/portal-infra/errors/logger";
 import { z } from "zod";
 
 import { getMemberApiEventScope, type MemberApiUser } from "@/lib/member-api-scope";
+import { packingShelterScope } from "@/lib/packing-shelter-scope";
 import { apiEventScopeError } from "@/lib/request-event-scope";
 
 const addCustomItemSchema = z.object({
@@ -36,10 +38,17 @@ const deleteSlugSchema = z.string().min(1).max(200);
  * web and mobile read and write the same rows. Packing status is keyed by year, so an active year
  * shared by several events still answers with that year, as before. An `eventId` the member cannot
  * use is refused.
+ *
+ * The shelter filter follows the same scope (playa-0i3qp.11.5.12): the scope's event, or the annual
+ * year. A year shared by several events names no one event, so it reads no assignment.
  */
-async function packingYear(user: MemberApiUser): Promise<number | NextResponse> {
+async function packingScope(
+  user: MemberApiUser,
+): Promise<{ year: number; shelterScope: PackingShelterScope } | NextResponse> {
   const scope = await getMemberApiEventScope(user);
-  if (scope.kind === "event" || scope.kind === "annual" || scope.kind === "event_required") return scope.year;
+  if (scope.kind === "event" || scope.kind === "annual" || scope.kind === "event_required") {
+    return { year: scope.year, shelterScope: packingShelterScope(scope) };
+  }
   return apiEventScopeError(scope) ?? apiError("Failed to resolve the packing year", 500);
 }
 
@@ -58,12 +67,14 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const year = await packingYear(user);
-    if (typeof year !== "number") return year;
+    const scope = await packingScope(user);
+    if (!("year" in scope)) return scope;
+    const { year, shelterScope } = scope;
     const resolved = await getResolvedPackingList({
       supabaseUserId: user.supabaseUserId,
       orgId: user.orgId,
       year,
+      shelterScope,
     });
     const { categories, items } = toPortalPackingList(resolved);
 
@@ -133,9 +144,12 @@ export async function PATCH(request: NextRequest) {
     }
 
     const { slug, status } = validated.data;
-    const year = await packingYear(user);
-    if (typeof year !== "number") return year;
-    if (!(await isKnownPackingSlug({ supabaseUserId: user.supabaseUserId, orgId: user.orgId, year, slug }))) {
+    const scope = await packingScope(user);
+    if (!("year" in scope)) return scope;
+    const { year, shelterScope } = scope;
+    if (
+      !(await isKnownPackingSlug({ supabaseUserId: user.supabaseUserId, orgId: user.orgId, year, shelterScope, slug }))
+    ) {
       return apiError("Unknown packing item", 400);
     }
 

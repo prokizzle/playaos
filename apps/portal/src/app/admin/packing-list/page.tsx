@@ -72,7 +72,8 @@ export default async function AdminPackingListPage() {
       .from(packingListCategories)
       .where(eq(packingListCategories.orgId, orgId))
       .orderBy(asc(packingListCategories.sortOrder)),
-    getResolvedPackingList({ orgId, year }),
+    // The camp-wide view has no member, so no shelter assignment to read.
+    getResolvedPackingList({ orgId, year, shelterScope: { kind: "none" } }),
     countPackingStatusBySlug(orgId, year),
   ]);
 

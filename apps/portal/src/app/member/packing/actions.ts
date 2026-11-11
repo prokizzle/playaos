@@ -15,6 +15,7 @@ import { invalidate } from "@playa-os/portal-infra/cache";
 import { NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 
+import { packingShelterScope } from "@/lib/packing-shelter-scope";
 import { MEMBER_EVENT_OPTIONS } from "@/lib/request-event-context";
 import { resolveRenderedEventScope } from "@/lib/request-event-scope";
 
@@ -31,14 +32,18 @@ export async function updateItemStatus(scopeToken: string, slug: string, status:
         throw new ValidationError("Invalid packing status");
       }
       const { supabaseUserId, profileId, orgId, role } = await requireOrgContext();
-      const { year } = await resolveRenderedEventScope(
+      const scope = await resolveRenderedEventScope(
         { orgId, profileId, role },
         scopeToken,
         "mutate_own",
         // Explicit write access: the guard must prove these never open an archived event (ADR-132).
         { ...MEMBER_EVENT_OPTIONS, access: "write" },
       );
-      if (!(await isKnownPackingSlug({ supabaseUserId, orgId, year, slug }))) {
+      const { year } = scope;
+      // The same shelter scope as the page that rendered the item, so the check sees the same list.
+      if (
+        !(await isKnownPackingSlug({ supabaseUserId, orgId, year, shelterScope: packingShelterScope(scope), slug }))
+      ) {
         throw new ValidationError("Unknown packing item");
       }
       if (!(await setPackingItemStatus(supabaseUserId, slug, year, status))) {

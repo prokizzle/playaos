@@ -118,7 +118,14 @@ it("resolves placement listing with the current org, year and shelter", async ()
   const res = await request(`/packing/placements?year=2027&shelter=yurt&filter=packed&containerId=${ID}`);
   expect(res.status).toBe(200);
   expect(await res.json()).toEqual({ year: 2027, total: 1, items: [{ slug: "camp:item", containerId: ID }] });
-  expect(mocks.resolve).toHaveBeenCalledWith({ supabaseUserId: SUB, orgId: "camp-a", year: 2027, shelter: "yurt" });
+  // No eventId on these routes: no assignment read, the explicit shelter still filters (playa-0i3qp.11.5.12).
+  expect(mocks.resolve).toHaveBeenCalledWith({
+    supabaseUserId: SUB,
+    orgId: "camp-a",
+    year: 2027,
+    shelterScope: { kind: "none" },
+    shelter: "yurt",
+  });
 });
 it("lists unpacked items and refuses foreign container filters", async () => {
   scope = "members:read";
@@ -140,6 +147,7 @@ it("validates slug in the current org and carries explicit year/shelter", async 
     supabaseUserId: SUB,
     orgId: "camp-a",
     year: 2027,
+    shelterScope: { kind: "none" },
     slug: body.slug,
     shelter: "yurt",
   });

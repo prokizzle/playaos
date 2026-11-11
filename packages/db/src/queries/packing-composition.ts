@@ -17,7 +17,7 @@ import { profiles } from "../schema/profiles";
 import { canonicalPackingSlug, lockLiveCampItem } from "./packing-camp-lock";
 import { loadPlacementMap, type ResolvedItemWithPlacement, withPlacements } from "./packing-placement";
 import { type BaseItem, type LayerItem, type ResolvedItem, resolvePackingList } from "./packing-resolver";
-import { resolveShelterType } from "./shelter-preference";
+import { type PackingShelterScope, resolveShelterType } from "./shelter-preference";
 
 /**
  * Remove an item from the caller's own resolved view. `slug` names any layer's identity —
@@ -191,14 +191,20 @@ function toPersonalLayerItem(row: {
 export async function getResolvedPackingList(opts: {
   supabaseUserId?: string | null;
   orgId?: string | null;
+  /** Keys checklist status and placements; packing rows are per year (ADR-132). */
   year: number;
+  /**
+   * The shelters the shelter filter may read. Required so no caller falls back to a
+   * year-only match: every shelter in an event year carries event_id (playa-0i3qp.11.5.12).
+   */
+  shelterScope: PackingShelterScope;
   shelter?: string | null;
 }): Promise<ResolvedItemWithPlacement[]> {
   const shelter = await resolveShelterType({
     explicit: opts.shelter ?? null,
     supabaseUserId: opts.supabaseUserId ?? null,
     orgId: opts.orgId ?? null,
-    year: opts.year,
+    scope: opts.shelterScope,
   });
 
   const joinedSources = opts.supabaseUserId
@@ -326,6 +332,8 @@ export async function listPackingByPlacement(opts: {
     supabaseUserId: opts.supabaseUserId,
     orgId: null,
     year: opts.year,
+    // No camp, so no single event to scope an assignment to: explicit shelter or the account preference.
+    shelterScope: { kind: "none" },
     shelter: opts.shelter ?? null,
   });
 
@@ -391,6 +399,8 @@ export async function getResolvedPackingItem(opts: {
     supabaseUserId: opts.supabaseUserId,
     orgId: null,
     year: opts.year,
+    // No camp, so no single event to scope an assignment to: explicit shelter or the account preference.
+    shelterScope: { kind: "none" },
     shelter: opts.shelter ?? null,
   });
   const hit = list.find((i) => i.slug === opts.slug);

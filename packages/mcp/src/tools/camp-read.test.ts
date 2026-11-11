@@ -440,6 +440,8 @@ describe("playaos_camp_packing_list", () => {
       supabaseUserId: USER,
       orgId: "org-1",
       year: 2026,
+      // The active year 2026 has one event, so the shelter filter reads that event's assignment.
+      shelterScope: { kind: "event", eventId: EVENT.id },
       shelter: null,
     });
     expect(mockGetActiveYear).toHaveBeenCalledWith("org-1");
@@ -534,7 +536,8 @@ describe.each([
     const out = JSON.parse(r.content[0].text);
     expect(out.year).toBe(AMBIGUOUS_YEAR);
     expect(out.scope).toEqual({ kind: "annual", year: AMBIGUOUS_YEAR, eventId: null });
-    expect(mockResolveEventScope).not.toHaveBeenCalled();
+    // The packing list resolves the year once more, only to pick its shelter scope (playa-0i3qp.11.5.12).
+    if (tool === "playaos_camp_bins") expect(mockResolveEventScope).not.toHaveBeenCalled();
   });
 
   it("defaults to the active camp year even when several events share it", async () => {
@@ -577,5 +580,61 @@ describe.each([
       error: "Specify eventId or year: no active camp year is configured",
     });
     expect(reader()).not.toHaveBeenCalled();
+  });
+});
+
+// playa-0i3qp.11.5.12: the year-keyed scope answers "annual" for every year-only call, so the shelter
+// scope is resolved again. No year with an event may land on the annual branch.
+describe("playaos_camp_packing_list shelter scope", () => {
+  beforeEach(() => {
+    mockListUserCamps.mockResolvedValue({
+      camps: [{ orgId: "org-1", name: "Waffles", slug: "waffles", role: "member" }],
+      isPlatformAdmin: false,
+    });
+    mockGetResolvedPackingList.mockResolvedValue([]);
+  });
+
+  it.each([
+    ["an eventId", { eventId: EVENT.id }, { kind: "event", eventId: EVENT.id }],
+    ["a year with one event", { year: 2026 }, { kind: "event", eventId: EVENT.id }],
+    ["a year with no event", { year: ANNUAL_YEAR }, { kind: "annual", year: ANNUAL_YEAR }],
+    ["a year shared by several events", { year: AMBIGUOUS_YEAR }, { kind: "none" }],
+  ])("maps %s to its shelter scope", async (_label, params, shelterScope) => {
+    const r = await callTool(makeServer(), "playaos_camp_packing_list", { orgSlug: "waffles", ...params }, AUTHED);
+    expect(r.isError).toBeFalsy();
+    expect(mockGetResolvedPackingList).toHaveBeenCalledWith(expect.objectContaining({ shelterScope }));
+  });
+
+  it("keeps the explicit shelter when the year names no one event", async () => {
+    await callTool(
+      makeServer(),
+      "playaos_camp_packing_list",
+      { orgSlug: "waffles", year: AMBIGUOUS_YEAR, shelter: "rv" },
+      AUTHED,
+    );
+    expect(mockGetResolvedPackingList).toHaveBeenCalledWith(
+      expect.objectContaining({ shelterScope: { kind: "none" }, shelter: "rv" }),
+    );
+  });
+
+  it("reads no assignment when a member's year-only call matches a draft event", async () => {
+    mockResolveEventScope.mockResolvedValue({ status: "event", event: { ...EVENT, status: "draft" } });
+    const r = await callTool(makeServer(), "playaos_camp_packing_list", { orgSlug: "waffles", year: 2026 }, AUTHED);
+    expect(r.isError).toBeFalsy();
+    expect(mockGetResolvedPackingList).toHaveBeenCalledWith(
+      expect.objectContaining({ shelterScope: { kind: "none" } }),
+    );
+  });
+
+  it("lets an admin's year-only call read a draft event's assignment", async () => {
+    mockListUserCamps.mockResolvedValue({
+      camps: [{ orgId: "org-1", name: "Waffles", slug: "waffles", role: "admin" }],
+      isPlatformAdmin: false,
+    });
+    mockResolveEventScope.mockResolvedValue({ status: "event", event: { ...EVENT, status: "draft" } });
+    await callTool(makeServer(), "playaos_camp_packing_list", { orgSlug: "waffles", year: 2026 }, AUTHED);
+    expect(mockGetResolvedPackingList).toHaveBeenCalledWith(
+      expect.objectContaining({ shelterScope: { kind: "event", eventId: EVENT.id } }),
+    );
   });
 });
