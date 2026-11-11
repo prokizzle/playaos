@@ -42,6 +42,12 @@ export async function lockShelterFeeProfile(
  * and with another shelter writer's lock, so both serialize in id order, but it does not block
  * another writer's foreign-key FOR KEY SHARE.
  *
+ * `forUpdate` names profiles the transaction will later pass to `writeParticipation`, which locks
+ * its member FOR UPDATE. Postgres row locks are not upgraded for free: holding NO KEY UPDATE and
+ * then asking FOR UPDATE waits on any other KEY SHARE holder, such as an admin edit that sets this
+ * member as a referrer while it waits on a profile this pass already locked (40P01). Those ids are
+ * taken FOR UPDATE here, in the same id order, so the writer's lock is one already held.
+ *
  * Returns the ids that exist in the org, as a `ProfileIdSet` that answers for either case. The
  * caller decides what a missing one means.
  */
@@ -49,9 +55,12 @@ export async function lockShelterProfiles(
   tx: ProfileLockTx,
   orgId: string,
   profileIds: readonly string[],
+  options: { forUpdate?: readonly string[] } = {},
 ): Promise<ProfileIdSet> {
   const ids = [...new ProfileIdSet(profileIds)];
   if (ids.length === 0) return new ProfileIdSet();
+  const forUpdate = new ProfileIdSet(options.forUpdate ?? []);
+  if (ids.some((id) => forUpdate.has(id))) return lockProfilesByMode(tx, orgId, ids, forUpdate);
   const rows = await tx
     .select({ id: profiles.id })
     .from(profiles)
@@ -59,6 +68,28 @@ export async function lockShelterProfiles(
     .orderBy(asc(profiles.id))
     .for("no key update");
   return new ProfileIdSet(rows.map((row) => row.id));
+}
+
+/**
+ * One row at a time in ascending id order, each in its own mode: one query cannot mix lock modes.
+ * Lowercase hex sorts as Postgres orders uuids, so this is the order the single query takes.
+ */
+async function lockProfilesByMode(
+  tx: ProfileLockTx,
+  orgId: string,
+  ids: readonly string[],
+  forUpdate: ProfileIdSet,
+): Promise<ProfileIdSet> {
+  const locked = new ProfileIdSet();
+  for (const id of [...ids].sort()) {
+    const [row] = await tx
+      .select({ id: profiles.id })
+      .from(profiles)
+      .where(and(eq(profiles.orgId, orgId), eq(profiles.id, id)))
+      .for(forUpdate.has(id) ? "update" : "no key update");
+    if (row) locked.add(row.id);
+  }
+  return locked;
 }
 
 /** The shelter's separate RV dues payer, read without a lock: the caller locks that profile next. */

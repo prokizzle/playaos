@@ -266,6 +266,8 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/participation/archived-event-write.integration.test.ts \
   src/participation/org-and-event-lock-order.integration.test.ts \
   src/shelters/archived-shelter-write.integration.test.ts \
+  src/shelters/wizard-done-participation.integration.test.ts \
+  src/shelters/wizard-done-lock-upgrade.integration.test.ts \
   src/onboarding/member-checklist-lock-order.integration.test.ts \
   src/members/annual-bike-year.integration.test.ts \
   src/kitchen/archived-kitchen-shopping-write.integration.test.ts \
