@@ -638,13 +638,31 @@ export class PlayaOSClient {
         createdAt: string | null;
       }[];
     }> => request(buildUrl(this.baseUrl, `/members/admin/${encodeURIComponent(id)}/history`), this.auth, opts?.signal),
-    selfProfile: (params?: EventScopeParams, opts?: { signal?: AbortSignal }): Promise<MemberProfileDetails> =>
+    /**
+     * `{ scope: "profile" }` reads the profile alone: `campYear` is null and no event is resolved,
+     * so it also answers in a year with several events (playa-0i3qp.11.4.19).
+     */
+    selfProfile: (
+      params?: EventScopeParams | { scope: "profile" },
+      opts?: { signal?: AbortSignal },
+    ): Promise<MemberProfileDetails> =>
       request(buildUrl(this.baseUrl, "/members/me/profile", params), this.auth, opts?.signal),
+    /**
+     * `opts.scope: "profile"` saves `profile` and `yearsAttended` only; `campYear`, `year` and
+     * `eventId` are then 400. Without it, camp-year fields with no `year` or `eventId` in a year with
+     * several events are 409 `EVENT_REQUIRED` (playa-0i3qp.11.4.19).
+     */
     updateSelfProfile: (
       payload: MemberSelfProfilePatch,
-      opts?: { signal?: AbortSignal },
+      opts?: { signal?: AbortSignal; scope?: "profile" },
     ): Promise<{ profileId: string; year: number | null; eventId: string | null }> =>
-      sendV1("PATCH", buildUrl(this.baseUrl, "/members/me/profile"), this.auth, payload, opts?.signal),
+      sendV1(
+        "PATCH",
+        buildUrl(this.baseUrl, "/members/me/profile", opts?.scope ? { scope: opts.scope } : undefined),
+        this.auth,
+        payload,
+        opts?.signal,
+      ),
     referrers: (
       params: { q: string },
       opts?: { signal?: AbortSignal },
