@@ -59,7 +59,8 @@ export async function reserveEventBike(
     const [type] = await tx
       .select({ depositAmount: bikeTypes.depositAmount })
       .from(bikeTypes)
-      .where(and(eq(bikeTypes.id, typeId), eq(bikeTypes.orgId, orgId)))
+      // A retired (inactive) type is not reservable on any path that shares this writer.
+      .where(and(eq(bikeTypes.id, typeId), eq(bikeTypes.orgId, orgId), eq(bikeTypes.isActive, true)))
       .limit(1);
     if (!type) throw new NotFoundError("Bike type", bikeTypeId);
 

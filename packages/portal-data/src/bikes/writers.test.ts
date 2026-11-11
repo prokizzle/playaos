@@ -1,3 +1,4 @@
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -12,6 +13,7 @@ const h = vi.hoisted(() => ({
   sets: [] as Record<string, unknown>[],
   inserts: [] as Record<string, unknown>[],
   lockedProfiles: new Set<string>(),
+  wheres: [] as { table: string; condition: unknown }[],
   eventWritable: vi.fn(),
   updateError: null as Error | null,
 }));
@@ -29,7 +31,10 @@ function fakeTx() {
         h.log.push(`read ${table}`);
         return chain;
       },
-      where: () => chain,
+      where: (condition: unknown) => {
+        h.wheres.push({ table, condition });
+        return chain;
+      },
       limit: () => chain,
       for: (mode: string) => {
         h.log.push(`lock ${table} ${mode}`);
@@ -116,6 +121,7 @@ const RESERVED = {
 beforeEach(() => {
   h.log.length = 0;
   h.rows = [];
+  h.wheres = [];
   h.sets.length = 0;
   h.inserts.length = 0;
   h.lockedProfiles = new Set([MEMBER, ADMIN]);
@@ -205,6 +211,17 @@ describe("reserveEventBike", () => {
     h.rows = [[]];
 
     await expect(reserveEventBike(ORG, EVENT, MEMBER, TYPE, SIGNED)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(h.inserts).toHaveLength(0);
+  });
+
+  it("reads only an active bike type, so a retired type is NOT_FOUND (playa-0i3qp.11.2.64)", async () => {
+    h.rows = [[]];
+
+    await expect(reserveEventBike(ORG, EVENT, MEMBER, TYPE, SIGNED)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    const typeRead = h.wheres.find((w) => w.table === "bike_types");
+    const query = new PgDialect().sqlToQuery(typeRead?.condition as Parameters<PgDialect["sqlToQuery"]>[0]);
+    expect(query.sql).toContain('"bike_types"."is_active" = $');
+    expect(query.params).toContain(true);
     expect(h.inserts).toHaveLength(0);
   });
 

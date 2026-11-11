@@ -2,17 +2,51 @@ import type { NextRequest } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
 import { bikeInventory, bikeRentals, bikeTypes, documentSignatures, documents, profiles } from "@playa-os/db/schema";
+import { loadBikeWaiverStatus } from "@playa-os/portal-data/bikes/waiver-scope";
+import { reserveEventBike } from "@playa-os/portal-data/bikes/writers";
+import { bikeRentalScopeCondition } from "@playa-os/portal-data/members/bike-rental-scope";
 import { assertAnnualBikeYearOpen, MemberBikeError } from "@playa-os/portal-data/members/bikes";
 import { lockOrgShare } from "@playa-os/portal-data/participation/org-lock";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
+import { apiErrorFromThrown } from "@playa-os/portal-infra/api/error-response";
+import { EventReadOnlyError } from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, notInArray } from "drizzle-orm";
 import { z } from "zod";
 
-import { configuredCampYear } from "@/lib/request-event-scope";
+import { getMemberApiEventScope, isRefusedForArchivedEvent, type MemberApiUser } from "@/lib/member-api-scope";
+import { apiEventScopeError, type RenderableEventScope } from "@/lib/request-event-scope";
 
-/** Bikes are annual here: the configured camp year, never the server clock (ADR-132). */
+/**
+ * Bikes follow the request's event scope (ADR-132, playa-0i3qp.11.2.64): the selected or configured
+ * year's event, or the configured year's event-less rentals. Never the server clock.
+ */
 const NO_CAMP_YEAR = "Bike rentals are unavailable until a camp year is configured";
+
+/**
+ * The scope a bike route may serve, or its error response. A write refused only because its event
+ * is archived answers 403 read-only, as the shelter routes do.
+ */
+async function bikeScopeOrError(
+  user: MemberApiUser,
+  operation: "read_member_event" | "mutate_own",
+  failure: string,
+): Promise<RenderableEventScope | Response> {
+  const scope = await getMemberApiEventScope(user, operation);
+  if (scope.kind === "event" || scope.kind === "annual") return scope;
+  if (scope.kind === "year_required" && scope.reason === "no_active_year") return apiError(NO_CAMP_YEAR, 400);
+  if (operation === "mutate_own" && (await isRefusedForArchivedEvent(user, scope))) {
+    return apiError(EventReadOnlyError.MESSAGE, 403);
+  }
+  return apiEventScopeError(scope) ?? apiError(failure, 500);
+}
+
+/** The rentals a scope shows: the event's own, or the year's event-less ones. */
+function rentalScope(scope: RenderableEventScope) {
+  return scope.kind === "event"
+    ? ({ kind: "event", event: { id: scope.event.id } } as const)
+    : ({ kind: "annual", year: scope.year } as const);
+}
 
 const reserveBikeSchema = z.object({
   bikeTypeId: z.string().uuid("Invalid bike type ID"),
@@ -30,9 +64,10 @@ export async function GET(request: NextRequest) {
   }
 
   try {
+    const scope = await bikeScopeOrError(user, "read_member_event", "Failed to fetch bike data");
+    if (scope instanceof Response) return scope;
     const orgId = user.orgId;
-    const year = await configuredCampYear(orgId);
-    if (year === null) return apiError(NO_CAMP_YEAR, 400);
+    const year = scope.year;
 
     // Fetch bike types and waiver doc in parallel, rental with explicit join
     const [types, waiverDoc] = await Promise.all([
@@ -61,8 +96,8 @@ export async function GET(request: NextRequest) {
       .where(
         and(
           eq(bikeRentals.memberId, user.id),
-          eq(bikeRentals.year, year),
           eq(bikeRentals.orgId, orgId),
+          bikeRentalScopeCondition(orgId, rentalScope(scope)),
           notInArray(bikeRentals.status, ["returned", "cancelled"]),
         ),
       )
@@ -70,9 +105,11 @@ export async function GET(request: NextRequest) {
 
     const rentalRow = rentalRows[0] ?? null;
 
-    // Check waiver status
+    // Check waiver status: an event reads its own waiver and signature, as the member page does.
     let hasSignedWaiver = false;
-    if (waiverDoc) {
+    if (scope.kind === "event") {
+      hasSignedWaiver = (await loadBikeWaiverStatus(orgId, user.id, rentalScope(scope))).signed;
+    } else if (waiverDoc) {
       const signature = await dbAdmin.query.documentSignatures.findFirst({
         columns: { id: true },
         where: and(eq(documentSignatures.documentId, waiverDoc.id), eq(documentSignatures.userId, user.id)),
@@ -100,7 +137,8 @@ export async function GET(request: NextRequest) {
         }
       : null;
 
-    return apiSuccess({ bikeTypes: bikeTypeList, currentRental, hasSignedWaiver, year });
+    const eventId = scope.kind === "event" ? scope.event.id : null;
+    return apiSuccess({ bikeTypes: bikeTypeList, currentRental, hasSignedWaiver, year, eventId });
   } catch (error) {
     logError(error, { action: "member/bikes" });
     return apiError("Failed to fetch bike data", 500);
@@ -127,9 +165,11 @@ export async function POST(request: NextRequest) {
     }
 
     const { bikeTypeId } = validated.data;
+    const scope = await bikeScopeOrError(user, "mutate_own", "Failed to reserve bike");
+    if (scope instanceof Response) return scope;
+    if (scope.kind === "event") return await reserveForEvent(user, scope, bikeTypeId);
     const orgId = user.orgId;
-    const year = await configuredCampYear(orgId);
-    if (year === null) return apiError(NO_CAMP_YEAR, 400);
+    const year = scope.year;
 
     // One transaction, in the shared writer's order (reserveMemberFleetBike): the org FOR SHARE,
     // the member's profile FOR UPDATE, then the migrated-year refusal, the duplicate check and the
@@ -154,7 +194,7 @@ export async function POST(request: NextRequest) {
       // Get bike type for deposit amount
       const bikeType = await tx.query.bikeTypes.findFirst({
         columns: { depositAmount: true },
-        where: and(eq(bikeTypes.id, bikeTypeId), eq(bikeTypes.orgId, orgId)),
+        where: and(eq(bikeTypes.id, bikeTypeId), eq(bikeTypes.orgId, orgId), eq(bikeTypes.isActive, true)),
       });
 
       if (!bikeType) {
@@ -223,5 +263,27 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     logError(error, { action: "member/bikes" });
     return apiError("Failed to reserve bike", 500);
+  }
+}
+
+/**
+ * The event path of POST: the writer the member page uses (`reserveEventBike`), so the member must
+ * take part in the event and an archived event is refused inside its transaction.
+ */
+async function reserveForEvent(
+  user: MemberApiUser,
+  scope: Extract<RenderableEventScope, { kind: "event" }>,
+  bikeTypeId: string,
+): Promise<Response> {
+  try {
+    const reserveScope = { ...rentalScope(scope), year: scope.year };
+    const waiver = await loadBikeWaiverStatus(user.orgId, user.id, reserveScope);
+    const rental = await reserveEventBike(user.orgId, reserveScope, user.id, bikeTypeId, waiver);
+    return apiSuccess(
+      { id: rental.id, status: rental.status, depositAmount: rental.depositAmount, waiverSigned: waiver.signed },
+      201,
+    );
+  } catch (error) {
+    return apiErrorFromThrown(error, { action: "member/bikes", fallbackMessage: "Failed to reserve bike" });
   }
 }
