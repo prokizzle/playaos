@@ -21,8 +21,6 @@ export const EXCEPTION_RULES = {
     "year-wide guard: reads every scope of a year to enforce a per-year invariant; each row keeps its own event",
   "test-fixture":
     "test that mocks, seeds through the sanctioned mirror, or forbids an annual read; it runs no product read",
-  "reusable-document":
-    "reusable year document: one event-less document serves every event of its year; each event keeps its own signatures",
   "past-years-archive":
     "earlier years' archive: rows placed before the scope's year (annual by year, events by their comparison year); the current scope is never read",
   "camp-year-rollup":
@@ -92,12 +90,12 @@ export const REVIEWED_EXCEPTION_ENTRIES: readonly ReviewedException[] = [
       "guard: the annual kitchen_allergy_alerts view definition and migration must not derive its year from the clock.",
     "packages/portal-data/src/payments/admin-reads.test.ts":
       "mocks getAnnualPaymentStatus beside getEventUserPaymentStatus to assert each scope kind calls its own reader.",
+    "src/__tests__/active-year-wrapper-closure.test.ts":
+      "the active-year wrapper closure check; its fixtures name active-year readers as source text and it runs no product read.",
     "src/__tests__/legacy-camp-year-authority.test.ts":
       "the legacy camp-year authority ratchet; it reads source text to fail new active-year or clock-year readers.",
-  }),
-  ...under("reusable-document", {
-    "services/api/src/routes/embed/waivers.ts":
-      "waiverScope takes the event's own waiver, else the year's event-less waiver, for any event of the year: a reusable waiver shared by the year's events by design. The signature lookup is per event (#2464), so each event still gets its own signature.",
+    "src/__tests__/legacy-camp-year-modules.ts":
+      "the legacy camp-year guards' shared AST helpers and module list; it parses source text and runs no product read.",
   }),
   ...under("past-years-archive", {
     "packages/portal-data/src/documents/member-past-resources.ts":

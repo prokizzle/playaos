@@ -1,7 +1,7 @@
 import { listScannerTests } from "./scanner-tests.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -12,6 +12,9 @@ test("selects guard tests that find their targets by scanning the tree", () => {
   for (const path of [
     "apps/portal/src/__tests__/admin-action-auth-guard.test.ts",
     "src/__tests__/package-namespace-convention.test.ts",
+    "src/__tests__/legacy-camp-year-authority.test.ts",
+    // Reads the tree only through legacy-camp-year-modules' parse(), so it is selected by the helper.
+    "src/__tests__/active-year-wrapper-closure.test.ts",
   ]) {
     assert.ok(selected.includes(path), `${path} must run on every pull request`);
   }
@@ -22,6 +25,26 @@ test("leaves camp suites to their own jobs and selects only test files", () => {
   for (const path of selected) {
     assert.doesNotMatch(path, /^apps\/(?:wafflecamp|brc-pickleball-club|wafflecamp-mobile)\//);
     assert.match(path, /\.test\.(?:ts|tsx|mts)$/);
+  }
+});
+
+test("selects a test that reads files only through a scanning helper in __tests__", () => {
+  const repo = mkdtempSync(join(tmpdir(), "scanner-tests-"));
+  try {
+    execFileSync("git", ["init", "-q"], { cwd: repo });
+    mkdirSync(join(repo, "src/__tests__"), { recursive: true });
+    const write = (path, text) => writeFileSync(join(repo, path), text);
+    write(
+      "src/__tests__/scan-helper.ts",
+      'import { readFileSync } from "node:fs";\nexport const parse = (p) => readFileSync(p);\n',
+    );
+    write("src/__tests__/pure-helper.ts", "export const add = (a, b) => a + b;\n");
+    write("src/__tests__/guard.test.ts", 'import { parse } from "./scan-helper";\n');
+    write("src/__tests__/plain.test.ts", 'import { add } from "./pure-helper";\n');
+    execFileSync("git", ["add", "."], { cwd: repo });
+    assert.deepEqual(listScannerTests(repo), ["src/__tests__/guard.test.ts"]);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
   }
 });
 
