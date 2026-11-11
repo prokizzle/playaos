@@ -14,10 +14,12 @@ const testDb = vi.hoisted(() => {
           view = source;
           return query;
         },
+        innerJoin: () => query,
         where: (condition: SQL) => {
           if (!view) throw new Error("Expected a report view before where()");
           scopes.push({ view, condition });
-          return Promise.resolve(fixtures.get(view) ?? []);
+          const rows = Promise.resolve(fixtures.get(view) ?? []);
+          return Object.assign(rows, { groupBy: () => rows });
         },
       };
       return query;
@@ -33,6 +35,7 @@ const testDb = vi.hoisted(() => {
 
 vi.mock("../client", () => ({ dbAdmin: { select: testDb.select } }));
 
+import { duesPayments } from "../schema/payments";
 import {
   eventBudgetTotals,
   eventDuesSummary,
@@ -45,7 +48,9 @@ describe("event finance summary query", () => {
   beforeEach(() => testDb.clear());
 
   it("composes the selected event's finance totals and participation counts", async () => {
-    testDb.setRows(eventDuesSummary, [{ duesCollected: "125.50", duesPaymentCount: 3 }]);
+    testDb.setRows(eventDuesSummary, [{ duesCollected: "125.50" }]);
+    // Three dues lines on two payments: the count is of payments, not lines.
+    testDb.setRows(duesPayments, [{ eventId: "event-1", paymentIds: ["pay-1", "pay-2"] }]);
     testDb.setRows(eventBudgetTotals, [{ budgeted: "900.00", spent: "245.25", budgetRemaining: "654.75" }]);
     testDb.setRows(eventVendorPaymentSummary, [
       { vendorsWithPayments: 2, vendorPaid: "150.00", vendorOutstanding: "75.00" },
@@ -56,7 +61,7 @@ describe("event finance summary query", () => {
       orgId: "org-1",
       eventId: "event-1",
       duesCollected: "125.50",
-      duesPaymentCount: 3,
+      duesPaymentCount: 2,
       budgeted: "900.00",
       spent: "245.25",
       budgetRemaining: "654.75",
@@ -67,8 +72,12 @@ describe("event finance summary query", () => {
       attendingParticipants: 6,
     });
 
-    expect(testDb.scopes).toHaveLength(4);
-    for (const { view, condition } of testDb.scopes) {
+    expect(testDb.scopes).toHaveLength(5);
+    const paymentScope = testDb.scopes.find(({ view }) => view === duesPayments);
+    const paymentQuery = new PgDialect().sqlToQuery(paymentScope?.condition as SQL);
+    expect(paymentQuery.sql).toContain('"dues_payments"."event_id" in');
+    expect(paymentQuery.params.slice(0, 2)).toEqual(["org-1", "event-1"]);
+    for (const { view, condition } of testDb.scopes.filter(({ view }) => view !== duesPayments)) {
       const { sql: querySql, params } = new PgDialect().sqlToQuery(condition);
       expect(querySql).toContain('"org_id"');
       expect(querySql).toContain('"event_id"');
@@ -87,7 +96,7 @@ describe("event finance summary query", () => {
   });
 
   it("uses the selected event ID for same-year festival totals", async () => {
-    testDb.setRows(eventDuesSummary, [{ duesCollected: "40.00", duesPaymentCount: 1 }]);
+    testDb.setRows(eventDuesSummary, [{ duesCollected: "40.00" }]);
     testDb.setRows(eventBudgetTotals, [{ budgeted: "500.00", spent: "40.00", budgetRemaining: "460.00" }]);
     testDb.setRows(eventVendorPaymentSummary, [
       { vendorsWithPayments: 1, vendorPaid: "20.00", vendorOutstanding: "5.00" },
@@ -97,8 +106,8 @@ describe("event finance summary query", () => {
     const summary = await getEventFinanceSummary("org-1", "regional-event");
 
     expect(summary).toMatchObject({ eventId: "regional-event", duesCollected: "40.00", budgeted: "500.00" });
-    expect(testDb.scopes).toHaveLength(4);
-    for (const { condition } of testDb.scopes) {
+    expect(testDb.scopes).toHaveLength(5);
+    for (const { condition } of testDb.scopes.filter(({ view }) => view !== duesPayments)) {
       expect(new PgDialect().sqlToQuery(condition).params).toEqual(["org-1", "regional-event"]);
     }
   });

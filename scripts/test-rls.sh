@@ -69,6 +69,7 @@ export REQUIRE_APPLICATION_EVENT_TESTS=1
 export REQUIRE_PARTICIPATION_WRITER_TESTS=1
 export REQUIRE_EVENT_FINANCIAL_BACKFILL_TESTS=1
 export REQUIRE_EVENT_DUES_PAYMENT_QUERY_TESTS=1
+export REQUIRE_YEAR_FINANCE_SUMMARY_TESTS=1
 export REQUIRE_ANNUAL_ROWS_TESTS=1
 export REQUIRE_EVENT_QUERY_TESTS=1
 export REQUIRE_EVENT_SHARED_ROWS_QUERY_TESTS=1
@@ -129,6 +130,7 @@ pnpm --filter @playa-os/db exec vitest run \
   src/__tests__/event-shared-rows.integration.test.ts \
   src/__tests__/profiles-event-attending.integration.test.ts \
   src/__tests__/event-dues-payment-queries.integration.test.ts \
+  src/__tests__/year-finance-summary.integration.test.ts \
   src/__tests__/annual-rows.integration.test.ts \
   src/__tests__/annual-payment-status.integration.test.ts \
   src/__tests__/event-participation-summary.integration.test.ts \

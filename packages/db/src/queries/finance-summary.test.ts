@@ -1,89 +1,136 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockDuesSelect, mockBudgetSelect, mockVendorSelect, mockMemberCountSelect } = vi.hoisted(() => ({
-  mockDuesSelect: vi.fn(),
-  mockBudgetSelect: vi.fn(),
-  mockVendorSelect: vi.fn(),
-  mockMemberCountSelect: vi.fn(),
-}));
+const results = vi.hoisted(() => ({ queue: [] as unknown[][] }));
 
-function chainSelect(resolver: () => Promise<unknown>) {
-  const where = () => Promise.resolve(resolver());
-  return {
-    from: () => ({
-      where,
-      leftJoin: () => ({ where }),
-    }),
-  };
+/** Every select chain resolves, in call order, to the next queued row set. */
+function chain(rows: unknown[]) {
+  const terminal = { groupBy: () => Promise.resolve(rows) };
+  const where = () => terminal;
+  return { from: () => ({ where, innerJoin: () => ({ where }), leftJoin: () => ({ where }) }) };
 }
 
-let selectCall = 0;
-
 vi.mock("../client", () => ({
-  dbAdmin: {
-    select: () => {
-      selectCall += 1;
-      if (selectCall === 1) return chainSelect(mockDuesSelect);
-      if (selectCall === 2) return chainSelect(mockBudgetSelect);
-      if (selectCall === 3) return chainSelect(mockVendorSelect);
-      return chainSelect(mockMemberCountSelect);
-    },
-  },
+  dbAdmin: { select: () => chain(results.queue.shift() ?? []) },
 }));
 
-import { getYearFinanceSummary } from "./finance-summary";
+import { combineCampYear } from "./camp-year-finance-summary";
+import {
+  emptyAnnualYearFinanceRollup,
+  getAnnualYearFinanceRollups,
+  getAnnualYearFinanceSummary,
+} from "./finance-summary";
 
 const ORG_ID = "org-1";
-const YEAR = 2026;
 
-describe("getYearFinanceSummary", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    selectCall = 0;
-    mockDuesSelect.mockResolvedValue([
-      { totalCollected: "8000", paymentCount: 30 },
-      { totalCollected: "4000", paymentCount: 10 },
-    ]);
-    mockBudgetSelect.mockResolvedValue([{ totalBudgeted: "15000", totalSpent: "9000" }]);
-    mockVendorSelect.mockResolvedValue([{ vendorCount: 6, totalPaid: "3000", totalOutstanding: "500" }]);
-    mockMemberCountSelect.mockResolvedValue([{ value: 42 }]);
+beforeEach(() => {
+  results.queue = [];
+});
+
+describe("getAnnualYearFinanceRollups (playa-0i3qp.11.3.22)", () => {
+  it("returns nothing for no years without querying", async () => {
+    await expect(getAnnualYearFinanceRollups(ORG_ID, [])).resolves.toEqual([]);
   });
 
-  it("aggregates dues revenue and payment counts across rows", async () => {
-    const summary = await getYearFinanceSummary(ORG_ID, YEAR);
+  it("maps each year's dues, budget, vendors and members, zero-filling a year with no rows", async () => {
+    results.queue = [
+      [{ year: 2026, revenue: "12000.50", paymentIds: ["p-1", "p-2", "p-3"] }],
+      [{ year: 2026, totalBudgeted: "15000", totalSpent: "9000" }],
+      [{ year: 2026, vendorIds: ["v-1", "v-2"], totalPaid: "3000", totalOutstanding: "500" }],
+      [
+        { year: 2026, value: 42 },
+        { year: 2025, value: 7 },
+      ],
+    ];
 
-    expect(summary).toEqual({
-      year: YEAR,
-      revenue: 12000,
-      paymentCount: 40,
+    const [current, prior] = await getAnnualYearFinanceRollups(ORG_ID, [2026, 2025]);
+
+    expect(current).toEqual({
+      year: 2026,
+      revenue: 12000.5,
+      paymentCount: 3,
       budgetTotal: 15000,
       budgetSpent: 9000,
       vendorPaid: 3000,
       vendorOutstanding: 500,
-      vendorCount: 6,
+      vendorCount: 2,
       memberCount: 42,
+      vendorIds: ["v-1", "v-2"],
+      paymentIds: ["p-1", "p-2", "p-3"],
+    });
+    expect(prior).toEqual({ ...emptyAnnualYearFinanceRollup(2025), memberCount: 7 });
+  });
+
+  it("drops the vendor and payment ids from the single-year API summary", async () => {
+    results.queue = [
+      [{ year: 2026, revenue: "10", paymentIds: ["p-1"] }],
+      [],
+      [{ year: 2026, vendorIds: ["v-1"], totalPaid: "0", totalOutstanding: "0" }],
+      [],
+    ];
+
+    const summary = await getAnnualYearFinanceSummary(ORG_ID, 2026);
+
+    const { vendorIds: _vendorIds, paymentIds: _paymentIds, ...empty } = emptyAnnualYearFinanceRollup(2026);
+    expect(summary).toEqual({ ...empty, revenue: 10, paymentCount: 1, vendorCount: 1 });
+    expect(summary).not.toHaveProperty("vendorIds");
+    expect(summary).not.toHaveProperty("paymentIds");
+  });
+});
+
+describe("combineCampYear", () => {
+  const event = (eventId: string, revenue: number, vendorIds: string[] = [], paymentIds = [`p-${eventId}`]) => ({
+    eventId,
+    revenue,
+    paymentCount: paymentIds.length,
+    paymentIds,
+    budgetTotal: 100,
+    budgetSpent: 10,
+    vendorPaid: 5,
+    vendorOutstanding: 1,
+    vendorIds,
+  });
+
+  it("adds each same-year event once to the annual rows and counts a shared vendor once", () => {
+    const annual = {
+      ...emptyAnnualYearFinanceRollup(2038),
+      revenue: 100,
+      paymentCount: 1,
+      memberCount: 9,
+      vendorIds: ["v-1"],
+      paymentIds: ["p-annual"],
+    };
+
+    const summary = combineCampYear(annual, [event("ev-a", 300, ["v-1", "v-2"]), event("ev-b", 50, ["v-2"])], []);
+
+    expect(summary).toMatchObject({
+      year: 2038,
+      revenue: 450,
+      paymentCount: 3,
+      budgetTotal: 200,
+      budgetSpent: 20,
+      vendorPaid: 10,
+      vendorOutstanding: 2,
+      vendorCount: 2,
+      memberCount: 9,
+      eventIds: ["ev-a", "ev-b"],
     });
   });
 
-  it("defaults missing aggregates to zero", async () => {
-    selectCall = 0;
-    mockDuesSelect.mockResolvedValue([]);
-    mockBudgetSelect.mockResolvedValue([{}]);
-    mockVendorSelect.mockResolvedValue([{}]);
-    mockMemberCountSelect.mockResolvedValue([]);
+  it("counts a payment shared by annual and event lines once", () => {
+    const annual = { ...emptyAnnualYearFinanceRollup(2038), paymentCount: 1, paymentIds: ["p-1"] };
 
-    const summary = await getYearFinanceSummary(ORG_ID, YEAR);
+    const summary = combineCampYear(
+      annual,
+      [event("ev-a", 300, [], ["p-1"]), event("ev-b", 50, [], ["p-1", "p-2"])],
+      [],
+    );
 
-    expect(summary).toEqual({
-      year: YEAR,
-      revenue: 0,
-      paymentCount: 0,
-      budgetTotal: 0,
-      budgetSpent: 0,
-      vendorPaid: 0,
-      vendorOutstanding: 0,
-      vendorCount: 0,
-      memberCount: 0,
-    });
+    expect(summary.paymentCount).toBe(2);
+  });
+
+  it("passes the events without a year through for the page note", () => {
+    const unplaced = [{ id: "ev-x", name: "Undated" }];
+
+    expect(combineCampYear(emptyAnnualYearFinanceRollup(2038), [], unplaced).eventsWithoutYear).toBe(unplaced);
   });
 });

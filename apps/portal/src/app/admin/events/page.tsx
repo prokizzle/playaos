@@ -185,7 +185,7 @@ export default async function AdminEventsPage() {
         <StatCard label="Confirmed participants" value={String(summary.confirmedParticipants)} />
         <StatCard label="Planning to attend" value={String(summary.attendingParticipants)} />
         <StatCard label="Dues collected" value={formatMoney(summary.duesCollected)} />
-        <StatCard label="Dues payments" value={String(summary.duesPaymentCount)} />
+        <StatCard label="Payments collected" value={String(summary.duesPaymentCount)} />
         <StatCard label="Budget remaining" value={formatMoney(summary.budgetRemaining)} />
         <StatCard label="Vendor outstanding" value={formatMoney(summary.vendorOutstanding)} />
       </div>
