@@ -186,9 +186,11 @@ describe("StatusCardsSection", () => {
     const flat = sql.replace(/\s+/g, " ");
     expect(flat).toContain('"important_dates"."is_visible" = $');
     expect(flat).toContain('"important_dates"."org_id" = $');
-    expect(flat).toMatch(/"important_dates"\."event_id" = \$\d+ OR \("important_dates"\."event_id" IS NULL AND EXISTS/);
     expect(flat).toMatch(
-      /lcy\.org_id = \$\d+ AND lcy\.event_id = \$\d+ AND lcy\.source_year = "important_dates"\."year"/,
+      /"important_dates"\."event_id" = \$\d+ or \("important_dates"\."event_id" is null and exists/i,
+    );
+    expect(flat).toMatch(
+      /lcy\.org_id = \$\d+ and lcy\.event_id = \$\d+ and lcy\.source_year = "important_dates"\."year"/i,
     );
     expect(params.filter((param) => param === "event-a")).toHaveLength(2);
     expect(params).toContain("org-1");

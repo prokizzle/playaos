@@ -26,7 +26,21 @@ const pairLock = vi.hoisted(() => ({
   rows: [] as unknown[],
   calls: [] as { where: unknown; orderBy: unknown; mode: string }[],
 }));
+/** The re-date's unlocked reads (current start, then the year it leaves) and its id-ordered locks. */
+const redate = vi.hoisted(() => ({
+  reads: [] as unknown[][],
+  locks: [] as { where: unknown; mode: string }[],
+}));
 const { logInfo } = vi.hoisted(() => ({ logInfo: vi.fn() }));
+const { linkYearDates, lockOrgYearOwnership } = vi.hoisted(() => ({
+  linkYearDates: vi.fn(),
+  lockOrgYearOwnership: vi.fn(),
+}));
+
+vi.mock("../dates/link-year-dates", () => ({ linkYearDates }));
+vi.mock("../participation/org-lock", () => ({ lockOrgYearOwnership }));
+
+vi.mock("@playa-os/db", () => ({ eventInYear: (year: number) => ({ op: "eventInYear", year }) }));
 
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logInfo }));
 
@@ -38,6 +52,7 @@ vi.mock("drizzle-orm", () => ({
   and: (...a: unknown[]) => ({ op: "and", a }),
   eq: (...a: unknown[]) => ({ op: "eq", a }),
   inArray: (...a: unknown[]) => ({ op: "inArray", a }),
+  ne: (...a: unknown[]) => ({ op: "ne", a }),
   asc: (...a: unknown[]) => ({ op: "asc", a }),
   sql: (...a: unknown[]) => ({ op: "sql", a }),
 }));
@@ -49,6 +64,8 @@ vi.mock("@playa-os/db/client", () => {
       from: () => ({
         where: (where: unknown) => ({
           limit: () => ({
+            // biome-ignore lint/suspicious/noThenProperty: an awaited Drizzle chain without FOR is a thenable.
+            then: (resolve: (rows: unknown[]) => unknown) => resolve(redate.reads.shift() ?? []),
             for: async (mode: string) => {
               if (mode === "key share") {
                 sourceLookup.where = where;
@@ -58,6 +75,10 @@ vi.mock("@playa-os/db/client", () => {
               return selectRows;
             },
           }),
+          for: async (mode: string) => {
+            redate.locks.push({ where, mode });
+            return [];
+          },
           orderBy: (orderBy: unknown) => ({
             for: async (mode: string) => {
               pairLock.calls.push({ where, orderBy, mode });
@@ -143,6 +164,8 @@ function expectWriteLogged(action: string, eventId: string, changedFields: strin
 }
 
 beforeEach(() => {
+  redate.reads.length = 0;
+  redate.locks.length = 0;
   selectRows.length = 0;
   inserts.length = 0;
   updates.length = 0;
@@ -155,6 +178,139 @@ beforeEach(() => {
   pairLock.rows = [];
   pairLock.calls = [];
   logInfo.mockReset();
+  linkYearDates.mockReset().mockImplementation(async (_tx: unknown, _org: string, year: number) => ({
+    year,
+    eventId: null,
+    linked: 0,
+  }));
+  lockOrgYearOwnership.mockReset().mockResolvedValue(undefined);
+});
+
+const linkLog = (linked: number, year: number, eventId = EVENT_ID) => [
+  "Important dates linked to event",
+  {
+    action: "events.link_year_dates",
+    extra: { orgId: ORG_ID, eventId, actorProfileId: ACTOR, year, linked },
+  },
+];
+
+const OTHER_EVENT = "99999999-9999-4999-8999-999999999999";
+
+describe("linking a year's unlinked dates to a new owner event (playa-0i3qp.11.81)", () => {
+  it("links on create, on the event's transaction, and logs the count after commit", async () => {
+    // Arrange
+    insertResult.push(eventRow(dated));
+    linkYearDates.mockResolvedValue({ year: 2027, eventId: EVENT_ID, linked: 3 });
+
+    // Act
+    await createOrgEvent(ctx, { slug: "love-burn-2027", name: "Love Burn 2027", ...dated });
+
+    // Assert
+    expect(lockOrgYearOwnership).toHaveBeenCalledWith(expect.anything(), ORG_ID);
+    expect(lockOrgYearOwnership.mock.invocationCallOrder[0]).toBeLessThan(
+      linkYearDates.mock.invocationCallOrder[0] ?? 0,
+    );
+    expect(linkYearDates).toHaveBeenCalledWith(expect.anything(), ORG_ID, 2027);
+    expect(logInfo).toHaveBeenCalledWith(...linkLog(3, 2027));
+  });
+
+  it("links when a draft's start moves into a new year", async () => {
+    // Arrange
+    selectRows.push(eventRow());
+    updateResult.push(eventRow(dated));
+    linkYearDates.mockResolvedValue({ year: 2027, eventId: EVENT_ID, linked: 2 });
+
+    // Act
+    await updateOrgEvent(ctx, EVENT_ID, dated);
+
+    // Assert
+    expect(lockOrgYearOwnership).toHaveBeenCalledWith(expect.anything(), ORG_ID);
+    expect(linkYearDates).toHaveBeenCalledWith(expect.anything(), ORG_ID, 2027);
+    expect(logInfo).toHaveBeenCalledWith(...linkLog(2, 2027));
+  });
+
+  it("links the year the start left too, logging the other event that now owns it", async () => {
+    selectRows.push(eventRow({ ...dated, startDate: "2026-02-12", endDate: "2026-02-15" }));
+    updateResult.push(eventRow(dated));
+    linkYearDates
+      .mockResolvedValueOnce({ year: 2027, eventId: EVENT_ID, linked: 0 })
+      .mockResolvedValueOnce({ year: 2026, eventId: OTHER_EVENT, linked: 4 });
+
+    await updateOrgEvent(ctx, EVENT_ID, dated);
+
+    expect(linkYearDates.mock.calls.map((call) => call[2])).toEqual([2027, 2026]);
+    expect(logInfo).toHaveBeenCalledWith(...linkLog(4, 2026, OTHER_EVENT));
+    expect(logInfo).not.toHaveBeenCalledWith(...linkLog(0, 2027));
+  });
+
+  it("locks the event and the year's other owner in ascending id order before any update", async () => {
+    // E2 sorts before E, so a source-only edit of E naming E2 and this re-date both lock E2 first.
+    const lowerOwner = "12121212-1212-4212-8212-121212121212";
+    redate.reads.push([{ startDate: "2026-02-12" }], [{ id: lowerOwner }]);
+    selectRows.push(eventRow({ ...dated, startDate: "2026-02-12", endDate: "2026-02-15" }));
+    updateResult.push(eventRow(dated));
+    linkYearDates.mockResolvedValue({ year: 2027, eventId: EVENT_ID, linked: 0 });
+
+    await updateOrgEvent(ctx, EVENT_ID, dated);
+
+    expect(redate.locks.map((lock) => lock.mode)).toEqual(["share", "update"]);
+    expect(JSON.stringify(redate.locks[0]?.where)).toContain(lowerOwner);
+    expect(JSON.stringify(redate.locks[1]?.where)).toContain(EVENT_ID);
+  });
+
+  it("locks a mixed-case source in uuid order, not JavaScript string order (Copilot 4532416925)", async () => {
+    // "BBBB…" sorts before "aaaa…" as a plain string; PostgreSQL orders the uuid a before b.
+    const a = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab";
+    const b = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    redate.reads.push([{ startDate: "2027-02-12" }]);
+    pairLock.rows = [eventRow({ id: a, ...dated }), eventRow({ id: b, slug: "source" })];
+    updateResult.push(eventRow({ id: a, ...dated, startDate: "2027-02-13", sourceEventId: b }));
+
+    await updateOrgEvent(ctx, a, { startDate: "2027-02-13", sourceEventId: b.toUpperCase() });
+
+    expect(redate.locks.map((lock) => lock.mode)).toEqual(["update", "update"]);
+    expect(JSON.stringify(redate.locks[0]?.where)).toContain(a);
+    expect(JSON.stringify(redate.locks[1]?.where)).toContain(b);
+  });
+
+  it("does not take the old year's owner when that year still has several other events", async () => {
+    redate.reads.push([{ startDate: "2026-02-12" }], [{ id: OTHER_EVENT }, { id: SOURCE_ID }]);
+    selectRows.push(eventRow({ ...dated, startDate: "2026-02-12", endDate: "2026-02-15" }));
+    updateResult.push(eventRow(dated));
+    linkYearDates.mockResolvedValue({ year: 2027, eventId: EVENT_ID, linked: 0 });
+
+    await updateOrgEvent(ctx, EVENT_ID, dated);
+
+    expect(redate.locks.map((lock) => lock.mode)).toEqual(["update"]);
+  });
+
+  it("takes no org lock on an edit without a start date", async () => {
+    selectRows.push(eventRow());
+    updateResult.push(eventRow({ name: "Renamed" }));
+
+    await updateOrgEvent(ctx, EVENT_ID, { name: "Renamed" });
+
+    expect(lockOrgYearOwnership).not.toHaveBeenCalled();
+    expect(linkYearDates).not.toHaveBeenCalled();
+  });
+
+  it("does not link on an edit that keeps the start year", async () => {
+    selectRows.push(eventRow(dated));
+    updateResult.push(eventRow({ ...dated, startDate: "2027-02-13" }));
+
+    await updateOrgEvent(ctx, EVENT_ID, { startDate: "2027-02-13" });
+
+    expect(linkYearDates).not.toHaveBeenCalled();
+  });
+
+  it("logs nothing extra when no date was linked", async () => {
+    insertResult.push(eventRow());
+
+    await createOrgEvent(ctx, { slug: "love-burn-2027", name: "Love Burn 2027" });
+
+    expect(linkYearDates).not.toHaveBeenCalled();
+    expectWriteLogged("create", EVENT_ID, ["slug", "name", "status"]);
+  });
 });
 
 describe("createOrgEvent", () => {
