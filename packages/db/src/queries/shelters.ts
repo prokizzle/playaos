@@ -13,6 +13,7 @@ import {
   shelters,
   shelterTypeDistribution,
 } from "../schema/schema";
+import { annualRows } from "./annual-rows";
 
 // Mirrors the shelters_shelter_type_check CHECK constraint (schema.ts).
 type ShelterType = "rv" | "shiftpod" | "tent" | "hexayurt" | "other" | "car" | "truck" | "van" | "trailer";
@@ -51,7 +52,7 @@ function shelterInScope(eventId: string | undefined): SQL {
 /** `shelterInScope`, and on the annual path with a `year` only that year's shelters. */
 function shelterInYearedScope(scope: ShelterScope): SQL {
   if (scope.eventId || scope.year === undefined) return shelterInScope(scope.eventId);
-  return and(isNull(shelters.eventId), eq(shelters.year, scope.year)) as SQL;
+  return annualRows(shelters, scope.year);
 }
 
 function assignmentInScope(eventId: string | undefined): SQL {
@@ -133,16 +134,13 @@ export async function getShelterByOwnerId(ownerId: string, orgId: string, scope:
  * List shelters with optional filters.
  */
 export async function listShelters(orgId: string, filters: ShelterFilters = {}) {
-  const conditions: SQL[] = [shelterInScope(filters.eventId), eq(shelters.orgId, orgId)];
+  const conditions: SQL[] = [shelterInYearedScope(filters), eq(shelters.orgId, orgId)];
 
   if (filters.ownerId) {
     conditions.push(eq(shelters.ownerUserId, filters.ownerId));
   }
   if (filters.shelterType) {
     conditions.push(eq(shelters.shelterType, filters.shelterType));
-  }
-  if (filters.year && !filters.eventId) {
-    conditions.push(eq(shelters.year, filters.year));
   }
 
   const rows = await dbAdmin.query.shelters.findMany({

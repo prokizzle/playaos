@@ -2,6 +2,7 @@ import { and, eq, isNull, type SQL } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
 import { menuIngredients, menuItems } from "../schema/kitchen";
+import { yearOrEventRows } from "./annual-rows";
 
 type MenuItemFilters = {
   /** Filter to a specific date (YYYY-MM-DD). */
@@ -24,8 +25,8 @@ export async function listMenuItems(orgId: string, filters: MenuItemFilters = {}
 
   if (filters.date !== undefined) conditions.push(eq(menuItems.date, filters.date));
   if (filters.mealType !== undefined) conditions.push(eq(menuItems.mealType, filters.mealType));
-  if (filters.year !== undefined) conditions.push(eq(menuItems.year, filters.year));
-  if (filters.eventId !== undefined) conditions.push(eq(menuItems.eventId, filters.eventId));
+  const scope = yearOrEventRows(menuItems, filters);
+  if (scope) conditions.push(scope);
 
   return dbAdmin.query.menuItems
     .findMany({

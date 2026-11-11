@@ -7,6 +7,7 @@ import { profiles } from "../schema/profiles";
 import { shelterAssignments, shelters } from "../schema/shelters";
 import { shifts } from "../schema/shifts";
 import { duesSummary, memberDuesStatus } from "../schema/views";
+import { annualRows } from "./annual-rows";
 
 export interface DashboardMetrics {
   year: number;
@@ -61,7 +62,7 @@ export async function getDashboardMetrics(orgId: string, year: number, asOf: str
     dbAdmin
       .select({ count: sql<number>`count(*)::int` })
       .from(applications)
-      .where(and(eq(applications.orgId, orgId), eq(applications.status, "pending"), eq(applications.year, year)))
+      .where(and(eq(applications.orgId, orgId), eq(applications.status, "pending"), annualRows(applications, year)))
       .then((rows) => rows[0]),
     dbAdmin
       .select({ totalCollected: duesSummary.totalCollected })
@@ -81,19 +82,23 @@ export async function getDashboardMetrics(orgId: string, year: number, asOf: str
     dbAdmin
       .select({ count: sql<number>`count(*)::int` })
       .from(shifts)
-      .where(and(eq(shifts.orgId, orgId), eq(shifts.year, year), gte(shifts.shiftDate, asOf)))
+      .where(and(eq(shifts.orgId, orgId), annualRows(shifts, year), gte(shifts.shiftDate, asOf)))
       .then((rows) => rows[0]),
     dbAdmin
       .select({ count: sql<number>`count(*)::int` })
       .from(shelters)
-      .where(and(eq(shelters.orgId, orgId), eq(shelters.year, year)))
+      .where(and(eq(shelters.orgId, orgId), annualRows(shelters, year)))
       .then((rows) => rows[0]),
     dbAdmin
       .select({ count: sql<number>`count(*)::int` })
       .from(shelterAssignments)
       .innerJoin(shelters, and(eq(shelterAssignments.shelterId, shelters.id), eq(shelters.orgId, orgId)))
       .where(
-        and(eq(shelterAssignments.orgId, orgId), eq(shelterAssignments.status, "confirmed"), eq(shelters.year, year)),
+        and(
+          eq(shelterAssignments.orgId, orgId),
+          eq(shelterAssignments.status, "confirmed"),
+          annualRows(shelters, year),
+        ),
       )
       .then((rows) => rows[0]),
     dbAdmin
@@ -125,7 +130,7 @@ export async function getDashboardMetrics(orgId: string, year: number, asOf: str
       .where(
         and(
           eq(importantDates.orgId, orgId),
-          eq(importantDates.year, year),
+          annualRows(importantDates, year),
           or(eq(importantDates.isVisible, true), isNull(importantDates.isVisible)),
         ),
       )
@@ -210,7 +215,7 @@ export async function getBuildStrikeReport(orgId: string, year: number): Promise
       strikeHelp: applications.strikeHelp,
     })
     .from(applications)
-    .where(and(eq(applications.orgId, orgId), eq(applications.year, year), inArray(applications.userId, userIds)));
+    .where(and(eq(applications.orgId, orgId), annualRows(applications, year), inArray(applications.userId, userIds)));
 
   const appByUser = new Map(appRows.map((row) => [row.userId, row]));
   return campYearRows.map((row) => {
